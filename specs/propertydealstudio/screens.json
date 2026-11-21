@@ -1,0 +1,1545 @@
+{
+  "pages": [
+    {
+      "id": "public-listings",
+      "surface": "public",
+      "path": "/",
+      "title": "Homes for sale",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "Public page of available listings as photo cards with price, bedrooms and address; search by text, filter by type; sign in to ask, view or offer.",
+      "lead": "Every home and apartment on the market right now.",
+      "empty": "Nothing is on the market at the moment. Check back soon or sign in to hear first.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-home",
+            "title": "Find your next home",
+            "intent": "Visitors search by text and filter by type to narrow the homes for sale.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "title",
+                "kind",
+                "address",
+                "askingPrice",
+                "bedrooms"
+              ],
+              "filter": "available listings only, matching the search text and chosen type"
+            }
+          },
+          {
+            "id": "available-homes",
+            "title": "Homes for sale",
+            "intent": "Visitors browse available listings as photo cards with price, bedrooms and address, and open one.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "title",
+                "address",
+                "askingPrice",
+                "bedrooms",
+                "bathrooms",
+                "kind"
+              ],
+              "filter": "available listings, newest available first"
+            },
+            "links": [
+              "sign-in"
+            ]
+          },
+          {
+            "id": "sign-in-prompt",
+            "title": "Ask, view or make an offer",
+            "intent": "Visitors are invited to sign in or create a buyer account to ask about a home, request a viewing or make an offer.",
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "public",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for buyers, agents and the agency manager, with a link to create a buyer account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Buyers, agents and the agency manager enter their email and password to reach their home page.",
+            "actions": [],
+            "links": [
+              "browse-listings",
+              "agent-desk",
+              "offers-board"
+            ]
+          },
+          {
+            "id": "create-account",
+            "title": "New here? Create a buyer account",
+            "intent": "Buyers without an account go to registration; staff are invited by the manager instead.",
+            "links": [
+              "sign-up",
+              "public-listings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "public",
+      "path": "/sign-up",
+      "title": "Create your buyer account",
+      "kind": "auth",
+      "about": "Buyers register themselves with name, email, phone and budget.",
+      "map": {
+        "sections": [
+          {
+            "id": "buyer-details",
+            "title": "Create your buyer account",
+            "intent": "A buyer fills in name, email, phone and budget to register and land on the listings.",
+            "shows": {
+              "entity": "BuyerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "budget"
+              ]
+            },
+            "links": [
+              "browse-listings"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Existing users go back to sign in; visitors can keep browsing the public listings.",
+            "links": [
+              "sign-in",
+              "public-listings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "browse-listings",
+      "surface": "buyer",
+      "path": "/buy",
+      "title": "Properties for sale",
+      "roles": "BUYER",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "Buyer's home: a map of available listings (mapPins) over a strip of listing cards that moves it, with search and filters by type, bedrooms and price; opens a listing.",
+      "lead": "Available homes and apartments, on the map and as a list.",
+      "empty": "No properties are available right now. New ones appear here as soon as they are published.",
+      "custom": true,
+      "components": [
+        "mapPins"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "search-and-filters",
+            "title": "Search and filters",
+            "intent": "The buyer searches by text and filters by type, bedrooms and price to narrow the homes shown on the map and strip.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "title",
+                "kind",
+                "bedrooms",
+                "askingPrice"
+              ],
+              "filter": "available listings matching search text, type, bedrooms and price range"
+            }
+          },
+          {
+            "id": "listings-map",
+            "title": "Homes on the map",
+            "intent": "The buyer sees available listings as pins on a map and picks one to focus it in the strip below.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "title",
+                "location",
+                "askingPrice",
+                "address"
+              ],
+              "filter": "available listings with a map location, matching the filters"
+            },
+            "links": [
+              "buyer-listing"
+            ]
+          },
+          {
+            "id": "listing-strip",
+            "title": "Listing cards",
+            "intent": "A strip of listing cards that moves the map; the buyer scrolls through it and opens a listing.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "title",
+                "address",
+                "askingPrice",
+                "bedrooms",
+                "bathrooms",
+                "areaSqft",
+                "kind"
+              ],
+              "filter": "available listings matching the filters, newest available first"
+            },
+            "links": [
+              "buyer-listing"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "buyer-listing",
+      "surface": "buyer",
+      "path": "/buy/listings/[id]",
+      "title": "Listing",
+      "roles": "BUYER",
+      "kind": "record",
+      "entity": "Listing",
+      "about": "One property: photo gallery (lightbox), price, size and details as ruled rows, and buttons to ask about it, request a viewing or make an offer (only while available).",
+      "lead": "Everything about this property.",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "property-summary",
+            "title": "The property",
+            "intent": "See the property's photos, price and headline facts, and open the photos in a lightbox.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "title",
+                "reference",
+                "askingPrice",
+                "address",
+                "kind",
+                "bedrooms",
+                "bathrooms",
+                "areaSqft"
+              ],
+              "filter": "the listing being viewed"
+            }
+          },
+          {
+            "id": "next-steps",
+            "title": "Interested?",
+            "intent": "Ask a question, request a viewing or make an offer while the listing is available.",
+            "actions": [
+              "askQuestion",
+              "requestViewing",
+              "makeOffer"
+            ]
+          },
+          {
+            "id": "property-details",
+            "title": "Details",
+            "intent": "Read the full description and facts as ruled rows.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "description",
+                "kind",
+                "bedrooms",
+                "bathrooms",
+                "areaSqft",
+                "address",
+                "listingAgent",
+                "availableAt"
+              ],
+              "filter": "the listing being viewed"
+            }
+          },
+          {
+            "id": "back-to-browse",
+            "title": "More homes",
+            "intent": "Return to browse other listings.",
+            "links": [
+              "browse-listings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-activity",
+      "surface": "buyer",
+      "path": "/buy/mine",
+      "title": "My viewings and offers",
+      "roles": "BUYER",
+      "kind": "list",
+      "entity": "Offer",
+      "about": "The buyer's own viewings, offers and enquiries with their stages; cancel a viewing, withdraw an offer.",
+      "lead": "Your viewings, offers and questions in one place.",
+      "empty": "You have not asked, viewed or offered on anything yet. Browse properties to begin.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "my-offers",
+            "title": "My offers",
+            "intent": "Follow the buyer's offers through their stages and withdraw one that is still open.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "listing.title",
+                "amount",
+                "conditions",
+                "acceptedAt",
+                "rejectedAt",
+                "withdrawnAt"
+              ],
+              "filter": "this buyer's own offers, newest first"
+            },
+            "actions": [
+              "withdrawOffer"
+            ],
+            "links": [
+              "buyer-listing"
+            ]
+          },
+          {
+            "id": "my-viewings",
+            "title": "My viewings",
+            "intent": "See requested and confirmed viewings and cancel one that is no longer wanted.",
+            "shows": {
+              "entity": "Viewing",
+              "fields": [
+                "reference",
+                "listing.title",
+                "startsAt",
+                "durationMinutes",
+                "confirmedAt",
+                "doneAt",
+                "cancelledAt",
+                "feedback"
+              ],
+              "filter": "this buyer's own viewings, by start time"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "buyer-listing"
+            ]
+          },
+          {
+            "id": "my-enquiries",
+            "title": "My enquiries",
+            "intent": "Check the questions asked about properties and whether they have been replied to.",
+            "shows": {
+              "entity": "Enquiry",
+              "fields": [
+                "reference",
+                "listing.title",
+                "message",
+                "repliedAt",
+                "closedAt"
+              ],
+              "filter": "this buyer's own enquiries, newest first"
+            },
+            "links": [
+              "buyer-listing"
+            ]
+          },
+          {
+            "id": "nothing-yet",
+            "title": "Nothing here yet",
+            "intent": "When the buyer has no activity, invite them to browse homes.",
+            "links": [
+              "browse-listings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "buyer-notifications",
+      "surface": "buyer",
+      "path": "/buy/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Updates on viewing confirmations and offer decisions."
+    },
+    {
+      "id": "buyer-settings",
+      "surface": "buyer",
+      "path": "/buy/settings",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "BuyerProfile",
+      "about": "Edit name, phone and budget; accountSettings and sessions.",
+      "lead": "Your contact details, budget and account security."
+    },
+    {
+      "id": "agent-desk",
+      "surface": "desk",
+      "path": "/desk/today",
+      "title": "Agent desk",
+      "roles": "AGENT",
+      "kind": "dashboard",
+      "about": "Section tiles for Listings, Enquiries, Viewings and Offers with counts waiting, and a short row of the most urgent: new enquiries, viewings today, offers awaiting a reply.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "needs-attention",
+            "title": "Needing a reply today",
+            "intent": "Agent sees the most urgent items first: new enquiries to answer, and opens them.",
+            "shows": {
+              "entity": "Enquiry",
+              "fields": [
+                "reference",
+                "buyer.fullName",
+                "listing.title",
+                "message"
+              ],
+              "filter": "new enquiries not yet replied or closed, newest first, a short row"
+            },
+            "actions": [
+              "reply",
+              "close"
+            ],
+            "links": [
+              "enquiry-detail",
+              "enquiry-list"
+            ]
+          },
+          {
+            "id": "viewings-today",
+            "title": "Viewings today",
+            "intent": "Agent sees today's viewings by start time and confirms requested ones.",
+            "shows": {
+              "entity": "Viewing",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "buyer.fullName",
+                "listing.title"
+              ],
+              "filter": "today's requested and confirmed viewings, by start time"
+            },
+            "actions": [
+              "confirm",
+              "complete"
+            ],
+            "links": [
+              "viewing-detail",
+              "viewing-calendar"
+            ]
+          },
+          {
+            "id": "offers-awaiting",
+            "title": "Offers awaiting a reply",
+            "intent": "Agent sees submitted offers that need a decision and accepts or rejects them.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "amount",
+                "buyer.fullName",
+                "listing.title"
+              ],
+              "filter": "submitted offers not yet decided, oldest first, a short row"
+            },
+            "actions": [
+              "accept",
+              "reject"
+            ],
+            "links": [
+              "offer-detail",
+              "offers-board"
+            ]
+          },
+          {
+            "id": "desk-sections",
+            "title": "Your desk",
+            "intent": "Section tiles with counts waiting that lead into Listings, Enquiries, Viewings and Offers.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "reference",
+                "title",
+                "askingPrice"
+              ],
+              "filter": "draft listings waiting to be published, as the Listings tile count"
+            },
+            "actions": [
+              "publish"
+            ],
+            "links": [
+              "listings-manage",
+              "enquiry-list",
+              "viewing-list",
+              "offers-board"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "offers-board",
+      "surface": "desk",
+      "path": "/desk/offers",
+      "title": "Offers",
+      "roles": "MANAGER|AGENT",
+      "kind": "dashboard",
+      "about": "Offers board (kanban) with a section per stage: submitted, accepted, rejected, withdrawn; accept or reject from a card; open an offer.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "submitted",
+            "title": "Submitted",
+            "intent": "Offers awaiting a decision; accept or reject from a card.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "amount",
+                "buyer.fullName",
+                "listing.title",
+                "conditions"
+              ],
+              "filter": "offers in submitted state, oldest first"
+            },
+            "actions": [
+              "accept",
+              "reject"
+            ],
+            "links": [
+              "offer-detail"
+            ]
+          },
+          {
+            "id": "accepted",
+            "title": "Accepted",
+            "intent": "Offers accepted, with their listing now under offer.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "amount",
+                "buyer.fullName",
+                "listing.title",
+                "acceptedAt"
+              ],
+              "filter": "offers in accepted state, latest first"
+            },
+            "links": [
+              "offer-detail"
+            ]
+          },
+          {
+            "id": "rejected",
+            "title": "Rejected",
+            "intent": "Offers turned down, for reference.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "amount",
+                "buyer.fullName",
+                "listing.title",
+                "rejectedAt"
+              ],
+              "filter": "offers in rejected state, latest first"
+            },
+            "links": [
+              "offer-detail"
+            ]
+          },
+          {
+            "id": "withdrawn",
+            "title": "Withdrawn",
+            "intent": "Offers the buyer pulled back.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "amount",
+                "buyer.fullName",
+                "listing.title",
+                "withdrawnAt"
+              ],
+              "filter": "offers in withdrawn state, latest first"
+            },
+            "links": [
+              "offer-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "offer-detail",
+      "surface": "desk",
+      "path": "/desk/offers/[id]",
+      "title": "Offer",
+      "kind": "record",
+      "entity": "Offer",
+      "about": "One offer with amount, conditions, buyer and listing, and moves to accept or reject.",
+      "lead": "The offer, its buyer and its listing."
+    },
+    {
+      "id": "listings-manage",
+      "surface": "desk",
+      "path": "/desk/listings",
+      "title": "Manage listings",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "All listings with address, price and stage; filter by stage and type, search by title or reference.",
+      "lead": "Every listing by status.",
+      "empty": "No listings yet. Add the first building to start tracking it."
+    },
+    {
+      "id": "listing-new",
+      "surface": "desk",
+      "path": "/desk/listings/new",
+      "title": "New listing",
+      "kind": "form",
+      "entity": "Listing",
+      "about": "Create a listing; it starts as a draft until published.",
+      "lead": "Add a home or apartment as a draft."
+    },
+    {
+      "id": "listing-edit",
+      "surface": "desk",
+      "path": "/desk/listings/[id]/edit",
+      "title": "Edit listing",
+      "kind": "form",
+      "entity": "Listing",
+      "about": "Edit listing details.",
+      "lead": "Change the details of this listing."
+    },
+    {
+      "id": "listing-detail",
+      "surface": "desk",
+      "path": "/desk/listings/[id]",
+      "title": "Listing",
+      "kind": "record",
+      "entity": "Listing",
+      "about": "One listing: photo gallery (lightbox), facts as ruled rows, stage moves (publish, under offer, back on market, close sale, withdraw), and its enquiries, viewings and offers below.",
+      "lead": "The building with its enquiries, viewings and offers.",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "listing-summary",
+            "title": "Listing",
+            "intent": "See the property at a glance and move it through its stages: publish, mark under offer, put back on market, close the sale or withdraw.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "reference",
+                "title",
+                "kind",
+                "askingPrice",
+                "address",
+                "listingAgent",
+                "availableAt",
+                "underOfferAt",
+                "soldAt",
+                "withdrawnAt"
+              ]
+            },
+            "actions": [
+              "publish",
+              "markUnderOffer",
+              "reopen",
+              "markSold",
+              "withdraw"
+            ],
+            "links": [
+              "listing-edit",
+              "listings-manage"
+            ]
+          },
+          {
+            "id": "listing-facts",
+            "title": "Facts",
+            "intent": "Read the property's details as ruled rows.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "kind",
+                "bedrooms",
+                "bathrooms",
+                "areaSqft",
+                "askingPrice",
+                "address",
+                "description",
+                "lastViewingAt"
+              ]
+            }
+          },
+          {
+            "id": "listing-enquiries",
+            "title": "Enquiries",
+            "intent": "See what buyers have asked about this listing and open one to reply.",
+            "shows": {
+              "entity": "Enquiry",
+              "fields": [
+                "reference",
+                "buyer.fullName",
+                "message",
+                "repliedAt",
+                "closedAt"
+              ],
+              "filter": "enquiries on this listing, newest first"
+            },
+            "links": [
+              "enquiry-detail"
+            ]
+          },
+          {
+            "id": "listing-viewings",
+            "title": "Viewings",
+            "intent": "See viewings booked for this listing and open one to confirm or complete it.",
+            "shows": {
+              "entity": "Viewing",
+              "fields": [
+                "reference",
+                "buyer.fullName",
+                "startsAt",
+                "durationMinutes",
+                "confirmedAt",
+                "doneAt",
+                "cancelledAt"
+              ],
+              "filter": "viewings of this listing, by start time"
+            },
+            "links": [
+              "viewing-detail"
+            ]
+          },
+          {
+            "id": "listing-offers",
+            "title": "Offers",
+            "intent": "See offers made on this listing and open one to accept or reject it.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "buyer.fullName",
+                "amount",
+                "conditions",
+                "acceptedAt",
+                "rejectedAt",
+                "withdrawnAt"
+              ],
+              "filter": "offers on this listing, highest amount first"
+            },
+            "links": [
+              "offer-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "enquiry-list",
+      "surface": "desk",
+      "path": "/desk/enquiries",
+      "title": "Enquiries",
+      "kind": "list",
+      "entity": "Enquiry",
+      "about": "Enquiries newest first with buyer, listing and state; filter by state.",
+      "lead": "Buyer questions to answer.",
+      "empty": "No enquiries yet. Buyers' questions about listings land here."
+    },
+    {
+      "id": "enquiry-detail",
+      "surface": "desk",
+      "path": "/desk/enquiries/[id]",
+      "title": "Enquiry",
+      "kind": "record",
+      "entity": "Enquiry",
+      "about": "One enquiry with message, buyer and listing; mark replied or close.",
+      "lead": "The question, the buyer and the listing."
+    },
+    {
+      "id": "viewing-calendar",
+      "surface": "desk",
+      "path": "/desk/viewings",
+      "title": "Viewings",
+      "kind": "dashboard",
+      "about": "Calendar of viewings (eventCalendar) by day and month; requested ones are confirmed, completed or cancelled from here; open a viewing.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "viewings-calendar",
+            "title": "Viewings calendar",
+            "intent": "See viewings by day and month and open one.",
+            "shows": {
+              "entity": "Viewing",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "listing.title",
+                "buyer.fullName"
+              ],
+              "filter": "viewings in the shown day or month that are not cancelled, by start time"
+            },
+            "links": [
+              "viewing-detail",
+              "viewing-list"
+            ]
+          },
+          {
+            "id": "requested-viewings",
+            "title": "Waiting for confirmation",
+            "intent": "Confirm or cancel requested viewings.",
+            "shows": {
+              "entity": "Viewing",
+              "fields": [
+                "startsAt",
+                "listing.title",
+                "buyer.fullName",
+                "durationMinutes"
+              ],
+              "filter": "requested viewings not yet confirmed, soonest first"
+            },
+            "actions": [
+              "confirm",
+              "cancel"
+            ],
+            "links": [
+              "viewing-detail"
+            ]
+          },
+          {
+            "id": "confirmed-viewings",
+            "title": "Confirmed viewings",
+            "intent": "Mark confirmed viewings done after they happen, or cancel them.",
+            "shows": {
+              "entity": "Viewing",
+              "fields": [
+                "startsAt",
+                "listing.title",
+                "buyer.fullName",
+                "confirmedAt"
+              ],
+              "filter": "confirmed viewings not yet done, soonest first"
+            },
+            "actions": [
+              "complete",
+              "cancel"
+            ],
+            "links": [
+              "viewing-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "viewing-detail",
+      "surface": "desk",
+      "path": "/desk/viewings/[id]",
+      "title": "Viewing",
+      "kind": "record",
+      "entity": "Viewing",
+      "about": "One viewing with time, length, buyer, listing and feedback; confirm, mark done or cancel.",
+      "lead": "When, where and who."
+    },
+    {
+      "id": "buyer-list",
+      "surface": "desk",
+      "path": "/desk/buyers",
+      "title": "Buyers",
+      "kind": "list",
+      "entity": "BuyerProfile",
+      "about": "Buyers with contact and budget; search by name or email.",
+      "lead": "Registered buyers and their budgets.",
+      "empty": "No buyers yet. They appear when they register or when you add them."
+    },
+    {
+      "id": "buyer-new",
+      "surface": "desk",
+      "path": "/desk/buyers/new",
+      "title": "New buyer",
+      "kind": "form",
+      "entity": "BuyerProfile",
+      "about": "Create a buyer profile.",
+      "lead": "Add a buyer who has not registered."
+    },
+    {
+      "id": "buyer-detail",
+      "surface": "desk",
+      "path": "/desk/buyers/[id]",
+      "title": "Buyer",
+      "kind": "record",
+      "entity": "BuyerProfile",
+      "about": "One buyer with contact, budget, and their enquiries, viewings and offers.",
+      "lead": "A buyer and everything they have done."
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "New enquiries, viewing requests and offers."
+    },
+    {
+      "id": "desk-people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "MANAGER",
+      "kind": "settings",
+      "about": "Accounts and invitations (userAdmin).",
+      "lead": "Invite agents and manage accounts.",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "The manager reviews everyone with an account at the agency (agents, other managers and buyers) and manages their access.",
+            "links": [
+              "buyer-list"
+            ]
+          },
+          {
+            "id": "invitations",
+            "title": "Invitations",
+            "intent": "The manager invites new agents or managers by email and tracks or withdraws invitations that are still pending."
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your account",
+      "kind": "settings",
+      "about": "accountSettings and sessions.",
+      "lead": "Password, email and sign-in security.",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Staff update their own sign-in details such as name, email and password."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Staff review their active sessions and sign out of devices they no longer use."
+          }
+        ]
+      }
+    },
+    {
+      "id": "viewing-list",
+      "surface": "desk",
+      "path": "/desk/viewings/all",
+      "title": "All viewings",
+      "kind": "list",
+      "entity": "Viewing",
+      "about": "Viewings with buyer, listing, time and state; filter by state, open one.",
+      "lead": "Every viewing request and booking, by state.",
+      "empty": "No viewings yet. Requests from buyers appear here."
+    }
+  ],
+  "surfaces": {
+    "public": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "public-listings"
+    },
+    "buyer": {
+      "layout": "account",
+      "access": "BUYER",
+      "basePath": "/buy",
+      "home": "browse-listings",
+      "menu": "buyer"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "MANAGER|AGENT",
+      "basePath": "/desk",
+      "home": "offers-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "BUYER": [
+          {
+            "label": "Your details",
+            "page": "buyer-settings",
+            "icon": "IdCard"
+          }
+        ],
+        "AGENT": [
+          {
+            "label": "Your account",
+            "page": "desk-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Your account",
+            "page": "desk-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PropertyDeal",
+    "about": "Every building, from first enquiry to the final key",
+    "columns": [
+      {
+        "title": "Homes",
+        "links": [
+          {
+            "label": "Homes for sale",
+            "page": "public-listings"
+          }
+        ]
+      },
+      {
+        "title": "Account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          },
+          {
+            "label": "Create buyer account",
+            "page": "sign-up"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "buyer": [
+      {
+        "label": "Buying",
+        "items": [
+          {
+            "label": "Properties",
+            "page": "browse-listings",
+            "icon": "Map"
+          },
+          {
+            "label": "My viewings and offers",
+            "page": "my-activity",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "buyer-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Deals",
+        "items": [
+          {
+            "label": "Agent desk",
+            "page": "agent-desk",
+            "icon": "LayoutGrid",
+            "roles": "AGENT"
+          },
+          {
+            "label": "Offers",
+            "page": "offers-board",
+            "icon": "HandCoins",
+            "badge": {
+              "entity": "Offer",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "Enquiries",
+            "page": "enquiry-list",
+            "icon": "MessageCircleQuestion",
+            "badge": {
+              "entity": "Enquiry",
+              "states": [
+                "NEW"
+              ]
+            }
+          },
+          {
+            "label": "Viewings",
+            "page": "viewing-calendar",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Viewing",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "All viewings",
+            "page": "viewing-list",
+            "icon": "List"
+          }
+        ]
+      },
+      {
+        "label": "Properties and people",
+        "items": [
+          {
+            "label": "Listings",
+            "page": "listings-manage",
+            "icon": "Building2"
+          },
+          {
+            "label": "Buyers",
+            "page": "buyer-list",
+            "icon": "Contact"
+          },
+          {
+            "label": "Agency people",
+            "page": "desk-people",
+            "icon": "Users",
+            "roles": "MANAGER"
+          }
+        ]
+      },
+      {
+        "label": "Inbox",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "BuyerProfile": {
+        "name": "Buyer",
+        "plural": "Buyers",
+        "icon": "Contact"
+      },
+      "Listing": {
+        "name": "Listing",
+        "plural": "Listings",
+        "icon": "Building2"
+      },
+      "Enquiry": {
+        "name": "Enquiry",
+        "plural": "Enquiries",
+        "icon": "MessageCircleQuestion"
+      },
+      "Viewing": {
+        "name": "Viewing",
+        "plural": "Viewings",
+        "icon": "CalendarDays"
+      },
+      "Offer": {
+        "name": "Offer",
+        "plural": "Offers",
+        "icon": "HandCoins"
+      }
+    },
+    "states": {
+      "listingFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "FilePen"
+        },
+        "AVAILABLE": {
+          "text": "Available",
+          "tone": "success",
+          "icon": "Tag"
+        },
+        "UNDER_OFFER": {
+          "text": "Under offer",
+          "tone": "warning",
+          "icon": "Handshake"
+        },
+        "SOLD": {
+          "text": "Sold",
+          "tone": "primary",
+          "icon": "KeyRound"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "neutral",
+          "icon": "Ban"
+        }
+      },
+      "enquiryFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "icon": "Mail"
+        },
+        "REPLIED": {
+          "text": "Replied",
+          "tone": "success",
+          "icon": "Reply"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "muted",
+          "icon": "CircleCheck"
+        }
+      },
+      "viewingFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "info",
+          "customerText": "Waiting for confirmation",
+          "icon": "Clock"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "customerText": "Confirmed",
+          "icon": "CalendarCheck"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "muted",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CalendarX"
+        }
+      },
+      "offerFlow": {
+        "SUBMITTED": {
+          "text": "Submitted",
+          "tone": "info",
+          "customerText": "With the agent",
+          "icon": "Send"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "customerText": "Declined",
+          "icon": "CircleX"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "neutral",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "enums": {
+      "Listing.kind": {
+        "HOUSE": {
+          "text": "House"
+        },
+        "APARTMENT": {
+          "text": "Apartment"
+        },
+        "TOWNHOUSE": {
+          "text": "Townhouse"
+        },
+        "CONDO": {
+          "text": "Condo"
+        }
+      }
+    },
+    "fields": {
+      "Listing.askingPrice": "Asking price",
+      "Listing.areaSqft": "Area (sq ft)",
+      "Viewing.durationMinutes": "Length (min)",
+      "Viewing.startsAt": "Viewing time",
+      "Offer.amount": "Offer amount"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MANAGER": "offers-board",
+      "AGENT": "agent-desk",
+      "BUYER": "browse-listings"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "BuyerProfile": {
+      "api": {
+        "list": "MANAGER|AGENT|BUYER",
+        "detail": "MANAGER|AGENT|BUYER",
+        "create": "MANAGER|AGENT",
+        "update": "MANAGER|AGENT|BUYER",
+        "delete": "MANAGER|AGENT"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "budget"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "budget"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "enquiries": [
+            "reference",
+            "message",
+            "state"
+          ],
+          "viewings": [
+            "reference",
+            "startsAt",
+            "state"
+          ],
+          "offers": [
+            "reference",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Listing": {
+      "api": {
+        "list": "MANAGER|AGENT|BUYER",
+        "detail": "MANAGER|AGENT|BUYER",
+        "create": "MANAGER|AGENT",
+        "update": "MANAGER|AGENT",
+        "delete": "MANAGER|AGENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "kind",
+          "bedrooms",
+          "askingPrice",
+          "state"
+        ],
+        "form": [
+          "title",
+          "address",
+          "location",
+          "kind",
+          "bedrooms",
+          "bathrooms",
+          "areaSqft",
+          "askingPrice",
+          "description",
+          "listingAgent"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ],
+        "public": [
+          "reference",
+          "title",
+          "address",
+          "location",
+          "kind",
+          "bedrooms",
+          "bathrooms",
+          "areaSqft",
+          "askingPrice",
+          "description"
+        ],
+        "filters": {
+          "minPrice": {
+            "field": "askingPrice",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "askingPrice",
+            "op": "lte"
+          },
+          "minBedrooms": {
+            "field": "bedrooms",
+            "op": "gte"
+          },
+          "type": {
+            "field": "kind",
+            "op": "in"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "AVAILABLE"
+        ]
+      },
+      "detail": {
+        "include": {
+          "enquiries": [
+            "reference",
+            "message",
+            "state"
+          ],
+          "viewings": [
+            "reference",
+            "startsAt",
+            "state"
+          ],
+          "offers": [
+            "reference",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Enquiry": {
+      "api": {
+        "list": "MANAGER|AGENT|BUYER",
+        "detail": "MANAGER|AGENT|BUYER",
+        "create": "BUYER",
+        "update": "BUYER",
+        "delete": "BUYER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "buyer",
+          "listing",
+          "message",
+          "state"
+        ],
+        "form": [
+          "buyer",
+          "listing",
+          "message"
+        ],
+        "search": [
+          "reference",
+          "message"
+        ]
+      }
+    },
+    "Viewing": {
+      "api": {
+        "list": "MANAGER|AGENT|BUYER",
+        "detail": "MANAGER|AGENT|BUYER",
+        "create": "BUYER",
+        "update": "BUYER",
+        "delete": "BUYER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "buyer",
+          "listing",
+          "startsAt",
+          "state"
+        ],
+        "form": [
+          "buyer",
+          "listing",
+          "startsAt",
+          "durationMinutes",
+          "feedback"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "Offer": {
+      "api": {
+        "list": "MANAGER|AGENT|BUYER",
+        "detail": "MANAGER|AGENT|BUYER",
+        "create": "BUYER",
+        "update": "BUYER",
+        "delete": "BUYER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "buyer",
+          "listing",
+          "amount",
+          "state"
+        ],
+        "form": [
+          "buyer",
+          "listing",
+          "amount",
+          "conditions"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  }
+}

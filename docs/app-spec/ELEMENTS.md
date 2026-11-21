@@ -66,7 +66,7 @@ its own header and footer from, in its own markup (FORMAT.md §4.9, "Chrome"), s
 | 12 | `thread` | messages and a box | day separators, grouped bubbles, system events, optimistic sending with retry, a quick-replies tray, live updates paused while hidden, "new messages" | support, orders, any marketplace |
 | 13 | `gallery` | one image | a 1+4 mosaic, a carousel, a grid; a tour by room, in a dialog or as a page of its own (`tour` variant); a full-screen viewer (swipe, keys, captions) | products, venues, portfolios |
 | 14 | `rail` | a scrolling row | snap, arrows that appear when there is more, page dots, "show all"; chip rails keep arrows on their edges | category strips and card rails everywhere |
-| 15 | `map` | one pin | OpenStreetMap tiles (no key), price pins, clustering, hover sync with the list, a card for the chosen pin, fit to results, "search as I move the map"; in a form it **picks a spot** (the pin stays in the middle, the map moves under it) | venues, studios, stores |
+| 15 | `map` | one pin | places from two int fields (`lat`/`lng`, ×1,000,000) or one `geo` field (`geo: "location"`); OpenStreetMap tiles (no key), price pins, clustering, hover sync with the list, a card for the chosen pin, fit to results, "search as I move the map"; in a form it **picks a spot** (the pin stays in the middle, the map moves under it) | venues, studios, stores |
 | 16 | `tabs` | underline | pills or segmented; counts; URL sync; lazy panels | everywhere |
 | 17 | `dialog` | a modal | side sheet, bottom sheet, full screen; focus trap; scroll lock | everywhere |
 | 18 | `accordion` | one open | several open; FAQ preset | FAQs in all view apps |

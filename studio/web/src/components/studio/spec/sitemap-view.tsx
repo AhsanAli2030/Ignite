@@ -8,7 +8,7 @@
  * cards change while you watch: mapped, written by writer 3, checked, ready.
  */
 import { useMemo } from 'react';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check } from 'lucide-react';
 import type { DesignTokens, PageMapSection, ScreenPage, ScreensPlan } from 'studio-shared';
 import { Dots, Eyebrow } from '@/components/studio/primitives';
 import type { PageDrafts } from '@/components/studio/build/build-stage';
@@ -135,9 +135,12 @@ const TONE: Record<CardState['tone'], string> = {
   ok: 'bg-success-soft text-success',
 };
 
-function PageCard({ p, b, draft, plan, mapping, design, lands, i, who }: {
-  p: ScreenPage; b?: BuildPage; draft?: PageDrafts[string]; plan: ScreensPlan | null; mapping: boolean; design: DesignTokens | null; lands: string[]; i: number; who: string | null;
+function PageCard({ p, b, draft, plan, mapping, design, lands, i, who, webUrl }: {
+  p: ScreenPage; b?: BuildPage; draft?: PageDrafts[string]; plan: ScreensPlan | null; mapping: boolean; design: DesignTokens | null; lands: string[]; i: number; who: string | null; webUrl?: string | null;
 }) {
+  // a photographed page opens in the running app, at the address it was photographed at (a record page: one record)
+  const at = b?.shotPath ?? (p.path.includes('[') ? null : p.path);
+  const open = b?.shot && webUrl && at ? `${webUrl}${at}` : null;
   const writing = !!draft?.sketch.length && (!b?.state || b.state === 'planned' || b.state === 'writing');
   const state = cardState(p, b, writing, plan, mapping);
   const sketch = writing ? draft!.sketch : b?.sketch?.length && b.state !== 'planned' ? b.sketch : null;
@@ -162,8 +165,16 @@ function PageCard({ p, b, draft, plan, mapping, design, lands, i, who }: {
             {lands.length > 0 && <span className="rounded-full bg-primary/10 px-1.5 py-px text-primary">{lands.join(', ')} land here</span>}
           </div>
           {b?.shot ? (
-            // eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API
-            <img src={apiUrl(b.shot)} alt={`The ${plainTitle(p)} page`} className="studio-rise aspect-[16/10] w-full rounded-md border border-border object-cover object-top" />
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API */}
+              <img src={apiUrl(b.shot)} alt={`The ${plainTitle(p)} page`} className="studio-rise aspect-[16/10] w-full rounded-md border border-border object-cover object-top" />
+              {open && (
+                <a href={open} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 self-start text-meta text-primary hover:underline">
+                  <span className="size-1.5 rounded-full bg-success" aria-hidden />
+                  Live · open <ArrowUpRight className="size-3" />
+                </a>
+              )}
+            </>
           ) : sketch ? (
             <div className="relative overflow-hidden rounded-md border border-border">
               <PageSketch sketch={sketch} design={design} building={writing || state.spin} />
@@ -192,7 +203,7 @@ function PageCard({ p, b, draft, plan, mapping, design, lands, i, who }: {
 
 /* ---------- the site map ---------- */
 
-export function SitemapView({ screens, draft, live, working, pages, drafts, design, mapping = false, roleLabels = {} }: {
+export function SitemapView({ screens, draft, live, working, pages, drafts, design, mapping = false, roleLabels = {}, webUrl = null }: {
   screens: ScreensPlan | null;
   /** the frame as the screens agent is writing it (live) */
   draft: ScreenPage[] | null;
@@ -208,6 +219,8 @@ export function SitemapView({ screens, draft, live, working, pages, drafts, desi
   mapping?: boolean;
   /** the brief's names for its roles (OWNER → "Shop owner") */
   roleLabels?: Record<string, string>;
+  /** the app running while it is built: a photographed page opens there */
+  webUrl?: string | null;
 }) {
   const all = useMemo(() => ((working && draft?.length ? draft : screens?.pages) ?? []).map(asPage).filter((p): p is ScreenPage => !!p), [working, draft, screens]);
   const surfaces = screens?.surfaces ?? {};
@@ -269,7 +282,7 @@ export function SitemapView({ screens, draft, live, working, pages, drafts, desi
               </span>
             </div>
             <ol className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {list.map((p, i) => <PageCard key={p.id} p={p} b={built.get(p.id)} draft={drafts?.[p.id]} plan={screens} mapping={mapping} design={design ?? null} lands={lands.get(p.id) ?? []} i={i} who={whoSees(p, area, roleLabels)} />)}
+              {list.map((p, i) => <PageCard key={p.id} p={p} b={built.get(p.id)} draft={drafts?.[p.id]} plan={screens} mapping={mapping} design={design ?? null} lands={lands.get(p.id) ?? []} i={i} who={whoSees(p, area, roleLabels)} webUrl={webUrl} />)}
             </ol>
           </section>
         );

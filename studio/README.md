@@ -61,13 +61,17 @@ If the Brief changed after these were made, **Approve** starts the look job agai
 
 ### 3.3 Build tab — one run from Approve to a running app
 Approving a skeleton Brief starts **two jobs at once**, shown as one page:
-1. **SPEC** (`studio/builder/src/spec-run.ts --through`): data model and workflows (≈0.5 s) → look from the Brief → demo rows loaded into the database → **site map**: a frame of every page, area and menu, then up to **10 mappers** (`sitemap.ts`) describe each designed page section by section; beside it, rules, tests and proofs run.
+1. **SPEC** (`studio/builder/src/spec-run.ts --through`): data model and workflows (≈0.5 s) → look from the Brief → demo rows loaded into the database → **site map**: a frame of every page, area and menu, then up to **10 mappers** (`sitemap.ts`) describe each designed page section by section. (Writing rules down and proving them against the API is off: it cost tokens and minutes and only listed what wasn't proven; `STUDIO_PROVE=on` brings it back.)
 2. **BUILD** (`studio/builder/src/pages-run.ts --follow`, started by the worker, `startCompanion`): a **header/footer writer per area**, then up to **12 page writers** (Opus) — each page starts the moment its map lands. Routine pages (inbox, chat, settings, staff lists/forms/records) come from **recipes** (`recipes.ts`) with no model. Every page is checked at once; failures go to a **fixer**, then a fresh rewrite, then a simpler working page.
-3. **Handover:** the SPEC writes `sitemap.done` and `spec.end` into its job folder; the BUILD waits for `spec.end`, reloads everything from disk, checks all pieces, runs `app:check`, `app:gen`, a **compile check** of the generated code (a piece whose code fails is fixed or simplified, never fatal), starts the app, and checks every page as each demo account.
+3. **Handover:** the SPEC writes `data.ready` (the data model, workflows and demo data are final and loaded into the app's database: it always loads them, even when findings are only listed), `sitemap.done` and `spec.end` into its job folder. The BUILD takes the data in at **`data.ready`** (a 1 s watcher), usually seconds after Approve and while pages are being written, and **starts the app live**.
+4. **The app, page by page** (`pages-run.ts` live rounds, `live-gen.ts`): the BUILD keeps its own copy of the spec (`<jobDir>/live`). Every 1.5 s at most, the app as it can be shown now is planned in process (`Checker.plan`: each page, header and shared view as it is when clean, else its last clean version, else a stub or the area's plain fallback header, so nothing being fixed blocks it). The first round is `app:gen --spec=<live copy>` (prune, packages, pins; the worker then starts `bun --cwd gen-projects/<slug> dev`). After that, a round that changes only the app's own web code (`web/src` outside the kit) is **written in process in 0.1–0.8 s**; anything else goes through `app:gen` again. `prisma generate`/`db push` are skipped while the schema hash in `api/prisma/.schema-hash` is unchanged.
+   - **Screenshots:** each page is photographed two at a time, a second after its current version lands (signed in as a demo account whose role may open it; a picture still showing "This page is being written." is retaken). A record page (`/x/[id]`) is shot at the first matching link a list page showed the same account. The card then shows the picture and **Live · open ↗** (the worker sends `build.app {webUrl}` once the app answers).
+   - **Compile check, warm:** once the app answers, `tsc --watch` runs on the web code (`web/.studio-check.tsconfig.json`: src/ and next-env.d.ts, not `.next` route types). A page whose generated code doesn't compile goes to a fixer **while the build is still writing** (once; refused again, its simpler working version). The API is compiled in the background whenever `app:gen` changed it. The watcher is killed when the build exits.
+5. **Check & launch:** when the last page lands, one in-process `planApp` of `specs/<slug>` is the check (`app:check`'s own), the diff and the write (usually the last 1–3 files; `app:gen` or `app:create` only when something outside the web code changed). The compile verdict is the watcher's pass after that write, the last photos are taken beside it (the launch waits for them at most 3 s past the verdict), and the worker finds the app already running. **Measured: 4.7 s** (was 61 s); a continued build 5.3 s.
 
 The page shows six progress tiles (Data model, Look, Demo data, Site map, Pages, Check & launch), the agents in three groups (Pages, Site map, Data), a website-style **Sitemap** whose page cards fill in live, one **Stop** for both jobs, and at the end the ready card with demo sign-ins. If it stops: **Continue from here** keeps every page already written and checked; **Build again** starts over.
 
-Typical run: a 35-page app live in about **4 minutes** for about **$5** (API-equivalent).
+Typical run: a 33-page app live in about **3 minutes** for about **$4.30** (API-equivalent), 31 of its pages photographed while written.
 
 ### 3.4 History, Preview, Usage
 - **History** lists every build (`/p/<slug>/build`).
@@ -126,7 +130,8 @@ The Preview shows the live site, a chat (with image attachments) and the Inbox. 
 | `STUDIO_MAPPERS` | 10 (1–16) | Site-map mappers at once |
 | `STUDIO_RECIPES` | on | `off` has writers write routine pages |
 | `STUDIO_FIX_SMALL` | on | Smaller fixer prompt |
-| `STUDIO_LIVE` | on | Live app and page photos while building |
+| `STUDIO_LIVE` | on | Page screenshots while building; `off` only stops the photos (the app is still generated page by page and running at Check & launch) |
+| `STUDIO_PROVE` | off | `on` (also add it to `INHERIT` in `studio/api/src/studio/proc.ts`) writes the rules down and proves them against the API |
 | `STUDIO_QUALITY` | on | Rendered quality checks and polish |
 | `STUDIO_KIT_BLOCKS` | off (exactly `on` enables) | Ready-made website sections |
 | `PIXABAY_API_KEY` / `PEXELS_API_KEY` | — | Stock video for film sites; without one, film uses the person's own clips or photo parallax |

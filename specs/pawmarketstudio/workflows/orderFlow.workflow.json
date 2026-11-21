@@ -1,0 +1,84 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order lifecycle",
+  "subject": "Order",
+  "initial": "AWAITING_PAYMENT",
+  "states": ["AWAITING_PAYMENT", "PAID", "COMPLETED", "CANCELLED", "REFUNDED"],
+  "final": ["COMPLETED", "CANCELLED", "REFUNDED"],
+  "transitions": [
+    {"action": "pay", "label": "Pay now", "from": ["AWAITING_PAYMENT"], "to": "PAID", "roles": "MEMBER", "pre": {"where": [{"test": {"$row.buyer.user": "$actor.id"}, "message": "Only the buyer on this order can do this."}]}, "effects": [
+      {"set": {"paidAt": "$now"}},
+      {"notify": {"to": "$row.seller.user", "title": "Payment received for order {reference}", "kind": "orders"}}
+    ]},
+    {"action": "confirmReceived", "label": "I have the pet", "from": ["PAID"], "to": "COMPLETED", "roles": "MEMBER", "pre": {"where": [{"test": {"$row.buyer.user": "$actor.id"}, "message": "Only the buyer on this order can do this."}]}, "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"transition": {"workflow": "listingFlow", "action": "markSold", "target": "$row.listing", "when": ["RESERVED"]}},
+      {"notify": {
+        "to": "$row.seller.user",
+        "title": "Order {reference} complete: your payout is released",
+        "kind": "orders"
+      }}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["AWAITING_PAYMENT"],
+      "to": "CANCELLED",
+      "roles": "MEMBER",
+      "pre": {"where": [
+        {"test": {"any": [{"$row.buyer.user": "$actor.id"}, {"$row.seller.user": "$actor.id"}]}, "message": "Only the buyer or seller on this order can do this."}
+      ]},
+      "effects": [
+        {"set": {"cancelledAt": "$now"}},
+        {"transition": {"workflow": "listingFlow", "action": "relist", "target": "$row.listing", "when": ["RESERVED"]}},
+        {"notify": {
+          "to": ["$row.buyer.user", "$row.seller.user"],
+          "title": "Order {reference} was cancelled",
+          "kind": "orders"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this order?"}
+    },
+    {
+      "action": "refund",
+      "label": "Refund buyer",
+      "from": ["PAID"],
+      "to": "REFUNDED",
+      "roles": "ADMIN",
+      "pre": {"requireNote": true},
+      "effects": [
+        {"set": {"refundedAt": "$now", "stateNote": "$note"}},
+        {"transition": {"workflow": "listingFlow", "action": "relist", "target": "$row.listing", "when": ["RESERVED"]}},
+        {"notify": {
+          "to": ["$row.buyer.user", "$row.seller.user"],
+          "title": "Order {reference} was refunded",
+          "kind": "orders"
+        }}
+      ],
+      "ui": {"danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "leaveReview",
+      "label": "Rate the seller",
+      "subject": "Order",
+      "roles": "MEMBER",
+      "when": ["COMPLETED"],
+      "input": {"rating": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Stars"}, "comment": {"type": "text", "label": "Comment"}},
+      "pre": {"where": [
+        {"test": {"$row.buyer.user": "$actor.id"}, "message": "Only the buyer on this order can do this."}
+      ]},
+      "steps": [
+        {
+          "create": "Review",
+          "data": {"order": "$row.id", "rating": "$input.rating", "seller": "$row.seller", "comment": "$input.comment", "reviewer": "$row.buyer"},
+          "as": "made"
+        },
+        {"notify": {"to": "$row.seller.user", "title": "You have a new review", "kind": "orders"}}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

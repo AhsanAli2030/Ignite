@@ -81,7 +81,16 @@ function cookieOf(header: string, host: string) {
 /** The tallest a whole-page picture gets (a change's before and after: what changed may be far down the page). */
 const FULL_MAX = 4000;
 
-export async function shoot(ctx: BrowserContext, url: string, out: string, opts: { settle?: 'idle' | 'spinners'; full?: boolean } = {}) {
+/**
+ * `links`: the same-site addresses the page links to (pathnames, no query), returned. `stale`: a text that means the page
+ * isn't the one wanted yet (a placeholder): when it shows, nothing is written and `stale` comes back true.
+ */
+export async function shoot(
+  ctx: BrowserContext,
+  url: string,
+  out: string,
+  opts: { settle?: 'idle' | 'spinners'; full?: boolean; links?: boolean; stale?: string } = {},
+): Promise<{ links: string[]; stale: boolean }> {
   const page = await ctx.newPage();
   try {
     if (opts.settle === 'spinners') {
@@ -103,6 +112,18 @@ export async function shoot(ctx: BrowserContext, url: string, out: string, opts:
         window.scrollTo(0, 0);
       }, FULL_MAX).catch(() => {});
     }
+    if (opts.stale && (await page.getByText(opts.stale).count().catch(() => 0)) > 0) return { links: [], stale: true };
+    const origin = new URL(url).origin;
+    const links = opts.links
+      ? [...new Set(((await page.$$eval('a[href]', (as) => as.map((a) => (a as HTMLAnchorElement).href)).catch(() => [])) as string[]).flatMap((h) => {
+          try {
+            const u = new URL(h);
+            return u.origin === origin ? [u.pathname] : [];
+          } catch {
+            return [];
+          }
+        }))]
+      : [];
     // the dev server's own badge (the black N in a corner) isn't part of the page
     await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' }).catch(() => undefined);
     // fonts, images and entrance animations settle after network idle
@@ -117,6 +138,7 @@ export async function shoot(ctx: BrowserContext, url: string, out: string, opts:
       await page.screenshot({ path: tmp, type: 'png' });
     }
     renameSync(tmp, out);
+    return { links, stale: false };
   } finally {
     await page.close();
   }

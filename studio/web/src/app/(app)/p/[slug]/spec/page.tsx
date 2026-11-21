@@ -309,6 +309,8 @@ function SpecStage({ slug }: { slug: string }) {
       drafts={run.on ? follow.drafts : undefined}
       design={follow.s.design ?? state.look?.design ?? null}
       roleLabels={Object.fromEntries(state.roles.map((r) => [r.name, r.label ?? r.name]))}
+      // the running app, once a page can be opened there (hidden when the build failed: its app is stopped)
+      webUrl={run.on && runBuild?.status !== 'FAILED' ? follow.s.webUrl : null}
     />
   );
   const views = run.on ? RUN_VIEWS : VIEWS;

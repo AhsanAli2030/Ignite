@@ -2083,10 +2083,21 @@ class Compiler {
               if (pair.length !== 2) this.d.error(`${where}/ends/${k}`, `${k} is two fields: [latitude, longitude]`);
               pair.forEach((fieldName, i) => fieldOf(e, fieldName, `${where}/ends/${k}/${i}`, ['int']));
             }
+          } else if (node.geo !== undefined) {
+            // a place whose position is one geo field ({ lat, lng }): `geo`, never lat / lng over it
+            if (node.lat !== undefined || node.lng !== undefined) this.d.error(`${where}/geo`, 'a map names its places\' `geo` field, or their `lat` and `lng` fields, not both');
+            if (node.bounds !== undefined) this.d.error(`${where}/bounds`, '"search as I move the map" (`bounds`) filters by int `lat` and `lng` fields; a map over a `geo` field has no `bounds`');
+            fieldOf(e, node.geo, `${where}/geo`, ['geo']);
           } else if ((node.source || node.points || !node.pick) && !((node.areas !== undefined || node.draw === 'area') && node.lat === undefined && node.lng === undefined)) {
-            if (node.lat === undefined || node.lng === undefined) this.d.error(where, 'a map of places names their `lat` and `lng` fields');
-            fieldOf(e, node.lat, `${where}/lat`, ['int']);
-            fieldOf(e, node.lng, `${where}/lng`, ['int']);
+            // a geo field named (or reached into) as lat / lng: say the one way that works
+            const geoOf = (v: unknown) => (e && typeof v === 'string' ? [...e.field.values()].find((f) => f.type === 'geo' && (v === f.name || v.replace(/^\$\w+\./, '').split('.')[0] === f.name)) : undefined);
+            const geo = geoOf(node.lat) ?? geoOf(node.lng) ?? (node.lat === undefined && node.lng === undefined && e ? [...e.field.values()].find((f) => f.type === 'geo') : undefined);
+            if (geo) this.d.error(`${where}/${node.lat !== undefined ? 'lat' : 'geo'}`, `${e!.name}.${geo.name} is a geo field: show it with \`geo: "${geo.name}"\` (no \`lat\` / \`lng\`)`);
+            else {
+              if (node.lat === undefined || node.lng === undefined) this.d.error(where, 'a map of places names their `lat` and `lng` fields (or one `geo` field)');
+              fieldOf(e, node.lat, `${where}/lat`, ['int']);
+              fieldOf(e, node.lng, `${where}/lng`, ['int']);
+            }
           }
           if (!node.source && !node.points && !node.pick && node.draw !== 'area') this.d.error(where, 'a map shows a `source` or `points`, picks a spot (`pick`) or draws a zone (`draw: "area"`)');
           if (node.draw === 'area' && !((node.record !== undefined && node.field !== undefined) || node.input !== undefined)) this.d.error(where, 'a drawing map keeps the zone in a record\'s `field` (with `record`) or a form `input`');

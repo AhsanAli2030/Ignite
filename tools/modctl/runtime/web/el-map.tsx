@@ -235,6 +235,7 @@ export function ElMap({
   points,
   lat: latField = '',
   lng: lngField = '',
+  geo: geoField,
   scale: scaleProp,
   label,
   title,
@@ -271,6 +272,8 @@ export function ElMap({
   points?: unknown;
   lat?: string;
   lng?: string;
+  /** each row's position as one `geo` field ({ lat, lng } in degrees), instead of `lat` and `lng` */
+  geo?: string;
   scale?: number;
   label?: (r: ViewRow) => string;
   title?: (r: ViewRow) => string;
@@ -314,7 +317,7 @@ export function ElMap({
   const look: MapLook = pick || drawing || legacyPin || !variant ? 'frame' : (variant as MapLook);
   // places are stored as whole numbers, degrees × 1,000,000, unless the page says otherwise
   // (a field named …E6 holds microdegrees too, whatever the page forgot to say)
-  const scale = scaleProp ?? (ends || /e6$/i.test(latField) ? 1_000_000 : 1);
+  const scale = geoField ? 1 : scaleProp ?? (ends || /e6$/i.test(latField) ? 1_000_000 : 1);
   // rows that are trips draw as a pick-up and a drop-off joined by a line, unless said otherwise
   // a price pin with nothing to say would be an empty pill: without a `label`, places are dots
   const pinStyle = pinProp ?? legacyPin ?? (ends ? 'trip' : label ? 'price' : 'dot');
@@ -340,10 +343,15 @@ export function ElMap({
             row: { ...r, kind, trip: String(r.id ?? i) },
           })),
         )
-      : rows.map((r, i) => ({ id: String(r.id ?? i), lat: coord(r[latField]) / scale, lng: coord(r[lngField]) / scale, row: r }));
+      : geoField
+        ? rows.map((r, i) => {
+            const at = r[geoField] as { lat?: unknown; lng?: unknown } | null | undefined;
+            return { id: String(r.id ?? i), lat: coord(at?.lat), lng: coord(at?.lng), row: r };
+          })
+        : rows.map((r, i) => ({ id: String(r.id ?? i), lat: coord(r[latField]) / scale, lng: coord(r[lngField]) / scale, row: r }));
     return spots.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 85);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, list.rows, points, latField, lngField, scale, JSON.stringify(ends)]);
+  }, [source, list.rows, points, latField, lngField, geoField, scale, JSON.stringify(ends)]);
   // the kinds (`category`), each with its colour; the hidden ones leave the map and the list
   const kinds = React.useMemo(() => (category ? [...new Set(places.map((p) => String(p.row[category] ?? '')).filter(Boolean))].slice(0, 8) : []), [places, category]);
   const kindColour = (p: Place) => (category ? KIND_COLOURS[Math.max(0, kinds.indexOf(String(p.row[category] ?? ''))) % KIND_COLOURS.length] : undefined);

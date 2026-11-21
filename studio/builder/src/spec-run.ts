@@ -21,7 +21,7 @@
  * cwd: the CodeCraftStarter root. stdout: NDJSON JobEvents (studio-shared). Exit 0 = the spec checks
  * clean; 2 = still failing after the fix rounds, or stopped at the cost limit; 1 = crash or bad input.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
@@ -793,6 +793,13 @@ function manifestOf(a: Args, brief: Brief) {
   return m;
 }
 
+/** Written beside, then renamed: the Build following this run reads these files while it writes them, never half of one. */
+function writeAtomic(file: string, text: string) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, text);
+  renameSync(tmp, file);
+}
+
 /**
  * Writes the manifest's app + backend (keeping a frontend and every other key a later build added), the screens
  * plan when there is one and, unless `withWorkflows` is false, the workflow files.
@@ -800,12 +807,12 @@ function manifestOf(a: Args, brief: Brief) {
 function writeSpec(a: Args, brief: Brief, withWorkflows: boolean) {
   const dir = specDir(a);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, `${a.slug}.manifest.json`), `${JSON.stringify(manifestOf(a, brief), null, 2)}\n`);
+  writeAtomic(path.join(dir, `${a.slug}.manifest.json`), `${JSON.stringify(manifestOf(a, brief), null, 2)}\n`);
   if (spec.screens) writeScreens(ROOT, a.slug, spec.screens);
   if (spec.code.size) {
     const codeDir = path.join(dir, 'code', 'api');
     mkdirSync(codeDir, { recursive: true });
-    for (const [file, source] of spec.code) writeFileSync(path.join(codeDir, `${file}.ts`), source);
+    for (const [file, source] of spec.code) writeAtomic(path.join(codeDir, `${file}.ts`), source);
   }
   if (!withWorkflows) return;
   const wfDir = path.join(dir, 'workflows');
@@ -814,7 +821,7 @@ function writeSpec(a: Args, brief: Brief, withWorkflows: boolean) {
   for (const [key, w] of spec.workflows) {
     const name = spec.files.get(key) ?? `${key}.workflow.json`;
     keep.add(name);
-    writeFileSync(path.join(wfDir, name), `${JSON.stringify(w, null, 2)}\n`);
+    writeAtomic(path.join(wfDir, name), `${JSON.stringify(w, null, 2)}\n`);
   }
   for (const f of readdirSync(wfDir)) if (f.endsWith('.json') && !keep.has(f)) rmSync(path.join(wfDir, f));
 }
@@ -1295,6 +1302,12 @@ function markSitemap(a: Args, at: { frame: boolean; mapped: number; total: numbe
   writeFileSync(path.join(a.dir, 'sitemap.done'), `${JSON.stringify({ ...at, at: new Date().toISOString() })}\n`);
 }
 
+/** `data.ready` in the job folder: the data model, workflows and demo data are final and loaded (the Build starts the app). */
+function markDataReady(a: Args) {
+  if (!a.through) return;
+  writeFileSync(path.join(a.dir, 'data.ready'), `${JSON.stringify({ at: new Date().toISOString() })}\n`);
+}
+
 async function finishScreens(a: Args, brief: Brief, agent: Agent | null) {
   if (!spec.screens) {
     lane('screens', 'failed', 'Planned when it builds');
@@ -1621,6 +1634,9 @@ async function main() {
   let screensRun: Promise<void> = Promise.resolve();
   // the written-down rules of a complex app, while they are still being written
   let plannerRun: Promise<void> = Promise.resolve();
+  // the rules written down and proven against the real API (a planner, a binder and a test run): off — they cost
+  // tokens and minutes and only ever listed what wasn't proven; STUDIO_PROVE=on brings them back
+  const PROVE = (process.env.STUDIO_PROVE ?? 'off').toLowerCase() === 'on';
   const rulesText = () => (spec.behaviours ? `\n\n<rules>\n${JSON.stringify({ rules: spec.behaviours.rules, calculations: spec.behaviours.calculations })}\n</rules>\nCarry out every rule that isn't marked unsupported.` : '');
   let screens: Agent | null = null;
 
@@ -1720,7 +1736,7 @@ async function main() {
 
     // a complex app's rules are written down beside the design, never in front of it: the data model and the
     // workflows start at once from the brief, and only the tests (written from these rules) wait for them
-    if (tier === 'complex') {
+    if (PROVE && tier === 'complex') {
       emit({ type: 'note', text: 'Writing down what this app must do, beside the design' });
       const planner = plannerAgent(PLANNER_MODEL, (b) => { spec.behaviours = b; }, () => {}, onDraft);
       plannerRun = run(planner, `${briefText}\n\n${notes}\n\nWrite the behaviours now, then call done.`, 'behaviours')
@@ -1824,6 +1840,16 @@ async function main() {
   // the last version that passed the checks and loaded (only unproven findings left): a fix round that breaks it is
   // undone, never shipped and never a reason to fail a spec that already worked
   let safe: { entities: typeof spec.entities; workflows: typeof spec.workflows; needs: typeof spec.needs; code: typeof spec.code; errors: Issue[]; round: number } | null = null;
+  // whether the spec as it stands is in the app's database: the Build following this run starts the app on it (data.ready)
+  let loaded = false;
+  // a spec that ends with findings only listed for the person goes into the app's database as it is (once per round);
+  // what the database refuses joins the findings, and blocks
+  const loadAsListed = async (errors: Issue[]): Promise<Issue[]> => {
+    if (loaded) return errors;
+    const refused = await loadData(a);
+    loaded = !refused.length;
+    return refused.length ? [...errors, ...refused] : errors;
+  };
   for (let round = 0; ; round++) {
     mergeNeeds();
     closeCreateBypasses();
@@ -1831,9 +1857,13 @@ async function main() {
     await seed(a, brief, true);
     let errors = dropBrokenCases(a, await check(a, round, () => writeSpec(a, brief, true)));
     // a clean spec goes into the app's database now, so no build ever meets demo data it can't load
-    if (!errors.length) errors = await loadData(a);
+    loaded = false;
+    if (!errors.length) {
+      errors = await loadData(a);
+      loaded = !errors.length;
+    }
     // and its rules are run for real, before anyone pays for a page
-    if (!errors.length && tier === 'complex' && a.mode === 'build') {
+    if (PROVE && !errors.length && tier === 'complex' && a.mode === 'build') {
       if (!spec.behaviours) {
         lane('check', 'working', 'Waiting for the written-down rules');
         await plannerRun;
@@ -1860,6 +1890,9 @@ async function main() {
     if (!errors.length) break;
     // from the Brief's skeleton, the data model and workflows are the Brief's decisions: what the tests can't prove is
     // listed for the person at once, never sent back to rework them (a round there only spent time and changed nothing)
+    // (the spec stands as it is, so it goes into the app's database first: what the database refuses is a blocking
+    // problem, fixed like any other)
+    if (compiledPath && errors.every(nonBlocking)) errors = await loadAsListed(errors);
     if (compiledPath && errors.every(nonBlocking)) {
       log(`not proven: ${errors.map((e) => e.message).join(' · ').slice(0, 600)}`);
       writeProof(a, { unproven: errors.map((e) => ({ where: e.where, rule: e.rule, message: e.message })) });
@@ -1873,6 +1906,7 @@ async function main() {
     const left = errors.map((e) => `${e.where}|${e.message}`).sort().join('\n');
     const unchanged = round > 0 && left === lastLeft;
     lastLeft = left;
+    if ((round >= FIX_ROUNDS || unchanged) && errors.every(nonBlocking)) errors = await loadAsListed(errors);
     if ((round >= FIX_ROUNDS || unchanged) && errors.every(nonBlocking)) {
       if (unchanged && round < FIX_ROUNDS) log(`fix round ${round} changed nothing: the ${errors.length} finding(s) are listed now, without another round`);
       // what can't be proven or fixed is listed for the person. It doesn't stop them getting an app
@@ -1896,15 +1930,18 @@ async function main() {
       writeSpec(a, brief, true);
       await seed(a, brief, true);
       const again = dropBrokenCases(a, await check(a, round + 1, () => writeSpec(a, brief, true)));
-      const loaded = again.length ? again : await loadData(a);
-      if (!loaded.length) {
+      // the version that passed had only findings that don't block it: those don't stop it loading again
+      const blocking = again.filter((e) => !nonBlocking(e));
+      const refused = blocking.length ? blocking : await loadData(a);
+      if (!refused.length) {
+        loaded = true;
         const unproven = safe.errors;
         log(`not proven: ${unproven.map((e) => e.message).join(' · ').slice(0, 600)}`);
         writeProof(a, { unproven: unproven.map((e) => ({ where: e.where, rule: e.rule, message: e.message })) });
         lane('check', 'done', `${unproven.length} thing${unproven.length === 1 ? '' : 's'} not proven: listed for you`);
         break;
       }
-      errors = loaded;
+      errors = refused;
     }
     if (round >= FIX_ROUNDS) {
       lane('check', 'failed', `${errors.length} problem${errors.length === 1 ? '' : 's'} left after ${FIX_ROUNDS} fix rounds`);
@@ -1932,6 +1969,9 @@ async function main() {
       ]);
     }
   }
+  // the data model, the workflows and the demo data are final and in the app's database: nothing below changes them or
+  // touches the app's folder, so the Build following this run starts the app now instead of at this run's end
+  if (loaded) markDataReady(a);
   await Promise.all([lookRun, screensRun, plannerRun]);
   // the plan, against the data model as it ended up (an edit's plan is checked the same way)
   if (a.mode === 'build' || spec.screens) await finishScreens(a, brief, a.mode === 'edit' ? editor : screens);

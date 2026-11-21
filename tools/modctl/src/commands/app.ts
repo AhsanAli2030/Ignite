@@ -23,7 +23,8 @@
  *                                           names and titles from seed/names.json when there is one
  *   modctl app:schemas                      (re)write the JSON Schemas for editors
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, relative } from 'node:path';
 import { execa } from 'execa';
 import { z } from 'zod';
@@ -155,7 +156,25 @@ async function inApi(root: string, args: string[], env: Record<string, string> =
   await execa(run.cmd, run.args, { cwd: join(root, 'api'), stdio: 'inherit', env: { ...process.env, ...env } });
 }
 
+/** The app's Prisma schema as one hash (every file in api/prisma/schema), or null when there is none. */
+function schemaHash(root: string): string | null {
+  const dir = join(root, 'api', 'prisma', 'schema');
+  if (!existsSync(dir)) return null;
+  const h = createHash('sha256');
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.prisma')).sort()) h.update(f).update('\0').update(readFileSync(join(dir, f)));
+  return h.digest('hex');
+}
+const schemaStamp = (root: string) => join(root, 'api', 'prisma', '.schema-hash');
+
 export async function dbPushAndSeed(root: string, opts: { reset: boolean; seed: boolean; acceptDataLoss?: boolean }): Promise<void> {
+  // the schema is the one last generated and pushed here, and its client is on disk: nothing for Prisma to do (a
+  // regenerate that only changed pages — every live round of a build, its end, a Preview change — saves ~15 s)
+  const hash = schemaHash(root);
+  const quiet = !opts.reset && !opts.seed && !opts.acceptDataLoss;
+  if (quiet && hash && existsSync(join(root, 'api', 'src', 'generated', 'prisma')) && existsSync(schemaStamp(root)) && readFileSync(schemaStamp(root), 'utf8').trim() === hash) {
+    console.log('\n  db: schema unchanged — prisma generate and db push skipped');
+    return;
+  }
   // Prisma 7's push no longer generates, so the two don't depend on each other: run them side by side
   // (the seed below still waits for both).
   // Never destructive by default: a plain push only adds/changes structure.
@@ -166,6 +185,8 @@ export async function dbPushAndSeed(root: string, opts: { reset: boolean; seed: 
     inApi(root, ['prisma', 'generate']),
     inApi(root, ['prisma', 'db', 'push', ...(opts.reset ? ['--force-reset'] : []), ...(opts.acceptDataLoss ? ['--accept-data-loss'] : [])]),
   ]);
+  // generated and pushed: the next run with this schema can skip both
+  if (hash) writeFileSync(schemaStamp(root), `${hash}\n`);
   if (opts.seed) {
     console.log('  db: seed …');
     const seed = localBin(join(root, 'api'), 'tsx', ['prisma/seed.ts']);

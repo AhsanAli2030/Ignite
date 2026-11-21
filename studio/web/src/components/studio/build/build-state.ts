@@ -20,6 +20,8 @@ export type BuildPage = {
   changed: number;
   removed?: boolean;
   shot?: string;
+  /** The address its picture was taken at (a record page's: one record's). */
+  shotPath?: string;
   /** Where the page is; older builds have no states (every page they show is built). */
   state?: PageState;
   /** The agent that wrote it, or is fixing it. */
@@ -67,6 +69,8 @@ export type BuildState = {
   done: Of<'done'> | null;
   error: string | null;
   started: boolean;
+  /** The app running while it is built (build.app): each ready page opens there. */
+  webUrl: string | null;
 };
 
 const ts = (e: StoredJobEvent) => Date.parse(e.at) || 0;
@@ -81,7 +85,7 @@ export function foldBuild(events: StoredJobEvent[]): BuildState {
   };
   const s: BuildState = {
     plan: null, design: null, direction: null, source: null, shared: null, pages: [], current: null, stage: 'look', agents: [], running: false, usage: null,
-    activity: null, activitySince: 0, feed, done: null, error: null, started: events.length > 0,
+    activity: null, activitySince: 0, feed, done: null, error: null, started: events.length > 0, webUrl: null,
   };
   let phase = '';
   for (const e of events) {
@@ -129,10 +133,15 @@ export function foldBuild(events: StoredJobEvent[]): BuildState {
       case 'usage':
         s.usage = { costUsd: e.costUsd, turns: e.turns, tokens: e.tokens };
         break;
+      case 'build.app':
+        s.webUrl = e.webUrl;
+        break;
       case 'build.shot': {
         const p = pages.get(e.page);
-        if (p) p.shot = e.url;
-        else pages.set(e.page, { id: e.page, title: e.title ?? e.page, sketch: [], at, changed: at, shot: e.url });
+        if (p) {
+          p.shot = e.url;
+          p.shotPath = e.path ?? p.shotPath;
+        } else pages.set(e.page, { id: e.page, title: e.title ?? e.page, sketch: [], at, changed: at, shot: e.url, shotPath: e.path });
         say(`Took a picture of the ${e.title ?? e.page} page`, at);
         break;
       }

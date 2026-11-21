@@ -1,0 +1,1507 @@
+{
+  "version": 2,
+  "app": {"name": "pawmarketstudio", "title": "PawMarket", "description": "An online marketplace where people list pets for sale and others browse, buy and review sellers.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5774, "apiPort": 5775}},
+  "backend": {
+    "roles": [
+      {"name": "MEMBER", "label": "Member", "staff": false, "description": "Anyone with an account: lists pets for sale, browses, buys, messages other members and leaves reviews."}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "MemberProfile", "userField": "user", "entities": [{"entity": "Order", "via": "buyer"}, {"entity": "Favourite", "via": "member"}]}
+    ],
+    "entities": [
+      {
+        "model": "MemberProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "reference": "string!unique", "displayName": "string", "email": "email!unique", "phone": {"type": "phone?", "see": "ADMIN"}, "city": "string?", "about": "text?", "photo": "image?", "averageRating": {"avg": "reviews.rating"}},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "MEM-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN", "update": "ADMIN|MEMBER", "delete": "ADMIN"},
+        "ui": {"list": ["displayName", "city", "email"], "form": ["user", "email", "displayName", "city", "about", "photo"], "search": ["displayName", "email", "city"], "public": ["displayName", "city", "about", "photo"]},
+        "detail": {"include": {"listings": ["title", "price", "state"], "reviews": ["rating", "comment"]}}
+      },
+      {
+        "model": "Listing",
+        "label": ["title"],
+        "fields": {"reference": "string!unique", "seller": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "listings"}, "title": "string", "species": {"values": ["DOG", "CAT", "BIRD", "FISH", "SMALL_ANIMAL", "REPTILE", "OTHER"]}, "breed": "string?", "ageMonths": "int?", "sex": {"values": ["MALE", "FEMALE", "UNKNOWN"], "default": "UNKNOWN"}, "description": "text", "healthInfo": "text?", "price": "money", "city": "string", "handover": {"values": ["PICKUP", "DELIVERY", "EITHER"], "default": "PICKUP"}, "photo": "image", "publishedAt": "datetime?", "removedAt": "datetime?", "reservedAt": "datetime?", "liveAt": "datetime?", "soldAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "publishedAt", "removedAt", "reservedAt", "liveAt", "soldAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "PET-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN|MEMBER", "delete": "ADMIN|MEMBER"},
+        "attachments": true,
+        "invariants": [{"test": {"$row.price": {"gte": 1}}, "message": "Price must be more than zero."}],
+        "ui": {
+          "list": ["photo", "title", "species", "price", "city", "state"],
+          "form": ["seller", "photo", "title", "species", "breed", "ageMonths", "sex", "description", "healthInfo", "price", "city", "handover"],
+          "search": ["title", "breed", "city"],
+          "public": ["title", "species", "breed", "ageMonths", "sex", "description", "healthInfo", "price", "city", "handover", "photo", "publishedAt", "seller"],
+          "publicKey": "reference",
+          "filters": {"minPrice": {"field": "price", "op": "gte"}, "maxPrice": {"field": "price", "op": "lte"}, "city": {"field": "city", "op": "eq"}, "kind": {"field": "species", "op": "in"}}
+        },
+        "publicWhere": {"state": ["LIVE"]},
+        "detail": {"include": {"orders": ["reference", "buyer", "state"]}}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "listing": {"relation": "Listing", "onDelete": "Restrict", "inverse": "orders"}, "buyer": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "purchases"}, "seller": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "sales"}, "price": "money?", "fee": {"computed": "($row.price * 5) / 100", "type": "money"}, "payout": {"computed": "$row.price - $row.fee", "type": "money"}, "handover": {"values": ["PICKUP", "DELIVERY"], "default": "PICKUP"}, "note": "text?", "paidAt": "datetime?", "completedAt": "datetime?", "cancelledAt": "datetime?", "refundedAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "price", "paidAt", "completedAt", "cancelledAt", "refundedAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "ORD-", "pad": 5, "start": 1},
+        "unique": [["listing", "buyer"]],
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN|MEMBER", "delete": "ADMIN|MEMBER"},
+        "ui": {"list": ["reference", "listing", "buyer", "seller", "price", "state"], "form": ["listing", "buyer", "seller", "handover", "note"], "search": ["reference"]},
+        "detail": {"include": {"reviews": ["rating", "comment"]}}
+      },
+      {
+        "model": "Review",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "order": {"relation": "Order", "onDelete": "Restrict", "unique": true, "inverse": "reviews"},
+          "reviewer": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "reviewsGiven"},
+          "seller": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "reviews"},
+          "rating": "int",
+          "comment": "text?"
+        },
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "REV-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN|MEMBER", "delete": "ADMIN|MEMBER"},
+        "invariants": [{"test": {"$row.rating": {"gte": 1, "lte": 5}}, "message": "Rating must be 1 to 5 stars."}],
+        "ui": {"list": ["reference", "seller", "reviewer", "rating", "comment"], "form": ["order", "reviewer", "seller", "rating", "comment"], "search": ["comment"], "public": ["rating", "comment", "seller", "reviewer"]}
+      },
+      {
+        "model": "Favourite",
+        "fields": {"member": {"relation": "MemberProfile", "onDelete": "Restrict", "inverse": "favourites"}, "listing": {"relation": "Listing", "onDelete": "Cascade", "inverse": "savedBy"}, "savedAt": "datetime=now"},
+        "system": ["savedAt"],
+        "unique": [["member", "listing"]],
+        "api": {"list": "ADMIN|MEMBER", "detail": "ADMIN|MEMBER", "create": "ADMIN|MEMBER", "update": "ADMIN|MEMBER", "delete": "ADMIN|MEMBER"},
+        "ui": {"list": ["listing", "savedAt"], "form": ["listing"]}
+      }
+    ],
+    "chat": {"direct": ["MEMBER|ADMIN"]},
+    "auth": {"reset": true, "verify": "MEMBER", "invite": false, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "ADMIN"}
+  },
+  "frontend": {
+    "theme": {"font": "nunito", "mode": "light", "preset": "nature", "radius": "lg"},
+    "brand": {"name": "PawMarket", "tagline": "Good pets, honest sellers", "logoIcon": "PawPrint"},
+    "design": {
+      "page": {"wide": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 py-8", "narrow": "max-w-2xl mx-auto px-4 sm:px-6 py-10"},
+      "shape": {"buttons": "rounded", "corners": "rounded", "shadows": "none", "radius": "md"},
+      "colors": {
+        "card": "#F7FCEF",
+        "dark": {"card": "#172A1E", "muted": "#1F3627", "accent": "#6FD08A", "border": "#2C4A36", "primary": "#6FD08A", "background": "#0F1F16", "foreground": "#E4F2E3", "mutedForeground": "#A9C4AF", "primaryForeground": "#0B1A10"},
+        "muted": "#D8EBC6",
+        "accent": "#187A1E",
+        "border": "#BEDBA6",
+        "primary": "#187A1E",
+        "background": "#E9F5DC",
+        "foreground": "#13300F",
+        "mutedForeground": "#456140",
+        "primaryForeground": "#FFFFFF"
+      },
+      "footer": {"tone": "dark"},
+      "header": {"logo": "mark", "layout": "classic"},
+      "styles": {"leadTile": "bg-muted rounded-[2.5rem] p-8 text-foreground", "tileWall": "columns-2 md:columns-3 lg:columns-5 gap-3 [&>*]:mb-3 [&>*]:break-inside-avoid", "wallTile": "bg-card rounded-3xl overflow-hidden text-foreground", "warmChip": "bg-muted/60 text-foreground rounded-full px-3 py-1 text-xs", "softPanel": "bg-card rounded-[2rem] p-6 border border-border", "sandButton": "bg-muted text-foreground rounded-2xl px-4 py-1.5 text-sm font-semibold", "waitingRow": "flex items-center gap-4 bg-card rounded-2xl px-4 py-3", "searchPlate": "bg-muted text-foreground rounded-full px-5 py-2.5 border border-transparent", "tileCaption": "px-3 py-2 text-sm font-semibold text-foreground", "sectionLabel": "text-sm font-semibold text-muted-foreground", "signalButton": "bg-primary text-primary-foreground rounded-2xl px-4 py-1.5 text-sm font-semibold", "roundIconButton": "bg-muted text-foreground rounded-full size-9 inline-flex items-center justify-center"},
+      "account": {"nav": "tabs"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "spacing": "comfortable",
+      "elements": {
+        "band": {"parts": {"root": "rounded-3xl"}},
+        "card": {
+          "parts": {"meta": "text-xs text-muted-foreground", "root": "bg-card border-0 rounded-3xl overflow-hidden", "media": "rounded-3xl overflow-hidden", "title": "text-sm font-semibold text-foreground"},
+          "variant": "horizontal"
+        },
+        "chat": {
+          "parts": {"send": "bg-primary text-primary-foreground rounded-full", "bubble": "rounded-2xl bg-card text-foreground"},
+          "variant": "split"
+        },
+        "board": {
+          "parts": {"card": "rounded-2xl bg-card border border-border", "column": "rounded-3xl bg-muted/60"},
+          "variant": "lanes"
+        },
+        "chart": {
+          "parts": {"title": "text-sm font-semibold text-muted-foreground", "total": "font-bold text-foreground"},
+          "variant": "kpi"
+        },
+        "status": {"parts": {"root": "bg-muted text-foreground text-xs rounded-full"}, "variant": "pill"},
+        "figures": {
+          "parts": {"label": "text-xs text-muted-foreground", "value": "font-semibold text-foreground"},
+          "variant": "inline"
+        },
+        "gallery": {"parts": {"dots": "text-primary", "image": "rounded-3xl"}, "variant": "carousel"},
+        "calendar": {
+          "parts": {"day": "rounded-2xl bg-card text-foreground", "header": "font-semibold text-foreground"},
+          "variant": "strip"
+        },
+        "dataTable": {
+          "parts": {"row": "border-b border-border", "head": "text-xs text-muted-foreground", "root": "bg-card rounded-3xl"},
+          "variant": "cards"
+        },
+        "emptyState": {"parts": {"root": "rounded-3xl border-border", "title": "font-semibold text-foreground"}, "variant": "dashed"},
+        "pageHeader": {
+          "parts": {"lead": "text-muted-foreground", "title": "text-title font-semibold text-foreground"},
+          "variant": "standard"
+        },
+        "accountMenu": {"face": "none", "panel": "dropdown", "variant": "name", "signedOut": "button"},
+        "notificationCenter": {"parts": {"item": "rounded-2xl", "unreadDot": "bg-primary"}, "variant": "split"},
+        "gantt": {"variant": "roadmap"},
+        "tabs": {"variant": "underline"},
+        "attachments": {"variant": "inline"},
+        "schedule": {"variant": "cards"}
+      },
+      "sections": {"align": "left"},
+      "typography": {"body": "nunito", "heading": "red-hat-display", "headingWeight": 700, "headingTracking": "normal"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"MEMBER": "member-browse", "ADMIN": "listing-moderation"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "browse", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8", "children": [
+              {"el": "div", "class": "flex justify-center pt-6 pb-3", "children": [
+                {"el": "brand", "variant": "inline", "tagline": true, "parts": {"wordmark": "text-title font-bold tracking-tight", "mark": "size-10"}}
+              ]},
+              {"el": "div", "class": "relative flex items-center justify-center border-t border-border py-2", "children": [
+                {
+                  "el": "navLinks",
+                  "variant": "underline",
+                  "phone": "scroll",
+                  "label": "Marketplace",
+                  "links": [
+                    {"label": "Browse pets", "to": "browse", "exact": true},
+                    {"label": "Sell a pet", "to": "listing-new"},
+                    {"label": "Your saved pets", "to": "saved-pets", "when": "signedIn"}
+                  ],
+                  "class": "text-sm"
+                },
+                {"el": "div", "class": "absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-2", "children": [
+                  {"el": "themeToggle", "variant": "icon"},
+                  {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16", "children": [
+            {"el": "div", "class": "bg-primary text-primary-foreground", "children": [
+              {"el": "div", "class": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 py-14 flex flex-col md:flex-row md:items-end md:justify-between gap-6", "children": [
+                {"el": "h2", "class": "text-title font-bold max-w-2xl", "text": "Got a pet who needs a new home? An admin checks every listing before anyone sees it."},
+                {"el": "a", "to": "listing-new", "class": "bg-background text-foreground rounded-2xl px-5 py-2.5 font-semibold shrink-0", "text": "List a pet"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Payment is held until the buyer has the pet. Sellers receive the price less a 5% fee."},
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "PawMarket", "lines": [
+                  {"label": "Browse pets", "to": "browse"},
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Join PawMarket", "to": "sign-up", "when": "signedOut"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "member": {"layout": "account", "access": "MEMBER", "basePath": "/account", "home": "member-browse", "menu": "member", "chrome": {
+        "frame": "sidebar",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Your PawMarket", "children": [
+            {"el": "div", "class": "px-3 pt-4 pb-2", "children": [{"el": "brand", "variant": "inline", "label": "Members"}]},
+            {"el": "navLinks", "variant": "list", "menu": "member", "label": "Your PawMarket", "class": "px-2 py-2"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border px-3 py-3", "children": [
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "align": "start"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background/95 border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center gap-3 px-4 py-2.5 md:hidden", "children": [
+              {"el": "mobileNav", "menu": "member", "side": "left", "theme": true},
+              {"el": "brand", "variant": "mark"},
+              {"el": "span", "class": "text-sm font-semibold text-foreground", "text": "PawMarket"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [{"el": "bell"}]}
+            ]},
+            {"el": "div", "class": "hidden md:flex items-center gap-3 px-6 py-2.5", "children": [
+              {"el": "span", "class": "@sectionLabel", "text": "Good pets, honest sellers"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "a", "to": "listing-new", "class": "@signalButton inline-flex items-center gap-1.5", "children": [{"el": "icon", "icon": "PlusCircle"}, "List a pet"]},
+                {"el": "bell"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 text-xs text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1", "children": [
+            {"el": "span", "text": "Payments are held until you confirm you have the pet."},
+            {"el": "smallPrint", "variant": "inline", "class": "ml-auto"}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "listing-moderation", "menu": "admin", "chrome": {
+        "frame": "tabs",
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 py-3", "children": [
+              {"el": "div", "class": "flex items-center gap-3 min-w-0", "children": [
+                {"el": "brand", "variant": "inline", "label": "Checks desk", "home": "listing-moderation"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "admin", "phone": "scroll", "label": "Back office sections"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-10", "children": [
+            {"el": "div", "class": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground", "children": [
+              {"el": "p", "text": "Payments stay held until the buyer confirms they have the pet. The fee is 5%."},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Browse pets", "page": "browse"}], "notifications": {"roles": "MEMBER", "page": "member-notifications"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "PawPrint"},
+        {"label": "Join PawMarket", "page": "sign-up", "icon": "Tag"}
+      ],
+      "byRole": {
+        "MEMBER": [
+          {"label": "Your profile", "page": "profile", "icon": "IdCard"},
+          {"label": "Account settings", "page": "member-settings", "icon": "KeyRound"}
+        ],
+        "ADMIN": [{"label": "Account settings", "page": "admin-settings", "icon": "ShieldCheck"}]
+      }
+    }},
+    "footer": {"note": "© PawMarket", "about": "Good pets, honest sellers.", "columns": [
+      {"title": "PawMarket", "links": [
+        {"label": "Browse pets", "page": "browse"},
+        {"label": "Sign in", "page": "sign-in"},
+        {"label": "Join", "page": "sign-up"}
+      ]}
+    ]},
+    "menus": {
+      "member": [
+        {"label": "Pets", "items": [
+          {"label": "Browse pets", "page": "member-browse", "icon": "Search"},
+          {"label": "Saved pets", "page": "saved-pets", "icon": "Heart"}
+        ]},
+        {"label": "Selling and buying", "items": [
+          {"label": "My listings", "page": "my-listings", "icon": "Tag"},
+          {"label": "List a pet", "page": "listing-new", "icon": "PlusCircle"},
+          {"label": "My orders", "page": "my-orders", "icon": "Package"},
+          {"label": "Reviews", "page": "my-reviews", "icon": "Star"}
+        ]},
+        {"label": "Talk", "items": [
+          {"label": "Messages", "page": "messages", "icon": "MessageCircle"},
+          {"label": "Notifications", "page": "member-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Checks", "items": [
+          {"label": "Listings to review", "page": "listing-moderation", "icon": "ClipboardCheck", "badge": {"entity": "Listing", "states": ["PENDING_REVIEW"]}},
+          {"label": "All listings", "page": "admin-listings", "icon": "Tag"},
+          {"label": "All orders", "page": "admin-orders", "icon": "Package", "badge": {"entity": "Order", "states": ["PAID"]}},
+          {"label": "Reviews", "page": "admin-reviews", "icon": "Star"}
+        ]},
+        {"label": "Marketplace", "items": [
+          {"label": "Members", "page": "admin-members", "icon": "Users"},
+          {"label": "People", "page": "admin-people", "icon": "UserCog"},
+          {"label": "Marketplace sales", "page": "admin-reports", "icon": "LineChart"},
+          {"label": "Messages", "page": "admin-messages", "icon": "MessageCircle"},
+          {"label": "Notifications", "page": "admin-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"MemberProfile": {"name": "Member", "plural": "Members", "icon": "User"}, "Listing": {"name": "Listing", "plural": "Listings", "icon": "PawPrint"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Package"}, "Review": {"name": "Review", "plural": "Reviews", "icon": "Star"}, "Favourite": {"name": "Saved pet", "plural": "Saved pets", "icon": "Heart"}},
+      "states": {
+        "listingFlow": {"PENDING_REVIEW": {"text": "Awaiting review", "tone": "warning", "icon": "Hourglass"}, "LIVE": {"text": "Live", "tone": "success", "icon": "BadgeCheck"}, "RESERVED": {"text": "Reserved", "tone": "info", "icon": "Lock"}, "SOLD": {"text": "Sold", "tone": "muted", "icon": "CircleCheck"}, "REMOVED": {"text": "Removed", "tone": "danger", "icon": "Ban"}},
+        "orderFlow": {"AWAITING_PAYMENT": {"text": "Awaiting payment", "tone": "warning", "icon": "Clock"}, "PAID": {"text": "Paid, held", "tone": "info", "icon": "Wallet"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "PackageCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "XCircle"}, "REFUNDED": {"text": "Refunded", "tone": "danger", "icon": "Undo2"}}
+      },
+      "enums": {
+        "Listing.species": {"DOG": {"text": "Dog", "icon": "Dog"}, "CAT": {"text": "Cat", "icon": "Cat"}, "BIRD": {"text": "Bird", "icon": "Bird"}, "FISH": {"text": "Fish", "icon": "Fish"}, "SMALL_ANIMAL": {"text": "Small animal", "icon": "Rabbit"}, "REPTILE": {"text": "Reptile", "icon": "Turtle"}, "OTHER": {"text": "Other", "icon": "PawPrint"}},
+        "Listing.handover": {"PICKUP": {"text": "Pickup"}, "DELIVERY": {"text": "Delivery"}, "EITHER": {"text": "Pickup or delivery"}}
+      },
+      "fields": {"Listing.ageMonths": "Age (months)", "Listing.healthInfo": "Health and vaccinations", "Order.fee": "Marketplace fee", "Order.payout": "Seller receives", "Review.rating": "Stars"},
+      "formats": {"Listing.photo": {"image": {"size": "md", "shape": "square"}}, "MemberProfile.photo": {"avatar": true}}
+    },
+    "pages": [
+      {
+        "id": "browse",
+        "surface": "entry",
+        "path": "/",
+        "title": "Browse pets",
+        "layout": "wide",
+        "query": {"kind": {"of": "Listing.species", "multiple": true}, "minPrice": "money", "maxPrice": "money", "city": "string"},
+        "view": [
+          {"el": "section", "class": "flex flex-col gap-4 pb-6", "children": [
+            {"el": "use", "view": "collarTagMark"},
+            {"el": "h1", "class": "text-display font-bold text-foreground", "text": "Pets looking for a new home"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Every listing is checked by our team before it appears here. Your payment is held until you have the pet."},
+            {"el": "form", "class": "@searchPlate flex flex-wrap items-end gap-3", "action": {"query": "browse"}, "initial": {"city": "$query.city", "minPrice": "$query.minPrice", "maxPrice": "$query.maxPrice"}, "children": [
+              {"el": "field", "name": "city", "label": "City", "placeholder": "Any city"},
+              {"el": "field", "name": "minPrice", "label": "From"},
+              {"el": "field", "name": "maxPrice", "label": "Up to"},
+              {"el": "button", "action": "submit", "class": "@signalButton", "text": "Find pets"}
+            ]},
+            {"el": "filters", "page": "browse", "variant": "bar", "count": {"entity": "Listing", "public": true}, "sections": [{"kind": "choice", "title": "Kind of pet", "param": "kind"}]}
+          ]},
+          {"el": "hr", "class": "border-border"},
+          {"el": "section", "class": "pt-6", "children": [
+            {"el": "h2", "class": "text-title font-bold text-foreground mb-4", "text": "Pets for sale"},
+            {
+              "el": "each",
+              "class": "grid gap-4 md:grid-cols-2",
+              "as": "p",
+              "source": {"entity": "Listing", "public": true, "sort": "publishedAt:desc", "limit": 48},
+              "empty": [
+                {"el": "div", "class": "flex flex-col gap-3 py-10", "children": [
+                  {"el": "emptyState", "icon": "PawPrint", "title": "No pets match that search", "text": "Try another city or a wider price range, or list a pet of your own.", "action": {"label": "Join to list a pet", "to": "sign-up"}},
+                  {"el": "a", "to": "browse", "class": "@sandButton self-start", "text": "Clear the search"},
+                  {"el": "a", "to": "sign-in", "class": "text-sm text-muted-foreground underline", "text": "Already a member? Sign in"}
+                ]}
+              ],
+              "children": [
+                {"el": "card", "variant": "horizontal", "image": "$p.photo.url", "title": "{$p.title}", "subtitle": "{$p.species} · {$p.breed}", "meta": "{$p.city} · {plural:$p.ageMonths|# month|# months} old · {$p.handover}", "price": "$p.price", "to": {"page": "listing-detail", "params": {"id": "$p.id"}}}
+              ]
+            }
+          ]}
+        ]
+      },
+      {"id": "listing-detail", "surface": "entry", "path": "/pets/[id]", "title": "{$page.listing.title}", "layout": "wide", "load": {"listing": {"entity": "Listing", "by": {"reference": "$params.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "browse", "class": "inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All pets"]},
+        {"el": "div", "class": "mt-6 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "label": "Photos", "class": "lg:col-span-7", "children": [
+            {"el": "gallery", "cover": "{$page.listing.photo.url}", "alt": "{$page.listing.title}"}
+          ]},
+          {"el": "section", "label": "About this pet", "class": "lg:col-span-5 flex flex-col gap-6", "children": [
+            {"el": "div", "class": "@softPanel flex flex-col gap-5", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "span", "class": "@warmChip self-start", "text": "{$page.listing.species}"},
+                  {"el": "h1", "class": "text-title font-bold text-foreground", "text": "{$page.listing.title}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$page.listing.city}"}
+                ]},
+                {"el": "use", "view": "collarTagMark"}
+              ]},
+              {"el": "p", "class": "text-display font-bold text-foreground", "text": "{money:$page.listing.price}"},
+              {"el": "facts", "record": "$page.listing", "fields": ["breed", "ageMonths", "sex", "handover"], "variant": "tiles"},
+              {"el": "div", "class": "flex items-center gap-3 border-t border-border pt-4", "children": [
+                {"el": "icon", "icon": "Star", "class": "text-primary"},
+                {"el": "div", "class": "flex flex-col", "children": [
+                  {"el": "span", "class": "text-sm font-semibold text-foreground", "text": "Sold by {$page.listing.seller}"},
+                  {"el": "span", "class": "text-xs text-muted-foreground", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "Review",
+                      "public": true,
+                      "filter": {"where": {"seller": "$page.listing.seller"}}
+                    }},
+                    " buyer reviews"
+                  ]}
+                ]},
+                {"el": "a", "roles": "MEMBER", "to": {"page": "seller-profile", "params": {"id": "$page.listing.seller.id"}}, "class": "ml-auto @sandButton", "text": "See seller"}
+              ]},
+              {"el": "div", "roles": "MEMBER", "class": "flex flex-wrap items-center gap-3", "children": [
+                {"el": "button", "class": "@signalButton px-6 py-2.5 text-base", "action": {"transition": "listingFlow.reserve", "record": "$page.listing"}, "text": "Buy this pet", "pendingText": "Reserving…", "onDone": {
+                  "to": "my-orders",
+                  "toast": "Reserved. Pay for the order to hold {$page.listing.title}."
+                }},
+                {"el": "toggle", "entity": "Favourite", "field": "listing", "target": "$page.listing", "variant": "pill", "label": "Save", "labelOn": "Saved", "undo": true}
+              ]},
+              {"el": "p", "roles": "MEMBER", "class": "text-xs text-muted-foreground", "text": "Buying reserves the pet for you. Your payment is held until you confirm you have the pet; then the seller is paid."},
+              {"el": "div", "when": "signedOut", "class": "flex flex-wrap items-center gap-3", "children": [
+                {"el": "a", "to": {"page": "sign-in", "next": true}, "class": "@signalButton px-6 py-2.5 text-base", "text": "Sign in to buy"},
+                {"el": "a", "to": "sign-up", "class": "text-sm font-semibold text-foreground underline underline-offset-4", "text": "New here? Join PawMarket"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "checkedPaw"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Checked by a PawMarket admin before it went live on {date:$page.listing.publishedAt}."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "label": "Health and vaccinations", "class": "mt-12 grid gap-8 border-t border-border pt-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-7 flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "text-xl font-bold text-foreground", "text": "About {$page.listing.title}"},
+            {"el": "prose", "value": "{$page.listing.description}"}
+          ]},
+          {"el": "div", "class": "lg:col-span-5 flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "text-xl font-bold text-foreground", "text": "Health and vaccinations"},
+            {"el": "prose", "when": {"$page.listing.healthInfo": {"isNull": false}}, "value": "{$page.listing.healthInfo}", "variant": "card"},
+            {"el": "p", "when": {"$page.listing.healthInfo": {"isNull": true}}, "class": "text-sm text-muted-foreground", "text": "The seller hasn't added health details yet. Ask them about vaccinations and vet checks before you buy."}
+          ]}
+        ]},
+        {"el": "section", "label": "Ask the seller", "class": "mt-12 border-t border-border pt-10 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-3", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-xl font-bold text-foreground", "text": "Ask the seller"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Questions about temperament, feeding or handover? Message {$page.listing.seller} before you buy."}
+            ]},
+            {"el": "div", "roles": "MEMBER", "class": "flex gap-3", "children": [
+              {"el": "a", "to": "messages", "class": "@sandButton", "text": "All messages"},
+              {"el": "a", "to": "saved-pets", "class": "@sandButton", "text": "Saved pets"}
+            ]}
+          ]},
+          {"el": "chat", "roles": "MEMBER", "title": "Messages about {$page.listing.title}", "height": "h-[32rem]"},
+          {"el": "div", "when": "signedOut", "class": "@leadTile flex flex-wrap items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "text-base font-semibold", "text": "Sign in to message the seller and save this pet for later."},
+            {"el": "a", "to": {"page": "sign-in", "next": true}, "class": "@signalButton", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen flex items-center justify-center px-4 py-12", "children": [
+          {"el": "div", "class": "w-full max-w-sm flex flex-col gap-6", "children": [
+            {"el": "use", "view": "collarTagMark"},
+            {"el": "div", "children": [
+              {"el": "h1", "class": "text-title font-bold text-foreground", "text": "Sign in to PawMarket"},
+              {"el": "p", "class": "text-muted-foreground mt-2", "text": "Every pet here is checked by our team before it goes live, and your payment is held until you have the pet."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "onDone": {"to": "browse"}},
+            {"el": "hr", "class": "border-border"},
+            {"el": "p", "class": "text-sm text-foreground", "children": [
+              "New to PawMarket? ",
+              {"el": "a", "to": "sign-up", "class": "font-semibold text-primary underline", "text": "Join as a member"}
+            ]},
+            {"el": "a", "to": "browse", "class": "text-sm text-muted-foreground underline", "text": "Look at the pets first"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Join PawMarket", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen flex items-center justify-center px-4 py-12", "children": [
+          {"el": "div", "class": "w-full max-w-sm flex flex-col gap-6", "children": [
+            {"el": "use", "view": "collarTagMark"},
+            {"el": "h1", "class": "text-title font-semibold text-foreground", "text": "Join PawMarket"},
+            {"el": "p", "class": "text-muted-foreground", "text": "One account to list your pets and to buy from checked sellers."},
+            {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "member-browse"}},
+            {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+              "Already a member? ",
+              {"el": "a", "to": "sign-in", "class": "font-semibold text-primary underline", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "member-browse",
+        "surface": "member",
+        "path": "/account/browse",
+        "title": "Browse pets",
+        "roles": "MEMBER",
+        "layout": "wide",
+        "query": {"q": "string", "kind": {"of": "Listing.species", "multiple": true}, "minPrice": "money", "maxPrice": "money", "city": "string"},
+        "view": [
+          {"el": "use", "view": "collarTagMark"},
+          {"el": "pageHeader", "title": "Browse pets", "lead": "Every pet here has been checked by our team before going live."},
+          {"el": "section", "label": "Find a pet", "class": "flex flex-wrap items-center gap-3 mb-6", "children": [
+            {"el": "form", "action": {"query": "member-browse"}, "initial": {"q": "$query.q", "city": "$query.city"}, "class": "@searchPlate flex flex-wrap items-center gap-3 flex-1", "children": [
+              {"el": "input", "name": "q", "placeholder": "Breed or title", "class": "bg-transparent flex-1 min-w-40"},
+              {"el": "input", "name": "city", "placeholder": "City", "class": "bg-transparent w-36"},
+              {"el": "button", "action": "submit", "text": "Search", "class": "@signalButton"}
+            ]},
+            {"el": "filters", "page": "member-browse", "variant": "sheet", "count": {"entity": "Listing", "filter": {"state": ["LIVE"]}}, "sections": [
+              {"kind": "choice", "title": "Kind of pet", "param": "kind"},
+              {"kind": "range", "title": "Price", "min": "minPrice", "max": "maxPrice", "bounds": [0, 300000], "step": 1000}
+            ]}
+          ]},
+          {"el": "h2", "class": "@sectionLabel mb-3", "text": "Pets for sale"},
+          {
+            "el": "each",
+            "source": {"entity": "Listing", "filter": {"state": ["LIVE"]}, "sort": "publishedAt:desc", "limit": 60},
+            "as": "p",
+            "tag": "div",
+            "class": "grid gap-4 md:grid-cols-2 xl:grid-cols-3",
+            "children": [
+              {"el": "card", "variant": "horizontal", "image": "{$p.photo.url}", "title": "{$p.title}", "subtitle": "{$p.species} · {$p.breed}", "meta": "{$p.city} · {plural:$p.ageMonths|# month|# months} old", "price": "$p.price", "to": {"page": "listing-detail", "params": {"id": "$p.reference"}}, "overlay": [
+                {"el": "toggle", "entity": "Favourite", "field": "listing", "target": "$p", "variant": "heart", "label": "Save {$p.title}", "labelOn": "Saved", "undo": true}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "PawPrint", "title": "No pets match that search", "text": "Try another kind of pet, a wider price or a different city — or list a pet of your own.", "action": {"label": "List a pet", "to": "listing-new"}}
+            ]
+          }
+        ]
+      },
+      {"id": "my-listings", "surface": "member", "path": "/account/listings", "title": "My listings", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "My listings", "lead": "Each listing is checked by our team before it goes live.", "actions": [{"label": "List a pet", "to": "listing-new", "icon": "PlusCircle"}]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "all", "label": "All", "children": [{"el": "use", "view": "memberListingTags", "with": {"states": "all"}}]},
+          {"id": "review", "label": "Awaiting review", "count": {"entity": "Listing", "filter": {"state": ["PENDING_REVIEW"]}}, "children": [
+            {"el": "block", "block": {
+              "type": "cards",
+              "entity": "Listing",
+              "scope": "own",
+              "filter": {"state": ["PENDING_REVIEW"]},
+              "titleField": "title",
+              "image": "photo",
+              "fields": ["species", "price", "city", "reference"],
+              "rowLink": {"page": "listing-edit"},
+              "rowActions": {"transitions": ["withdraw"]},
+              "empty": "Nothing waiting for a check."
+            }}
+          ]},
+          {"id": "live", "label": "Live", "children": [
+            {"el": "block", "block": {
+              "type": "cards",
+              "entity": "Listing",
+              "scope": "own",
+              "filter": {"state": ["LIVE"]},
+              "titleField": "title",
+              "image": "photo",
+              "fields": ["species", "price", "city", "publishedAt"],
+              "rowLink": {"page": "listing-edit"},
+              "rowActions": {"transitions": ["withdraw"]},
+              "empty": "None of your pets are live right now."
+            }}
+          ]},
+          {"id": "reserved", "label": "Reserved", "children": [
+            {"el": "block", "block": {
+              "type": "cards",
+              "entity": "Listing",
+              "scope": "own",
+              "filter": {"state": ["RESERVED"]},
+              "titleField": "title",
+              "image": "photo",
+              "fields": ["species", "price", "city", "reference"],
+              "empty": "No pets reserved by a buyer yet."
+            }}
+          ]},
+          {"id": "sold", "label": "Sold", "children": [
+            {"el": "block", "block": {
+              "type": "cards",
+              "entity": "Listing",
+              "scope": "own",
+              "filter": {"state": ["SOLD"]},
+              "titleField": "title",
+              "image": "photo",
+              "fields": ["species", "price", "city", "reference"],
+              "empty": "No sales yet."
+            }}
+          ]},
+          {"id": "removed", "label": "Removed", "children": [
+            {"el": "block", "block": {
+              "type": "cards",
+              "entity": "Listing",
+              "scope": "own",
+              "filter": {"state": ["REMOVED"]},
+              "titleField": "title",
+              "image": "photo",
+              "fields": ["species", "price", "city", "reference"],
+              "empty": "Nothing withdrawn or turned down."
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "listing-new", "surface": "member", "path": "/account/listings/new", "title": "List a pet", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "List a pet", "lead": "Tell buyers who this pet is. Start with a good photo."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_20rem] items-start", "children": [
+          {"el": "div", "class": "@softPanel rounded-[2.5rem] pt-10 relative", "children": [
+            {"el": "div", "class": "absolute left-1/2 top-4 -translate-x-1/2 size-4 rounded-full border-2 border-primary bg-background"},
+            {
+              "el": "form",
+              "create": "Listing",
+              "columns": 2,
+              "fields": [
+                {"name": "photo", "label": "Photo of the pet", "hint": "One clear photo in daylight works best.", "wide": true},
+                {"name": "title", "wide": true, "placeholder": "Golden Retriever puppy"},
+                "species",
+                "breed",
+                "ageMonths",
+                "sex",
+                {"name": "description", "wide": true, "rows": 5},
+                {"name": "healthInfo", "wide": true, "rows": 3, "hint": "Vaccinations, microchip, vet checks."},
+                "price",
+                "city",
+                {"name": "handover", "wide": true}
+              ],
+              "submit": "Send for review",
+              "onDone": {"to": "my-listings", "toast": "Thanks — {$result.title} is waiting for a check"}
+            }
+          ]},
+          {"el": "aside", "class": "@leadTile space-y-4", "children": [
+            {"el": "h2", "class": "font-semibold text-lg", "text": "What happens next"},
+            {"el": "p", "class": "text-sm", "text": "An admin checks every new listing before it goes live. You'll get a notification when yours is approved, or a note saying what to change."},
+            {"el": "p", "class": "text-sm", "text": "Once it's live, buyers can reserve the pet and pay. The money is held until they confirm they have the pet; you receive the price less a 5% marketplace fee."},
+            {"el": "a", "to": "my-listings", "class": "@sandButton inline-block", "text": "See my listings"}
+          ]}
+        ]}
+      ]},
+      {"id": "listing-edit", "surface": "member", "path": "/account/listings/[id]/edit", "title": "Edit {$page.l.title}", "roles": "MEMBER", "layout": "wide", "load": {"l": {"entity": "Listing", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "Edit {$page.l.title}", "lead": "Change what buyers see on this pet's tag.", "back": {"to": "my-listings", "label": "My listings"}},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_18rem]", "children": [
+          {"el": "div", "class": "@softPanel", "children": [
+            {
+              "el": "form",
+              "edit": "$page.l",
+              "columns": 2,
+              "fields": [
+                {"name": "photo", "label": "Photo of the pet", "wide": true},
+                {"name": "title", "wide": true},
+                "species",
+                "breed",
+                "ageMonths",
+                "sex",
+                {"name": "description", "wide": true, "rows": 5},
+                {"name": "healthInfo", "wide": true, "rows": 4},
+                "price",
+                "city",
+                "handover"
+              ],
+              "submit": "Save changes",
+              "onDone": {"to": "my-listings", "toast": "Saved {$result.title}"}
+            }
+          ]},
+          {"el": "aside", "class": "space-y-3 text-sm", "children": [
+            {"el": "h2", "class": "@sectionLabel", "text": "Good to know"},
+            {"el": "p", "text": "A clear photo in daylight and an honest health note help buyers decide."},
+            {"el": "p", "text": "Price is what the buyer pays; you receive it less the 5% marketplace fee once they confirm they have the pet."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "member", "path": "/account/orders", "title": "My orders", "roles": "MEMBER", "layout": "wide", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "My orders", "lead": "Pets you're buying and pets you've sold. Payment is held until the buyer has the pet."},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "purchases", "label": "Purchases", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-3",
+              "source": {"entity": "Order", "filter": {"where": {"buyer": "$page.me.id"}}, "sort": "createdAt:desc", "limit": 50},
+              "as": "o",
+              "live": 20,
+              "empty": [
+                {"el": "emptyState", "icon": "Package", "title": "No purchases yet", "text": "Find a pet you'd love and press Buy this pet.", "action": {"label": "Browse pets", "to": "member-browse"}}
+              ],
+              "children": [
+                {"el": "article", "class": "@softPanel flex flex-col gap-3", "children": [
+                  {"el": "div", "class": "flex flex-wrap items-start justify-between gap-3", "children": [
+                    {"el": "div", "children": [
+                      {"el": "a", "class": "text-lg font-semibold", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "text": "{$o.listing.title}"},
+                      {"el": "p", "class": "@sectionLabel", "text": "{$o.reference} · from {$o.seller.displayName}"}
+                    ]},
+                    {"el": "div", "children": [{"el": "status", "value": "$o.state", "audience": "customer"}]}
+                  ]},
+                  {"el": "p", "class": "text-2xl font-bold", "text": "{money:$o.price}"},
+                  {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                    {"el": "button", "class": "@signalButton", "action": {"transition": "orderFlow.pay", "record": "$o"}, "text": "Pay now", "pendingText": "Paying…"},
+                    {"el": "button", "class": "@signalButton", "action": {"transition": "orderFlow.confirmReceived", "record": "$o"}, "text": "I have the pet"},
+                    {"el": "button", "class": "@sandButton", "action": {"transition": "orderFlow.cancel", "record": "$o"}, "text": "Cancel"},
+                    {"el": "a", "class": "@sandButton", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "text": "Open order"}
+                  ]},
+                  {"el": "form", "when": {"$o.state": "COMPLETED"}, "class": "flex flex-wrap items-center gap-3 border-t border-border pt-3", "action": {"procedure": "leaveReview", "record": "$o"}, "children": [
+                    {"el": "span", "class": "@sectionLabel", "text": "Rate the seller"},
+                    {"el": "rating", "name": "rating", "labels": ["Poor", "Fair", "Good", "Great", "Excellent"]},
+                    {"el": "error"},
+                    {"el": "button", "class": "@sandButton", "action": "submit", "text": "Send stars", "pendingText": "Sending…"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "sales", "label": "Sales", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-3",
+              "source": {"entity": "Order", "filter": {"where": {"seller": "$page.me.id"}}, "sort": "createdAt:desc", "limit": 50},
+              "as": "o",
+              "live": 20,
+              "empty": [
+                {"el": "emptyState", "icon": "Tag", "title": "No sales yet", "text": "List a pet and orders from buyers will show here.", "action": {"label": "List a pet", "to": "listing-new"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@softPanel flex flex-wrap items-center justify-between gap-4", "children": [
+                  {"el": "div", "class": "flex flex-col", "children": [
+                    {"el": "a", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "children": [{"el": "strong", "text": "{$o.listing.title}"}]},
+                    {"el": "small", "class": "@sectionLabel", "text": "{$o.reference} · bought by {$o.buyer.displayName}"}
+                  ]},
+                  {"el": "div", "class": "flex flex-col text-right", "children": [
+                    {"el": "strong", "class": "text-2xl", "text": "{money:$o.payout}"},
+                    {"el": "small", "class": "@sectionLabel", "text": "you receive · {money:$o.price} less {money:$o.fee} fee"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$o.state"}]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {
+        "id": "order-detail",
+        "surface": "member",
+        "path": "/account/orders/[id]",
+        "title": "Order {$page.o.reference}",
+        "roles": "MEMBER",
+        "layout": "wide",
+        "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}, "live": 10}, "pet": {"entity": "Listing", "by": {"id": "$page.o.listing"}}},
+        "view": [
+          {"el": "breadcrumbs", "variant": "back"},
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]", "children": [
+            {"el": "section", "class": "flex flex-col gap-8", "children": [
+              {"el": "div", "class": "flex flex-wrap items-start gap-5", "children": [
+                {"el": "img", "src": "{$page.pet.photo.url}", "alt": "{$page.o.listing.title}", "width": 160, "class": "size-32 rounded-3xl object-cover bg-muted"},
+                {"el": "div", "class": "flex min-w-0 flex-1 flex-col gap-2", "children": [
+                  {"el": "use", "view": "collarTagMark"},
+                  {"el": "p", "class": "@sectionLabel", "text": "Order {$page.o.reference}"},
+                  {"el": "h1", "class": "text-title font-bold text-foreground", "children": [
+                    {"el": "a", "to": {"page": "listing-detail", "params": {"id": "$page.o.listing"}}, "class": "hover:underline", "text": "{$page.o.listing.title}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$page.o.state"}]},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                    "Sold by ",
+                    {"el": "a", "to": {"page": "seller-profile", "params": {"id": "$page.o.seller"}}, "class": "font-semibold text-foreground underline", "text": "{$page.o.seller.displayName}"},
+                    " to {$page.o.buyer.displayName} · {$page.o.handover}"
+                  ]}
+                ]}
+              ]},
+              {"el": "section", "class": "flex flex-col gap-0", "label": "Order history", "children": [
+                {"el": "h2", "class": "text-lg font-bold text-foreground mb-4", "text": "Order history"},
+                {"el": "ol", "class": "relative border-l-2 border-border ml-3 flex flex-col gap-8", "children": [
+                  {"el": "li", "class": "pl-6 relative", "children": [
+                    {"el": "span", "class": "absolute -left-[9px] top-1 size-4 rounded-full bg-primary"},
+                    {"el": "p", "class": "font-semibold text-foreground", "text": "Pet reserved for you"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "The listing came off sale the moment this order was made, so nobody else can buy it."}
+                  ]},
+                  {"el": "li", "class": "pl-6 relative", "children": [
+                    {"el": "span", "class": "absolute -left-[9px] top-1 size-4 rounded-full border-2 border-border bg-background", "classIf": [
+                      {"when": {"$page.o.paidAt": {"isNull": false}}, "class": "bg-primary border-primary"}
+                    ]},
+                    {"el": "p", "class": "font-semibold text-foreground", "text": "Paid and held"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.o.paidAt": {"isNull": false}}, "text": "Paid {datetime:$page.o.paidAt}. PawMarket holds the money until the buyer says they have the pet."},
+                    {"el": "div", "when": {"$page.o.state": "AWAITING_PAYMENT"}, "class": "mt-3 flex flex-col gap-3 @softPanel", "children": [
+                      {"el": "p", "class": "text-sm text-foreground", "text": "Payment of {money:$page.o.price} is waiting. It is held by PawMarket, not sent to the seller, until you confirm you have the pet."},
+                      {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                        {"el": "button", "class": "@signalButton", "action": {"transition": "orderFlow.pay", "record": "$page.o"}, "text": "Pay now", "pendingText": "Paying…"},
+                        {"el": "button", "class": "@sandButton", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "text": "Cancel order", "pendingText": "Cancelling…"}
+                      ]}
+                    ]}
+                  ]},
+                  {"el": "li", "class": "pl-6 relative", "when": {"$page.o.state": ["AWAITING_PAYMENT", "PAID", "COMPLETED"]}, "children": [
+                    {"el": "span", "class": "absolute -left-[9px] top-1 size-4 rounded-full border-2 border-border bg-background", "classIf": [{"when": {"$page.o.state": "COMPLETED"}, "class": "bg-primary border-primary"}]},
+                    {"el": "p", "class": "font-semibold text-foreground", "text": "Handed over and complete"},
+                    {"el": "div", "when": {"$page.o.state": "COMPLETED"}, "class": "flex items-center gap-3", "children": [
+                      {"el": "use", "view": "checkedPaw"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "The buyer confirmed they have the pet on {datetime:$page.o.completedAt}. The seller's payout was released."}
+                    ]},
+                    {"el": "div", "when": {"$page.o.state": "PAID"}, "class": "mt-3 flex flex-col gap-3 @softPanel", "children": [
+                      {"el": "p", "class": "text-sm text-foreground", "text": "Once the pet is home with you, confirm it here. That releases {money:$page.o.payout} to the seller."},
+                      {"el": "div", "children": [
+                        {"el": "button", "class": "@signalButton", "action": {"transition": "orderFlow.confirmReceived", "record": "$page.o"}, "text": "I have the pet", "pendingText": "Confirming…"}
+                      ]}
+                    ]}
+                  ]},
+                  {"el": "li", "class": "pl-6 relative", "when": {"$page.o.state": "CANCELLED"}, "children": [
+                    {"el": "span", "class": "absolute -left-[9px] top-1 size-4 rounded-full bg-muted-foreground"},
+                    {"el": "p", "class": "font-semibold text-foreground", "text": "Cancelled"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "Cancelled {datetime:$page.o.cancelledAt}. The pet went back on sale."}
+                  ]},
+                  {"el": "li", "class": "pl-6 relative", "when": {"$page.o.state": "REFUNDED"}, "children": [
+                    {"el": "span", "class": "absolute -left-[9px] top-1 size-4 rounded-full bg-muted-foreground"},
+                    {"el": "p", "class": "font-semibold text-foreground", "text": "Refunded"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "Refunded {datetime:$page.o.refundedAt}. The pet went back on sale."},
+                    {"el": "p", "class": "text-sm text-foreground", "when": {"$page.o.stateNote": {"isNull": false}}, "text": "“{$page.o.stateNote}”"}
+                  ]}
+                ]}
+              ]},
+              {"el": "hr", "class": "border-border"},
+              {"el": "section", "class": "flex flex-col gap-3", "children": [
+                {"el": "h2", "class": "text-lg font-bold text-foreground", "text": "Review of the seller"},
+                {
+                  "el": "each",
+                  "source": {"entity": "Review", "filter": {"where": {"order": "$page.o"}}, "limit": 1},
+                  "as": "r",
+                  "tag": "div",
+                  "empty": [
+                    {"el": "div", "when": {"$page.o.state": "COMPLETED"}, "class": "flex flex-wrap items-center justify-between gap-3 @softPanel", "children": [
+                      {"el": "p", "class": "text-sm text-foreground", "text": "No review yet. If you bought this pet, tell others how {$page.o.seller.displayName} did."},
+                      {"el": "a", "class": "@signalButton", "to": {"page": "review-new", "params": {"id": "$page.o.id"}}, "text": "Rate the seller"}
+                    ]},
+                    {"el": "p", "when": {"$page.o.state": ["AWAITING_PAYMENT", "PAID", "CANCELLED", "REFUNDED"]}, "class": "text-sm text-muted-foreground", "text": "A review can be left once the order is complete."}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "flex flex-col gap-2 @softPanel", "children": [
+                      {"el": "rating", "value": "$r.rating", "size": "md"},
+                      {"el": "p", "class": "text-foreground", "when": {"$r.comment": {"isNull": false}}, "text": "“{$r.comment}”"},
+                      {"el": "p", "class": "text-xs text-muted-foreground", "text": "From {$r.reviewer.displayName}"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]},
+            {"el": "aside", "class": "flex flex-col gap-5 @softPanel h-fit", "children": [
+              {"el": "p", "class": "@sectionLabel", "text": "The money"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-xs text-muted-foreground", "text": "Price"},
+                {"el": "p", "class": "text-display font-bold text-foreground", "text": "{money:$page.o.price}"}
+              ]},
+              {"el": "facts", "items": [
+                {"label": "Marketplace fee (5%)", "value": "{money:$page.o.fee}"},
+                {"label": "Seller receives", "value": "{money:$page.o.payout}"},
+                {"label": "Handover", "value": "{$page.o.handover}"}
+              ]},
+              {"el": "div", "when": {"$page.o.note": {"isNull": false}}, "class": "flex flex-col gap-1", "children": [
+                {"el": "p", "class": "text-xs text-muted-foreground", "text": "Note to seller"},
+                {"el": "p", "class": "text-sm text-foreground", "text": "{$page.o.note}"}
+              ]},
+              {"el": "a", "to": "my-orders", "class": "text-sm font-semibold text-primary underline", "text": "All my orders"}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "review-new", "surface": "member", "path": "/account/orders/[id]/review", "title": "Rate the seller", "roles": "MEMBER", "layout": "narrow", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "Rate the seller", "back": {
+          "to": {"page": "order-detail", "params": {"id": "$page.o.id"}},
+          "label": "Order {$page.o.reference}"
+        }},
+        {"el": "section", "class": "@waitingRow mb-8", "children": [
+          {"el": "div", "class": "flex-1", "children": [
+            {"el": "p", "class": "font-semibold", "text": "{$page.o.listing.title}"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sold by {$page.o.seller.displayName} · order {$page.o.reference}"}
+          ]},
+          {"el": "p", "class": "text-xl font-bold", "text": "{money:$page.o.price}"}
+        ]},
+        {"el": "section", "class": "@softPanel", "children": [
+          {
+            "el": "form",
+            "action": {"procedure": "leaveReview", "record": "$page.o"},
+            "children": [
+              {"el": "rating", "name": "rating", "size": "lg", "labels": ["Poor", "Not great", "Fine", "Good", "Excellent"]},
+              {"el": "field", "name": "comment", "label": "What was it like?", "hint": "How the pet was, and how the handover went.", "rows": 4},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@signalButton", "text": "Send review", "pendingText": "Sending…"}
+            ],
+            "onDone": {"to": "my-reviews"}
+          }
+        ]}
+      ]},
+      {"id": "saved-pets", "surface": "member", "path": "/account/saved", "title": "Saved pets", "roles": "MEMBER", "layout": "wide", "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "Saved pets", "lead": "The pets you've kept an eye on, newest first."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-3 md:grid-cols-2",
+          "source": {"entity": "Favourite", "sort": "savedAt:desc", "limit": 60},
+          "as": "f",
+          "empty": [
+            {"el": "emptyState", "icon": "Heart", "title": "Nothing saved yet", "text": "Tap the heart on any pet you like and it will wait for you here.", "action": {"label": "Browse pets", "to": "member-browse"}}
+          ],
+          "children": [
+            {"el": "card", "variant": "horizontal", "title": "{$f.listing.title}", "meta": "Saved {relative:$f.savedAt}", "to": {"page": "saved-pet", "params": {"id": "$f.id"}}, "children": [{"el": "rowActions", "record": "$f", "delete": true}]}
+          ]
+        }
+      ]},
+      {
+        "id": "saved-pet",
+        "surface": "member",
+        "path": "/account/saved/[id]",
+        "title": "Saved pet",
+        "roles": "MEMBER",
+        "layout": "wide",
+        "load": {"fav": {"entity": "Favourite", "by": {"id": "$param.id"}}, "listing": {"entity": "Listing", "by": {"id": "$page.fav.listing"}, "live": 20}},
+        "view": [
+          {"el": "breadcrumbs", "variant": "back"},
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] mt-4", "children": [
+            {"el": "aside", "class": "flex flex-col gap-4", "children": [
+              {"el": "div", "class": "@wallTile relative", "children": [
+                {"el": "span", "class": "absolute left-1/2 top-3 -translate-x-1/2 size-4 rounded-full bg-background ring-2 ring-primary z-10", "label": "Tag hole"},
+                {"el": "img", "src": "{$page.listing.photo.url}", "alt": "{$page.listing.title}", "width": 360, "class": "w-full aspect-square object-cover"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "You saved this pet {relative:$page.fav.savedAt}, on {date:$page.fav.savedAt}."},
+              {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                {"el": "a", "to": {"page": "listing-detail", "params": {"id": "$page.listing.reference"}}, "class": "@sandButton", "children": [{"el": "icon", "icon": "Eye"}, " See the full listing"]},
+                {"el": "a", "to": "saved-pets", "class": "@sandButton", "children": [{"el": "icon", "icon": "Heart"}, " All saved pets"]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-8", "children": [
+              {"el": "header", "class": "flex flex-col gap-2", "children": [
+                {"el": "use", "view": "collarTagMark"},
+                {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                  {"el": "h1", "class": "text-title font-bold text-foreground", "text": "{$page.listing.title}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$page.listing.state"}]}
+                ]},
+                {"el": "p", "class": "text-muted-foreground", "text": "{$page.listing.species} · {$page.listing.breed} · {$page.listing.sex} · {$page.listing.city}"},
+                {"el": "p", "class": "text-display font-bold text-foreground", "children": [
+                  "{money:$page.listing.price}",
+                  {"el": "small", "class": "text-sm font-normal text-muted-foreground ml-2", "text": "asking price"}
+                ]},
+                {"el": "facts", "variant": "inline", "items": [
+                  {"label": "Age", "value": "{plural:$page.listing.ageMonths|# month|# months}"},
+                  {"label": "Handover", "value": "{$page.listing.handover}"},
+                  {"label": "Seller", "value": "{$page.listing.seller}"}
+                ]},
+                {"el": "a", "to": {"page": "seller-profile", "params": {"id": "$page.listing.seller.id"}}, "class": "text-sm font-semibold text-primary underline underline-offset-4", "text": "Meet the seller"}
+              ]},
+              {"el": "hr", "class": "border-border"},
+              {"el": "section", "class": "flex flex-col gap-4", "children": [
+                {"el": "h2", "class": "text-lg font-bold text-foreground", "text": "Where this pet stands"},
+                {"el": "div", "when": {"$page.listing.state": "LIVE"}, "class": "@softPanel flex flex-col gap-3", "children": [
+                  {"el": "p", "class": "font-semibold text-foreground", "text": "Still for sale. Buying reserves the pet for you, so nobody else can take it while you pay."},
+                  {"el": "div", "children": [
+                    {"el": "button", "class": "@signalButton", "action": {"transition": "listingFlow.reserve", "record": "$page.listing"}, "text": "Buy this pet", "pendingText": "Reserving…", "onDone": {"to": "my-orders"}}
+                  ]}
+                ]},
+                {"el": "p", "when": {"$page.listing.state": "RESERVED"}, "class": "text-foreground", "text": "Reserved {relative:$page.listing.reservedAt} by another buyer. If their order is cancelled, the pet goes back on sale."},
+                {"el": "p", "when": {"$page.listing.state": "SOLD"}, "class": "text-foreground", "text": "Sold {relative:$page.listing.soldAt}. This pet has found its home."},
+                {"el": "div", "when": {"$page.listing.state": "REMOVED"}, "class": "flex flex-col gap-1", "children": [
+                  {"el": "p", "class": "text-foreground", "text": "Taken off PawMarket {relative:$page.listing.removedAt}. It can no longer be bought."},
+                  {"el": "p", "when": {"$page.listing.stateNote": {"isNull": false}}, "class": "text-sm text-muted-foreground", "text": "{$page.listing.stateNote}"}
+                ]},
+                {"el": "p", "when": {"$page.listing.state": "PENDING_REVIEW"}, "class": "text-foreground", "text": "Waiting for an admin to check it before it goes live."},
+                {"el": "block", "block": {
+                  "type": "timeline",
+                  "record": "listing",
+                  "workflow": "listingFlow",
+                  "audience": "customer"
+                }}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "my-reviews", "surface": "member", "path": "/account/reviews", "title": "Reviews", "roles": "MEMBER", "layout": "wide", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "Reviews", "lead": "What buyers said about you, and what you said about sellers."},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "received", "label": "Received as a seller", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-3 md:grid-cols-2",
+              "source": {"entity": "Review", "filter": {"where": {"seller": "$page.me.id"}}, "sort": "createdAt:desc", "limit": 50},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "Star", "title": "No reviews yet", "text": "Buyers can rate you once an order is completed. List a pet to get started.", "action": {"label": "List a pet", "to": "listing-new"}}
+              ],
+              "children": [
+                {"el": "article", "class": "@softPanel space-y-2", "children": [
+                  {"el": "rating", "value": "$r.rating", "size": "lg"},
+                  {"el": "p", "class": "text-base", "text": "{$r.comment}"},
+                  {"el": "p", "class": "text-xs text-muted-foreground", "children": [
+                    "From ",
+                    {"el": "a", "class": "underline", "to": {"page": "seller-profile", "params": {"id": "$r.reviewer.id"}}, "text": "{$r.reviewer}"},
+                    " · ",
+                    {"el": "a", "class": "underline", "to": {"page": "order-detail", "params": {"id": "$r.order.id"}}, "text": "Order {$r.order}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "given", "label": "Given as a buyer", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-3 md:grid-cols-2",
+              "source": {"entity": "Review", "filter": {"where": {"reviewer": "$page.me.id"}}, "sort": "createdAt:desc", "limit": 50},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "Star", "title": "You haven't rated a seller yet", "text": "After you confirm you have the pet, you can rate the seller from your orders.", "action": {"label": "Go to my orders", "to": "my-orders"}}
+              ],
+              "children": [
+                {"el": "article", "class": "@softPanel space-y-2", "children": [
+                  {"el": "rating", "value": "$r.rating", "size": "lg"},
+                  {"el": "p", "class": "text-base", "text": "{$r.comment}"},
+                  {"el": "p", "class": "text-xs text-muted-foreground", "children": [
+                    "For ",
+                    {"el": "a", "class": "underline", "to": {"page": "seller-profile", "params": {"id": "$r.seller.id"}}, "text": "{$r.seller}"},
+                    " · ",
+                    {"el": "a", "class": "underline", "to": {"page": "order-detail", "params": {"id": "$r.order.id"}}, "text": "Order {$r.order}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "seller-profile", "surface": "member", "path": "/account/members/[id]", "title": "{$page.m.displayName}", "roles": "MEMBER", "layout": "wide", "load": {"m": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "member-browse", "class": "text-sm text-muted-foreground inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to browsing"]},
+        {"el": "section", "class": "mt-6 grid gap-8 md:grid-cols-[auto_1fr] items-start", "label": "About this member", "children": [
+          {"el": "div", "class": "@leadTile flex flex-col items-center gap-3 relative", "children": [
+            {"el": "span", "class": "absolute top-4 left-1/2 -translate-x-1/2 size-3 rounded-full border-2 border-primary bg-background"},
+            {"el": "avatar", "name": "{$page.m.displayName}", "src": "{$page.m.photo.url}", "size": "xl"}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-3", "children": [
+            {"el": "use", "view": "collarTagMark"},
+            {"el": "h1", "class": "text-display font-bold text-foreground", "text": "{$page.m.displayName}"},
+            {"el": "p", "class": "@sectionLabel inline-flex items-center gap-1", "when": {"$page.m.city": {"isNull": false}}, "children": [{"el": "icon", "icon": "MapPin"}, "{$page.m.city}"]},
+            {"el": "div", "class": "flex items-center gap-3", "let": {"avg": {"round": [{"mul": ["$page.m.averageRating", 100]}, 0]}}, "children": [
+              {"el": "rating", "value": "$avg", "scale": 100, "size": "lg"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "Seller rating from buyers"}
+            ]},
+            {"el": "p", "class": "text-lede text-foreground max-w-2xl", "when": {"$page.m.about": {"isNull": false}}, "text": "{$page.m.about}"},
+            {"el": "div", "class": "flex flex-wrap gap-2 mt-2", "children": [
+              {"el": "a", "to": "messages", "class": "@signalButton inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "MessageCircle"}, "Message {$page.m.displayName}"]},
+              {"el": "a", "to": "profile", "class": "@sandButton inline-flex items-center gap-2", "when": {"$page.m.user": "$user.id"}, "children": [{"el": "icon", "icon": "IdCard"}, "Edit your profile"]}
+            ]}
+          ]}
+        ]},
+        {"el": "hr", "class": "my-10 border-border"},
+        {"el": "section", "label": "Pets for sale", "children": [
+          {"el": "h2", "class": "text-title font-bold text-foreground mb-4", "text": "Pets for sale"},
+          {
+            "el": "each",
+            "source": {"entity": "Listing", "filter": {"state": ["LIVE"], "where": {"seller": "$page.m.id"}}, "sort": "publishedAt:desc", "limit": 24},
+            "as": "l",
+            "class": "grid gap-3 md:grid-cols-2 xl:grid-cols-3",
+            "children": [
+              {"el": "card", "variant": "horizontal", "image": "{$l.photo.url}", "title": "{$l.title}", "subtitle": "{$l.species} · {$l.breed}", "meta": "{$l.city}", "price": "$l.price", "to": {"page": "listing-detail", "params": {"id": "$l.id"}}}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "PawPrint", "title": "No pets for sale right now", "text": "When this member lists a pet and it passes our check, it will show up here.", "action": {"label": "Browse other pets", "to": "member-browse"}}
+            ]
+          }
+        ]},
+        {"el": "hr", "class": "my-10 border-border"},
+        {"el": "section", "label": "Reviews from buyers", "class": "max-w-3xl", "children": [
+          {"el": "h2", "class": "text-title font-bold text-foreground mb-4", "text": "Reviews from buyers"},
+          {
+            "el": "each",
+            "source": {"entity": "Review", "filter": {"where": {"seller": "$page.m.id"}}, "sort": "createdAt:desc", "limit": 50},
+            "as": "r",
+            "tag": "ul",
+            "class": "flex flex-col divide-y divide-border",
+            "children": [
+              {"el": "li", "class": "py-4 flex flex-col gap-1", "children": [
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "rating", "value": "$r.rating", "size": "sm"},
+                  {"el": "span", "class": "text-sm font-semibold text-foreground", "text": "{$r.reviewer.displayName}"}
+                ]},
+                {"el": "p", "class": "text-foreground", "when": {"$r.comment": {"isNull": false}}, "text": "{$r.comment}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "No reviews yet. Buyers can rate this seller once an order is completed."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "messages", "surface": "member", "path": "/account/messages", "title": "Messages", "roles": "MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "member-notifications", "surface": "member", "path": "/account/notifications", "title": "Notifications", "roles": "MEMBER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "member", "path": "/account/profile", "title": "Your profile", "roles": "MEMBER", "layout": "wide", "load": {"me": {"principal": "MemberProfile"}}, "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "Your profile", "lead": "What other members see when they open one of your listings."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 flex flex-col gap-6", "children": [
+            {"el": "section", "class": "@softPanel", "children": [
+              {"el": "h2", "class": "@sectionLabel", "text": "Your photo"},
+              {"el": "fileInput", "record": "$page.me", "field": "photo", "variant": "avatar", "crop": 1, "round": true, "hint": "A clear face or your pets together works best."}
+            ]},
+            {"el": "section", "class": "@softPanel", "children": [
+              {"el": "h2", "class": "@sectionLabel mb-4", "text": "About you"},
+              {
+                "el": "form",
+                "edit": "$page.me",
+                "fields": [
+                  "displayName",
+                  "city",
+                  {"name": "about", "rows": 5, "hint": "A few words on the pets you keep or breed."}
+                ],
+                "submit": "Save profile",
+                "onDone": {"toast": "Profile saved"}
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-3 text-sm text-muted-foreground", "children": [
+            {"el": "p", "text": "Buyers read your name, city and these words before they message you. Your email and phone stay private."},
+            {"el": "a", "class": "@sandButton self-start", "to": {"page": "seller-profile", "params": {"id": "$page.me.id"}}, "text": "See your public profile"}
+          ]}
+        ]}
+      ]},
+      {"id": "member-settings", "surface": "member", "path": "/account/settings", "title": "Account settings", "roles": "MEMBER", "layout": "narrow", "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your password, sign-in and the devices you use with PawMarket."},
+        {"el": "section", "class": "py-6 border-b border-border", "children": [
+          {"el": "h2", "class": "text-lg font-semibold", "text": "Password, email and two-step sign-in"},
+          {"el": "p", "class": "@sectionLabel mb-4", "text": "Change your password or email and turn two-step sign-in on or off."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "class": "py-6 border-b border-border", "children": [
+          {"el": "h2", "class": "text-lg font-semibold", "text": "Where you're signed in"},
+          {"el": "p", "class": "@sectionLabel mb-4", "text": "Sign out any device or browser you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "py-6", "children": [
+          {"el": "h2", "class": "text-lg font-semibold", "text": "Close your account"},
+          {"el": "p", "class": "@sectionLabel mb-4", "text": "Closing is permanent: your listings, orders and reviews leave PawMarket with it. You'll be asked to confirm first."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {"id": "listing-moderation", "surface": "admin", "path": "/admin", "title": "Listings to review", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "section", "class": "flex flex-col gap-4 pb-8 border-b border-border", "children": [
+          {"el": "use", "view": "collarTagMark"},
+          {"el": "h1", "class": "text-title font-bold text-foreground", "text": "Today at PawMarket"},
+          {"el": "div", "class": "text-lede text-foreground max-w-3xl leading-relaxed", "children": [
+            {"el": "stat", "class": "font-bold text-primary", "source": {"entity": "Listing", "filter": {"state": ["PENDING_REVIEW"]}}},
+            {"el": "span", "text": " listings are waiting for a check, and "},
+            {"el": "stat", "class": "font-bold text-primary", "source": {"entity": "Order", "filter": {"state": ["PAID"]}}},
+            {"el": "span", "text": " orders are paid and held until the buyer has the pet."}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "flex flex-wrap gap-2",
+            "live": 30,
+            "source": {"entity": "Order", "filter": {"state": ["PAID"]}, "sort": "paidAt:asc", "limit": 6},
+            "as": "o",
+            "children": [
+              {"el": "li", "children": [
+                {"el": "a", "class": "@warmChip inline-flex gap-2", "to": {"page": "admin-order", "params": {"id": "$o.id"}}, "children": [
+                  {"el": "strong", "text": "{$o.reference}"},
+                  {"el": "span", "text": "{$o.listing} · {money:$o.price}"}
+                ]}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No payments are held right now."}]
+          },
+          {"el": "div", "class": "flex gap-4 text-sm font-semibold", "children": [
+            {"el": "a", "class": "text-primary underline underline-offset-4", "to": "admin-orders", "text": "All orders"},
+            {"el": "a", "class": "text-primary underline underline-offset-4", "to": "admin-listings", "text": "All listings"}
+          ]}
+        ]},
+        {"el": "section", "class": "flex flex-col gap-4 py-8 border-b border-border", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-bold text-foreground", "text": "Awaiting review"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Oldest first. Approve a listing to put it on sale, or reject it with a note the seller will read."}
+          ]},
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "flex flex-col gap-3",
+            "live": 20,
+            "source": {"entity": "Listing", "filter": {"state": ["PENDING_REVIEW"]}, "sort": "createdAt:asc", "limit": 30},
+            "as": "l",
+            "children": [
+              {"el": "li", "class": "@softPanel flex flex-col sm:flex-row gap-5 sm:items-center", "children": [
+                {"el": "img", "class": "size-28 rounded-3xl object-cover bg-muted shrink-0", "src": "{$l.photo.url}", "alt": "{$l.title}", "width": 112},
+                {"el": "div", "class": "flex-1 min-w-0 flex flex-col gap-1", "children": [
+                  {"el": "a", "class": "text-lg font-bold text-foreground hover:underline", "to": {"page": "admin-listing", "params": {"id": "$l.id"}}, "text": "{$l.title}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$l.species} · {$l.breed} · {$l.city}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Listed by {$l.seller} · {relative:$l.createdAt}"}
+                ]},
+                {"el": "p", "class": "text-2xl font-bold text-foreground", "text": "{money:$l.price}"},
+                {"el": "div", "class": "flex gap-2", "children": [
+                  {"el": "button", "class": "@signalButton", "action": {"transition": "listingFlow.approve", "record": "$l"}, "text": "Approve", "pendingText": "Approving…"},
+                  {"el": "button", "class": "@sandButton", "action": {"transition": "listingFlow.reject", "record": "$l"}, "text": "Reject", "pendingText": "Rejecting…"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "ClipboardCheck", "title": "Every listing has been checked", "text": "New listings appear here as members submit them.", "action": {"label": "See all listings", "to": "admin-listings"}}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "flex flex-col gap-4 py-8 border-b border-border", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "use", "view": "checkedPaw"},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-bold text-foreground", "text": "Live listings"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "On sale now, newest first."}
+            ]}
+          ]},
+          {"el": "rail", "label": "Live listings", "action": {"label": "All listings", "to": "admin-listings"}, "children": [
+            {
+              "el": "each",
+              "live": 60,
+              "source": {"entity": "Listing", "filter": {"state": ["LIVE"]}, "sort": "publishedAt:desc", "limit": 20},
+              "as": "l",
+              "children": [
+                {"el": "card", "class": "w-80", "image": "$l.photo.url", "title": "{$l.title}", "subtitle": "{$l.species} · {$l.city}", "meta": "{$l.seller}", "price": "$l.price", "to": {"page": "admin-listing", "params": {"id": "$l.id"}}}
+              ],
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing is on sale yet. Approve a listing above to put it live."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "flex flex-col gap-3 pt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-lg font-bold text-foreground", "text": "Reserved listings"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Held for a buyer, oldest reservation first. Relist or mark sold when an order needs it."}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "flex flex-col gap-2",
+            "live": 30,
+            "source": {"entity": "Listing", "filter": {"state": ["RESERVED"]}, "sort": "reservedAt:asc", "limit": 30},
+            "as": "l",
+            "children": [
+              {"el": "li", "class": "@waitingRow flex-wrap", "children": [
+                {"el": "img", "class": "size-12 rounded-2xl object-cover bg-muted", "src": "{$l.photo.url}", "alt": "{$l.title}", "width": 48},
+                {"el": "div", "class": "flex-1 min-w-0", "children": [
+                  {"el": "a", "class": "text-sm font-semibold text-foreground hover:underline", "to": {"page": "admin-listing", "params": {"id": "$l.id"}}, "text": "{$l.title}"},
+                  {"el": "p", "class": "text-xs text-muted-foreground", "text": "{$l.species} · {$l.seller} · reserved {relative:$l.reservedAt}"}
+                ]},
+                {"el": "span", "class": "text-sm font-semibold text-foreground", "text": "{money:$l.price}"},
+                {"el": "div", "class": "flex gap-2", "children": [
+                  {"el": "button", "class": "@sandButton", "action": {"transition": "listingFlow.relist", "record": "$l"}, "text": "Put back on sale", "pendingText": "Relisting…"},
+                  {"el": "button", "class": "@sandButton", "action": {"transition": "listingFlow.markSold", "record": "$l"}, "text": "Mark sold", "pendingText": "Saving…"}
+                ]}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No pets are reserved right now."}]
+          }
+        ]}
+      ]},
+      {"id": "admin-listings", "surface": "admin", "path": "/admin/listings", "title": "All listings", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every listing in any state"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Listing",
+          "titleField": "title",
+          "fields": ["photo", "species", "price"],
+          "image": "photo",
+          "rowLink": {"page": "admin-listing"}
+        }}
+      ]},
+      {"id": "admin-listing", "surface": "admin", "path": "/admin/listings/[id]", "title": "Listing", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Listing", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-listings", "label": "All listings"}, "title": "{$page.r.title}", "lead": "Check this pet and decide", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "listingFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "listingFlow",
+                "title": "History"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "orders",
+                "columns": ["reference", "buyer", "state"],
+                "title": "Orders"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+              {"el": "block", "block": {"type": "record", "record": "r"}},
+              {"el": "attachments", "record": "$page.r"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-orders", "surface": "admin", "path": "/admin/orders", "title": "All orders", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every purchase, with refunds"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Order",
+          "titleField": "reference",
+          "fields": ["listing", "buyer", "seller"],
+          "rowLink": {"page": "admin-order"}
+        }}
+      ]},
+      {"id": "admin-order", "surface": "admin", "path": "/admin/orders/[id]", "title": "Order", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-orders", "label": "All orders"}, "title": "{$page.r.reference}", "lead": "The order, its money and its history", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "reviews",
+                "columns": ["rating", "comment"],
+                "title": "Reviews"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-members", "surface": "admin", "path": "/admin/members", "title": "Members", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who has joined"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "MemberProfile",
+          "titleField": "displayName",
+          "fields": ["city", "email"],
+          "image": "photo",
+          "rowLink": {"page": "admin-member"}
+        }}
+      ]},
+      {"id": "admin-member", "surface": "admin", "path": "/admin/members/[id]", "title": "Member", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "MemberProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-members", "label": "Members"}, "title": "{$page.r.displayName}", "lead": "One member's account and activity"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "listings",
+            "columns": ["title", "price", "state"],
+            "title": "Listings"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "reviews",
+            "columns": ["rating", "comment"],
+            "title": "Reviews"
+          }}
+        ]}
+      ]},
+      {"id": "admin-reviews", "surface": "admin", "path": "/admin/reviews", "title": "Reviews", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every seller review"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Review",
+          "titleField": "reference",
+          "fields": ["seller", "reviewer", "rating"]
+        }}
+      ]},
+      {"id": "admin-reports", "surface": "admin", "path": "/admin/reports", "title": "Marketplace sales", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "Marketplace sales", "lead": "How the marketplace is doing, in plain words."},
+        {"el": "p", "class": "text-lede text-foreground max-w-3xl", "children": [
+          "In the last 30 days ",
+          {"el": "strong", "children": [
+            {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "period": "30d"}}
+          ]},
+          " orders were completed, worth ",
+          {"el": "strong", "children": [
+            {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "period": "30d"}, "metric": "sum.price"}
+          ]},
+          " in sales. Right now ",
+          {"el": "strong", "children": [{"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PAID"]}}}]},
+          " paid orders are held until the buyer has the pet."
+        ]},
+        {"el": "hr", "class": "my-8 border-border"},
+        {"el": "section", "class": "space-y-6", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Month by month"},
+            {"el": "a", "to": "admin-orders", "class": "@sectionLabel underline", "text": "All orders"}
+          ]},
+          {"el": "div", "class": "grid gap-6 md:grid-cols-2", "children": [
+            {"el": "chart", "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "price", "date": "completedAt", "by": "month", "periods": 12, "format": "money", "title": "Sales value of completed orders", "compare": true},
+            {"el": "chart", "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "count", "date": "completedAt", "by": "month", "periods": 12, "title": "Orders completed", "compare": true}
+          ]},
+          {"el": "p", "class": "@sectionLabel", "text": "Each completed order, newest first, with the 5% marketplace fee and what the seller received."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Order", "filter": {"state": ["COMPLETED"]}, "sort": "completedAt:desc", "limit": 100},
+            "as": "o",
+            "caption": "Completed orders",
+            "columns": [
+              {"label": "Completed", "value": "{month:$o.completedAt} · {date:$o.completedAt}"},
+              {"label": "Order", "value": "{$o.reference}"},
+              {"label": "Pet", "value": "{$o.listing}", "hide": "sm"},
+              {"label": "Sale", "value": "{money:$o.price}", "align": "end", "total": "sum:price"},
+              {"label": "Fee earned", "value": "{money:$o.fee}", "align": "end"},
+              {"label": "Seller received", "value": "{money:$o.payout}", "align": "end", "hide": "md"}
+            ],
+            "to": {"page": "admin-order", "params": {"id": "$o.id"}},
+            "empty": "No orders have been completed yet. They appear here once a buyer confirms they have the pet."
+          }
+        ]},
+        {"el": "hr", "class": "my-8 border-border"},
+        {"el": "section", "class": "space-y-6", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Listings by kind of pet"},
+            {"el": "a", "to": "admin-listings", "class": "@sectionLabel underline", "text": "All listings"}
+          ]},
+          {"el": "p", "class": "text-foreground max-w-2xl", "children": [
+            "There are ",
+            {"el": "strong", "children": [{"el": "stat", "source": {"entity": "Listing"}}]},
+            " listings in all, ",
+            {"el": "strong", "children": [{"el": "stat", "source": {"entity": "Listing", "filter": {"state": ["LIVE"]}}}]},
+            " of them live today."
+          ]},
+          {"el": "chart", "type": "bars", "source": {"entity": "Listing", "limit": 100}, "group": "species", "field": "count", "title": "Listings for each kind of pet", "variant": "bare"}
+        ]}
+      ]},
+      {"id": "admin-people", "surface": "admin", "path": "/admin/people", "title": "People", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "People", "lead": "Everyone with a PawMarket account, and the invitations still waiting to be accepted."},
+        {"el": "section", "class": "border-t border-border pt-6 mt-2", "children": [
+          {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Accounts"},
+          {"el": "p", "class": "@sectionLabel mb-4", "text": "Change a role, pause an account or send a password reset. Invitations open from the Invite button and wait in their own list until accepted."},
+          {"el": "userAdmin", "variant": "table"}
+        ]}
+      ]},
+      {"id": "admin-notifications", "surface": "admin", "path": "/admin/notifications", "title": "Notifications", "roles": "ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Account settings", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "pageHeader", "title": "Account settings", "lead": "Your own sign-in: keep it strong, since admins must use two-step sign-in."},
+        {"el": "section", "class": "border-b border-border pb-8 mb-8", "children": [
+          {"el": "h2", "class": "@sectionLabel mb-1", "text": "Password, email and two-step sign-in"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Change your password or email and turn two-step sign-in on or off."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security"]}
+        ]},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "@sectionLabel mb-1", "text": "Where you're signed in"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "See the devices and browsers signed in to your account and sign out any you don't recognise."},
+          {"el": "sessions"}
+        ]}
+      ]},
+      {"id": "admin-messages", "surface": "admin", "path": "/admin/messages", "title": "Messages", "roles": "ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]}
+    ],
+    "views": {
+      "collarTagMark": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x": 16, "y": 22, "rx": 22, "fill": "muted", "kind": "rect", "width": 64, "height": 64, "stroke": "border", "strokeWidth": 2},
+            {"r": 8, "cx": 48, "cy": 22, "fill": "background", "kind": "circle", "stroke": "primary", "strokeWidth": 3},
+            {"r": 9, "cx": 48, "cy": 60, "fill": "primary", "kind": "circle"},
+            {"r": 4, "cx": 35, "cy": 47, "fill": "primary", "kind": "circle"},
+            {"r": 4, "cx": 61, "cy": 47, "fill": "primary", "kind": "circle"}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "checkedPaw": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"r": 38, "cx": 48, "cy": 48, "fill": "none", "kind": "circle", "stroke": "primary", "strokeWidth": 3, "strokeDasharray": "3 5"},
+            {"r": 11, "cx": 48, "cy": 56, "fill": "primary", "kind": "circle"},
+            {"r": 5, "cx": 33, "cy": 40, "fill": "primary", "kind": "circle"},
+            {"r": 5, "cx": 63, "cy": 40, "fill": "primary", "kind": "circle"},
+            {"r": 4, "cx": 42, "cy": 30, "fill": "primary", "kind": "circle"},
+            {"r": 4, "cx": 54, "cy": 30, "fill": "primary", "kind": "circle"}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "memberListingTags": {"params": {"states": {"default": "all"}}, "children": [
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Listing",
+          "scope": "own",
+          "titleField": "title",
+          "image": "photo",
+          "fields": ["species", "price", "city", "reference", "publishedAt"],
+          "sort": "createdAt:desc",
+          "rowLink": {"page": "listing-edit"},
+          "rowActions": {"transitions": ["withdraw"]},
+          "create": true,
+          "empty": "You haven't listed a pet yet. List your first one and our team will check it."
+        }}
+      ]}
+    },
+    "notFound": [
+      {"el": "div", "class": "max-w-xl mx-auto px-4 py-20 text-center flex flex-col items-center gap-4", "children": [
+        {"el": "use", "view": "collarTagMark"},
+        {"el": "h1", "class": "text-title font-bold", "text": "This tag has no pet on it"},
+        {"el": "p", "class": "text-muted-foreground", "text": "The page may have moved, or the pet has already gone to a new home."},
+        {"el": "a", "to": "browse", "class": "@signalButton", "text": "Browse pets on sale"}
+      ]}
+    ]
+  }
+}

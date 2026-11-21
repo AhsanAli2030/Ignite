@@ -1,0 +1,51 @@
+{
+  "kind": "stateMachine",
+  "name": "propertyFlow",
+  "label": "Property lifecycle",
+  "subject": "Property",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "LISTED", "UNDER_OFFER", "SOLD", "WITHDRAWN"],
+  "final": ["SOLD"],
+  "transitions": [
+    {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "LISTED", "roles": "AGENT", "effects": [{"set": {"listedAt": "$now"}}]},
+    {"action": "reserve", "label": "Mark under offer", "from": ["LISTED"], "to": "UNDER_OFFER", "roles": "AGENT", "effects": [{"set": {"underOfferAt": "$now"}}]},
+    {"action": "reopen", "label": "Back on the market", "from": ["UNDER_OFFER"], "to": "LISTED", "roles": "AGENT", "effects": [{"set": {"listedAt": "$now"}}]},
+    {"action": "sell", "label": "Mark sold", "from": ["UNDER_OFFER"], "to": "SOLD", "roles": "AGENT", "effects": [{"set": {"soldAt": "$now"}}], "ui": {"confirm": "Mark this property as sold?"}},
+    {"action": "withdraw", "label": "Withdraw", "from": ["DRAFT", "LISTED", "UNDER_OFFER"], "to": "WITHDRAWN", "roles": "AGENT", "effects": [{"set": {"withdrawnAt": "$now"}}]},
+    {"action": "relist", "label": "Relist", "from": ["WITHDRAWN"], "to": "LISTED", "roles": "AGENT", "effects": [{"set": {"listedAt": "$now"}}]}
+  ],
+  "procedures": [
+    {
+      "name": "requestViewing",
+      "label": "Request a viewing",
+      "subject": "Property",
+      "roles": "BUYER",
+      "when": ["LISTED"],
+      "input": {"scheduledAt": {"type": "datetime", "required": true, "label": "Preferred date and time"}},
+      "steps": [
+        {
+          "create": "Viewing",
+          "data": {"buyer": "$actor.buyerProfile.id", "property": "$row.id", "scheduledAt": "$input.scheduledAt"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"}
+    },
+    {
+      "name": "makeOffer",
+      "label": "Make an offer",
+      "subject": "Property",
+      "roles": "BUYER",
+      "when": ["LISTED", "UNDER_OFFER"],
+      "input": {"amount": {"type": "money", "required": true, "label": "Your offer"}, "message": {"type": "text", "label": "Message"}},
+      "steps": [
+        {
+          "create": "Offer",
+          "data": {"buyer": "$actor.buyerProfile.id", "amount": "$input.amount", "message": "$input.message", "property": "$row.id"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

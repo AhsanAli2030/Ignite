@@ -17,7 +17,9 @@ import { fileURLToPath } from 'node:url';
 import type { ScreenPage } from 'studio-shared';
 
 type Diagnostic = { where: string; message: string };
-type PlanApp = (app: string, opts: { specDir?: string }) => { model?: unknown; diagnostics: { errors: Diagnostic[]; warnings: Diagnostic[] } };
+type PlanApp = (app: string, opts: { specDir?: string }) => { model?: unknown; files?: EmitFile[]; diagnostics: { errors: Diagnostic[]; warnings: Diagnostic[] } };
+/** A file the generator would write (modctl's EmitFile). */
+export type EmitFile = { path: string; contents: string; owned?: boolean; shared?: boolean; source?: string };
 // loaded by path: the whole generator stays out of this package's typecheck (modctl has no tsconfig of its own)
 const PIPELINE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'tools', 'modctl', 'src', 'app', 'pipeline.ts');
 const { planApp } = (await import(PIPELINE)) as { planApp: PlanApp };
@@ -138,6 +140,23 @@ export class Checker {
     for (const [name, w] of Object.entries(files)) writeFileSync(path.join(dir, name), JSON.stringify(w));
   }
 
+  /**
+   * The check, and the files the generator would write for this manifest when it built its model (a live round writes
+   * them, or hands this folder to `app:gen --spec=`). The manifest is left in this folder as it was checked.
+   */
+  plan(manifest: Manifest): { verdict: Verdict; files: EmitFile[] | null } {
+    this.syncCode();
+    writeFileSync(path.join(this.dir, `${this.slug}.manifest.json`), JSON.stringify(manifest));
+    try {
+      const plan = planApp(this.slug, { specDir: this.dir });
+      const route = (i: Diagnostic): Problem => ({ where: i.where, message: i.message, owner: ownerOf(manifest, i.where, i.message) });
+      const verdict: Verdict = { ran: 'model' in plan, errors: plan.diagnostics.errors.map(route), warnings: plan.diagnostics.warnings.map(route) };
+      return { verdict, files: verdict.ran ? (plan.files ?? null) : null };
+    } catch (e) {
+      return { verdict: { ran: false, errors: [{ where: '', message: `the generator stopped: ${(e as Error).message.slice(0, 200)}`, owner: { kind: 'other' } }], warnings: [] }, files: null };
+    }
+  }
+
   check(manifest: Manifest): Verdict {
     this.syncCode();
     writeFileSync(path.join(this.dir, `${this.slug}.manifest.json`), JSON.stringify(manifest));
@@ -149,6 +168,19 @@ export class Checker {
     }
     const route = (i: Diagnostic): Problem => ({ where: i.where, message: i.message, owner: ownerOf(manifest, i.where, i.message) });
     return { ran: 'model' in plan, errors: plan.diagnostics.errors.map(route), warnings: plan.diagnostics.warnings.map(route) };
+  }
+}
+
+/**
+ * modctl's planApp on the app's own spec folder as it is on disk (specs/<slug>): exactly app:check's check (its errors and
+ * warnings), and the files app:gen would write. In process, without a CLI's start-up.
+ */
+export function planOnDisk(slug: string): { errors: Diagnostic[]; warnings: Diagnostic[]; files: EmitFile[] | null } {
+  try {
+    const plan = planApp(slug, {});
+    return { errors: plan.diagnostics.errors, warnings: plan.diagnostics.warnings, files: 'model' in plan ? (plan.files ?? null) : null };
+  } catch (e) {
+    return { errors: [{ where: '', message: `the generator stopped: ${(e as Error).message.slice(0, 200)}` }], warnings: [], files: null };
   }
 }
 

@@ -24,6 +24,8 @@ const SPEC = join(REPO, 'specs', 'volt');
 const M = 'volt.manifest.json';
 const page = (doc: Json, id: string) => doc.frontend.pages.find((p: Json) => p.id === id);
 const add = (doc: Json, id: string, node: Json) => page(doc, id).view.push(node);
+/** A place on each class session: an optional geo field, `venue`. */
+const withGeo = (doc: Json) => { doc.backend.entities.find((e: Json) => e.model === 'ClassSession').fields.venue = 'geo?'; };
 /** The first node (depth-first) that `hit` accepts. */
 function find(node: Json, hit: (n: Json) => boolean): Json {
   if (Array.isArray(node)) for (const x of node) {
@@ -274,6 +276,31 @@ const cases: Case[] = [
     mutate: (d) => add(d, 'schedule', { el: 'map', source: { entity: 'ClassSession', public: true }, lat: 'title', lng: 'spotsLeft' }),
     where: at('schedule', '/lat'),
     message: /ClassSession\.title is string; this needs int/,
+  },
+  // a geo field ({ lat, lng }) goes on a map as `geo`: a fixer once guessed lat/lng over one for a whole build
+  {
+    name: 'a geo field named as lat / lng: the message says `geo`',
+    mutate: (d) => {
+      withGeo(d);
+      add(d, 'schedule', { el: 'map', source: { entity: 'ClassSession', public: true }, lat: 'venue.lat', lng: 'venue.lng' });
+    },
+    where: at('schedule', '/lat'),
+    message: /ClassSession\.venue is a geo field: show it with `geo: "venue"`/,
+  },
+  {
+    name: 'a map with `geo` and `lat` / `lng` too',
+    mutate: (d) => {
+      withGeo(d);
+      add(d, 'schedule', { el: 'map', source: { entity: 'ClassSession', public: true }, geo: 'venue', lat: 'spotsLeft', lng: 'spotsLeft' });
+    },
+    where: at('schedule', '/geo'),
+    message: /not both/,
+  },
+  {
+    name: 'a map whose `geo` is not a geo field',
+    mutate: (d) => add(d, 'schedule', { el: 'map', source: { entity: 'ClassSession', public: true }, geo: 'title' }),
+    where: at('schedule', '/geo'),
+    message: /ClassSession\.title is string; this needs geo/,
   },
   {
     name: 'a search bar writing a param its page never declares',
@@ -796,6 +823,15 @@ interface Clean {
   expect?: RegExp;
 }
 const valid: Clean[] = [
+  {
+    name: 'a map over one geo field: `geo` reads each place\'s { lat, lng }',
+    mutate: (d) => {
+      withGeo(d);
+      add(d, 'schedule', { el: 'map', source: { entity: 'ClassSession', public: true }, geo: 'venue', as: 's', title: '{$s.title}' });
+    },
+    file: 'web/src/app-gen/views/pages/schedule.tsx',
+    expect: /<ElMap[^>]*geo=\{"venue"\}/,
+  },
   {
     name: 'fileInput, richText, prose and keyValue over fields of their kinds, and page state, compile to their kit elements',
     mutate: (d) => {

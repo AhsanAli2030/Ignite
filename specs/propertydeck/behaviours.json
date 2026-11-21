@@ -1,0 +1,121 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Commission earned on a building = final sale price × the building's commission rate ÷ 100.", "kind": "computation", "mechanism": "capability", "why": "The broker checks what each sale earns the agency; it is a computed field on the building."},
+    {"id": "R2", "text": "A building's commission rate is 3% unless the agent sets a different one.", "kind": "computation", "mechanism": "capability", "why": "The agency's standard rate; a field default."},
+    {"id": "R3", "text": "A building's asking price must be above zero.", "kind": "validation", "mechanism": "capability", "why": "A listing without a price can't be offered on; a record check."},
+    {"id": "R4", "text": "An offer amount must be above zero.", "kind": "validation", "mechanism": "capability", "why": "A zero offer is not an offer; a record check."},
+    {"id": "R5", "text": "Only agents and the broker move a building through its sale steps; buyers can only enquire and make offers.", "kind": "permission", "mechanism": "workflow", "why": "Sale stages are agency decisions; the building lifecycle limits its moves to agent and broker."},
+    {"id": "R6", "text": "Accepting an offer marks the building under offer when it is still listed; if the building is already under offer it stays under offer.", "kind": "automation", "mechanism": "workflow", "why": "Keeps the sales board true without a second step; the accept move triggers the building's markUnderOffer move."},
+    {"id": "R7", "text": "Offers can only be made on buildings still listed or under offer.", "kind": "validation", "mechanism": "workflow", "why": "A building under contract, sold or withdrawn is no longer for sale; the Make an offer action only runs in those two stages."},
+    {"id": "R8", "text": "Completing a sale needs the final sale price, which is recorded on the building along with the date it was sold.", "kind": "automation", "mechanism": "workflow", "why": "Commission and the sales report are worked out from the final price; the completeSale move takes it as input and stamps soldAt."},
+    {"id": "R9", "text": "Withdrawing a listing needs a note saying why.", "kind": "validation", "mechanism": "workflow", "why": "The broker needs to know why a listing came off the market; the withdraw move requires a note."},
+    {"id": "R10", "text": "Sold and withdrawn buildings are finished: they can't be moved to any other stage.", "kind": "validation", "mechanism": "workflow", "why": "Final states in the building lifecycle."},
+    {"id": "R11", "text": "A building only moves along the sale steps: Listed → Under offer → Contract → Sold, Under offer back to Listed when an offer falls through, and Listed or Under offer to Withdrawn.", "kind": "validation", "mechanism": "workflow", "why": "A sale can't skip a step; the lifecycle only allows these moves."},
+    {"id": "R12", "text": "Only the buyer who made an offer can withdraw it, while it is submitted or accepted.", "kind": "permission", "mechanism": "workflow", "why": "An offer is the buyer's commitment; the withdrawOffer move is restricted to its owner."},
+    {"id": "R13", "text": "Only agents and the broker accept or reject an offer, and only while it is submitted.", "kind": "permission", "mechanism": "workflow", "why": "Offer decisions belong to the agency; accept and reject moves start only from Submitted."},
+    {"id": "R14", "text": "The buyer gets an in-app notification when their offer is accepted or declined.", "kind": "automation", "mechanism": "workflow", "why": "Buyers must know where their offer stands; notify on the accept and reject moves."},
+    {"id": "R15", "text": "Agents get an in-app notification when a buyer makes an offer or sends an enquiry.", "kind": "automation", "mechanism": "workflow", "why": "Enquiries and offers need a quick answer; notify on the makeOffer and sendEnquiry actions."},
+    {"id": "R16", "text": "Buyers see only their own offers and enquiries; agents and the broker see all of them.", "kind": "permission", "mechanism": "capability", "why": "Offers are private between a buyer and the agency; records owned by the buyer."},
+    {"id": "R17", "text": "Each buyer has one buyer profile, and no two buyers share an email.", "kind": "validation", "mechanism": "capability", "why": "The buyer's email identifies them; unique field."},
+    {"id": "R18", "text": "No two agents share an email.", "kind": "validation", "mechanism": "capability", "why": "The agent's email identifies them; unique field."},
+    {"id": "R19", "text": "Only the broker invites agents and manages accounts.", "kind": "permission", "mechanism": "capability", "why": "The broker runs the agency; account invitations and management are limited to the broker role."},
+    {"id": "R20", "text": "Buyers sign themselves up; agents join only by the broker's invitation.", "kind": "permission", "mechanism": "capability", "why": "Anyone can become a buyer, but only the broker decides who works as an agent."},
+    {"id": "R21", "text": "An enquiry must have a message; the preferred viewing time is optional.", "kind": "validation", "mechanism": "capability", "why": "An empty enquiry can't be answered; required field."},
+    {"id": "R22", "text": "Only the broker sees the sales and commission report.", "kind": "permission", "mechanism": "capability", "why": "Commission figures are the broker's to watch; the report is limited to the broker role."},
+    {"id": "R23", "text": "Every building has a listing agent.", "kind": "validation", "mechanism": "capability", "why": "Someone must answer enquiries and handle offers for each building; required relation."},
+    {"id": "R24", "text": "The buyers' and public pages of buildings for sale show only buildings that are listed or under offer.", "kind": "permission", "mechanism": "capability", "why": "Sold, contracted and withdrawn buildings are not for sale; the browse lists filter by stage."},
+    {"id": "R25", "text": "Every building, enquiry and offer gets its own reference number (BLD-, ENQ-, OFR-).", "kind": "automation", "mechanism": "capability", "why": "Agents and buyers talk about a sale by its reference; numbered refs."},
+    {"id": "R26", "text": "The sale price can't be typed in directly; it is set only by completing the sale.", "kind": "validation", "mechanism": "capability", "why": "Keeps commission tied to a real completed sale; a system field."},
+    {"id": "R27", "text": "The sales and commission report counts buildings sold, adds up their sale prices and commission earned, by listing agent and by the month they were sold.", "kind": "computation", "mechanism": "capability", "why": "The broker checks commission every month; a report over sold buildings."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Commission earned", "formula": "salePrice * commissionRate / 100", "examples": [
+      {"given": {"salePrice": 44000000, "commissionRate": 3}, "expect": 1320000},
+      {"given": {"salePrice": 100000000, "commissionRate": 12.5}, "expect": 12500000},
+      {"given": {"salePrice": 44000000, "commissionRate": 0}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Total sale value (running, per agent and month)", "formula": "previousTotal + salePrice", "examples": [
+      {"given": {"previousTotal": 0, "salePrice": 44000000}, "expect": 44000000},
+      {"given": {"previousTotal": 44000000, "salePrice": 20000000}, "expect": 64000000}
+    ]},
+    {"id": "K3", "name": "Commission earned total (running, per agent and month)", "formula": "previousCommission + commissionAmount", "examples": [
+      {"given": {"previousCommission": 0, "commissionAmount": 1320000}, "expect": 1320000},
+      {"given": {"previousCommission": 1320000, "commissionAmount": 1000000}, "expect": 2320000}
+    ]},
+    {"id": "K4", "name": "Buildings sold (running count)", "formula": "previousCount + 1", "examples": [
+      {"given": {"previousCount": 0}, "expect": 1},
+      {"given": {"previousCount": 1}, "expect": 2}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "BUYER",
+      "title": "Make an offer on a building",
+      "steps": ["Sign up as a buyer", "Browse buildings for sale", "Open a building and look at its photos and details", "Make an offer with an amount and any conditions", "See the offer in my offers list", "Get told when it is accepted or declined"],
+      "cases": ["C3", "C4", "C5", "C17", "C19", "C23"]
+    },
+    {
+      "id": "J2",
+      "role": "BUYER",
+      "title": "Ask about a building",
+      "steps": ["Open a building for sale", "Ask about this building with a message and a preferred viewing time", "See the enquiry in my enquiries list"],
+      "cases": ["C18", "C17"]
+    },
+    {
+      "id": "J3",
+      "role": "AGENT",
+      "title": "List a building",
+      "steps": ["Add a building with title, address, type and asking price", "Choose the listing agent and, if needed, a commission rate", "Add photos", "See it on the sales board as Listed"],
+      "cases": ["C1", "C2", "C22", "C25"]
+    },
+    {
+      "id": "J4",
+      "role": "AGENT",
+      "title": "Handle an offer",
+      "steps": ["Get notified of a new offer", "Open the offer", "Accept or reject it", "See the building move to Under offer when accepted"],
+      "cases": ["C6", "C7", "C8", "C9", "C16"]
+    },
+    {
+      "id": "J5",
+      "role": "AGENT",
+      "title": "Take a sale through to completion",
+      "steps": ["Open a building under offer", "Mark the contract signed", "Complete the sale with the final sale price", "See the building as Sold with its commission"],
+      "cases": ["C10", "C11", "C12", "C13", "C14", "C15", "C24"]
+    },
+    {
+      "id": "J6",
+      "role": "BROKER",
+      "title": "Run the agency and check commission",
+      "steps": ["Invite a new agent", "Watch every sale on the sales board", "Open the sales and commission report", "Read sales and commission by agent and month"],
+      "cases": ["C20", "C21"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Agent lists a building without setting a commission rate", "rules": ["R2", "R23", "R25"], "kind": "happy", "expect": "The building is saved as Listed with a BLD- reference, the chosen listing agent, asking price $450,000.00 and commission rate 3%."},
+    {"id": "C2", "title": "Agent tries to list a building with an asking price of $0.00", "rules": ["R3"], "kind": "refusal", "expect": "The building is not saved and the agent sees 'Asking price must be above zero.'"},
+    {"id": "C3", "title": "Buyer makes an offer on a listed building", "rules": ["R7", "R15", "R25"], "kind": "happy", "expect": "An offer of $425,000.00 is saved as Submitted with an OFR- reference, linked to the buyer and the building, and agents get an in-app notification 'New offer on <building title>'."},
+    {"id": "C4", "title": "Buyer tries to offer $0.00", "rules": ["R4"], "kind": "refusal", "expect": "No offer is saved and the buyer sees 'Offer must be above zero.'"},
+    {"id": "C5", "title": "Buyer tries to make an offer on a building under contract, sold or withdrawn", "rules": ["R7"], "kind": "refusal", "expect": "Make an offer is not available on those buildings and no offer is created; on a building Under offer it is still available."},
+    {"id": "C6", "title": "Agent accepts an offer on a listed building", "rules": ["R6", "R13", "R14"], "kind": "happy", "expect": "The offer becomes Accepted, the building moves from Listed to Under offer, and the buyer gets an in-app notification 'Your offer on <building> was accepted'."},
+    {"id": "C7", "title": "Agent accepts a second offer on a building already under offer", "rules": ["R6"], "kind": "edge", "expect": "The offer becomes Accepted and the building stays Under offer; nothing fails."},
+    {"id": "C8", "title": "Agent rejects an offer", "rules": ["R13", "R14"], "kind": "happy", "expect": "The offer becomes Rejected, the building's stage does not change, and the buyer gets an in-app notification 'Your offer on <building> was declined'. A rejected offer can't then be accepted."},
+    {"id": "C9", "title": "Buyer tries to accept their own offer or move a building's stage", "rules": ["R5", "R13"], "kind": "refusal", "expect": "The buyer has no accept, reject or building stage moves; the offer stays Submitted and the building's stage is unchanged."},
+    {"id": "C10", "title": "Agent takes a building from Under offer to Sold", "rules": ["R1", "R8", "R11"], "kind": "happy", "expect": "After Contract signed the building is Contract; after Complete sale with a final price of $440,000.00 it is Sold, the sale price is $440,000.00, the sold date is today, and at 3% the commission earned is $13,200.00."},
+    {"id": "C11", "title": "Agent tries to complete a sale without a final sale price", "rules": ["R8"], "kind": "refusal", "expect": "The building stays at Contract and no sale price or sold date is recorded."},
+    {"id": "C12", "title": "Agent tries to mark a listed building contract signed or sold", "rules": ["R11"], "kind": "refusal", "expect": "Contract signed and Complete sale are not available from Listed; the building stays Listed."},
+    {"id": "C13", "title": "Agent withdraws a listing", "rules": ["R9", "R11"], "kind": "edge", "expect": "Without a note the withdrawal is refused and the building keeps its stage; with the note 'Owner decided not to sell' the building becomes Withdrawn and the note is kept."},
+    {"id": "C14", "title": "Agent tries to move a sold building", "rules": ["R10"], "kind": "refusal", "expect": "A Sold building offers no moves (no withdraw, no back on market); it stays Sold with its sale price unchanged. A Withdrawn building likewise stays Withdrawn."},
+    {"id": "C15", "title": "An accepted offer falls through", "rules": ["R11"], "kind": "happy", "expect": "Agent uses Back on market and the building returns from Under offer to Listed; buyers can make offers on it again."},
+    {"id": "C16", "title": "Buyer withdraws their own offer; others can't", "rules": ["R12"], "kind": "refusal", "expect": "The buyer who made a Submitted offer withdraws it and it becomes Withdrawn. Another buyer, an agent or the broker has no Withdraw offer move on it, and a Rejected offer can't be withdrawn."},
+    {"id": "C17", "title": "Buyer opens their offers and enquiries", "rules": ["R16"], "kind": "happy", "expect": "Priya Shah sees only offers and enquiries she made, none from other buyers; Daniel Ortiz (agent) sees every buyer's offers and enquiries."},
+    {"id": "C18", "title": "Buyer sends an enquiry", "rules": ["R21", "R15", "R25"], "kind": "happy", "expect": "With the message 'Is parking included?' the enquiry is saved with an ENQ- reference and agents get an in-app notification 'New enquiry on <building title>'. With an empty message it is refused and nothing is saved."},
+    {"id": "C19", "title": "Buyer signs up, and a second sign-up uses the same email", "rules": ["R17", "R20"], "kind": "refusal", "expect": "The first buyer gets an account and one buyer profile; a second buyer profile with the same email is refused."},
+    {"id": "C20", "title": "Broker invites an agent; an agent tries to invite someone", "rules": ["R19", "R20"], "kind": "refusal", "expect": "The broker's invitation lets the new person join as an agent; an agent or buyer has no way to invite or manage accounts, and nobody can sign themselves up as an agent."},
+    {"id": "C21", "title": "Broker reads the sales and commission report", "rules": ["R27", "R22", "R1"], "kind": "happy", "expect": "With Daniel Ortiz's two sales this month, $440,000.00 at 3% and $200,000.00 at 5%, his line shows 2 buildings sold, total sale value $640,000.00 and commission earned $23,200.00. An agent or buyer can't open the report."},
+    {"id": "C22", "title": "Agent tries to type a sale price on a building", "rules": ["R26"], "kind": "refusal", "expect": "The sale price can't be entered or changed when editing a building; it stays empty until Complete sale sets it."},
+    {"id": "C23", "title": "Buyer or visitor browses buildings for sale", "rules": ["R24"], "kind": "happy", "expect": "Only Listed and Under offer buildings appear; Contract, Sold and Withdrawn buildings are not shown."},
+    {"id": "C24", "title": "Sale completed on a building with a 12.5% commission rate", "rules": ["R1"], "kind": "edge", "expect": "A final sale price of $1,000,000.00 at 12.5% gives commission earned of $125,000.00."},
+    {"id": "C25", "title": "Broker adds an agent with an email another agent already uses", "rules": ["R18"], "kind": "refusal", "expect": "The second agent profile is not saved because the email is already in use."}
+  ]
+}

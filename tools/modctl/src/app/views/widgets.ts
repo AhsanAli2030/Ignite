@@ -1007,6 +1007,7 @@ export const WIDGETS = {
       as: AS,
       lat: lit('string', 'each row\'s latitude field (a map of places)'),
       lng: lit('string', 'each row\'s longitude field (a map of places)'),
+      geo: lit('string', 'each row\'s position as ONE `geo` field (e.g. "location"), instead of `lat` and `lng`: a record with a geo field is mapped this way'),
       scale: lit('number', 'stored as an int ×scale (1000000 for microdegrees: the default for a map with `ends`)'),
       label: rowText('the pin\'s label (e.g. a price)'),
       title: rowText('the card title'),

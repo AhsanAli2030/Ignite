@@ -1,0 +1,18 @@
+{"kind": "stateMachine", "name": "viewingFlow", "label": "Viewing lifecycle", "subject": "Viewing", "initial": "REQUESTED", "states": ["REQUESTED", "CONFIRMED", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "confirm", "label": "Confirm", "from": ["REQUESTED"], "to": "CONFIRMED", "roles": "AGENT", "effects": [
+    {"set": {"confirmedAt": "$now"}},
+    {"notify": {"to": {"roles": ["BUYER"]}, "title": "Your viewing is confirmed", "kind": "viewings"}}
+  ]},
+  {"action": "complete", "label": "Mark done", "from": ["CONFIRMED"], "to": "COMPLETED", "roles": "AGENT", "effects": [{"set": {"completedAt": "$now"}}]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["REQUESTED", "CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "AGENT|BUYER",
+    "pre": {"where": [
+      {"test": {"any": [{"$row.buyer.user": "$actor.id"}, {"$actor.role": {"in": ["AGENT"]}}]}, "message": "Only the buyer on this viewing can do this."}
+    ]},
+    "effects": [{"set": {"cancelledAt": "$now"}}]
+  }
+]}

@@ -1,0 +1,27 @@
+{"kind": "stateMachine", "name": "offerFlow", "label": "Offer lifecycle", "subject": "Offer", "initial": "SUBMITTED", "states": ["SUBMITTED", "ACCEPTED", "REJECTED", "WITHDRAWN"], "final": ["REJECTED", "WITHDRAWN"], "transitions": [
+  {
+    "action": "accept",
+    "label": "Accept offer",
+    "from": ["SUBMITTED"],
+    "to": "ACCEPTED",
+    "roles": "AGENT|MANAGER",
+    "effects": [
+      {"set": {"acceptedAt": "$now"}},
+      {"transition": {
+        "workflow": "listingFlow",
+        "action": "markUnderOffer",
+        "target": "$row.listing",
+        "when": ["AVAILABLE"]
+      }},
+      {"notify": {"to": {"roles": ["BUYER"]}, "title": "Your offer was accepted", "kind": "offers"}}
+    ],
+    "ui": {"confirm": "Accept this offer? The listing goes under offer."}
+  },
+  {"action": "reject", "label": "Reject", "from": ["SUBMITTED"], "to": "REJECTED", "roles": "AGENT|MANAGER", "effects": [
+    {"set": {"rejectedAt": "$now"}},
+    {"notify": {"to": {"roles": ["BUYER"]}, "title": "Your offer was declined", "kind": "offers"}}
+  ]},
+  {"action": "withdrawOffer", "label": "Withdraw", "from": ["SUBMITTED", "ACCEPTED"], "to": "WITHDRAWN", "roles": "BUYER", "pre": {"where": [{"test": {"$row.buyer.user": "$actor.id"}, "message": "Only the buyer on this offer can do this."}]}, "effects": [
+    {"set": {"withdrawnAt": "$now"}}
+  ]}
+]}

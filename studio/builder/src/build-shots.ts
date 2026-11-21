@@ -22,37 +22,73 @@ type Opts = {
   users: SeedUser[];
   /** The roles that may open a page: [] when anyone may (signed out). */
   rolesFor: (p: PageShot) => string[];
+  /** Every planned page's address: a link to one of them is never taken for a record's ([id]) address. */
+  paths?: string[];
 };
+
+/** How a picture went: taken; the page still showed the placeholder; its address waits for a link ([id]); failed. */
+export type ShotResult = 'ok' | 'stale' | 'later' | 'failed';
 
 export class PageShots {
   private browser: Promise<Browser> | null = null;
   private contexts = new Map<string, Promise<BrowserContext>>();
   private closed = false;
   private count = 0;
+  /** The same-site addresses each person's pictures linked to (by who was signed in): where a record page can be opened. */
+  private links = new Map<string, Set<string>>();
 
   constructor(private readonly o: Opts) {}
 
-  /** Can this page be photographed (it has one address)? */
+  /** Can this page be photographed at its own address (it has no [param])? */
   static can(p: { path: string }): boolean {
     return !p.path.includes('[');
   }
 
-  /** The page as the running app shows it now; the Build page gets the picture's address. */
-  async take(p: PageShot): Promise<boolean> {
-    if (this.closed || !PageShots.can(p)) return false;
+  /**
+   * Where to photograph a page: its own address, or for a page with a [param] the first address the same person's
+   * pictures linked to that fits its pattern (a list's row links to its record) and isn't another planned page.
+   */
+  private address(p: PageShot, who: string): string | null {
+    if (PageShots.can(p)) return p.path;
+    const fits = new RegExp(`^${p.path.split('/').map((seg) => (/^\[.+\]$/.test(seg) ? '[^/]+' : seg.replace(/[.*+?^${}()|\\]/g, '\\$&'))).join('/')}$`);
+    const planned = new Set(this.o.paths ?? []);
+    return [...(this.links.get(who) ?? [])].find((h) => fits.test(h) && !planned.has(h)) ?? null;
+  }
+
+  /**
+   * The page as the running app shows it now; the Build page gets the picture and the address it was taken at. A page
+   * still showing `stale` (the placeholder of a page being written) gives no picture.
+   */
+  async take(p: PageShot, opts: { stale?: string } = {}): Promise<ShotResult> {
+    if (this.closed) return 'failed';
     try {
+      const who = this.who(p);
+      if (who === null) return 'failed';
+      const at = this.address(p, who);
+      if (!at) return 'later';
       const ctx = await this.context(p);
-      if (!ctx || this.closed) return false;
+      if (!ctx || this.closed) return 'failed';
       const file = `page-${p.id}.png`;
-      await shoot(ctx, `http://localhost:${this.o.webPort}${p.path}`, path.join(this.o.dir, 'shots', file), { settle: 'spinners' });
-      if (this.closed) return false;
+      const r = await shoot(ctx, `http://localhost:${this.o.webPort}${at}`, path.join(this.o.dir, 'shots', file), { settle: 'spinners', links: true, stale: opts.stale });
+      if (this.closed) return 'failed';
+      if (r.stale) return 'stale';
+      const seen = this.links.get(who) ?? new Set<string>();
+      for (const h of r.links) seen.add(h);
+      this.links.set(who, seen);
       // a new address each time: a page photographed again is not served from the browser's cache
-      emit({ type: 'build.shot', page: p.id, title: p.title, url: `/studio/jobs/${this.o.job}/shots/${file}?v=${Date.now()}-${++this.count}` });
-      return true;
+      emit({ type: 'build.shot', page: p.id, title: p.title, path: at, url: `/studio/jobs/${this.o.job}/shots/${file}?v=${Date.now()}-${++this.count}` });
+      return 'ok';
     } catch (e) {
       log(`shot ${p.id}: ${(e as Error).message.split('\n')[0].slice(0, 200)}`);
-      return false;
+      return 'failed';
     }
+  }
+
+  /** Who photographs a page: a demo user whose role may open it (their email), '' signed out, null when nobody may. */
+  private who(p: PageShot): string | null {
+    const roles = this.o.rolesFor(p);
+    if (!roles.length) return '';
+    return this.o.users.find((u) => roles.includes(u.role))?.email ?? null;
   }
 
   async close() {

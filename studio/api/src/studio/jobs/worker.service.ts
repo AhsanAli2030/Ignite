@@ -715,7 +715,14 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       // the page writers want the app running while the rest of the pages are written (each ready page photographed)
       if (!run.live) {
         run.live = true;
-        void this.preview.start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled }).then((r) => { run.live = r.ok; }).catch(() => { run.live = false; });
+        void this.preview
+          .start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled })
+          .then(async (r) => {
+            run.live = r.ok;
+            // the Build page links each ready page to the running app
+            if (r.ok) await this.emit(run, { type: 'build.app', webUrl: `http://localhost:${run.webPort}` });
+          })
+          .catch(() => { run.live = false; });
       }
       return;
     }

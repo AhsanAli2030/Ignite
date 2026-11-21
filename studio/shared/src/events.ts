@@ -145,8 +145,10 @@ export type JobEvent =
   | { type: 'build.page'; op: 'put' | 'remove'; id: string; title?: string; path?: string; surface?: string; roles?: string; kind?: 'view' | 'blocks'; sketch?: Sketch[]; state?: PageState; by?: string; errors?: number }
   /** One of the agents building the app (a page writer, the checker, the fixers), as a lane on the Build page. */
   | { type: 'build.agent'; id: string; label: string; model: string; state: LaneState; text?: string }
-  /** A real screenshot of a page of the running app (`url`: the API path that serves it). */
-  | { type: 'build.shot'; page: string; title?: string; url: string }
+  /** A real screenshot of a page of the running app (`url`: the API path that serves it; `path`: the address photographed). */
+  | { type: 'build.shot'; page: string; title?: string; url: string; path?: string }
+  /** The app is running while it is built (the worker started it on build.live): where to open it. */
+  | { type: 'build.app'; webUrl: string }
   /**
    * The page writers ask Studio to start the app now (a command to the worker, not shown): it is generated with the
    * pages written so far, and each ready page is photographed as it really is, while the others are still written.
