@@ -6,11 +6,12 @@
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  IMAGERY, MOTION_LEVELS, PROOF_KINDS, SITE_APPROVE_AT, SITE_DIMENSIONS, SITE_FIELD_TYPES, SITE_TYPES, stylesOf,
+  IMAGERY, MOTION_LEVELS, PROOF_KINDS, SITE_APPROVE_AT, SITE_DIMENSIONS, SITE_FIELD_TYPES, SITE_TYPES, siteLookKey, stylesOf,
   type SiteBrief, type SiteDimensionKey, type SiteForm,
 } from 'studio-shared';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -20,10 +21,11 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { LintPanel } from '@/components/studio/brief/chrome';
 import { AddButton, EditRow, Field, Table, camel } from '@/components/studio/brief/section';
-import { EmptyNote, Eyebrow, Ghost, Meter, SectionHead, ago } from '@/components/studio/primitives';
+import { Dots, EmptyNote, Eyebrow, Ghost, Meter, SectionHead, ago } from '@/components/studio/primitives';
 import type { Job } from '@/lib/mock/studio/schemas';
 import type { SiteView } from '@/lib/mock/studio/site/schemas';
-import { srcUrl, useApproveBrief, useJobs, usePatchSiteBrief, useSite, useSiteBrief, type SiteBriefView } from '@/lib/studio/api';
+import { keys, srcUrl, useAnotherSiteLook, useApproveBrief, useJobs, usePatchSiteBrief, useSite, useSiteBrief, type SiteBriefView } from '@/lib/studio/api';
+import { familyOf, useSiteFonts } from './fonts';
 import { cn } from '@/lib/utils';
 import { AssetGrid, AssetImage } from './assets';
 import { ExploreAgain } from './explore';
@@ -216,6 +218,47 @@ function ContactView({ b }: { b: SiteBrief }) {
         <Def term="Social">{b.contact.socials.map((s) => s.network).join(' · ')}</Def>
       </dl>
       {b.contact.forms.length > 0 && <div className="grid gap-4 sm:grid-cols-2">{b.contact.forms.map((f) => <FormCard key={f.key} f={f} />)}</div>}
+    </div>
+  );
+}
+
+/**
+ * The design made for this Brief while the person was in the interview or here (a LOOK job): its palette, its type and
+ * where it came from; "Designing your look" while it is made; nothing for a site read from an address (its look is made
+ * in its Plan).
+ */
+function PreparedDesign({ b, slug, preparing, editable }: { b: SiteBrief; slug: string; preparing: boolean; editable: boolean }) {
+  const another = useAnotherSiteLook(slug);
+  const p = b.prepared && b.prepared.key === siteLookKey(b) ? b.prepared : null;
+  useSiteFonts([p?.look.type.heading, p?.look.type.body]);
+  if (b.source) return null;
+  if (!p) {
+    return (
+      <div className="flex items-center gap-3 rounded-lg border border-dashed border-border px-4 py-3.5 text-meta text-muted-foreground">
+        {preparing ? <><Dots className="text-primary" /> {b.prepared ? 'Updating your design for the latest changes…' : 'Designing your look…'}</> : 'Your design is made when the interview is done, or when you approve.'}
+      </div>
+    );
+  }
+  const c = p.look.palette.light;
+  return (
+    <div className="overflow-hidden rounded-lg border border-border-strong">
+      <div className="flex flex-wrap items-end justify-between gap-4 px-4 py-4" style={{ background: c.canvas, color: c.ink }}>
+        <div className="min-w-0">
+          <p className="text-[0.75rem] opacity-70" style={{ fontFamily: `"${familyOf(p.look.type.body)}"` }}>{p.library ? `From the design library: ${p.library.name}, made yours` : `A new design family: ${p.family.name}`}</p>
+          <p className="mt-1 text-[1.75rem] leading-tight" style={{ fontFamily: `"${familyOf(p.look.type.heading)}"` }}>{b.site.name || 'Your site'}</p>
+        </div>
+        <div className="flex gap-1.5" aria-label="Its colours">
+          {[c.canvas, c.surface, c.ink, c.accent].map((x, i) => <span key={i} className="size-6 rounded-md border border-black/10 shadow-sm" style={{ background: x }} title={x} />)}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-3">
+        <p className="min-w-0 flex-1 text-meta text-muted-foreground">{p.look.summary} <span className="text-faint">· {familyOf(p.look.type.heading)} and {familyOf(p.look.type.body)}</span></p>
+        {editable && (
+          <button type="button" disabled={preparing || another.isPending} onClick={() => another.mutate(undefined, { onError: (e) => toast.error(e instanceof Error ? e.message : 'Another look couldn’t start') })} className="inline-flex h-8 items-center rounded-md border border-border-strong px-3 text-meta hover:bg-muted disabled:opacity-50">
+            {preparing || another.isPending ? 'Designing…' : 'Try another look'}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -486,21 +529,22 @@ function stateOf(view: SiteBriefView, isLatest: boolean, jobs?: Job[]): State {
   return { kind: 'ready' };
 }
 
-function Sentence({ s, slug }: { s: State; slug: string }) {
+/** `twoStep`: a site read from an address (planned, then built after its own approval); else one run. */
+function Sentence({ s, slug, twoStep = false }: { s: State; slug: string; twoStep?: boolean }) {
   switch (s.kind) {
     case 'old': return <>An earlier version, read-only. The working brief is v{s.latest}.</>;
-    case 'approved': return s.job ? <>Approved {ago(s.at)}; the site’s <Link className="text-foreground underline underline-offset-4" href={`/p/${slug}/spec`}>plan</Link> is written from it. Edits start a new version.</> : <>Approved {ago(s.at)}. Edits start a new version.</>;
+    case 'approved': return s.job ? <>Approved {ago(s.at)}; the site’s <Link className="text-foreground underline underline-offset-4" href={`/p/${slug}/spec`}>{twoStep ? 'plan' : 'build'}</Link> {twoStep ? 'is written' : 'runs'} from it. Edits start a new version.</> : <>Approved {ago(s.at)}. Edits start a new version.</>;
     case 'blocked': return <>{s.count === 1 ? 'One thing needs' : `${s.count} things need`} filling in before the site can be planned. {s.count === 1 ? 'It is' : 'They are'} listed here, and every section can be edited in place.</>;
     case 'short': return <>{s.need} more point{s.need === 1 ? '' : 's'} before the site can be planned. Fill in {s.what} here, in your own words.</>;
-    case 'ready': return <>Approving freezes this version. Studio then plans every page, writes its words and designs the look, for you to check before anything is built.</>;
+    case 'ready': return <>Approving freezes this version. Studio then writes every page at once and builds each one the moment it is planned: you watch it happen on the Build tab.</>;
   }
 }
 
 function Approve({ view, slug, state, onApprove, pending, compact }: { view: SiteBriefView; slug: string; state: State; onApprove: () => void; pending: boolean; compact?: boolean }) {
   const cov = view.detail.total;
-  const button = state.kind === 'approved' ? (state.job ? <Link href={`/p/${slug}/spec`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border-strong px-3.5 text-sm hover:bg-muted">Open the plan <ArrowRight className="size-3.5" /></Link> : null)
+  const button = state.kind === 'approved' ? (state.job ? <Link href={`/p/${slug}/spec`} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border-strong px-3.5 text-sm hover:bg-muted">{view.data.source ? 'Open the' : 'Watch the build'}{view.data.source ? ' plan' : ''} <ArrowRight className="size-3.5" /></Link> : null)
     : state.kind === 'old' ? null
-    : <button type="button" onClick={onApprove} disabled={state.kind !== 'ready' || pending} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 text-sm text-primary-foreground transition-[opacity,background-color] hover:bg-primary-bright disabled:opacity-30">{pending ? 'Approving…' : 'Approve and plan the site'}</button>;
+    : <button type="button" onClick={onApprove} disabled={state.kind !== 'ready' || pending} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-3.5 text-sm text-primary-foreground transition-[opacity,background-color] hover:bg-primary-bright disabled:opacity-30">{pending ? 'Approving…' : view.data.source ? 'Approve and plan the site' : 'Approve and build the site'}</button>;
   if (compact) {
     return (
       <div className="flex items-center gap-4">
@@ -516,7 +560,7 @@ function Approve({ view, slug, state, onApprove, pending, compact }: { view: Sit
         <Meter value={cov} tone={cov >= SITE_APPROVE_AT ? 'ok' : 'ink'} label="Brief coverage" />
         <div className="mt-1.5 flex justify-between text-[0.6875rem] text-faint"><span>0</span><span className="studio-num">{SITE_APPROVE_AT} to plan</span></div>
       </div>
-      <p className="text-meta leading-relaxed text-muted-foreground"><Sentence s={state} slug={slug} /></p>
+      <p className="text-meta leading-relaxed text-muted-foreground"><Sentence s={state} slug={slug} twoStep={!!view.data.source} /></p>
       {button && <div className="[&>*]:w-full">{button}</div>}
     </div>
   );
@@ -524,7 +568,11 @@ function Approve({ view, slug, state, onApprove, pending, compact }: { view: Sit
 
 /* ---------------------------------------------------------------- page */
 
-export function SiteBriefPage({ slug }: { slug: string }) {
+/**
+ * The website's Brief. `embedded`: inside the side panel beside the interview (no table of contents, Approve on top);
+ * `locked` while the interview isn't done: read only, with the reason.
+ */
+export function SiteBriefPage({ slug, embedded }: { slug: string; embedded?: { locked: string | null } }) {
   const router = useRouter();
   const [version, setVersion] = useState<number | undefined>();
   const { data: view, isLoading, error } = useSiteBrief(slug, version);
@@ -532,6 +580,13 @@ export function SiteBriefPage({ slug }: { slug: string }) {
   const { data: site } = useSite(slug);
   const patch = usePatchSiteBrief(slug);
   const approve = useApproveBrief(slug);
+  const qc = useQueryClient();
+  const preparing = !!jobs?.some((j) => j.kind === 'LOOK' && (j.status === 'RUNNING' || j.status === 'QUEUED'));
+  const was = useRef(preparing);
+  useEffect(() => {
+    if (was.current && !preparing) void qc.invalidateQueries({ queryKey: keys.brief(slug) });
+    was.current = preparing;
+  }, [preparing, qc, slug]);
 
   if (isLoading) {
     return (
@@ -558,11 +613,39 @@ export function SiteBriefPage({ slug }: { slug: string }) {
   const onApprove = async () => {
     try { await approve.mutateAsync(); router.push(`/p/${slug}/spec`); } catch (e) { toast.error(e instanceof Error ? e.message : 'The brief couldn’t be approved'); }
   };
-  const common = { brief: b, editable: isLatest, onSave: save, fromUrl: !!b.source };
+  const common = { brief: b, editable: isLatest && !embedded?.locked, onSave: save, fromUrl: !!b.source };
   const fromUrl = !!b.source;
   const sections = fromUrl ? SECTIONS_FROM_URL : SITE_SECTIONS;
   const n = (id: string) => sections.findIndex((s) => s.id === id) + 1;
   const c = b.content;
+  const body = (
+    <>
+        {b.source && <SiteSection n={n('source')} id="source" title="Source" {...common} view={<SourceView slug={slug} s={b.source} reference={site?.reference ?? null} editable={isLatest && !view.versions.some((v) => v.approvedAt)} />} />}
+      <SiteSection n={n('overview')} id="overview" title="Overview" {...common} view={<OverviewView b={b} />} edit={(d, set) => <OverviewEdit d={d} set={set} />} />
+      <SiteSection n={n('audience')} id="audience" title="Audience & voice" {...common} empty={!b.site.audience && !b.voice.tone} view={<AudienceView b={b} />} edit={(d, set) => <AudienceEdit d={d} set={set} />} />
+      <SiteSection n={n('pages')} id="pages" title="Pages" {...common} empty={!b.pages.length} aside={<span className="studio-num">{b.pages.length}</span>} view={<PagesView b={b} />} edit={(d, set) => <PagesEdit d={d} set={set} />} />
+      <SiteSection n={n('content')} id="content" title="Content" {...common} empty={!c.story && !c.offerings.length && !c.people.length && !c.proof.length && !c.faqs.length} view={<ContentView b={b} />} edit={(d, set) => <ContentEdit d={d} set={set} />} />
+      <SiteSection n={n('contact')} id="contact" title="Contact & forms" {...common} empty={!b.contact.email && !b.contact.forms.length} aside={b.contact.forms.length ? <span className="studio-num">{b.contact.forms.length} form{b.contact.forms.length === 1 ? '' : 's'}</span> : undefined} view={<ContactView b={b} />} edit={(d, set) => <ContactEdit d={d} set={set} />} />
+      <SiteSection n={n('images')} id="images" title="Images" {...common} aside={<span className="studio-num">{site?.assets.length ?? 0}</span>} view={<AssetGrid slug={slug} assets={site?.assets ?? []} editable={isLatest} />} />
+      <SiteSection n={n('look')} id="look" title="Look" {...common} view={<div className="space-y-5"><PreparedDesign b={b} slug={slug} preparing={preparing} editable={isLatest && !view.approvedAt} /><LookView b={b} assets={site?.assets ?? []} /></div>} edit={(d, set) => <LookEdit d={d} set={set} />} />
+      <SiteSection n={n('motion')} id="motion" title="Motion" {...common} view={<MotionView b={b} slug={slug} editable={isLatest} />} edit={(d, set) => <MotionEdit d={d} set={set} />} />
+      {!fromUrl && b.openQuestions.length > 0 && (
+        <section className="space-y-3 border-t border-border pt-4"><h2 className="studio-display text-[1.375rem]">Open questions</h2><ul className="space-y-2">{b.openQuestions.map((q, i) => <li key={i} className="border-l border-border-strong pl-3 text-[0.9375rem] text-muted-foreground">{q}</li>)}</ul></section>
+      )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div className="space-y-12">
+        <div className="space-y-4">
+          {embedded.locked ? <p className="text-meta text-muted-foreground">{embedded.locked}</p> : <Approve compact view={view} slug={slug} state={state} onApprove={onApprove} pending={approve.isPending} />}
+          {isLatest && !embedded.locked && <LintPanel items={view.lint} />}
+        </div>
+        {body}
+      </div>
+    );
+  }
 
   return (
     <div className="grid gap-10 pb-24 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-14 lg:pb-0">
@@ -576,7 +659,7 @@ export function SiteBriefPage({ slug }: { slug: string }) {
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Versions view={view} onPick={setVersion} />
-            <p className="text-meta text-muted-foreground lg:hidden"><Sentence s={state} slug={slug} /></p>
+            <p className="text-meta text-muted-foreground lg:hidden"><Sentence s={state} slug={slug} twoStep={!!view.data.source} /></p>
             <p className="hidden text-meta text-muted-foreground lg:block">{!isLatest ? 'Read-only: an earlier version.' : view.approvedAt ? 'Approved. Editing starts a new version; images can be added any time.' : fromUrl ? 'What Studio found on the site, with your changes. Edit any section.' : 'The working draft. Edit any section; the interview keeps filling it too.'}</p>
           </div>
           {isLatest && <LintPanel items={view.lint} />}
@@ -587,18 +670,7 @@ export function SiteBriefPage({ slug }: { slug: string }) {
             </div>
           )}
         </div>
-        {b.source && <SiteSection n={n('source')} id="source" title="Source" {...common} view={<SourceView slug={slug} s={b.source} reference={site?.reference ?? null} editable={isLatest && !view.versions.some((v) => v.approvedAt)} />} />}
-        <SiteSection n={n('overview')} id="overview" title="Overview" {...common} view={<OverviewView b={b} />} edit={(d, set) => <OverviewEdit d={d} set={set} />} />
-        <SiteSection n={n('audience')} id="audience" title="Audience & voice" {...common} empty={!b.site.audience && !b.voice.tone} view={<AudienceView b={b} />} edit={(d, set) => <AudienceEdit d={d} set={set} />} />
-        <SiteSection n={n('pages')} id="pages" title="Pages" {...common} empty={!b.pages.length} aside={<span className="studio-num">{b.pages.length}</span>} view={<PagesView b={b} />} edit={(d, set) => <PagesEdit d={d} set={set} />} />
-        <SiteSection n={n('content')} id="content" title="Content" {...common} empty={!c.story && !c.offerings.length && !c.people.length && !c.proof.length && !c.faqs.length} view={<ContentView b={b} />} edit={(d, set) => <ContentEdit d={d} set={set} />} />
-        <SiteSection n={n('contact')} id="contact" title="Contact & forms" {...common} empty={!b.contact.email && !b.contact.forms.length} aside={b.contact.forms.length ? <span className="studio-num">{b.contact.forms.length} form{b.contact.forms.length === 1 ? '' : 's'}</span> : undefined} view={<ContactView b={b} />} edit={(d, set) => <ContactEdit d={d} set={set} />} />
-        <SiteSection n={n('images')} id="images" title="Images" {...common} aside={<span className="studio-num">{site?.assets.length ?? 0}</span>} view={<AssetGrid slug={slug} assets={site?.assets ?? []} editable={isLatest} />} />
-        <SiteSection n={n('look')} id="look" title="Look" {...common} view={<LookView b={b} assets={site?.assets ?? []} />} edit={(d, set) => <LookEdit d={d} set={set} />} />
-        <SiteSection n={n('motion')} id="motion" title="Motion" {...common} view={<MotionView b={b} slug={slug} editable={isLatest} />} edit={(d, set) => <MotionEdit d={d} set={set} />} />
-        {!fromUrl && b.openQuestions.length > 0 && (
-          <section className="space-y-3 border-t border-border pt-4"><h2 className="studio-display text-[1.375rem]">Open questions</h2><ul className="space-y-2">{b.openQuestions.map((q, i) => <li key={i} className="border-l border-border-strong pl-3 text-[0.9375rem] text-muted-foreground">{q}</li>)}</ul></section>
-        )}
+        {body}
       </div>
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-[6px] lg:hidden">
         <Approve compact view={view} slug={slug} state={state} onApprove={onApprove} pending={approve.isPending} />

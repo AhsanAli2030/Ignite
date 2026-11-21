@@ -9,8 +9,8 @@ import { GEN, GEN_SITES, SITE_SPECS, SPECS, claudeAuth } from '../paths';
 import { listening } from '../proc';
 import { ProjectsService } from '../projects.service';
 import { checkSiteUrl, hostOf } from '../site/source-url';
-import { SiteService } from '../site/site.service';
-import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, demoKey, isBlocked, lateAsk, lint, lookKey, partsSentence, siteBriefSchema, siteCoverage, siteLint, type Brief, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
+import { SiteService, siteOneRun } from '../site/site.service';
+import { APPROVE_AT, LOOK_REQUEST, SITE_APPROVE_AT, coverage, demoKey, isBlocked, lateAsk, lint, lookKey, partsSentence, siteBriefSchema, siteCoverage, siteLint, siteLookKey, defaultSendTo, type Brief, type JobEvent, type LiveEvent, type LiveJobEvent, type StoredJobEvent } from '../shared';
 import { UsageService } from '../usage.service';
 import { resumeInfo, simplifiedOf } from './stop-reason';
 
@@ -41,6 +41,9 @@ export class JobsService {
   private seqs = new Map<string, number>();
   private chains = new Map<string, Promise<unknown>>();
   private queueing: Promise<unknown> = Promise.resolve();
+
+  /** Stops a job, queued or running (set by the WorkerService, which owns the running ones). */
+  onCancel?: (jobId: string) => Promise<void>;
 
   constructor(private readonly prisma: PrismaService, private readonly projects: ProjectsService, private readonly usage: UsageService, private readonly sites: SiteService) {
     this.bus.setMaxListeners(200);
@@ -244,13 +247,24 @@ export class JobsService {
     if (isBlocked(siteLint(data))) throw new BadRequestException('Resolve the blocking items in the brief first');
     if (siteCoverage(data).total < SITE_APPROVE_AT) throw new BadRequestException(`The brief needs at least ${SITE_APPROVE_AT}% coverage before the site can be planned`);
     await this.assertIdle(p.id);
-    const first = !(await this.prisma.buildJob.count({ where: { projectId: p.id, kind: { not: 'EXPLORE' } } }));
+    const first = !(await this.prisma.buildJob.count({ where: { projectId: p.id, kind: { notIn: ['EXPLORE', 'LOOK'] } } }));
     // uploads may already be in site-specs/<slug>: only a generated site, or a plan with no job behind it, is someone else's
     if (first && (existsSync(path.join(GEN_SITES, p.slug)) || existsSync(path.join(SITE_SPECS, p.slug, 'plan.json')))) {
       throw new BadRequestException(`A site called "${p.slug}" already exists in gen-sites/ or site-specs/. Rename the project to build it.`);
     }
-    const brief = cur.approvedAt ? cur : await this.prisma.brief.update({ where: { id: cur.id }, data: { approvedAt: new Date() } });
-    const job = await this.queue(p.id, brief.version, 'SPEC');
+    const through = siteOneRun(data);
+    let row = cur;
+    if (!cur.approvedAt) {
+      // forms the person gave no address for send to the account's email (in Studio they land in the Inbox either way);
+      // every site, a site read from an address too: the Brief's lint promises it
+      const patches = defaultSendTo(data, await this.sites.ownerEmail(p));
+      if (patches.length) row = await this.sites.writeBrief(p, { patches });
+    }
+    const brief = row.approvedAt ? row : await this.prisma.brief.update({ where: { id: row.id }, data: { approvedAt: new Date() } });
+    // one run: the design made in the background is used as it is; when the Brief changed after it, its own job makes it
+    // again first, and the Plan follows that job (it never designs a look alongside one)
+    if (through) await this.prepareLook(p, { approving: true }).catch(() => null);
+    const job = await this.queue(p.id, brief.version, 'SPEC', null, null, null, through);
     await this.projects.touch(p.id);
     return { brief: this.sites.briefVersionView(brief, p.slug), job: this.view(job, p.slug) };
   }
@@ -326,8 +340,8 @@ export class JobsService {
    * changed after them, so the Spec only follows them. Nothing when both still fit the Brief, when one is
    * already being made, or when something else is running; never into another app's spec folder.
    */
-  async prepareLook(p: { id: string; slug: string; kind: string }) {
-    if (p.kind === 'SITE') return null;
+  async prepareLook(p: { id: string; slug: string; kind: string }, opts: { another?: boolean; approving?: boolean } = {}) {
+    if (p.kind === 'SITE') return this.prepareSiteLook(p, opts);
     const cur = await this.projects.latestBrief(p.id);
     if (!cur) return null;
     const data = this.projects.briefData(cur);
@@ -337,6 +351,47 @@ export class JobsService {
     const active = await this.prisma.buildJob.findFirst({ where: { projectId: p.id, status: { in: ['QUEUED', 'RUNNING'] } } });
     if (active) return null;
     return this.queue(p.id, cur.version, 'LOOK');
+  }
+
+  /**
+   * A website's design, made while the person is still in the interview or on the Brief (a LOOK job): a saved design
+   * that rates 7/10 or more made this organisation's own, else a new design family and its art director, with the film's
+   * look or the depth world. Kept in the Brief (`prepared`) while what it depends on (siteLookKey) is unchanged.
+   * `another`: the person wants a different one. Never for a site read from an address (it keeps its two steps).
+   */
+  private async prepareSiteLook(p: { id: string; slug: string }, opts: { another?: boolean; approving?: boolean }) {
+    const cur = await this.projects.latestBrief(p.id);
+    if (!cur) return null;
+    // an approved Brief's design is its run's business (an upload in the Preview, say, makes nothing in the background);
+    // Approve itself still has one made when the one prepared no longer fits
+    if (cur.approvedAt && !opts.approving) {
+      if (opts.another) throw new BadRequestException('This brief is approved: ask for a different look in the Preview instead');
+      return null;
+    }
+    const data = this.sites.briefData(cur, p.slug);
+    if (data.source || !siteOneRun(data)) return null;
+    if (!opts.another && data.prepared?.key === siteLookKey(data)) return null;
+    const first = !(await this.prisma.buildJob.count({ where: { projectId: p.id, kind: { notIn: ['EXPLORE', 'LOOK'] } } }));
+    if (first && (existsSync(path.join(GEN_SITES, p.slug)) || existsSync(path.join(SITE_SPECS, p.slug, 'plan.json')))) return null;
+    const active = await this.prisma.buildJob.findFirst({ where: { projectId: p.id, status: { in: ['QUEUED', 'RUNNING'] } } });
+    if (active) {
+      if (opts.another) throw new BadRequestException(active.kind === 'LOOK' ? 'A design is already being made: wait for it, then ask for another' : 'Wait for the run that is going on to finish');
+      // at Approve, a design still being made for the Brief as it was before is stopped: a fresh one starts, and the
+      // Plan follows that one (otherwise it would wait for a design it can't use)
+      const stale = opts.approving && active.kind === 'LOOK' && (await this.sites.lookKeyOf(active, p.slug)) !== siteLookKey(data);
+      if (!stale || !this.onCancel) return null;
+      await this.onCancel(active.id);
+    }
+    return this.queue(p.id, cur.version, 'LOOK', opts.another ? LOOK_REQUEST : null);
+  }
+
+  /** "Try another look" on a website before it is approved: a new background design, clear of the one shown. */
+  async anotherSiteLook(user: AuthUser, slug: string) {
+    const p = await this.projects.find(user, slug);
+    if (p.kind !== 'SITE') throw new BadRequestException('This project isn’t a website');
+    const job = await this.prepareSiteLook(p, { another: true });
+    if (!job) throw new BadRequestException('There is no design to change yet');
+    return this.view(job, p.slug);
   }
 
   /** A change to the spec in the person's words: a Spec job that edits the spec on disk. */
@@ -371,6 +426,8 @@ export class JobsService {
     const spec = await this.latestSpec(p.id);
     if (!spec) throw new BadRequestException(`There is no ${p.kind === 'SITE' ? 'plan' : 'spec'} yet: approve the brief first`);
     if (spec.status !== 'PASSED') throw new BadRequestException(`The ${p.kind === 'SITE' ? 'plan' : 'spec'} has to pass its checks before it can be approved`);
+    // a one run's Plan was approved with its Brief and has its Build already
+    if (await this.prisma.buildJob.count({ where: { ref: spec.id, kind: 'BUILD' } })) throw new BadRequestException(`This ${p.kind === 'SITE' ? 'plan' : 'spec'} is already built: build again from the Build tab`);
     const approved = spec.approvedAt ? spec : await this.prisma.buildJob.update({ where: { id: spec.id }, data: { approvedAt: new Date() } });
     const job = await this.queue(p.id, approved.briefVersion, 'BUILD');
     await this.projects.touch(p.id);
@@ -428,7 +485,7 @@ export class JobsService {
     if (j.prompt && (j.kind === 'SPEC' || j.kind === 'CHANGE')) await this.refuseLateAsk(j.project, j.prompt, j.kind === 'SPEC' ? brief.version : j.briefVersion, j.kind === 'SPEC' ? 'plan' : 'built');
     // Build again starts over: a BUILD's `ref` means "continue that one", which only Continue from here asks for
     // a one-run Spec again is one run again: approved with its Brief, its Build following it
-    const again = j.kind === 'SPEC' && !j.prompt && oneRun(this.projects.briefData(brief));
+    const again = j.kind === 'SPEC' && !j.prompt && (j.project.kind === 'SITE' ? siteOneRun(this.sites.briefData(brief, j.project.slug)) : oneRun(this.projects.briefData(brief)));
     const job = await this.queue(j.projectId, brief.version, j.kind, j.prompt, j.kind === 'BUILD' ? null : j.ref, j.pagePath, again);
     await this.projects.touch(j.projectId);
     return this.view(job, j.project.slug);

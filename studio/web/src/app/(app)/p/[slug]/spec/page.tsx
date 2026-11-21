@@ -26,6 +26,7 @@ import { WorkflowLive } from '@/components/studio/spec/workflow-live';
 import { SitePlanPage } from '@/components/studio/site/plan';
 import { TheaterDebug } from '@/components/studio/theater/debug-panel';
 import { BuildTheater } from '@/components/studio/theater/build-theater';
+import { SiteTheater } from '@/components/studio/theater/site-theater';
 import { useTheaterOn } from '@/lib/studio/theater/use-theater-on';
 import { RunStage, oneRunOf, useFollowingBuild } from '@/components/studio/run/run-stage';
 import { keys, subscribeJob, useApproveSpec, useEditSpec, useJobAction, useJobs, useProject, useSpecModel, useTryLook } from '@/lib/studio/api';
@@ -429,12 +430,19 @@ export default function SpecPage({ params }: { params: Promise<{ slug: string }>
   const { slug } = use(params);
   const { data: project } = useProject(slug);
   if (!project) return <div className="space-y-6"><Ghost className="h-8 w-80" /><Ghost className="h-72" /></div>;
-  if (project.kind === 'SITE') return <SitePlanPage slug={slug} />;
+  if (project.kind === 'SITE') return <Suspense><SitePlanOrTheater slug={slug} /></Suspense>;
   return (
     <Suspense>
       <StageOrTheater slug={slug} />
     </Suspense>
   );
+}
+
+/** A website approved with its Brief is planned and built in one run: its Build theater (`?view=details`: the Plan's tabs). */
+function SitePlanOrTheater({ slug }: { slug: string }) {
+  const theater = useTheaterOn(slug);
+  if (theater) return <SiteTheater slug={slug} />;
+  return <SitePlanPage slug={slug} />;
 }
 
 /**

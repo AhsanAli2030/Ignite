@@ -20,7 +20,16 @@ export function need(name: string): string {
   return v;
 }
 
-export const specDir = (slug: string) => path.join(ROOT, 'site-specs', slug);
+/** A site's own folder in site-specs/: its plan, look, design and uploads. */
+export const realSpecDir = (slug: string) => path.join(ROOT, 'site-specs', slug);
+/**
+ * Where a runner reads and writes a site's plan, look and design: its folder in site-specs/, or, for a design made in
+ * the background (a LOOK job, `STUDIO_SITE_SPEC_ROOT` = that job's prep folder), a folder of its own, so nothing it
+ * writes reaches the project until a run applies it. Read on every call: a runner may set it before its first use.
+ */
+export const specDir = (slug: string) => (process.env.STUDIO_SITE_SPEC_ROOT ? path.join(process.env.STUDIO_SITE_SPEC_ROOT, slug) : realSpecDir(slug));
+/** Whether `dir` is this site's own (its real folder, or its background design's): never "another site". */
+export const ownSpecDir = (slug: string, dir: string) => dir === specDir(slug) || dir === realSpecDir(slug);
 export const siteDir = (slug: string) => path.join(ROOT, 'gen-sites', slug);
 export const KIT_DIR = path.join(ROOT, 'studio', 'sitekit');
 /**
@@ -52,10 +61,12 @@ export function allSpecRoots(): string[] {
   return [...new Set([path.join(ROOT, 'site-specs'), path.join(main, 'site-specs'), ...others])].filter((d) => existsSync(d));
 }
 
+/** Written whole or not at all; the temporary name is this write's own, so two processes never share one. */
 export function writeAtomic(file: string, text: string) {
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(`${file}.tmp`, text);
-  renameSync(`${file}.tmp`, file);
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  writeFileSync(tmp, text);
+  renameSync(tmp, file);
 }
 
 function readSchema<T>(file: string, schema: z.ZodType<T>): T | null {

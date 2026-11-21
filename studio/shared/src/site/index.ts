@@ -10,3 +10,6 @@ export * from './reference';
 export * from './blocks';
 export * from './experience';
 export * from './kit-choice';
+export * from './needs';
+export * from './look-key';
+export * from './shell';

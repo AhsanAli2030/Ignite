@@ -4,16 +4,24 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { Brief as BriefRow, Prisma, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { GEN_SITES, SITE_SPECS } from '../paths';
+import { GEN_SITES, SITE_SPECS, jobDir } from '../paths';
 import { ProjectsService } from '../projects.service';
 import {
   MODEL_KEY, VIDEO_KEY, addedUtterances, applySitePatch, hearKit, kitWhy, normaliseExperience, sameStyles, settleKit, siteAssetSchema, siteBriefSchema, siteCoverage, siteLint,
-  siteLookSchema, sitePlanSchema, siteReferenceSchema,
-  type BriefPatch, type ExploreResult, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference, type Style,
+  siteLookKey, siteLookSchema, sitePlanSchema, sitePreparedSchema, siteReferenceSchema,
+  type BriefPatch, type ExploreResult, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SitePrepared, type SiteReference, type Style,
 } from '../shared';
 import { imageInfo } from './image-info';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+/**
+ * A website approved with its Brief is planned and built in one run: the Plan writes every page at once and the Build
+ * follows it page by page (websites one-run design). A site read from an address keeps its two steps for now.
+ * STUDIO_SITE_THROUGH=off brings back "Approve plan" for every website.
+ */
+export const siteOneRun = (b: SiteBrief) => !b.source && (process.env.STUDIO_SITE_THROUGH ?? 'on').toLowerCase() !== 'off';
+
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 export const MAX_MODEL_BYTES = 40 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
@@ -200,8 +208,44 @@ export class SiteService {
   /* ---------- the brief ---------- */
 
   /** A stored site Brief, with the project's current uploads in it. */
+  /**
+   * The design made in the background (a website LOOK job), into every Brief version from `fromVersion` whose design it
+   * still fits (approved ones too, as an app's look). One field set in place, so an interview's patch written
+   * meanwhile is never overwritten. Returns how many versions took it.
+   */
+  async mergePrepared(projectId: string, slug: string, fromVersion: number, prepared: SitePrepared): Promise<number> {
+    const value = sitePreparedSchema.parse(prepared);
+    const rows = await this.prisma.brief.findMany({ where: { projectId, version: { gte: fromVersion } } });
+    let n = 0;
+    for (const row of rows) {
+      if (siteLookKey(this.briefData(row, slug)) !== value.key) continue;
+      await this.prisma.$executeRaw`UPDATE Brief SET data = JSON_SET(data, '$.prepared', CAST(${JSON.stringify(value)} AS JSON)) WHERE id = ${row.id}`;
+      n++;
+    }
+    return n;
+  }
+
+  /** The project's owner's email: where a website's forms send when the person gave no address. */
+  async ownerEmail(project: Pick<ProjectRow, 'ownerId'>): Promise<string> {
+    return (await this.prisma.user.findUnique({ where: { id: project.ownerId }, select: { email: true } }))?.email ?? '';
+  }
+
   briefData(row: BriefRow, slug: string): SiteBrief {
     return siteBriefSchema.parse({ ...(row.data as object), assets: this.assets(slug) });
+  }
+
+  /**
+   * The design key a background design job (LOOK) is making its design for: the Brief it was started with (its
+   * brief.json, uploads included), or before it starts, its Brief version's with the uploads as they are now.
+   */
+  async lookKeyOf(job: { id: string; projectId: string; briefVersion: number | null }, slug: string): Promise<string | null> {
+    const file = path.join(jobDir(job.id), 'brief.json');
+    if (existsSync(file)) {
+      try { return siteLookKey(JSON.parse(readFileSync(file, 'utf8')) as SiteBrief); } catch { /* read below */ }
+    }
+    if (job.briefVersion === null) return null;
+    const row = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: job.projectId, version: job.briefVersion } } });
+    return row ? siteLookKey(this.briefData(row, slug)) : null;
   }
 
   briefVersionView(row: BriefRow, slug: string) {
@@ -235,9 +279,11 @@ export class SiteService {
       const stored = siteBriefSchema.parse(cur.data);
       const top = (x: BriefPatch) => x.path.split('.')[0];
       next = 'patches' in change
-        ? change.patches.filter((x) => !['assets', 'source'].includes(top(x)) && !(by === 'person' && top(x) === 'kit')).reduce(applySitePatch, stored)
-        // a form opened before Studio chose the kit would otherwise put the old parts back
-        : { ...siteBriefSchema.parse(change.data), experience: stored.experience, kit: stored.kit };
+        ? change.patches.filter((x) => !['assets', 'source', 'prepared'].includes(top(x)) && !(by === 'person' && top(x) === 'kit')).reduce(applySitePatch, stored)
+        // a form opened before Studio chose the kit would otherwise put the old parts back; the design made in the
+        // background is Studio's to write (a LOOK job), never a save's
+        : { ...siteBriefSchema.parse(change.data), experience: stored.experience, kit: stored.kit, prepared: stored.prepared };
+      if (!stored.prepared) delete next.prepared;
       // where a site came from is the Explore job's to write
       if (stored.source) next = { ...next, source: stored.source };
       else delete next.source;

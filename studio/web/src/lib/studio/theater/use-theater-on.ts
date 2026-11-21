@@ -14,7 +14,7 @@ export function useTheaterOn(slug: string): boolean {
   const q = useSearchParams();
   const { data: p } = useProject(slug);
   const { data: jobs } = useJobs(slug);
-  if (!p || p.kind === 'SITE' || !path.endsWith('/spec')) return false;
+  if (!p || !path.endsWith('/spec')) return false;
   if (q.get('view') === 'details' || q.get('theater') === 'debug') return false;
   return oneRunOf(jobs?.find((j) => j.kind === 'SPEC'), jobs).on;
 }

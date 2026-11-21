@@ -47,8 +47,9 @@
 
 Studio builds two kinds of project: **App** (the app mode above) and **Website**: public, animated, frontend-only sites
 (no database, no sign-in; forms send email). A website has its own pipeline and shares no runner with an app:
-interview → brief → plan → build → preview, or from a URL and a prompt instead of the interview: explore → brief → plan → build →
-preview (`docs/superpowers/specs/2026-11-04-studio-website-from-url-design.md`). The design is `docs/superpowers/specs/2026-11-03-studio-websites-design.md`;
+interview → brief → one run (the design made before Approve; every page planned at once and built as it lands;
+`docs/superpowers/specs/2026-11-22-studio-website-one-run-design.md`) → preview, or from a URL and a prompt instead of the
+interview: explore → brief → plan → build → preview (`docs/superpowers/specs/2026-11-04-studio-website-from-url-design.md`). The design is `docs/superpowers/specs/2026-11-03-studio-websites-design.md`;
 the runners are `studio/builder/src/site/*` (see `studio/builder/README.md`), the API `studio/api/src/studio/site/*`, the
 kit `studio/sitekit` (`KIT.md` is its reference). A plan lives in `site-specs/<slug>`, a site in `gen-sites/<slug>`
 (git-ignored). Designs are shared through the **design library** (`studio/design-library`, git-tracked; spec

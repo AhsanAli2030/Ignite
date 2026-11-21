@@ -75,8 +75,8 @@ export class ProjectsController {
   private async openInterview(p: ProjectRow) {
     try {
       await this.interview.run(p);
-      // an app's look and demo data are made while the person reads its Brief (a website's look is made in its Plan)
-      if (p.kind !== 'SITE') await this.lookAfter(p);
+      // the look (an app's with its demo data, a website's design) is made while the person answers or reads the Brief
+      await this.lookAfter(p);
     } catch (e) {
       // the page shows the stalled interview with the reason and a Try again
       this.log.warn(`the interview for ${p.slug} stalled: ${(e as Error).message}`);
@@ -139,7 +139,7 @@ export class ProjectsController {
     await this.projects.addAnswers(p.id, parsed.data);
     this.projects.thinking.add(p.slug);
     void this.interview.run(p)
-      .then(() => (p.kind !== 'SITE' ? this.lookAfter(p) : undefined))
+      .then(() => this.lookAfter(p))
       .catch((e) => this.log.warn(`the interview for ${p.slug} stalled after the answers: ${(e as Error).message}`))
       .finally(() => this.projects.thinking.delete(p.slug));
     return this.projects.get(user, slug);
@@ -173,7 +173,12 @@ export class ProjectsController {
   @Patch(':slug/brief')
   async patchBrief(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
     const p = await this.projects.find(user, slug);
-    if (p.kind === 'SITE') return this.sites.patchBrief(p, body ?? {});
+    if (p.kind === 'SITE') {
+      const view = await this.sites.patchBrief(p, body ?? {});
+      // an edit to what the design is made from gets it made again (an unchanged one is kept)
+      if (await this.projects.interviewState(p) === 'done') void this.jobs.prepareLook(p).catch((e) => this.log.warn(`design for ${p.slug}: ${(e as Error).message}`));
+      return view;
+    }
     const saved = await this.projects.patchBrief(user, slug, body ?? {});
     // an edit that changes what the look is made from gets the look made again (an unchanged one is kept)
     if (await this.projects.interviewState(p) === 'done') void this.jobs.prepareLook(p).catch((e) => this.log.warn(`look for ${p.slug}: ${(e as Error).message}`));
@@ -190,6 +195,18 @@ export class ProjectsController {
   }
 
   /* ---------- websites ---------- */
+
+  /** "Try another look" before the website is approved: a new design made in the background, clear of the one shown. */
+  @Post(':slug/brief/look')
+  @HttpCode(200)
+  async anotherLook(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.jobs.anotherSiteLook(user, slug);
+  }
+
+  /** An upload can change the design (a logo gives it its colours): made again once the interview is done. */
+  private redesign(p: ProjectRow) {
+    void this.projects.interviewState(p).then((state) => (state === 'done' ? this.jobs.prepareLook(p) : null)).catch((e) => this.log.warn(`design for ${p.slug}: ${(e as Error).message}`));
+  }
 
   /** The website's plan and look (null before the Plan stage), its pages for the preview and its uploads. */
   @Get(':slug/site')
@@ -219,17 +236,26 @@ export class ProjectsController {
   @Post(':slug/site/assets')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 16 * 1024 * 1024, files: 1 } }))
   async addAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
-    return this.sites.addAsset(await this.site(user, slug), file, body ?? {});
+    const p = await this.site(user, slug);
+    const saved = await this.sites.addAsset(p, file, body ?? {});
+    this.redesign(p);
+    return saved;
   }
 
   @Patch(':slug/site/assets/:key')
   async patchAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Body() body: Record<string, unknown>) {
-    return this.sites.patchAsset(await this.site(user, slug), key, body ?? {});
+    const p = await this.site(user, slug);
+    const saved = await this.sites.patchAsset(p, key, body ?? {});
+    this.redesign(p);
+    return saved;
   }
 
   @Delete(':slug/site/assets/:key')
   async removeAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string) {
-    return this.sites.removeAsset(await this.site(user, slug), key);
+    const p = await this.site(user, slug);
+    const saved = await this.sites.removeAsset(p, key);
+    this.redesign(p);
+    return saved;
   }
 
   /** An upload's file, for Studio's own pages. An SVG can't run anything here: it is sandboxed if opened directly. */

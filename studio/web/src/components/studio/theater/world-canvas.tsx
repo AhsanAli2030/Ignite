@@ -8,9 +8,9 @@
 import '@xyflow/react/dist/style.css';
 
 import { useEffect, useRef, useState } from 'react';
-import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, getViewportForBounds, useReactFlow, type Edge, type Node } from '@xyflow/react';
+import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider, getViewportForBounds, useReactFlow, type Edge, type EdgeTypes, type Node, type NodeTypes } from '@xyflow/react';
 import { useTheme } from 'next-themes';
-import type { Rect, World } from '@/lib/studio/theater/world';
+import type { Rect } from '@/lib/studio/theater/world';
 import { edgeTypes, nodeTypes } from './nodes';
 
 export type CameraTarget = { key: string; rect: Rect; zoom: 'storyboard' | 'region' | 'item' };
@@ -64,8 +64,10 @@ function Camera({ target, follow, insets, reduced, box, onFlying, ready }: { tar
   return null;
 }
 
-export function WorldCanvas({ world, target, follow, onTakeOver, insets, reduced, onFlying }: {
-  world: World; target: CameraTarget | null; follow: boolean; onTakeOver: () => void; insets: Insets; reduced: boolean; onFlying: (on: boolean) => void;
+/** `types`: the node and edge kinds drawn (an app's by default; a website's theater passes its own). */
+export function WorldCanvas({ world, target, follow, onTakeOver, insets, reduced, onFlying, types }: {
+  world: { nodes: unknown[]; edges: unknown[] }; target: CameraTarget | null; follow: boolean; onTakeOver: () => void; insets: Insets; reduced: boolean; onFlying: (on: boolean) => void;
+  types?: { nodes: NodeTypes; edges: EdgeTypes };
 }) {
   const { resolvedTheme } = useTheme();
   const box = useRef<HTMLDivElement>(null);
@@ -76,8 +78,8 @@ export function WorldCanvas({ world, target, follow, onTakeOver, insets, reduced
         <ReactFlow
           nodes={world.nodes as Node[]}
           edges={world.edges as Edge[]}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
+          nodeTypes={types?.nodes ?? nodeTypes}
+          edgeTypes={types?.edges ?? edgeTypes}
           minZoom={0.04}
           maxZoom={1.8}
           nodesDraggable={false}

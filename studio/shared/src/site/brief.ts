@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { DEPTHS, PERSONAS } from '../brief';
+import { siteLookSchema } from './look';
 
 const key = z.string().regex(/^[a-z][a-zA-Z0-9]*$/, 'camelCase key');
 
@@ -145,6 +146,24 @@ const withExperience = (raw: unknown) => {
   return { ...rest, experience };
 };
 
+/**
+ * The design made for this Brief while the person was still in the interview or on the Brief (a website LOOK job): the
+ * look, the design family it belongs to, the library design it reuses, and the film look or depth world. Server-owned:
+ * the LOOK job writes it into every Brief version it still fits (`key` = siteLookKey), and saves from the page keep it.
+ * The design's files (direction, pieces, header and footer directions) stay in that job's folder.
+ */
+export const sitePreparedSchema = z.object({
+  key: z.string(),
+  jobId: z.string(),
+  at: z.string(),
+  look: siteLookSchema,
+  family: z.object({ name: z.string().default(''), idea: z.string().default('') }),
+  library: z.object({ id: z.string(), name: z.string(), score: z.number() }).optional(),
+  /** The film's look and the depth world (plan.ts cinemaLookSchema / depthWorldSchema), when the site has them. */
+  world: z.object({ cinema: z.unknown().optional(), depth: z.unknown().optional() }).optional(),
+});
+export type SitePrepared = z.infer<typeof sitePreparedSchema>;
+
 export const siteBriefSchema = z.preprocess(withExperience, z.object({
   /** Present only on a site started from a URL. */
   source: siteSourceSchema.optional(),
@@ -194,6 +213,7 @@ export const siteBriefSchema = z.preprocess(withExperience, z.object({
   /** The kit's heavy parts this site uses (see STYLE_IDS); `kit` says why, and what the person said about them. */
   experience: styleList,
   kit: siteKitSchema.default(EMPTY_SITE_KIT),
+  prepared: sitePreparedSchema.optional(),
 }));
 
 export type SiteBrief = z.infer<typeof siteBriefSchema>;

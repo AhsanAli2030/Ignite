@@ -98,7 +98,9 @@ function Tabs({ p, slug, section, compact = false }: { p?: Project; slug: string
           const active = section === t.key;
           const lock = p ? lockOf(p, t.key) : null;
           // an app's Spec and Build are one run (its Build tab); every build stays in History
-          const label = t.key === 'spec' ? (p?.kind === 'SITE' ? 'Plan' : 'Build') : t.key === 'build' && p?.kind !== 'SITE' ? 'History' : t.key === '' && p?.source ? 'Explore' : t.label;
+          // a website from the interview is built in one run too (its Build tab); one read from an address keeps its Plan
+          const twoStep = p?.kind === 'SITE' && !!p.source;
+          const label = t.key === 'spec' ? (twoStep ? 'Plan' : 'Build') : t.key === 'build' && !twoStep ? 'History' : t.key === '' && p?.source ? 'Explore' : t.label;
           const h = compact ? 'h-10' : 'h-11';
           if (lock && !active) {
             return (

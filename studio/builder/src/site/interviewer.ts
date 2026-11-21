@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  MAX_QUESTIONS, SITE_DIMENSIONS, SITE_MAX_ROUNDS, SITE_REVIEW_AT, addedUtterances, answerUtterances, applySitePatch, emptySiteBrief, hearKit, interviewAnswerSchema,
+  MAX_QUESTIONS, NEED_IDS, SITE_DIMENSIONS, SITE_MAX_ROUNDS, SITE_REVIEW_AT, addedUtterances, answerUtterances, applyNeeded, applySitePatch, emptySiteBrief, hearKit, interviewAnswerSchema, neededFacts,
   interviewQuestionSchema, kitFit, kitWords, lateAsk, normaliseExperience, partsLabel, settleKit, siteBriefSchema, siteCoverage, siteLint,
   type InterviewQuestion, type KitUtterance, type SiteBrief, type Style,
 } from 'studio-shared';
@@ -57,6 +57,8 @@ const inputSchema = z.object({
   /** An older one-question-at-a-time interview being wrapped up. */
   legacy: z.array(z.object({ role: z.string(), text: z.string(), dimension: z.string().nullable().optional() })).default([]),
   batches: z.array(batchSchema).default([]),
+  /** The account's email: the forms' email question is prefilled with it. */
+  accountEmail: z.string().optional(),
 });
 type Input = z.infer<typeof inputSchema>;
 type Batch = z.infer<typeof batchSchema>;
@@ -114,7 +116,9 @@ function batchText(b: Batch) {
     const a = b.answers.find((x) => x.id === q.id);
     const picked = a?.selected.length ? a.selected.join('; ') : '';
     const other = a?.other.trim() ?? '';
-    const answer = [picked && `picked: ${picked}`, other && `wrote: "${other}"`].filter(Boolean).join(' · ') || 'left blank — Studio decides (keep your default; a fact stays in openQuestions)';
+    const answer = [picked && `picked: ${picked}`, other && `wrote: "${other}"`].filter(Boolean).join(' · ') || (q.input ? 'left blank — the site goes without it' : 'left blank — Studio decides (keep your default; a fact stays in openQuestions)');
+    // Studio's own questions (the facts a site needs) are recorded in the Brief by Studio, before this run
+    if (q.input) return `- [${q.id} · asked by Studio, already recorded] ${q.question}\n  answer: ${answer}`;
     return `- [${q.id} · ${q.dimension}] ${q.question}\n  options: ${q.options.map((o) => o.label).join(' | ')}${q.recommended ? ` (recommended: ${q.recommended})` : ''}\n  answer: ${answer}`;
   });
   return `<round number="${b.batch}">\n${lines.join('\n')}${b.note.trim() ? `\nAnything else they added: "${b.note.trim()}"` : ''}\n</round>`;
@@ -143,6 +147,13 @@ function kitContext(brief: SiteBrief, input: Input) {
   ].join('\n');
 }
 
+/** The facts a site needs that Studio asks itself, in the same form as the interviewer's questions. */
+function neededContext(brief: SiteBrief, input: Input) {
+  const asked = new Set(input.batches.flatMap((b) => b.questions.map((q) => q.id)));
+  const open = neededFacts(brief).filter((q) => !asked.has(q.id));
+  return `<needed_facts>${open.length ? `Studio adds these to your form itself, typed answers (never ask them, never invent them): ${open.map((q) => q.question).join(' · ')}` : 'none open'}</needed_facts>`;
+}
+
 function context(brief: SiteBrief, version: number, input: Input, canAsk: boolean) {
   const cov = siteCoverage(brief);
   const items = siteLint(brief);
@@ -164,6 +175,7 @@ function context(brief: SiteBrief, version: number, input: Input, canAsk: boolea
     input.legacy.length ? `<earlier_interview>\n${input.legacy.map((m) => (m.role === 'STUDIO' ? `Studio: ${m.text}` : `Person: ${m.text}`)).join('\n')}\n</earlier_interview>` : '',
     ...input.batches.map(batchText),
     kitContext(brief, input),
+    neededContext(brief, input),
     `<rounds asked="${rounds}" max="${SITE_MAX_ROUNDS}" />`,
     `<task>${task}</task>`,
   ].filter(Boolean).join('\n\n');
@@ -181,6 +193,21 @@ async function main() {
   const round = asked + 1;
   const canAsk = asked < SITE_MAX_ROUNDS;
   let ended: 'asked' | 'finished' | null = null;
+  // the facts Studio asked itself (an email, an address, opening hours): written into the Brief by code, never a model
+  if (input.mode === 'answers') {
+    const last = input.batches[input.batches.length - 1];
+    for (const p of applyNeeded(brief, last?.answers ?? [])) {
+      try {
+        brief = applySitePatch(brief, p);
+        out({ type: 'brief.patch', path: p.path, value: p.value });
+      } catch (e) {
+        log(`a needed fact wasn't recorded (${p.path}): ${(e as Error).message}`);
+      }
+    }
+  }
+  const askedIds = new Set(input.batches.flatMap((b) => b.questions.map((q) => q.id)));
+  /** The facts still to ask, each asked once in the whole interview. */
+  const needsNow = () => neededFacts(brief, { accountEmail: input.accountEmail }).filter((q) => !askedIds.has(q.id));
 
   /* ---------- live: the read-back as it is written, what is noted, each question as it is written ---------- */
 
@@ -339,10 +366,19 @@ async function main() {
           const recommended = q.recommended && options.some((o) => o.label === q.recommended) ? q.recommended : options[0]?.label;
           return { ...q, options, recommended };
         })
-        .filter((q) => q.options.length >= 2);
-      if (!keep.length) return reply('Nothing left to ask: call finish.', true);
+        .filter((q) => q.input || q.options.length >= 2);
+      // the facts the site needs go in the same form, asked by Studio (the interviewer's own version of one is dropped)
+      const needs = needsNow();
+      // the interviewer's own version of a needed fact is dropped: Studio's typed question asks it
+      const sameFact = (q: InterviewQuestion, n: InterviewQuestion) => n.id === q.id || overlap(q.question, n.question) >= 0.5
+        || (n.id === NEED_IDS.email && /\be-?mail\b/i.test(q.question))
+        || (n.id === NEED_IDS.address && /\b(street )?address\b|\bwhere (are you|do visitors|to find)\b/i.test(q.question))
+        || (n.id === NEED_IDS.hours && /\b(opening )?hours\b|\bwhen are you open\b/i.test(q.question));
+      const own = keep.filter((q) => !needs.some((n) => sameFact(q, n)));
+      const all = [...own.slice(0, Math.max(0, MAX_QUESTIONS - needs.length)), ...needs];
+      if (!all.length) return reply('Nothing left to ask: call finish.', true);
       ended = 'asked';
-      out({ type: 'questions', recap: (recap?.trim() || said.trim()).slice(0, 1200), questions: keep });
+      out({ type: 'questions', recap: (recap?.trim() || said.trim()).slice(0, 1200), questions: all });
       return reply('ok — the round is shown; the run is over. Stop here.');
     },
   );
@@ -350,7 +386,7 @@ async function main() {
   let finishRejected = 0;
   const finish = tool(
     'finish',
-    'End the interview: the Brief is complete and plannable, and nothing that changes the site is a guess. summary: two plain sentences on what the site will be. decided: up to 6 short lines naming the notable decisions you made that the person may want to check ("Five pages: Home, Work, Studio, Journal, Contact"), and any fact still to add on the Brief page.',
+    'End the interview: the Brief is complete and plannable, and nothing that changes the site is a guess. summary: two plain sentences on what the site will be. decided: up to 6 short lines naming the notable decisions you made that the person may want to check ("Five pages: Home, Work, Studio, Journal, Contact").',
     { summary: z.string(), decided: z.array(z.string()).default([]) },
     async ({ summary, decided }) => {
       if (ended) return reply('The run is over; stop here.');
@@ -370,6 +406,13 @@ async function main() {
         finishRejected++;
         const gaps = SITE_DIMENSIONS.filter((d) => cov.byDimension[d.key] < 100).map((d) => `${d.label} ${cov.byDimension[d.key]}%`);
         return reply(`The Brief isn't plannable yet (coverage ${cov.total}%, needs ${SITE_REVIEW_AT}%): ${gaps.join('; ')}. Fill these with professional defaults via update_brief (never invent facts: those go in openQuestions), then call finish again.`, true);
+      }
+      // facts the site can't work without are asked before it is done: one short form, by Studio
+      const needs = canAsk ? needsNow() : [];
+      if (needs.length) {
+        ended = 'asked';
+        out({ type: 'questions', recap: (said.trim() || summary.trim()).slice(0, 1200), questions: needs });
+        return reply('ok — Studio shows the person a short form for the facts the site needs; the run is over. Stop here.');
       }
       ended = 'finished';
       out({ type: 'finish', summary: summary.trim(), decided: decided.map((d) => d.trim()).filter(Boolean).slice(0, 6), coverage: cov.total });

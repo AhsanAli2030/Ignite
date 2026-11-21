@@ -9,10 +9,10 @@ import { Check } from 'lucide-react';
 import { useMemo } from 'react';
 import { laneAvatar } from '@/components/studio/avatar/activity';
 import { AgentAvatar } from '@/components/studio/avatar/agent-avatar';
-import { concurrency, type Track, type TrackGroup } from '@/lib/studio/theater/agents';
+import { concurrency, type Track } from '@/lib/studio/theater/agents';
 import { cn } from '@/lib/utils';
 
-const GROUPS: { key: TrackGroup; title: string }[] = [
+const GROUPS: { key: string; title: string }[] = [
   { key: 'pages', title: 'Pages' },
   { key: 'map', title: 'Site map' },
   { key: 'data', title: 'Data, look and demo data' },
@@ -61,7 +61,8 @@ function Working({ tr, t }: { tr: Track; t: number }) {
 }
 
 /** `until`: the end of the sparkline (the run's end, once it is over; else now). */
-export function AgentsRail({ tracks, t, until, className }: { tracks: Track[]; t: number; until?: number; className?: string }) {
+/** `groups`: how the agents are sorted (an app's by default: pages, site map, data). */
+export function AgentsRail({ tracks, t, until, className, groups = GROUPS }: { tracks: Track[]; t: number; until?: number; className?: string; groups?: { key: string; title: string }[] }) {
   const working = tracks.filter((x) => x.state === 'working');
   const aiAtWork = working.filter((x) => x.kind === 'ai').length;
   return (
@@ -74,7 +75,7 @@ export function AgentsRail({ tracks, t, until, className }: { tracks: Track[]; t
         <Spark tracks={tracks} t={Math.min(t, until ?? t)} />
       </header>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1 [scrollbar-width:thin]">
-        {GROUPS.map(({ key, title }) => {
+        {groups.map(({ key, title }) => {
           const all = tracks.filter((x) => x.group === key);
           if (!all.length) return null;
           const now = all.filter((x) => x.state === 'working');

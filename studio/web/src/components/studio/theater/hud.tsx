@@ -23,7 +23,8 @@ const chip = 'pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-m
 
 /* ---------- the scenes ---------- */
 
-export function SceneRail({ rail, onPick, picked }: { rail: Frame['rail']; onPick: (s: SceneKey) => void; picked: SceneKey | null }) {
+/** The scenes in order: an app's (SceneKey) or a website's — any scene keys with a label, a status and a line. */
+export function SceneRail<K extends string = SceneKey>({ rail, onPick, picked }: { rail: { scene: K; label: string; status: Frame['rail'][number]['status']; text: string }[]; onPick: (s: K) => void; picked: K | null }) {
   return (
     <ol className="pointer-events-auto flex min-w-0 items-stretch overflow-x-auto rounded-lg border border-border bg-background/85 p-1 backdrop-blur-[6px] [scrollbar-width:none]" aria-label="The scenes of the build">
       {rail.map((r, i) => {

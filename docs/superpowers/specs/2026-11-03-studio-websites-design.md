@@ -1,5 +1,9 @@
 # STUDIO Websites — design spec
 
+**Update 2026-11-22:** a website from the interview is now planned and built in one run, with its design made before
+Approve and the needed facts asked in the interview: `2026-11-22-studio-website-one-run-design.md`. The two approvals below
+remain for a site read from an address.
+
 **Status:** UI approved 2026-11-04; API and data model final (§8, §16, §17). Being implemented. Extends `2026-10-30-studio-design.md` (Studio) and
 `2026-11-03-studio-workspace-design.md` (the Preview workspace). The session plan is
 `~/.claude/plans/well-i-wanted-that-noble-bunny.md`.

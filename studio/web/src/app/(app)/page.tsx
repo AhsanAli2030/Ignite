@@ -6,6 +6,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AppWindow, ArrowRight, Check, CornerDownLeft, Globe, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppThumb } from '@/components/studio/app-thumb';
+import { SiteThumb } from '@/components/studio/site-thumb';
 import { TypewriterLine, useTypewriter } from '@/components/studio/home/typewriter';
 import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
 import { FromUrl } from '@/components/studio/site/from-url';
@@ -79,10 +80,9 @@ const STEPS: Record<Kind, [string, string][]> = {
     ['Preview', 'A running app with demo data. Ask for changes; each build is a version.'],
   ],
   SITE: [
-    ['Interview', 'What the site is for and what it should say. Studio picks film, depth and live 3D to suit it: just say if you want them or not, and add your own logo, photos, clips or 3D models.'],
-    ['Brief', 'A document you can read, edit and approve.'],
-    ['Plan', 'Every page, its words and the look, for you to approve before anything is built.'],
-    ['Build', 'Studio writes the site and checks every page and form on desktop and phone.'],
+    ['Describe', 'What the site is for and what it should say. Studio picks film, depth and live 3D to suit it, and asks only what it needs — like where its forms should send.'],
+    ['Approve', 'Your site’s name, its design and what it holds, right in the conversation: the design is made while you answer. Or open the brief to read it all.'],
+    ['Watch it built', 'Every page written at once by its own writer, each built the moment it is planned, then checked on desktop and phone.'],
     ['Preview', 'The running site. Ask for changes; messages sent through its forms land in an Inbox.'],
   ],
 };
@@ -293,7 +293,7 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
               {STARTERS[kind].map((s, i) => (
                 <li key={s} className="studio-rise" style={{ animationDelay: `${120 + i * 70}ms` }}>
                   <button type="button" disabled={typing} onClick={() => void typeIn(s)} className="group block h-full w-full rounded-xl disabled:pointer-events-none disabled:opacity-60 border border-border bg-card p-3 text-left transition-[border-color,transform,box-shadow] duration-200 ease-quiet hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[var(--shadow-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    <div className="overflow-hidden rounded-md opacity-80 transition-opacity group-hover:opacity-100"><AppThumb accent={STARTER_LOOK[i % 3].accent} page={STARTER_LOOK[i % 3].page} /></div>
+                    <div className="overflow-hidden rounded-md opacity-80 transition-opacity group-hover:opacity-100">{kind === 'SITE' ? <SiteThumb accent={STARTER_LOOK[i % 3].accent} layout={(['split', 'full', 'type'] as const)[i % 3]} /> : <AppThumb accent={STARTER_LOOK[i % 3].accent} page={STARTER_LOOK[i % 3].page} />}</div>
                     <p className="mt-2.5 text-[0.875rem] leading-snug text-foreground/85">{s}</p>
                   </button>
                 </li>
@@ -419,7 +419,7 @@ export default function ProjectsPage() {
               </li>
             ))}
           </ol>
-          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {fromUrl ? 'A few minutes to explore, then about 10 minutes to plan and build.' : kind === 'SITE' ? 'Often no questions at all, at most one short form, then about 10 minutes to plan and build.' : 'Often no questions at all, at most one short form, then about 5 to 10 minutes to build.'}</p>
+          <p className="mt-6 flex items-center gap-1.5 text-meta text-faint"><CornerDownLeft className="size-3" /> {fromUrl ? 'A few minutes to explore, then about 10 minutes to plan and build.' : kind === 'SITE' ? 'At most one short form, then about 3 to 5 minutes from Approve to a running site.' : 'Often no questions at all, at most one short form, then about 5 to 10 minutes to build.'}</p>
         </aside>
       </div>
       <ProjectIndex />

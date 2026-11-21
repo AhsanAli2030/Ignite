@@ -9,9 +9,9 @@ import { REPO, SITE_BUILD_ENTRY, SITE_CHANGE_ENTRY, SITE_EXPLORE_ENTRY, SITE_PLA
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import type { Limits } from '../settings.service';
-import { LOOK_REQUEST, emptySiteBrief, exploreResultSchema, type ExploreResult, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type SiteBrief, type StopKind, type TokenTotals } from '../shared';
+import { LOOK_REQUEST, emptySiteBrief, exploreResultSchema, siteLookKey, sitePreparedSchema, type ExploreResult, type JobEvent, type LiveJobEvent, type ModelSpend, type PhaseKey, type SiteBrief, type StopKind, type TokenTotals } from '../shared';
 import { UsageService } from '../usage.service';
-import { SiteService } from './site.service';
+import { SiteService, siteOneRun } from './site.service';
 import { restoreSnapshot } from './snapshot';
 import { exploreAllow } from './source-url';
 
@@ -33,9 +33,14 @@ export class SiteRun {
   /** The site's dev server, started as soon as its folder is ready. */
   site?: Promise<void>;
   reply = '';
+  briefVersion = 0;
+  /** A Plan approved with its Brief (one run): the Build follows it. */
+  approved = false;
+  /** The one run's Build: the Plan's job folder it follows. */
+  follow: string | null = null;
   constructor(
     readonly id: string, readonly projectId: string, readonly slug: string, readonly brief: SiteBrief, readonly webPort: number, readonly limits: Limits,
-    readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'EXPLORE', readonly number: number, readonly prompt: string | null, readonly ref: string | null, readonly pagePath: string | null,
+    readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'EXPLORE' | 'LOOK', readonly number: number, readonly prompt: string | null, readonly ref: string | null, readonly pagePath: string | null,
   ) {}
 }
 
@@ -79,14 +84,26 @@ export class SiteWorker {
   async begin(next: BuildJob & { project: ProjectRow }, limits: Limits) {
     const row = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
     const brief = row ? this.sites.briefData(row, next.project.slug) : emptySiteBrief();
-    return new SiteRun(next.id, next.projectId, next.project.slug, brief, next.webPort, limits, next.kind as Exclude<typeof next.kind, 'LOOK'>, next.number, next.prompt, next.ref, next.pagePath);
+    const run = new SiteRun(next.id, next.projectId, next.project.slug, brief, next.webPort, limits, next.kind, next.number, next.prompt, next.ref, next.pagePath);
+    run.briefVersion = next.briefVersion;
+    // approved before it started: a Plan approved with its Brief, not one approved after it passed
+    run.approved = !!next.approvedAt && !next.prompt && (!next.startedAt || next.approvedAt <= next.startedAt);
+    return run;
   }
 
+  /** The runs in flight, so a one run's Plan and Build can stop each other. */
+  private readonly active = new Map<string, SiteRun>();
+  /** WorkerService's hook: a one run's Build is a run like any other (cancel and shutdown reach it). */
+  onCompanion?: (run: SiteRun, done: Promise<void>) => void;
+
   execute(run: SiteRun) {
-    if (run.kind === 'EXPLORE') return this.guarded(run, () => this.explore(run));
-    if (run.kind === 'SPEC') return this.guarded(run, () => this.plan(run));
-    if (run.kind === 'CHANGE') return this.guarded(run, () => (run.ref ? this.undo(run) : this.change(run)), () => this.fellBack(run));
-    return this.guarded(run, () => this.build(run), () => this.preview.stop(run.slug));
+    this.active.set(run.id, run);
+    const body = run.kind === 'EXPLORE' ? this.guarded(run, () => this.explore(run))
+      : run.kind === 'LOOK' ? this.guarded(run, () => this.prepare(run)).then(() => this.afterLook(run))
+      : run.kind === 'SPEC' ? this.guarded(run, () => this.plan(run))
+      : run.kind === 'CHANGE' ? this.guarded(run, () => (run.ref ? this.undo(run) : this.change(run)), () => this.fellBack(run))
+      : this.guarded(run, () => this.build(run), () => this.preview.stop(run.slug));
+    return body.finally(() => this.active.delete(run.id));
   }
 
   private stop(run: SiteRun, reason: string) {
@@ -258,21 +275,106 @@ export class SiteWorker {
     return { summary: 'The brief is ready for you to review.' };
   }
 
+  /* ---------- the design, made before Approve (a LOOK job) ---------- */
+
+  /**
+   * The design for the Brief as it is (plan-run --mode prelook, in this job's own prep folder): the library judge and a
+   * tailor, or an inventor and an art director, with the film's look or the depth world. Kept in every Brief version it
+   * still fits. `prep.end` says it is over, whatever happened: a Plan following it stops waiting.
+   */
+  private async prepare(run: SiteRun): Promise<Done> {
+    const dir = jobDir(run.id);
+    mkdirSync(dir, { recursive: true });
+    const brief = path.join(dir, 'brief.json');
+    writeFileSync(brief, JSON.stringify(run.brief, null, 2));
+    const another = run.prompt === LOOK_REQUEST;
+    const before = another ? await this.lastPrep(run) : null;
+    const args = [SITE_PLAN_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', brief, '--dir', dir, '--mode', 'prelook', '--spec-root', path.join(dir, 'prep'), '--max-cost', this.remaining(run), ...(another ? ['--another'] : []), ...(before ? ['--from-prep', before] : [])];
+    try {
+      await this.runner(run, args, 'look.log', 'The design didn’t pass its checks');
+    } finally {
+      writeFileSync(path.join(dir, 'prep.end'), new Date().toISOString());
+    }
+    let out: unknown = null;
+    try { out = JSON.parse(readFileSync(path.join(dir, 'look.out.json'), 'utf8')); } catch { /* none */ }
+    const parsed = sitePreparedSchema.omit({ jobId: true, at: true }).safeParse(out);
+    if (!parsed.success) throw new SiteStop('The design wasn’t made.');
+    const n = await this.sites.mergePrepared(run.projectId, run.slug, run.briefVersion, { ...parsed.data, jobId: run.id, at: new Date().toISOString() });
+    return { summary: n ? `The design is ready: ${parsed.data.look.summary}` : 'The design is ready, for an earlier version of the brief.' };
+  }
+
+  /** The earlier background design this one moves on from ("another look"): its prep folder. */
+  private async lastPrep(run: SiteRun): Promise<string | null> {
+    const prev = await this.prisma.buildJob.findFirst({ where: { projectId: run.projectId, kind: 'LOOK', status: 'PASSED', id: { not: run.id } }, orderBy: { number: 'desc' } });
+    const dir = prev ? path.join(jobDir(prev.id), 'prep') : null;
+    return dir && existsSync(dir) ? dir : null;
+  }
+
+  /** A design that passed while the Brief moved on: the newest version gets its own (a failed one never loops). */
+  private async afterLook(run: SiteRun) {
+    const row = await this.prisma.buildJob.findUnique({ where: { id: run.id } });
+    if (row?.status !== 'PASSED') return;
+    const project = await this.prisma.project.findUnique({ where: { id: run.projectId } });
+    if (project) await this.jobs.prepareLook(project).catch((e) => this.log.warn(`${run.slug}: the next design wasn't queued: ${(e as Error).message}`));
+  }
+
   /* ---------- the Plan ---------- */
+
+  /**
+   * The background design a one run's Plan uses: a LOOK of this project still at work on this Brief's design, else the
+   * one the Brief keeps (when it still fits). Null: the Plan designs here.
+   */
+  private async prepFor(run: SiteRun): Promise<string | null> {
+    const key = siteLookKey(run.brief);
+    // a design still being made counts only when it is made for this Brief: one for the Brief as it was is no use here
+    const working = await this.prisma.buildJob.findMany({ where: { projectId: run.projectId, kind: 'LOOK', status: { in: ['QUEUED', 'RUNNING'] } }, orderBy: { number: 'desc' } });
+    for (const j of working) if ((await this.sites.lookKeyOf(j, run.slug)) === key) return jobDir(j.id);
+    const p = run.brief.prepared;
+    if (p && p.key === key && existsSync(path.join(jobDir(p.jobId), 'look.out.json'))) return jobDir(p.jobId);
+    return null;
+  }
+
+  /** The Build of a one run: created running beside its Plan, on the same ports, following its job folder. */
+  private async startCompanion(spec: SiteRun): Promise<SiteRun> {
+    const job = await this.jobs.startCompanion(spec.id);
+    const project = await this.prisma.project.findUniqueOrThrow({ where: { id: spec.projectId } });
+    const run = await this.begin({ ...job, project }, spec.limits);
+    run.follow = jobDir(spec.id);
+    const done = this.execute(run);
+    this.onCompanion?.(run, done);
+    return run;
+  }
 
   private async plan(run: SiteRun): Promise<Done> {
     const dir = jobDir(run.id);
     const brief = path.join(dir, 'brief.json');
     writeFileSync(brief, JSON.stringify(run.brief, null, 2));
     const args = [SITE_PLAN_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', brief, '--dir', dir, '--max-cost', this.remaining(run)];
+    const through = !run.prompt && run.approved && siteOneRun(run.brief);
+    let companion: SiteRun | null = null;
     if (run.prompt === LOOK_REQUEST) args.push('--mode', 'look');
     else if (run.prompt) {
       const file = path.join(dir, 'change.md');
       writeFileSync(file, run.prompt);
       args.push('--mode', 'edit', '--prompt', file);
+    } else if (through) {
+      args.push('--through');
+      const prep = await this.prepFor(run);
+      if (prep) args.push('--prep', prep);
+      companion = await this.startCompanion(run);
     }
-    await this.runner(run, args, 'plan.log', 'The plan still has problems after its fix rounds');
-    return { summary: run.prompt ? 'The change is in the plan, and it passes its checks.' : 'The pages, their words and the look are ready. Review them, then approve the plan to build the site.' };
+    let ok = false;
+    try {
+      await this.runner(run, args, 'plan.log', 'The plan still has problems after its fix rounds');
+      ok = true;
+    } finally {
+      // the Build follows this file: a Plan that stopped stops its Build too
+      if (through) {
+        writeFileSync(path.join(dir, 'spec.end'), JSON.stringify({ ok, ...(ok ? {} : { reason: run.reason || 'the plan stopped' }), at: new Date().toISOString() }));
+        if (!ok && companion) this.stop(companion, `The plan stopped${run.reason ? `: ${run.reason}` : ''}, so the build stops too.`);
+      }
+    }
+    return { summary: through ? 'Every page is planned; the build follows it.' : run.prompt ? 'The change is in the plan, and it passes its checks.' : 'The pages, their words and the look are ready. Review them, then approve the plan to build the site.' };
   }
 
   /* ---------- the Build: the site runs from its first seconds, and the runner writes and checks it ---------- */
@@ -289,7 +391,14 @@ export class SiteWorker {
     await this.preview.stop(run.slug);
     const dir = jobDir(run.id);
     writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(run.brief, null, 2));
-    await this.runner(run, [SITE_BUILD_ENTRY, '--job', run.id, '--slug', run.slug, '--dir', dir, '--web-port', String(run.webPort), '--max-cost', this.remaining(run), '--rounds', String(run.limits.gateRounds)], 'build.log', 'The site still has problems after its fix rounds');
+    try {
+      await this.runner(run, [SITE_BUILD_ENTRY, '--job', run.id, '--slug', run.slug, '--dir', dir, '--web-port', String(run.webPort), '--max-cost', this.remaining(run), '--rounds', String(run.limits.gateRounds), ...(run.follow ? ['--follow', run.follow] : [])], 'build.log', 'The site still has problems after its fix rounds');
+    } catch (e) {
+      // a one run's Build that failed stops its Plan: nothing would build what it plans
+      const spec = run.ref ? this.active.get(run.ref) : undefined;
+      if (spec && spec.kind === 'SPEC') this.stop(spec, 'The build stopped, so the plan stops too.');
+      throw e;
+    }
     await run.site;
     if (run.cancelled) throw new SiteStop(run.reason);
     const { gaps, fixRounds } = JSON.parse(readFileSync(path.join(dir, 'result.json'), 'utf8')) as { gaps: string[]; fixRounds: number };

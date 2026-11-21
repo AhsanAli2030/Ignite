@@ -10,7 +10,8 @@ import type { Milestones, RunEvents } from './types';
 export type TrackGroup = 'data' | 'map' | 'pages';
 export type Track = {
   id: string;
-  group: TrackGroup;
+  /** An app's groups (TrackGroup), or a website's own (design, words, build). */
+  group: string;
   label: string;
   /** Which model or tool — and, for the generator, that no AI was used. */
   who: string;

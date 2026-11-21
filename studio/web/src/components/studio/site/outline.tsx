@@ -35,7 +35,8 @@ export const siteDimensionOfPath = (path: string): SiteDimensionKey => {
 };
 
 /** `emptyWord`: what a part with nothing in it says; `live`: Studio is still filling it in, so the brief can't be opened yet. */
-export function SiteBriefOutline({ slug, brief, cov, flashing, emptyWord = 'Not yet discussed', live }: { slug: string; brief: SiteBrief; cov: SiteCoverage; flashing: Set<SiteDimensionKey>; emptyWord?: string; live?: boolean }) {
+/** `onOpen`: opens the Brief beside the interview (the side panel) instead of going to the Brief tab. */
+export function SiteBriefOutline({ slug, brief, cov, flashing, emptyWord = 'Not yet discussed', live, onOpen }: { slug: string; brief: SiteBrief; cov: SiteCoverage; flashing: Set<SiteDimensionKey>; emptyWord?: string; live?: boolean; onOpen?: () => void }) {
   const focus = live ? null : siteStageOf(brief, cov).focus;
   return (
     <div className="flex flex-col gap-6">
@@ -67,11 +68,15 @@ export function SiteBriefOutline({ slug, brief, cov, flashing, emptyWord = 'Not 
           );
         })}
       </ol>
-      {!live && (
-        <Link href={`/p/${slug}/brief`} className="group inline-flex items-center gap-1.5 self-start text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+      {!live && (onOpen ? (
+          <button type="button" onClick={onOpen} className="group inline-flex items-center gap-1.5 self-start text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+            Open the full brief <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+          </button>
+        ) : (
+          <Link href={`/p/${slug}/brief`} className="group inline-flex items-center gap-1.5 self-start text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
           Open the full brief <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
         </Link>
-      )}
+        ))}
     </div>
   );
 }

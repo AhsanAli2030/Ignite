@@ -53,6 +53,34 @@ function Grow({ value, onChange, placeholder, label, disabled, onFocus, classNam
  * choosing one moves on to the next. Review lists every answer (a blank one is Studio's to decide), takes anything
  * else they want to say, and sends them all at once. The answers are kept as a draft in this browser until sent.
  */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
+
+/** A fact the person types (a website's email, its address): one box, checked as they type, Enter moves on. */
+function TypedAnswer({ q, value, disabled, onChange, onDone }: { q: InterviewQuestion; value: string; disabled: boolean; onChange: (v: string) => void; onDone: () => void }) {
+  const kind = q.input!.kind;
+  const bad = kind === 'email' && value.trim() && !EMAIL.test(value.trim());
+  const prefilled = !!q.input!.value && value.trim() === q.input!.value;
+  return (
+    <div className="space-y-2">
+      <input
+        type={kind === 'email' ? 'email' : kind === 'phone' ? 'tel' : 'text'}
+        autoComplete={kind === 'email' ? 'email' : kind === 'phone' ? 'tel' : 'street-address'}
+        aria-labelledby={`q-${q.id}`}
+        aria-invalid={bad || undefined}
+        value={value}
+        disabled={disabled}
+        placeholder={q.input!.placeholder ?? ''}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onDone(); } }}
+        className={cn('h-11 w-full rounded-md border bg-background px-3.5 text-[0.9375rem] text-foreground outline-none transition-colors placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring', bad ? 'border-destructive' : 'border-border-strong')}
+      />
+      <p className={cn('text-meta', bad ? 'text-destructive' : 'text-muted-foreground')}>
+        {bad ? 'That doesn’t look like an email address yet.' : prefilled ? 'Your account’s email: change it if messages should go somewhere else.' : kind === 'email' ? 'Leave it empty and messages go to your account’s email.' : 'Leave it empty and the site goes without it.'}
+      </p>
+    </div>
+  );
+}
+
 export function QuestionForm({ id, intro, recap, round, questions, busy, onSubmit }: {
   id: string;
   intro: string;
@@ -70,7 +98,15 @@ export function QuestionForm({ id, intro, recap, round, questions, busy, onSubmi
   const panel = useRef<HTMLDivElement>(null);
   const review = questions.length;
 
-  useEffect(() => { setDraft(loadDraft(id)); setLoaded(true); setTab(0); }, [id]);
+  useEffect(() => {
+    // a typed fact Studio can prefill (a website's email: the account's own) starts filled in
+    const d = loadDraft(id);
+    for (const x of questions) if (x.input?.value && !d.answers[x.id]) d.answers[x.id] = { selected: [], other: x.input.value };
+    setDraft(d);
+    setLoaded(true);
+    setTab(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new form (id) resets it; its questions come with it
+  }, [id]);
   useEffect(() => {
     if (!loaded) return;
     try { window.localStorage.setItem(draftKey(id), JSON.stringify(draft)); } catch { /* fine without a draft */ }
@@ -181,6 +217,9 @@ export function QuestionForm({ id, intro, recap, round, questions, busy, onSubmi
                 <span className="studio-num text-[0.6875rem] text-faint">{tab + 1} of {questions.length}{q.multiSelect ? ' · choose any' : ''}</span>
               </div>
               <p id={`q-${q.id}`} className="mb-4 text-[1.125rem] leading-snug text-foreground text-pretty">{q.question}</p>
+              {q.input ? (
+                <TypedAnswer q={q} value={a.other} disabled={busy} onChange={(v) => set(q, { selected: [], other: v })} onDone={() => go(tab + 1)} />
+              ) : (
               <div role={q.multiSelect ? 'group' : 'radiogroup'} aria-labelledby={`q-${q.id}`} className="grid gap-2">
                 {q.options.map((o, i) => {
                   const on = a.selected.includes(o.label);
@@ -218,6 +257,7 @@ export function QuestionForm({ id, intro, recap, round, questions, busy, onSubmi
                   <Grow label={`${q.header}: your own answer`} value={a.other} disabled={busy} onChange={(v) => typeOther(q, v)} placeholder="Other — say it in your own words" />
                 </div>
               </div>
+              )}
             </div>
           ) : (
             <div className="studio-rise space-y-4">
@@ -230,7 +270,7 @@ export function QuestionForm({ id, intro, recap, round, questions, busy, onSubmi
                     <li key={x.id}>
                       <button type="button" onClick={() => go(n)} className="grid w-full gap-1 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/60 sm:grid-cols-[10rem_1fr] sm:gap-4">
                         <span className="studio-eyebrow pt-0.5 text-primary">{n + 1} · {x.header}</span>
-                        <span className={cn('text-[0.9375rem] leading-snug', picked.length ? 'text-foreground' : 'text-faint')}>{picked.length ? picked.join(' · ') : 'Studio decides'}</span>
+                        <span className={cn('text-[0.9375rem] leading-snug', picked.length ? 'text-foreground' : 'text-faint')}>{picked.length ? picked.join(' · ') : x.input ? 'Left out' : 'Studio decides'}</span>
                       </button>
                     </li>
                   );

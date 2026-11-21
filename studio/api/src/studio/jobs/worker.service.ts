@@ -103,9 +103,20 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   ) {}
 
   async onModuleInit() {
+    // a website's one-run Build is started by its Plan, beside the queue: it is a run like any other here
+    this.sites.onCompanion = (run, done) => { this.runs.set(run.id, run); void done.finally(() => this.runs.delete(run.id)); };
+    this.jobs.onCancel = (id) => this.cancel(id);
     // A build can't survive the API that drove it: close any left RUNNING.
-    const stale = await this.prisma.buildJob.findMany({ where: { status: 'RUNNING' } });
+    const stale = await this.prisma.buildJob.findMany({ where: { status: 'RUNNING' }, include: { project: { select: { kind: true } } } });
     for (const j of stale) {
+      if (j.project.kind === 'SITE' && j.kind !== 'EXPLORE') {
+        // a website keeps what it wrote: running it again picks it up (finished sections, pages already planned)
+        const said = j.kind === 'LOOK' ? 'Studio restarted while the design was being made. It is made again when the brief changes, or at Approve.' : 'Stopped: Studio restarted while this ran. Run it again: what was already written is kept.';
+        await this.jobs.emit(j.id, { type: 'error', message: 'The API restarted during this run', phase: (j.phase as PhaseKey) ?? 'queued' });
+        await this.jobs.emit(j.id, { type: 'done', ok: false, summary: said, gaps: [] });
+        await this.jobs.finish(j.id, 'FAILED', 'The API restarted during this run');
+        continue;
+      }
       if (j.kind === 'EXPLORE') {
         const said = 'Studio restarted while reading this site, and nothing was saved. Try again.';
         await this.jobs.finish(j.id, 'FAILED', said);
@@ -145,9 +156,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         if (claimed.count !== 1) continue;
         // a website runs its own pipeline: nothing below (an app's Brief, its Spec) applies to it
         if (next.project.kind === 'SITE') {
-          const run = await this.sites.begin(next, await this.settings.limits());
-          this.runs.set(next.id, run);
-          void this.sites.execute(run).finally(() => this.runs.delete(next.id));
+          await this.startSite(next);
           continue;
         }
         const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
@@ -157,11 +166,26 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         this.runs.set(next.id, run);
         void this.execute(run).finally(() => this.runs.delete(next.id));
       }
+      // a website's Plan never waits behind its own design: it starts beside the LOOK it follows, even at concurrency 1
+      const designing = [...this.runs.values()].filter((r): r is SiteRun => r instanceof SiteRun && r.kind === 'LOOK').map((r) => r.projectId);
+      if (designing.length && this.runs.size >= concurrency) {
+        const lent = await this.prisma.buildJob.findFirst({ where: { status: 'QUEUED', kind: 'SPEC', projectId: { in: designing } }, orderBy: { createdAt: 'asc' }, include: { project: true } });
+        if (lent?.project.kind === 'SITE') {
+          const claimed = await this.prisma.buildJob.updateMany({ where: { id: lent.id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: new Date() } });
+          if (claimed.count === 1) await this.startSite(lent);
+        }
+      }
     } catch (e) {
       this.log.error(`poll failed: ${(e as Error).message}`);
     } finally {
       this.polling = false;
     }
+  }
+
+  private async startSite(next: Parameters<SiteWorker['begin']>[0]) {
+    const run = await this.sites.begin(next, await this.settings.limits());
+    this.runs.set(next.id, run);
+    void this.sites.execute(run).finally(() => this.runs.delete(next.id));
   }
 
   /** Cancels a running build (kills what it started) or a queued one. */

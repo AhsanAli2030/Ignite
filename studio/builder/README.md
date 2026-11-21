@@ -136,6 +136,18 @@ site is copied from is `studio/sitekit` (its reference for the writers is `KIT.m
   section's `composition` and `tone` (`set_composition`), starting as soon as that page's words and the language exist. All
   checked as they land and saved to `site-specs/<slug>/{plan,look}.json`. `--mode edit` patches them and recomposes only pages
   whose words changed; `--mode look` is a new art director and every composer again.
+- **The one run (2026-11-22, `docs/superpowers/specs/2026-11-22-studio-website-one-run-design.md`):** `plan-run.ts --mode prelook
+  --spec-root <job>/prep [--another] [--from-prep <dir>]` makes the design in the background (a LOOK job: `setDirection` + the
+  look agent, who also sets the film's look and the depth world; in its job folder `prep.key` (the Brief it designs for) at
+  its start, `direction.ready` once its family is chosen, `look.out.json` at the end: a Plan follows only a design made
+  for its own Brief, and reads its direction only after `direction.ready`). `plan-run.ts --through [--prep <look job>]`
+  applies that design (re-checked), writes the shell from the Brief (`shellFromBrief`), runs a Sonnet page writer per page in
+  parallel (one cached prompt; `put_page` fixed to its page under a lock; media keys claimed per site; ≤ 6 clips; encodes,
+  renders and depth cuts queued 2 at a time), composes each page as its words land and hands it over: `design.ready`,
+  `shell.ready`, `pages/<key>.json` ({ v, page }) in the job folder. `build-run.ts --follow <plan job>` scaffolds without
+  touching `src/sections`, writes the header and footer at once, takes each page as it is handed over (`addPageRoutes`, a
+  growing writer pool, `build.agent` per writer slot), photographs each finished page, and runs the final pass at `spec.end`.
+  The interviewer adds the needed facts (`studio-shared` `neededFacts`) to its form and records their answers by code.
 - **`site/build-run.ts` (a BUILD job), which decides nothing:** `scaffold.ts` copies the kit to `gen-sites/<slug>`, links
   its installed packages (no install per site), writes `src/site/*` from the plan (`generate.ts`), every page's route and a
   skeleton for every section, all in about a second, and prints `site.scaffolded`, so the worker starts the site at once. Then

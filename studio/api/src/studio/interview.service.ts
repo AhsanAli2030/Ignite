@@ -169,7 +169,9 @@ export class InterviewService {
 
     const dir = mkdtempSync(path.join(tmpdir(), 'studio-interview-'));
     const file = path.join(dir, 'input.json');
-    writeFileSync(file, JSON.stringify({ ...input, brief, version: cur.version }));
+    // a website's email question is prefilled with the account's own address
+    const accountEmail = project.kind === 'SITE' ? await this.sites.ownerEmail(project) : undefined;
+    writeFileSync(file, JSON.stringify({ ...input, brief, version: cur.version, ...(accountEmail ? { accountEmail } : {}) }));
 
     const patches: BriefPatch[] = [];
     let ended: Ended | null = null;

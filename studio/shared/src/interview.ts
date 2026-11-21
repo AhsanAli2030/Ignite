@@ -25,17 +25,26 @@ export const interviewOptionSchema = z.object({
   description: z.string().max(240).default(''),
 });
 
+/** A fact the person types (a website's email, its address): a text box instead of options, prefilled with `value`. */
+export const interviewInputSchema = z.object({
+  kind: z.enum(['email', 'phone', 'text']),
+  placeholder: z.string().max(80).optional(),
+  value: z.string().max(200).optional(),
+});
+
 export const interviewQuestionSchema = z.object({
   id: z.string().min(1).max(40),
   /** A short chip: "Payments", "Sign-in". */
   header: z.string().min(1).max(16),
   question: z.string().min(1),
   dimension: z.enum(DIMENSION_KEYS),
-  options: z.array(interviewOptionSchema).min(2).max(4),
+  /** 2–4 choices; none for a typed fact (`input`). */
+  options: z.array(interviewOptionSchema).max(4).default([]),
   multiSelect: z.boolean().default(false),
   /** The option label Studio would pick. */
   recommended: z.string().optional(),
-});
+  input: interviewInputSchema.optional(),
+}).refine((q) => !!q.input || q.options.length >= 2, { message: 'A question needs 2–4 options, or a typed answer (input)', path: ['options'] });
 
 export const interviewAnswerSchema = z.object({
   id: z.string().min(1),

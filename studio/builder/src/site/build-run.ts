@@ -12,15 +12,18 @@
  * Exit 0: written, compiled, built, visited. 2: still failing, or a cost limit.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { siteBriefSchema, type SiteBrief, type PlanPage, type PlanSection, type SiteLook, type SitePageState, type SitePlan, type SiteSectionState } from 'studio-shared';
+import { modelRefs, sceneRefs, siteBriefSchema, type SiteBrief, type PlanPage, type PlanSection, type SiteLook, type SitePageState, type SitePlan, type SiteSectionState } from 'studio-shared';
 import { abort, costStopped, def, reply, run, setMaxCost, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
 import { KIT_DIR, arg, kitDoc, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, siteDir, specDir, writeAtomic } from './common.ts';
+import { readModels } from './model-source.ts';
+import { readPictures } from './picture-source.ts';
+import { readVideos } from './video-source.ts';
 import { BELONGS_AT, judgeBlock } from './block-judge.ts';
 import { blockSectionSource } from './block-source.ts';
 import { loadCheckContext } from './checker.ts';
@@ -31,7 +34,7 @@ import { shaderRules } from './industry.ts';
 import { Inspector, sendForm, type Issue, type Mode } from './inspector.ts';
 import { LiveTypes } from './live-types.ts';
 import { commit, prepare, promote, WAIT_MS, type Prepared } from './library-save.ts';
-import { scaffold } from './scaffold.ts';
+import { addPageRoutes, scaffold, syncModels, syncPictures, syncVideos } from './scaffold.ts';
 import { checkOptions } from './style.ts';
 import { buildTail, nextBuild, tsc, type TscError } from './typecheck.ts';
 
@@ -53,6 +56,8 @@ type Part = {
   /** Where to look at it on the running site. */
   at: string; target: string;
   stub: string; ask: string;
+  /** The clips, models and depth pictures it shows (`video:hero`): it waits for them in the one run. */
+  media?: string[];
 };
 type Ctx = { slug: string; plan: SitePlan; look: SiteLook; brief: SiteBrief; files: SiteFiles; inspector: Inspector; rounds: number; dir: string; judged: { id: string; score: number; why: string }[] };
 
@@ -91,6 +96,7 @@ function sectionPart(p: PlanPage, s: PlanSection, i: number, header = ''): Part 
     page: p.path, id: s.id, title: s.heading.slice(0, 70) || s.kind, file: sectionFile(p.key, s.id), component: name, ask,
     signature: hash(s), effort: key || !s.composition ? EFFORT.decide : EFFORT.implement,
     at: p.path, target: s.id, stub: sectionStubSource(s),
+    media: [...s.media.filter((m) => /^(video|model|scene):/.test(m)), ...modelRefs(s), ...sceneRefs(s)],
   };
 }
 
@@ -267,6 +273,7 @@ function fixerTools(ctx: Ctx, onDone: () => void): AnyTool[] {
 /** One fixer session on a set of problems: a file's compiler errors, what a visit found, or a part with no writer left. */
 async function fix(ctx: Ctx, id: string, problems: string, focus: string[]) {
   let finished = false;
+  emit({ type: 'build.agent', id: `fix-${id}`, label: 'Fixer', model: FIXER_MODEL, state: 'working', text: problems.split('\n')[0].slice(0, 120) });
   const agent: Agent = {
     name: `fixer ${id}`, model: FIXER_MODEL, effort: 'medium', maxTurns: 24,
     system: `${prompt('build-fix.md')}\n\n# The kit\n${kitDoc(ctx.brief)}`,
@@ -275,6 +282,7 @@ async function fix(ctx: Ctx, id: string, problems: string, focus: string[]) {
   const sources = focus.map((rel) => { const t = ctx.files.read(rel); return t === null ? '' : `--- ${rel}\n${t}`; }).filter(Boolean).join('\n\n');
   await run(agent, `<problems>\n${problems}\n</problems>\n\n<files>\n${sources}\n</files>\n\nAll the files you can write: ${ctx.files.list().join(', ')}\n\nFix these, then call done.`, id);
   if (!finished && !costStopped()) await run(agent, 'You stopped before done. Fix what remains and call done.', `${id}-2`);
+  emit({ type: 'build.agent', id: `fix-${id}`, label: 'Fixer', model: FIXER_MODEL, state: finished ? 'done' : 'failed', text: finished ? 'Fixed' : 'Left to the next round' });
 }
 
 class Stop extends Error {}
@@ -480,9 +488,14 @@ async function main() {
   setMaxCost(Number(arg('max-cost') ?? 8));
   const problem = authProblem();
   if (problem) { emit({ type: 'error', message: problem, phase: 'scaffold' }); process.exit(1); }
+  const followDir = arg('follow');
+  if (followDir) return follow(slug, dir, webPort, followDir);
   const plan = readPlan(slug);
   const look = readLook(slug);
   if (!plan || !look) { emit({ type: 'error', message: 'This site has no plan or look to build from.', phase: 'scaffold' }); process.exit(1); }
+  // a plan a one run left unfinished has pages with no words: it is planned again, never built half-empty
+  const empty = plan.pages.filter((p) => !p.sections.length);
+  if (empty.length) { emit({ type: 'error', message: `The plan didn't finish: ${empty.map((p) => p.title).join(', ')} ${empty.length === 1 ? 'has' : 'have'} no words yet. Run the plan again.`, phase: 'scaffold' }); process.exit(1); }
   const assets = readAssets(slug);
   const brief = siteBriefSchema.parse(JSON.parse(readFileSync(path.join(dir, 'brief.json'), 'utf8')));
 
@@ -566,6 +579,270 @@ async function main() {
   if (costStopped()) throw new Stop('The cost limit was reached while writing.');
 
   const result = { ...(await finalPass(ctx, parts)), blocks: { drawn: drawn.length, measureFailed: failedMeasure.length, judgeFailed: failedEye.length, judged: ctx.judged } };
+  writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
+  await inspector.close();
+  await saveDesign(slug, brief, library, result.gaps);
+  process.exit(0);
+}
+
+/* ---------- the one run: the Build follows the Plan, and each page starts the moment it is planned ---------- */
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const readJson = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; } };
+const WAIT_DESIGN_MS = 8 * 60_000;
+/** A section whose clip, model or depth picture is still being prepared waits this long at most, then is written anyway. */
+const MEDIA_WAIT_MS = 4 * 60_000;
+
+/**
+ * The writers of a one run: a queue that grows as pages arrive, up to MAX_WRITERS at once (the first alone until its
+ * prompt is cached), closed when the Plan has ended and every page is in. Each writer slot is an agent the Build page
+ * shows (`w1`…). A section whose media aren't ready yet goes after the others.
+ */
+class Pool {
+  private queue: { t: Part; since: number }[] = [];
+  private inFlight = new Map<string, Part>();
+  private workers: Promise<void>[] = [];
+  private closed = false;
+  private failure: unknown = null;
+  constructor(private ctx: Ctx, private system: string, private saved: (t: Part) => void, private landed: (t: Part, ok: boolean) => void, private mediaReady: (t: Part) => boolean) {}
+
+  add(parts: Part[]) {
+    const keys = new Set(parts.map(partKey));
+    this.queue = this.queue.filter((x) => !keys.has(partKey(x.t)));
+    for (const t of parts) { this.queue.push({ t, since: Date.now() }); partEvent(t, 'queued'); }
+    if (!this.workers.length) this.start();
+  }
+
+  /** Whether any part of this page (a path) is being written right now (queued ones are dropped, not waited for). */
+  busyOn(page: string) { return [...this.inFlight.values()].some((t) => t.page === page); }
+  /** Drops this page's queued parts: a newer version of the page replaces them (its own parts are added after). */
+  drop(page: string) { this.queue = this.queue.filter((x) => x.t.page !== page); }
+  idle() { return !this.queue.length && !this.inFlight.size; }
+  close() { this.closed = true; }
+  async done() { await Promise.all(this.workers); if (this.failure) throw this.failure; }
+
+  private next(): Part | null {
+    if (!this.queue.length) return null;
+    const i = this.queue.findIndex((x) => this.mediaReady(x.t) || Date.now() - x.since > MEDIA_WAIT_MS || this.closed);
+    if (i === -1) return null;
+    return this.queue.splice(i, 1)[0].t;
+  }
+
+  private start() {
+    let opened!: () => void;
+    const cached = new Promise<void>((r) => { opened = r; });
+    const slot = async (n: number, onStart?: () => void) => {
+      let resting = true;
+      let worked = false;
+      for (;;) {
+        if (this.failure || abort.signal.aborted) return;
+        const t = this.next();
+        if (!t) {
+          if (this.closed && !this.queue.length) break;
+          if (!resting) { resting = true; emit({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: WRITER_MODEL, state: 'waiting', text: 'Waiting for the next page' }); }
+          await sleep(400);
+          continue;
+        }
+        resting = false;
+        worked = true;
+        this.inFlight.set(partKey(t), t);
+        const where = t.page === 'chrome' ? t.title : `${this.ctx.plan.pages.find((p) => p.path === t.page)?.title ?? t.page} · ${t.title}`;
+        emit({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: WRITER_MODEL, state: 'working', text: where.slice(0, 120) });
+        try {
+          const ok = await writePart(this.ctx, t, this.system, () => this.saved(t), onStart);
+          onStart = undefined;
+          this.landed(t, ok);
+        } catch (e) {
+          this.failure = e;
+        } finally {
+          this.inFlight.delete(partKey(t));
+        }
+      }
+      if (worked) emit({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: WRITER_MODEL, state: 'done', text: 'Finished' });
+    };
+    const first = slot(1, () => opened());
+    this.workers.push(first);
+    // the rest once the first writer's prompt is cached (its first streamed event), or after 30 s
+    this.workers.push((async () => {
+      await Promise.race([cached, first, sleep(30_000)]);
+      await Promise.all(Array.from({ length: MAX_WRITERS - 1 }, (_, i) => slot(i + 2)));
+    })());
+  }
+}
+
+/**
+ * The Build of a one run (`--follow <the Plan's job folder>`): set up as soon as the design and the shell are ready,
+ * the header and footer written at once, and every page joining the writers the moment the Plan hands it over
+ * (`pages/<key>.json`, a newer version only once that page's sections in flight have landed). When the Plan has ended
+ * and every page is written, the final pass runs on the whole plan, as in a Build of its own.
+ */
+async function follow(slug: string, dir: string, webPort: number, specJob: string) {
+  const has = (f: string) => existsSync(path.join(specJob, f));
+  const ended = () => readJson<{ ok: boolean; reason?: string }>(path.join(specJob, 'spec.end'));
+  const failedPlan = (e: { ok: boolean; reason?: string }) => new Stop(`The plan stopped${e.reason ? `: ${e.reason}` : ''}, so the build stops too.`);
+  emit({ type: 'phase', phase: 'scaffold', label: 'Waiting for the design' });
+  const t0 = Date.now();
+  while (!(has('design.ready') && has('shell.ready'))) {
+    const e = ended();
+    if (e && !e.ok) throw failedPlan(e);
+    if (e?.ok) break;
+    if (Date.now() - t0 > WAIT_DESIGN_MS) throw new Stop('The design didn’t arrive in time.');
+    await sleep(1000);
+  }
+  const shell = readPlan(slug);
+  const look = readLook(slug);
+  if (!shell || !look) throw new Stop('This site has no plan or look to build from.');
+  const assets = readAssets(slug);
+  const brief = siteBriefSchema.parse(JSON.parse(readFileSync(path.join(dir, 'brief.json'), 'utf8')));
+
+  emit({ type: 'phase', phase: 'scaffold', label: 'Setting up the site' });
+  for (const p of shell.pages) pageEvent(p, 'planned');
+  // the Plan owns site-specs/<slug>/brief.json in a one run: the Build doesn't write it
+  scaffold(slug, webPort, { plan: shell, look, brief, assets }, { keepSections: true });
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief)] };
+  const siteRoot = siteDir(slug);
+  const types = new LiveTypes(siteRoot);
+  const inspector = new Inspector(`http://localhost:${webPort}`);
+  const ctx: Ctx = { slug, plan: shell, look, brief, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types), judged: [] };
+  const pieces = ctx.files.list().filter((f) => f.startsWith('src/components/')).map((f) => ctx.files.read(f));
+  const design = hash([look.language, pieces]);
+  const hashes = readHashes(siteRoot);
+  const saved = (t: Part) => {
+    hashes[partKey(t)] = partHash(t, design);
+    writeAtomic(hashesFile(siteRoot), JSON.stringify(hashes));
+  };
+  const kept = (t: Part) => hashes[partKey(t)] === partHash(t, design) && !isStub(ctx.files, t);
+  emit({ type: 'note', text: 'Set up the kit, the colours, fonts, forms and navigation; each page joins as soon as it is planned' });
+  emit({ type: 'site.scaffolded' });
+
+  emit({ type: 'phase', phase: 'pages', label: 'Writing the site' });
+  inspector.warm();
+  types.warm();
+  // the system prompt has the whole site map from the shell: one cached prompt for every writer, whenever it joins
+  const system = systemPrompt(ctx, readFileSync(path.join(siteRoot, 'src/site/config.ts'), 'utf8'));
+  const parts = new Map<string, Part>();
+  const pending = new Map<string, Set<string>>();
+  const job = need('job');
+  const shots = path.join(dir, 'shots');
+  mkdirSync(shots, { recursive: true });
+  const pictured = new Set<string>();
+  // a page whose parts are all written is photographed once, as the site shows it now
+  const picture = (p: PlanPage) => {
+    if (pictured.has(p.key)) return;
+    pictured.add(p.key);
+    pageEvent(p, 'checked');
+    const file = path.join(shots, `page-${p.key}-live.png`);
+    void inspector.visit(p, 'desktop', file)
+      .then(() => { if (existsSync(file)) emit({ type: 'site.page', path: p.path, title: p.title, state: 'checked', shot: `/studio/jobs/${job}/shots/page-${p.key}-live.png` }); })
+      .catch((e: Error) => log(`picture ${p.path}: ${e.message.split('\n')[0]}`));
+  };
+  const landed = (t: Part, ok: boolean) => {
+    if (!ok) return;
+    const left = pending.get(t.page);
+    left?.delete(t.id);
+    const p = ctx.plan.pages.find((x) => x.path === t.page);
+    if (p && left && !left.size) picture(p);
+  };
+  // media: a section waits for the clips, models and depth pictures it shows, synced into the site as each is ready
+  const ready = new Set<string>();
+  const mediaStamp = { videos: 0, models: 0, pictures: 0 };
+  const refreshMedia = () => {
+    const at = (f: string) => { try { return statSync(path.join(specDir(slug), f)).mtimeMs; } catch { return 0; } };
+    const now = { videos: at('videos.json'), models: at('models.json'), pictures: at('pictures.json') };
+    if (now.videos !== mediaStamp.videos) { syncVideos(slug); for (const v of readVideos(slug)) ready.add(`video:${v.key}`); }
+    if (now.models !== mediaStamp.models) { syncModels(slug); for (const m of readModels(slug)) ready.add(`model:${m.key}`); }
+    if (now.pictures !== mediaStamp.pictures) { syncPictures(slug); for (const x of readPictures(slug)) ready.add(`scene:${x.key}`); }
+    Object.assign(mediaStamp, now);
+  };
+  refreshMedia();
+  const pool = new Pool(ctx, system, saved, landed, (t) => (t.media ?? []).every((m) => ready.has(m)));
+
+  // a ready-made section needs no writer: drawn the moment its page arrives, proved on the site at the end
+  const direction = readFullDirection(slug);
+  const replaced = readReplaced(siteRoot);
+  const plainFiles = new SiteFiles(slug, check);
+  const drawn = new Map<string, Part>();
+  const drawBlock = (page: PlanPage, t: Part, i: number): boolean => {
+    const sec = page.sections[i];
+    if (!blocksOn() || !direction || !sec?.block || replaced[partKey(t)]) return false;
+    const keyed = { ...t, signature: hash([t.signature, look.voice]) };
+    if (hashes[partKey(t)] === partHash(keyed, design) && !isStub(ctx.files, t)) { partEvent(t, 'ready'); drawn.set(partKey(t), t); return true; }
+    const r = plainFiles.put(t.file, blockSectionSource(sec.block, sec, ctx.plan, look, fingerprintOf(direction), i === 0));
+    if (!r.ok) { log(`block ${partKey(t)} refused at the last check: ${r.reasons.join(' ')}`); return false; }
+    hashes[partKey(t)] = partHash(keyed, design);
+    writeAtomic(hashesFile(siteRoot), JSON.stringify(hashes));
+    partEvent(t, 'ready');
+    drawn.set(partKey(t), t);
+    return true;
+  };
+
+  const chrome = chromeParts(ctx);
+  for (const t of chrome) parts.set(partKey(t), t);
+  const chromeTodo = chrome.filter((t) => { if (kept(t)) { partEvent(t, 'ready'); return false; } return true; });
+  if (chromeTodo.length) pool.add(chromeTodo);
+
+  const taken: Record<string, number> = {};
+  const pagesDir = path.join(specJob, 'pages');
+  const take = () => {
+    if (!existsSync(pagesDir)) return;
+    for (const f of readdirSync(pagesDir).filter((x) => x.endsWith('.json'))) {
+      const got = readJson<{ v: number; page: PlanPage }>(path.join(pagesDir, f));
+      if (!got?.page?.sections?.length || got.v <= (taken[got.page.key] ?? 0)) continue;
+      // a newer version waits until this page's sections in flight have landed
+      if (pool.busyOn(got.page.path)) continue;
+      taken[got.page.key] = got.v;
+      const page = got.page;
+      // a page put again is photographed again once its new sections are in
+      pictured.delete(page.key);
+      ctx.plan = { ...ctx.plan, pages: ctx.plan.pages.map((p) => (p.key === page.key ? page : p)) };
+      addPageRoutes(slug, page);
+      // the old version's sections still waiting for a writer go: a section it no longer has must not be written
+      pool.drop(page.path);
+      for (const k of [...parts.keys()]) if (parts.get(k)!.page === page.path) { parts.delete(k); drawn.delete(k); }
+      const mine = page.sections.map((sec, i) => sectionPart(page, sec, i, ctx.plan.chrome.header));
+      for (const t of mine) parts.set(partKey(t), t);
+      const todo = mine.filter((t, i) => { if (drawBlock(page, t, i)) return false; if (kept(t)) { partEvent(t, 'ready'); return false; } return true; });
+      pending.set(page.path, new Set(todo.map((t) => t.id)));
+      pageEvent(page, 'writing');
+      if (todo.length) pool.add(todo);
+      else picture(page);
+    }
+  };
+
+  let endedAt = 0;
+  for (;;) {
+    take();
+    refreshMedia();
+    const e = ended();
+    if (e && !e.ok) { pool.close(); throw failedPlan(e); }
+    if (e?.ok) {
+      endedAt ||= Date.now();
+      take();
+      const missing = ctx.plan.pages.filter((p) => !(taken[p.key] ?? 0));
+      if (!missing.length && pool.idle()) break;
+      // a Plan that passed hands over every page before it ends: one that didn't is a fault, never a wait forever
+      if (missing.length && Date.now() - endedAt > 60_000) { pool.close(); throw new Stop(`The plan ended without ${missing.map((p) => p.title).join(', ')}.`); }
+    }
+    if (costStopped()) throw new Stop('The cost limit was reached while writing.');
+    await sleep(1000);
+  }
+  pool.close();
+  await pool.done();
+  if (costStopped()) throw new Stop('The cost limit was reached while writing.');
+
+  // the whole plan, as the Plan finished it
+  ctx.plan = readPlan(slug) ?? ctx.plan;
+  refreshMedia();
+  const library: Promise<Prepared | null> = prepare(slug, brief, assets).catch((e) => { log(`design library: ${(e as Error).message}`); return null; });
+  // the ready-made sections, measured on the running site and then looked at beside their neighbours
+  const blocks = [...drawn.values()];
+  const failedMeasure = blocks.length ? await measureBlocks(ctx, blocks).catch((e) => { log(`measuring the blocks: ${(e as Error).message}`); return []; }) : [];
+  await replaceBlocks(ctx, failedMeasure, 'measure', system, saved);
+  const standing = blocks.filter((t) => !failedMeasure.some((f) => f.part === t));
+  const failedEye = standing.length ? await judgeBlocks(ctx, standing).catch((e) => { log(`judging the blocks: ${(e as Error).message}`); return []; }) : [];
+  await replaceBlocks(ctx, failedEye, 'judge', system, saved);
+  if (costStopped()) throw new Stop('The cost limit was reached while writing.');
+  const result = { ...(await finalPass(ctx, [...parts.values()])), blocks: { drawn: blocks.length, measureFailed: failedMeasure.length, judgeFailed: failedEye.length, judged: ctx.judged } };
   writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
   await inspector.close();
   await saveDesign(slug, brief, library, result.gaps);

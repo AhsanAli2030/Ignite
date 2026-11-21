@@ -102,6 +102,11 @@ export function pageRouteSource(page: PlanPage): string {
   return `// Written by Studio from the plan: this page's sections, in order.\nimport type { Metadata } from 'next';\n${imports}\n\n${meta}\n\nexport default function Page() {\n  return (\n    <>\n${body}\n    </>\n  );\n}\n`;
 }
 
+/** A page whose words aren't planned yet (the one run): its title over a placeholder, until its sections arrive. */
+export function pagePlaceholderSource(page: Pick<PlanPage, 'title'>): string {
+  return `// ${STUB_MARK}: this page's words are being planned.\nimport type { Metadata } from 'next';\nimport { SectionPlaceholder } from '@/kit/internal/placeholder';\n\nexport const metadata: Metadata = { title: ${JSON.stringify(page.title)} };\n\nexport default function Page() {\n  return <SectionPlaceholder kind="hero" heading={${JSON.stringify(page.title)}} />;\n}\n`;
+}
+
 export function sectionStubSource(s: PlanSection): string {
   return `// ${STUB_MARK}: a skeleton until this section's writer finishes.\nimport { SectionPlaceholder } from '@/kit/internal/placeholder';\n\nexport function ${componentName(s.id)}() {\n  return <SectionPlaceholder kind={${JSON.stringify(s.kind)}} heading={${JSON.stringify(s.heading)}} tone={${JSON.stringify(s.tone)}} />;\n}\n`;
 }

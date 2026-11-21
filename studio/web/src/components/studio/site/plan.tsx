@@ -425,7 +425,8 @@ export function SitePlanPage({ slug }: { slug: string }) {
   };
   // the two that always run, then whoever else has reported: a composer for each page
   const base: Record<string, { label: string; who: string; icon: typeof FileText }> = { content: { label: 'Pages and words', who: 'Sonnet', icon: FileText }, look: { label: 'Art director', who: 'Opus', icon: Palette } };
-  const laneKeys = [...new Set([...(specJob.prompt ? [] : ['content', 'look']), ...(specJob.prompt === LOOK_REQUEST ? ['look'] : []), ...Object.keys(job.lanes)])].sort((a, b) => (a.startsWith('compose') ? 1 : 0) - (b.startsWith('compose') ? 1 : 0));
+  // a one run writes each page with its own writer (`words-<key>` lanes): there is no single content lane to wait for
+  const laneKeys = [...new Set([...(specJob.prompt ? [] : approved ? ['look'] : ['content', 'look']), ...(specJob.prompt === LOOK_REQUEST ? ['look'] : []), ...Object.keys(job.lanes)])].sort((a, b) => (a.startsWith('compose') ? 1 : 0) - (b.startsWith('compose') ? 1 : 0));
   const lanes = laneKeys.map((key) => {
     const l = job.lanes[key];
     // whoever reports the lane names it: the look lane is the library search, the art director or the design tailor

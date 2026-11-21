@@ -10,7 +10,7 @@ import path from 'node:path';
 import { siteLookSchema, type SiteBrief, type SiteLook } from 'studio-shared';
 import { hexLab } from '../design-seed.ts';
 import { supportedFonts } from '../fonts.ts';
-import { ROOT, allSpecRoots, specDir, writeAtomic } from './common.ts';
+import { ROOT, allSpecRoots, ownSpecDir, specDir, writeAtomic } from './common.ts';
 import type { DesignRule } from './checker.ts';
 import { HOUSE_FINGERPRINT, KNOWN, fingerprintText, isFingerprint, type Fingerprint } from './axes.ts';
 import { FAMILIES, HOUSE_STYLE, familyById, type Family } from './families.ts';
@@ -63,7 +63,7 @@ export function history(slug: string): Direction[] {
   for (const root of allSpecRoots()) {
     for (const s of readdirSync(root)) {
       const dir = path.join(root, s);
-      if (dir === specDir(slug)) continue;
+      if (ownSpecDir(slug, dir)) continue;
       const f = directionFile(dir);
       try {
         if (existsSync(f)) out.push({ at: statSync(f).mtimeMs, d: JSON.parse(readFileSync(f, 'utf8')) });
@@ -81,7 +81,7 @@ export function recentLooks(slug: string): { slug: string; look: SiteLook }[] {
     for (const s of readdirSync(root)) {
       const dir = path.join(root, s);
       const f = path.join(dir, 'look.json');
-      if (dir === specDir(slug) || !existsSync(f)) continue;
+      if (ownSpecDir(slug, dir) || !existsSync(f)) continue;
       try {
         const look = siteLookSchema.safeParse(JSON.parse(readFileSync(f, 'utf8')));
         if (look.success) rows.push({ slug: s, at: statSync(f).mtimeMs, look: look.data });

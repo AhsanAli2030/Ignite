@@ -250,6 +250,15 @@ export function useTryLook(slug: string) {
   });
 }
 
+/** "Try another look" on a website before it is approved: a new design made in the background (a LOOK job). */
+export function useAnotherSiteLook(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => call<Job>(`/projects/${slug}/brief/look`, { method: 'POST' }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); },
+  });
+}
+
 export function useJobAction(slug: string) {
   const qc = useQueryClient();
   return useMutation({

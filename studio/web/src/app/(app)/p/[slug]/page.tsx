@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Check, Loader2, PanelRightOpen, RotateCcw } from 'lucide-react';
+import { Check, Loader2, PanelRightOpen, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { DIMENSIONS, STAGES, applyPatch, applySitePatch, coverage, siteCoverage, type AnswersBody, type Brief, type MessageForm, type SiteBrief } from 'studio-shared';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { BriefOutline, dimensionOfPath } from '@/components/studio/interview/brief-outline';
 import { BuildCard } from '@/components/studio/interview/build-card';
+import { SiteBuildCard } from '@/components/studio/interview/site-build-card';
+import { SiteBriefSheet } from '@/components/studio/site/brief-sheet';
 import { BriefSheet } from '@/components/studio/brief/brief-sheet';
 import { lockOf } from '@/components/studio/shell/project-frame';
 import { SiteExplore } from '@/components/studio/site/explore';
@@ -258,7 +260,7 @@ function AppInterview({ slug }: { slug: string }) {
   const opening = firstPerson >= 0 ? shown[firstPerson].text : project.oneLiner ?? '';
   const answersFor = (id: string) => shown.map((m) => m.form).find((f): f is Extract<MessageForm, { kind: 'answers' }> => f?.kind === 'answers' && f.questionsId === id);
   const outline = isSite
-    ? <SiteBriefOutline slug={slug} brief={brief as SiteBrief} cov={cov as ReturnType<typeof siteCoverage>} flashing={flashing as Set<never>} live={working} />
+    ? <SiteBriefOutline slug={slug} brief={brief as SiteBrief} cov={cov as ReturnType<typeof siteCoverage>} flashing={flashing as Set<never>} live={working} onOpen={() => setBriefOpen(true)} />
     : <BriefOutline slug={slug} brief={brief as Brief} cov={cov as ReturnType<typeof coverage>} flashing={flashing as Set<never>} legacy={state === 'legacy'} onOpen={() => setBriefOpen(true)} />;
   const latest = shown[shown.length - 1];
 
@@ -293,28 +295,9 @@ function AppInterview({ slug }: { slug: string }) {
                 </li>
               );
             }
-            if (!isSite) {
-              return (
-                <li key={m.id} className="border-t border-border pt-9">
-                  <StudioSays><BuildCard slug={slug} decided={f.decided} onOpenBrief={() => setBriefOpen(true)} /></StudioSays>
-                </li>
-              );
-            }
             return (
-              <li key={m.id} className="border-t border-border pt-9">
-                <StudioSays>
-                  <div className="studio-eyebrow mb-1.5">The brief is written</div>
-                  {f.summary && <p className="studio-display text-[1.375rem] leading-[1.35] text-pretty">{f.summary}</p>}
-                  {f.decided.length > 0 && (
-                    <div className="mt-4">
-                      <div className="studio-eyebrow mb-2">Decided for you</div>
-                      <ul className="space-y-1.5 text-[0.9375rem] leading-snug text-muted-foreground">
-                        {f.decided.map((d) => <li key={d} className="flex gap-2"><Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />{d}</li>)}
-                      </ul>
-                    </div>
-                  )}
-                  <Link href={`/p/${slug}/brief`} className="mt-5 inline-flex items-center gap-1.5 text-sm text-foreground underline underline-offset-4">{briefView?.approvedAt ? 'See the brief' : 'Review and approve the brief'} <ArrowRight className="size-3.5" /></Link>
-                </StudioSays>
+                <li key={m.id} className="border-t border-border pt-9">
+                  <StudioSays>{isSite ? <SiteBuildCard slug={slug} decided={f.decided} onOpenBrief={() => setBriefOpen(true)} /> : <BuildCard slug={slug} decided={f.decided} onOpenBrief={() => setBriefOpen(true)} />}</StudioSays>
               </li>
             );
           })}
@@ -364,7 +347,7 @@ function AppInterview({ slug }: { slug: string }) {
           <div className="mt-12 border-t border-border pt-6 text-[0.9375rem] text-muted-foreground">
             {['SPECCING', 'SPEC_READY', 'SPEC_FAILED'].includes(project.status)
               ? <>The brief is approved and its spec is being reviewed. To change the data or the workflows, ask on the <Link href={`/p/${slug}/spec`} className="text-foreground underline underline-offset-4">Spec</Link> page; to change the brief itself, edit it on the <Link href={`/p/${slug}/brief`} className="text-foreground underline underline-offset-4">Brief</Link> page.</>
-              : <>The brief behind this build is frozen. To change the app, use <Link href={`/p/${slug}/preview`} className="text-foreground underline underline-offset-4">Preview → Ask for a change</Link>, which starts a new brief version.</>}
+              : <>The brief behind this build is frozen. To change the {isSite ? 'site' : 'app'}, use <Link href={`/p/${slug}/preview`} className="text-foreground underline underline-offset-4">Preview → Ask for a change</Link>, which starts a new brief version.</>}
           </div>
         )}
         <div ref={endRef} />
@@ -372,7 +355,7 @@ function AppInterview({ slug }: { slug: string }) {
       <aside className="hidden lg:block">
         <div className="sticky top-24">{outline}</div>
       </aside>
-      {!isSite && <BriefSheet slug={slug} open={briefOpen} onOpenChange={setBriefOpen} locked={lockOf(project, 'brief')} />}
+      {isSite ? <SiteBriefSheet slug={slug} open={briefOpen} onOpenChange={setBriefOpen} locked={lockOf(project, 'brief')} /> : <BriefSheet slug={slug} open={briefOpen} onOpenChange={setBriefOpen} locked={lockOf(project, 'brief')} />}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { cinemaLookSchema, depthWorldSchema, type SiteCinemaLook, type SiteDepthWorld } from 'studio-shared';
-import { allSpecRoots, specDir } from './common.ts';
+import { allSpecRoots, ownSpecDir } from './common.ts';
 
 export function recentDepthWorlds(slug: string, count = 4): (SiteDepthWorld & { slug: string })[] {
   const rows: (SiteDepthWorld & { slug: string; at: number })[] = [];
@@ -10,7 +10,7 @@ export function recentDepthWorlds(slug: string, count = 4): (SiteDepthWorld & { 
     for (const s of readdirSync(root)) {
       const dir = path.join(root, s);
       const f = path.join(dir, 'plan.json');
-      if (dir === specDir(slug) || !existsSync(f)) continue;
+      if (ownSpecDir(slug, dir) || !existsSync(f)) continue;
       try {
         const w = depthWorldSchema.safeParse(JSON.parse(readFileSync(f, 'utf8')).depth);
         if (w.success) rows.push({ ...w.data, slug: s, at: statSync(f).mtimeMs });
@@ -27,7 +27,7 @@ export function recentCinemaLooks(slug: string, count = 4): (SiteCinemaLook & { 
     for (const s of readdirSync(root)) {
       const dir = path.join(root, s);
       const f = path.join(dir, 'plan.json');
-      if (dir === specDir(slug) || !existsSync(f)) continue;
+      if (ownSpecDir(slug, dir) || !existsSync(f)) continue;
       try {
         const w = cinemaLookSchema.safeParse(JSON.parse(readFileSync(f, 'utf8')).cinema);
         if (w.success) rows.push({ ...w.data, slug: s, at: statSync(f).mtimeMs });
