@@ -116,7 +116,8 @@ export class TypeWatch {
     const bin = path.join(cwd, 'node_modules', '.bin', 'tsc');
     if (this.child || !existsSync(bin)) return false;
     const config = writeCheckConfig(cwd);
-    const child = spawn(bin, ['--noEmit', '--watch', '--preserveWatchOutput', '--pretty', 'false', '--incremental', 'false', '-p', config], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    // at low priority: it starts beside the app's own dev servers, which should get the machine first
+    const child = spawn('nice', ['-n', '10', bin, '--noEmit', '--watch', '--preserveWatchOutput', '--pretty', 'false', '--incremental', 'false', '-p', config], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     this.child = child;
     const read = (b: Buffer) => {
       this.pending += b.toString('utf8');

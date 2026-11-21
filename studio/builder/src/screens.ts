@@ -19,6 +19,7 @@ import { compactEntities, compactWorkflows, roleWords, type SeedUser } from './c
 import { screensPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { PLAN_ENTITY_KEYS, ScreensSchema } from './screens-file.ts';
+import { repairScreens, repairWords } from './screens-repair.ts';
 
 export { PLAN_ENTITY_KEYS, ScreensSchema, readScreens, screensFile, screensFromManifest, writeScreens } from './screens-file.ts';
 
@@ -365,20 +366,38 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
   const { onPlan, onDraft } = on;
   // the plan as the agent last set or patched it, passed or not: a fix patches it instead of writing it again
   let last: Record<string, unknown> | null = on.start ? structuredClone(on.start) as unknown as Record<string, unknown> : null;
+  // `value` is the plan the agent's patches apply to: repairs made in code (screens-repair.ts) are made in it, so they stay
   const accept = (value: Record<string, unknown>) => {
-    const r = ScreensSchema.safeParse(normalizeRoles(value));
-    if (!r.success) {
-      log(`screens: rejected — ${zodWhy(r.error)}`);
-      return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that with patch_screens (only what changes).`, true);
+    const repaired = repairWords(value);
+    const said = () => {
+      if (repaired.length) log(`screens-repair: ${repaired.join(' · ')}`);
+    };
+    for (let pass = 0; ; pass++) {
+      const r = ScreensSchema.safeParse(normalizeRoles(value));
+      if (!r.success) {
+        said();
+        log(`screens: rejected — ${zodWhy(r.error)}`);
+        return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that with patch_screens (only what changes).`, true);
+      }
+      const plan = withSignIn(adminAccess(r.data as unknown as ScreensPlan, (ctx.base()?.backend?.roles ?? []) as RawRole[], ctx.admin), ctx.brief);
+      const { problems, elsewhere } = checkScreens(plan, ctx);
+      // what only one change can answer is answered here, and the plan checked again (twice at most)
+      if (problems.length && pass < 2) {
+        const fixed = repairScreens(value, problems, (ctx.base()?.backend?.entities ?? []) as RawEntity[]);
+        if (fixed.length) {
+          repaired.push(...fixed);
+          continue;
+        }
+      }
+      said();
+      const note = repaired.length ? `\nAlready repaired by Studio (keep these): ${repaired.slice(0, 12).join('; ')}` : '';
+      if (problems.length) {
+        log(`screens: ${problems.length} problem(s) — ${problems.slice(0, 4).join(' · ')}`);
+        return reply(`Not yet:\n${problems.slice(0, 25).map((x) => `- ${x}`).join('\n')}\nFix exactly these with patch_screens (only what changes).${note}`, true);
+      }
+      onPlan(plan);
+      return reply({ ok: true, pages: plan.pages.length, ...(repaired.length ? { repaired: repaired.slice(0, 12) } : {}), ...(elsewhere.length ? { note: 'the data model still has problems of its own; the plan is checked again once they are fixed' } : {}) });
     }
-    const plan = withSignIn(adminAccess(r.data as unknown as ScreensPlan, (ctx.base()?.backend?.roles ?? []) as RawRole[], ctx.admin), ctx.brief);
-    const { problems, elsewhere } = checkScreens(plan, ctx);
-    if (problems.length) {
-      log(`screens: ${problems.length} problem(s) — ${problems.slice(0, 4).join(' · ')}`);
-      return reply(`Not yet:\n${problems.slice(0, 25).map((x) => `- ${x}`).join('\n')}\nFix exactly these with patch_screens (only what changes).`, true);
-    }
-    onPlan(plan);
-    return reply({ ok: true, pages: plan.pages.length, ...(elsewhere.length ? { note: 'the data model still has problems of its own; the plan is checked again once they are fixed' } : {}) });
   };
   const agent: Agent = {
     name: 'screens agent',
@@ -414,6 +433,12 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
       if (name === 'set_screens') onDraft(draftPages(input));
     };
   }
+  // a plan that passed is the plan: the run ends there (the mappers start at once), not one more turn later to say done
+  agent.endAfter = (tool, text) => {
+    const passed = (tool === 'set_screens' || tool === 'patch_screens') && /^\{"ok":true\b/.test(text);
+    if (passed) on.onDone?.();
+    return passed;
+  };
   return agent;
 }
 

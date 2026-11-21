@@ -1,0 +1,1948 @@
+{
+  "pages": [
+    {
+      "id": "find-your-pet",
+      "surface": "entry",
+      "path": "/",
+      "title": "Find your pet",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "Public page: browse live pet listings as cards with photo, price, city and age; filter by category, price and city, search by title or breed; sign-up and sign-in prompts.",
+      "lead": "Live pets from trusted sellers",
+      "empty": "No pets are listed right now. Check back soon or sign up to sell one.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-pet",
+            "title": "Find your pet",
+            "intent": "Visitors search by title or breed and filter by category, city and price to narrow live listings.",
+            "shows": {
+              "entity": "Category",
+              "fields": [
+                "name"
+              ],
+              "filter": "all categories, offered as filter choices"
+            },
+            "links": [
+              "sign-up",
+              "sign-in"
+            ]
+          },
+          {
+            "id": "live-pets",
+            "title": "Pets for sale",
+            "intent": "Visitors browse live listings as photo cards; opening one asks them to sign in or sign up.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "mainPhoto",
+                "title",
+                "price",
+                "city",
+                "ageMonths",
+                "category.name"
+              ],
+              "filter": "live listings only, newest live first"
+            },
+            "links": [
+              "sign-in",
+              "sign-up"
+            ]
+          },
+          {
+            "id": "join-prompt",
+            "title": "Join PawMarket",
+            "intent": "Invite visitors to create a member account to buy, reserve and sell pets, or sign in.",
+            "links": [
+              "sign-up",
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for members and admins, with a link to create a member account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to PawMarket",
+            "intent": "Members and admins enter their email and password to sign in and land on their home page.",
+            "links": [
+              "browse",
+              "review-queue"
+            ]
+          },
+          {
+            "id": "create-account",
+            "title": "New to PawMarket?",
+            "intent": "Invite people without an account to register as a member.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Members register themselves with name, email and password to buy and sell pets.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your account",
+            "intent": "A new member enters their name, email and password to register and start buying and selling pets.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "email"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "find-your-pet"
+            ]
+          },
+          {
+            "id": "already-a-member",
+            "title": "Already have an account?",
+            "intent": "Someone who already registered goes to sign in instead.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "browse",
+      "surface": "market",
+      "path": "/market/browse",
+      "title": "Browse pets",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "Search and filter live listings by category, city, age and a price range slider (rangeSlider); photo cards open the pet's page.",
+      "lead": "Every live pet, ready to meet its new home",
+      "empty": "No pets match your filters. Widen the price range or clear the filters.",
+      "custom": true,
+      "components": [
+        "rangeSlider"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "filters",
+            "title": "Search and filter",
+            "intent": "Member searches and narrows live pets by category, city, age and a price range slider.",
+            "shows": {
+              "entity": "Category",
+              "fields": [
+                "name"
+              ],
+              "filter": "all categories, offered as filter choices"
+            }
+          },
+          {
+            "id": "live-pets",
+            "title": "Pets for sale",
+            "intent": "Member browses live listings as photo cards and opens one to see the pet's page; shows an empty message when nothing matches the filters.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "mainPhoto",
+                "title",
+                "breed",
+                "price",
+                "city",
+                "ageMonths",
+                "category.name",
+                "seller.displayName",
+                "seller.averageRating"
+              ],
+              "filter": "live listings only, matching the chosen filters, newest live first"
+            },
+            "links": [
+              "listing-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "listing-detail",
+      "surface": "market",
+      "path": "/market/browse/[id]",
+      "title": "{$page.listing.title}",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Listing",
+      "about": "One pet: photo gallery with full-screen view (lightbox), price, breed, age, health notes and vet record, the seller with rating, chat with the seller, Buy this pet and Save to favourites; the seller sees withdraw and resubmit.",
+      "lead": "Photos, health details and the seller",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "pet-gallery",
+            "title": "Photos",
+            "intent": "Look through the pet's photos and open them full-screen.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "mainPhoto",
+                "title",
+                "price",
+                "city"
+              ]
+            }
+          },
+          {
+            "id": "pet-details",
+            "title": "About this pet",
+            "intent": "Read the pet's breed, age, sex, health notes and vet record before deciding.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "category.name",
+                "breed",
+                "sex",
+                "ageMonths",
+                "vaccinated",
+                "healthNotes",
+                "vetRecord",
+                "description"
+              ]
+            }
+          },
+          {
+            "id": "seller",
+            "title": "The seller",
+            "intent": "See who is selling the pet and their rating, then open their page or chat with them.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "seller.displayName",
+                "seller.photo",
+                "seller.city",
+                "seller.averageRating"
+              ]
+            },
+            "links": [
+              "seller-profile",
+              "messages"
+            ]
+          },
+          {
+            "id": "buy-or-save",
+            "title": "Buy or save",
+            "intent": "Buy this pet or save it to favourites (buyers only, not on your own listing).",
+            "actions": [
+              "buyPet",
+              "saveListing"
+            ],
+            "links": [
+              "favourites",
+              "purchases"
+            ]
+          },
+          {
+            "id": "seller-controls",
+            "title": "Manage your listing",
+            "intent": "When this is your own listing, see its review state and withdraw, edit or resubmit it.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "reference",
+                "pendingReviewAt",
+                "liveAt",
+                "rejectedAt",
+                "stateNote",
+                "reservedAt",
+                "soldAt",
+                "withdrawnAt"
+              ]
+            },
+            "actions": [
+              "withdraw",
+              "resubmit"
+            ],
+            "links": [
+              "listing-edit",
+              "my-listings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sell-pet",
+      "surface": "market",
+      "path": "/market/sell",
+      "title": "Sell a pet",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Listing",
+      "about": "Create a listing with category, photo, price, health details and vet record; it goes to review.",
+      "lead": "Tell buyers about your pet; an admin checks it before it goes live",
+      "map": {
+        "sections": [
+          {
+            "id": "about-the-pet",
+            "title": "About the pet",
+            "intent": "The seller picks a category and describes the pet: title, breed, sex, age and city.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "category",
+                "title",
+                "breed",
+                "sex",
+                "ageMonths",
+                "city",
+                "description"
+              ]
+            }
+          },
+          {
+            "id": "photo-and-price",
+            "title": "Photo and price",
+            "intent": "The seller adds the main photo and sets a price above zero; the site takes a 10% fee from it.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "mainPhoto",
+                "price"
+              ]
+            }
+          },
+          {
+            "id": "health-details",
+            "title": "Health details",
+            "intent": "The seller says whether the pet is vaccinated, adds health notes and uploads the vet record.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "vaccinated",
+                "healthNotes",
+                "vetRecord"
+              ]
+            }
+          },
+          {
+            "id": "submit-listing",
+            "title": "Send for review",
+            "intent": "The seller submits the listing; an admin checks it before it goes live, and it then appears in My listings.",
+            "links": [
+              "my-listings",
+              "browse"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "listing-edit",
+      "surface": "market",
+      "path": "/market/my-listings/[id]/edit",
+      "title": "Edit listing",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Listing",
+      "about": "Edit one of your own listings, for example to fix it after a rejection before resubmitting.",
+      "lead": "Update your pet's details",
+      "map": {
+        "sections": [
+          {
+            "id": "rejection-reason",
+            "title": "Why it was sent back",
+            "intent": "Show the member the admin's note and the listing's current state so they know what to fix.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "reference",
+                "title",
+                "stateNote",
+                "rejectedAt",
+                "pendingReviewAt",
+                "liveAt"
+              ],
+              "filter": "this listing only"
+            }
+          },
+          {
+            "id": "pet-details",
+            "title": "About the pet",
+            "intent": "Edit the category, title, breed, sex, age and description of the pet.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "category",
+                "title",
+                "breed",
+                "sex",
+                "ageMonths",
+                "description",
+                "city"
+              ],
+              "filter": "this listing only"
+            }
+          },
+          {
+            "id": "price-photo",
+            "title": "Price and photo",
+            "intent": "Change the asking price (must be more than zero) and the main photo.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "price",
+                "mainPhoto"
+              ],
+              "filter": "this listing only"
+            }
+          },
+          {
+            "id": "health",
+            "title": "Health and vet record",
+            "intent": "Update vaccination, health notes and the vet record PDF.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "vaccinated",
+                "healthNotes",
+                "vetRecord"
+              ],
+              "filter": "this listing only"
+            }
+          },
+          {
+            "id": "edit-actions",
+            "title": "Save and resubmit",
+            "intent": "Save changes, then resubmit a rejected listing for review, or withdraw it.",
+            "actions": [
+              "resubmit",
+              "withdraw"
+            ],
+            "links": [
+              "my-listings",
+              "listing-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-listings",
+      "surface": "market",
+      "path": "/market/my-listings",
+      "title": "My listings",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "The member's own listings with review state, reason if rejected, and resubmit, edit or withdraw.",
+      "lead": "Your pets for sale and where each one stands",
+      "empty": "You have not listed a pet yet. Sell your first one.",
+      "map": {
+        "sections": [
+          {
+            "id": "listing-tabs",
+            "title": "My listings by state",
+            "intent": "Filter the member's own listings by review state: in review, live, reserved, sold, rejected, withdrawn.",
+            "links": [
+              "sell-pet"
+            ]
+          },
+          {
+            "id": "my-listings-list",
+            "title": "Your pets for sale",
+            "intent": "See each listing with its state and rejection reason, then resubmit, edit or withdraw it.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "mainPhoto",
+                "title",
+                "category.name",
+                "price",
+                "city",
+                "pendingReviewAt",
+                "liveAt",
+                "reservedAt",
+                "soldAt",
+                "rejectedAt",
+                "stateNote"
+              ],
+              "filter": "listings where the seller is this member, newest first, optionally by state tab"
+            },
+            "actions": [
+              "resubmit",
+              "withdraw"
+            ],
+            "links": [
+              "listing-edit",
+              "listing-detail",
+              "sell-pet"
+            ]
+          },
+          {
+            "id": "no-listings",
+            "title": "Nothing listed yet",
+            "intent": "When the member has no listings, invite them to list their first pet.",
+            "links": [
+              "sell-pet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "purchases",
+      "surface": "market",
+      "path": "/market/purchases",
+      "title": "My purchases",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Orders where the member is the buyer, with stage; open one to confirm receipt or leave a review.",
+      "lead": "Pets you have bought or reserved",
+      "empty": "You have not bought a pet yet. Browse pets to find one.",
+      "map": {
+        "sections": [
+          {
+            "id": "purchase-stages",
+            "title": "My purchases",
+            "intent": "Pick the stage of orders to look at: placed, accepted, completed or cancelled.",
+            "links": []
+          },
+          {
+            "id": "purchases-list",
+            "title": "Pets I'm buying",
+            "intent": "See every order where I'm the buyer with its stage, and open one to cancel, confirm receipt or leave a review.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "listing.title",
+                "listing.mainPhoto",
+                "seller.displayName",
+                "price",
+                "fee",
+                "sellerPayout",
+                "stateNote"
+              ],
+              "filter": "orders where the buyer is this member, newest first, narrowed by the chosen stage"
+            },
+            "actions": [
+              "cancel",
+              "complete"
+            ],
+            "links": [
+              "order-detail",
+              "listing-detail",
+              "seller-profile"
+            ]
+          },
+          {
+            "id": "purchases-empty",
+            "title": "No purchases yet",
+            "intent": "When the member has bought nothing, invite them to browse pets for sale.",
+            "links": [
+              "browse"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sales",
+      "surface": "market",
+      "path": "/market/sales",
+      "title": "My sales",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Orders where the member is the seller, with accept and decline for new ones and payout amounts.",
+      "lead": "Orders from buyers waiting for you",
+      "empty": "No orders yet. When a buyer reserves one of your pets it shows here.",
+      "map": {
+        "sections": [
+          {
+            "id": "sales-stages",
+            "title": "My sales",
+            "intent": "Pick the stage of orders to look at: new, accepted, completed or cancelled.",
+            "links": []
+          },
+          {
+            "id": "sales-list",
+            "title": "Orders for my pets",
+            "intent": "See every order where I'm the seller with payout amounts, and accept or decline new ones.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "listing.title",
+                "listing.mainPhoto",
+                "buyer.displayName",
+                "price",
+                "fee",
+                "sellerPayout",
+                "acceptedAt",
+                "completedAt"
+              ],
+              "filter": "orders where the seller is this member, newest first, narrowed by the chosen stage"
+            },
+            "actions": [
+              "accept",
+              "decline"
+            ],
+            "links": [
+              "order-detail",
+              "listing-detail"
+            ]
+          },
+          {
+            "id": "sales-empty",
+            "title": "No sales yet",
+            "intent": "When nobody has ordered yet, point the seller to their listings.",
+            "links": [
+              "my-listings",
+              "sell-pet"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "order-detail",
+      "surface": "market",
+      "path": "/market/orders/[id]",
+      "title": "Order",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order: pet, price, site fee and seller payout, stage timeline; seller accepts or declines, buyer cancels or confirms 'I received my pet', hand-over details, and the buyer leaves a review once completed.",
+      "lead": "One purchase from order to hand-over",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "order-summary",
+            "title": "Your order",
+            "intent": "See the pet, buyer, seller and the money: price, site fee and seller payout.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "listing.title",
+                "listing.mainPhoto",
+                "buyer.displayName",
+                "seller.displayName",
+                "price",
+                "fee",
+                "sellerPayout"
+              ]
+            },
+            "links": [
+              "listing-detail",
+              "seller-profile"
+            ]
+          },
+          {
+            "id": "order-timeline",
+            "title": "Order progress",
+            "intent": "Follow the order through placed, accepted, completed or cancelled.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "createdAt",
+                "acceptedAt",
+                "completedAt",
+                "cancelledAt",
+                "stateNote"
+              ]
+            }
+          },
+          {
+            "id": "order-moves",
+            "title": "What happens next",
+            "intent": "The seller accepts or declines a new order (note required to decline); the buyer cancels a new order or confirms 'I received my pet' once accepted.",
+            "actions": [
+              "accept",
+              "decline",
+              "cancel",
+              "complete"
+            ]
+          },
+          {
+            "id": "handover",
+            "title": "Hand-over details",
+            "intent": "Agree and read how the pet will be handed over.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "handoverNote"
+              ]
+            },
+            "links": [
+              "messages"
+            ]
+          },
+          {
+            "id": "order-review",
+            "title": "Review the seller",
+            "intent": "After the order is completed, the buyer rates the seller from 1 to 5 stars and can add a comment.",
+            "shows": {
+              "entity": "Review",
+              "fields": [
+                "rating",
+                "comment",
+                "reviewer.displayName"
+              ],
+              "filter": "the review for this order, if there is one"
+            },
+            "actions": [
+              "leaveReview"
+            ],
+            "links": [
+              "reviews"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "favourites",
+      "surface": "market",
+      "path": "/market/favourites",
+      "title": "Favourites",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Favourite",
+      "about": "Pets the member saved, with price and status; open or remove one.",
+      "lead": "Pets you have saved",
+      "empty": "Nothing saved yet. Tap save on a pet you like.",
+      "map": {
+        "sections": [
+          {
+            "id": "saved-pets",
+            "title": "Pets you saved",
+            "intent": "Browse the pets you saved, see price and current status, open one or remove it from favourites.",
+            "shows": {
+              "entity": "Favourite",
+              "fields": [
+                "listing.mainPhoto",
+                "listing.title",
+                "listing.price",
+                "listing.city",
+                "listing.seller.displayName",
+                "listing.reservedAt",
+                "listing.soldAt",
+                "savedAt"
+              ],
+              "filter": "this member's favourites, most recently saved first"
+            },
+            "links": [
+              "favourite-detail",
+              "listing-detail"
+            ]
+          },
+          {
+            "id": "nothing-saved",
+            "title": "No saved pets yet",
+            "intent": "When the member has saved nothing, point them to browse live pets and save ones they like.",
+            "links": [
+              "browse"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "favourite-detail",
+      "surface": "market",
+      "path": "/market/favourites/[id]",
+      "title": "Saved pet",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Favourite",
+      "about": "One saved pet with its listing details and a link to open or buy it.",
+      "lead": "A pet you saved",
+      "map": {
+        "sections": [
+          {
+            "id": "saved-pet",
+            "title": "Saved pet",
+            "intent": "See the saved pet's photo, price, and where it stands, and when it was saved.",
+            "shows": {
+              "entity": "Favourite",
+              "fields": [
+                "listing.mainPhoto",
+                "listing.title",
+                "listing.price",
+                "listing.breed",
+                "listing.sex",
+                "listing.ageMonths",
+                "listing.city",
+                "listing.vaccinated",
+                "listing.healthNotes",
+                "savedAt"
+              ],
+              "filter": "this one favourite"
+            },
+            "links": [
+              "listing-detail",
+              "seller-profile"
+            ]
+          },
+          {
+            "id": "next-steps",
+            "title": "Open or buy",
+            "intent": "Open the full pet page, buy the pet if it is still on sale, or go back to your saved pets.",
+            "actions": [
+              "buyPet"
+            ],
+            "links": [
+              "listing-detail",
+              "favourites"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reviews",
+      "surface": "market",
+      "path": "/market/reviews",
+      "title": "Seller reviews",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Review",
+      "about": "Seller reviews with a star rating element (rating) and comments; the member sees reviews of their own sales and ones they wrote.",
+      "lead": "What buyers say about sellers",
+      "empty": "No reviews yet. They appear after buyers complete orders.",
+      "custom": true,
+      "components": [
+        "rating"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "review-tabs",
+            "title": "Reviews of my sales and ones I wrote",
+            "intent": "Switch between reviews buyers left about my sales and reviews I wrote as a buyer.",
+            "shows": {
+              "entity": "Review",
+              "fields": [
+                "seller.displayName",
+                "seller.averageRating"
+              ],
+              "filter": "reviews where the member is the seller, or where the member is the reviewer"
+            }
+          },
+          {
+            "id": "review-list",
+            "title": "Reviews",
+            "intent": "Read each review's stars and comment, and open one for its full detail.",
+            "shows": {
+              "entity": "Review",
+              "fields": [
+                "rating",
+                "comment",
+                "reviewer.displayName",
+                "seller.displayName",
+                "order.reference"
+              ],
+              "filter": "reviews of this member's sales or written by this member, per the selected tab, newest first"
+            },
+            "links": [
+              "review-detail",
+              "seller-profile"
+            ]
+          },
+          {
+            "id": "reviews-empty",
+            "title": "No reviews yet",
+            "intent": "When the list is empty, explain that reviews appear after an order is completed and point to purchases.",
+            "links": [
+              "purchases"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "review-detail",
+      "surface": "market",
+      "path": "/market/reviews/[id]",
+      "title": "Review",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Review",
+      "about": "A single review: stars, comment, reviewer, seller and the order it came from.",
+      "lead": "One review of a seller",
+      "map": {
+        "sections": [
+          {
+            "id": "review-summary",
+            "title": "Review",
+            "intent": "Read the stars and comment of this single review and see who wrote it and who it is about.",
+            "shows": {
+              "entity": "Review",
+              "fields": [
+                "rating",
+                "comment",
+                "reviewer.displayName",
+                "seller.displayName"
+              ]
+            },
+            "links": [
+              "seller-profile"
+            ]
+          },
+          {
+            "id": "review-order",
+            "title": "The order it came from",
+            "intent": "See the sale this review belongs to and open the order.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "listing.title",
+                "price",
+                "completedAt"
+              ],
+              "filter": "the order this review was written for"
+            },
+            "links": [
+              "order-detail",
+              "listing-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "seller-profile",
+      "surface": "market",
+      "path": "/market/sellers/[id]",
+      "title": "{$page.memberProfile.displayName}",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "A seller's page: photo, city, bio, average rating, their live listings and reviews.",
+      "lead": "About this seller",
+      "map": {
+        "sections": [
+          {
+            "id": "seller-summary",
+            "title": "Seller",
+            "intent": "Get to know the seller: who they are, where they are and how well they are rated.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "photo",
+                "displayName",
+                "city",
+                "bio",
+                "averageRating"
+              ]
+            }
+          },
+          {
+            "id": "seller-listings",
+            "title": "Pets for sale",
+            "intent": "Browse this seller's live listings and open one.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "mainPhoto",
+                "title",
+                "breed",
+                "ageMonths",
+                "price",
+                "city"
+              ],
+              "filter": "live listings of this seller, newest first"
+            },
+            "links": [
+              "listing-detail"
+            ]
+          },
+          {
+            "id": "seller-reviews",
+            "title": "Reviews from buyers",
+            "intent": "Read what buyers said about this seller.",
+            "shows": {
+              "entity": "Review",
+              "fields": [
+                "rating",
+                "comment",
+                "reviewer.displayName"
+              ],
+              "filter": "reviews of this seller, newest first"
+            },
+            "links": [
+              "review-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "messages",
+      "surface": "market",
+      "path": "/market/messages",
+      "title": "Messages",
+      "roles": "MEMBER",
+      "kind": "messages",
+      "about": "Conversations with buyers and sellers about listings."
+    },
+    {
+      "id": "notifications",
+      "surface": "market",
+      "path": "/market/notifications",
+      "title": "Notifications",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "about": "Listing approvals, new orders, accepted or declined orders and released payouts."
+    },
+    {
+      "id": "profile",
+      "surface": "market",
+      "path": "/market/profile",
+      "title": "Your profile",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "Edit name, phone, city, bio and photo; accountSettings (password, email, two-step, close account) and sessions.",
+      "lead": "Your details and sign-in security"
+    },
+    {
+      "id": "review-queue",
+      "surface": "admin",
+      "path": "/admin/review",
+      "title": "Listings to review",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "Queue of listings in review, oldest first, with approve and reject (note required).",
+      "lead": "New listings waiting for your approval",
+      "empty": "Nothing waiting. Every listing has been checked.",
+      "map": {
+        "sections": [
+          {
+            "id": "listings-in-review",
+            "title": "Listings waiting for review",
+            "intent": "Check each new listing, oldest first, and approve it or reject it with a required note.",
+            "shows": {
+              "entity": "Listing",
+              "fields": [
+                "reference",
+                "mainPhoto",
+                "title",
+                "category.name",
+                "price",
+                "city",
+                "seller.displayName",
+                "pendingReviewAt"
+              ],
+              "filter": "listings in PENDING_REVIEW state, oldest pendingReviewAt first"
+            },
+            "actions": [
+              "approve",
+              "reject"
+            ],
+            "links": [
+              "admin-listing"
+            ]
+          },
+          {
+            "id": "queue-empty",
+            "title": "Queue is clear",
+            "intent": "When nothing is waiting, tell the admin all listings are reviewed and point to all listings.",
+            "links": [
+              "admin-listings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-listings",
+      "surface": "admin",
+      "path": "/admin/listings",
+      "title": "All listings",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Listing",
+      "about": "All listings filtered by state, category and city, search by title or seller.",
+      "lead": "Every listing in every state",
+      "empty": "No listings yet."
+    },
+    {
+      "id": "admin-listing",
+      "surface": "admin",
+      "path": "/admin/listings/[id]",
+      "title": "{$page.listing.title}",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Listing",
+      "about": "One listing with photos, vet record, seller, state history and approve, reject or withdraw.",
+      "lead": "Check a listing and decide"
+    },
+    {
+      "id": "admin-orders",
+      "surface": "admin",
+      "path": "/admin/orders",
+      "title": "Orders",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders with buyer, seller, price, site fee and stage.",
+      "lead": "Every order on the marketplace",
+      "empty": "No orders yet."
+    },
+    {
+      "id": "admin-order",
+      "surface": "admin",
+      "path": "/admin/orders/[id]",
+      "title": "Order",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order with pet, buyer, seller, fee, payout and stage.",
+      "lead": "One order in detail"
+    },
+    {
+      "id": "members",
+      "surface": "admin",
+      "path": "/admin/members",
+      "title": "Members",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "All members with city, seller rating and contact; search by name or email.",
+      "lead": "Everyone who buys and sells",
+      "empty": "No members yet."
+    },
+    {
+      "id": "member-detail",
+      "surface": "admin",
+      "path": "/admin/members/[id]",
+      "title": "{$page.memberProfile.displayName}",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "Member details with their listings, purchases, sales and reviews.",
+      "lead": "A member's activity"
+    },
+    {
+      "id": "categories",
+      "surface": "admin",
+      "path": "/admin/categories",
+      "title": "Categories",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Manage pet categories.",
+      "lead": "The kinds of pet people can list",
+      "empty": "No categories yet. Add dogs, cats and the rest."
+    },
+    {
+      "id": "category-new",
+      "surface": "admin",
+      "path": "/admin/categories/new",
+      "title": "New category",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Create a category with name and description.",
+      "lead": "Add a kind of pet"
+    },
+    {
+      "id": "category-detail",
+      "surface": "admin",
+      "path": "/admin/categories/[id]",
+      "title": "{$page.category.name}",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Category",
+      "about": "Category details, edit, and the listings in it.",
+      "lead": "A category and its listings"
+    },
+    {
+      "id": "admin-reviews",
+      "surface": "admin",
+      "path": "/admin/reviews",
+      "title": "Reviews",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Review",
+      "about": "All reviews with seller, reviewer, stars and comment.",
+      "lead": "Every seller review",
+      "empty": "No reviews yet."
+    },
+    {
+      "id": "admin-favourites",
+      "surface": "admin",
+      "path": "/admin/favourites",
+      "title": "Saved pets",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Favourite",
+      "about": "Which listings are saved most, by member and pet.",
+      "lead": "What members are saving",
+      "empty": "Nothing saved yet."
+    },
+    {
+      "id": "sales-report",
+      "surface": "admin",
+      "path": "/admin/sales",
+      "title": "Sales and fees",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Completed orders, value sold and site fees per month and per category.",
+      "lead": "What sold and what the site earned",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "sales-totals",
+            "title": "Sales at a glance",
+            "intent": "See how many orders completed, the value sold and the site fees earned, so the admin knows how the marketplace is earning.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "listing.title",
+                "price",
+                "fee",
+                "sellerPayout",
+                "completedAt"
+              ],
+              "filter": "completed orders, most recently completed first"
+            },
+            "links": [
+              "admin-orders"
+            ]
+          },
+          {
+            "id": "sales-by-month",
+            "title": "Sales per month",
+            "intent": "Compare completed orders, value sold and site fees month by month to spot trends.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "completedAt",
+                "price",
+                "fee"
+              ],
+              "filter": "completed orders grouped by month of completion"
+            },
+            "links": [
+              "admin-orders"
+            ]
+          },
+          {
+            "id": "sales-by-category",
+            "title": "Sales per category",
+            "intent": "See which pet categories sell most and earn the most in fees.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "listing.category.name",
+                "price",
+                "fee"
+              ],
+              "filter": "completed orders grouped by the listing's category"
+            },
+            "links": [
+              "categories",
+              "category-detail"
+            ]
+          },
+          {
+            "id": "recent-completed-orders",
+            "title": "Latest completed orders",
+            "intent": "Open the most recent completed orders to check the buyer, seller and amounts behind the figures.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "listing.title",
+                "buyer.displayName",
+                "seller.displayName",
+                "price",
+                "fee",
+                "sellerPayout",
+                "completedAt"
+              ],
+              "filter": "the 10 most recently completed orders"
+            },
+            "links": [
+              "admin-order",
+              "admin-orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "admin",
+      "path": "/admin/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "userAdmin: member and admin accounts, and invite new admins.",
+      "lead": "Accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Member and admin accounts",
+            "intent": "Find an account, check who it belongs to and open the member's details.",
+            "shows": {
+              "entity": "MemberProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "city",
+                "phone",
+                "averageRating"
+              ],
+              "filter": "all members, by name; searchable by name or email"
+            },
+            "links": [
+              "member-detail"
+            ]
+          },
+          {
+            "id": "invite-admin",
+            "title": "Invite a new admin",
+            "intent": "Use the user administration element to invite a new admin by email so they can set up an account."
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-notifications",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "New listings waiting for review."
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/admin/settings",
+      "title": "Your settings",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step, close account) and sessions.",
+      "lead": "Your sign-in security",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "Use the account settings element to change your password and email, turn on two-step sign-in, or close your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "Review your active sessions and sign out the ones you don't recognise."
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-messages",
+      "surface": "admin",
+      "path": "/admin/messages",
+      "title": "Messages",
+      "roles": "ADMIN",
+      "kind": "messages",
+      "about": "Conversations on listings that an admin is part of."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "find-your-pet"
+    },
+    "market": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/market",
+      "home": "browse",
+      "menu": "market"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "review-queue",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "PawPrint"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "Your profile",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Your settings",
+            "page": "admin-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PawMarket"
+  },
+  "menus": {
+    "market": [
+      {
+        "label": "Pets",
+        "items": [
+          {
+            "label": "Browse pets",
+            "page": "browse",
+            "icon": "Search"
+          },
+          {
+            "label": "Favourites",
+            "page": "favourites",
+            "icon": "Heart"
+          },
+          {
+            "label": "Sell a pet",
+            "page": "sell-pet",
+            "icon": "PlusCircle"
+          }
+        ]
+      },
+      {
+        "label": "My activity",
+        "items": [
+          {
+            "label": "My listings",
+            "page": "my-listings",
+            "icon": "Tags"
+          },
+          {
+            "label": "My purchases",
+            "page": "purchases",
+            "icon": "ShoppingBag"
+          },
+          {
+            "label": "My sales",
+            "page": "sales",
+            "icon": "HandCoins"
+          },
+          {
+            "label": "Messages",
+            "page": "messages",
+            "icon": "MessageCircle"
+          },
+          {
+            "label": "Seller reviews",
+            "page": "reviews",
+            "icon": "Star"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Moderation",
+        "items": [
+          {
+            "label": "Listings to review",
+            "page": "review-queue",
+            "icon": "ClipboardCheck",
+            "badge": {
+              "entity": "Listing",
+              "states": [
+                "PENDING_REVIEW"
+              ]
+            }
+          },
+          {
+            "label": "All listings",
+            "page": "admin-listings",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Orders",
+            "page": "admin-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Reviews",
+            "page": "admin-reviews",
+            "icon": "Star"
+          },
+          {
+            "label": "Saved pets",
+            "page": "admin-favourites",
+            "icon": "Heart"
+          }
+        ]
+      },
+      {
+        "label": "Marketplace",
+        "items": [
+          {
+            "label": "Members",
+            "page": "members",
+            "icon": "Users"
+          },
+          {
+            "label": "Categories",
+            "page": "categories",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Sales and fees",
+            "page": "sales-report",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Messages",
+            "page": "admin-messages",
+            "icon": "MessageCircle"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "User"
+      },
+      "Category": {
+        "name": "Category",
+        "plural": "Categories",
+        "icon": "LayoutGrid"
+      },
+      "Listing": {
+        "name": "Pet listing",
+        "plural": "Pet listings",
+        "icon": "PawPrint"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Package"
+      },
+      "Review": {
+        "name": "Review",
+        "plural": "Reviews",
+        "icon": "Star"
+      },
+      "Favourite": {
+        "name": "Favourite",
+        "plural": "Favourites",
+        "icon": "Heart"
+      }
+    },
+    "states": {
+      "listingFlow": {
+        "PENDING_REVIEW": {
+          "text": "Awaiting review",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "LIVE": {
+          "text": "Live",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "RESERVED": {
+          "text": "Reserved",
+          "tone": "info",
+          "icon": "Lock"
+        },
+        "SOLD": {
+          "text": "Sold",
+          "tone": "primary",
+          "icon": "BadgeCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "CircleX"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "Undo2"
+        }
+      },
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "icon": "ShoppingBag"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "primary",
+          "icon": "Handshake"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Listing.sex": {
+        "MALE": {
+          "text": "Male"
+        },
+        "FEMALE": {
+          "text": "Female"
+        },
+        "UNKNOWN": {
+          "text": "Unknown"
+        }
+      }
+    },
+    "fields": {
+      "Listing.ageMonths": "Age (months)",
+      "Order.sellerPayout": "Seller payout",
+      "Order.fee": "Site fee",
+      "MemberProfile.averageRating": "Seller rating"
+    },
+    "formats": {
+      "Listing.mainPhoto": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "MemberProfile.photo": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "MEMBER": "browse",
+      "ADMIN": "review-queue"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "MemberProfile": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN|MEMBER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "city",
+          "averageRating",
+          "email"
+        ],
+        "form": [
+          "displayName",
+          "phone",
+          "city",
+          "bio",
+          "photo",
+          "user",
+          "email"
+        ],
+        "search": [
+          "displayName",
+          "email",
+          "city"
+        ]
+      },
+      "detail": {
+        "include": {
+          "listings": [
+            "title",
+            "price",
+            "state"
+          ],
+          "reviews": [
+            "rating",
+            "comment"
+          ]
+        }
+      }
+    },
+    "Category": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description"
+        ],
+        "form": [
+          "name",
+          "description"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "slug",
+          "description"
+        ],
+        "publicKey": "slug"
+      },
+      "detail": {
+        "include": {
+          "listings": [
+            "title",
+            "price",
+            "city"
+          ]
+        }
+      }
+    },
+    "Listing": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "category",
+          "price",
+          "city",
+          "ageMonths",
+          "seller"
+        ],
+        "form": [
+          "category",
+          "title",
+          "breed",
+          "sex",
+          "ageMonths",
+          "price",
+          "description",
+          "mainPhoto",
+          "city",
+          "vaccinated",
+          "healthNotes",
+          "vetRecord",
+          "seller"
+        ],
+        "search": [
+          "title",
+          "breed",
+          "city"
+        ],
+        "public": [
+          "title",
+          "breed",
+          "sex",
+          "ageMonths",
+          "price",
+          "description",
+          "mainPhoto",
+          "city",
+          "vaccinated",
+          "healthNotes",
+          "category",
+          "reference"
+        ],
+        "filters": {
+          "minPrice": {
+            "field": "price",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          },
+          "city": {
+            "field": "city",
+            "op": "eq"
+          },
+          "maxAge": {
+            "field": "ageMonths",
+            "op": "lte"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "LIVE"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "price"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "listing",
+          "buyer",
+          "seller",
+          "price",
+          "fee",
+          "sellerPayout"
+        ],
+        "form": [
+          "handoverNote",
+          "listing",
+          "seller"
+        ],
+        "search": [
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "reviews": [
+            "rating",
+            "comment"
+          ]
+        }
+      }
+    },
+    "Review": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "ADMIN|MEMBER",
+        "update": "ADMIN|MEMBER",
+        "delete": "ADMIN|MEMBER"
+      },
+      "ui": {
+        "list": [
+          "seller",
+          "reviewer",
+          "rating",
+          "comment"
+        ],
+        "form": [
+          "order",
+          "rating",
+          "comment",
+          "seller",
+          "reviewer"
+        ],
+        "search": [
+          "comment"
+        ]
+      }
+    },
+    "Favourite": {
+      "api": {
+        "list": "ADMIN|MEMBER",
+        "detail": "ADMIN|MEMBER",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN",
+        "delete": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "listing",
+          "member",
+          "savedAt"
+        ],
+        "form": [
+          "listing"
+        ]
+      }
+    }
+  }
+}

@@ -1250,6 +1250,8 @@ async function appLiveRound() {
   if (!appLive.started) {
     appLive.started = true;
     emit({ type: 'build.live' });
+    // the code compiled from now (at low priority, so the app's own start comes first): the end needs its verdict
+    startTypeWatch(a);
     void appUp(a);
   }
   pumpPhotos();
@@ -1263,8 +1265,6 @@ async function appUp(a: Args) {
   }
   appLive.up = true;
   log('live app: answering');
-  // (only now: its first, whole pass would slow the dev servers' own start)
-  startTypeWatch(a);
   if (appLive.photo && !appLive.halted) {
     appLive.photos = new PageShots({ job: a.job, dir: a.dir, webPort: a.webPort, apiPort: a.apiPort, users: seeded, rolesFor: rolesFor(appLive.shown ?? assemble()), paths: plan.pages.map((p) => p.path) });
   }
