@@ -9,25 +9,20 @@
  */
 import '@xyflow/react/dist/style.css';
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Background, BackgroundVariant, BaseEdge, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider,
   getSmoothStepPath, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react';
-import ELK from 'elkjs/lib/elk.bundled.js';
 import { AlertTriangle, Crosshair, KeyRound, Link2, Lock, X } from 'lucide-react';
 import { useTheme } from 'next-themes';
-import { entityTable, fieldInfo, needsNotifications, type ErdRelation, type ErdTable, type RawEntity } from 'studio-shared';
+import { fieldInfo, type ErdTable, type RawEntity } from 'studio-shared';
 import { cn } from '@/lib/utils';
 import { issueModel, type SpecState } from '@/lib/studio/spec-state';
+import { HEAD, MONO, ROW, erdDoc, layoutErd, shownColumns as shown, tableSize as sizeOf, type Detail } from './erd-model';
 
-const elk = new ELK();
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
-const ROW = 22;
-const HEAD = 38;
 const FRESH_MS = 4000;
 
-type Detail = 'keys' | 'all';
 type TableData = {
   table: ErdTable;
   entity?: RawEntity;
@@ -42,27 +37,14 @@ type TableData = {
 };
 type TableNode = Node<TableData, 'table'>;
 
-let ctx: CanvasRenderingContext2D | null = null;
-function textWidth(text: string, font: string) {
-  if (typeof document === 'undefined') return text.length * 7.5;
-  ctx ??= document.createElement('canvas').getContext('2d');
-  ctx!.font = font;
-  return ctx!.measureText(text).width;
-}
-
-const shown = (t: ErdTable, detail: Detail, ghost: boolean) =>
-  ghost || detail === 'all' || t.kind === 'enum' ? t.columns : t.columns.filter((c) => c.pk || c.fk || (!c.system && c.unique));
-
-function sizeOf(t: ErdTable, detail: Detail, ghost: boolean) {
-  const cols = shown(t, detail, ghost);
-  const widest = cols.reduce((m, c) => Math.max(m, textWidth(c.name, `12px ${MONO}`) + textWidth(c.type, `11px ${MONO}`)), 0);
-  const width = Math.ceil(Math.min(400, Math.max(190, textWidth(t.label, `600 13px ${MONO}`) + 70, widest + 64)));
-  return { width, height: HEAD + 8 + ROW * Math.max(1, cols.length) };
-}
-
 /* ---------- nodes and edges ---------- */
 
-const TableCard = memo(function TableCard({ data }: NodeProps<TableNode>) {
+/**
+ * A table as the ERD draws it: its name (a lock on the built-in ones), then its key columns or all of them, PK and FK
+ * marked. `enter` rises it in with its rows one by one; `children` carries the handles of the canvas it is drawn on;
+ * `className` adds the caller's own states (the theater draws its outline on).
+ */
+export function TableFace({ data, className, children }: { data: Omit<TableData, 'entity'>; className?: string; children?: ReactNode }) {
   const { table: t, ghost, fresh, issues, dim, selected, detail, enter } = data;
   const base = t.layer === 'base';
   const cols = shown(t, detail, ghost);
@@ -76,11 +58,11 @@ const TableCard = memo(function TableCard({ data }: NodeProps<TableNode>) {
         selected && 'border-primary ring-2 ring-primary/30',
         fresh && !ghost && 'spec-pulse',
         dim && 'opacity-25',
+        className,
       )}
       style={{ fontFamily: MONO }}
     >
-      <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-0 !bg-transparent" />
-      <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-0 !bg-transparent" />
+      {children}
       <div className={cn('flex items-center gap-2 border-b px-3', ghost ? 'border-dashed border-border-strong' : 'border-border', base ? 'text-muted-foreground' : 'text-foreground')} style={{ height: HEAD }}>
         {base ? <Lock className="size-3 shrink-0" aria-label="Every app has this table" /> : t.kind === 'enum' ? <span className="text-[10px] text-faint">enum</span> : null}
         <span className="truncate text-[13px] font-semibold">{t.label}</span>
@@ -103,11 +85,20 @@ const TableCard = memo(function TableCard({ data }: NodeProps<TableNode>) {
       </ul>
     </div>
   );
+}
+
+const TableCard = memo(function TableCard({ data }: NodeProps<TableNode>) {
+  return (
+    <TableFace data={data}>
+      <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-0 !bg-transparent" />
+      <Handle type="source" position={Position.Right} className="!h-2 !w-2 !border-0 !bg-transparent" />
+    </TableFace>
+  );
 });
 
 type RelEdge = Edge<{ fresh: boolean; optional: boolean; dim: boolean; hot: boolean }, 'rel'>;
 
-function RelationLine({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<RelEdge>) {
+export function RelationLine({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<RelEdge>) {
   // stop short of the table so the arrowhead (drawn by us, always readable) sits on its left edge
   const [path] = getSmoothStepPath({ sourceX, sourceY, targetX: targetX - 9, targetY, sourcePosition, targetPosition, borderRadius: 10 });
   const color = data?.hot ? 'var(--primary)' : 'var(--muted-foreground)';
@@ -151,32 +142,8 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
     return () => clearInterval(t);
   }, [state.live]);
 
-  // the diagram: sign-in tables, committed entities (commit order), then the ghosts still planned
-  const doc = useMemo(() => {
-    const subjects = new Set([...Object.values(state.workflows), ...state.plan.machines].filter((w) => w.kind === 'stateMachine').map((w) => w.subject));
-    const tables: { table: ErdTable; entity?: RawEntity; ghost: boolean }[] = [];
-    const relations: ErdRelation[] = [];
-    // while the Spec runs, the built-in tables join once the data model is settled (they'd be the only thing on an
-    // empty canvas otherwise); a finished spec shows them at once
-    // (they stay once joined: a later fix round sets the data model lane working again)
-    if (showBase && (!state.live || state.schemaSettled)) {
-      // the built-in tables this app really gets: Notification only when it sends or shows notifications, decided
-      // from the spec as it is now (a notify step arrives after the first tables)
-      const notifies = needsNotifications({ entities: Object.values(state.entities), workflows: Object.values(state.workflows), ui: [state.screens, state.ui], chat: state.chat });
-      for (const t of state.base.tables) if (notifies || t.id !== 'Notification') tables.push({ table: t, ghost: false });
-      relations.push(...state.base.relations.filter((r) => notifies || r.from !== 'Notification'));
-    }
-    for (const m of state.order) {
-      const e = state.entities[m];
-      if (!e) continue;
-      const { table, relations: r } = entityTable(e, subjects.has(e.model));
-      tables.push({ table, entity: e, ghost: false });
-      relations.push(...r);
-    }
-    // the brief's records not designed yet aren't drawn: a table appears when it exists (the count says how many are planned)
-    const ids = new Set(tables.map((t) => t.table.id));
-    return { tables, relations: relations.filter((r) => ids.has(r.from) && ids.has(r.to) && r.from !== r.to) };
-  }, [state, showBase]);
+  // the diagram: sign-in tables, then committed entities (commit order); a table appears when it exists
+  const doc = useMemo(() => erdDoc(state, { showBase }), [state, showBase]);
 
   const issuesBy = useMemo(() => {
     const out: Record<string, number> = {};
@@ -195,25 +162,9 @@ function Canvas({ state, height, admin }: { state: SpecState; height: number; ad
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const graph = {
-        id: 'root',
-        layoutOptions: {
-          'elk.algorithm': 'layered',
-          'elk.direction': 'RIGHT',
-          'elk.spacing.nodeNode': '44',
-          'elk.layered.spacing.nodeNodeBetweenLayers': '90',
-          'elk.edgeRouting': 'ORTHOGONAL',
-          'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-          'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-          'elk.separateConnectedComponents': 'true',
-          'elk.spacing.componentComponent': '70',
-        },
-        children: doc.tables.map((t) => ({ id: t.table.id, ...sizeOf(t.table, detail, t.ghost) })),
-        edges: doc.relations.map((r) => ({ id: r.id, sources: [r.from], targets: [r.to] })),
-      };
-      const out = await elk.layout(graph as never);
+      const out = await layoutErd(doc, detail);
       if (cancelled) return;
-      setPositions(Object.fromEntries((out.children ?? []).map((c) => [c.id, { x: c.x ?? 0, y: c.y ?? 0 }])));
+      setPositions(out.positions);
     }, state.live ? 220 : 0);
     return () => { cancelled = true; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the shape string stands for doc + detail

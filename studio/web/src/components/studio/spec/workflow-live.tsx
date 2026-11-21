@@ -8,68 +8,46 @@
  */
 import '@xyflow/react/dist/style.css';
 
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Background, BackgroundVariant, BaseEdge, Controls, EdgeLabelRenderer, Handle, Position, ReactFlow, ReactFlowProvider,
   getBezierPath, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps,
 } from '@xyflow/react';
-import ELK from 'elkjs/lib/elk.bundled.js';
 import { Bell, Clock, Pause, PenLine, Play, Plus, ShieldCheck, UserPlus, X, Zap } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { machineOf, workflowKey, workflowSummary, type Machine, type MachineTransition, type RawWorkflow } from 'studio-shared';
 import { Dots } from '@/components/studio/primitives';
 import { cn } from '@/lib/utils';
 import { issueWorkflow, type SpecState } from '@/lib/studio/spec-state';
-
-const elk = new ELK();
-const human = (s: string) => s.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
-const BAD_END = /CANCEL|REJECT|DECLIN|FAIL|EXPIR|VOID|LOST|WITHDR|NO_SHOW|ABANDON|DIED|DECEASED|REFUSED/;
-
-/** The moves from the initial state to a good final state (not a cancel or a rejection), shortest first. */
-function happyPath(m: Machine): MachineTransition[] {
-  const prev = new Map<string, { t: MachineTransition; from: string } | null>([[m.initial, null]]);
-  const queue = [m.initial];
-  let goal: string | null = null;
-  let fallback: string | null = null;
-  while (queue.length) {
-    const s = queue.shift()!;
-    if (m.final.includes(s) && s !== m.initial) {
-      if (!BAD_END.test(s)) { goal = s; break; }
-      fallback ??= s;
-    }
-    for (const t of m.transitions) {
-      if (!t.from.includes(s) || prev.has(t.to)) continue;
-      prev.set(t.to, { t, from: s });
-      queue.push(t.to);
-    }
-  }
-  const path: MachineTransition[] = [];
-  for (let s = goal ?? fallback; s && prev.get(s); s = prev.get(s)!.from) path.unshift(prev.get(s)!.t);
-  return path;
-}
+import {
+  BAD_END, COLOR, DASH, NODE_H, WIDTH, arrowHead, happyPath, human, layoutMachine, machineLoops, machineMoves, nodeWidth, rounded, styleOf,
+  type Pt, type Route, type Style,
+} from './workflow-model';
 
 /* ---------- nodes and edges ---------- */
 
-type StateData = { label: string; initial: boolean; final: boolean; bad: boolean; current: boolean; lit: boolean; dim: boolean; ghost: boolean; loops: string[] };
+export type StateData = { label: string; initial: boolean; final: boolean; bad: boolean; current: boolean; lit: boolean; dim: boolean; ghost: boolean; loops: string[] };
 type StateNode = Node<StateData, 'state'>;
 
-const NODE_H = 44;
-const nodeWidth = (s: string) => Math.max(150, human(s).length * 8.6 + 60);
-
-const StatePill = memo(function StatePill({ data }: NodeProps<StateNode>) {
+/**
+ * A state as a pill: where the machine starts (a dot), ends (a double outline, red for a cancel or a rejection), the
+ * moves that stay on it. `enter` rises it in; `children` carries the handles of the canvas it is drawn on.
+ */
+export function StateFace({ data, enter = true, className, children }: { data: StateData; enter?: boolean; className?: string; children?: ReactNode }) {
   return (
     <div
       className={cn(
-        'spec-node-in relative flex h-full items-center justify-center gap-2 rounded-full border-[1.5px] px-5 text-sm transition-[opacity,box-shadow,border-color] duration-300',
+        enter && 'spec-node-in',
+        'relative flex h-full items-center justify-center gap-2 rounded-full border-[1.5px] px-5 text-sm transition-[opacity,box-shadow,border-color] duration-300',
         data.ghost ? 'border-dashed border-border-strong text-muted-foreground' : 'bg-card text-foreground',
         data.final ? (data.bad ? 'border-danger/60 outline-2 outline-offset-[3px] outline-danger/30 [outline-style:solid]' : 'border-success/70 outline-2 outline-offset-[3px] outline-success/40 [outline-style:solid]') : 'border-muted-foreground/60',
         (data.current || data.lit) && 'border-primary',
         data.current && 'spec-token',
         data.dim && 'opacity-30',
+        className,
       )}
     >
-      <Handle type="target" position={Position.Top} className="!h-1.5 !w-1.5 !border-0 !bg-transparent" />
-      <Handle type="source" position={Position.Bottom} className="!h-1.5 !w-1.5 !border-0 !bg-transparent" />
+      {children}
       {data.initial && <span className="size-2.5 shrink-0 rounded-full bg-primary" aria-label="Starts here" />}
       <span className="truncate font-medium">{data.label}</span>
       {data.loops.length > 0 && (
@@ -79,53 +57,40 @@ const StatePill = memo(function StatePill({ data }: NodeProps<StateNode>) {
       )}
     </div>
   );
+}
+
+export const StatePill = memo(function StatePill({ data }: NodeProps<StateNode>) {
+  return (
+    <StateFace data={data}>
+      <Handle type="target" position={Position.Top} className="!h-1.5 !w-1.5 !border-0 !bg-transparent" />
+      <Handle type="source" position={Position.Bottom} className="!h-1.5 !w-1.5 !border-0 !bg-transparent" />
+    </StateFace>
+  );
 });
 
-type Pt = { x: number; y: number };
-/** ELK's route for one edge, and where it put the label (only the first edge of a move has one). */
-type Route = { points: Pt[]; label?: { x: number; y: number; w: number; h: number } };
-type Style = 'main' | 'happy' | 'exit' | 'auto';
 type MoveData = { t: MachineTransition; route?: Route; style: Style; dim: boolean; hot: boolean; ghost: boolean; onPick: (t: MachineTransition) => void; onHover: (id: string | null) => void };
 type MoveEdge = Edge<MoveData, 'move'>;
 
-const EFFECT_ICON: Record<string, typeof Bell> = { notify: Bell, set: PenLine, create: Plus, update: PenLine };
+export const EFFECT_ICON: Record<string, typeof Bell> = { notify: Bell, set: PenLine, create: Plus, update: PenLine };
 
-/** An orthogonal route with softened corners. */
-function rounded(points: Pt[], r = 10): string {
-  if (points.length < 2) return '';
-  let d = `M ${points[0].x} ${points[0].y}`;
-  for (let i = 1; i < points.length - 1; i++) {
-    const [a, b, c] = [points[i - 1], points[i], points[i + 1]];
-    const k1 = Math.min(r, Math.hypot(b.x - a.x, b.y - a.y) / 2);
-    const k2 = Math.min(r, Math.hypot(c.x - b.x, c.y - b.y) / 2);
-    const p1 = { x: b.x - Math.sign(b.x - a.x) * k1, y: b.y - Math.sign(b.y - a.y) * k1 };
-    const p2 = { x: b.x + Math.sign(c.x - b.x) * k2, y: b.y + Math.sign(c.y - b.y) * k2 };
-    d += ` L ${p1.x} ${p1.y} Q ${b.x} ${b.y} ${p2.x} ${p2.y}`;
-  }
-  const end = points[points.length - 1];
-  return `${d} L ${end.x} ${end.y}`;
+/** What a move's label says, in icons: by itself, checks a rule, its effects, a timeout, who makes it. */
+export function MoveLabelFace({ t }: { t: MachineTransition }) {
+  return (
+    <>
+      {t.system ? <Zap className="size-3.5 shrink-0 text-warning" aria-label="Happens by itself" /> : null}
+      <span className="truncate text-foreground">{t.label}</span>
+      {t.guarded && <ShieldCheck className="size-3.5 shrink-0 text-info" aria-label="Checks a rule first" />}
+      {[...new Set(t.effects)].slice(0, 3).map((k) => {
+        const I = EFFECT_ICON[k];
+        return I ? <I key={k} className="size-3.5 shrink-0 text-muted-foreground" aria-label={k} /> : null;
+      })}
+      {t.timeout && <Clock className="size-3.5 shrink-0 text-warning" aria-label={t.timeout} />}
+      {t.roles.length > 0 && <span className="studio-num shrink-0 rounded bg-muted px-1.5 text-[0.6875rem] text-muted-foreground">{t.roles.length > 1 ? `${t.roles[0].toLowerCase()} +${t.roles.length - 1}` : t.roles[0].toLowerCase()}</span>}
+    </>
+  );
 }
 
-/** A filled arrowhead at the end of a route, pointing along its last segment. */
-function arrowHead(points: Pt[], size = 11): string {
-  const tip = points[points.length - 1];
-  const from = points[points.length - 2] ?? { x: tip.x, y: tip.y - 1 };
-  const len = Math.hypot(tip.x - from.x, tip.y - from.y) || 1;
-  const [ux, uy] = [(tip.x - from.x) / len, (tip.y - from.y) / len];
-  const base = { x: tip.x - ux * size, y: tip.y - uy * size };
-  const w = size * 0.48;
-  return `M ${tip.x} ${tip.y} L ${base.x - uy * w} ${base.y + ux * w} L ${base.x + uy * w} ${base.y - ux * w} Z`;
-}
-
-/** The label's width before layout, so ELK can keep room for it. */
-const labelWidth = (t: MachineTransition) =>
-  Math.min(260, 28 + t.label.length * 7.2 + (t.system ? 18 : 0) + (t.guarded ? 18 : 0) + Math.min(3, new Set(t.effects).size) * 18 + (t.timeout ? 18 : 0) + (t.roles.length ? 22 + Math.min(14, t.roles[0].length) * 6 + (t.roles.length > 1 ? 18 : 0) : 0));
-
-const COLOR: Record<Style, string> = { main: 'var(--muted-foreground)', happy: 'var(--foreground)', exit: 'var(--muted-foreground)', auto: 'var(--warning)' };
-const WIDTH: Record<Style, number> = { main: 2, happy: 2.5, exit: 1.75, auto: 1.75 };
-const DASH: Record<Style, string | undefined> = { main: undefined, happy: undefined, exit: '7 5', auto: '2 5' };
-
-function MoveLine({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<MoveEdge>) {
+export function MoveLine({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<MoveEdge>) {
   const [bezier, bx, by] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   if (!data) return null;
   const { t, route, style, dim, hot, ghost } = data;
@@ -159,15 +124,7 @@ function MoveLine({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
           )}
           style={{ transform: `translate(-50%, -50%) translate(${label.x + label.w / 2}px, ${label.y + label.h / 2}px)` }}
         >
-          {t.system ? <Zap className="size-3.5 shrink-0 text-warning" aria-label="Happens by itself" /> : null}
-          <span className="truncate text-foreground">{t.label}</span>
-          {t.guarded && <ShieldCheck className="size-3.5 shrink-0 text-info" aria-label="Checks a rule first" />}
-          {[...new Set(t.effects)].slice(0, 3).map((k) => {
-            const I = EFFECT_ICON[k];
-            return I ? <I key={k} className="size-3.5 shrink-0 text-muted-foreground" aria-label={k} /> : null;
-          })}
-          {t.timeout && <Clock className="size-3.5 shrink-0 text-warning" aria-label={t.timeout} />}
-          {t.roles.length > 0 && <span className="studio-num shrink-0 rounded bg-muted px-1.5 text-[0.6875rem] text-muted-foreground">{t.roles.length > 1 ? `${t.roles[0].toLowerCase()} +${t.roles.length - 1}` : t.roles[0].toLowerCase()}</span>}
+          <MoveLabelFace t={t} />
         </button>
       </EdgeLabelRenderer>
       )}
@@ -193,61 +150,21 @@ function MachineCanvas({ m, ghost, issues }: { m: Machine; ghost: boolean; issue
   const [step, setStep] = useState<number | null>(null);
   const path = useMemo(() => happyPath(m), [m]);
   const roles = useMemo(() => [...new Set(m.transitions.flatMap((t) => t.roles))], [m]);
-  // one edge per (from, to); a move that starts from several states is labelled once, on its first edge (a
-  // machine still being written may name a state it hasn't listed yet: that move waits for it)
-  const moves = useMemo(
-    () => m.transitions.flatMap((t) => t.from.filter((f) => f !== t.to && m.states.includes(f) && m.states.includes(t.to)).map((f, i) => ({ t, from: f, labelled: i === 0 }))),
-    [m],
-  );
-  // moves that stay in their state are shown on it ("↻ Edit details")
-  const loops = useMemo(() => {
-    const out: Record<string, string[]> = {};
-    for (const t of m.transitions) if (t.from.includes(t.to)) (out[t.to] ??= []).push(t.label);
-    return out;
-  }, [m]);
-  const styleOf = (t: MachineTransition): Style => (path.includes(t) ? 'happy' : t.system ? 'auto' : BAD_END.test(t.to) ? 'exit' : 'main');
+  const moves = useMemo(() => machineMoves(m), [m]);
+  const loops = useMemo(() => machineLoops(m), [m]);
 
   const shape = `${m.states.join(',')}#${moves.map((x) => `${x.from}>${x.t.to}`).join(',')}`;
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const graph = {
-        id: 'root',
-        layoutOptions: {
-          'elk.algorithm': 'layered',
-          'elk.direction': 'DOWN',
-          'elk.edgeRouting': 'ORTHOGONAL',
-          'elk.spacing.nodeNode': '64',
-          'elk.layered.spacing.nodeNodeBetweenLayers': '72',
-          'elk.layered.spacing.edgeNodeBetweenLayers': '30',
-          'elk.spacing.edgeEdge': '18',
-          'elk.spacing.edgeLabel': '8',
-          'elk.edgeLabels.placement': 'CENTER',
-          'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
-          'elk.padding': '[top=24,left=24,bottom=36,right=24]',
-        },
-        children: m.states.map((s) => ({ id: s, width: nodeWidth(s), height: NODE_H })),
-        edges: moves.map((x, i) => ({
-          id: `e${i}`, sources: [x.from], targets: [x.t.to],
-          ...(x.labelled ? { labels: [{ id: `l${i}`, text: x.t.label, width: labelWidth(x.t), height: 30 }] } : {}),
-        })),
-      };
-      type Out = { width?: number; height?: number; children?: { id: string; x?: number; y?: number }[]; edges?: { id: string; sections?: { startPoint: Pt; endPoint: Pt; bendPoints?: Pt[] }[]; labels?: { x?: number; y?: number; width?: number; height?: number }[] }[] };
-      const out = (await elk.layout(graph as never)) as unknown as Out;
+      const out = await layoutMachine(m, moves);
       if (cancelled) return;
-      setPositions(Object.fromEntries((out.children ?? []).map((c) => [c.id, { x: c.x ?? 0, y: c.y ?? 0 }])));
-      setRoutes(Object.fromEntries((out.edges ?? []).map((e) => {
-        const sec = e.sections?.[0];
-        const l = e.labels?.[0];
-        return [e.id, {
-          points: sec ? [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint] : [],
-          ...(l ? { label: { x: l.x ?? 0, y: l.y ?? 0, w: l.width ?? 0, h: l.height ?? 0 } } : {}),
-        }];
-      })));
+      setPositions(out.positions);
+      setRoutes(out.routes);
       // the canvas grows to the machine, so it reads at full size; a taller machine opens at its start
       // (top-aligned, zoom ≥ 0.8) and the rest is a scroll away
-      const gw = out.width ?? 600;
-      const gh = out.height ?? 500;
+      const gw = out.width;
+      const gh = out.height;
       const h = Math.min(1100, Math.max(480, gh + 96));
       setHeight(h);
       requestAnimationFrame(() => {
@@ -295,7 +212,7 @@ function MachineCanvas({ m, ghost, issues }: { m: Machine; ghost: boolean; issue
     target: x.t.to,
     type: 'move',
     data: {
-      t: x.t, route: routes[`e${i}`], style: styleOf(x.t), dim: !lens(x.t), ghost, onPick: setPicked, onHover: setHovered,
+      t: x.t, route: routes[`e${i}`], style: styleOf(x.t, path), dim: !lens(x.t), ghost, onPick: setPicked, onHover: setHovered,
       hot: (moving === x.t && current === x.from) || picked === x.t || hovered === `e${i}`,
     },
   }));

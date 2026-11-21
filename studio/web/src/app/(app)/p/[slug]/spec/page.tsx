@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowRight, ArrowUp, Crosshair, Database, LayoutGrid, Loader2, Palette, RotateCcw, ShieldCheck, Sprout, Table2, Workflow } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, Crosshair, Database, LayoutGrid, Loader2, Palette, RotateCcw, ShieldCheck, Sprout, Table2, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
 import { LOOK_REQUEST, type DesignTokens, type LaneKey, type LiveEvent, type RawEntity, type RawWorkflow, type ScreenPage, type StoredJobEvent } from 'studio-shared';
 import { AgentLanes } from '@/components/studio/agent-lanes';
@@ -24,6 +24,9 @@ import { SitemapView } from '@/components/studio/spec/sitemap-view';
 import { SpecLook } from '@/components/studio/spec/spec-look';
 import { WorkflowLive } from '@/components/studio/spec/workflow-live';
 import { SitePlanPage } from '@/components/studio/site/plan';
+import { TheaterDebug } from '@/components/studio/theater/debug-panel';
+import { BuildTheater } from '@/components/studio/theater/build-theater';
+import { useTheaterOn } from '@/lib/studio/theater/use-theater-on';
 import { RunStage, oneRunOf, useFollowingBuild } from '@/components/studio/run/run-stage';
 import { keys, subscribeJob, useApproveSpec, useEditSpec, useJobAction, useJobs, useProject, useSpecModel, useTryLook } from '@/lib/studio/api';
 import { emptySpec, foldSpec, fromModel, issueModel, issueWorkflow, type SpecState } from '@/lib/studio/spec-state';
@@ -318,6 +321,11 @@ function SpecStage({ slug }: { slug: string }) {
 
   return (
     <div className="space-y-6">
+      {run.on && specJob && (
+        <Link href={`/p/${slug}/spec`} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+          <ArrowLeft className="size-3.5" /> Back to the build
+        </Link>
+      )}
       {run.on && specJob ? (
         <RunStage slug={slug} project={p} spec={specJob} build={runBuild} state={state} follow={follow} admin={admin} />
       ) : (
@@ -424,7 +432,19 @@ export default function SpecPage({ params }: { params: Promise<{ slug: string }>
   if (project.kind === 'SITE') return <SitePlanPage slug={slug} />;
   return (
     <Suspense>
-      <SpecStage slug={slug} />
+      <StageOrTheater slug={slug} />
     </Suspense>
   );
+}
+
+/**
+ * The Build tab: the theater for an app built in one run from its Brief (`?view=details` shows the page below, with
+ * every table, workflow, page and file), else the Spec page; `?theater=debug` is the theater's developer readout.
+ */
+function StageOrTheater({ slug }: { slug: string }) {
+  const q = useSearchParams();
+  const theater = useTheaterOn(slug);
+  if (q.get('theater') === 'debug') return <TheaterDebug slug={slug} watch={q.get('watch')} sim={q.get('sim') === '1'} speed={Number(q.get('speed') ?? 1)} from={Number(q.get('from') ?? 0)} />;
+  if (theater) return <BuildTheater slug={slug} />;
+  return <SpecStage slug={slug} />;
 }

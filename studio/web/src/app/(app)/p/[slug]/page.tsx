@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Check, Loader2, PanelRightOpen, RotateCcw } from 'lucide-react';
@@ -9,6 +9,9 @@ import { toast } from 'sonner';
 import { DIMENSIONS, STAGES, applyPatch, applySitePatch, coverage, siteCoverage, type AnswersBody, type Brief, type MessageForm, type SiteBrief } from 'studio-shared';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { BriefOutline, dimensionOfPath } from '@/components/studio/interview/brief-outline';
+import { BuildCard } from '@/components/studio/interview/build-card';
+import { BriefSheet } from '@/components/studio/brief/brief-sheet';
+import { lockOf } from '@/components/studio/shell/project-frame';
 import { SiteExplore } from '@/components/studio/site/explore';
 import { SiteInterviewExtras } from '@/components/studio/site/interview';
 import { SiteBriefOutline, siteDimensionOfPath } from '@/components/studio/site/outline';
@@ -106,7 +109,22 @@ function AnsweredForm({ form, answers }: { form: Extract<MessageForm, { kind: 'q
  * Studio at work, live: its read-back typing in, a quiet feed of what it is noting, and each question as it is
  * written — the way a consultant thinks aloud before handing over their questions.
  */
-function LiveRun({ live, title }: { live: LiveInterview; title: string }) {
+/** How much of the brief is written, as a ring that fills while Studio writes it. */
+function CoverageRing({ value }: { value: number }) {
+  const r = 9;
+  const c = 2 * Math.PI * r;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[0.75rem] text-muted-foreground" aria-label={`The brief is ${value}% written`}>
+      <svg viewBox="0 0 24 24" className="size-5 -rotate-90" aria-hidden>
+        <circle cx="12" cy="12" r={r} fill="none" stroke="var(--border-strong)" strokeWidth="2.5" />
+        <circle cx="12" cy="12" r={r} fill="none" stroke="var(--primary)" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${(Math.min(100, value) / 100) * c} ${c}`} style={{ transition: 'stroke-dasharray 700ms var(--ease-quiet)' }} />
+      </svg>
+      <span className="studio-num text-foreground">{value}%</span>
+    </span>
+  );
+}
+
+function LiveRun({ live, title, coverage }: { live: LiveInterview; title: string; coverage: number }) {
   const typing = !live.ended && !live.questions.length;
   return (
     <StudioSays>
@@ -121,8 +139,9 @@ function LiveRun({ live, title }: { live: LiveInterview; title: string }) {
         )}
         {live.noted.length > 0 && (
           <div>
-            <div className="studio-eyebrow mb-2 flex items-center gap-2">
-              {live.questions.length ? 'Noted' : <><Dots className="text-primary" /> Writing the brief</>}
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="studio-eyebrow flex items-center gap-2">{live.questions.length ? 'Noted' : <><Dots className="text-primary" /> Writing the brief</>}</span>
+              <CoverageRing value={coverage} />
             </div>
             <ul className="space-y-1.5">
               {live.noted.map((n, i) => (
@@ -153,8 +172,10 @@ function LiveRun({ live, title }: { live: LiveInterview; title: string }) {
  */
 function AppInterview({ slug }: { slug: string }) {
   const qc = useQueryClient();
-  const router = useRouter();
   const { data: project } = useProject(slug);
+  // the Brief opens beside the chat, never instead of it (`?brief=open` opens it straight away)
+  const params = useSearchParams();
+  const [briefOpen, setBriefOpen] = useState(() => params.get('brief') === 'open');
   const state = project?.interview ?? null;
   // from the click on Send until the project says Studio is working, the page already follows the run
   const [sent, setSent] = useState(false);
@@ -210,13 +231,6 @@ function AppInterview({ slug }: { slug: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is stable enough: it only names this slug
   }, [project?.thinking]);
 
-  useEffect(() => {
-    if (state === 'done' && sawWork.current && !readonly) {
-      sawWork.current = false;
-      toast.success('The brief is ready');
-      router.replace(`/p/${slug}/brief`);
-    }
-  }, [state, readonly, router, slug]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages?.length, state, live.questions.length]);
 
@@ -245,7 +259,7 @@ function AppInterview({ slug }: { slug: string }) {
   const answersFor = (id: string) => shown.map((m) => m.form).find((f): f is Extract<MessageForm, { kind: 'answers' }> => f?.kind === 'answers' && f.questionsId === id);
   const outline = isSite
     ? <SiteBriefOutline slug={slug} brief={brief as SiteBrief} cov={cov as ReturnType<typeof siteCoverage>} flashing={flashing as Set<never>} live={working} />
-    : <BriefOutline slug={slug} brief={brief as Brief} cov={cov as ReturnType<typeof coverage>} flashing={flashing as Set<never>} legacy={state === 'legacy'} />;
+    : <BriefOutline slug={slug} brief={brief as Brief} cov={cov as ReturnType<typeof coverage>} flashing={flashing as Set<never>} legacy={state === 'legacy'} onOpen={() => setBriefOpen(true)} />;
   const latest = shown[shown.length - 1];
 
   return (
@@ -279,6 +293,13 @@ function AppInterview({ slug }: { slug: string }) {
                 </li>
               );
             }
+            if (!isSite) {
+              return (
+                <li key={m.id} className="border-t border-border pt-9">
+                  <StudioSays><BuildCard slug={slug} decided={f.decided} onOpenBrief={() => setBriefOpen(true)} /></StudioSays>
+                </li>
+              );
+            }
             return (
               <li key={m.id} className="border-t border-border pt-9">
                 <StudioSays>
@@ -301,6 +322,7 @@ function AppInterview({ slug }: { slug: string }) {
             <li className="studio-rise border-t border-border pt-9">
               <LiveRun
                 live={live}
+                coverage={cov.total}
                 title={state === 'working' || sent ? 'Reading your answers…' : shown.some((m) => m.role === 'STUDIO') ? 'Reading the interview so far…' : 'Reading your description…'}
               />
             </li>
@@ -350,6 +372,8 @@ function AppInterview({ slug }: { slug: string }) {
       <aside className="hidden lg:block">
         <div className="sticky top-24">{outline}</div>
       </aside>
+      {!isSite && <BriefSheet slug={slug} open={briefOpen} onOpenChange={setBriefOpen} locked={lockOf(project, 'brief')} />}
     </div>
   );
 }
+

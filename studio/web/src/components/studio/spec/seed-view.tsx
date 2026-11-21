@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import type { SpecState } from '@/lib/studio/spec-state';
 
 /** A seed value as a person reads it: money in units (it is stored in cents), relative dates in words. */
-function cell(v: unknown, type?: string) {
+export function cell(v: unknown, type?: string) {
   if (v === null || v === undefined) return '—';
   if (type === 'money' && typeof v === 'number') return (v / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (typeof v === 'string') {

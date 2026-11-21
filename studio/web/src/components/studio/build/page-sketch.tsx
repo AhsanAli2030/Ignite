@@ -6,7 +6,7 @@
  * at 1280 × 800 like a real screen and scaled to fit, so a thumbnail and the big "Now building" frame
  * are the same picture.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ImageIcon, MapPin, Search } from 'lucide-react';
 import type { DesignTokens, Sketch } from 'studio-shared';
 import { cn } from '@/lib/utils';
@@ -76,7 +76,7 @@ const Img = ({ src, h = 220, className }: { src?: string; h?: number; className?
 
 const cols = (n: number | undefined, max = 4) => Math.max(1, Math.min(max, n ?? 3));
 
-function Part({ s }: { s: Sketch }): ReactNode {
+function PartBody({ s }: { s: Sketch }): ReactNode {
   switch (s.k) {
     case 'nav':
       return (
@@ -280,18 +280,23 @@ function Part({ s }: { s: Sketch }): ReactNode {
 }
 
 /** A page's sketch, scaled to the width it is given (16:10). `building` adds a shimmer over it. */
-export function PageSketch({ sketch, design, building = false, className }: { sketch: Sketch[]; design: DesignTokens | null; building?: boolean; className?: string }) {
+/** One part of a sketch; memoised, so a page whose sketch didn't change isn't drawn again. */
+const Part = memo(PartBody);
+
+/** `width`: the drawn width when the caller knows it (a node on the Build theater's canvas): no measuring then. */
+export function PageSketch({ sketch, design, building = false, className, width }: { sketch: Sketch[]; design: DesignTokens | null; building?: boolean; className?: string; width?: number }) {
   const box = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.25);
+  const [measured, setScale] = useState(0.25);
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
+    if (!el || width) return;
     const fit = () => setScale(el.clientWidth / W);
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [width]);
+  const scale = width ? width / W : measured;
   return (
     <div ref={box} className={cn('relative aspect-[16/10] w-full overflow-hidden', className)}>
       <div

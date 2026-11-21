@@ -10,6 +10,7 @@ import { SITE_APPROVE_AT, SITE_REVIEW_AT } from 'studio-shared';
 import { siteStatusLabel } from '../site/build';
 import { isWorking, useJobs, useProject } from '@/lib/studio/api';
 import { followsSpec, oneRunOf } from '@/lib/studio/one-run';
+import { useTheaterOn } from '@/lib/studio/theater/use-theater-on';
 import { cn } from '@/lib/utils';
 import { Display, EmptyNote, Eyebrow, Ghost, Meter, StatusMark, ago, money } from '../primitives';
 
@@ -22,13 +23,13 @@ const TABS = [
   { key: 'usage', label: 'Usage' },
 ] as const;
 
-type TabKey = (typeof TABS)[number]['key'];
+export type TabKey = (typeof TABS)[number]['key'];
 
 /**
  * Why a tab is closed, or null when it is open. The stages unlock in order: the brief once the
  * interview is complete, the spec once the brief is approved, the build once the spec is approved.
  */
-function lockOf(p: Project, tab: TabKey): string | null {
+export function lockOf(p: Project, tab: TabKey): string | null {
   if (p.kind === 'SITE') {
     if (tab === 'brief' && !p.briefReady) {
       if (p.source) return p.status === 'EXPLORE_FAILED' ? 'Exploring stopped before it finished, so there is no brief yet.' : 'Studio is still exploring the site: the brief opens when it finishes.';
@@ -45,7 +46,7 @@ function lockOf(p: Project, tab: TabKey): string | null {
     return `Finish the interview first: the brief is ${p.coverage}% covered, and needs 85% with nothing blocking.`;
   }
   // an app's Build tab is its run (the spec and the pages, from the Brief's Approve); History keeps every build
-  if (tab === 'spec' && !p.briefApproved) return 'Approve the brief first: the build starts from it.';
+  if (tab === 'spec' && !p.briefApproved) return 'Approve and build at the end of the interview (or on the Brief): the build plays here.';
   if (tab === 'build' && !p.specApproved) return p.briefApproved ? 'Approve the spec on the Build tab first: every build is kept here.' : 'Approve the brief first: every build is kept here.';
   if (tab === 'preview' && !p.preview) return 'Nothing is built yet: the preview opens once a build passes.';
   return null;
@@ -65,7 +66,8 @@ function NextStep({ slug }: { slug: string }) {
   const link =
     p.status === 'EXPLORING' ? { href: `/p/${slug}`, label: 'Watch it explore' }
     : p.status === 'EXPLORE_FAILED' ? { href: `/p/${slug}`, label: 'See what stopped it' }
-    : p.status === 'DRAFTING' ? (p.briefReady ? { href: `/p/${slug}/brief`, label: 'Review the brief' } : null)
+    // the interview ends with the build card (Approve is there); the Brief page has its own
+    : p.status === 'DRAFTING' ? (p.briefReady && !path.endsWith('/brief') ? { href: `/p/${slug}`, label: 'Review and build' } : null)
     : p.status === 'READY' ? { href: `/p/${slug}/spec`, label: `Open the ${word}` }
     : p.status === 'SPECCING' ? { href: `/p/${slug}/spec`, label: oneRun ? 'Watch the build' : `Watch the ${word}` }
     : p.status === 'SPEC_READY' ? { href: `/p/${slug}/spec`, label: `Review the ${word}` }
@@ -87,11 +89,86 @@ function NextStep({ slug }: { slug: string }) {
   );
 }
 
+/** The project's tabs; `compact` for the theater's slim row. */
+function Tabs({ p, slug, section, compact = false }: { p?: Project; slug: string; section: TabKey; compact?: boolean }) {
+  return (
+    <nav aria-label="Project" className={cn('-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0', compact && 'min-w-0 flex-1')}>
+      <ul className={cn('flex min-w-max gap-6', !compact && 'border-b border-border')}>
+        {TABS.map((t) => {
+          const active = section === t.key;
+          const lock = p ? lockOf(p, t.key) : null;
+          // an app's Spec and Build are one run (its Build tab); every build stays in History
+          const label = t.key === 'spec' ? (p?.kind === 'SITE' ? 'Plan' : 'Build') : t.key === 'build' && p?.kind !== 'SITE' ? 'History' : t.key === '' && p?.source ? 'Explore' : t.label;
+          const h = compact ? 'h-10' : 'h-11';
+          if (lock && !active) {
+            return (
+              <li key={t.key}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span aria-disabled="true" tabIndex={0} className={cn('relative -mb-px inline-flex cursor-not-allowed items-center gap-1.5 border-b-2 border-transparent text-sm text-faint focus-visible:outline-none', h)}>
+                      <Lock className="size-3" aria-hidden /> {label}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="max-w-64">{lock}</TooltipContent>
+                </Tooltip>
+              </li>
+            );
+          }
+          // Usage isn't a stage: it sits apart, at the end, with what the project has spent so far
+          const usage = t.key === 'usage';
+          return (
+            <li key={t.key} className={usage ? 'ml-auto' : undefined}>
+              <Link
+                href={`/p/${slug}${t.key ? `/${t.key}` : ''}`}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'relative -mb-px inline-flex items-center gap-2 border-b-2 text-sm transition-colors focus-visible:outline-none focus-visible:text-foreground', h,
+                  active ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {label}
+                {usage && !!p?.costUsd && (
+                  <span className="studio-num flex items-center gap-1.5 text-[0.75rem] text-faint" title={isWorking(p) ? 'Spending now: the figure moves as the agents work' : undefined}>
+                    {isWorking(p) && (
+                      <span className="relative flex size-1.5" aria-hidden>
+                        <span className="absolute inset-0 rounded-full bg-primary opacity-60 motion-safe:animate-ping" />
+                        <span className="relative size-1.5 rounded-full bg-primary" />
+                      </span>
+                    )}
+                    {money(p.costUsd)}
+                  </span>
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 export function ProjectFrame({ slug, children }: { slug: string; children: ReactNode }) {
   const { data: p, isLoading, error } = useProject(slug);
   const path = usePathname();
   const section = (path.split('/')[3] ?? '') as TabKey;
   const locked = p ? lockOf(p, section) : null;
+  // the Build theater takes the whole width, under one slim row: the project's name, its state and its tabs
+  const stage = useTheaterOn(slug);
+
+  if (stage && p && !locked) {
+    return (
+      <div className="mx-auto w-full max-w-[1760px] px-4 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border pt-3">
+          <div className="flex min-w-0 items-center gap-3 pb-2">
+            <span className="studio-display truncate text-[1.375rem] leading-none">{p.name}</span>
+            <StatusMark status={p.status} />
+          </div>
+          <Tabs p={p} slug={slug} section={section} compact />
+        </div>
+        <div className="py-4">{children}</div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1240px] px-4 sm:px-8">
@@ -123,57 +200,7 @@ export function ProjectFrame({ slug, children }: { slug: string; children: React
             </div>
           </div>
         )}
-        <nav aria-label="Project" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <ul className="flex min-w-max gap-6 border-b border-border">
-            {TABS.map((t) => {
-              const active = section === t.key;
-              const lock = p ? lockOf(p, t.key) : null;
-              // an app's Spec and Build are one run (its Build tab); every build stays in History
-              const label = t.key === 'spec' ? (p?.kind === 'SITE' ? 'Plan' : 'Build') : t.key === 'build' && p?.kind !== 'SITE' ? 'History' : t.key === '' && p?.source ? 'Explore' : t.label;
-              if (lock && !active) {
-                return (
-                  <li key={t.key}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span aria-disabled="true" tabIndex={0} className="relative -mb-px inline-flex h-11 cursor-not-allowed items-center gap-1.5 border-b-2 border-transparent text-sm text-faint focus-visible:outline-none">
-                          <Lock className="size-3" aria-hidden /> {label}
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom" className="max-w-64">{lock}</TooltipContent>
-                    </Tooltip>
-                  </li>
-                );
-              }
-              // Usage isn't a stage: it sits apart, at the end, with what the project has spent so far
-              const usage = t.key === 'usage';
-              return (
-                <li key={t.key} className={usage ? 'ml-auto' : undefined}>
-                  <Link
-                    href={`/p/${slug}${t.key ? `/${t.key}` : ''}`}
-                    aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      'relative -mb-px inline-flex h-11 items-center gap-2 border-b-2 text-sm transition-colors focus-visible:outline-none focus-visible:text-foreground',
-                      active ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    {label}
-                    {usage && !!p?.costUsd && (
-                      <span className="studio-num flex items-center gap-1.5 text-[0.75rem] text-faint" title={isWorking(p) ? 'Spending now: the figure moves as the agents work' : undefined}>
-                        {isWorking(p) && (
-                          <span className="relative flex size-1.5" aria-hidden>
-                            <span className="absolute inset-0 rounded-full bg-primary opacity-60 motion-safe:animate-ping" />
-                            <span className="relative size-1.5 rounded-full bg-primary" />
-                          </span>
-                        )}
-                        {money(p.costUsd)}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
+        <Tabs p={p} slug={slug} section={section} />
       </div>
       <div className="py-8 sm:py-10">
         {/* a locked stage opened by its address: say why, instead of a half-empty page */}

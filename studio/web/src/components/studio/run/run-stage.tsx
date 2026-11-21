@@ -95,17 +95,17 @@ export function useFollowingBuild(jobId: string | undefined, slug: string): { s:
 
 /* ---------- every part, side by side ---------- */
 
-type PartState = 'waiting' | 'working' | 'done' | 'failed';
-type Part = { key: string; label: string; icon: ComponentType<{ className?: string }>; state: PartState; text: string; value: number };
+export type PartState = 'waiting' | 'working' | 'done' | 'failed';
+export type Part = { key: string; label: string; icon: ComponentType<{ className?: string }>; state: PartState; text: string; value: number };
 
 const both = (a: LaneState, b: LaneState): PartState => (a === 'failed' || b === 'failed' ? 'failed' : a === 'done' && b === 'done' ? 'done' : a === 'working' || b === 'working' || a === 'done' || b === 'done' ? 'working' : 'waiting');
 const amount = (s: PartState) => (s === 'done' ? 1 : s === 'working' ? 0.5 : 0);
-const WEIGHT: Record<string, number> = { data: 7, look: 4, seed: 6, map: 15, pages: 52, app: 16 };
+export const WEIGHT: Record<string, number> = { data: 7, look: 4, seed: 6, map: 15, pages: 52, app: 16 };
 
 /** "3 of 12" in a lane's last line: how far the mappers are. */
 const counted = (text?: string) => { const m = /(\d+) of (\d+)/.exec(text ?? ''); return m ? { done: Number(m[1]), all: Number(m[2]) } : null; };
 
-function partsOf(spec: SpecState, b: BuildState, ended: boolean): Part[] {
+export function partsOf(spec: SpecState, b: BuildState, ended: boolean): Part[] {
   const L = spec.lanes;
   const tables = spec.order.length;
   const flows = spec.wfOrder.length;
@@ -167,7 +167,7 @@ function PartsRail({ parts }: { parts: Part[] }) {
 /* ---------- the agents, in groups ---------- */
 
 /** Made from the Brief by a generator (no AI), or written by an agent: the lane's own words say which. */
-const whoOf = (text: string | undefined, agent: string) => (/from your brief|Preparing your/i.test(text ?? '') ? 'Generator' : agent);
+export const whoOf = (text: string | undefined, agent: string) => (/from your brief|Preparing your/i.test(text ?? '') ? 'Generator' : agent);
 
 function AgentGroup({ title, lanes, live, wide }: { title: string; lanes: AgentLane[]; live: boolean; wide?: boolean }) {
   const working = lanes.filter((l) => l.state === 'working').length;
@@ -208,7 +208,7 @@ function AgentGroup({ title, lanes, live, wide }: { title: string; lanes: AgentL
 
 const listed = (xs: string[]) => (xs.length > 3 ? `${xs.slice(0, 3).join(', ')}…` : xs.join(', '));
 
-function nowOf(spec: SpecState, b: BuildState, name: string, ended: boolean, failed: boolean): Activity {
+export function nowOf(spec: SpecState, b: BuildState, name: string, ended: boolean, failed: boolean): Activity {
   if (b.stage === 'ready') return { state: 'done', text: `${name} is ready` };
   if (failed || b.stage === 'stopped' || ended) return { state: 'stuck', text: 'The build stopped' };
   if (b.stage === 'launch') return { state: 'building', text: 'Starting your app' };

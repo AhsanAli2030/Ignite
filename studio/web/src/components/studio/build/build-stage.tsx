@@ -30,7 +30,7 @@ const roleWords = (r?: string) => (r ? r.split('|').map((x) => human(x.replace(/
  * what a person would trip over. Problems are listed with one button that asks for them to be fixed (a change,
  * shown in the Preview); nothing is changed unless the person asks.
  */
-function PageCheck({ job, slug, titles }: { job: Job; slug: string; titles: Map<string, string> }) {
+export function PageCheck({ job, slug, titles }: { job: Job; slug: string; titles: Map<string, string> }) {
   const qa = useJobQa(job.id, job.status === 'PASSED', job.endedAt).data;
   if (!qa || qa.status === 'none') return null;
   return (
@@ -132,7 +132,7 @@ function Pages({ qa, slug, titles }: { qa: JobQa; slug: string; titles: Map<stri
  * simpler working version in its place instead of stopping. Each works, in the app's look, but is plainer than
  * designed; one button asks for it to be redesigned (a change, followed in the Preview).
  */
-function Simplified({ job, slug }: { job: Job; slug: string }) {
+export function Simplified({ job, slug }: { job: Job; slug: string }) {
   const fix = useRequestChange(slug);
   const [asked, setAsked] = useState<string | null>(null);
   const list = job.simplified ?? [];
@@ -257,7 +257,7 @@ function StageRail({ s }: { s: BuildState }) {
 
 /* ---------- a page, framed like a browser ---------- */
 
-function BrowserFrame({ url, children, live }: { url: string; children: ReactNode; live?: boolean }) {
+export function BrowserFrame({ url, children, live }: { url: string; children: ReactNode; live?: boolean }) {
   return (
     <div className="overflow-hidden rounded-xl border border-border-strong bg-card shadow-[var(--shadow-md)]">
       <div className="flex items-center gap-3 border-b border-border px-3.5 py-2.5">
@@ -270,7 +270,7 @@ function BrowserFrame({ url, children, live }: { url: string; children: ReactNod
   );
 }
 
-function PagePicture({ page, design, building }: { page: BuildPage; design: DesignTokens | null; building: boolean }) {
+export function PagePicture({ page, design, building }: { page: BuildPage; design: DesignTokens | null; building: boolean }) {
   if (page.shot) {
     // eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API
     return <img src={apiUrl(page.shot)} alt={`The ${page.title} page`} className="aspect-[16/10] w-full object-cover object-top" />;
@@ -279,7 +279,7 @@ function PagePicture({ page, design, building }: { page: BuildPage; design: Desi
 }
 
 /** Where a planned page is, as a badge on its card. */
-function PageBadge({ page, writer }: { page: BuildPage; writer?: string }) {
+export function PageBadge({ page, writer }: { page: BuildPage; writer?: string }) {
   // on a solid card, so the badge reads over any sketch beneath it
   const tag = (cls: string, text: ReactNode) => <span className="absolute top-1.5 right-1.5 rounded-full bg-card shadow-[var(--shadow-sm)]"><span className={cn('flex items-center gap-1 rounded-full px-1.5 py-px text-[0.625rem]', cls)}>{text}</span></span>;
   switch (page.state) {
@@ -422,26 +422,38 @@ export function ReadyCard({ s, job, project, slug }: { s: BuildState; job: Job; 
       ) : homePage ? (
         <BrowserFrame url={`${host}${homePage.path ?? '/'}`}><PageSketch sketch={homePage.sketch} design={s.design} /></BrowserFrame>
       ) : null}
-      <div className="space-y-4">
-        <p className="text-[1rem] leading-relaxed text-foreground/85">{s.done?.summary}</p>
-        <div className="flex flex-wrap gap-3">
-          {webUrl && <a href={webUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-sm text-primary-foreground hover:bg-primary-bright">Open your app <ArrowUpRight className="size-3.5" /></a>}
-          <Link href={`/p/${slug}/preview`} className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border-strong px-4 text-sm hover:bg-muted">Preview in Studio</Link>
-        </div>
-        {!!project?.preview?.logins.length && (
-          <ul className="divide-y divide-border border-y border-border">
-            {project.preview.logins.slice(0, 4).map((l) => (
-              <li key={l.email} className="flex items-center justify-between gap-3 py-2 text-[0.8125rem]">
-                <span className="min-w-0 truncate"><span className="text-muted-foreground">{l.label}</span> · <span className="studio-num">{l.email}</span></span>
-                <span className="flex shrink-0 items-center gap-1"><span className="studio-num text-muted-foreground">{l.password}</span><CopyButton value={l.email} label={`Copy ${l.email}`} /></span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <Simplified job={job} slug={slug} />
-        <PageCheck job={job} slug={slug} titles={new Map(s.pages.map((p) => [p.id, p.title]))} />
-      </div>
+      <ReadyBody s={s} job={job} project={project} slug={slug} />
     </section>
+  );
+}
+
+/**
+ * The words beside a ready app's picture: the summary, how to open it, the demo sign-ins, what the build simplified,
+ * and the check of every page. `extra` sits under the two buttons (the theater adds "Watch the build" there).
+ */
+export function ReadyBody({ s, job, project, slug, extra }: { s: BuildState; job: Job; project?: Project; slug: string; extra?: ReactNode }) {
+  const webUrl = project?.preview?.webUrl ?? (job.webPort ? `http://localhost:${job.webPort}` : null);
+  return (
+    <div className="space-y-4">
+      <p className="text-[1rem] leading-relaxed text-foreground/85">{s.done?.summary}</p>
+      <div className="flex flex-wrap gap-3">
+        {webUrl && <a href={webUrl} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-md bg-primary px-4 text-sm text-primary-foreground hover:bg-primary-bright">Open your app <ArrowUpRight className="size-3.5" /></a>}
+        <Link href={`/p/${slug}/preview`} className="inline-flex h-10 items-center gap-1.5 rounded-md border border-border-strong px-4 text-sm hover:bg-muted">Preview in Studio</Link>
+        {extra}
+      </div>
+      {!!project?.preview?.logins.length && (
+        <ul className="divide-y divide-border border-y border-border">
+          {project.preview.logins.slice(0, 4).map((l) => (
+            <li key={l.email} className="flex items-center justify-between gap-3 py-2 text-[0.8125rem]">
+              <span className="min-w-0 truncate"><span className="text-muted-foreground">{l.label}</span> · <span className="studio-num">{l.email}</span></span>
+              <span className="flex shrink-0 items-center gap-1"><span className="studio-num text-muted-foreground">{l.password}</span><CopyButton value={l.email} label={`Copy ${l.email}`} /></span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Simplified job={job} slug={slug} />
+      <PageCheck job={job} slug={slug} titles={new Map(s.pages.map((p) => [p.id, p.title]))} />
+    </div>
   );
 }
 

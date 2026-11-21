@@ -3,9 +3,11 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, ArrowRight, CornerDownLeft, Globe, Loader2 } from 'lucide-react';
+import { AppWindow, ArrowRight, Check, CornerDownLeft, Globe, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppThumb } from '@/components/studio/app-thumb';
+import { TypewriterLine, useTypewriter } from '@/components/studio/home/typewriter';
+import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
 import { FromUrl } from '@/components/studio/site/from-url';
 import { siteStatusLabel } from '@/components/studio/site/build';
 import { Display, Dots, EmptyNote, Eyebrow, Ghost, Kbd, Meter, StatusMark, ago, money } from '@/components/studio/primitives';
@@ -40,6 +42,30 @@ const STARTERS: Record<Kind, string[]> = {
     'A portfolio for a wedding photographer',
   ],
 };
+/** What types itself into the empty composer, one idea after another. */
+const EXAMPLES: Record<Kind, string[]> = {
+  APP: [
+    'Memberships and class bookings for a climbing gym',
+    'A marketplace where people list pets and buyers reserve them',
+    'Purchase requests and approvals for a 200-person company',
+    'Rotas, timesheets and holiday requests for a group of cafés',
+    'An intake and case tool for a small legal-aid clinic',
+    'Room bookings and invoices for a coworking space',
+  ],
+  SITE: [
+    'A website for a specialty coffee roaster and café',
+    'A portfolio for a wedding photographer',
+    'A site for a boutique architecture studio in Lisbon',
+    'A website for a youth football club',
+  ],
+};
+/** The starter cards' drawn miniatures: an accent and a kind of page each. */
+const STARTER_LOOK: { accent: string; page: string }[] = [
+  { accent: '#2f5d3a', page: 'list' },
+  { accent: '#2d4a6b', page: 'calendar' },
+  { accent: '#7a2e2e', page: 'dashboard' },
+];
+
 const PLACEHOLDER: Record<Kind, string> = {
   APP: 'A booking tool for a chain of physio clinics…',
   SITE: 'A site for a boutique architecture studio in Lisbon…',
@@ -48,8 +74,8 @@ const PLACEHOLDER: Record<Kind, string> = {
 const STEPS: Record<Kind, [string, string][]> = {
   APP: [
     ['Describe', 'As much detail as you like. Studio writes the brief from it and asks only what it can’t decide — all at once, on one form.'],
-    ['Brief', 'A document you can read, edit and approve.'],
-    ['Build', 'Studio writes the spec and the app, then checks it on desktop, phone and dark.'],
+    ['Approve', 'What Studio will build, in a few numbers and its own look. Approve it right in the conversation, or open the brief to read it all.'],
+    ['Watch it built', 'The data model, the workflows and the look drawn before you, then every page written side by side by a team of agents.'],
     ['Preview', 'A running app with demo data. Ask for changes; each build is a version.'],
   ],
   SITE: [
@@ -156,6 +182,11 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
   const [line, setLine] = useState('');
   // Stays true from the click until the interview page replaces this one, so the wait never flickers.
   const [starting, setStarting] = useState(false);
+  // what the wait is on: naming the project (the API names it, up to a few seconds), then opening the interview
+  const [phase, setPhase] = useState<'naming' | 'opening'>('naming');
+  const [focused, setFocused] = useState(false);
+  const reduced = useReducedMotion();
+  const example = useTypewriter(EXAMPLES[kind], !line && !focused && !starting);
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => { if (params.get('new')) ref.current?.focus(); }, [params]);
@@ -167,16 +198,39 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
     el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
   };
 
-  const start = async (text = line) => {
-    if (text.trim().length < 8 || starting) return;
+  // set the moment a project is asked for (state would be a render too late for a second click)
+  const claimed = useRef(false);
+  const start = async (text = line, already = false) => {
+    if (text.trim().length < 8 || (!already && claimed.current)) return;
+    claimed.current = true;
     setStarting(true);
+    setPhase('naming');
     try {
       const p = await create.mutateAsync({ line: text.trim(), kind });
+      setPhase('opening');
       router.push(`/p/${p.slug}`);
     } catch (e) {
+      claimed.current = false;
       setStarting(false);
+      setTyping(false);
       toast.error(e instanceof Error ? e.message : 'Could not start the project');
     }
+  };
+
+  const [typing, setTyping] = useState(false);
+  const typeIn = async (text: string) => {
+    if (claimed.current) return;
+    claimed.current = true;
+    setTyping(true);
+    if (!reduced) {
+      for (let i = 2; i < text.length; i += 2) {
+        setLine(text.slice(0, i));
+        await new Promise((r) => setTimeout(r, 14));
+      }
+    }
+    setLine(text);
+    await new Promise((r) => setTimeout(r, reduced ? 0 : 260));
+    void start(text, true);
   };
 
   return (
@@ -186,6 +240,9 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
       {kind === 'SITE' && how === 'url' ? <FromUrl /> : <>
       <label htmlFor="new-line" className="sr-only">{kind === 'SITE' ? 'Describe the website you want' : 'Describe the software you want to build'}</label>
       <div className={cn('group relative border-b pb-2 transition-colors focus-within:border-foreground', starting ? 'border-border' : 'border-border-strong')}>
+        {!line && !focused && !starting && (
+          <TypewriterLine text={example} className="studio-display pointer-events-none absolute top-0 left-0 block pr-32 text-[1.5rem] leading-snug text-faint sm:text-[1.75rem]" />
+        )}
         <textarea
           id="new-line"
           ref={ref}
@@ -193,8 +250,10 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
           value={line}
           readOnly={starting}
           onChange={(e) => { setLine(e.target.value); fit(e.target); }}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); start(); } }}
-          placeholder={PLACEHOLDER[kind]}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
+          placeholder={focused ? PLACEHOLDER[kind] : ''}
           className={cn(
             'block w-full resize-none overflow-y-hidden bg-transparent pr-32 transition-[opacity,font-size] placeholder:text-faint/80 focus:outline-none',
             kind === 'APP' && line.length > LONG_LINE ? 'text-[1.0625rem] leading-relaxed' : 'studio-display text-[1.5rem] leading-snug sm:text-[1.75rem]',
@@ -203,7 +262,7 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
         />
         <button
           type="button"
-          onClick={() => start()}
+          onClick={() => void start()}
           disabled={line.trim().length < 8 || starting}
           className={cn(
             'absolute right-0 bottom-3 inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3.5 text-sm text-primary-foreground transition-[opacity,background-color] hover:bg-primary-bright disabled:pointer-events-none',
@@ -215,20 +274,33 @@ function Composer({ kind, setKind, start: how, setStart }: { kind: Kind; setKind
         {starting && <div className="studio-sweep absolute inset-x-0 -bottom-px h-px" aria-hidden />}
       </div>
       {starting ? (
-        <p className="studio-rise mt-4 flex items-center gap-2.5 text-meta text-muted-foreground" role="status">
-          <Dots className="text-primary" /> {kind === 'APP' ? 'Setting up the project…' : 'Setting up the project and opening the interview…'}
-        </p>
+        <ol className="studio-rise mt-5 space-y-2 text-meta" role="status" aria-label="Starting the project">
+          <li className="flex items-center gap-2.5 text-foreground">
+            {phase === 'naming' ? <Dots className="text-primary" /> : <Check className="size-3.5 text-success" />} Naming your project and starting its brief
+          </li>
+          <li className={cn('flex items-center gap-2.5', phase === 'opening' ? 'text-foreground' : 'text-faint')}>
+            {phase === 'opening' ? <Dots className="text-primary" /> : <span className="grid size-3.5 place-items-center"><span className="size-1.5 rounded-full bg-border-strong" /></span>} Opening the interview
+          </li>
+        </ol>
       ) : (
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5"><Kbd>Enter</Kbd> to begin{kind === 'APP' && <> · <Kbd>Shift</Kbd><Kbd>Enter</Kbd> new line</>}</span>
-          <span className="hidden text-border-strong sm:inline">·</span>
-          <span>Or start from</span>
-          {STARTERS[kind].map((s) => (
-            <button key={s} type="button" onClick={() => { setLine(s); start(s); }} className="text-foreground/80 underline decoration-border-strong underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground">
-              {kind === 'SITE' ? s.replace(/^(An?|The) (website|portfolio) for (an?|the) /i, '').toLowerCase() : s.replace(/^(An?|The) /, '').replace(/ for .*$/, '').toLowerCase()}
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5"><Kbd>Enter</Kbd> to begin{kind === 'APP' && <> · <Kbd>Shift</Kbd><Kbd>Enter</Kbd> new line</>}</span>
+          </div>
+          <div className="mt-8 space-y-3">
+            <p className="text-meta text-muted-foreground">Or start from one of these</p>
+            <ul className="grid gap-3 sm:grid-cols-3">
+              {STARTERS[kind].map((s, i) => (
+                <li key={s} className="studio-rise" style={{ animationDelay: `${120 + i * 70}ms` }}>
+                  <button type="button" disabled={typing} onClick={() => void typeIn(s)} className="group block h-full w-full rounded-xl disabled:pointer-events-none disabled:opacity-60 border border-border bg-card p-3 text-left transition-[border-color,transform,box-shadow] duration-200 ease-quiet hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[var(--shadow-sm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <div className="overflow-hidden rounded-md opacity-80 transition-opacity group-hover:opacity-100"><AppThumb accent={STARTER_LOOK[i % 3].accent} page={STARTER_LOOK[i % 3].page} /></div>
+                    <p className="mt-2.5 text-[0.875rem] leading-snug text-foreground/85">{s}</p>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
       )}
       </>}
     </div>

@@ -1,0 +1,96 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order lifecycle",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "PAID", "HANDED_OVER", "COMPLETED", "CANCELLED", "REFUNDED"],
+  "final": ["COMPLETED", "CANCELLED", "REFUNDED"],
+  "transitions": [
+    {"action": "pay", "label": "Pay now", "from": ["PLACED"], "to": "PAID", "roles": "BUYER", "pre": {"where": [{"test": {"$row.buyer.user": "$actor.id"}, "message": "Only the buyer on this order can do this."}]}, "effects": [
+      {"set": {"paidAt": "$now"}},
+      {"create": "Payment", "data": {"order": "$row.id", "amount": "$row.price"}, "as": "made"},
+      {"notify": {
+        "to": {"roles": ["SELLER"]},
+        "title": "Order {reference} is paid: arrange the hand-over",
+        "kind": "orders"
+      }}
+    ]},
+    {"action": "handOver", "label": "Pet handed over", "from": ["PAID"], "to": "HANDED_OVER", "roles": "SELLER", "pre": {"where": [{"test": {"$row.seller.user": "$actor.id"}, "message": "Only the seller on this order can do this."}]}, "effects": [
+      {"set": {"handedOverAt": "$now"}},
+      {"notify": {
+        "to": {"roles": ["BUYER"]},
+        "title": "Your pet from order {reference} is on its way to you",
+        "kind": "orders"
+      }}
+    ]},
+    {"action": "confirmReceipt", "label": "I have the pet", "from": ["HANDED_OVER"], "to": "COMPLETED", "roles": "BUYER", "pre": {"where": [{"test": {"$row.buyer.user": "$actor.id"}, "message": "Only the buyer on this order can do this."}]}, "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"transition": {"workflow": "listingFlow", "action": "markSold", "target": "$row.listing", "when": ["RESERVED"]}},
+      {"notify": {
+        "to": {"roles": ["SELLER"]},
+        "title": "Order {reference} is complete: your payout is released",
+        "kind": "orders"
+      }}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel order",
+      "from": ["PLACED"],
+      "to": "CANCELLED",
+      "roles": "BUYER|SELLER|ADMIN",
+      "effects": [
+        {"set": {"cancelledAt": "$now"}},
+        {"transition": {
+          "workflow": "listingFlow",
+          "action": "release",
+          "target": "$row.listing",
+          "when": ["RESERVED"]
+        }},
+        {"notify": {"to": {"roles": ["SELLER", "BUYER"]}, "title": "Order {reference} was cancelled", "kind": "orders"}}
+      ],
+      "ui": {"confirm": "Cancel this order?"}
+    },
+    {
+      "action": "refund",
+      "label": "Refund buyer",
+      "from": ["PAID", "HANDED_OVER"],
+      "to": "REFUNDED",
+      "roles": "ADMIN",
+      "pre": {"requireNote": true},
+      "effects": [
+        {"set": {"refundedAt": "$now", "stateNote": "$note"}},
+        {"transition": {
+          "workflow": "listingFlow",
+          "action": "release",
+          "target": "$row.listing",
+          "when": ["RESERVED"]
+        }},
+        {"notify": {"to": {"roles": ["SELLER", "BUYER"]}, "title": "Order {reference} was refunded", "kind": "orders"}}
+      ],
+      "ui": {"danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "leaveReview",
+      "label": "Review the seller",
+      "subject": "Order",
+      "roles": "BUYER",
+      "when": ["COMPLETED"],
+      "input": {"rating": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Stars"}, "comment": {"type": "text", "label": "Comment"}},
+      "pre": {"where": [
+        {"test": {"$row.buyer.user": "$actor.id"}, "message": "Only the buyer on this order can do this."}
+      ]},
+      "steps": [
+        {
+          "create": "Review",
+          "data": {"buyer": "$row.buyer", "order": "$row.id", "rating": "$input.rating", "seller": "$row.seller", "comment": "$input.comment"},
+          "as": "made"
+        },
+        {"notify": {"to": {"roles": ["SELLER"]}, "title": "You have a new review", "kind": "orders"}}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

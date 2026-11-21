@@ -455,6 +455,47 @@
   to { opacity: 1; transform: none; }
 }
 
+/* ---- The Build theater: one canvas where the app is drawn, then painted in its own colours ----
+ * The written exception to Studio's 150–200 ms motion rule (design doc §8): on the Build stage only, things are drawn
+ * (strokes, 400–900 ms), typed (a stepped reveal), filled, washed in the app's colours (one sweep) and flown to by the
+ * camera. Transforms, opacity, stroke and clip-path only; reduced motion shows every end state at once. */
+@property --theater-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #7a2e2e;
+}
+.theater { --theater-accent: var(--primary); transition: --theater-accent 1400ms var(--ease-quiet); }
+.theater[data-accent='app'] { --theater-accent: var(--app-primary, var(--primary)); }
+.theater .react-flow__attribution { display: none; }
+.theater .react-flow__node { cursor: default; }
+.theater .react-flow__pane { cursor: grab; }
+.theater .react-flow__pane.dragging { cursor: grabbing; }
+.theater.world-flying .react-flow__viewport { will-change: transform; }
+.world-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: world-draw 760ms var(--ease-quiet) forwards; }
+.world-draw-slow { stroke-dasharray: 1; stroke-dashoffset: 1; animation: world-draw 1100ms var(--ease-quiet) forwards; }
+.world-fill { animation: world-fill 460ms var(--ease-quiet) 240ms both; }
+.world-type { animation: world-type 720ms steps(22, end) both; }
+.world-pop { animation: world-pop 420ms cubic-bezier(0.2, 1.25, 0.4, 1) both; }
+.world-rise { animation: spec-node-in 520ms var(--ease-quiet) both; }
+.world-wash { animation: world-wash 1300ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+.world-grow { animation: world-grow 700ms var(--ease-quiet) both; }
+.world-fade { animation: studio-rise 600ms var(--ease-quiet) both; }
+.world-show { animation: world-show 320ms ease 560ms both; }
+.world-bar { transform-origin: left center; animation: world-bar 900ms var(--ease-quiet) both; }
+.world-token { animation: world-token 900ms var(--ease-quiet) infinite alternate; }
+@keyframes world-draw { to { stroke-dashoffset: 0; } }
+@keyframes world-show { from { opacity: 0; } to { opacity: 1; } }
+@keyframes world-fill { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes world-type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes world-pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+@keyframes world-wash { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes world-grow { from { opacity: 0.2; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes world-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes world-token {
+  from { box-shadow: 0 0 0 2px color-mix(in oklab, var(--theater-accent) 70%, transparent); }
+  to { box-shadow: 0 0 0 9px color-mix(in oklab, var(--theater-accent) 12%, transparent); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {

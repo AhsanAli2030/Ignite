@@ -40,7 +40,8 @@ export const dimensionOfPath = (path: string): DimensionKey => {
 };
 
 /** `legacy`: an older one-question-at-a-time interview, which still steers by its next most useful topic. */
-export function BriefOutline({ slug, brief, cov, flashing, compact = false, legacy = false }: { slug: string; brief: Brief; cov: Coverage; flashing: Set<DimensionKey>; compact?: boolean; legacy?: boolean }) {
+/** `onOpen`: the full Brief opens beside the page (the interview's panel) instead of on its own page. */
+export function BriefOutline({ slug, brief, cov, flashing, compact = false, legacy = false, onOpen }: { slug: string; brief: Brief; cov: Coverage; flashing: Set<DimensionKey>; compact?: boolean; legacy?: boolean; onOpen?: () => void }) {
   return (
     <div className={cn('flex flex-col', compact ? 'gap-5' : 'gap-6')}>
       <div className="space-y-3">
@@ -76,9 +77,15 @@ export function BriefOutline({ slug, brief, cov, flashing, compact = false, lega
           );
         })}
       </ol>
-      <Link href={`/p/${slug}/brief`} className="group inline-flex items-center gap-1.5 self-start text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
-        Open the full brief <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-      </Link>
+      {onOpen ? (
+        <button type="button" onClick={onOpen} className="group inline-flex items-center gap-1.5 self-start text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+          Open the full brief <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+        </button>
+      ) : (
+        <Link href={`/p/${slug}/brief`} className="group inline-flex items-center gap-1.5 self-start text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+          Open the full brief <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+        </Link>
+      )}
     </div>
   );
 }

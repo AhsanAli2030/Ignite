@@ -6,41 +6,22 @@
  * redrawn as the interview fills the Brief or the person edits it.
  */
 import { useMemo, useState } from 'react';
-import { baseTables, checkSkeleton, compileSchema, compileWorkflows, workflowKey, type Brief } from 'studio-shared';
+import type { Brief } from 'studio-shared';
 import { ErdLive } from '@/components/studio/spec/erd-live';
 import { WorkflowLive } from '@/components/studio/spec/workflow-live';
-import { emptySpec, type SpecState } from '@/lib/studio/spec-state';
-
-type Compiled = { state: SpecState; tables: number; workflows: number; admin: boolean } | { issues: string[] };
-
-function compile(b: Brief): Compiled {
-  const issues = checkSkeleton(b);
-  if (issues.length) return { issues: issues.map((i) => `${i.where}: ${i.message}`) };
-  const schema = compileSchema(b);
-  const workflows = Object.values(compileWorkflows(b, schema.entities));
-  const s = emptySpec();
-  s.base = baseTables(schema.roles.map((r) => r.name), !!schema.admin, true);
-  s.roles = schema.roles;
-  s.chat = !!schema.chat;
-  for (const e of schema.entities) { s.entities[e.model] = e; s.order.push(e.model); }
-  for (const w of workflows) { const k = workflowKey(w); s.workflows[k] = w; s.wfOrder.push(k); }
-  s.schemaSettled = true;
-  s.lanes.schema = { state: 'done', text: `${schema.entities.length} tables` };
-  s.lanes.workflows = { state: 'done', text: `${workflows.length} workflows` };
-  return { state: s, tables: schema.entities.length, workflows: workflows.length, admin: !!schema.admin };
-}
+import { compileSkeleton } from '@/lib/studio/skeleton';
 
 export function SkeletonSection({ b }: { b: Brief }) {
   const [view, setView] = useState<'schema' | 'workflows'>('schema');
-  const compiled = useMemo(() => (b.skeleton === 1 ? compile(b) : null), [b]);
+  const compiled = useMemo(() => compileSkeleton(b), [b]);
   if (!compiled) return null;
-  const ready = 'state' in compiled;
+  const ready = compiled.ok;
   return (
     <section id="datamodel" className="scroll-mt-24 space-y-4 border-t border-border pt-4">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 className="studio-display text-[1.375rem]">Data model and workflows</h2>
         <p className="text-meta text-muted-foreground">
-          {ready ? `${compiled.tables} tables · ${compiled.workflows} workflows — ready the moment you approve` : 'Preparing your schema…'}
+          {compiled.ok ? `${compiled.entities.length} tables · ${compiled.workflows.length} workflows — ready the moment you approve` : 'Preparing your schema…'}
         </p>
       </div>
       {ready ? (
@@ -59,11 +40,11 @@ export function SkeletonSection({ b }: { b: Brief }) {
               </button>
             ))}
           </div>
-          {view === 'schema' ? <ErdLive state={compiled.state} height={520} admin={compiled.admin} /> : <WorkflowLive state={compiled.state} />}
+          {!compiled.ok ? null : view === 'schema' ? <ErdLive state={compiled.state} height={520} admin={compiled.admin} /> : <WorkflowLive state={compiled.state} />}
         </>
       ) : (
         <ul className="space-y-1.5">
-          {compiled.issues.slice(0, 8).map((i) => <li key={i} className="border-l border-border-strong pl-3 text-[0.9375rem] text-muted-foreground">{i}</li>)}
+          {(compiled.ok ? [] : compiled.issues).slice(0, 8).map((i) => <li key={i} className="border-l border-border-strong pl-3 text-[0.9375rem] text-muted-foreground">{i}</li>)}
         </ul>
       )}
     </section>

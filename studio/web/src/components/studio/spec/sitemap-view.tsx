@@ -17,20 +17,20 @@ import { PageSketch } from '@/components/studio/build/page-sketch';
 import { apiUrl } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
 
-const human = (s: string) => s.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
+export const human = (s: string) => s.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase());
 /** Who a page is for, in the brief's own words ("Shop owner"): its roles, else its area's, else nothing yet (a draft). */
-const roleWords = (r: string, labels: Record<string, string>) => r.split('|').map((x) => { const k = x.replace(/^@/, ''); return labels[k] ?? human(k.toLowerCase()); }).join(', ');
-function whoSees(p: ScreenPage, area: ScreensPlan['surfaces'][string] | undefined, labels: Record<string, string>): string | null {
+export const roleWords = (r: string, labels: Record<string, string>) => r.split('|').map((x) => { const k = x.replace(/^@/, ''); return labels[k] ?? human(k.toLowerCase()); }).join(', ');
+export function whoSees(p: ScreenPage, area: ScreensPlan['surfaces'][string] | undefined, labels: Record<string, string>): string | null {
   if (p.roles) return roleWords(p.roles, labels);
   if (!area) return null;
   return area.access === 'public' ? 'Everyone' : roleWords(area.access, labels);
 }
-const plainTitle = (p: { title: string; id: string }) => p.title.replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim() || human(p.id);
-const KIND: Record<string, string> = { home: 'Home', list: 'List', record: 'Record', dashboard: 'Dashboard', form: 'Form', auth: 'Sign-in', content: 'Page', inbox: 'Inbox', messages: 'Messages', settings: 'Settings' };
+export const plainTitle = (p: { title: string; id: string }) => p.title.replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim() || human(p.id);
+export const KIND: Record<string, string> = { home: 'Home', list: 'List', record: 'Record', dashboard: 'Dashboard', form: 'Form', auth: 'Sign-in', content: 'Page', inbox: 'Inbox', messages: 'Messages', settings: 'Settings' };
 
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
 /** A page of a plan still being written, as far as it has the shape of one (an id, an area, an address, a title). */
-function asPage(v: unknown): ScreenPage | null {
+export function asPage(v: unknown): ScreenPage | null {
   if (!v || typeof v !== 'object') return null;
   const p = v as Record<string, unknown>;
   const [id, surface, path, title] = [text(p.id), text(p.surface), text(p.path), text(p.title)];
@@ -44,7 +44,7 @@ function asPage(v: unknown): ScreenPage | null {
 }
 
 /** A page the build writes straight from the plan (no writer, so no map): its inbox, conversations, settings, a staff console's plain lists, records and forms. */
-function routine(p: ScreenPage, plan: ScreensPlan | null): boolean {
+export function routine(p: ScreenPage, plan: ScreensPlan | null): boolean {
   if (p.custom) return false;
   if (p.kind === 'inbox' || p.kind === 'messages' || p.kind === 'settings') return true;
   const area = plan?.surfaces[p.surface];
@@ -53,12 +53,12 @@ function routine(p: ScreenPage, plan: ScreensPlan | null): boolean {
 
 /* ---------- a section, drawn small ---------- */
 
-function Bar({ w = 'flex-1', strong }: { w?: string; strong?: boolean }) {
+export function Bar({ w = 'flex-1', strong }: { w?: string; strong?: boolean }) {
   return <span className={cn('block h-1 rounded-full', w, strong ? 'bg-muted-foreground/45' : 'bg-muted-foreground/20')} />;
 }
 
 /** What a mapped section holds, drawn in a line or three: a table, a form's fields, a record's facts, its buttons. */
-function SectionWire({ s, kind, accent }: { s: PageMapSection; kind: string; accent?: string }) {
+export function SectionWire({ s, kind, accent }: { s: PageMapSection; kind: string; accent?: string }) {
   const fields = s.shows?.fields ?? [];
   const cols = Math.max(2, Math.min(4, fields.length || 3));
   const meta = [s.shows?.entity, fields.length ? `${fields.length} field${fields.length === 1 ? '' : 's'}` : '', s.actions?.length ? `${s.actions.length} action${s.actions.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
@@ -93,7 +93,7 @@ function SectionWire({ s, kind, accent }: { s: PageMapSection; kind: string; acc
 }
 
 /** A page not mapped yet, drawn as its kind: a list's rows, a record's facts, a form's fields, a home's blocks. */
-function KindWire({ kind }: { kind: string }) {
+export function KindWire({ kind }: { kind: string }) {
   if (kind === 'list') return <div className="space-y-1.5">{[0, 1, 2, 3].map((r) => <div key={r} className="flex gap-1">{[0, 1, 2].map((c) => <Bar key={c} strong={r === 0} />)}</div>)}</div>;
   if (kind === 'form' || kind === 'settings' || kind === 'auth') return <div className="space-y-1.5">{[0, 1, 2].map((r) => <div key={r} className="flex items-center gap-1.5"><Bar w="w-1/5" strong /><span className="block h-2.5 flex-1 rounded-[3px] border border-border" /></div>)}</div>;
   if (kind === 'record') return <div className="space-y-1.5"><Bar w="w-2/5" strong />{[0, 1, 2].map((r) => <div key={r} className="flex gap-1.5"><Bar w="w-1/4" /><Bar w="w-1/2" /></div>)}</div>;
@@ -103,7 +103,7 @@ function KindWire({ kind }: { kind: string }) {
 /* ---------- a page's card ---------- */
 
 /** Who a page's writer is, in words: "Writer 3", "From the plan", "Simplified", a fixer. */
-function byWords(by?: string): string | null {
+export function byWords(by?: string): string | null {
   if (!by) return null;
   const n = /^w(\d+)$/.exec(by)?.[1];
   if (n) return `Writer ${n}`;
@@ -114,9 +114,9 @@ function byWords(by?: string): string | null {
   return null;
 }
 
-type CardState = { label: string; tone: 'quiet' | 'work' | 'warn' | 'bad' | 'ok'; spin?: boolean };
+export type CardState = { label: string; tone: 'quiet' | 'work' | 'warn' | 'bad' | 'ok'; spin?: boolean };
 
-function cardState(p: ScreenPage, b: BuildPage | undefined, drafting: boolean, plan: ScreensPlan | null, mapping: boolean): CardState {
+export function cardState(p: ScreenPage, b: BuildPage | undefined, drafting: boolean, plan: ScreensPlan | null, mapping: boolean): CardState {
   if (b?.state === 'ready') return { label: b.by === 'fallback' ? 'Simplified' : byWords(b.by) === 'From the plan' ? 'Ready · from the plan' : 'Ready', tone: b.by === 'fallback' ? 'warn' : 'ok' };
   if (b?.state === 'failed') return { label: 'Needs work', tone: 'bad' };
   if (b?.state === 'fixing') return { label: `Fixing${b.errors ? ` ${b.errors}` : ''}`, tone: 'warn', spin: true };
@@ -127,7 +127,7 @@ function cardState(p: ScreenPage, b: BuildPage | undefined, drafting: boolean, p
   return mapping ? { label: 'Mapping', tone: 'work', spin: true } : { label: 'Planned', tone: 'quiet' };
 }
 
-const TONE: Record<CardState['tone'], string> = {
+export const TONE: Record<CardState['tone'], string> = {
   quiet: 'bg-muted text-muted-foreground',
   work: 'bg-primary/10 text-primary',
   warn: 'bg-warning-soft text-warning',
