@@ -403,7 +403,8 @@ function shot(f: Fling): () => void {
   let U = unitOf(c);   // read again at its turn and as the ember comes out: the body's size may change meanwhile
   const lt = adopt(f, isEmber ? B_HOT : B_COOL, f.lit ?? (f.target ? [f.target] : []));   // a thought's own, handed over as it is taken, goes on from where it was
   let li = isEmber ? 0 : .22, lz = 62, spk = 0, tick = -1, stall = 0;   // a thought was lit as it orbited (§6): it keeps its glow
-  gun.push(me);
+  // the ember answers the person's note, and use-pointing lets its pin in after 2.5 s whatever happens: it goes next, after the shot that has the hand
+  if (isEmber && gun.length) gun.splice(1, 0, me); else gun.push(me);
   const els: (HTMLElement | null)[] = [], tails: KilnPoint[] = [];
   // a thought is on the page already (it was orbiting): it is drawn where it was taken. The ember is not, until it comes out of the hatch
   let head: HTMLElement | null = isEmber ? null : sparkEl('dab', size + 1, true);
