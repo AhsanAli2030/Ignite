@@ -201,6 +201,8 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
 
   // ---- what it does
   const start = (make: () => Act | null) => { if (main) queue.push(make); else main = make(); };
+  /** A probe of the thought furthest out to a side, by the hand on its side. */
+  const probeNow = (): Act | null => { const b = outer(); return b && probeOf(b, b.x < mx ? 0 : 1); };
   const abortMain = () => { const a = main; main = null; a?.stop(); };
   const abortLanding = () => { const a = landing; landing = null; a?.stop(); };
 
@@ -266,23 +268,24 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   const stackOf = (): Act => {
     let phase = -1, t = 0, n = 0, on: Thought[] = [];
     const tw = M!.spring({ response: .07, damping: .5 });
-    const near = () => { for (const b of on) { goalOf(b, GL); if (Math.hypot(b.x - GL[0], b.y - GL[1]) >= .8) return false; } return true; };
+    const near = () => { for (const b of on) { if (b.state !== 'free') continue; goalOf(b, GL); if (Math.hypot(b.x - GL[0], b.y - GL[1]) >= .8) return false; } return true; };
     return {
-      kind: 'stack', has: (b) => on.includes(b) && (b.state === 'free' || b.state === 'stack'),   // a thought already let go is on its ring again
+      // its thoughts are its own until it lets them go (phase 6): a thought already let go is on its ring again
+      kind: 'stack', has: (b) => on.includes(b) && (phase < 6 || b.state === 'free' || b.state === 'stack'),
       step(dt) {
         t += dt;
         if (phase === -1) {   // the antenna is free (a thought landing there first), then the thoughts on their rings are the stack
           if (landing) return true;
           on = list.filter(onRing);
-          if (on.length < 2) return false;
+          if (on.length < 2) { queue.unshift(probeNow); return false; }   // they went meanwhile: a probe instead (today's rule)
           stackOff = stackV = 0; falling = false; phase = 0; t = 0;
           C?.attend(on[Math.min(1, on.length - 1)].el!, 3600);   // it looks at the middle slot
         }
         if (phase === 0) {   // each to its slot, .13 s apart
-          while (n < on.length && t >= .13 * n) { on[n].slot = n; free(on[n], 'slot', .19, .68, 'free'); n++; }
+          while (n < on.length && t >= .13 * n) { if (on[n].state === 'orbit') { on[n].slot = n; free(on[n], 'slot', .19, .68, 'free'); } n++; }
           if (t >= .13 * on.length) { phase = 1; t = 0; }
         } else if (phase === 1) {
-          if (near() || t > 1) { for (const b of on) b.state = 'stack'; cue('blink', .5); phase = 2; t = 0; }
+          if (near() || t > 1) { for (const b of on) if (b.state === 'free') b.state = 'stack'; cue('blink', .5); phase = 2; t = 0; }
         } else if (phase === 2) {
           if (t > .6) { stackOff = (Math.random() < .5 ? -1 : 1) * .7; stackV = 0; falling = true; phase = 3; t = 0; }   // dead still, then balanced on a point
         } else if (phase === 3) {
@@ -595,7 +598,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     el.style.transform = `translate3d(${b.x.toFixed(1)}px,${b.y.toFixed(1)}px,0) scale(${k.toFixed(3)})`;
     if (back !== b.back) { b.back = back; el.classList.toggle('s-spark--back', back); }   // behind the body: under the creature's layer
     // a thought is a faint light on what is under it, growing as it appears (§6: z 62, .22)
-    b.li = ease(b.li, .22 * Math.min(1, k), 14, dt);
+    b.li = ease(b.li, .22 * Math.min(1, k), b.state === 'stow' ? 22 : 14, dt);   // a thought going into the hatch goes out at the off rate
     b.lt.set(b.x, b.y, 62, b.li * IZ(62));
   }
   /** A batted thought knocks what it bounces off, once a contact (§5 "Bat": mass 1.2, at the speed it had). A thought resting on the floor does not. */
@@ -701,7 +704,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     },
     high(x) {
       X = x; C = x.c;
-      if (M) start(() => { const b = outer(); return b && probeOf(b, b.x < mx ? 0 : 1); });   // by the hand on its side
+      if (M) start(probeNow);
     },
     tower(x) {
       X = x; C = x.c;
@@ -726,7 +729,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
         const loose = (t: Thought, kx: number, ky: number, n: number) => { t.state = 'loose'; t.age = -.1 * n; t.vx = dx * q * kx + e.movementX * 16; t.vy = dy * q - 300 * ky + e.movementY * 16; };
         if (main?.kind === 'stack' && main.has(b)) {   // one touched: the stack topples, and each is fetched .1 s after the last
           let n = 0;
-          for (const t of list) if (main.has(t) && (t.state === 'stack' || t.state === 'free')) { loose(t, .6 + .5 * n, .5 + .4 * n, n); n++; }
+          for (const t of list) if (main.has(t) && (t === b || t.state === 'stack' || t.state === 'free')) { loose(t, .6 + .5 * n, .5 + .4 * n, n); n++; }   // (one still on its ring stays there)
           abortMain(); C?.attend(b.el, 900);
           break;
         }
