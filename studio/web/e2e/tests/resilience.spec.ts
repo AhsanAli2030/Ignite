@@ -286,7 +286,7 @@ type Action = {
 const type = (words: string) => async (page: Page) => { await composer(page).fill(words); await composer(page).press('Enter'); };
 const ACTIONS: Action[] = [
   { id: 'brief: an answer', screen: 'brief', route: /\/messages$/, method: 'POST', says: { '500': 'Studio couldn’t read that.' }, run: type(WORDS), typed: true },
-  { id: 'brief: approve', screen: 'brief', route: /\/brief\/approve$/, method: 'POST', says: { '500': 'The brief wasn’t approved.', '409': 'The brief changed while you were approving it. Have a look, then approve again.' }, run: (p) => p.getByRole('button', { name: 'Approve the brief' }).click() },
+  { id: 'brief: approve', screen: 'brief', route: /\/brief\/approve$/, method: 'POST', says: { '500': 'The brief wasn’t approved.', '409': 'The brief changed while you were approving it. Have a look, then approve again.' }, run: (p) => p.getByRole('button', { name: 'Approve and build' }).click() },
   { id: 'plan: a change in words', screen: 'plan', route: /\/spec\/edit$/, method: 'POST', says: { '500': 'Studio couldn’t start that change.' }, run: type(WORDS), typed: true },
   { id: 'plan: approve', screen: 'plan', route: /\/spec\/approve$/, method: 'POST', says: { '500': 'The plan wasn’t approved.' }, run: (p) => p.getByRole('button', { name: 'Approve the plan and build' }).click() },
   { id: 'build: stop', screen: 'build', route: /\/jobs\/[^/]+\/cancel$/, method: 'POST', says: { '500': 'Studio couldn’t stop.' }, run: (p) => p.getByRole('button', { name: 'Stop', exact: true }).click() },
@@ -381,7 +381,7 @@ test.describe('a double submit', () => {
   const cases: { id: string; screen: string; route: RegExp; status?: string; more?: object; act: (page: Page) => Promise<void> }[] = [
     { id: 'Start a project', screen: 'home', route: /\/projects$/, act: async (p) => { await homeInput(p).fill('A booking tool for a climbing gym'); await p.getByRole('button', { name: 'Start' }).dblclick(); } },
     { id: 'send an answer', screen: 'brief', route: /\/messages$/, act: async (p) => { await composer(p).fill(WORDS); await composer(p).press('Enter'); await composer(p).press('Enter'); } },
-    { id: 'Approve the brief', screen: 'brief', route: /\/brief\/approve$/, act: (p) => p.getByRole('button', { name: 'Approve the brief' }).dblclick() },
+    { id: 'Approve the brief', screen: 'brief', route: /\/brief\/approve$/, act: (p) => p.getByRole('button', { name: 'Approve and build' }).dblclick() },
     { id: 'send a change to the plan', screen: 'plan', route: /\/spec\/edit$/, act: async (p) => { await composer(p).fill(WORDS); await composer(p).press('Enter'); await composer(p).press('Enter'); } },
     { id: 'Approve the plan and build', screen: 'plan', route: /\/spec\/approve$/, act: (p) => p.getByRole('button', { name: 'Approve the plan and build' }).dblclick() },
     { id: 'Stop the build', screen: 'build', route: /\/jobs\/[^/]+\/cancel$/, act: (p) => p.getByRole('button', { name: 'Stop', exact: true }).dblclick() },

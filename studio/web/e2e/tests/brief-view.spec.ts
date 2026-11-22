@@ -180,7 +180,7 @@ test.describe('the Brief view', () => {
     await expect(count.locator('.k-num')).toHaveText('3');
     await expect(head).not.toContainText('covered');
     await expect(head).not.toContainText('%');
-    await expect(head).not.toContainText('Ready to plan');
+    await expect(head).not.toContainText('Ready to build');
     await page.keyboard.press('1');
     await expect.poll(() => calls.messages).toEqual(['Charge a £20 fee']);
     await expect(count).toHaveText('About 2 more questions');
@@ -191,11 +191,11 @@ test.describe('the Brief view', () => {
     await expect(count).toBeAttached();   // the same live region, its words changed
   });
 
-  test('"Ready to plan" when the brief is ready: no count and no percentage', async ({ page, request }) => {
+  test('"Ready to build" when the brief is ready: no count and no percentage', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');   // Harbour is ready: the mock's own `left` is 0
     await open(page);
     const head = page.locator('.s-panel .k-briefpanel__head');
-    await expect(head).toContainText('Ready to plan');
+    await expect(head).toContainText('Ready to build');
     await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
     await expect(head).not.toContainText('more question');
     await expect(head).not.toContainText('covered');
@@ -327,10 +327,12 @@ test.describe('the Brief view', () => {
     await expect(page.locator('.k-toast')).toHaveCount(1);
   });
 
-  test('the approval card says what is still open: "N questions still open" when the brief holds some, "nothing blocking" when it holds none', async ({ page, request }) => {
+  test('the approval card says what will be built, in the person’s words, and what is still open: "N questions still open" when the brief holds some, "nothing blocking" when it holds none', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');
-    const card = page.getByRole('group', { name: 'The brief is ready to plan' });
+    const card = page.getByRole('group', { name: 'The brief is ready to build' });
     await open(page);
+    await expect(card.locator('.k-approval__fact').first()).toHaveText('4 kinds of people · 4 kinds of things · 8 pages');
+    await expect(card.getByRole('button', { name: /Approve and build/ })).toBeVisible();
     await expect(card).toContainText('nothing blocking');
     const hold = async (texts: string[]) => expect((await request.patch(`${MOCK}/projects/harbour/brief`, { data: { patches: texts.map((text) => ({ path: 'openQuestions.-', value: { text, label: text, about: 'page:appointments' } })) } })).ok()).toBe(true);
     await hold(['Who hears about changes?']);
@@ -350,23 +352,23 @@ test.describe('the Brief view', () => {
     await page.route(new RegExp(`/api/mock/studio/projects/harbour/brief/approve$`), (r) => r.fulfill({ status: 409, json: { message: 'The brief changed while you were approving it. Have a look, then approve again.' } }));
     await open(page);
     const before = reads;
-    const card = page.getByRole('group', { name: 'The brief is ready to plan' });
-    await card.getByRole('button', { name: /Approve the brief/ }).click();
+    const card = page.getByRole('group', { name: 'The brief is ready to build' });
+    await card.getByRole('button', { name: /Approve and build/ }).click();
     await expect(page.locator('.k-toast')).toHaveText('The brief changed while you were approving it. Have a look, then approve again.');
     await expect.poll(() => reads).toBeGreaterThan(before);
     await expect(card).toHaveAttribute('data-state', 'waiting');   // it can be approved again
     expect(params(page).view).not.toBe('plan');   // still on the brief
   });
 
-  test('when the brief is ready, "Approve the brief" waits in the thread; approving opens the build', async ({ page, request }) => {
+  test('when the brief is ready, "Approve and build" waits in the thread; approving opens the build', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');   // Harbour's brief is complete enough to approve
     await open(page);
-    await expect(page.locator('.k-briefpanel__head')).toContainText('Ready to plan');
-    const card = page.getByRole('group', { name: 'The brief is ready to plan' });
+    await expect(page.locator('.k-briefpanel__head')).toContainText('Ready to build');
+    const card = page.getByRole('group', { name: 'The brief is ready to build' });
     await expect(card).toBeVisible();
     await expect(card).toContainText('nothing blocking');
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute('placeholder', 'Tell me what to change');
-    await card.getByRole('button', { name: /Approve the brief/ }).click();
+    await card.getByRole('button', { name: /Approve and build/ }).click();
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
     await page.goto('/p/harbour?view=brief');
     await expect(thread(page).locator('.k-approval')).toHaveAttribute('data-state', 'done');
@@ -669,13 +671,9 @@ test.describe('the Brief view', () => {
     expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width);
     await name.hover();
     await expect(page.locator('#k-tip')).toHaveText(title);
-    // what happens there is cut too, and whole in its tooltip; the node is read with both
-    const sub = node(page, 'today').locator('.s-fm-node__sub');
-    await expect(sub).toHaveAttribute('data-trunc', '');
-    expect(await sub.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    await sub.hover();
-    await expect(page.locator('#k-tip')).toHaveText('The day’s appointments, by clinic');
-    await expect(node(page, 'today')).toHaveAttribute('aria-label', `${title}, The day’s appointments, by clinic`);
+    // the plan stage draws a page's parts, not what happens there (its sentence in the brief says that): the node is read with its name and its parts
+    await expect(node(page, 'today').locator('.s-fm-node__sub')).toHaveCount(0);
+    await expect(node(page, 'today')).toHaveAttribute('aria-label', new RegExp(`^${title}: \\S`));
   });
 });
 
@@ -854,14 +852,14 @@ test.describe('open questions on the map', () => {
     expect(await home(page)).toBe(true);
     expect(await covered(page)).toEqual([]);
     // scrolled until the note is wholly in view, the character still has no reason to go to it; scrolled back, it is as it was
-    await page.locator('.s-fm').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    await note(page).evaluate((el) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
     await expect.poll(() => wholly()).toBe(true);
     await page.waitForTimeout(600);
     await settled(page);
     expect(await home(page)).toBe(true);
     expect(await perch(page)).not.toBe('note:q-open');
     expect(await covered(page)).toEqual([]);
-    await page.locator('.s-fm').evaluate((el) => { el.scrollLeft = 0; });
+    await page.locator('.s-fm').evaluate((el) => { el.scrollLeft = 0; el.scrollTop = 0; });
     await page.waitForTimeout(300);
     await settled(page);
     expect(await home(page)).toBe(true);
@@ -1139,7 +1137,7 @@ test.describe('answer previews', () => {
     await option(page, 0).hover();
     const mine = node(page, 'my-day');
     await expect(mine).toHaveAttribute('data-state', 'ghost');
-    await expect(mine.locator('.s-fm-node__sub')).toContainText('Today’s patients');
+    await expect(mine.locator('.s-fm-sec[data-kind="table"]')).toHaveCount(1);   // a list of today's patients: the plan stage draws its parts
     await expect(ghosts(page)).not.toHaveCount(0);
     await expect(page.locator('.s-fm-edge[data-state="ghost"]')).not.toHaveCount(0);   // the lines it brings are dashed
     expect(await mine.evaluate((el) => getComputedStyle(el).borderStyle)).toBe('dashed');
@@ -1151,8 +1149,8 @@ test.describe('answer previews', () => {
     expect(await perch(page)).toBe(at);   // nor moves Cinder
     expect(await running(page)).toBe(0);   // nor animates anything on the map
 
-    await option(page, 1).hover();   // straight to another answer: its preview, in place
-    await expect(mine.locator('.s-fm-node__sub')).toContainText('A calendar of their week');
+    await option(page, 1).hover();   // straight to another answer: its preview, in place (a calendar of their week)
+    await expect(mine.locator('.s-fm-sec[data-kind="cal"]')).toHaveCount(1);
     await expect(mine).toHaveAttribute('data-state', 'ghost');
     await decide(page).hover();   // "Decide for me": nothing is written for it, so nothing is shown
     await expect(node(page, 'my-day')).toHaveCount(0);
@@ -1283,11 +1281,12 @@ test.describe('answer previews', () => {
     await scenario(request, 'DRAFTING');
     const calls = await asking(page, request, { answered: 7, effects: PHYSIO, hold: 300 });
     await open(page);
-    await option(page, 1).focus();
-    await expect(node(page, 'my-day').locator('.s-fm-node__sub')).toContainText('A calendar of their week');
+    await option(page, 1).focus();   // a calendar of their week
+    await expect(node(page, 'my-day').locator('.s-fm-sec[data-kind="cal"]')).toHaveCount(1);
     await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ghost');
-    await page.keyboard.press('Tab');
-    await expect(node(page, 'my-day').locator('.s-fm-node__sub')).toContainText('The notes they still have to write');
+    await page.keyboard.press('Tab');   // the notes they still have to write: a list
+    await expect(node(page, 'my-day').locator('.s-fm-sec[data-kind="table"]')).toHaveCount(1);
+    await expect(node(page, 'my-day').locator('.s-fm-sec[data-kind="cal"]')).toHaveCount(0);
     await page.keyboard.press('Tab');   // "Decide for me"
     await expect(node(page, 'my-day')).toHaveCount(0);
     await page.keyboard.press('Shift+Tab');
@@ -1538,7 +1537,7 @@ test.describe('answer previews', () => {
     await expect(tiles(page).locator('.k-tile__t')).toHaveText(['Ask them to rebook', 'Charge a £20 fee', 'Flag them after two']);
     await expect(decide(page)).toContainText('Decide for me');
     await expect(page.locator('.s-brief-ready')).toHaveCount(0);   // not ready: no approval card either
-    await expect(page.getByRole('group', { name: 'The brief is ready to plan' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'The brief is ready to build' })).toHaveCount(0);
     // each answer is previewed in the brief beside the map: the rule it writes first, dashed
     for (const [i, rule] of [[0, 'A missed appointment texts the patient open times that week'], [1, 'A missed appointment adds £20 to the patient’s next invoice'], [2, 'Two missed appointments in a row flag the patient']] as const) {
       await option(page, i).hover();
@@ -1549,5 +1548,183 @@ test.describe('answer previews', () => {
     await heading(page).hover();
     await expect(ghosts(page)).toHaveCount(0);
     await expect(ghostDoc(page)).toHaveCount(0);
+  });
+});
+
+/**
+ * The Brief view's map is the plan's canvas, planned while the person answers (brief-to-build §3.3): an app's is drawn at the plan stage from the Brief as it is (each page
+ * with its parts, the Sign in gate, what it keeps with its details), each piece raw until the Brief says enough about it (lib/studio/brief/settled.ts), firing as Studio
+ * writes it and planned once settled. A record's details are the data model its skeleton compiles to (the Brief's own fields without one); the look and the demo rows go on
+ * it only once they were made for the Brief as it is.
+ */
+test.describe('the map is planned while the person answers', () => {
+  test.afterAll(async ({ request }) => { await scenario(request, 'DRAFTING'); });
+  const rec = (page: Page, id: string) => page.locator(`.s-fm [data-rec="${id}"]`);
+  const look = async (request: APIRequestContext, which?: 'ready' | 'stale' | 'preparing') => expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, look: which } })).ok()).toBe(true);
+  /** Every state a piece of the map goes through from now on (a node's id, or `rec:<key>`). */
+  const watch = (page: Page, ids: string[]) => page.evaluate((keys) => {
+    const w = window as unknown as { __seen: Record<string, string[]> };
+    w.__seen = Object.fromEntries(keys.map((k) => [k, []]));
+    const at = (k: string) => document.querySelector<HTMLElement>(k.startsWith('rec:') ? `.s-fm [data-rec="${k.slice(4)}"]` : `.s-fm [data-node="${k}"]`)?.dataset.state;
+    const look = () => { for (const k of keys) { const s = at(k); if (s && w.__seen[k].at(-1) !== s) w.__seen[k].push(s); } };
+    look();
+    new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
+  }, ids);
+  const seen = (page: Page, id: string) => page.evaluate((k) => (window as unknown as { __seen: Record<string, string[]> }).__seen[k], id);
+
+  test('an app’s map is the plan stage: each page with its parts, the Sign in gate, and what it keeps with the details of the data model its skeleton compiles to', async ({ page, request }) => {
+    const errors = consoleErrors(page);
+    await scenario(request, 'DRAFTING');
+    await open(page);
+    await expect(page.locator('.s-fm-board')).toHaveAttribute('data-stage', 'plan');
+    await expect(node(page, 'today').locator('.s-fm-sec')).not.toHaveCount(0);
+    await expect(node(page, 'sign-in')).toHaveAttribute('data-state', 'planned');   // its own screen says what happens there
+    await expect(page.locator('.s-fm-lane--keeps')).toContainText('What it keeps');
+    for (const id of ['patient', 'appointment', 'clinic', 'invoice']) await expect(rec(page, id)).toHaveAttribute('data-state', 'planned');
+    await expect(rec(page, 'appointment')).toContainText('checked in at');   // the compiled workflow stamps it; the Brief's fields do not name it
+    await expect(rec(page, 'clinic')).toContainText('address');
+    await expect(rec(page, 'clinic')).not.toContainText('Harbour Quay');   // no demo rows before they are made
+    // a record lights the pages that show it, and the brief's sentences that name it; a press opens the first of them
+    await rec(page, 'clinic').hover();
+    await expect(doc(page).locator('.k-mention[data-ref="rec:clinic"]').first()).toHaveClass(/is-lit/);
+    await rec(page, 'clinic').click();
+    await expect(doc(page).locator('.k-mention[data-ref="rec:clinic"]').first()).toBeInViewport();
+    await page.keyboard.press('Escape');
+    // Technical: its columns
+    await page.evaluate(() => localStorage.setItem('studio.view', 'technical'));
+    await open(page);
+    await expect(rec(page, 'appointment')).toContainText('checked_in_at');
+    expect(errors).toEqual([]);
+  });
+
+  test('without a skeleton, or with one that does not compile, a record lists the Brief’s own fields', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 9, ready: true, brief: (b) => { (b as unknown as { skeleton: number }).skeleton = 0; } });
+    await open(page);
+    await expect(rec(page, 'appointment')).toContainText('status');
+    await expect(rec(page, 'appointment')).not.toContainText('checked in at');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    // a record that is the profile of someone the Brief does not have: the skeleton does not check, so it is not compiled, and the Brief's fields are drawn
+    await asking(page, request, { answered: 9, ready: true, brief: (b) => { (b as unknown as { records: { profileOf?: string }[] }).records[0].profileOf = 'nobody'; } });
+    await open(page);
+    await expect(rec(page, 'appointment')).toContainText('status');
+    await expect(rec(page, 'appointment')).not.toContainText('checked in at');
+    // Fieldnote has no skeleton and no screens yet: what it keeps, from its own fields, and a gate nobody has said how to get through
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.goto('/p/fieldnote');
+    await expect(rec(page, 'inspection')).toContainText('due on');
+    await expect(rec(page, 'inspection')).toHaveAttribute('data-state', 'planned');
+    await expect(node(page, 'sign-in')).toHaveAttribute('data-state', 'raw');
+  });
+
+  test('nothing is planned that the Brief does not hold: a page with no purpose and a page a held question is about are raw, their parts not drawn', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING', false);   // partway: the brief holds two questions open, about Appointments and Patients
+    await page.goto('/p/harbour');
+    await expect(page.locator('.s-fm-board')).toHaveAttribute('data-stage', 'plan');
+    for (const id of ['appointments', 'patients']) {
+      await expect(node(page, id)).toHaveAttribute('data-state', 'raw');
+      await expect(node(page, id).locator('.s-fm-plan')).toBeHidden();
+    }
+    await expect(node(page, 'today')).toHaveAttribute('data-state', 'planned');
+    await expect(node(page, 'today').locator('.s-fm-plan')).toBeVisible();
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 9, ready: true, brief: (b) => { b.screens.find((s) => s.key === 'clinics')!.purpose = ''; } });
+    await open(page);
+    await expect(node(page, 'clinics')).toHaveAttribute('data-state', 'raw');
+    await expect(node(page, 'invoices')).toHaveAttribute('data-state', 'planned');
+  });
+
+  test('as Studio writes a piece it fires, then it is planned: a record gains a detail, and a page the answer settles goes from raw to planned', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING', false);   // the real mock's six questions, from the first
+    await page.goto('/p/harbour');
+    await expect(heading(page)).toHaveText('When a patient misses an appointment, what should happen?');
+    await page.keyboard.press('1');
+    await expect(heading(page)).toHaveText('How long is a first appointment?', { timeout: 15_000 });
+    await watch(page, ['rec:appointment', 'appointments']);
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await input.fill('45');
+    await input.press('Enter');
+    await expect(rec(page, 'appointment')).toContainText('length', { timeout: 10_000 });   // a skeleton piece: how long each visit is
+    await expect.poll(() => seen(page, 'rec:appointment'), { timeout: 10_000 }).toEqual(['planned', 'firing', 'planned']);
+    await expect(heading(page)).toHaveText('Who should hear when an appointment changes?', { timeout: 15_000 });
+    expect(await seen(page, 'appointments')).toEqual(['raw']);
+    await input.fill('The patient, by text');
+    await input.press('Enter');
+    await expect.poll(() => seen(page, 'appointments'), { timeout: 10_000 }).toEqual(['raw', 'firing', 'planned']);
+  });
+
+  test('the look goes on the map only when it was made for the brief as it is, with the demo rows; the card shows its colours then, and nothing for one made for an earlier brief or still being made', async ({ page, request }) => {
+    const card = page.getByRole('group', { name: 'The brief is ready to build' });
+    await look(request, 'ready');
+    await open(page);
+    await expect(node(page, 'today')).toHaveAttribute('data-look', '');
+    await expect(node(page, 'sign-in')).toHaveAttribute('data-look', '');
+    await expect(rec(page, 'clinic')).toContainText('Harbour Quay');   // the demo rows made with it, as example rows
+    expect(await page.locator('.s-fm-board').evaluate((el) => el.style.getPropertyValue('--a-accent'))).not.toBe('');
+    await expect(card.locator('.k-briefsection__swatch')).toHaveText(['Canvas', 'Ink', 'Accent'], { useInnerText: true });   // the hex is Technical's
+    for (const which of ['stale', 'preparing'] as const) {
+      await look(request, which);
+      await open(page);
+      await expect(node(page, 'today')).toHaveAttribute('data-state', 'planned');
+      await expect(page.locator('.s-fm [data-look]')).toHaveCount(0);
+      await expect(rec(page, 'clinic')).not.toContainText('Harbour Quay');
+      expect(await page.locator('.s-fm-board').evaluate((el) => el.style.getPropertyValue('--a-accent'))).toBe('');
+      await expect(card.locator('.k-briefsection__swatch')).toHaveCount(0);
+    }
+  });
+
+  test('a look made while the person is here arrives as a ripple of heat across the planned pages', async ({ page, request }) => {
+    await look(request);
+    await open(page);
+    await expect(node(page, 'today')).toHaveAttribute('data-state', 'planned');
+    await expect(page.locator('.s-fm [data-look]')).toHaveCount(0);
+    await watch(page, ['today', 'clinics']);
+    // a change to the brief while it is open for review has its look made in the background (a LOOK job), as the API does
+    expect((await request.patch(`${MOCK}/projects/harbour/brief`, { data: { patches: [{ path: 'rules.-', value: { text: 'Invoices are numbered', kind: 'validation' } }] } })).ok()).toBe(true);
+    await expect(node(page, 'today')).toHaveAttribute('data-look', '', { timeout: 20_000 });
+    await expect(node(page, 'clinics')).toHaveAttribute('data-look', '');
+    for (const id of ['today', 'clinics']) await expect.poll(() => seen(page, id)).toEqual(['planned', 'firing', 'planned']);
+  });
+
+  test('a previewed answer that adds a detail or a record shows it as a ghost in its row; what is real does not move', async ({ page, request }) => {
+    const parking = { path: 'records.2.fields.-', value: { key: 'parking', label: 'Parking', type: 'text', required: false } };
+    const room = { path: 'records.-', value: { key: 'room', label: 'Room', description: 'A treatment room', fields: [{ key: 'name', label: 'Name', type: 'text', required: true }] } };
+    await scenario(request, 'DRAFTING');
+    await asking(page, request, { answered: 7, effects: [[parking], [room], null, null] });
+    await open(page);
+    await settled(page);
+    const boxes = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.s-fm [data-key]')].filter((e) => e.dataset.state !== 'ghost').map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.key!, [r.x, r.y, r.width, r.height].map((v) => Math.round(v))]; })));
+    const before = await boxes();
+    await tiles(page).nth(0).hover();
+    await expect(rec(page, 'clinic')).toHaveAttribute('data-state', 'ghost');
+    await expect(rec(page, 'clinic')).toContainText('parking');
+    await expect(rec(page, 'appointment')).toHaveAttribute('data-state', 'planned');
+    await tiles(page).nth(1).hover();
+    await expect(rec(page, 'clinic')).toHaveAttribute('data-state', 'planned');
+    await expect(rec(page, 'room')).toHaveAttribute('data-state', 'ghost');
+    const mine = (await rec(page, 'room').boundingBox())!;
+    for (const [key, [x, y, w, h]] of Object.entries(await boxes())) expect(mine.x < x + w && x < mine.x + mine.width && mine.y < y + h && y < mine.y + mine.height, `room over ${key}`).toBe(false);
+    await page.waitForTimeout(200);
+    expect(await boxes()).toEqual(before);
+    await heading(page).hover();
+    await expect(page.locator('.s-fm [data-state="ghost"]')).toHaveCount(0);
+  });
+
+  test('the plan stage fits its pane at 1440 (a pane of about 640 px) and pans on a phone without widening the page', async ({ page, request }) => {
+    await scenario(request, 'DRAFTING');
+    await open(page);
+    await settled(page);
+    const pane = (await page.locator('.s-fm').boundingBox())!;
+    expect(pane.width).toBeLessThan(700);
+    await expect(page.locator('.s-fm')).not.toHaveAttribute('data-pan', '');
+    for (const el of await page.locator('.s-fm-node, .s-fm-rec').all()) {
+      const r = (await el.boundingBox())!;
+      expect(r.x >= pane.x - 0.5 && r.x + r.width <= pane.x + pane.width + 0.5 && r.y >= pane.y - 0.5 && r.y + r.height <= pane.y + pane.height + 0.5).toBe(true);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.s-tabs').getByRole('button', { name: 'Brief' }).click();
+    await page.locator('.k-briefpanel__head').getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Map' }).click();
+    await expect(node(page, 'today').locator('.s-fm-sec').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 });

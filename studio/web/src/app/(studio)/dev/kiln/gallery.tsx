@@ -310,7 +310,7 @@ function ApprovalSection() {
       <Col>
         <Spec label="Brief">
           <ApprovalDemo
-            key={`b${run}`} kind="brief" title="The brief is ready to plan" onOpen={() => setOpened('Brief approved')}
+            key={`b${run}`} kind="brief" title="The brief is ready to build" onOpen={() => setOpened('Brief approved')}
             facts={<><Num>88%</Num> covered · nothing blocking · version <Num>2</Num></>} done={{ rest: <>version <Num>2</Num></> }}
           />
         </Spec>

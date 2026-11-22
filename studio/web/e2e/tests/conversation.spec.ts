@@ -347,14 +347,14 @@ test.describe('Kiln conversation components', () => {
     const brief = a.locator('.k-approval[data-kind="brief"]').first();
     await expect(brief).toHaveAttribute('role', 'group');
     await expect(brief).toHaveAttribute('data-state', 'waiting');
-    await expect(brief.locator('.k-approval__title')).toHaveText('The brief is ready to plan');
+    await expect(brief.locator('.k-approval__title')).toHaveText('The brief is ready to build');
     await expect(brief.locator('.k-approval__meta')).toContainText('88% covered · nothing blocking · version 2');
-    await expect(brief.getByRole('button', { name: /Approve the brief/ })).toBeVisible();
+    await expect(brief.getByRole('button', { name: /Approve and build/ })).toBeVisible();
     await expect(brief.locator('.k-approval__acts .k-kbd')).toHaveText(['⌘', '↵']);
     await expect(brief.getByRole('button', { name: 'Keep refining' })).toBeVisible();
     await expect(brief.locator('.k-approval__done')).toBeHidden();
 
-    await brief.getByRole('button', { name: /Approve the brief/ }).click();
+    await brief.getByRole('button', { name: /Approve and build/ }).click();
     await expect(brief).toHaveAttribute('data-state', 'approving');
     await expect(brief.locator('.k-btn--primary .k-btn__label')).toHaveText('Approved');
     await expect(brief).toHaveAttribute('data-state', 'done');
@@ -366,7 +366,7 @@ test.describe('Kiln conversation components', () => {
 
     await a.getByRole('button', { name: 'Reset' }).click();
     await expect(brief).toHaveAttribute('data-state', 'waiting');
-    await expect(brief.locator('.k-btn--primary .k-btn__label')).toContainText('Approve the brief');
+    await expect(brief.locator('.k-btn--primary .k-btn__label')).toContainText('Approve and build');
 
     const plan = a.locator('.k-approval[data-kind="plan"]').first();
     await expect(plan.getByRole('button', { name: /Approve the plan and build/ })).toBeVisible();

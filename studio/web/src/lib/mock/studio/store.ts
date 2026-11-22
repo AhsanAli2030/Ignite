@@ -2,7 +2,7 @@
  * In-memory state behind the mock routes (one copy per dev server, kept on globalThis so hot reload
  * doesn't reset it). Job progress is derived from the wall clock against a recorded script.
  */
-import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, emptyBrief, isBlocked, lint, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type Note, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
+import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, demoKey, emptyBrief, isBlocked, lint, lookKey, LOOK_REQUEST, pickVersion, rankVersions, stoppedAfter, tileNeed, tilePicture, type AnswerEffects, type Brief, type BriefPatch, type JobEvent, type Note, type SpecCurrent, type SpecVersion, type StoredJobEvent, type Target, type VersionJob, type VersionRefusal } from 'studio-shared';
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
 import { held, openStep } from './interview-script';
 import { messagesOf, seededAs, startedAs } from './previews';
@@ -22,7 +22,7 @@ type ProjectRow = {
   upFor?: number;
 };
 type JobRow = {
-  id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; briefVersion: number; script: Scripted[]; startedAt: number; cancelledAt?: number; port: number;
+  id: string; number: number; slug: string; kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'LOOK'; briefVersion: number; script: Scripted[]; startedAt: number; cancelledAt?: number; port: number;
   prompt?: string | null; approvedAt?: string | null; ref?: string | null; pagePath?: string | null;
   /** What the person pointed at (a plan edit or a change). */
   target?: Target;
@@ -341,11 +341,54 @@ export function undoChange(slug: string, id: string): Job | string {
   return jobView(queue(slug, 'CHANGE', changeRun('', page, { undo: true }), { prompt: `Undo: ${change.prompt ?? 'the change'}`, ref: change.id, pagePath: change.pagePath }));
 }
 
+/* ---------- the look and the demo rows, made before Approve ---------- */
+
+/** A LOOK job's run: a few seconds, then done. */
+const LOOK_RUN: Scripted[] = [[4, { type: 'done', ok: true, summary: 'The look and the demo data are ready.', gaps: [] }]];
+
+/**
+ * What a LOOK job makes for the brief `b` (the API's `jobs.prepareLook`: the look, and for a Brief with its skeleton the demo rows): the plan's look and its demo rows,
+ * keyed to `b` (`lookKey`, `demoKey`), so a brief changed since has them stale.
+ */
+function lookFor(slug: string, b: Brief): Pick<Brief, 'look' | 'demo'> {
+  const plan = planOf(slug, b), d = plan.direction;
+  const look: NonNullable<Brief['look']> = { key: lookKey(b), theme: {}, design: {}, tokens: plan.look, direction: { seed: {}, seedIds: {}, summary: d.summary, fromPerson: d.fromPerson, facets: d.facets, source: { kind: 'new', text: 'Designed for this brief' } } };
+  const seed = b.skeleton === 1 ? { key: `mock-${slug}`, briefKey: demoKey(b), catalog: plan.seed.sample, users: {}, names: {}, counts: plan.seed.counts, rows: plan.seed.rows, people: plan.seed.users, logins: plan.seed.demo, skipped: {} } : b.demo.seed;
+  return { look, demo: { ...b.demo, ...(seed ? { seed } : {}) } };
+}
+/** Writes what a LOOK job made into the latest brief, as the API does when the job ends; nothing when the job was stopped or is gone (a scenario put the project back). */
+function lookMade(slug: string, made: Pick<Brief, 'look' | 'demo'>, jobId?: string) {
+  const j = jobId ? findJob(jobId) : undefined, cur = latestBrief(slug);
+  if ((jobId && (!j || j.cancelledAt)) || !cur) return;
+  cur.data = { ...cur.data, look: made.look, demo: { ...cur.data.demo, ...(made.demo.seed ? { seed: made.demo.seed } : {}) } };
+}
+
+/**
+ * The look and the demo rows made in the background for the brief as it is, once it is open for review (the API's `lookAfter` after a turn, an edit or a change
+ * to the brief): a LOOK job, and nothing while both still fit the brief, the brief is approved or something is running. What it made lands in the brief as it ends.
+ */
+export function lookAfter(slug: string) {
+  const row = projectRow(slug), cur = latestBrief(slug);
+  if (!row || !cur || cur.approvedAt || !projectView(row).briefReady || busy(slug)) return;
+  const b = cur.data;
+  if (b.look?.key === lookKey(b) && (b.skeleton !== 1 || b.demo.seed?.briefKey === demoKey(b))) return;
+  const made = lookFor(slug, b), job = queue(slug, 'LOOK', LOOK_RUN);
+  setTimeout(() => lookMade(slug, made, job.id), Math.max(0, job.startedAt + scriptLength(LOOK_RUN) * 1000 - Date.now() - 100));
+}
+
+/** For tests (`_scenario` with `look`): the look made for the brief as it is (`ready`), for an earlier one (`stale`, its demo rows too), or being made (`preparing`, a LOOK job that holds). */
+function setLook(slug: string, look: 'ready' | 'stale' | 'preparing') {
+  if (look === 'preparing') { queue(slug, 'LOOK', LOOK_RUN, { hold: 0 }); return; }
+  const made = lookFor(slug, latestBrief(slug)!.data);
+  if (look === 'stale') { made.look!.key = 'an-earlier-brief'; if (made.demo.seed) made.demo.seed.briefKey = 'an-earlier-brief'; }
+  lookMade(slug, made);
+}
+
 /* ---------- spec versions ---------- */
 
-/** The project's jobs as the version rules read them (shared `VersionJob`, as the API makes them from its rows). */
+/** The project's jobs as the version rules read them (shared `VersionJob`, as the API makes them from its rows): a LOOK job writes no spec. */
 function versionJobs(slug: string): VersionJob[] {
-  return db().jobs.filter((j) => j.slug === slug).map((j) => {
+  return db().jobs.filter((j): j is JobRow & { kind: VersionJob['kind'] } => j.slug === slug && j.kind !== 'LOOK').map((j) => {
     const v = jobView(j);
     return { id: j.id, kind: j.kind, status: v.status, title: v.title ?? null, prompt: v.prompt ?? null, started: !j.cancelledAt || j.cancelledAt >= j.startedAt, at: Date.parse(v.endedAt ?? v.startedAt ?? v.createdAt) };
   });
@@ -406,7 +449,7 @@ export function projectView(p: ProjectRow): Project {
   const builds = jobs.filter((j) => j.kind === 'BUILD');
   const specs = jobs.filter((j) => j.kind === 'SPEC');
   const last = builds[0];
-  const newest = jobs.find((j) => j.kind !== 'CHANGE');
+  const newest = jobs.find((j) => j.kind !== 'CHANGE' && j.kind !== 'LOOK');   // a look made before Approve says nothing of the stage
   const brief = latestBrief(p.slug);
   const current = (j?: Job) => j?.briefVersion === brief?.version;
   const status: ProjectStatus = p.archived ? 'ARCHIVED'
@@ -561,8 +604,10 @@ export function setPreviewIdle(slug: string, idle: boolean): Project | string {
  *
  * `oneRun` (BUILDING): the plan and its build in one run, as Approve starts them (`startSpec`): both from the same moment, the build's
  * pages after the plan's site map; `play`, `from` and `at` as for a build. Without it a build follows a plan approved a day before.
+ *
+ * `look`: the look and the demo rows a LOOK job made before Approve, for the brief as it is (`ready`) or an earlier one (`stale`), or one being made (`preparing`).
  */
-export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time', onePlan = false, oneRun = false): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time', onePlan = false, oneRun = false, look?: 'ready' | 'stale' | 'preparing'): Project | string {
   const s = db();
   const row = projectRow(slug);
   if (slug === 'harbour') resetHarbour(status === 'DRAFTING' && !finished);
@@ -638,5 +683,6 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
       add('CHANGE', changeRun('', page, { undo: true }), (now - c.ended) / H - 0.25, { prompt: `Undo: ${c.prompt}`, ref: id, pagePath: c.pagePath });
     }
   }
+  if (look) setLook(slug, look);
   return projectView(row);
 }

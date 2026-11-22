@@ -22,9 +22,9 @@ export type FlowMapProps = {
 };
 
 /**
- * The flow map (Plan and Build draw the same map, in the same places; the Brief view's has no records lane, so its screens have
- * the room in the narrower pane): mounts the engine once, forwards prop changes to its API, and destroys it on unmount. React
- * never renders the board; size the root with `className`.
+ * The flow map (the Brief view and the Build view draw the same map, in the same places: an app's at the plan stage from the Brief
+ * on, a website's Brief at the brief stage, with no records lane, so its pages have the room in the narrower pane): mounts the engine
+ * once, forwards prop changes to its API, and destroys it on unmount. React never renders the board; size the root with `className`.
  */
 export function FlowMap({ data, stage = 'plan', state, look = null, content, onPick, onLight, ref, className }: FlowMapProps) {
   const root = useRef<HTMLDivElement>(null);

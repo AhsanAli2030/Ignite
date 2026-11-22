@@ -181,11 +181,11 @@ test.describe('the Brief view of a website', () => {
     await expect(head).not.toContainText('covered');
     await scenario(request, MARROW, 'DRAFTING');   // 100% covered: ready, no count
     await open(page, MARROW, '', '.s-brief-doc');
-    await expect(head).toContainText('Ready to plan');
+    await expect(head).toContainText('Ready to build');
     await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
   });
 
-  test('a website between 65% and 79% is ready for the Brief page, as the API says: "Ready to plan" in the head, no count', async ({ page, request }) => {
+  test('a website between 65% and 79% is ready for the Brief page, as the API says: "Ready to build" in the head, no count', async ({ page, request }) => {
     await scenario(request, MARROW, 'DRAFTING');
     const brief = `${MOCK}/projects/${MARROW}/brief`;
     const read = async () => (await (await request.get(brief)).json()) as { data: unknown; detail: { total: number }; left: number | null; versions: unknown[] };
@@ -200,10 +200,10 @@ test.describe('the Brief view of a website', () => {
       expect(((await (await request.get(`${MOCK}/projects/${MARROW}`)).json()) as { briefReady: boolean }).briefReady).toBe(true);
       await open(page, MARROW, '', '.s-brief-doc');
       const head = page.locator('.s-panel .k-briefpanel__head');
-      await expect(head).toContainText('Ready to plan');
+      await expect(head).toContainText('Ready to build');
       await expect(head.locator('.k-briefpanel__meta[aria-live="polite"]')).toHaveText('');
       await expect(head).not.toContainText('covered');
-      await expect(page.getByRole('group', { name: 'The brief is ready to plan' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'The brief is ready to build' })).toBeVisible();
     } finally {
       await request.patch(brief, { data: { data: start.data } });   // the store as the fixtures made it
     }
@@ -385,7 +385,7 @@ test.describe('the Brief view of a website', () => {
     });
     await page.route(new RegExp(`/projects/${MARROW}/messages$`), (r) => { if (r.request().method() === 'POST') answers.push(r.request().postDataJSON().text); return r.continue(); });
     await open(page, MARROW, '', '.s-brief-doc');
-    await expect(page.getByRole('group', { name: 'The brief is ready to plan' })).toContainText('nothing blocking');   // the card has read the brief's open questions: its facts are settled before the thread is read
+    await expect(page.getByRole('group', { name: 'The brief is ready to build' })).toContainText('nothing blocking');   // the card has read the brief's open questions: its facts are settled before the thread is read
     const thread = page.locator('.s-thread'), lines = await thread.innerText();
     const words = page.locator('.k-briefpiece[data-line="page-wholesale"] .k-briefpiece__text');
     const was = (await words.textContent())!;
@@ -428,8 +428,8 @@ test.describe('the Brief view of a website', () => {
     await open(page, MARROW, '', '.s-brief-doc');
     await expect(page.locator('.s-brief-doc [data-line]').first()).toBeVisible();   // the brief has been read: an invalidation that lands on a first read still on its way starts no second one
     const before = reads;
-    const card = page.getByRole('group', { name: 'The brief is ready to plan' });
-    await card.getByRole('button', { name: /Approve the brief/ }).click();
+    const card = page.getByRole('group', { name: 'The brief is ready to build' });
+    await card.getByRole('button', { name: /Approve and build/ }).click();
     await expect(page.locator('.k-toast')).toHaveText('The brief changed while you were approving it. Have a look, then approve again.');
     await expect.poll(() => reads).toBeGreaterThan(before);
     await expect(card).toHaveAttribute('data-state', 'waiting');
@@ -450,9 +450,9 @@ test.describe('the Brief view of a website', () => {
     await scenario(request, MARROW, 'DRAFTING');
     const sent = posts(page);
     await open(page, MARROW, '', '.s-brief-doc');
-    const card = page.getByRole('group', { name: 'The brief is ready to plan' });
+    const card = page.getByRole('group', { name: 'The brief is ready to build' });
     await expect(card).toBeVisible();
-    await card.getByRole('button', { name: /Approve the brief/ }).click();
+    await card.getByRole('button', { name: /Approve and build/ }).click();
     await expect.poll(() => sent.some((x) => x.url === `/projects/${MARROW}/brief/approve`)).toBe(true);
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
     await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running', { timeout: 10_000 });
@@ -1226,7 +1226,7 @@ test.describe('"Add images" in the composer', () => {
   const WHERE: [string, string, string, string, boolean][] = [
     // slug, status, what the view shows, what the composer is for, offered
     [NORTH, 'DRAFTING', '.s-brief-doc', 'Brief, answering the interview', true],
-    [MARROW, 'DRAFTING', '.s-brief-doc', 'Brief, ready to plan', true],
+    [MARROW, 'DRAFTING', '.s-brief-doc', 'Brief, ready to build', true],
     [MARROW, 'SPEC_READY', '.s-build-map .s-fm-board', 'Plan, changing the plan', false],
     [LUMEN, 'BUILDING', '.s-build-map .s-fm-board', 'Build, words wait for it', false],
     [LUMEN, 'FAILED', '.s-build-map .s-fm-board', 'Build that needs help', false],

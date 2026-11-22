@@ -1,6 +1,6 @@
 import { PatchConflict, PatchInvalid, REMOVE_CONFLICT, coverage, lint, parseBriefPatches, questionsLeft, refusal, type Brief, type BriefPatch } from 'studio-shared';
 import { bad, conflict, mockRoute, notFound, ok } from '../../../_lib';
-import { answeredCount, db, patchBrief } from '@/lib/mock/studio/store';
+import { answeredCount, db, lookAfter, patchBrief } from '@/lib/mock/studio/store';
 import { isSite, patchSiteBrief, siteBriefView } from '@/lib/mock/studio/site/store';
 import { held, openStep, stepsLeft } from '@/lib/mock/studio/interview-script';
 import type { SiteBrief } from 'studio-shared';
@@ -40,5 +40,6 @@ export const PATCH = mockRoute(async (req: Request, { params }: Ctx) => {
   } catch (e) {
     return refused(e);
   }
+  lookAfter(slug);   // an edit that changes what the look is made from gets it made again (the API's `lookAfter`)
   return ok(view(slug));
 });

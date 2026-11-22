@@ -10,13 +10,13 @@ import { useSwap } from './use-swap';
 export type ApprovalKind = 'brief' | 'plan' | 'risk';
 
 const WORDS: Record<ApprovalKind, { approve?: string; keep?: string; done: string }> = {
-  brief: { approve: 'Approve the brief', keep: 'Keep refining', done: 'Brief approved' },
+  brief: { approve: 'Approve and build', keep: 'Keep refining', done: 'Brief approved' },
   plan: { approve: 'Approve the plan and build', keep: 'Try another look', done: 'Plan approved' },
   risk: { done: '' },
 };
 
 /**
- * Kiln ApprovalCard: stops Studio until the person decides (the brief before it plans, the plan before it builds, an
+ * Kiln ApprovalCard: stops Studio until the person decides (the brief before it builds, an old project's plan before it builds, an
  * irreversible change). `open` waits; `busy` is the beat after the click (the primary swaps to a check and "Approved");
  * `done` folds the card to one line that opens what was approved. ⌘↵ approves an open brief or plan card, never a `risk` one.
  * The words keep their names in both Simple and Technical; `detail` is Technical's mono gate line. A `risk` card must bring its

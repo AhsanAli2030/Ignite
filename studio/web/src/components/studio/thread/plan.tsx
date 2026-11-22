@@ -222,7 +222,7 @@ function stepItems(steps: RunStep[]): StepItem[] {
 }
 
 /** A number and its noun ("1 page", "8 pages"), the number in Kiln's figures. */
-const countOf = (n: number, one: string, many: string) => <><span className="k-num">{n}</span> {n === 1 ? one : many}</>;
+export const countOf = (n: number, one: string, many: string) => <><span className="k-num">{n}</span> {n === 1 ? one : many}</>;
 
 /** The plan's part of the thread: every Plan job in turn, then the words waiting for the plan to be ready. */
 export function PlanThread({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {

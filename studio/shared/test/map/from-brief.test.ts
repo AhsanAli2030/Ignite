@@ -210,3 +210,14 @@ describe('areasOf', () => {
     expect(areasOf([{ id: 'h', kind: 'hero' }, { id: 'b', kind: 'band' }, { id: 'n', kind: 'form' }])).toBe('"h h" "b n"');
   });
 });
+
+describe('mapFromBrief with what is made from the Brief before a plan', () => {
+  test('a record lists the details of the data model its skeleton compiles to, and the demo rows made for it', () => {
+    const m = mapFromBrief(harbour, { model: { entities: [{ model: 'Invoice', label: ['amount'], fields: { reference: 'string!unique' } }] }, seed: { counts: { Clinic: 6 }, sample: { Clinic: [{ name: 'Harbour Quay', phone: '0131 555 0100' }] } } });
+    expect(m.records.find((r) => r.id === 'invoice')!.cols.map((c) => c[0])).toContain('reference');
+    const clinic = m.records.find((r) => r.id === 'clinic')!;
+    expect(clinic.n).toBe(6);
+    expect(clinic.rows.map((r) => r[1])).toEqual(['Harbour Quay']);
+    expect(mapFromBrief(harbour).records.find((r) => r.id === 'invoice')!.cols.map((c) => c[0])).not.toContain('reference');
+  });
+});

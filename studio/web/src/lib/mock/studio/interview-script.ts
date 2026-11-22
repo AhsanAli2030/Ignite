@@ -5,6 +5,7 @@
  *
  * The first piece of an answer that picks a suggestion is that suggestion's stored effect (what `preview_answers` gives): a pick applies it at once, the rest is written while Studio
  * reads. Typed words (or a number the control did not make) write every piece while it reads. A question is found again from the words of the message that asked it.
+ * Harbour's Brief carries its skeleton, and two answers write skeleton pieces (each visit's length, the invoices' business number): the data model the map draws gains them.
  */
 import { applyPatch, answerText, isDecide, type AnswerEffects, type AnswerPick, type AskControl, type Brief, type BriefPatch, type DimensionKey } from 'studio-shared';
 import { closingTurn, patchesFor } from './interviewer';
@@ -42,6 +43,11 @@ const describe = (b: Brief, record: string, text: string, name: string): Piece[]
 const field = (b: Brief, record: string, f: { key: string; label: string; type: string }, name: string): Piece[] => {
   const i = b.records.findIndex((r) => r.key === record);
   return i < 0 ? [] : [piece(`records.${i}.fields.-`, { ...f, required: false }, name)];
+};
+/** A skeleton piece: invoices are named aloud by a business number ("INV-1042"), which the data model keeps as each one's reference. None when it has one already. */
+const numbered = (b: Brief): Piece[] => {
+  const i = b.records.findIndex((r) => r.key === 'invoice');
+  return i < 0 || b.records[i].ref ? [] : [piece(`records.${i}.ref`, { number: 'INV-' }, 'Invoice · numbered')];
 };
 /** The open question the brief holds about `about`, taken out: what an answer to it settles. */
 const settle = (b: Brief, about: string): Piece[] => {
@@ -106,6 +112,8 @@ const STEPS: Step[] = [
           rule(n !== null ? `A first appointment takes ${n} minutes` : `A first appointment: ${own}`, 'validation', `First visit · ${n !== null ? `${n} min` : short(own, 14)}`),
           ...purpose(b, 'book', n !== null ? `Pick a clinic, a free ${n}-minute time and leave your details` : 'Pick a clinic, a free time that fits a first visit and leave your details', 'Book online · slots'),
           ...describe(b, 'appointment', `One visit by one patient, at one clinic, at one time; ${n !== null ? `a first visit takes ${n} minutes` : `a first visit: ${own}`}`, 'Appointment · first visit'),
+          // a skeleton piece: how long each visit is, a duration the data model keeps (the map's Appointments gains the detail)
+          ...field(b, 'appointment', { key: 'length', label: 'Length', type: 'duration' }, 'Appointment · length'),
         ],
         first: 0, note: n !== null ? `${n}-minute first visits` : OWN, think: ['Slot length decides how many fit in a day', 'Follow-ups are usually shorter than a first visit'],
       };
@@ -145,10 +153,10 @@ const STEPS: Step[] = [
     read: (b, a) => {
       const think: [string, string] = ['Money changes need a name beside them', 'The manager signs off anything the desk cannot'];
       const base = 'What each visit cost, any missed-visit fee and how it was paid, open ones first';
-      if ('own' in a) return { pieces: [...typed(b, 'rules', a.own, `Invoices · ${short(a.own, 16)}`), ...purpose(b, 'invoices', `${base}; ${a.own.trim().replace(/[.!]+$/, '')}`, 'Invoices · who edits')], first: 0, note: OWN, think };
+      if ('own' in a) return { pieces: [...typed(b, 'rules', a.own, `Invoices · ${short(a.own, 16)}`), ...purpose(b, 'invoices', `${base}; ${a.own.trim().replace(/[.!]+$/, '')}`, 'Invoices · who edits'), ...numbered(b)], first: 0, note: OWN, think };
       const s = STOPS['option' in a ? a.option : 1];
       return {
-        pieces: [rule(s.rule, 'permission', `Invoices · ${s.t.toLowerCase()}`), ...purpose(b, 'invoices', `${base}; ${s.seen}`, 'Invoices · who edits'), ...(s.extra ? [rule(s.extra, 'validation', 'Invoices · checked')] : [])],
+        pieces: [rule(s.rule, 'permission', `Invoices · ${s.t.toLowerCase()}`), ...purpose(b, 'invoices', `${base}; ${s.seen}`, 'Invoices · who edits'), ...(s.extra ? [rule(s.extra, 'validation', 'Invoices · checked')] : []), ...numbered(b)],
         first: 1, note: `Front desk: ${s.t.toLowerCase()} on invoices`, think,
       };
     },

@@ -25,7 +25,7 @@
  * A stream that cannot be opened leaves the poll: the thread says Studio is reading until the project stops saying so.
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { BRIEF_UNSAVED, INTERVIEW_READ_FAILED, NOTE_MAX, answerText, applyPatch, applySitePatch, isQuestion, patchOfEvent, type Brief, type BriefPatch, type InterviewEvent, type PickOf, type SiteBrief, type Target } from 'studio-shared';
 import { Answered, AnsweredFold } from '@/components/kiln/answered';
 import { ApprovalCard } from '@/components/kiln/approval';
@@ -37,10 +37,12 @@ import { StreamDropped, followInterview, keys, sendAnswer, useApproveBrief, useB
 import { Notice } from '@/components/kiln/notice';
 import { Waiting } from '@/components/studio/states/states';
 import { STUDIO_BUSY, actionFailed, approveFailed, loadFailed } from '@/lib/studio/failure';
+import { lookStateOf } from '@/lib/studio/brief-prep';
 import { readOf } from '@/lib/studio/reads';
 import { composerMode, type View } from '@/lib/studio/views';
 import { AnswerControl, type Sent } from './controls';
 import { effectsOf, isDecide, lineOf, messagePick, optionPick, optionsOf, piecesOf, readThread, samePatch, shortOf, taskOf, unreadOf, writingTask, type Line } from './line';
+import { countOf } from './plan';
 import { readEdit, type EditOutcome } from './read-edit';
 import { useSettle } from './settle';
 
@@ -484,14 +486,35 @@ const agreed = (line: Line | null | undefined, a: string) => {
 /** What sits above the turn: the idea and the trail. It glides to its new place when the turn below it changes height (`useSettle`). */
 const findAbove = () => Array.from(document.querySelectorAll<HTMLElement>('.s-thread .k-trail__first, .s-thread .k-trail'));
 
+/** The colours of a look the approval card shows, as Kiln's BriefSection names a look's swatches. */
+const SWATCHES = [['background', 'Canvas'], ['foreground', 'Ink'], ['primary', 'Accent']] as const;
+
+/** What the approval card says will be built, in the person's words: an app's kinds of people, kinds of things and pages; a website's pages. */
+const built = (b: Brief | SiteBrief, site: boolean) => (site ? countOf((b as SiteBrief).pages.length, 'page', 'pages')
+  : <>{countOf((b as Brief).roles.length, 'kind of person', 'kinds of people')} · {countOf((b as Brief).records.length, 'kind of thing', 'kinds of things')} · {countOf((b as Brief).screens.length, 'page', 'pages')}</>);
+
+/** The look an app will wear, once it is made for the brief as it is (`lookStateOf` ready): its colours as Kiln's swatches (BriefSection's), the hex in Technical. */
+function LookSwatches({ b }: { b: Brief }) {
+  const look = lookStateOf(b);
+  if (look.kind !== 'ready') return null;
+  return (
+    <span className="k-approval__look">
+      {SWATCHES.map(([k, name]) => look.tokens.colors[k] && (
+        <span key={k} className="k-briefsection__swatch"><span className="k-briefsection__chip" style={{ '--k-swatch': look.tokens.colors[k] } as CSSProperties} />{name}<span className="k-briefsection__hex">{look.tokens.colors[k]}</span></span>
+      ))}
+    </span>
+  );
+}
+
 /** The interview's part of the thread. */
 export function Interview({ project: p, setView, onShow }: { project: Project | undefined; setView: (v: View) => void; /** A piece is being shown in the Brief: where the Brief is behind a tab (a phone), it comes forward. */ onShow?: () => void }) {
   const { slug, thread, turn: t, answering, ask, setPreview, read, away, waitTask, pieces, show, spoken } = useInterview();
   const approve = useApproveBrief(slug);
-  // what the interview left undecided goes to the plan with the approval: the card says how much (the Brief's own read: no request of its own)
+  // what will be built, and what the interview left undecided (it goes to the build with the approval): the card says both (the Brief's own read: no request of its own)
   const card = p?.status === 'DRAFTING' && p.briefReady, site = p?.kind === 'SITE';
   const appBrief = useBrief(slug, undefined, !!card && !site), siteBrief = useSiteBrief(slug, undefined, !!card && site);
-  const left = (site ? siteBrief : appBrief).data?.data.openQuestions.length;   // undefined until it is read: the card claims neither
+  const cardBrief = (site ? siteBrief : appBrief).data?.data;
+  const left = cardBrief?.openQuestions.length;   // undefined until it is read: the card claims neither
   const [readyAtFirst, setReadyAtFirst] = useState<boolean | null>(null);   // the card rises in only when it arrives while you are here
   if (p && readyAtFirst === null) setReadyAtFirst(p.briefReady);
   const cool = useCool(t?.made);
@@ -584,12 +607,16 @@ export function Interview({ project: p, setView, onShow }: { project: Project | 
           )
           : <StudioLine key={line.id} text={line.text} />)}
       {p?.briefApproved ? (
-        <ApprovalCard kind="brief" state="done" title="The brief is ready to plan" facts={null} done={{ rest: <>version <span className="k-num">{p.briefVersion}</span></> }} onApprove={() => {}} onOpen={() => setView('brief')} />
+        <ApprovalCard kind="brief" state="done" title="The brief is ready to build" facts={null} done={{ rest: <>version <span className="k-num">{p.briefVersion}</span></> }} onApprove={() => {}} onOpen={() => setView('brief')} />
       ) : p?.status === 'DRAFTING' && p.briefReady && (
         <ApprovalCard
           kind="brief" state={approve.isPending || approve.isSuccess ? 'busy' : 'open'} enter={readyAtFirst === false}
-          title="The brief is ready to plan"
-          facts={<><span className="k-num">{p.coverage}%</span> covered · {left === undefined ? null : left > 0 ? <><span className="k-num">{left}</span> {left === 1 ? 'question' : 'questions'} still open · </> : 'nothing blocking · '}version <span className="k-num">{p.briefVersion}</span></>}
+          title="The brief is ready to build"
+          facts={<>
+            {cardBrief && <span className="k-approval__fact">{built(cardBrief, site)}</span>}
+            <span className="k-approval__fact"><span className="k-num">{p.coverage}%</span> covered · {left === undefined ? null : left > 0 ? <><span className="k-num">{left}</span> {left === 1 ? 'question' : 'questions'} still open · </> : 'nothing blocking · '}version <span className="k-num">{p.briefVersion}</span></span>
+            {cardBrief && !site && <LookSwatches b={cardBrief as Brief} />}
+          </>}
           onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('build'), onError: (e) => toast.error(approveFailed(e)) })}
           onSecondary={() => document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus()}
         />

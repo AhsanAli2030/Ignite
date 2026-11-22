@@ -1,7 +1,7 @@
 import { BRIEF_UNSAVED, coverage, siteCoverage, type InterviewEvent } from 'studio-shared';
 import { bad, conflict, mockRoute, notFound, sleep, sse } from '../../../../_lib';
 import { editPatches } from '@/lib/mock/studio/interviewer';
-import { latestBrief, patchBrief } from '@/lib/mock/studio/store';
+import { latestBrief, lookAfter, patchBrief } from '@/lib/mock/studio/store';
 import { siteEditPatches } from '@/lib/mock/studio/site/interviewer';
 import { isSite, latest as latestSite, patchSiteBrief } from '@/lib/mock/studio/site/store';
 import { begin, live } from '@/lib/mock/studio/runs';
@@ -42,6 +42,6 @@ export const POST = mockRoute(async (req: Request, { params }: Ctx) => {
       }
       send({ type: 'coverage', ...(site ? siteCoverage(latestSite(slug)!.data) : coverage(latestBrief(slug)!.data)) });
       send({ type: 'edit.done', applied: patches.length });
-    } finally { run.end(); }
+    } finally { run.end(); if (!site) lookAfter(slug); }   // an edit that changes what the look is made from gets it made again (the API's `lookAfter`)
   }, req.signal);
 });

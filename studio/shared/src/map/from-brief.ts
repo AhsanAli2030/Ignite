@@ -325,10 +325,13 @@ export function buildMap(b: Brief, screens: Screen[], x: Extras = {}): MapData {
   };
 }
 
-/** The map as the interview left it: a node per screen, the journey, the records. */
-export function mapFromBrief(b: Brief): MapData {
+/**
+ * The map as the interview left it: a node per screen, the journey, the records. `x`: what is made from the Brief before
+ * there is a plan (the data model its skeleton compiles to, the demo rows made for it), drawn as a plan's are.
+ */
+export function mapFromBrief(b: Brief, x: Extras = {}): MapData {
   return buildMap(b, b.screens.map((s): Screen => {
     const named = recOfName(b, s.key, s.title);
     return { id: kebab(s.key), title: s.title, route: '/' + kebab(s.key), kind: s.kind, sub: clause(s.purpose), roles: s.roles, named, rec: named, signIn: SIGN_IN.test(s.key) || SIGN_IN.test(s.title) };
-  }));
+  }), x);
 }

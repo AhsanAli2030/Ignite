@@ -303,7 +303,7 @@ test.describe('the interview turn', () => {
     // the whole interview is answered and the brief is ready (the scripted six hold it back until the last): a run of Studio's is under way when the card is pressed
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, pace: 'real' } })).ok()).toBe(true);
     await page.goto('/p/harbour');
-    const approve = thread(page).getByRole('button', { name: /Approve the brief/ });
+    const approve = thread(page).getByRole('button', { name: /Approve and build/ });
     await expect(approve).toBeVisible();
     await expect(question(page)).toHaveCount(0);
     const after = await (await request.get(`${MOCK}/projects/harbour/messages`)).json() as unknown[];

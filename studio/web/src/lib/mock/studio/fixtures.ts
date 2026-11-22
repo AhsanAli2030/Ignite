@@ -55,7 +55,10 @@ export const BRIEFS: Record<string, Brief> = {
     openQuestions: [{ text: 'Should a recorded leave day count as covered for the lock rule?', label: 'Leave counts as covered?', about: 'rec:attendanceDay' }],
   }),
 
-  /** Harbour Clinics, as the approved screens draw it (studio/design/screens: flowmap.js, plan-spec.js, interview-v2-screen.js). */
+  /**
+   * Harbour Clinics, as the approved screens draw it (studio/design/screens: flowmap.js, plan-spec.js, interview-v2-screen.js). Its skeleton compiles
+   * (`skeleton: 1`): the Brief view draws what it keeps with the data model's details, as Approve will build it. Fieldnote has none: its own fields are drawn.
+   */
   harbour: briefSchema.parse({
     app: { name: 'Harbour Clinics', slug: 'harbour', oneLiner: 'Bookings, check-in and billing for six physiotherapy clinics.', audience: 'Front desks, physiotherapists, the operations manager and patients booking online', locale: 'en-GB', currency: 'GBP', timezone: 'Europe/London' },
     context: { persona: 'manager', industry: 'Physiotherapy', scale: 'Six clinics around Edinburgh, about 300 patients', today: 'Phone calls and a shared spreadsheet', goals: 'Fewer missed appointments, and the front desk starts every day from one page', depth: 'standard' },
@@ -96,6 +99,7 @@ export const BRIEFS: Record<string, Brief> = {
     design: { direction: 'Clinical but warm: white space, a soft teal accent and large touch targets for the front desk', palette: { canvas: '#F6F8F7', ink: '#14211F', accent: '#1F7A6D' }, typeface: { heading: 'Fraunces', body: 'Inter' }, density: 'comfortable', corners: 'rounded', darkMode: false, fromPerson: true },
     demo: { personas: [{ name: 'Priya Shah', role: 'frontDesk', story: 'Runs the Harbour Quay desk on a Tuesday morning' }, { name: 'Emma Hale', role: 'physio', story: 'Sports physio with a full diary' }, { name: 'Ana Costa', role: 'manager', story: 'Watches utilisation and missed appointments across the six clinics' }, { name: 'Amina Yusuf', role: 'patient', story: 'Books a first assessment online and pays the deposit' }], volume: 'medium' },
     openQuestions: [],
+    skeleton: 1,
   }),
 
   fieldnote: briefSchema.parse({
@@ -228,7 +232,7 @@ export const TRANSCRIPTS: Record<string, Line[]> = {
     ['PERSON', 'Today’s patients, in order'],
     ['STUDIO', 'Who should hear when an appointment changes?', 'notifications', ['The patient, by text', 'The patient, by email', 'The patient and the physio', 'Decide for me'], { label: 'Who hears about changes?', about: 'rec:appointment' }],
     ['PERSON', 'The patient, by text'],
-    ['STUDIO', 'That covers everything I need. Review the brief and approve it when you’re ready to plan.', 'purpose', []],
+    ['STUDIO', 'That covers everything I need. Review the brief and approve it when you’re ready to build.', 'purpose', []],
   ],
   tidemark: [
     ['PERSON', 'Rebuild our internal work, time and attendance tool with a completely new design.'],

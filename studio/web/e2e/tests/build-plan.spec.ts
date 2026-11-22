@@ -169,10 +169,10 @@ test.describe('the plan on the Build view', () => {
     const questions = [['Who hears about changes?', 'page:appointments'], ['Do leave days count as covered?', 'rec:appointment']];
     expect((await request.patch(`${MOCK}/projects/harbour/brief`, { data: { patches: questions.map(([text, about]) => ({ path: 'openQuestions.-', value: { text, label: text, about } })) } })).ok()).toBe(true);
     await page.goto('/p/harbour?view=brief');
-    const card = page.getByRole('group', { name: 'The brief is ready to plan' });
+    const card = page.getByRole('group', { name: 'The brief is ready to build' });
     await expect(card.locator('.k-approval__meta')).toContainText('2 questions still open');
     await expect(page.locator('.s-fm [data-note]')).toHaveCount(2);
-    await card.getByRole('button', { name: /Approve the brief/ }).click();
+    await card.getByRole('button', { name: /Approve and build/ }).click();
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
     const notes = page.locator('.s-build-map [data-note]');
     await expect(notes).toHaveCount(2);
@@ -1122,7 +1122,7 @@ test.describe('one run: the plan and its build together', () => {
     const errors = consoleErrors(page);
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, onePlan: true } })).ok()).toBe(true);
     await page.goto('/p/harbour?view=brief');
-    await page.getByRole('group', { name: 'The brief is ready to plan' }).getByRole('button', { name: /Approve the brief/ }).click();
+    await page.getByRole('group', { name: 'The brief is ready to build' }).getByRole('button', { name: /Approve and build/ }).click();
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
     await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
     const seen = await watchRun(page);
