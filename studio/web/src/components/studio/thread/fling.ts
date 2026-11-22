@@ -340,7 +340,7 @@ const B_TAIL = { response: [.035, .06, .085], o: [.55, .38, .21] };
  * Bisque's shots go one at a time from one hand (the prototype's volley, §4.1): the first here holds it; the next may take it at `gunAt` (s), .2 s after a
  * fire. Each can be ended from outside (`end`: off the page, and `landed` runs).
  */
-const gun: { end(): void }[] = [];
+const gun: { end(): void; ember: boolean }[] = [];
 let gunAt = 0;
 /**
  * The shot that holds the hand counts its frames here. A shot waiting behind it that sees no new count for 2 s of its own frames ends it: it stopped without
@@ -350,7 +350,7 @@ let gunTick = 0;
 /** Where the hand that shoots is drawn now (viewport px), as the shot that holds it last read it: where the next thought waits its turn. Forgotten when no shot is left. */
 const gunPalm = { x: 0, y: 0, known: false };
 /** `s` leaves the gun; with none left, where the hand was is no longer known (the body may change before the next). */
-const unload = (s: { end(): void }) => { const i = gun.indexOf(s); if (i >= 0) gun.splice(i, 1); if (!gun.length) gunPalm.known = false; return i; };
+const unload = (s: (typeof gun)[number]) => { const i = gun.indexOf(s); if (i >= 0) gun.splice(i, 1); if (!gun.length) gunPalm.known = false; return i; };
 const now = () => performance.now() / 1000;
 
 /** A mark on the spot (§4.2): the four corners of a lock-on bracket, which turn and close in, and a ring that opens; drawn in SVG, moved and faded only. */
@@ -399,12 +399,13 @@ function shot(f: Fling): () => void {
   const M = window.Kiln?.motion, done = once(f.landed), first = f.to();
   if (!M || reduced() || !first) { f.light?.off(); done(); return () => {}; }   // nothing is thrown: a light handed to it is out
   const isEmber = f.kind === 'ember', g = MANNER.bisque.g, c = cinderNow(), at = follow(f.to, first), over = isEmber, size = MANNER.bisque.size;
-  const me = { end: () => { cancel(); fail(); } };
+  const me = { end: () => { cancel(); fail(); }, ember: isEmber };
   let U = unitOf(c);   // read again at its turn and as the ember comes out: the body's size may change meanwhile
   const lt = adopt(f, isEmber ? B_HOT : B_COOL, f.lit ?? (f.target ? [f.target] : []));   // a thought's own, handed over as it is taken, goes on from where it was
   let li = isEmber ? 0 : .22, lz = 62, spk = 0, tick = -1, stall = 0;   // a thought was lit as it orbited (§6): it keeps its glow
   // the ember answers the person's note, and use-pointing lets its pin in after 2.5 s whatever happens: it goes next, after the shot that has the hand
-  if (isEmber && gun.length) gun.splice(1, 0, me); else gun.push(me);
+  // and after any ember already waiting (first come, first served among them)
+  if (isEmber && gun.length) { let k = 1; for (let j = 1; j < gun.length; j++) if (gun[j].ember) k = j + 1; gun.splice(k, 0, me); } else gun.push(me);
   const els: (HTMLElement | null)[] = [], tails: KilnPoint[] = [];
   // a thought is on the page already (it was orbiting): it is drawn where it was taken. The ember is not, until it comes out of the hatch
   let head: HTMLElement | null = isEmber ? null : sparkEl('dab', size + 1, true);
@@ -518,7 +519,9 @@ function shot(f: Fling): () => void {
       if (phase === 'beat' && pt >= .12) { c?.cue?.('wind', Math.sign(at.x - x) || 1); phase = 'draw'; pt = 0; }
       else if (phase === 'draw' && pt >= .09) fire();
     }
-    if (mark && phase !== 'fly' && phase !== 'land') c?.attend(mark.s, 400);   // its eyes stay on the spot until it fires
+    // its eyes stay on the spot until it lands, renewed each frame: Bisque's play renews a trick's own look each frame too (play-bisque.ts `tick`), and
+    // this loop, started after the play's, runs after it in each frame, so the shot's look wins
+    if (mark && phase !== 'land') c?.attend(mark.s, 400);
     if (phase === 'fly') {
       t += dt;
       const u = Math.min(t, T), k = u / T;

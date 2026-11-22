@@ -71,8 +71,11 @@ interface Act {
    */
   eye?: Element | null;
 }
-/** A hand it reaches with: who has it, where it is sent (`to`, plus a kick spring for a recoil), and where it is drawn now. */
-interface Hand { owner: Act | null; on: boolean; to: Pt; z: number; at: Pt; last: Pt; v: number; kx: KilnSpring; ky: KilnSpring; aim: Pt; fn: () => Pt | null }
+/**
+ * A hand it reaches with: who has it, where it is sent (`to`, plus a kick spring for a recoil), and where it is drawn now. `near`: the nearest it has come
+ * to where it is sent since it was sent (a hand that goes further away again has been taken: a shot reaches for it).
+ */
+interface Hand { owner: Act | null; on: boolean; to: Pt; z: number; at: Pt; last: Pt; v: number; kx: KilnSpring; ky: KilnSpring; aim: Pt; near: number; fn: () => Pt | null }
 /** A ring's shape this frame: angle th is at middle + unit (ax cos th + bx sin th, -(ay cos th + by sin th)), z = az cos th + bz sin th. */
 interface Shape { ax: number; bx: number; ay: number; by: number; az: number; bz: number; side: [number, number]; phi: number }
 /** A ring's drawing: one group in each layer, each with a clip to its half, and a comet that turns with its thought. */
@@ -137,7 +140,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
 
   // ---- the hands
   const makeHand = (): Hand => {
-    const h: Hand = { owner: null, on: false, to: [0, 0], z: 0, at: [0, 0], last: [0, 0], v: 0, kx: M!.spring({ response: .14, damping: .66 }), ky: M!.spring({ response: .14, damping: .66 }), aim: [0, 0], fn: () => null };
+    const h: Hand = { owner: null, on: false, to: [0, 0], z: 0, at: [0, 0], last: [0, 0], v: 0, kx: M!.spring({ response: .14, damping: .66 }), ky: M!.spring({ response: .14, damping: .66 }), aim: [0, 0], near: Infinity, fn: () => null };
     h.fn = () => (h.on ? aimOf(h) : null);   // asked by the creature every frame (the array reused): the creature's `reach` lands the drawn hand on it
     return h;
   };
@@ -147,7 +150,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
    */
   const aimOf = (h: Hand) => { h.aim[0] = clamp(h.to[0] + h.kx.value, mx - 2.2 * u, mx + 2.2 * u); h.aim[1] = clamp(h.to[1] + h.ky.value, my - 2.2 * u, my + 2.2 * u); return h.aim; };
   const own = (i: 0 | 1, a: Act) => { const h = hands[i]; if (h.owner && h.owner !== a) return false; h.owner = a; return true; };
-  const reachOn = (i: 0 | 1, z: number) => { const h = hands[i]; h.on = true; h.z = z; C?.reach?.(i, h.fn, z); };
+  const reachOn = (i: 0 | 1, z: number) => { const h = hands[i]; h.on = true; h.z = z; h.near = Infinity; C?.reach?.(i, h.fn, z); };
   const give = (i: 0 | 1, a: Act) => { const h = hands[i]; if (h.owner !== a) return; h.owner = null; h.on = false; C?.reach?.(i, null); };
   /** The hand is where it was sent and has stopped there (§2.1: 1.5 px and 60 px/s, basis B; at least 2 px, since the body draws a hand a px or so off where it reaches). */
   const reached = (h: Hand, eps: number) => { aimOf(h); return Math.hypot(h.at[0] - h.aim[0], h.at[1] - h.aim[1]) < Math.max(2, eps * f) && h.v < 60 * f; };
@@ -208,6 +211,10 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   const probeNow = (): Act | null => { const b = outer(); return b && probeOf(b, b.x < mx ? 0 : 1); };
   const abortMain = () => { const a = main; main = null; a?.stop(); };
   const abortLanding = () => { const a = landing; landing = null; a?.stop(); };
+  /** Hand i holds a thought. */
+  const holding = (i: number) => { for (const b of list) if (b.state === 'held' && b.hand === i) return true; return false; };
+  /** An act is ended wherever it runs: what it held goes back onto its ring. */
+  const quit = (a: Act) => { if (a === main) abortMain(); else if (a === landing) abortLanding(); else { const k = fetches.indexOf(a); if (k >= 0) fetches.splice(k, 1)[0].stop(); } };
 
   /** A thought lands on the antenna with a blink; the hand on its side takes it and sets it on its own ring (§3.1). */
   const arrive = (b: Thought): Act | null => {
@@ -231,7 +238,8 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
         else if (phase === 1) { if (t > .1 && own(i, act)) { grip(); reachOn(i, 4 * B); phase = 2; t = 0; } }   // a beat, then the hand goes to the antenna
         else if (phase === 2) {
           grip();
-          if ((t > .03 && reached(h, 1.2)) || t > .6) { hold(b, i); phase = 3; t = 0; }
+          if (t > .03 && reached(h, 1.2)) { hold(b, i); phase = 3; t = 0; }
+          else if (t > .6) { give(i, act); settle(b); return false; }   // its hand did not come (a shot has it): the thought floats to its ring by itself
         } else if (phase === 3) {
           if (t > .05) { side(); reachOn(i, P[2] - 14 * B); phase = 4; t = 0; }   // a moment in the hand, then out to where its ring is furthest to that side
         } else if (phase === 4) {
@@ -303,7 +311,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
           tw.step(dt); stackOff = tw.value;
           if (Math.abs(tw.value) <= .02 && Math.abs(tw.velocity) <= .5) { stackOff = 0; cue('joy', .3); phase = 5; t = 0; }
         } else if (phase === 5) {
-          if (t > .4) { act.eye = null; phase = 6; t = 0; n = 0; }   // it looks away
+          if (t > .4) { act.eye = null; C?.attend(on[0].el!, 0); phase = 6; t = 0; n = 0; }   // it looks away (its last look ends now)
         } else {
           while (n < on.length && t >= .08 * n) { if (on[n].state === 'stack') release(on[n]); n++; }   // and lets them go back to their rings, .08 s apart
           if (t >= .08 * on.length + .2) { const b = on[on.length - 1]; if (b.el) C?.attend(b.el, 1500); return false; }
@@ -333,9 +341,11 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
         }
         if (phase === 0) {   // the hand to the thought on its ring; it is taken onto the tip of the hand, pointing up (B 15 px)
           h.to[0] = b.x; h.to[1] = b.y + 15 * f;
-          if ((t > .03 && reached(h, 1.5)) || t > .5) { h.to[0] = h.at[0]; h.to[1] = h.at[1]; pull(b, i, 0, -15 * f); phase = 6; t = 0; }
+          if (t > .03 && reached(h, 1.5)) { h.to[0] = h.at[0]; h.to[1] = h.at[1]; pull(b, i, 0, -15 * f); phase = 6; t = 0; }
+          else if (t > .5) { give(i, act); return false; }   // its hand did not come: the thought stays on its ring
         } else if (phase === 6) {
-          if (taken(b) || t > .55) { hold(b, i); side(); reachOn(i, P[2] - 14 * B); phase = 7; t = 0; }
+          if (taken(b)) { hold(b, i); side(); reachOn(i, P[2] - 14 * B); phase = 7; t = 0; }
+          else if (t > .55) { give(i, act); settle(b); return false; }   // (not onto the hand in time: back to its ring)
         } else if (phase === 7) {   // out to where its ring is furthest to that side, clear of the body, as a thought is set (§3.1)
           side();
           if ((t > .03 && reached(h, 1.5)) || t > .7) { ly = h.to[1]; phase = 1; t = 0; }
@@ -380,10 +390,12 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
         if (phase === 0) {
           if (b.state !== 'loose') { give(i, act); return false; }
           h.to[0] = b.x; h.to[1] = b.y;
-          if ((t > .03 && reached(h, 1.5)) || t > .5) { h.to[0] = h.at[0]; h.to[1] = h.at[1]; pull(b, i, 0, 0); cue('blink', .9); phase = 2; t = 0; }   // it snaps it up
+          if (t > .03 && reached(h, 1.5)) { h.to[0] = h.at[0]; h.to[1] = h.at[1]; pull(b, i, 0, 0); cue('blink', .9); phase = 2; t = 0; }   // it snaps it up
+          else if (t > .5) { give(i, act); release(b); return false; }   // its hand did not come: the thought floats back to its ring by itself
         } else if (phase === 2) {
           if (b.state !== 'free') { give(i, act); return false; }
-          if (taken(b) || t > .55) { hold(b, i); side(); reachOn(i, P[2] - 14 * B); phase = 1; t = 0; }
+          if (taken(b)) { hold(b, i); side(); reachOn(i, P[2] - 14 * B); phase = 1; t = 0; }
+          else if (t > .55) { give(i, act); release(b); return false; }
         } else {
           if (b.state !== 'held') { give(i, act); return false; }
           side();
@@ -644,10 +656,17 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       if (p) { h.at[0] = p[0]; h.at[1] = p[1]; } else { h.at[0] = mx + (i ? 1.05 : -1.05) * u; h.at[1] = my - .57 * u; }   // where its raised hands are, roughly, when it cannot say
       h.v = dt > 0 ? Math.hypot(h.at[0] - h.last[0], h.at[1] - h.last[1]) / dt : 0;
       h.kx.step(dt); h.ky.step(dt);
+      if (!h.on || !p || !h.owner) continue;
+      aimOf(h);
+      const d = Math.hypot(h.at[0] - h.aim[0], h.at[1] - h.aim[1]);
+      if (d < h.near) h.near = d;
+      else if (d > h.near + 10 * f && holding(i)) quit(h.owner);   // a hand taken from the thought it holds: the act lets go, and the thought floats to its ring
     }
     if (main && !main.step(dt)) main = null;
     while (!main && queue.length) main = queue.shift()!();
-    if (main?.eye?.isConnected) c.attend(main.eye, 400);   // (renewed each frame while the trick runs; a shot's own look, renewed after this, wins)
+    // (renewed each frame while the trick runs. A shot's look wins only because fling.ts's loop, started later, runs after this one in each frame and
+    // renews its own: keep the two renewals, or give the shot's look a priority)
+    if (main?.eye?.isConnected) c.attend(main.eye, 400);
     // The next thought lands as soon as the last has, whatever trick is under way (its hand waits if it is at work). While the stack has the antenna it
     // shows at once too, straight onto its ring, growing from a point, as at home.
     if (!landing && waiting.length) { const b = waiting.shift()!; if (main?.kind === 'stack') seat(b); else landing = arrive(b); }
