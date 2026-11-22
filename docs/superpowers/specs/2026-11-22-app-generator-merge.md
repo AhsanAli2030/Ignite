@@ -119,14 +119,22 @@ data model; `ScreenPage.map.sections` for the plan zoom; websites in one run.
 
 ## 5. Things to know
 
-### 5.1 The `components` dimension lowers every Brief's coverage
+### 5.1 His coverage scoring is the scoring now, and it paces our interview
 
-Coverage has eleven dimensions now (weights sum to 106 and are scaled). A Brief whose words ask for a component that
-is not recorded under `components` loses up to six points. The detector reads words: "One row per person per day"
-(an attendance record) reads as a schedule. Our mock briefs: tidemark 93 to 88, harbour 91 to 86, northwind-kitchen
-97 to 91. Our interviewer is told the catalogue now (an addendum in `interviewer.ts`) and its report names the
-unrecorded ones, so it can record them. This was not measured in a real run. Briefs made before the merge score lower
-on the real server from the first read.
+`studio/shared/src/coverage.ts` merged with no conflict: he changed lines ours had not. Every Brief scores differently:
+
+- **Rules**: one rule counts in full (ours: three). **Roles**: one described kind of person counts in full (ours: 60%).
+  **Demo data**: as many personas as there are roles, two at most. **Alerts and reports**: full when the interview
+  decided the app needs none (`notNeeded`). These make a Brief ready sooner, so our interview asks less about rules.
+- **Components**, the eleventh dimension (weights sum to 106 and are scaled): a Brief whose words ask for a component
+  that is not recorded under `components` loses up to six points. The detector reads words: "One row per person per
+  day" (an attendance record) reads as a schedule.
+
+Our mock briefs: tidemark 93 to 88, harbour 91 to 86, northwind-kitchen 97 to 91, fieldnote 37 to 41 (its count of
+questions left: 6 to 5). Our interviewer is told the catalogue now (an addendum in `interviewer.ts`) and its report
+names the unrecorded components, so it can record them. None of this was measured in a real interview. Briefs made
+before the merge score differently on the real server from the first read. The person's ruling: keep his scoring
+(as merged), or keep ours and take only `components` and `notNeeded`.
 
 ### 5.2 Other
 
@@ -165,8 +173,16 @@ npm reachable. Optional keys: `PIXABAY_API_KEY`, `PEXELS_API_KEY`, `SKETCHFAB_AP
 | Engine: `app:check` on nine apps (five of ours, four of his) | 0 errors |
 | Builder self-tests (checker, axes, families, guard, ownership) | pass |
 
-Three of our tests follow his changes on purpose: the closing-line test's scores (83 and 93 are 78 and 88 with the
-eleventh dimension), the design seed's sentence (his "frame" axis), a fake database completed for his new reads.
+Four of our tests follow his changes on purpose: the closing-line test's scores (83 and 93 are 78 and 88 under his
+scoring), the design seed's sentence (his "frame" axis), a fake database completed for his new reads, Fieldnote's
+count of questions left in the browser suite (6 is 5).
+
+**The browser suite is not finished.** The `desktop` project (1,072 checks, mock mode) was stopped by the machine
+running out of memory after 701 checks: 691 passed, 10 failed. One is explained and followed (Fieldnote's count,
+above). `app-view.spec.ts:713` (words sent while an image uploads) is a timing check and failed under a load average
+of 12. Eight are in `resilience.spec.ts` (819, 884, 904, 912, 926 for build, app and site-brief, 936 for site-brief),
+all in the last minutes before the stop; the run ended before it printed why. 371 checks did not run. The `creature`
+project, the motion gates and `next build` were not run. They are owed before this branch goes into the Studio branch.
 
 Failing before the merge on his side, not caused by it: `neutrality.ts` (23 hits on his branch; 9 more in our
 `studio-point.ts` because he has specs named `website` and `wanted`); `tsc` over `tools/modctl/src` (71 errors on both
@@ -174,4 +190,4 @@ sides); `recipes --self-test` (43 of 263 combinations refused with "a list or a 
 extract of his branch gives the same 43).
 
 Not run: anything that needs Claude, a database or a running app (`*.api.ts`, `*.journey.ts`, `crawl.ts`, the benches,
-a real interview, a real build). The browser suites: see the commit message.
+a real interview, a real build).

@@ -202,12 +202,13 @@ test.describe('the Brief view', () => {
   });
 
   test('the mock counts what is left with the API’s function: Fieldnote’s head, and `left` of every version of the brief', async ({ request, page }) => {
-    // Fieldnote is a draft at 37%, three answers in: the six things still open outweigh a standard interview's eight less three
+    // Fieldnote is a draft at 41%, three answers in: a standard interview's eight less three outweighs what is still open (one rule and one
+    // kind of person count in full since the app-generator merge, so fewer things are open than the six there were)
     const fieldnote = (await (await request.get(`${MOCK}/projects/fieldnote/brief`)).json()) as { left: number | null };
-    expect(fieldnote.left).toBe(6);
+    expect(fieldnote.left).toBe(5);
     expect(((await (await request.get(`${MOCK}/projects/tidemark/brief`)).json()) as { left: number | null }).left).toBeNull();   // approved: not being interviewed
     await page.goto('/p/fieldnote');
-    await expect(page.locator('.s-panel .k-briefpanel__head .k-briefpanel__meta[aria-live="polite"]')).toHaveText('About 6 more questions');
+    await expect(page.locator('.s-panel .k-briefpanel__head .k-briefpanel__meta[aria-live="polite"]')).toHaveText('About 5 more questions');
   });
 
   test('an API with no count shows none, never the percentage', async ({ page, request }) => {
