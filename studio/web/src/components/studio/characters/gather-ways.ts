@@ -494,7 +494,9 @@ export const gatherWays = (): Ways => {
   }
 
   // ---- into the frame
-  let handsOn = false, open = 0;
+  let handsOn = false;
+  /** Its blinks (drive.ts's, which its driver leaves to it: `drive.blink` false): when the next is due, and how far the one now is from done (s). */
+  let nextBlink = 1 + Math.random() * 3, blink = 0;
   const hs: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]], halves = [HW, HU, HW];
   function applyX(out: BodyFrame, dt: number) {
     const k = EM.cur ? EM.k : 0;
@@ -546,7 +548,8 @@ export const gatherWays = (): Ways => {
 
   return {
     emotes,
-    trip: { lead: 0, damping: .86, thrown: .78 },   // today's glide (contract-gather §6, D2, D3)
+    trip: { lead: 0, damping: .86, thrown: .78 },   // today's glide (contract-gather §6, D2, D3); no `press`: absent is Gather's own arrival press
+    drive: { blink: false },   // its driver makes no blinks: its ways draw every one, and none while drowsy, asleep or waking (the lids are the sleep's)
     shape(out, f, dt) {
       rm = reduced(); clock += dt; drvLook = f.look[0];
       out.own.gather = o;
@@ -559,8 +562,11 @@ export const gatherWays = (): Ways => {
       if (air > 0 || airV !== 0) { airV -= G_HOP * dt; air += airV * dt; if (air <= 0) { if (airV < -1) wobV -= clamp(-airV * .3, .4, 2); air = 0; airV = 0; } }
       wobV += (-90 * wob - 9 * wobV) * dt; wob += wobV * dt; if (rm) wob = wobV = 0;
       flash = Math.max(0, flash - dt * 2.5);
-      // no blinks of the driver's while it is drowsy, asleep or waking: the lids are the sleep's (contract-gather §7 `noBlink`)
-      open = Zs.mode === 'awake' || out.open >= open ? out.open : ease(open, out.open, 1, dt); out.open = open;
+      // its blinks, as the driver would make them (drive.ts: one every 2.2 to 6.2 s, .16 s long), held off while the sleep has the lids (contract-gather §7 `noBlink`)
+      if (Zs.mode !== 'awake') nextBlink = clock + 1;
+      else if (clock > nextBlink) { blink = .16; nextBlink = clock + 2.2 + Math.random() * 4; }
+      blink = Math.max(0, blink - dt);
+      if (blink > 0) out.open *= 1 - Math.sin(Math.PI * (1 - blink / .16));
       applyX(out, dt);
       look(out, dt);
       hands(out, dt);
