@@ -108,11 +108,21 @@ export const frostColours = (heat: Heat) => {
 };
 
 /**
- * The light theme's rim (this far from white toward the heat's blue, a little past it: #0b6cff for Gather; .5 in the dark) and shade (the heat's blue
- * times this: #163f80; lightened 10% in the dark). On a light page the frost reads as pale frosted glass, and these give it an edge (chosen by eye:
- * spec §11.6, contract-gather §3.7; the prototype has no light theme).
+ * The light theme (spec §11.6 and contract-gather §3.7, both amended at build; tuned by eye, as the prototype has only its dark room). The frost only adds
+ * light, so on a light page the dark theme's pale colours run past white: the blue clips first, and the glass reads paper-white with a cyan edge. Here they
+ * are deeper, from the heat's glow (`glow[0]`), so the glass tints the page:
+ * - the veil and the light through it (`milk`): `glow[0]` `MILK_TO_WHITE` of the way to white, times `MILK_DIM`;
+ * - the shade side: `glow[0]` itself;
+ * - the rim: `glow[0]` times `RIM_LIGHT`.
+ * For Gather that is milk #3b4f6b, shade #3f8fff and rim #204880. On Home at rest the rim then measures at hue 215 (it was 202, cyan) and the shade side
+ * at hue 215, a clear pale blue.
  */
-const RIM_LIGHT = 1.15, SHADE_LIGHT = .5;
+const MILK_TO_WHITE = .4, MILK_DIM = .42, RIM_LIGHT = .5;
+/**
+ * The light theme's hot heart: the heat's own ramp, as in both themes (#5cc8ff at its middle), times this, so that added to a light page it does not run
+ * past white and glare.
+ */
+const RAMP_LIGHT = .55;
 
 const _a = new THREE.Color(), _b = new THREE.Color();
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -196,12 +206,14 @@ export function gather(heat: Heat = KILN_HEAT): CreatureBody {
   const hit = { at: [0, 0, 0] as Vec3, v: [0, 0] as [number, number], mass: .7 };
   let bits = none, knock: typeof hit | null = null, knocks = -1, gz = 45, gp = .1, rp = 0;
 
-  // the light theme (contract-gather §3.7, spec §11.6): the same frost, with a deeper shade and rim, so its edge reads on a light page. The three
-  // materials share these vectors (sRGB, never `THREE.Color`: contract-gather H2).
-  const dark3 = { rim: col.rim.clone(), shade: col.shade.clone() }, light3 = { rim: WHITE.clone().lerp(G[1], RIM_LIGHT), shade: G[1].clone().multiplyScalar(SHADE_LIGHT) };
+  // the light theme (contract-gather §3.7, spec §11.6): a blue-tinted milk, shade and rim, and a dimmed hot ramp, so the frost reads blue on a light page.
+  // The three materials share these vectors (sRGB, never `THREE.Color`: contract-gather H2).
+  const G0 = V3(heat.glow[0]);
+  const dark3 = { milk: col.milk.clone(), rim: col.rim.clone(), shade: col.shade.clone(), ramp: G.map((v) => v.clone()) };
+  const light3 = { milk: G0.clone().lerp(WHITE, MILK_TO_WHITE).multiplyScalar(MILK_DIM), rim: G0.clone().multiplyScalar(RIM_LIGHT), shade: G0.clone(), ramp: G.map((v) => v.clone().multiplyScalar(RAMP_LIGHT)) };
   const fb = floatingBody({
     body, face, colours: heat, hands, size: { width: 2, height: 2.1, peek: 1.23 }, motion: GATHER_MOTION,
-    light(isLight) { const c = isLight ? light3 : dark3; col.rim.copy(c.rim); col.shade.copy(c.shade); },
+    light(isLight) { const c = isLight ? light3 : dark3; col.milk.copy(c.milk); col.rim.copy(c.rim); col.shade.copy(c.shade); for (let i = 0; i < G.length; i++) G[i].copy(c.ramp[i]); },
     place(d, f) { const o = f.own.gather; if (o) placeGather(d, o); },
     heat(h, _t, f, d) {
       const o = f.own.gather, ct = Math.cos(f.turn), st = Math.sin(f.turn), dt = f.dt;
