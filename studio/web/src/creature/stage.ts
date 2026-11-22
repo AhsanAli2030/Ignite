@@ -8,7 +8,7 @@ import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type H
 import { BODIES } from './bodies';
 import { disc, glowDisc } from './floating';
 import { mixHex, placeBits, placeFrost, tintBits } from './frost';
-import { TAU, clamp, hash, reduced } from './math';
+import { clamp, hash, reduced } from './math';
 import { BODY_PX, BOX } from './place';
 
 /** How far a body hovers over its shadow, in body heights. */
@@ -99,21 +99,24 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
   };
   const back = layerOf('k-creature-backdrop'), fore = layerOf('k-creature-front'), backdrop = back.d, front = fore.d;
   backdrop.style.overflow = 'hidden';
-  const frostEl = document.createElement('div');
-  frostEl.style.cssText = 'position:absolute;left:0;top:0;opacity:0';
-  back.box.append(frostEl);
-  /** What `follow` last wrote. */
-  let followed = '', clipped: string | null = null;
   /**
-   * How much the stage's layers show (0 to 1): they fade in and out with the body (Kiln fades its box and its layer in 180 ms) on a critically damped
-   * spring, stepped every frame by `follow`. It reaches the frost through its outline's opacity (`placeFrost` is the frost's one writer: an opacity on an
-   * ancestor would blind its blur), and the bits through their box's.
+   * The frost and the bits' box fade in and out with the body, as Kiln fades the body's box and its layer (`.k-creature`, `.k-creature-layer[hidden]`:
+   * opacity, 180 ms, ease), so all three go and come together: a timer that steps them would lag while the creature sleeps between frames. When the page
+   * hides the layer, live.ts fades the box too, so the body shows the two fades multiplied: `FADE_HIDDEN` follows that product within .016 of opacity
+   * (a curve fitted to (1 - ease)²). The frost fades by its own opacity (one on an ancestor would blind its blur), which `placeFrost` alone writes: its
+   * outline's `a`, times shown (1) or not (0).
    */
-  const fade = { v: 0, vel: 0, at: 0, drawn: -1 };
-  /** The frost's outline as drawn, with `a` times the fade; whether the body has one. */
+  const FADE = 'opacity 180ms ease', FADE_HIDDEN = 'opacity 180ms cubic-bezier(.3, .425, .1, 1.125)';
+  const frostEl = document.createElement('div');
+  frostEl.style.cssText = `position:absolute;left:0;top:0;opacity:0;transition:${FADE}`;
+  fore.box.style.opacity = '0'; fore.box.style.transition = FADE;
+  back.box.append(frostEl);
+  /** What `follow` last wrote; whether the body is shown. */
+  let followed = '', clipped: string | null = null, shown = false, wasHidden = false;
+  /** The frost's outline as drawn, its `a` times shown; whether the body has one, and the opacity it asks. */
   const outline: NonNullable<CreatureBody['frost']> = { x: 0, y: 0, rx: 1, ry: 1, sx: 1, sy: 1, roll: 0, a: 0 };
   let frosted = false, frostA = 1;
-  const placeOutline = () => { outline.a = frostA * fade.v; placeFrost(frostEl, outline, layout.unit, BOX / 2, layout.bodyY); };
+  const placeOutline = () => { outline.a = shown ? frostA : 0; placeFrost(frostEl, outline, layout.unit, BOX / 2, layout.bodyY); };
 
   /** Fits the camera to the body so it is BODY_PX tall in the box, and works out where everything is in the box. */
   function fit() {
@@ -169,12 +172,12 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
         backdrop.style.inset = m ? `${t}px ${m[2]}px ${m[3]}px ${l}px` : '0';
         back.box.style.left = `${-l}px`; back.box.style.top = `${-t}px`;
       }
-      const t = performance.now(), dt = Math.min(.05, Math.max(0, (t - fade.at) / 1000)), w = TAU / .18, to = !hidden && opacity !== '0' ? 1 : 0;
-      fade.at = t;
-      const a = fade.v - to, b = fade.vel + w * a, e = Math.exp(-w * dt);   // Kiln's exact step at damping 1, response .18 s, with no snap at the end
-      fade.v = clamp(to + (a + b * dt) * e, 0, 1); fade.vel = (b - w * (a + b * dt)) * e;
-      if (Math.abs(fade.v - to) < .002 && Math.abs(fade.vel) < .01) { fade.v = to; fade.vel = 0; }
-      if (fade.v !== fade.drawn) { fade.drawn = fade.v; fore.box.style.opacity = fade.v.toFixed(3); if (frosted) placeOutline(); }
+      const now = !hidden && opacity !== '0';
+      if (now !== shown) {
+        frostEl.style.transition = fore.box.style.transition = !now && hidden && !wasHidden ? FADE_HIDDEN : FADE;
+        shown = now; fore.box.style.opacity = now ? '1' : '0'; if (frosted) placeOutline();
+      }
+      wasHidden = hidden;
     },
     /** `sunk`: it is behind its perch's edge, and the contact shadow is not drawn. */
     draw(f: BodyFrame, sunk = false) {
