@@ -94,39 +94,53 @@ test('no cross-fade under reduced motion', async ({ page }) => {
 const store = (page: Page, character: string | null) => page.evaluate((c) => (c ? localStorage.setItem('studio-character', c) : localStorage.removeItem('studio-character')), character);
 
 /**
- * The live creature glows in the room's colour from its first frame. Gather is frosted glass over a blur of the page, so its hue is read twice (code-map H7):
- * at its first frame, where its edge and body still read blue (measured: about 1300 pixels, .98 blue) and none of it is Kiln's orange, and while it is hot,
- * after a poke, when its hottest frames lean toward the pale cyan its heat ramp ends in (up to .4 aqua by hue family): there every coloured pixel must stay on
- * the blue side (blue or aqua) and none may be orange or violet. Bisque is opaque glaze: its violet is read at its first frame. A reading waits for pixels
- * (the creature is still fading in when it is first drawn).
+ * The live creature glows in the room's colour from its first frame. Gather is frosted glass over a blur of the page, and it reads blue at rest (code-map H7
+ * feared it would not: measured on Home, about 1300 coloured pixels, .98 blue), so both characters are read at their first frame, and none of Gather is Kiln's
+ * orange. A reading waits for pixels (the creature is still fading in when it is first drawn); Gather needs over 100 of them, Bisque (opaque glaze, a soft
+ * violet, about 50 pixels at this saturation) over 30.
  */
-test("the live creature glows in the room's colour from its first frame, and Gather stays blue while it is hot", async ({ page }) => {
+test("the live creature glows in the room's colour from its first frame", async ({ page }) => {
   await page.goto('/');
-  /** The hues in the creature's hit box, once it has pixels to read. */
-  const read = async () => {
-    let seen: Awaited<ReturnType<typeof hotHues>> | undefined;
-    await expect.poll(async () => (seen = await hotHues(page, (await bodyBox(page))!)).n, { timeout: 10_000, message: 'pixels to read' }).toBeGreaterThan(30);
-    return seen!;
-  };
-  for (const [character, hue] of [[null, 'blue'], ['bisque', 'violet']] as const) {
+  for (const [character, hue, pixels] of [[null, 'blue', 100], ['bisque', 'violet', 30]] as const) {
     await store(page, character);
     await page.reload();
     await isShown(page, CREATURE, 30_000);   // the first frame it shows, not after it settles
-    const first = await read();
-    const label = `${character ?? 'gather'}: ${first.n} pixels, ${JSON.stringify(first.share)}`;
-    expect(first.share[hue], label).toBeGreaterThanOrEqual(.7);
-    if (character) continue;
-    expect(first.share.orange, label).toBeLessThanOrEqual(.05);
-    // hot: a click makes it hop and glow (at most once a second: the clicks go on while it is read, so it stays hot)
-    for (let i = 0; i < 5; i++) {
-      const b = (await bodyBox(page))!;
-      if (i % 3 === 0) await page.mouse.click(b.x + b.width / 2, b.y + b.height * .6);
-      const hot = await read();
-      const note = `hot ${i}: ${hot.n} pixels, ${JSON.stringify(hot.share)}`;
-      expect(hot.share.blue + hot.share.aqua, note).toBeGreaterThanOrEqual(.95);
-      expect(hot.share.orange, note).toBeLessThanOrEqual(.05);
-      expect(hot.share.violet, note).toBeLessThanOrEqual(.05);
-    }
+    let seen: Awaited<ReturnType<typeof hotHues>> | undefined;
+    await expect.poll(async () => (seen = await hotHues(page, (await bodyBox(page))!)).n, { timeout: 10_000, message: 'pixels to read' }).toBeGreaterThan(pixels);
+    const { n, share } = seen!;
+    const label = `${character ?? 'gather'}: ${n} pixels, ${JSON.stringify(share)}`;
+    expect(share[hue], label).toBeGreaterThanOrEqual(.7);
+    if (!character) expect(share.orange, label).toBeLessThanOrEqual(.05);
+  }
+});
+
+/**
+ * Gather read while it is hot (code-map H7), on the playground, whose creature is the same `live()` and body as Home's and whose `body.drawn.heat` says how hot it
+ * is. A poke makes it glow, and its hottest frames lean toward the heat ramp's `#5cc8ff` (hue 198, which the hue families count as aqua; measured up to .39 aqua,
+ * as little as .61 blue), so every coloured pixel must stay on the blue side (blue or aqua), and none may be orange or violet. The heat is read before and after each
+ * look: it was hot while it was read.
+ */
+test('Gather stays blue while a poke has it hot', async ({ page }) => {
+  await page.goto('/dev/creature');
+  await isShown(page, CREATURE, 30_000);
+  type Hot = { __body: { drawn: { heat: number } } };
+  await page.evaluate(async () => {
+    const w = window as unknown as Hot & { creature: { creature(make: () => Promise<unknown>): Promise<void> }; dressed(n: string): () => Promise<unknown> };
+    const make = w.dressed('gather');
+    await w.creature.creature(async () => (w.__body = (await make()) as Hot['__body']));   // kept, to read how hot it is
+  });
+  await isShown(page, CREATURE, 30_000);
+  const heat = () => page.evaluate(() => (window as unknown as Hot).__body.drawn.heat);
+  for (let i = 0; i < 5; i++) {
+    if ((await heat()) < .5) { const b = (await bodyBox(page))!; await page.mouse.click(b.x + b.width / 2, b.y + b.height * .6); }   // a poke (at most one a second)
+    await expect.poll(heat, { timeout: 5000, message: `hot before look ${i}` }).toBeGreaterThan(.5);
+    let seen: Awaited<ReturnType<typeof hotHues>> | undefined;
+    await expect.poll(async () => (seen = await hotHues(page, (await bodyBox(page))!)).n, { timeout: 10_000, message: 'pixels to read' }).toBeGreaterThan(100);
+    const { n, share } = seen!, note = `hot ${i}: ${n} pixels, ${JSON.stringify(share)}`;
+    expect(await heat(), `hot after look ${i}`).toBeGreaterThan(.3);
+    expect(share.blue + share.aqua, note).toBeGreaterThanOrEqual(.95);
+    expect(share.orange, note).toBeLessThanOrEqual(.05);
+    expect(share.violet, note).toBeLessThanOrEqual(.05);
   }
 });
 

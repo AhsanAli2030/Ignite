@@ -1018,7 +1018,7 @@ test.describe('the two characters, played and left alone', () => {
       expect(errors).toEqual([]);
     });
 
-    test(`${name}: under reduced motion no emote plays, and it still goes to sleep in its own still pose`, async ({ page }) => {
+    test(`${name}: under reduced motion no emote plays, and it still goes to sleep`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await playground(page, name);
       const id = (await emotes(page))[0];
@@ -1032,6 +1032,8 @@ test.describe('the two characters, played and left alone', () => {
       expect(seen.filter(Boolean), 'emotes drawn').toEqual([]);
       await doze(page);
       await expect.poll(() => rest(page), { timeout: 15_000, message: 'asleep' }).toBe('asleep');
+      // and the body is drawn asleep: the frame it was last given says so (it wears the rest the page holds), with no emote in it
+      await expect.poll(() => page.evaluate(() => (window as unknown as Win).__body.drawn.rest), { timeout: 10_000, message: 'drawn asleep' }).toBe('asleep');
       expect(await playing(page)).toBeNull();
     });
   }

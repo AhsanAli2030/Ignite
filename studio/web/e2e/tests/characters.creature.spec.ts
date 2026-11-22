@@ -278,12 +278,15 @@ test.describe('the characters', () => {
       expect(ids.filter((id) => !own[n].includes(id)), `${n}: emotes that are not its own`).toEqual([]);
       expect(ids.filter((id, i) => id === ids[i - 1]), `${n}: the same emote twice running`).toEqual([]);
       expect(rests, `${n}: where it was on the ladder`).toEqual(['awake', 'drowsy', 'asleep']);
-      const first = log[n].find((l) => l.emote)!.t, drowsy = log[n].find((l) => l.rest === 'drowsy')!.t;
-      // (the clock started a little before this page noted its first look, when the entrance was over: the bounds have a second or two of slack)
-      expect(first, `${n}: ms to its first emote (6 to 10.5 s on the showcase clock)`).toBeGreaterThan(4000);
-      expect(first, `${n}: ms to its first emote (6 to 10.5 s on the showcase clock)`).toBeLessThan(14_000);
-      expect(drowsy, `${n}: ms to drowsy (25 s on the showcase clock)`).toBeGreaterThan(22_000);
-      expect(drowsy, `${n}: ms to drowsy (25 s on the showcase clock)`).toBeLessThan(32_000);
+      // the order and the gaps between them, not when the page first looked (the showcase clock started a little before it did): the first emote comes before drowsy
+      // by at least ten seconds (6 to 10.5 s, against 25), emotes start 5 to 16 s apart (6 to 13 s, and never sooner than one's length and 1.2 s), and it is asleep
+      // 3 to 8 s after drowsy (5 s)
+      const starts = log[n].filter((l) => l.emote).map((l) => l.t), drowsy = log[n].find((l) => l.rest === 'drowsy')!.t, asleep = log[n].find((l) => l.rest === 'asleep')!.t;
+      expect(starts[0], `${n}: its first emote comes before it is drowsy`).toBeLessThan(drowsy);
+      expect(drowsy - starts[0], `${n}: ms from its first emote to drowsy`).toBeGreaterThan(10_000);
+      expect(starts.slice(1).map((t, i) => Math.round(t - starts[i])).filter((gap) => gap < 5000 || gap > 16_000), `${n}: ms between the starts of its emotes, out of 5 to 16 s`).toEqual([]);
+      expect(asleep - drowsy, `${n}: ms from drowsy to asleep`).toBeGreaterThan(3000);
+      expect(asleep - drowsy, `${n}: ms from drowsy to asleep`).toBeLessThan(8000);
       expect(log[n].filter((l) => l.emote && l.t > drowsy), `${n}: an emote after it was drowsy`).toEqual([]);
     }
     // the pointer comes to Gather, far from Bisque: Gather wakes, Bisque sleeps on

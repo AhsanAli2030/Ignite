@@ -10,7 +10,7 @@ import { hotHues } from '../creature-kit';
 test.use({ body: 'gather' });
 test.describe.configure({ timeout: 60_000 });
 
-type State = { x: number; y: number; h: number };
+type State = { x: number; y: number; h: number; heat: number };
 const state = (page: Page, name: string) => page.evaluate((n) => (document.querySelector('.s-chars__canvas') as unknown as { lineup: { state(n: string): State } }).lineup.state(n), name);
 /** The line is drawn and every character stands still on it. */
 const ready = async (page: Page) => {
@@ -47,19 +47,23 @@ test('each character on the lineup glows in its own colours', async ({ page }) =
 });
 
 /**
- * Gather read while it is hot (code-map H7: it is frosted glass at rest, and a poke makes it glow): its hottest frames lean toward the pale cyan its heat ramp
- * ends in (measured: up to .35 aqua by hue family, the rest blue), so every coloured pixel must stay on the blue side (blue or aqua), and none be orange or violet.
+ * Gather read while it is hot (code-map H7: it reads blue at rest, and a poke makes it glow): its hottest frames lean toward the heat ramp's `#5cc8ff` (hue 198, which
+ * the hue families count as aqua; measured up to .35 aqua, the rest blue), so every coloured pixel must stay on the blue side (blue or aqua), and none be orange or violet.
+ * `state().heat` says how hot it is, read before and after each look: it was hot while it was read.
  */
 test('Gather stays blue while a poke has it hot', async ({ page }) => {
   await page.goto('/characters');
   await ready(page);
   const place = page.locator('.s-chars__place[data-character="gather"]');
   const b = (await place.boundingBox())!;
+  const heat = async () => (await state(page, 'gather')).heat;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height * .5, { steps: 4 });
   for (let i = 0; i < 5; i++) {
-    if (i % 3 === 0) await page.mouse.click(b.x + b.width / 2, b.y + b.height * .5);   // a poke, at most once a second: it stays hot while it is read
+    if ((await heat()) < .5) await page.mouse.click(b.x + b.width / 2, b.y + b.height * .5);   // a poke (at most one a second)
+    await expect.poll(heat, { timeout: 5000, message: `hot before look ${i}` }).toBeGreaterThan(.5);
     const { n, share } = await read(page, 'gather');
     const note = `hot ${i}: ${n} pixels, ${JSON.stringify(share)}`;
+    expect(await heat(), `hot after look ${i}`).toBeGreaterThan(.3);
     expect(n, note).toBeGreaterThan(100);
     expect(share.blue + share.aqua, note).toBeGreaterThanOrEqual(.95);
     expect(share.orange, note).toBeLessThanOrEqual(.05);

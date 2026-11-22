@@ -830,14 +830,16 @@ function playing(who: Who) {
 }
 
 /**
- * What a landing does when what it landed on goes (design §4.4, contract-gather D8: the landing follows its target while the target is in the page, and a
- * target that goes fades it out over .3 s where it last was; it never jumps to the window's middle). The wait-lab (`/dev/interview`) throws each spark
- * at a map piece and asks `to()` for it with `el.isConnected ? midOf(el) : null`, as the brief does for a section. The page here takes the piece away
- * in the frame after the first bead appears (a bead stays up to 2.35 s, so it is far from its natural end), and notes the bead and every other landing
- * then in the page, once a frame, until they are gone.
+ * What a landing does while its target is in the page, and when it goes (design §4.4, contract-gather D8: the landing follows its target while the target is in
+ * the page, and a target that goes fades it out over .3 s where it last was; it never jumps to the window's middle). The wait-lab (`/dev/interview`) throws each
+ * spark at a map piece and asks `to()` for it with `el.isConnected ? midOf(el) : null`, as the brief does for a section. The page here, in the frame after the first
+ * bead appears, scrolls the map's panel a few px (the bead must go with its piece), then takes the piece away (a bead stays up to 2.35 s, so it is far from its natural
+ * end), and notes the bead and every other landing then in the page, once a frame, until they are gone.
  */
 type Gone = {
   error?: string;
+  /** The panel was scrolled `scrolled` px under the bead, and the bead moved up `moved` px with it, in `frames` frames. */
+  followed: { scrolled: number; moved: number; frames: number };
   /** Where the bead was when its piece went, and the piece's box. */
   start: { x: number; y: number }; former: R;
   /** The bead each frame: ms since the piece went, its middle, its opacity. */
@@ -845,9 +847,11 @@ type Gone = {
   /** The landings that were in the page when it went, and when each left it (ms; null: still there after 3 s). */
   left: { kind: string | undefined; at: number | null }[];
 };
-const armRemoval = (page: Page) => page.evaluate(() => {
+const SCROLL_BY = 12;
+const armRemoval = (page: Page, by: number) => page.evaluate((by) => {
   const w = window as unknown as { __gone: Gone | 'armed' | null };
   w.__gone = 'armed';
+  const none = { scrolled: 0, moved: 0, frames: 0 }, empty = { l: 0, t: 0, r: 0, b: 0 };
   const mo = new MutationObserver((list) => {
     for (const m of list) for (const n of m.addedNodes) {
       if (!(n instanceof HTMLElement) || !n.matches('.s-land[data-kind="bead"]')) continue;
@@ -855,38 +859,60 @@ const armRemoval = (page: Page) => page.evaluate(() => {
       requestAnimationFrame(() => {   // after its first frame has placed it
         const box = (r: DOMRect) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom });
         const mid = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-        const start = mid(n), piece = document.elementsFromPoint(start.x, start.y).map((e) => e.closest('[data-lab]')).find(Boolean);
-        if (!piece) { w.__gone = { error: `no map piece under the bead at ${start.x.toFixed(0)}, ${start.y.toFixed(0)}`, start, former: { l: 0, t: 0, r: 0, b: 0 }, samples: [], left: [] }; return; }
-        const former = box(piece.getBoundingClientRect()), present = [...document.querySelectorAll<HTMLElement>('.s-land')];
-        const left: Gone['left'] = present.map((e) => ({ kind: e.dataset.kind, at: null })), samples: Gone['samples'] = [], t0 = performance.now();
-        piece.remove();
-        const tick = () => {
-          const t = performance.now() - t0;
-          present.forEach((e, i) => { if (!e.isConnected && left[i].at === null) left[i].at = t; });
-          if (n.isConnected) samples.push({ t, ...mid(n), o: +getComputedStyle(n).opacity });
-          if (left.every((l) => l.at !== null) || t > 3000) { w.__gone = { start, former, samples, left }; return; }
-          requestAnimationFrame(tick);
+        const first = mid(n), piece = document.elementsFromPoint(first.x, first.y).map((e) => e.closest('[data-lab]')).find(Boolean) as HTMLElement | undefined;
+        const fail = (error: string) => { w.__gone = { error, followed: none, start: first, former: empty, samples: [], left: [] }; };
+        if (!piece) return fail(`no map piece under the bead at ${first.x.toFixed(0)}, ${first.y.toFixed(0)}`);
+        const panel = piece.closest<HTMLElement>('.wl-panel');
+        if (!panel) return fail('the piece is not in the map panel');
+        if (panel.scrollHeight - panel.clientHeight < 4 * by) { const room = document.createElement('div'); room.style.height = '400px'; panel.append(room); }   // (a window tall enough for the map to fit: give it room to scroll)
+        const was = panel.scrollTop;
+        panel.scrollTop = was + by;
+        const scrolled = panel.scrollTop - was;
+        let frames = 0;
+        const follow = () => {   // the bead goes with its piece: up by what the panel scrolled (a few frames, and its own settling is under 2 px)
+          const moved = first.y - mid(n).y;
+          if (Math.abs(moved - scrolled) < 3 || ++frames > 90) return gone({ scrolled, moved, frames });
+          requestAnimationFrame(follow);
         };
-        tick();
+        const gone = (followed: Gone['followed']) => {
+          const start = mid(n), former = box(piece.getBoundingClientRect()), present = [...document.querySelectorAll<HTMLElement>('.s-land')];
+          const left: Gone['left'] = present.map((e) => ({ kind: e.dataset.kind, at: null })), samples: Gone['samples'] = [], t0 = performance.now();
+          piece.remove();
+          const tick = () => {
+            const t = performance.now() - t0;
+            present.forEach((e, i) => { if (!e.isConnected && left[i].at === null) left[i].at = t; });
+            if (n.isConnected) samples.push({ t, ...mid(n), o: +getComputedStyle(n).opacity });
+            if (left.every((l) => l.at !== null) || t > 3000) { w.__gone = { followed, start, former, samples, left }; return; }
+            requestAnimationFrame(tick);
+          };
+          tick();
+        };
+        follow();
       });
       return;
     }
   });
   mo.observe(document.body, { childList: true });
-});
+}, by);
 function lingering(who: 'gather' | 'bisque') {
-  test('a landing whose target goes is faded out where it was, in about .3 s, and does not jump', async ({ page }) => {
+  test('a landing follows its target while it is in the page, and when the target goes it is faded out where it was, in about .3 s, and does not jump', async ({ page }) => {
     await open(page, who, '/dev/interview');
-    await armRemoval(page);
+    await armRemoval(page, SCROLL_BY);
     await page.keyboard.press('1');
     await page.waitForFunction(() => { const g = (window as unknown as { __gone: unknown }).__gone; return !!g && g !== 'armed'; }, undefined, { timeout: 45_000 });
     const g = (await page.evaluate(() => (window as unknown as { __gone: Gone }).__gone)) as Gone;
     expect(g.error).toBeUndefined();
-    const { former, start, samples } = g;
-    // the check means something: the piece is not where a jump to the window's middle would land
+    const { former, start, samples, followed } = g;
+    // it follows: the map's panel scrolled under it, and it went up with its piece
+    expect(followed.scrolled, 'px the map panel scrolled').toBeGreaterThanOrEqual(SCROLL_BY - 1);
+    expect(Math.abs(followed.moved - followed.scrolled), `px the bead was short of or past its piece's move (it moved ${followed.moved.toFixed(1)}, in ${followed.frames} frames)`).toBeLessThan(3);
+    // the check means something: the piece is far from where a jump to the window's middle would land (its box less 12 px of slack does not hold the middle, nor is the bead within 28 px of it)
     const view = page.viewportSize()!, [mx, my] = [view.width / 2, view.height / 2];
-    expect(former.l < mx && former.r > mx && former.t < my && former.b > my, 'the piece is at the window’s middle').toBe(false);
-    expect(samples.length, 'frames noted while it faded').toBeGreaterThan(2);
+    expect(former.l - 12 < mx && former.r + 12 > mx && former.t - 12 < my && former.b + 12 > my, 'the piece is at the window’s middle').toBe(false);
+    expect(Math.hypot(start.x - mx, start.y - my), 'px from the bead to the window’s middle').toBeGreaterThan(28);
+    // a fade is frames, not a step: at about 20 frames a second (Kiln's run caps a frame at .05 s) .3 s is six or more of them
+    expect(samples.length, 'frames noted while it faded').toBeGreaterThanOrEqual(5);
+    expect(samples.some((s) => s.o > .05 && s.o < .95), 'a frame part way through the fade').toBe(true);
     // where it was: inside the box its piece had, the whole way (a settling bead moves a few px; a jump to the middle or to 0, 0 is far more)
     const off = samples.map((s) => ({ t: Math.round(s.t), x: Math.round(s.x), y: Math.round(s.y) })).filter((s) => s.x < former.l - 12 || s.x > former.r + 12 || s.y < former.t - 12 || s.y > former.b + 12);
     expect(off, `frames in which the bead was away from where its piece was (${JSON.stringify(former)})`).toEqual([]);
@@ -894,12 +920,13 @@ function lingering(who: 'gather' | 'bisque') {
     // fading: the opacity only goes down, and it is nearly nothing at the last frame
     expect(samples.filter((s, i) => i && s.o > samples[i - 1].o + .02).map((s) => s.t), 'frames in which it got brighter').toEqual([]);
     expect(samples.at(-1)!.o, 'its last opacity').toBeLessThan(.2);
-    // gone well before its own end (it had about 2.3 s to go); about .3 s, here with the slack of a software-drawn page
+    // about .3 s (measured 390 to 430 ms with the slack of a software-drawn page): not a pop (over 100 ms) and nowhere near its own end, which was about 2.3 s off
     const bead = g.left.find((l) => l.kind === 'bead')!;
     expect(bead.at, 'ms for the bead to be gone').not.toBeNull();
-    expect(bead.at!, 'ms for the bead to be gone').toBeLessThan(1500);
+    expect(bead.at!, 'ms for the bead to be gone').toBeGreaterThan(100);
+    expect(bead.at!, 'ms for the bead to be gone').toBeLessThan(800);
     // and everything else that was left on the page goes with it, none of it left hanging over a target that is gone
-    expect(g.left.filter((l) => l.at === null || l.at > 1500), 'landings still there 1.5 s after their target went').toEqual([]);
+    expect(g.left.filter((l) => l.at === null || l.at > 800), 'landings still there .8 s after their target went').toEqual([]);
     expect(await page.locator('.k-toast').count()).toBe(0);
   });
 }
