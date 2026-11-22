@@ -65,19 +65,19 @@ interface Thought {
   back: boolean; li: number;
 }
 /** Something it does, a frame at a time. `step` says whether it goes on; `stop` ends it at once, putting what it held back on its ring. */
-interface Act { kind: 'arrive' | 'scan' | 'stack' | 'probe' | 'fetch' | 'pocket'; has(b: Thought): boolean; step(dt: number): boolean; stop(): void }
+interface Act { kind: 'arrive' | 'scan' | 'stack' | 'probe' | 'fetch' | 'pocket'; has(b: Thought): boolean; step(dt: number): boolean; stop(): void; /** The pocket: more thoughts were given to it. */ more?(): void }
 /**
  * A hand it reaches with: who has it, where it is sent (`to`, plus a kick spring for a recoil), and where it is drawn now. `ex`, `ey`: how far the drawn
  * hand stays from where it was sent, learned while it holds still and added to where it is sent, so the drawn hand lands on the point (the creature's
- * `reach` leaves out the body's turn as it draws a hand, a few px when it looks aside).
+ * `reach` leaves out the body's turn as it draws a hand, a few px when it looks aside). Remove `ex`, `ey` when L7's `fromPage` includes the turn.
  */
 interface Hand { owner: Act | null; on: boolean; to: Pt; z: number; at: Pt; last: Pt; v: number; kx: KilnSpring; ky: KilnSpring; ex: number; ey: number; aim: Pt; out: Pt; fn: () => Pt | null }
 /** A ring's shape this frame: angle th is at middle + unit (ax cos th + bx sin th, -(ay cos th + by sin th)), z = az cos th + bz sin th. */
 interface Shape { ax: number; bx: number; ay: number; by: number; az: number; bz: number; side: [number, number]; phi: number }
 /** A ring's drawing: one group in each layer, each with a clip to its half, and a comet that turns with its thought. */
-interface RingEl { g: SVGGElement[]; turn: SVGGElement[]; clip: SVGRectElement[]; a: number; shown: boolean; head: number; m: string; r: string; c: string; o: string }
+interface RingEl { g: SVGGElement[]; turn: SVGGElement[]; clip: SVGRectElement[]; a: number; k: number; shown: boolean; head: number; m: string; r: string; c: string; o: string }
 /** An answer lit as it is read: a window over a copy of its box, moved so the copy is uncovered from the left (§3.3). */
-interface Glow { el: HTMLElement; fill: HTMLElement; chip: Element | null; w: number; a: number; hold: number; lit: number }
+interface Glow { el: HTMLElement; fill: HTMLElement; chip: Element | null; w: number; a: number; hold: number; lit: number; /** Its answer's box, read at the start of the frame. */ r: DOMRect | null }
 
 let ids = 0;
 
@@ -87,8 +87,15 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   const OVER = man.size / 2 + 1, GAP = man.size + 1;
   let M: KilnMotion | null = null;
   let list: Thought[] = [], going: Thought[] = [];
-  let main: Act | null = null, ending: Act | null = null, endStop: (() => void) | null = null;
-  const queue: (() => Act | null)[] = [], fetches: Act[] = [];
+  /**
+   * What it does, each in its own slot: `main`, the trick under way (scan, probe, stack; the schedule waits for it, and the next waits in `queue`);
+   * `landing`, the thought arriving now, with the thoughts still to land after it in `waiting` (each lands as soon as the last has, so a thought from
+   * Studio shows at once, even mid-trick); `fetches`, the hands bringing back batted thoughts; `ending`, the pocket after the wait.
+   */
+  let main: Act | null = null, landing: Act | null = null, ending: Act | null = null, endStop: (() => void) | null = null;
+  const queue: (() => Act | null)[] = [], fetches: Act[] = [], waiting: Thought[] = [];
+  /** Thoughts that have gone: their light fades out (§6, 22/s) where they were last. */
+  const dim: Thought[] = [];
   let X: PlayCtx | null = null, C: CinderApi | null = null, clock = 0, retry = 0;
   /** The body this frame: its middle (page px), px per unit, B px in page px, the antenna's tip, the hatch. */
   let mx = 0, my = 0, u = 32.9, f = u * B, tipX = 0, tipY = 0, mouX = 0, mouY = 0, seen = false, placed = false;
@@ -98,9 +105,11 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   // what it draws with, made with its first thought
   let rc: KilnPoint, low: KilnSpring, spin: KilnSpring, scanX: KilnSpring, hands: [Hand, Hand], scanLt: Light;
   let layers: SVGSVGElement[] = [], rings: RingEl[] = [], head: HTMLElement | null = null;
-  const glows: Glow[] = [], scan = { on: false, chip: null as Element | null, w: 0, a: 0, o: '', lit: false };
+  const glows: Glow[] = [], scan = { on: false, chip: null as Element | null, r: null as DOMRect | null, w: 0, a: 0, o: '', lit: false };
 
   const cue = (k: Cue, v?: number) => C?.cue?.(k, v);
+  /** The stack's servo twitch toward `side` (§3.4: the lid jolts, roll 90 deg/s, yaw 260 deg/s). The cue table has no twitch yet: recoil is the nearest. */
+  const twitch = (side: number) => cue('recoil', side);   // Task 10: cue('twitch', side)
   const slotOf = (i: number) => OMEGA * clock + i * TAU / 3;
   /** Where angle th of ring i is: page px into out[0], out[1], and z (units) into out[2]. */
   const ringAt = (i: number, th: number, out: Vec3) => {
@@ -152,7 +161,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     hand: 1, grab: [0, 0], touched: false, age: 0, slot: 0, back: false, li: 0,
   });
   const show = (b: Thought) => { if (!b.el) { b.el = sparkEl(man.shape, D, true); b.el.style.transform = 'scale(0)'; } };
-  const drop = (b: Thought) => { b.el?.remove(); b.el = null; b.lt.off(); b.state = 'gone'; };
+  const drop = (b: Thought) => { if (b.state === 'gone') return; b.el?.remove(); b.el = null; b.state = 'gone'; if (b.li > .003) dim.push(b); else b.lt.off(); };
   /** From wherever it is, onto its ring: at the angle nearest it, at the speed it has along the ring; the rest is an offset that springs away (§3.1). */
   function release(b: Thought) {
     let best = 0, bd = Infinity;
@@ -193,6 +202,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   // ---- what it does
   const start = (make: () => Act | null) => { if (main) queue.push(make); else main = make(); };
   const abortMain = () => { const a = main; main = null; a?.stop(); };
+  const abortLanding = () => { const a = landing; landing = null; a?.stop(); };
 
   /** A thought lands on the antenna with a blink; the hand on its side takes it and sets it on its own ring (§3.1). */
   const arrive = (b: Thought): Act | null => {
@@ -241,7 +251,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
           if (!chip) return false;
           if (!chip.isConnected) return true;
           const r = chip.getBoundingClientRect();
-          scan.chip = chip; scan.w = r.width; scan.on = true; scanX.set(0);
+          scan.chip = chip; scan.r = r; scan.w = r.width; scan.on = true; scanX.set(0);
           glowFor(chip, r); scanLt.on([chip]); C?.attend(head!, 900);
           phase = 1; t = 0;
         } else if (phase === 1) { if (t > (n ? .1 : .22)) { scanX.to(scan.w, { response: .3, damping: 1 }); phase = 2; t = 0; } }   // a saccade to its start, a beat
@@ -253,16 +263,21 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   };
 
   /** Its thoughts set precisely over its head, dead still; then the top one starts to go, and a servo twitch puts the stack straight (§3.4). */
-  const stackOf = (on: Thought[]): Act => {
-    let phase = 0, t = 0, n = 0;
+  const stackOf = (): Act => {
+    let phase = -1, t = 0, n = 0, on: Thought[] = [];
     const tw = M!.spring({ response: .07, damping: .5 });
-    stackOff = stackV = 0; falling = false;
-    C?.attend(on[Math.min(1, on.length - 1)].el!, 3600);   // it looks at the middle slot
     const near = () => { for (const b of on) { goalOf(b, GL); if (Math.hypot(b.x - GL[0], b.y - GL[1]) >= .8) return false; } return true; };
     return {
-      kind: 'stack', has: (b) => on.includes(b),
+      kind: 'stack', has: (b) => on.includes(b) && (b.state === 'free' || b.state === 'stack'),   // a thought already let go is on its ring again
       step(dt) {
         t += dt;
+        if (phase === -1) {   // the antenna is free (a thought landing there first), then the thoughts on their rings are the stack
+          if (landing) return true;
+          on = list.filter(onRing);
+          if (on.length < 2) return false;
+          stackOff = stackV = 0; falling = false; phase = 0; t = 0;
+          C?.attend(on[Math.min(1, on.length - 1)].el!, 3600);   // it looks at the middle slot
+        }
         if (phase === 0) {   // each to its slot, .13 s apart
           while (n < on.length && t >= .13 * n) { on[n].slot = n; free(on[n], 'slot', .19, .68, 'free'); n++; }
           if (t >= .13 * on.length) { phase = 1; t = 0; }
@@ -273,7 +288,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
         } else if (phase === 3) {
           if (Math.abs(stackOff) > 4.2 || t > 1.4) {
             // the twitch: the lid jolts against it, the antenna blinks, and the stack springs straight in a frame or two
-            falling = false; cue('recoil', -Math.sign(stackOff)); cue('blink', .8);
+            falling = false; twitch(-Math.sign(stackOff)); cue('blink', .8);
             tw.set(stackOff); tw.to(0); phase = 4; t = 0;
           }
         } else if (phase === 4) {
@@ -294,12 +309,19 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   /** One thought taken off its ring by the hand on its side, shot straight up and caught by that hand at the same point (§5 "Probe"). */
   const probeOf = (b: Thought, i: 0 | 1): Act | null => {
     const h = hands[i];
-    let phase = 0, t = 0, ly = 0;
+    let phase = -1, t = 0, ly = 0;
     const side = () => { ringAt(b.ring, shapes[b.ring].side[i], P); h.to[0] = P[0] - b.grab[0]; h.to[1] = P[1] - b.grab[1]; };
     const act: Act = {
       kind: 'probe', has: (x) => x === b,
       step(dt) {
         t += dt;
+        if (phase === -1) {   // its hand, once it is free (a thought landing may have it)
+          if (b.state !== 'orbit') return false;
+          if (!own(i, act)) return true;
+          h.to[0] = b.x; h.to[1] = b.y + 15 * f; reachOn(i, b.z - 14 * B);
+          C?.attend(b.el!, 2600);
+          phase = 0; t = 0;
+        }
         if (phase === 0) {   // the hand to the thought on its ring; it is taken onto the tip of the hand, pointing up (B 15 px)
           h.to[0] = b.x; h.to[1] = b.y + 15 * f;
           if ((t > .03 && reached(h, 1.5)) || t > .5) { h.to[0] = h.at[0]; h.to[1] = h.at[1]; pull(b, i, 0, -15 * f); phase = 6; t = 0; }
@@ -312,11 +334,9 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
           if (t > .12) { h.to[1] = ly + 5 * f; phase = 2; t = 0; }   // aimed up, a beat; then it draws back a hair
         } else if (phase === 2) {
           if (t > .09) {
-            const x = X!, top = x.rail ? x.rail.top + 24 : 0;
-            let H = clamp(b.y - top, 70, 110);   // as high as the room over the hand allows (P), from 70 to 110 px: .73 to .92 s up and down
-            if (x.homed) H = Math.min(H, b.y - x.roof);
+            const H = height(b.y);
             h.to[1] = ly;
-            if (H < 5) { release(b); give(i, act); retry = .3; return false; }   // at home with no room under the rail's words: it holds, and tries again
+            if (H < 5) { release(b); give(i, act); retry = .3; return false; }   // the room went while it aimed (the page moved): it holds, and tries again
             b.state = 'up'; b.vx = 0; b.vy = -Math.sqrt(2 * G * H);
             h.ky.push(190 * f); cue('blink', .8);   // the recoil, weaker than a shot's: the hand kicks down
             phase = 3; t = 0;
@@ -329,11 +349,15 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       },
       stop() { give(i, act); settle(b); },
     };
-    if (!own(i, act)) return null;
-    h.to[0] = b.x; h.to[1] = b.y + 15 * f; reachOn(i, b.z - 14 * B);
-    C?.attend(b.el!, 2600);
+    ringAt(b.ring, shapes[b.ring].side[i], P);
+    if (height(P[1]) < 5) { retry = .3; return null; }   // at home with no room under the rail's words for a toss from its side: it holds, and tries again (today's)
     return act;
   };
+  /**
+   * How high a probe from `y` goes: as high as the room over it allows (P), 70 to 106 px, so up and down takes .73 to .9 s (§4.9's longest flight;
+   * §5's 110 px would take .92 s); at home no higher than the rail's words.
+   */
+  const height = (y: number) => { const x = X!, top = x.rail ? x.rail.top + 24 : 0, H = clamp(y - top, 70, 106); return x.homed ? Math.min(H, y - x.roof) : H; };
 
   /** A thought the pointer batted: the nearer hand snaps out to it, takes it and sets it back on its ring (§5 "Bat"). */
   const fetchOf = (b: Thought, i: 0 | 1): Act => {
@@ -371,26 +395,30 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
    * of the antenna, happy eyes and proud hands (§5 "Glad ring").
    */
   const pocketOf = (glad: boolean): Act => {
-    let phase = glad ? 0 : 1, t = 0, n = 0, twice = false;
+    // phase 2: the next thought leaves at `next`, .05 s after the last; what is still out at `until` is taken in at once
+    let phase = glad ? 0 : 1, t = 0, n = 0, twice = false, next = 0, until = 0;
     const act: Act = {
       kind: 'pocket', has: (b) => going.includes(b),
+      /** More thoughts (a second `end` while it pockets): they go in after the others, with the time each needs. */
+      more() { if (phase === 2) { next = Math.max(next, t); until = Math.max(until, next + 1.2); } },   // the 1.2 s the first had, from when these start
       step(dt) {
         t += dt;
         if (phase === 0) {
           proud();
           if (!twice && t > .2) { twice = true; cue('blink', 1); }
           if ((Math.abs(spin.value - 360) < .5 && Math.abs(spin.velocity) < 5) || t > 1.6) { spin.set(0); give(0, act); give(1, act); phase = 1; t = 0; }   // 360 is 0 again
-        } else if (phase === 1) { cue('open', 0); phase = 2; t = 0; }
+        } else if (phase === 1) { cue('open', 0); phase = 2; t = 0; next = .06; until = 1.2; }   // at most 1.2 s (the prototype's stow)
         else {
-          while (n < going.length && t >= .06 + .05 * n) {
+          while (n < going.length && t >= next) {
             const b = going[n++];
+            next += .05;
             if (b.state === 'gone') continue;
             free(b, 'mouth', .13, .75, 'stow');
             if (n === 1 && b.el) C?.attend(b.el, 900);
           }
           let left = 0;
           for (const b of going) if (b.state !== 'gone') left++;
-          if ((n >= going.length && !left) || t > 1.2) { for (const b of going) drop(b); going = []; cue('shut'); return false; }
+          if ((n >= going.length && !left) || t > until) { for (const b of going) drop(b); going = []; cue('shut'); return false; }
         }
         return true;
       },
@@ -421,7 +449,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       return s;
     });
     rings = RINGS.map((_, i) => {
-      const ring: RingEl = { g: [], turn: [], clip: [], a: 0, shown: false, head: 0, m: '', r: '', c: '', o: '' };
+      const ring: RingEl = { g: [], turn: [], clip: [], a: 0, k: 0, shown: false, head: 0, m: '', r: '', c: '', o: '' };
       layers.forEach((s, L) => {
         const clip = document.createElementNS(SVG, 'clipPath'), rect = document.createElementNS(SVG, 'rect');
         clip.id = `${id}-${i}-${L}`; clip.setAttribute('clipPathUnits', 'userSpaceOnUse');
@@ -452,11 +480,11 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     if (!g) {
       const el = document.createElement('i'), fill = document.createElement('i');
       el.className = 's-scan-glow'; el.setAttribute('aria-hidden', 'true'); el.append(fill); document.body.append(el);
-      g = { el, fill, chip: null, w: 0, a: 0, hold: 0, lit: 0 };
+      g = { el, fill, chip: null, w: 0, a: 0, hold: 0, lit: 0, r: null };
       glows.push(g);
     }
     if (g.chip !== chip) { g.lit = 0; g.a = 0; }
-    g.chip = chip; g.w = r.width;
+    g.chip = chip; g.r = r; g.w = r.width;
     g.el.style.width = `${r.width}px`; g.el.style.height = `${r.height}px`; g.el.style.borderRadius = getComputedStyle(chip).borderRadius;   // a copy of the answer's box (once, as it starts)
   }
 
@@ -468,12 +496,13 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       if (!b) for (const x of going) if (x.ring === i && x.state === 'orbit') { b = x; break; }
       // it shows while its thought is on it: .3, and .5 once the thought is locked to its slot; it fades when the thought leaves it
       ring.a = ease(ring.a, b ? (b.locked ? .5 : .3) : 0, b ? 6 : 4, dt);
-      const on = ring.a > .01;
+      if (b) ring.k = Math.min(1, Math.max(0, b.k.value / 100));   // x its thought's alpha: here, how much of the thought there is (it grows from a point)
+      const on = ring.a * ring.k > .01;
       if (on !== ring.shown) { ring.shown = on; for (const g of ring.g) g.style.display = on ? '' : 'none'; }
       if (!on) continue;
       if (b) ring.head = b.th;
       const m = `matrix(${(u * s.ax).toFixed(3)},${(-u * s.ay).toFixed(3)},${(u * s.bx).toFixed(3)},${(-u * s.by).toFixed(3)},${rc.x.value.toFixed(2)},${rc.y.value.toFixed(2)})`;
-      const r = `rotate(${((ring.head / DEG) % 360).toFixed(2)})`, c = `rotate(${(s.phi / DEG).toFixed(2)})`, o = ring.a.toFixed(3);
+      const r = `rotate(${((ring.head / DEG) % 360).toFixed(2)})`, c = `rotate(${(s.phi / DEG).toFixed(2)})`, o = (ring.a * ring.k).toFixed(3);
       for (let L = 0; L < 2; L++) {
         if (m !== ring.m) ring.g[L].setAttribute('transform', m);
         if (r !== ring.r) ring.turn[L].setAttribute('transform', r);
@@ -487,8 +516,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   function drawScan(dt: number) {
     if (!head) return;
     scan.a = ease(scan.a, scan.on ? 1 : 0, scan.on ? 20 : 8, dt);
-    const chip = scan.chip?.isConnected ? scan.chip : null, r = chip?.getBoundingClientRect();
-    const o = r ? (scan.a < .002 ? '0' : scan.a.toFixed(3)) : '0';
+    const r = scan.r, o = r ? (scan.a < .002 ? '0' : scan.a.toFixed(3)) : '0';
     if (r && o !== '0') {
       const x = r.left + scanX.value, y = r.top + r.height / 2;
       head.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
@@ -498,11 +526,11 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     if (o === '0' && !scan.on) scan.chip = null;
     for (const g of glows) {
       if (!g.chip) continue;
-      if (!g.chip.isConnected) { g.chip = null; g.el.style.opacity = '0'; continue; }
+      if (!g.r) { g.chip = null; g.el.style.opacity = '0'; continue; }   // its answer has gone
       if (scan.on && g.chip === scan.chip) { g.lit = clamp(scanX.value / g.w, 0, 1); g.a = ease(g.a, .85, 24, dt); g.hold = .25; }
       else if ((g.hold -= dt) < 0) g.a = ease(g.a, 0, 2.2, dt);   // it stays lit a moment, then goes out
       if (g.a < .002 && g.chip !== scan.chip) { g.chip = null; g.el.style.opacity = '0'; continue; }
-      const b = g.chip.getBoundingClientRect(), hide = (1 - g.lit) * g.w;
+      const b = g.r, hide = (1 - g.lit) * g.w;
       g.el.style.transform = `translate3d(${(b.left - hide).toFixed(1)}px,${b.top.toFixed(1)}px,0)`;   // the window moves left as the copy in it moves right: the copy stays put, uncovered from the left
       g.fill.style.transform = `translate3d(${hide.toFixed(1)}px,0,0)`;
       g.el.style.opacity = g.a.toFixed(3);
@@ -592,7 +620,10 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   function tick(x: PlayCtx, dt: number, fresh: boolean) {
     X = x; C = x.c; clock += dt;
     const c = C;
+    // what it reads of the page, before it writes anything this frame
     measure(x);
+    scan.r = scan.chip?.isConnected ? scan.chip.getBoundingClientRect() : null;
+    for (const g of glows) g.r = g.chip?.isConnected ? g.chip.getBoundingClientRect() : null;
     // the rings follow the middle of the body a little behind (a trip drags them), and sit low at home
     rc.to(mx, my); rc.step(dt);
     low.to(x.homed ? 100 : 0); low.step(dt); spin.step(dt); scanX.step(dt);
@@ -604,13 +635,13 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       if (p) { h.at[0] = p[0]; h.at[1] = p[1]; } else { h.at[0] = mx + (i ? 1.05 : -1.05) * u; h.at[1] = my - .57 * u; }   // where its raised hands are, roughly, when it cannot say
       h.v = dt > 0 ? Math.hypot(h.at[0] - h.last[0], h.at[1] - h.last[1]) / dt : 0;
       h.kx.step(dt); h.ky.step(dt);
-      if (p && h.on && h.v < 60 * f) {   // held still short of where it was sent: send it that much further (at most 12 px)
+      if (p && h.on && h.v < 60 * f) {   // held still short of where it was sent: send it that much further (at most 12 px). Remove when L7's `fromPage` includes the turn.
         const k = Math.min(1, 10 * dt);
         aimOf(h); h.ex = clamp(h.ex + (h.aim[0] - h.at[0]) * k, -12, 12); h.ey = clamp(h.ey + (h.aim[1] - h.at[1]) * k, -12, 12);
       }
     }
     // While it reads the answers, probes or fetches, it looks far off (`attend`), and a far look points a hand: the hands that are not at work stay up
-    // at its sides instead, as in the prototype.
+    // at its sides instead, as in the prototype. Remove when `attend` stops overriding held hands (live.ts, L7).
     const steady = main?.kind === 'scan' || main?.kind === 'probe' || fetches.length > 0;
     for (let i = 0; i < 2; i++) {
       const h = hands[i];
@@ -621,6 +652,10 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     }
     if (main && !main.step(dt)) main = null;
     while (!main && queue.length) main = queue.shift()!();
+    // The next thought lands as soon as the last has, whatever trick is under way (its hand waits if it is at work). While the stack has the antenna it
+    // shows at once too, straight onto its ring, growing from a point, as at home.
+    if (!landing && waiting.length) { const b = waiting.shift()!; if (main?.kind === 'stack') seat(b); else landing = arrive(b); }
+    if (landing && !landing.step(dt)) landing = null;
     for (let i = fetches.length - 1; i >= 0; i--) if (!fetches[i].step(dt)) fetches.splice(i, 1);
     if (ending && !ending.step(dt)) ending = null;
     if (retry > 0 && (retry -= dt) <= 0 && !main) api.high(x);
@@ -635,10 +670,15 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     for (const b of list) stepThought(b, dt);
     for (const b of going) stepThought(b, dt);
     if (list.some(isGone)) list = list.filter((b) => !isGone(b));
+    for (let i = dim.length - 1; i >= 0; i--) {   // a thought that has gone: its light goes out at 22/s where it was (§6)
+      const b = dim[i];
+      b.li = ease(b.li, 0, 22, dt);
+      if (b.li < .003) { b.lt.off(); dim.splice(i, 1); } else b.lt.set(b.x, b.y, 62, b.li * IZ(62));
+    }
     drawRings(dt); drawScan(dt);
   }
   /** Anything still to draw after the wait: a pocket under way, a ring or a light fading. */
-  const lingering = () => !!ending || rings.some(isShown) || scan.a > .002 || glows.some(isLit);
+  const lingering = () => !!ending || dim.length > 0 || rings.some(isShown) || scan.a > .002 || glows.some(isLit);
 
   const api: PlayStyle = {
     add(x) {
@@ -650,7 +690,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       list.push(b);
       measure(x);   // where it lands is where the body is now
       if (x.homed) seat(b);   // at home it plays low: straight onto its ring, nothing over the rail's words
-      else start(() => arrive(b));
+      else waiting.push(b);   // it lands as soon as the thought before it has
     },
     skip(x) {
       X = x; C = x.c;
@@ -666,8 +706,8 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     tower(x) {
       X = x; C = x.c;
       if (!M) return;
-      if (x.homed || list.filter(onRing).length + queue.length < 2) { api.high(x); return; }   // (a thought still to land counts: it will be on its ring by then)
-      start(() => { const on = list.filter(onRing); const b = outer(); return on.length >= 2 ? stackOf(on) : b && probeOf(b, b.x < mx ? 0 : 1); });
+      if (x.homed || list.filter(onRing).length + waiting.length + (landing ? 1 : 0) < 2) { api.high(x); return; }   // (a thought still to land counts: the stack waits for it)
+      start(stackOf);
     },
     get busy() { return !!main || queue.length > 0 || retry > 0; },
     get hands() { return list.length > 0; },
@@ -692,6 +732,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
         }
         loose(b, 1, 1, 0);
         if (main?.has(b)) abortMain();
+        if (landing?.has(b)) abortLanding();
         C?.attend(b.el, 900);
       }
     },
@@ -700,6 +741,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       const b = front() ?? list.find((t) => t.el && t.state !== 'stow' && t.state !== 'gone' && t.state !== 'wait') ?? null;
       if (!b) return null;
       if (main?.has(b)) abortMain();
+      if (landing?.has(b)) abortLanding();
       for (let i = fetches.length - 1; i >= 0; i--) if (fetches[i].has(b)) fetches.splice(i, 1)[0].stop();
       const at: Pt = [b.x, b.y];
       drop(b); list = list.filter((t) => t !== b);
@@ -707,15 +749,16 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     },
     home(x) {
       X = x; C = x.c;
-      abortMain();
+      abortMain(); abortLanding();
       queue.length = 0; retry = 0;
-      for (const b of list) if (b.state === 'wait') seat(b);   // the thoughts still to land go straight onto their rings
+      for (const b of waiting) seat(b);   // the thoughts still to land go straight onto their rings
+      waiting.length = 0;
     },
     end(x, glad) {
       X = x; C = x.c;
       if (!M) return false;
       const long = !ending && glad && x.t > 12 && list.some((b) => b.el && !isGone(b));
-      abortMain(); queue.length = 0; retry = 0;
+      abortMain(); abortLanding(); queue.length = 0; retry = 0; waiting.length = 0;
       for (const a of fetches.splice(0)) a.stop();
       scan.on = false;
       for (const b of list) {
@@ -723,19 +766,21 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
         else if (long && b.state !== 'orbit') release(b);   // all on their rings for the glad ring
       }
       const left = list.filter((b) => !isGone(b)); list = [];
-      if (left.length) { going = going.concat(left); ending ??= pocketOf(long); }   // (a pocket already under way takes these too)
+      if (left.length) { going = going.concat(left); if (ending) ending.more?.(); else ending = pocketOf(long); }   // (a pocket already under way takes these too, in their own time)
       // the shell's frames stop with the wait: it pockets them, and lets what is lit fade, on its own
       if (!endStop) endStop = M.run((dt) => { tick(x, dt, false); if (lingering()) return true; endStop = null; return false; });
       return long;
     },
     dispose() {
       endStop?.(); endStop = null;
-      abortMain(); queue.length = 0;
+      abortMain(); abortLanding(); queue.length = 0; waiting.length = 0;
       for (const a of fetches.splice(0)) a.stop();
       ending?.stop(); ending = null;
       for (const b of list) drop(b);
       list = [];
-      if (M) { for (let i = 0; i < 2; i++) { hands[i].owner = null; hands[i].on = false; C?.reach?.(i as 0 | 1, null); } scanLt.off(); }
+      for (const b of dim) b.lt.off();
+      dim.length = 0;
+      if (M) { for (let i = 0; i < 2; i++) { const h = hands[i]; h.owner = null; h.on = false; h.ex = h.ey = 0; C?.reach?.(i as 0 | 1, null); } scanLt.off(); }
       for (const s of layers) s.remove();
       for (const g of glows) g.el.remove();
       head?.remove();
