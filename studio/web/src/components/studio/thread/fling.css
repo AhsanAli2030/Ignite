@@ -2,7 +2,8 @@
    `.s-spark` and workspace/pointing.css's `.s-ember`. Each is the page's own, fixed over everything, taking no pointer; the script moves and fades it
    (transform and opacity only). The interview's checks that count `.s-spark` count `.s-land` too. */
 .s-land { position: fixed; left: 0; top: 0; z-index: 69; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); pointer-events: none; will-change: transform, opacity; }
-/* under the sparks still in the air (69, theirs 70); the ember's go over the app's frame, just under the ember itself */
+/* Under the sparks still in the air: 69, theirs 70. The ember's go over the app's frame at the ember's own z-index (`.s-ember`); the script puts each one
+   before the ember's sparks in the page, so it is drawn under them. */
 .s-land[data-over] { z-index: calc(var(--layer-popover) + 2); }
 .s-land > b { position: absolute; inset: 0; border-radius: inherit; }
 
@@ -28,8 +29,10 @@
 .s-land[data-shape="pip"] > b:first-child::after { background: var(--cs); }
 .s-land[data-shape="pip"] > b:last-child { background: var(--ember); }
 
-/* the flash at Bisque's hand as a shot leaves (§4.1): a soft spot of its heat (ramp .8), added to what is under it */
+/* the flash at Bisque's hand as a shot leaves (§4.1): a soft spot of its heat (ramp .8), added to what is under it. Added light shows nothing on a light
+   page, so there it is a soft spot of --ember, painted over the page. */
 .s-land[data-kind="flash"] { border-radius: 50%; background: radial-gradient(closest-side, rgb(227 165 249) 0, rgb(227 165 249 / .45) 30%, rgb(227 165 249 / 0) 100%); mix-blend-mode: plus-lighter; }
+[data-theme="light"] .s-land[data-kind="flash"] { background: radial-gradient(closest-side, var(--ember) 0, color-mix(in srgb, var(--ember) 45%, transparent) 30%, transparent 100%); mix-blend-mode: normal; }
 
 /* Bisque's mark on the spot (§4.2): a lock-on bracket in --spark (--ember on a light page: --spark is near white there) and a ring in the heat's ramp .7.
    The ring keeps its line width whatever its scale; the corners and the ring turn and scale about the mark's middle. */

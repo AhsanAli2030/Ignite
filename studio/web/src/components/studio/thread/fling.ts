@@ -21,7 +21,7 @@
 import { cinderNow, type CinderApi } from '@/hooks/use-cinder';
 import type { Character } from '@/lib/studio/character';
 import { HEAT } from '@/lib/studio/heat';
-import { hit, light } from '@/lib/studio/touch';
+import { hit as strike, light } from '@/lib/studio/touch';
 import type { Pt } from './play-style';
 import { MANNER, sparkEl } from './sparks';
 
@@ -134,6 +134,14 @@ function ember(f: Fling): () => void {
 
 // ---- what the new throws share
 
+/**
+ * Runs `frame` on every frame (Kiln's `run`). If it throws, `end` takes the throw off the page and lets `landed` run, and the error goes on to the console: a
+ * throw that fails never holds back what waits for it (a note's pin, a screen's heat, Bisque's next shot).
+ */
+function guarded(M: KilnMotion, frame: (dt: number) => boolean | void, end: () => void): () => void {
+  return M.run((dt) => { let ok = false; try { const r = frame(dt); ok = true; return r; } finally { if (!ok) end(); } });
+}
+
 /** How long a landing whose target has gone takes to fade where it last was (design §4.4; contract-gather D8). */
 const GONE = .3;
 
@@ -183,7 +191,7 @@ const Z = 120 / 76;
  * grows and its spring, and the hit's mass (soft glass gives gently; the ember hits nothing).
  */
 const DROP = { d: [MANNER.gather.size + 1, MANNER.gather.size - 2, MANNER.gather.size - 3, MANNER.gather.size - 4], lp: .4, grow: 1.8, burst: .22, mass: .8 };
-const EMBER = { d: [11, 7, 6, 5], lp: .46, grow: 1.6, burst: .2, mass: 0 };
+const EMBER = { d: [11, 7, 6, 5], lp: .46, grow: 1.6, burst: .2 };
 /** The three bits the ember sheds as it lands (§4.3): their angle off straight up (rad), speed (px/s: the prototype's / 1.579) and life (s). */
 const BITS = { a: [-.95, -.15, .7], v: [190, 228, 152], life: [.55, .7, .5] };
 /**
@@ -239,18 +247,18 @@ function drop(f: Fling): () => void {
     so = 0; sv = sp * .22;   // and it slides a little that way, held back by the page
     if (isEmber) bits = BITS.a.map((a, i) => {   // fire sheds sparks as it hits: small, falling, gone in about half a second
       const an = -Math.PI / 2 + a - Math.sign(ivx || 1) * .35, v = BITS.v[i], e = landEl('bit', 'drop', 3.2, over);
-      e.style.setProperty('--tint', HOTL); e.style.opacity = '0';
+      e.style.setProperty('--tint', HOTL); e.style.opacity = '0'; els[0]?.before(e);   // under the flash and the followers
       return { el: e, x: 0, y: 0, vx: Math.cos(an) * v, vy: Math.sin(an) * v, life: BITS.life[i] };
     });
-    else if (f.target?.isConnected && !at.gone) hit(f.target, at.x, at.y, ivx * Z, ivy * Z, K.mass);
+    else if (f.target?.isConnected && !at.gone) strike(f.target, at.x, at.y, ivx * Z, ivy * Z, DROP.mass);
     done();
     if (isEmber) void c?.react('delight');
   };
   if (phase === 'wind') { bead = makeBead(); put(bead, at.x, at.y, 1, 0); c!.attend(bead, RELEASE * 1000 + 100); }   // it looks at the spot first (the bead waits there, unseen)
-  else release();
+  else { release(); if (!isEmber) lt.set(x0, y0, lz, lp); }   // lit at once, before the first frame
 
   const off = () => { for (const e of els) e?.remove(); for (const b of bits) b.el?.remove(); bead?.remove(); lt.off(); };
-  const cancel = M.run((dt) => {
+  const cancel = guarded(M, (dt) => {
     time += dt; at.read(dt);
     if (at.fade <= 0) { off(); done(); return false; }
     if (phase === 'wind') {
@@ -299,7 +307,7 @@ function drop(f: Fling): () => void {
     if (step !== lstep) { lstep = step; lt.color(COOL[step]); }
     lz = ease(lz, 14 + 14 * Math.pow(1 - temp, .7), 10, dt); lp = ease(lp, K.lp * (.15 + .85 * temp) * fade, 16, dt); lt.set(bx, by, lz, lp);
     if (age > 2.35) { off(); return false; }
-  });
+  }, () => { off(); done(); });
   return () => { cancel(); off(); };
 }
 
@@ -315,11 +323,21 @@ const iz = (b: number, z: number) => b * (z / 45) * (z / 45);
 /** The three that follow a shot (§4.1): tight springs, for a straight shot, and their opacities. */
 const B_TAIL = { response: [.035, .06, .085], o: [.55, .38, .21] };
 
-/** Bisque's shots go one at a time from one hand (the prototype's volley, §4.1): the first here holds it; the next may take it at `gunAt` (s), .2 s after a fire. */
-const gun: object[] = [];
+/**
+ * Bisque's shots go one at a time from one hand (the prototype's volley, §4.1): the first here holds it; the next may take it at `gunAt` (s), .2 s after a
+ * fire. Each can be ended from outside (`end`: off the page, and `landed` runs).
+ */
+const gun: { end(): void }[] = [];
 let gunAt = 0;
-/** Where the hand that shoots is drawn now (viewport px), as the shot that holds it last read it: where the next thought waits its turn. */
+/**
+ * The shot that holds the hand counts its frames here. A shot waiting behind it that sees no new count for 2 s of its own frames ends it: it stopped without
+ * ending (a frame that throws ends itself), and must not hold back every throw after it.
+ */
+let gunTick = 0;
+/** Where the hand that shoots is drawn now (viewport px), as the shot that holds it last read it: where the next thought waits its turn. Forgotten when no shot is left. */
 const gunPalm = { x: 0, y: 0, known: false };
+/** `s` leaves the gun; with none left, where the hand was is no longer known (the body may change before the next). */
+const unload = (s: { end(): void }) => { const i = gun.indexOf(s); if (i >= 0) gun.splice(i, 1); if (!gun.length) gunPalm.known = false; return i; };
 const now = () => performance.now() / 1000;
 
 /** A mark on the spot (§4.2): the four corners of a lock-on bracket, which turn and close in, and a ring that opens; drawn in SVG, moved and faded only. */
@@ -364,15 +382,16 @@ const unitOf = (c: CinderApi | null) => { const a = c?.at?.([0, 0, 0]), b = c?.a
 function shot(f: Fling): () => void {
   const M = window.Kiln?.motion, done = once(f.landed), first = f.to();
   if (!M || reduced() || !first) { done(); return () => {}; }
-  const isEmber = f.kind === 'ember', g = MANNER.bisque.g, c = cinderNow(), at = follow(f.to, first), me = {}, over = isEmber;
-  const U = unitOf(c), size = MANNER.bisque.size;
+  const isEmber = f.kind === 'ember', g = MANNER.bisque.g, c = cinderNow(), at = follow(f.to, first), over = isEmber, size = MANNER.bisque.size;
+  const me = { end: () => { cancel(); off(); done(); } };
+  let U = unitOf(c);   // read again at its turn and as the ember comes out: the body's size may change meanwhile
   const lt = light(isEmber ? B_HOT : B_COOL, f.lit ?? (f.target ? [f.target] : []));
-  let li = 0, lz = 62, spk = 0;
+  let li = isEmber ? 0 : .22, lz = 62, spk = 0, tick = -1, stall = 0;   // a thought was lit as it orbited (§6): it keeps its glow
   gun.push(me);
   const els: (HTMLElement | null)[] = [], tails: KilnPoint[] = [];
   // a thought is on the page already (it was orbiting): it is drawn where it was taken. The ember is not, until it comes out of the hatch
   let head: HTMLElement | null = isEmber ? null : sparkEl('dab', size + 1, true);
-  if (head) put(head, f.from[0], f.from[1], 1, 1);
+  if (head) { put(head, f.from[0], f.from[1], 1, 1); lt.set(f.from[0], f.from[1], lz, iz(li, lz)); }   // lit at once, before the first frame
   const tp = M.point({ x: f.from[0], y: f.from[1], tx: f.from[0], ty: f.from[1], damping: .68, response: .2 });
   let phase: 'queue' | 'look' | 'hatch' | 'pop' | 'hold' | 'take' | 'beat' | 'draw' | 'fly' | 'land' = 'queue';
   let pt = 0, side: 0 | 1 = 1, holding = false, gx = 0, gy = 0, palmX = 0, palmY = 0, palmV = 0, hasPalm = false;
@@ -380,7 +399,8 @@ function shot(f: Fling): () => void {
   let mx = 0, my = 0, cx = 0, cy = 0;   // the ember's pop: from the mouth to where the hand catches it
   const grow = M.spring({ value: 100, target: 100, response: .12, damping: .8 });   // its size, percent: the ember grows out of the hatch
   const give = M.spring({ value: 0, target: 0, response: .14, damping: .66 });   // the catching hand gives a little (px)
-  const catchTo = (): Pt => [cx + (side ? 1 : -1) * .28 * U, cy + .08 * U + give.value];   // the hand under and beside the catch (§4.3: B (14, -4) px)
+  const grip: Pt = [0, 0];   // the hand under and beside the catch (§4.3: B (14, -4) px), asked every frame: one point, written again
+  const catchTo = (): Pt => { grip[0] = cx + (side ? 1 : -1) * .28 * U; grip[1] = cy + .08 * U + give.value; return grip; };
   let mark: ReturnType<typeof markEl> | null = null, flash: HTMLElement | null = null, flashA = 0, bead: HTMLElement | null = null, hot: HTMLElement | null = null;
   let br: KilnSpring | null = null, rot: KilnSpring | null = null, ring: KilnSpring | null = null, kS: KilnSpring | null = null, brA = 0, hitT = -1;
 
@@ -393,8 +413,8 @@ function shot(f: Fling): () => void {
   };
   const turn = () => {   // its turn with the hand: it looks at the spot, the hand points, and the bracket comes in wide and turned and locks tight
     const s = c?.state();
-    side = s && at.x < s.x ? 0 : 1;
-    mark = markEl(over);
+    side = s && at.x < s.x ? 0 : 1; U = unitOf(c);
+    mark = markEl(over); head?.before(mark.s);   // under the thought (the ember's head comes later, over it)
     br = M.spring({ value: 26, target: 13, response: .2, damping: .6 });
     rot = M.spring({ value: 45, target: 0, response: .22, damping: .7 });
     ring = M.spring({ value: 0, target: 0, response: .26, damping: .62 });
@@ -415,8 +435,8 @@ function shot(f: Fling): () => void {
       tails.push(M.point({ x: x0, y: y0, tx: x0, ty: y0, damping: 1, response: B_TAIL.response[i] }));
     });
     flash = landEl('flash', 'soft', .76 * U, over); flashA = 1; put(flash, x0, y0, 16 / 38, .9);   // the muzzle flash: 16 + 22 (1 - a) of 38 B px (§4.1)
-    const i = gun.indexOf(me);
-    if (i >= 0) gun.splice(i, 1);
+    head?.before(flash);   // under the shot and its tails
+    unload(me);
     gunAt = now() + .2;
     if (mark) c?.attend(mark.s, 900);   // it watches it land
   };
@@ -431,20 +451,23 @@ function shot(f: Fling): () => void {
     br!.to(10, { response: .12, damping: .55 }); br!.push(-120); rot!.set(0); ring!.set(3); ring!.to(17, { response: .26, damping: .62 });
     spk = 1;
     c?.cue?.('joy', .32); c?.cue?.('blink', .9);
-    if (!isEmber && f.target?.isConnected && !at.gone) hit(f.target, at.x, at.y, vx, vy + g * T, 1.5);   // a crisp knock, at the speed it had
+    if (!isEmber && f.target?.isConnected && !at.gone) strike(f.target, at.x, at.y, vx, vy + g * T, 1.5);   // a crisp knock, at the speed it had
     done();
   };
 
   const free = () => {   // the hand is let go (its pose again), and the next shot may have it
     if (holding) { c?.reach?.(side, null); holding = false; }
-    const i = gun.indexOf(me);
-    if (i >= 0) { gun.splice(i, 1); if (i === 0) gunAt = Math.min(gunAt, now()); }
+    if (unload(me) === 0) gunAt = Math.min(gunAt, now());
   };
   const off = () => { free(); head?.remove(); for (const e of els) e?.remove(); bead?.remove(); flash?.remove(); mark?.s.remove(); lt.off(); };
-  const cancel = M.run((dt) => {
+  const cancel = guarded(M, (dt) => {
     at.read(dt);
     if (at.fade <= 0) { off(); done(); return false; }
     pt += dt; grow.step(dt); give.step(dt);
+    if (gun[0] === me) gunTick++;
+    else if (gun.length && gun.indexOf(me) > 0) {   // waiting: the one ahead must still be running
+      if (gunTick !== tick) { tick = gunTick; stall = 0; } else if ((stall += dt) > 2) { gun[0].end(); gunTick++; stall = 0; }   // (the count moves on, so no other waiter ends the next one)
+    }
     if (phase === 'queue') {
       if (gun[0] === me && now() >= gunAt) turn();
       else if (head && gunPalm.known) { tp.to(gunPalm.x, gunPalm.y - .45 * U * gun.indexOf(me)); tp.step(dt); x = tp.x.value; y = tp.y.value; }   // it waits at the hand, over the one before it
@@ -452,7 +475,7 @@ function shot(f: Fling): () => void {
     if (phase === 'look' && pt >= .2) { c?.cue?.('open', 1); phase = 'hatch'; pt = 0; }
     if (phase === 'hatch' && pt >= .08) {   // the ember comes out of the mouth in a little arc, toward the hand that will catch it
       const m = c?.mouth?.() ?? f.from;
-      mx = x = m[0]; my = y = m[1]; cx = mx + (side ? 1 : -1) * .6 * U; cy = my - .6 * U;
+      U = unitOf(c); mx = x = m[0]; my = y = m[1]; cx = mx + (side ? 1 : -1) * .6 * U; cy = my - .6 * U;
       head = emberEl(11, true); grow.set(0); grow.to(100); phase = 'pop'; pt = 0; holding = true;
     }
     if (phase === 'pop') {
@@ -527,6 +550,6 @@ function shot(f: Fling): () => void {
     li = ease(li, I * at.fade, rate, dt); lz = ease(lz, z, rate, dt);
     lt.set(lx, ly, lz, iz(Math.min(1, li + .35 * spk * at.fade), lz));
     if (hitT > 2.3) { off(); return false; }
-  });
+  }, () => { off(); done(); });
   return () => { cancel(); off(); };
 }
