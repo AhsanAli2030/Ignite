@@ -561,14 +561,20 @@ test.describe('a perch in a scroller', () => {
     await expect.poll(async () => { await page.keyboard.press('Tab'); return followSwitch(page).getAttribute('aria-checked'); }, { message: 'a Tab is a hand', timeout: 20_000, intervals: [300] }).toBe('false');
   });
 
+  let closing: { close(): Promise<void> } | null = null;   // a turn a test holds open
+  test.afterEach(async () => { await closing?.close(); closing = null; });
   for (const head of ['plan', 'build', 'brief'] as const) {
     test(`the ${head} head has the Follow switch: on, named "Follow the work", and "Paused" after the person's hand`, async ({ page, request }) => {
       test.setTimeout(120_000);
       await page.setViewportSize({ width: 1440, height: 500 });
       const sw = followSwitch(page), headBar = page.locator('.k-briefpanel__head');
+      // the brief's turn is held open (closed by the hook below): a wheel is a hand only while Studio writes, and a patch and the turn's end sent in one response leave
+      // no time for one (it was read in the moment between the two being drawn: there on `next dev`, half the time not on a production build)
+      const turn = head === 'brief' ? await held([{ type: 'brief.patch', ...ANSWER_PHYSIO }]) : null;
+      closing = turn;
       if (head === 'brief') {
         await briefScenario(request, 'DRAFTING');
-        await asking(page, request, { answered: 7, patch: ANSWER_PHYSIO, hold: 600 });
+        await asking(page, request, { answered: 7, stream: turn!.url });
         await page.goto('/p/harbour?view=brief');
         await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
       } else if (head === 'plan') {

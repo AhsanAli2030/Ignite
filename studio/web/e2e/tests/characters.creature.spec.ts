@@ -27,6 +27,17 @@ const open = async (page: Page) => { await page.goto('/characters'); await ready
 const middle = async (page: Page, name: string) => { const b = (await place(page, name).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height * .5 }; };
 const chooser = (page: Page, name: string) => page.getByRole('button', { name: `Use ${name}` });
 const chosen = (page: Page) => page.evaluate(() => localStorage.getItem('studio-character'));
+/**
+ * The hottest `name` is in the next `ms`, read in the page on every frame (it ends as soon as it is over `over`). A poked Gather is over .7 for about three
+ * quarters of a second (measured: from .55 s to 1.3 s after the poke), and reads made from here are up to a second apart: one that comes late steps over it.
+ * Begin it before the poke, and wait for it after.
+ */
+const hottest = (page: Page, name: string, over: number, ms = 3000) => page.evaluate(([n, min, span]) => new Promise<number>((done) => {
+  const l = (document.querySelector('.s-chars__canvas') as unknown as { lineup: { state(n: string): State } }).lineup, t0 = performance.now();
+  let top = 0;
+  const read = () => { top = Math.max(top, l.state(n).heat); if (top > min || performance.now() - t0 > span) done(top); else requestAnimationFrame(read); };
+  read();
+}), [name, over, ms] as const);
 
 test.describe('the characters', () => {
   test('both are on one line with nothing drawn around them, each named, the one in use marked and brought forward', async ({ page }) => {
@@ -72,8 +83,9 @@ test.describe('the characters', () => {
     // Gather answers a poke with delight: a hop and a glow
     const g = await middle(page, 'gather'), cold = (await state(page, 'gather')).heat;
     await page.mouse.move(g.x, g.y, { steps: 5 });
+    const glow = hottest(page, 'gather', Math.max(.7, cold + .3));
     await page.mouse.click(g.x, g.y);
-    await expect.poll(async () => (await state(page, 'gather')).heat, { timeout: 3000 }).toBeGreaterThan(Math.max(.7, cold + .3));
+    expect(await glow).toBeGreaterThan(Math.max(.7, cold + .3));
     // Bisque never gets very hot, whatever is done to it
     await page.mouse.move(b.x, b.y, { steps: 5 });
     await page.mouse.click(b.x, b.y);
@@ -186,8 +198,9 @@ test.describe('the characters', () => {
     await expect(place(page, 'bisque')).toHaveAccessibleName('Bisque, glazed clay');
     await place(page, 'gather').focus();
     const cold = (await state(page, 'gather')).heat;
+    const glow = hottest(page, 'gather', Math.max(.7, cold + .3));
     await page.keyboard.press('Space');
-    await expect.poll(async () => (await state(page, 'gather')).heat, { timeout: 3000 }).toBeGreaterThan(Math.max(.7, cold + .3));   // Gather glows with delight
+    expect(await glow).toBeGreaterThan(Math.max(.7, cold + .3));   // Gather glows with delight
     expect(await chosen(page)).toBeNull();   // a poke chooses nothing
     await page.keyboard.press('ArrowRight');
     await expect(place(page, 'bisque')).toBeFocused();
