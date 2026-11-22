@@ -1,0 +1,176 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A booking is for whole hours only, at least one hour, and must end after it starts.", "kind": "validation", "mechanism": "workflow", "why": "Desks and rooms are sold by the hour; half-hours or zero-length bookings would break the credit maths."},
+    {"id": "R2", "text": "A booking costs the resource's credits per hour times the number of hours booked, and that cost is recorded on the booking as credits charged.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule: credit cost per hour times hours."},
+    {"id": "R3", "text": "A booking is refused when the remaining credits of the pool it draws from (the member's membership, or the company's shared pool) are lower than its cost; the member must buy extra credits first.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: no booking without enough credits."},
+    {"id": "R4", "text": "Members on an Unlimited plan, or in a company on an Unlimited plan, are never refused for credits and their balance is not reduced, but the booking still records the credits it would have cost.", "kind": "computation", "mechanism": "workflow", "why": "Brief: the credit check doesn't apply to Unlimited; recording the cost keeps usage reporting working."},
+    {"id": "R5", "text": "When a booking is confirmed its cost is taken off the pool it draws from straight away.", "kind": "computation", "mechanism": "workflow", "why": "Balances must be right the moment a booking is made, or two bookings could spend the same credits."},
+    {"id": "R6", "text": "Bookings must start at or after 08:00 and end at or before 20:00 on the same day (UTC).", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: opening hours 8:00 to 20:00."},
+    {"id": "R7", "text": "A resource cannot have two bookings with overlapping times; cancelled bookings don't count, and back-to-back bookings (one ends 12:00, next starts 12:00) are allowed.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: no double booking."},
+    {"id": "R8", "text": "Only resources marked available for booking can be booked.", "kind": "validation", "mechanism": "workflow", "why": "The manager takes desks and rooms out of service."},
+    {"id": "R9", "text": "Only a member with an ACTIVE membership, or who belongs to an active company, can make a new booking; paused or cancelled members are refused.", "kind": "validation", "mechanism": "workflow", "why": "A paused or cancelled membership must not consume space."},
+    {"id": "R10", "text": "A booking cannot start in the past.", "kind": "validation", "mechanism": "workflow", "why": "Past slots can't be used."},
+    {"id": "R11", "text": "Cancelling a booking more than 2 hours before it starts refunds its credits in full to the pool they came from; cancelling 2 hours or less before the start forfeits them.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule on late cancellation."},
+    {"id": "R12", "text": "A booking marked no-show forfeits its credits, and the manager is notified.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule and notification."},
+    {"id": "R13", "text": "A member can cancel only their own confirmed bookings; only the manager can cancel anyone's booking or mark a booking completed or no-show; cancelled, completed and no-show bookings can't change again.", "kind": "permission", "mechanism": "workflow", "why": "Booking lifecycle roles in the brief."},
+    {"id": "R14", "text": "A member sees only their own bookings, credits, extra credit purchases and invoices.", "kind": "permission", "mechanism": "capability", "why": "Members must not see each other's billing."},
+    {"id": "R15", "text": "A company admin can add or remove people only in their own company; a removed person stops drawing on the company's shared pool.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule on company admins."},
+    {"id": "R16", "text": "A company admin sees only their own company's bookings and invoices.", "kind": "permission", "mechanism": "capability", "why": "Brief rule on company admins."},
+    {"id": "R17", "text": "Members of a company draw booking credits from the company's shared pool, not from their own balance, and refunds go back to that pool.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule on shared pools."},
+    {"id": "R18", "text": "A company gets one monthly invoice; the people in it are not invoiced individually.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule: the company gets one invoice."},
+    {"id": "R19", "text": "At the start of each month every active or paused membership's remaining credits, and every active company's shared pool, are set back to the plan's monthly credits; unused credits expire and do not roll over.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule: monthly reset, no rollover. Runs as a scheduled monthly procedure."},
+    {"id": "R20", "text": "On the 1st of each month a DRAFT invoice is created for every ACTIVE membership of a member not in a company, and for every active company, with the plan's monthly price as plan fee and its not-yet-billed extra credit purchases as extra charges; paused and cancelled memberships get no invoice; the manager is notified the batch is ready.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule on automatic monthly drafts the manager reviews."},
+    {"id": "R21", "text": "An invoice total is the plan fee plus extra charges.", "kind": "computation", "mechanism": "workflow", "why": "Brief: plan price plus extras."},
+    {"id": "R22", "text": "A monthly invoice is due 14 days after its period start.", "kind": "computation", "mechanism": "workflow", "why": "Every invoice needs a due date for overdue chasing; 14 days is the space's standard term."},
+    {"id": "R23", "text": "Extra credits cost $2.00 per credit; the amount is credits times $2.00, and the credits are added to the buyer's pool immediately.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule on extra credits."},
+    {"id": "R24", "text": "Each extra credit purchase is billed once, on the next monthly invoice, and is then linked to that invoice so it is never billed again.", "kind": "automation", "mechanism": "workflow", "why": "Brief: billed on the next invoice; double billing would be wrong."},
+    {"id": "R25", "text": "Extra credits are bought in whole numbers, at least 1 at a time.", "kind": "validation", "mechanism": "workflow", "why": "Credits are whole units."},
+    {"id": "R26", "text": "Only the company admin can buy extra credits for a company's shared pool, billed on the company's invoice; other people in a company cannot buy credits.", "kind": "permission", "mechanism": "workflow", "why": "The company controls what it is billed for."},
+    {"id": "R27", "text": "Pausing a membership keeps the member's confirmed bookings; if any confirmed bookings remain the manager is notified.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule and notification on pause."},
+    {"id": "R28", "text": "Cancelling a membership needs a note, automatically cancels all the member's future confirmed bookings with their credits refunded in full, and notifies the manager.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule and lifecycle guard on cancelling a membership."},
+    {"id": "R29", "text": "Voiding an invoice needs a note giving the reason; paid and void invoices cannot change.", "kind": "validation", "mechanism": "workflow", "why": "Invoice lifecycle in the brief."},
+    {"id": "R30", "text": "Only the manager sends invoices, marks them paid or overdue, or voids them; an invoice can only be marked overdue once its due date has passed, and the manager is notified when it goes overdue.", "kind": "permission", "mechanism": "workflow", "why": "Invoice lifecycle roles and overdue notification."},
+    {"id": "R31", "text": "Only the manager creates and changes plans, resources, members, memberships and companies.", "kind": "permission", "mechanism": "capability", "why": "The manager runs the space."},
+    {"id": "R32", "text": "A member can have at most one ACTIVE or PAUSED membership at a time.", "kind": "validation", "mechanism": "workflow", "why": "Two live memberships would double credits and billing."},
+    {"id": "R33", "text": "An Unlimited plan has no monthly credits; any other plan must have monthly credits of at least 1.", "kind": "validation", "mechanism": "workflow", "why": "Monthly credits are empty only when unlimited."},
+    {"id": "R34", "text": "Only active plans can be given to a new membership or company.", "kind": "validation", "mechanism": "workflow", "why": "Retired plans aren't sold."},
+    {"id": "R35", "text": "The member is notified in the app when their booking is confirmed or cancelled.", "kind": "automation", "mechanism": "capability", "why": "Brief notifications."},
+    {"id": "R36", "text": "The member is notified in the app when their remaining credits drop below 20% of their plan's monthly credits.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification; not for Unlimited plans."},
+    {"id": "R37", "text": "The weekly space report shows occupancy (booked hours of non-cancelled bookings over resources × 12 opening hours × 7 days), credits used against monthly allowance, revenue from invoices marked paid, and the number of no-shows.", "kind": "computation", "mechanism": "capability", "why": "Brief report."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Booking hours", "formula": "(endMinute - startMinute) / 60", "examples": [
+      {"given": {"startMinute": 600, "endMinute": 720}, "expect": 2},
+      {"given": {"startMinute": 480, "endMinute": 1200}, "expect": 12},
+      {"given": {"startMinute": 600, "endMinute": 660}, "expect": 1}
+    ]},
+    {"id": "K2", "name": "Booking credit cost", "formula": "creditsPerHour * hours", "examples": [
+      {"given": {"creditsPerHour": 4, "hours": 2}, "expect": 8},
+      {"given": {"creditsPerHour": 1, "hours": 1}, "expect": 1},
+      {"given": {"creditsPerHour": 6, "hours": 3}, "expect": 18}
+    ]},
+    {"id": "K3", "name": "Credits left after booking", "formula": "creditsRemaining - creditCost", "examples": [
+      {"given": {"creditsRemaining": 12, "creditCost": 8}, "expect": 4},
+      {"given": {"creditsRemaining": 8, "creditCost": 8}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Cancellation refund", "formula": "creditsCharged * min(1, max(0, ceil(minutesBeforeStart - 120)))", "examples": [
+      {"given": {"creditsCharged": 8, "minutesBeforeStart": 180}, "expect": 8},
+      {"given": {"creditsCharged": 8, "minutesBeforeStart": 120}, "expect": 0},
+      {"given": {"creditsCharged": 8, "minutesBeforeStart": 121}, "expect": 8},
+      {"given": {"creditsCharged": 8, "minutesBeforeStart": 60}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Extra credit purchase amount (cents)", "formula": "credits * pricePerCredit", "examples": [
+      {"given": {"credits": 10, "pricePerCredit": 200}, "expect": 2000},
+      {"given": {"credits": 1, "pricePerCredit": 200}, "expect": 200},
+      {"given": {"credits": 50, "pricePerCredit": 200}, "expect": 10000}
+    ]},
+    {"id": "K6", "name": "Invoice total (cents)", "formula": "planFee + extraCharges", "examples": [
+      {"given": {"planFee": 14900, "extraCharges": 2000}, "expect": 16900},
+      {"given": {"planFee": 14900, "extraCharges": 0}, "expect": 14900}
+    ]},
+    {"id": "K7", "name": "Low credit threshold", "formula": "monthlyCredits * 20 / 100", "examples": [
+      {"given": {"monthlyCredits": 60}, "expect": 12},
+      {"given": {"monthlyCredits": 200}, "expect": 40}
+    ]},
+    {"id": "K8", "name": "Credits after extra purchase", "formula": "creditsRemaining + creditsBought", "examples": [
+      {"given": {"creditsRemaining": 4, "creditsBought": 10}, "expect": 14},
+      {"given": {"creditsRemaining": 0, "creditsBought": 1}, "expect": 1}
+    ]},
+    {"id": "K9", "name": "Weekly occupancy percentage", "formula": "round(bookedHours * 100 / (resourceCount * 12 * days))", "examples": [
+      {"given": {"bookedHours": 420, "resourceCount": 10, "days": 7}, "expect": 50},
+      {"given": {"bookedHours": 0, "resourceCount": 10, "days": 7}, "expect": 0},
+      {"given": {"bookedHours": 840, "resourceCount": 10, "days": 7}, "expect": 100}
+    ]},
+    {"id": "K10", "name": "Credits used against allowance (percent)", "formula": "round(creditsUsed * 100 / monthlyAllowance)", "examples": [
+      {"given": {"creditsUsed": 48, "monthlyAllowance": 60}, "expect": 80},
+      {"given": {"creditsUsed": 0, "monthlyAllowance": 60}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "member",
+      "title": "Book a desk or meeting room with credits",
+      "steps": ["Open My credits and bookings and see credits left this month", "Open the day calendar and find a free slot between 8:00 and 20:00", "Pick the resource and the hours", "See the credit cost", "Confirm the booking"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11"]
+    },
+    {"id": "J2", "role": "member", "title": "Cancel a booking", "steps": ["Open Bookings", "Pick an upcoming confirmed booking", "Cancel it and see whether the credits come back"], "cases": [
+      "C12",
+      "C13",
+      "C15",
+      "C16"
+    ]},
+    {
+      "id": "J3",
+      "role": "member",
+      "title": "Buy extra credits",
+      "steps": ["Open Buy extra credits", "Enter how many credits", "See the amount at $2.00 per credit", "Confirm; the credits are added straight away"],
+      "cases": ["C24", "C25"]
+    },
+    {
+      "id": "J4",
+      "role": "companyAdmin",
+      "title": "Run the company's people and shared credits",
+      "steps": ["Open My company and see shared credits left", "Add or remove people", "See company bookings and invoices", "Buy extra credits for the shared pool"],
+      "cases": ["C17", "C18", "C19", "C26"]
+    },
+    {
+      "id": "J5",
+      "role": "manager",
+      "title": "Review and send the monthly invoices",
+      "steps": ["Open Space overview and see draft invoices to review", "Open each draft and check plan fee and extras", "Send it", "Mark it paid, overdue or void it with a reason"],
+      "cases": ["C20", "C21", "C22", "C23", "C29", "C30"]
+    },
+    {"id": "J6", "role": "manager", "title": "Run the day's bookings", "steps": ["Open Space overview for today's bookings", "Mark each finished booking completed or no-show"], "cases": [
+      "C14",
+      "C15"
+    ]},
+    {
+      "id": "J7",
+      "role": "manager",
+      "title": "Manage memberships, plans and resources",
+      "steps": ["Open Memberships", "Pause, resume or cancel a membership", "Set up plans and desks and rooms", "Give a member a plan"],
+      "cases": ["C27", "C28", "C31", "C32", "C33", "C34"]
+    },
+    {"id": "J8", "role": "manager", "title": "Read the weekly space report", "steps": ["Open the weekly space report", "Read occupancy, credits used, revenue and no-shows"], "cases": [
+      "C35"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Member books a meeting room and pays in credits", "rules": ["R2", "R5", "R6", "R35"], "kind": "happy", "expect": "Maya (Pro plan, 60 monthly credits, 12 left) books Meeting Room A at 4 credits per hour from 10:00 to 12:00 on Thursday. The booking is CONFIRMED with credits charged 8, her credits remaining are 4, and she gets a booking-confirmed notification."},
+    {"id": "C2", "title": "Low credit warning only once below 20%", "rules": ["R36"], "kind": "edge", "expect": "Maya has 13 of 60 credits left. She books a hot desk at 1 credit per hour for 1 hour: credits go to 12, which is not below 12 (20% of 60), so no low-credit notification. She books another 1-hour hot desk: credits go to 11 and she gets a low-credit notification."},
+    {"id": "C3", "title": "Booking refused for too few credits", "rules": ["R3"], "kind": "refusal", "expect": "Maya has 4 credits left and tries to book Meeting Room A (4 per hour) for 2 hours costing 8. It is refused with a message to buy extra credits first; no booking is created and she still has 4 credits."},
+    {"id": "C4", "title": "Booking that uses the last credits exactly", "rules": ["R3", "R5"], "kind": "edge", "expect": "A member with exactly 8 credits books 2 hours at 4 credits per hour. The booking is CONFIRMED and the member has 0 credits left."},
+    {"id": "C5", "title": "Unlimited plan is never blocked", "rules": ["R4"], "kind": "happy", "expect": "A member on the Unlimited plan books Meeting Room 8 at 6 credits per hour for 3 hours. The booking is CONFIRMED with credits charged 18, and the member's credit balance does not change."},
+    {"id": "C6", "title": "Bookings outside opening hours are refused", "rules": ["R6"], "kind": "refusal", "expect": "A booking from 19:00 to 21:00 is refused and a booking from 07:00 to 09:00 is refused. A booking from 18:00 to 20:00 is CONFIRMED."},
+    {"id": "C7", "title": "Overlapping booking of the same resource is refused", "rules": ["R7"], "kind": "refusal", "expect": "Meeting Room A has a CONFIRMED booking 10:00–12:00. Another member's booking 11:00–13:00 on that room is refused; a booking 12:00–13:00 is CONFIRMED. After the 10:00–12:00 booking is cancelled, a new 10:00–11:00 booking on that room is CONFIRMED."},
+    {"id": "C8", "title": "Part-hour and zero-length bookings are refused", "rules": ["R1"], "kind": "refusal", "expect": "A booking from 10:00 to 10:30 is refused, and a booking from 10:00 to 10:00 is refused. No credits are taken."},
+    {"id": "C9", "title": "Unavailable resource cannot be booked", "rules": ["R8"], "kind": "refusal", "expect": "A desk marked not available for booking is refused for any time; no booking is created."},
+    {"id": "C10", "title": "Paused member cannot book", "rules": ["R9"], "kind": "refusal", "expect": "A member whose membership is PAUSED tries to book a hot desk tomorrow 09:00–10:00 and is refused; no booking is created."},
+    {"id": "C11", "title": "Booking in the past is refused", "rules": ["R10"], "kind": "refusal", "expect": "A booking starting yesterday at 10:00 is refused."},
+    {"id": "C12", "title": "Early cancellation refunds in full", "rules": ["R11", "R35"], "kind": "happy", "expect": "Maya has 4 credits and cancels her 8-credit booking 3 hours before it starts. The booking is CANCELLED, she has 12 credits again, and she gets a booking-cancelled notification."},
+    {"id": "C13", "title": "Late cancellation forfeits the credits", "rules": ["R11"], "kind": "edge", "expect": "Maya has 4 credits and cancels an 8-credit booking exactly 2 hours before it starts: the booking is CANCELLED and she still has 4 credits. Cancelling another 8-credit booking 1 hour before start also leaves her credits unchanged."},
+    {"id": "C14", "title": "No-show forfeits credits and tells the manager", "rules": ["R12"], "kind": "happy", "expect": "The manager marks Maya's 8-credit booking no-show. Its status is NO_SHOW, Maya's credits are not refunded, and the manager gets a no-show notification."},
+    {"id": "C15", "title": "Only the right people move a booking", "rules": ["R13"], "kind": "refusal", "expect": "Maya trying to cancel another member's booking is refused, and Maya trying to mark her own booking completed is refused. The manager marks it completed and its status is COMPLETED; a later attempt to cancel that COMPLETED booking is refused."},
+    {"id": "C16", "title": "Members see only their own records", "rules": ["R14"], "kind": "refusal", "expect": "Maya's Bookings and Invoices lists show only her own bookings and invoices; opening another member's invoice is refused."},
+    {"id": "C17", "title": "Company member draws on the shared pool", "rules": ["R17"], "kind": "happy", "expect": "A person in a company with 200 shared credits left books 2 hours at 4 credits per hour. The company pool goes to 192 and the person's own balance is unchanged. Cancelling it 3 hours ahead puts the pool back to 200."},
+    {"id": "C18", "title": "Company admin adds and removes only their own people", "rules": ["R15"], "kind": "refusal", "expect": "Priya adds a person to Northwind Studio and they can book on Northwind's pool; she removes them and their next booking no longer draws on Northwind's pool. Priya trying to add or remove a person in another company is refused."},
+    {"id": "C19", "title": "Company admin sees only their company", "rules": ["R16"], "kind": "refusal", "expect": "Priya sees Northwind Studio's bookings and invoices only; opening another company's invoice or booking is refused."},
+    {"id": "C20", "title": "Credits reset each month without rollover", "rules": ["R19"], "kind": "happy", "expect": "On 1 December Maya, with 4 of 60 credits unused, has 60 credits (not 64). A company on a 200-credit plan with 30 left has 200 shared credits."},
+    {"id": "C21", "title": "Monthly draft invoice with extras", "rules": ["R20", "R21", "R22", "R24"], "kind": "happy", "expect": "Maya is on Pro at $149.00 and bought 10 extra credits ($20.00) in November. On 1 December a DRAFT invoice is created for her: plan fee 149.00, extra charges 20.00, total 169.00, due 15 December; the November purchase is linked to that invoice. The manager is notified the draft batch is ready."},
+    {"id": "C22", "title": "Extra credits are never billed twice", "rules": ["R24"], "kind": "edge", "expect": "Maya buys nothing in December. Her 1 January invoice has plan fee 149.00, extra charges 0.00 and total 149.00; the November purchase stays linked to the December invoice only."},
+    {"id": "C23", "title": "One invoice per company, none for paused or cancelled", "rules": ["R18", "R20"], "kind": "edge", "expect": "On the 1st, Northwind Studio (Unlimited plan at $1,200.00, five people, no extras) gets one DRAFT invoice with total 1200.00 and none of its five people gets an individual invoice. A member whose membership is PAUSED and one whose membership is CANCELLED get no invoice."},
+    {"id": "C24", "title": "Buying extra credits", "rules": ["R23"], "kind": "happy", "expect": "Maya has 4 credits and buys 10 extra credits: the purchase amount is 20.00 at 2.00 per credit, not yet linked to an invoice, and she has 14 credits immediately. Buying 1 credit costs 2.00."},
+    {"id": "C25", "title": "Invalid credit quantities are refused", "rules": ["R25"], "kind": "refusal", "expect": "Buying 0 credits is refused and buying 2.5 credits is refused; no purchase is recorded and the balance is unchanged."},
+    {"id": "C26", "title": "Only the company admin buys for the pool", "rules": ["R26", "R24"], "kind": "refusal", "expect": "A non-admin person in Northwind trying to buy credits is refused. Priya buys 50 credits for a company pool with 30 left: amount 100.00, pool 80 immediately, and the purchase appears as extra charges 100.00 on the company's next invoice, not on Priya's own."},
+    {"id": "C27", "title": "Pausing keeps confirmed bookings", "rules": ["R27"], "kind": "happy", "expect": "The manager pauses a membership whose member has 2 future CONFIRMED bookings. The membership is PAUSED, both bookings stay CONFIRMED, no credits change, and the manager gets a notification that the paused member still has confirmed bookings. Resuming sets it back to ACTIVE."},
+    {"id": "C28", "title": "Cancelling a membership cancels and refunds future bookings", "rules": ["R28"], "kind": "happy", "expect": "Cancelling without a note is refused. With a note, the membership becomes CANCELLED; the member's two future CONFIRMED bookings (8 and 3 credits) become CANCELLED and 11 credits are refunded; a past COMPLETED booking is unchanged; the manager is notified."},
+    {"id": "C29", "title": "Voiding needs a reason and paid invoices are final", "rules": ["R29"], "kind": "refusal", "expect": "Voiding a SENT invoice without a note is refused; with the note 'Billed in error' it becomes VOID. Trying to void a PAID invoice is refused and it stays PAID."},
+    {"id": "C30", "title": "Invoice moves are the manager's, overdue only after due date", "rules": ["R30"], "kind": "refusal", "expect": "A member trying to send or mark paid an invoice is refused. The manager sends a DRAFT due 15 December (SENT); marking it overdue on 10 December is refused; on 16 December it becomes OVERDUE and the manager is notified; marking it paid makes it PAID."},
+    {"id": "C31", "title": "Members cannot change the space's setup", "rules": ["R31"], "kind": "refusal", "expect": "A member trying to change a resource's credits per hour, edit a plan or change a membership is refused; nothing changes. The manager changing Meeting Room A to 5 credits per hour succeeds."},
+    {"id": "C32", "title": "Only one live membership per member", "rules": ["R32"], "kind": "refusal", "expect": "Maya already has an ACTIVE Pro membership; creating a second membership for her is refused. After her membership is CANCELLED, a new membership for her is created."},
+    {"id": "C33", "title": "Plan credits must match unlimited", "rules": ["R33"], "kind": "refusal", "expect": "Saving a plan that is not unlimited with no monthly credits, or with 0, is refused. An Unlimited plan with no monthly credits saves."},
+    {"id": "C34", "title": "Retired plans can't be sold", "rules": ["R34"], "kind": "refusal", "expect": "Giving a new membership or company a plan marked inactive is refused."},
+    {"id": "C35", "title": "Weekly space report figures", "rules": ["R37"], "kind": "happy", "expect": "In a week with 10 bookable resources and 420 booked hours of non-cancelled bookings, occupancy shows 50%. A member who used 48 of 60 credits shows 80% used. The report counts 3 no-shows when 3 bookings were marked no-show that week, and revenue equals the totals of invoices marked paid that week."}
+  ]
+}

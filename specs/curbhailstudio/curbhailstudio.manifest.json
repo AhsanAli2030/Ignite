@@ -1,0 +1,733 @@
+{
+  "version": 2,
+  "app": {
+    "name": "curbhailstudio",
+    "title": "Swiftcab",
+    "description": "A taxi app: riders book a ride, nearby drivers accept it, and the rider can watch their car come on the map.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5372,
+      "apiPort": 5373
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "RIDER",
+        "label": "Rider",
+        "staff": false,
+        "description": "Books rides"
+      },
+      {
+        "name": "DRIVER",
+        "label": "Driver",
+        "staff": false,
+        "description": "Accepts and drives rides"
+      }
+    ],
+    "scopes": [
+      {
+        "role": "RIDER",
+        "principal": "Rider",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Ride",
+            "via": "rider"
+          },
+          {
+            "entity": "DriverProfile",
+            "through": "currentRide"
+          },
+          {
+            "entity": "Offer",
+            "through": "ride"
+          }
+        ]
+      },
+      {
+        "role": "DRIVER",
+        "principal": "DriverProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Ride",
+            "via": "driver"
+          },
+          {
+            "entity": "Offer",
+            "via": "driver"
+          },
+          {
+            "entity": "Rider",
+            "through": "currentRide"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "RideType",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "code": "string!unique",
+          "name": "string",
+          "tagline": "string?",
+          "seats": "int=4",
+          "baseCents": "money=0",
+          "pricePerKm": "money",
+          "perMinCents": "money=0",
+          "minCents": "money=0",
+          "commissionBps": "int=2000",
+          "cancelFeeCents": "money=0",
+          "graceMinutes": "int=5",
+          "active": "boolean=true"
+        },
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN",
+          "create": "ADMIN",
+          "update": "ADMIN"
+        },
+        "invariants": [
+          {
+            "test": {
+              "all": [
+                {
+                  "$row.baseCents": {
+                    "gte": 0
+                  }
+                },
+                {
+                  "$row.pricePerKm": {
+                    "gte": 0
+                  }
+                },
+                {
+                  "$row.perMinCents": {
+                    "gte": 0
+                  }
+                },
+                {
+                  "$row.minCents": {
+                    "gte": 0
+                  }
+                },
+                {
+                  "$row.cancelFeeCents": {
+                    "gte": 0
+                  }
+                }
+              ]
+            },
+            "message": "Prices can't be negative"
+          },
+          {
+            "test": {
+              "$row.commissionBps": {
+                "gte": 0,
+                "lte": 10000
+              }
+            },
+            "message": "Commission must be between 0% and 100%"
+          }
+        ]
+      },
+      {
+        "model": "Place",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "code": "string!unique",
+          "name": "string",
+          "address": "string",
+          "lat": "int",
+          "lng": "int"
+        },
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN",
+          "create": "ADMIN",
+          "update": "ADMIN",
+          "delete": "ADMIN"
+        }
+      },
+      {
+        "model": "Rider",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "email": "string!unique",
+          "name": "string",
+          "phone": "string?",
+          "currentRide": {
+            "relation": "Ride",
+            "onDelete": "SetNull",
+            "optional": true,
+            "unique": true,
+            "inverse": "riderOn"
+          },
+          "ridesTaken": "int=0"
+        },
+        "system": [
+          "currentRide",
+          "ridesTaken"
+        ],
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN|RIDER",
+          "update": "ADMIN|RIDER"
+        }
+      },
+      {
+        "model": "DriverProfile",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "email": "string!unique",
+          "name": "string",
+          "phone": "string?",
+          "car": "string",
+          "plate": "string",
+          "licencePhoto": "string?",
+          "rideType": {
+            "relation": "RideType",
+            "onDelete": "Restrict",
+            "optional": true,
+            "inverse": "drivers"
+          },
+          "lat": "int?",
+          "lng": "int?",
+          "heading": "int?",
+          "seenAt": "datetime?",
+          "currentRide": {
+            "relation": "Ride",
+            "onDelete": "SetNull",
+            "optional": true,
+            "unique": true,
+            "inverse": "driverOn"
+          },
+          "isSimulated": "boolean=false",
+          "approvedAt": "datetime?",
+          "suspendReason": "string?",
+          "earnedCents": "money=0",
+          "tripsDone": "int=0"
+        },
+        "system": [
+          "lat",
+          "lng",
+          "heading",
+          "seenAt",
+          "currentRide",
+          "isSimulated",
+          "approvedAt",
+          "suspendReason",
+          "earnedCents",
+          "tripsDone",
+          "rideType"
+        ],
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN|DRIVER",
+          "update": "ADMIN|DRIVER"
+        }
+      },
+      {
+        "model": "Ride",
+        "label": [
+          "number"
+        ],
+        "fields": {
+          "number": "string!unique",
+          "rider": {
+            "relation": "Rider",
+            "onDelete": "Restrict",
+            "inverse": "rides"
+          },
+          "driver": {
+            "relation": "DriverProfile",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "rides"
+          },
+          "rideType": {
+            "relation": "RideType",
+            "onDelete": "Restrict",
+            "inverse": "rides"
+          },
+          "pickup": "string",
+          "pickupLat": "int",
+          "pickupLng": "int",
+          "dropoff": "string",
+          "dropoffLat": "int",
+          "dropoffLng": "int",
+          "distanceM": "int=0",
+          "durationS": "int=0",
+          "fare": "money=0",
+          "commissionBps": "int=0",
+          "commissionCents": "money=0",
+          "earningCents": "money=0",
+          "cancelFeeCents": "money=0",
+          "searchingSince": "datetime=now",
+          "requestedAt": "datetime=now",
+          "assignedAt": "datetime?",
+          "arrivedAt": "datetime?",
+          "startedAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "string?",
+          "driverName": "string?",
+          "driverCar": "string?",
+          "driverPlate": "string?",
+          "driverStars": "int?",
+          "riderStars": "int?",
+          "rideTypeName": "\"string?\"",
+          "rideTypeLabel": "string?"
+        },
+        "system": [
+          "number",
+          "driver",
+          "distanceM",
+          "durationS",
+          "fare",
+          "commissionBps",
+          "commissionCents",
+          "earningCents",
+          "cancelFeeCents",
+          "searchingSince",
+          "requestedAt",
+          "assignedAt",
+          "arrivedAt",
+          "startedAt",
+          "completedAt",
+          "cancelledAt",
+          "driverName",
+          "driverCar",
+          "driverPlate",
+          "driverStars",
+          "riderStars"
+        ],
+        "numbering": {
+          "field": "number",
+          "prefix": "SC-",
+          "pad": 5,
+          "start": 10001
+        },
+        "api": {
+          "list": "ADMIN|RIDER|DRIVER",
+          "detail": "ADMIN|RIDER|DRIVER"
+        }
+      },
+      {
+        "model": "Offer",
+        "label": [
+          "pickup"
+        ],
+        "fields": {
+          "ride": {
+            "relation": "Ride",
+            "onDelete": "Cascade",
+            "inverse": "offers"
+          },
+          "driver": {
+            "relation": "DriverProfile",
+            "onDelete": "Cascade",
+            "inverse": "offers"
+          },
+          "expiresAt": "datetime?",
+          "pickup": "string?",
+          "dropoff": "string?",
+          "rideTypeName": "string?",
+          "fare": "money?",
+          "distanceM": "int?",
+          "respondedAt": "datetime?"
+        },
+        "system": [
+          "expiresAt",
+          "pickup",
+          "dropoff",
+          "rideTypeName",
+          "fare",
+          "distanceM",
+          "respondedAt"
+        ],
+        "unique": [
+          [
+            "ride",
+            "driver"
+          ]
+        ],
+        "api": {
+          "list": "ADMIN|DRIVER",
+          "detail": "ADMIN|DRIVER"
+        }
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {
+      "preset": "violet-bloom",
+      "font": "archivo",
+      "mode": "light",
+      "radius": "md"
+    },
+    "brand": {
+      "name": "Swiftcab",
+      "tagline": "See the fare first. Watch your car come.",
+      "logoIcon": "CarTaxiFront"
+    },
+    "design": {
+      "colors": {
+        "background": "#E3EAFA",
+        "foreground": "#171A3A",
+        "primary": "#00489E",
+        "primaryForeground": "#FFFAE0",
+        "card": "#FDFDFF",
+        "muted": "#F7F0CC",
+        "mutedForeground": "#4F5475",
+        "accent": "#0F58BC",
+        "border": "#BCC9E8",
+        "dark": {
+          "background": "#11142C",
+          "foreground": "#EEF0FA",
+          "primary": "#8DB6FF",
+          "primaryForeground": "#0B1A3A",
+          "card": "#1A1E3D",
+          "muted": "#332F1C",
+          "mutedForeground": "#B2B8D9",
+          "accent": "#A6C6FF",
+          "border": "#343B66"
+        }
+      },
+      "typography": {
+        "heading": "bitter",
+        "body": "archivo",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "normal",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "none"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "timetableBar": "flex items-stretch border-b border-border bg-card",
+        "timetableBrandCell": "flex items-center px-5 sm:px-6 py-4 border-r border-border",
+        "timetableLinkCell": "hidden md:flex items-center px-6 py-4 border-r border-border text-sm font-medium text-foreground hover:bg-muted",
+        "timetableAccountCell": "ml-auto flex items-center gap-3 px-4 sm:px-5 border-l border-border",
+        "titleStrip": "flex items-center justify-between gap-4 border-b border-border bg-card px-5 sm:px-8 py-3.5",
+        "officeStatusLine": "border-t border-border px-5 sm:px-8 py-3 text-sm text-muted-foreground tabular-nums",
+        "streetPhoto": "relative w-full h-[72vh] min-h-[460px] overflow-hidden",
+        "kerbCaption": "absolute left-4 right-4 bottom-4 sm:right-auto sm:left-10 sm:bottom-10 sm:max-w-md bg-card rounded-lg p-6 sm:p-8",
+        "rankStand": "bg-card rounded-lg p-6 sm:p-8",
+        "standGap": "grid gap-6 sm:gap-8 py-14 sm:py-20",
+        "reachUsLine": "font-heading text-title text-foreground",
+        "reachUsDetail": "text-lede text-muted-foreground",
+        "passengerStatement": "font-heading text-display text-foreground max-w-2xl",
+        "journeyLine": "grid grid-cols-[auto_1fr] items-stretch gap-x-4 gap-y-1",
+        "stopName": "font-heading text-lg leading-snug text-foreground",
+        "fareBox": "flex items-baseline justify-between gap-4 bg-muted rounded-md px-5 py-4",
+        "fareFigure": "font-heading text-3xl font-semibold tabular-nums text-foreground",
+        "offerSlip": "bg-card rounded-lg p-5 grid gap-4",
+        "bookingMapPane": "relative w-full aspect-[4/3] sm:aspect-[16/10] overflow-hidden rounded-lg border border-border",
+        "shiftDigest": "font-heading text-title leading-snug text-foreground max-w-3xl",
+        "digestLiveNumber": "text-accent font-semibold tabular-nums",
+        "digestRuledPart": "border-t border-border pt-8 mt-8 sm:pt-10 sm:mt-10",
+        "stateGroupHeading": "flex items-baseline justify-between gap-4 border-b border-foreground/40 pb-2 font-heading text-xl text-foreground",
+        "stateGroupCount": "font-sans text-sm tabular-nums text-muted-foreground",
+        "rideLogRow": "grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-1 border-b border-border py-3.5 hover:bg-muted/60",
+        "clockTime": "text-sm tabular-nums text-muted-foreground",
+        "rideSheet": "bg-card rounded-lg p-6 sm:p-10 max-w-3xl mx-auto",
+        "sheetFactRow": "flex items-baseline justify-between gap-6 border-b border-border py-3.5",
+        "sheetActions": "flex flex-wrap items-center gap-3 pt-8",
+        "afterBookingNote": "text-sm text-muted-foreground mt-3",
+        "formColumn": "grid gap-6",
+        "roofLightTag": "inline-flex items-center gap-2 bg-muted text-foreground rounded-sm px-2.5 py-1 text-xs font-medium tabular-nums",
+        "findingDriverGlow": "ds-roof-glow"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "font-heading text-title text-foreground",
+            "eyebrow": "text-sm font-medium text-muted-foreground",
+            "lead": "text-lede text-muted-foreground"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "text-sm font-medium text-foreground",
+            "control": "bg-card border-border",
+            "hint": "text-sm text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "stacked",
+          "parts": {
+            "root": "bg-card rounded-lg border-0 shadow-none",
+            "title": "font-heading text-xl text-foreground",
+            "subtitle": "text-sm text-muted-foreground",
+            "price": "font-heading tabular-nums text-foreground"
+          }
+        },
+        "facts": {
+          "variant": "list",
+          "parts": {
+            "item": "border-b border-border py-3.5",
+            "label": "text-sm text-muted-foreground",
+            "value": "text-sm font-medium tabular-nums text-foreground"
+          }
+        },
+        "status": {
+          "variant": "dot",
+          "parts": {
+            "text": "text-sm font-medium"
+          }
+        },
+        "emptyState": {
+          "variant": "plain",
+          "parts": {
+            "title": "font-heading text-xl text-foreground",
+            "text": "text-sm text-muted-foreground",
+            "icon": "text-accent"
+          }
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "head": "text-xs font-medium text-muted-foreground",
+            "row": "border-b border-border hover:bg-muted/60",
+            "cell": "py-3.5 text-sm tabular-nums"
+          }
+        },
+        "tabs": {
+          "variant": "underline",
+          "parts": {
+            "tab": "text-sm font-medium",
+            "count": "tabular-nums text-muted-foreground"
+          }
+        },
+        "map": {
+          "variant": "trip",
+          "parts": {
+            "root": "rounded-lg border border-border"
+          }
+        },
+        "priceSummary": {
+          "variant": "receipt",
+          "parts": {
+            "label": "text-sm text-muted-foreground",
+            "amount": "tabular-nums",
+            "total": "font-heading tabular-nums text-foreground"
+          }
+        },
+        "figures": {
+          "variant": "inline",
+          "parts": {
+            "label": "text-sm text-muted-foreground",
+            "value": "font-heading tabular-nums text-accent"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "mark": "text-accent",
+            "wordmark": "font-heading font-semibold text-foreground",
+            "tagline": "text-sm text-muted-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "text-sm font-medium text-foreground hover:text-accent",
+            "icon": "text-muted-foreground",
+            "badge": "bg-muted text-foreground"
+          }
+        },
+        "accountMenu": {
+          "variant": "face",
+          "parts": {
+            "face": "font-heading font-semibold bg-muted text-foreground",
+            "who": "text-sm text-muted-foreground",
+            "link": "font-heading text-2xl text-foreground hover:text-accent",
+            "item": "font-heading text-2xl text-foreground hover:text-accent",
+            "signOut": "text-sm text-muted-foreground hover:text-foreground"
+          },
+          "face": "square",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "link": "font-heading text-2xl text-foreground hover:text-accent",
+            "note": "text-sm text-muted-foreground"
+          }
+        },
+        "headerBar": {
+          "variant": "static",
+          "parts": {
+            "root": "bg-card text-foreground"
+          }
+        },
+        "sideBar": {
+          "variant": "rail",
+          "parts": {
+            "panel": "bg-card text-foreground",
+            "toggle": "text-muted-foreground hover:text-foreground"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14",
+        "narrow": "max-w-xl mx-auto px-5 sm:px-6 py-10 sm:py-14"
+      },
+      "customCss": [
+        "@keyframes swiftcab-roof-glow { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }",
+        ".ds-roof-glow { animation: swiftcab-roof-glow 1.8s ease-in-out infinite; }",
+        "@media (prefers-reduced-motion: reduce) { .ds-roof-glow { animation: none; } }"
+      ]
+    },
+    "views": {
+      "journeyMark": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 24 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 12,
+              "cy": 12,
+              "r": 7,
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "line",
+              "x1": 12,
+              "y1": 23,
+              "x2": 12,
+              "y2": 73,
+              "stroke": "mark",
+              "strokeWidth": 2.5,
+              "strokeDasharray": "2 7",
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 12,
+              "cy": 84,
+              "r": 8,
+              "fill": "mark"
+            }
+          ]
+        }
+      ],
+      "roofLight": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "line",
+              "x1": 48,
+              "y1": 6,
+              "x2": 48,
+              "y2": 18,
+              "stroke": "mark",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 20,
+              "y1": 14,
+              "x2": 27,
+              "y2": 24,
+              "stroke": "mark",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 76,
+              "y1": 14,
+              "x2": 69,
+              "y2": 24,
+              "stroke": "mark",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "rect",
+              "x": 28,
+              "y": 30,
+              "width": 40,
+              "height": 22,
+              "rx": 5,
+              "fill": "muted",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "rect",
+              "x": 38,
+              "y": 52,
+              "width": 20,
+              "height": 7,
+              "fill": "foreground"
+            },
+            {
+              "kind": "path",
+              "d": "M8 88 C18 62 78 62 88 88",
+              "fill": "none",
+              "stroke": "foreground",
+              "strokeWidth": 3,
+              "round": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

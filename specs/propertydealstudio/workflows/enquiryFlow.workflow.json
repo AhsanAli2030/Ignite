@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "enquiryFlow", "label": "Enquiry lifecycle", "subject": "Enquiry", "initial": "NEW", "states": ["NEW", "REPLIED", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "reply", "label": "Mark replied", "from": ["NEW"], "to": "REPLIED", "roles": "AGENT|MANAGER", "effects": [{"set": {"repliedAt": "$now"}}]},
+  {"action": "close", "label": "Close", "from": ["NEW", "REPLIED"], "to": "CLOSED", "roles": "AGENT|MANAGER", "effects": [{"set": {"closedAt": "$now"}}]}
+]}

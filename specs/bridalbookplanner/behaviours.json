@@ -1,0 +1,110 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A wedding needs a couple and a wedding date.", "kind": "validation", "mechanism": "capability", "why": "From the brief; a booking without a couple or a date can't be planned."},
+    {"id": "R2", "text": "Two weddings cannot be booked on the same date at the same venue (venue compared ignoring letter case and extra spaces); cancelled weddings don't block the date, and a wedding with no venue never clashes.", "kind": "validation", "mechanism": "workflow", "why": "From the brief; a double-booked venue ruins a wedding."},
+    {"id": "R3", "text": "Balance due is total price minus deposit paid and balance paid, worked out by the app and not typed in.", "kind": "computation", "mechanism": "capability", "why": "From the brief; the couple and planner must see the same figure."},
+    {"id": "R4", "text": "One week before the wedding date (7 days before), the planner and every coordinator get one internal notification to start final preparation; weddings that are cancelled or completed get no reminder.", "kind": "automation", "mechanism": "workflow", "why": "From the brief; the reminder is the reason the owner wants the app."},
+    {"id": "R5", "text": "Only the planner enters bookings and payments: creating a wedding, and setting its total price, deposit due, deposit paid and balance paid.", "kind": "permission", "mechanism": "capability", "why": "From the brief; money is the owner's responsibility."},
+    {"id": "R6", "text": "A couple sees only their own wedding (the one whose couple email matches their sign-in email), with its setup tasks, fittings and balance, read-only; they never see other couples' weddings.", "kind": "permission", "mechanism": "capability", "why": "From the brief; couples must not see each other's details."},
+    {"id": "R7", "text": "A wedding moves Enquiry → Booked (planner confirms), Booked → Planning (planner or coordinator), Planning → Completed (planner); any other move is refused.", "kind": "validation", "mechanism": "workflow", "why": "From the brief's wedding lifecycle."},
+    {"id": "R8", "text": "Cancelling a wedding (from Enquiry, Booked or Planning) is done only by the planner and needs a note saying why.", "kind": "validation", "mechanism": "workflow", "why": "From the brief; the reason for a cancellation must be on record."},
+    {"id": "R9", "text": "Completed and cancelled weddings are final and cannot be moved to any other status.", "kind": "validation", "mechanism": "workflow", "why": "A finished or cancelled wedding must not reopen by accident."},
+    {"id": "R10", "text": "Coordinators can add and edit setup tasks, vendors and dress fittings and mark tasks done, but cannot create weddings, change money or confirm, complete or cancel weddings.", "kind": "permission", "mechanism": "capability", "why": "From the coordinator role in the brief."},
+    {"id": "R11", "text": "Money amounts (total price, deposit due, deposit paid, balance paid) cannot be negative.", "kind": "validation", "mechanism": "capability", "why": "A negative price or payment makes no sense."},
+    {"id": "R12", "text": "Deposit paid plus balance paid cannot be more than the total price.", "kind": "validation", "mechanism": "workflow", "why": "Recording more than the price is a typing mistake that would show a negative balance."},
+    {"id": "R13", "text": "The deposit due cannot be more than the total price.", "kind": "validation", "mechanism": "workflow", "why": "A deposit is a part of the price."},
+    {"id": "R14", "text": "Guests must be a whole number of zero or more.", "kind": "validation", "mechanism": "capability", "why": "A guest count can't be negative or fractional."},
+    {"id": "R15", "text": "Every setup task and every dress fitting belongs to a wedding.", "kind": "validation", "mechanism": "capability", "why": "From the brief; tasks and fittings exist only for a wedding."},
+    {"id": "R16", "text": "A setup task's due date and a dress fitting's date must be on or before the wedding date.", "kind": "validation", "mechanism": "workflow", "why": "Preparation after the wedding is useless; this catches wrong dates."},
+    {"id": "R17", "text": "Setup progress is the share of a wedding's setup tasks marked done, as a whole percentage; a wedding with no tasks shows 0%.", "kind": "computation", "mechanism": "workflow", "why": "The couple's page shows setup progress."},
+    {"id": "R18", "text": "Deposit outstanding is deposit due minus deposit paid, never below zero.", "kind": "computation", "mechanism": "workflow", "why": "The planner needs to see who still owes a deposit."},
+    {"id": "R19", "text": "The wedding calendar highlights weddings that are not cancelled or completed and fall within the next 7 days (today up to today + 7 days).", "kind": "computation", "mechanism": "workflow", "why": "From the brief's calendar screen."},
+    {"id": "R20", "text": "Only the planner invites coordinators and manages accounts; coordinators join by invitation only, couples sign up themselves.", "kind": "permission", "mechanism": "capability", "why": "From the brief's access settings."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Balance due", "formula": "totalPrice - depositPaid - balancePaid", "examples": [
+      {"given": {"totalPrice": 1200000, "depositPaid": 300000, "balancePaid": 0}, "expect": 900000},
+      {"given": {"totalPrice": 1200000, "depositPaid": 300000, "balancePaid": 900000}, "expect": 0},
+      {"given": {"totalPrice": 500000, "depositPaid": 0, "balancePaid": 0}, "expect": 500000}
+    ]},
+    {"id": "K2", "name": "Setup progress percentage", "formula": "round(doneTasks * 100 / max(totalTasks, 1))", "examples": [
+      {"given": {"doneTasks": 2, "totalTasks": 3}, "expect": 67},
+      {"given": {"doneTasks": 0, "totalTasks": 0}, "expect": 0},
+      {"given": {"doneTasks": 8, "totalTasks": 8}, "expect": 100}
+    ]},
+    {"id": "K3", "name": "Deposit outstanding", "formula": "max(0, depositAmount - depositPaid)", "examples": [
+      {"given": {"depositAmount": 300000, "depositPaid": 100000}, "expect": 200000},
+      {"given": {"depositAmount": 300000, "depositPaid": 300000}, "expect": 0},
+      {"given": {"depositAmount": 0, "depositPaid": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "PLANNER",
+      "title": "Book a wedding",
+      "steps": ["Add the couple with the bride's name and email", "Create the wedding with couple, date and venue (starts as Enquiry)", "Set total price and deposit due", "Confirm the booking", "Start planning"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C10", "C11", "C21"]
+    },
+    {
+      "id": "J2",
+      "role": "PLANNER",
+      "title": "Record payments and follow the balance",
+      "steps": ["Open the wedding", "Record the deposit paid", "Record the balance paid", "Check balance due and deposit outstanding"],
+      "cases": ["C7", "C8", "C9", "C22"]
+    },
+    {
+      "id": "J3",
+      "role": "PLANNER",
+      "title": "Get the one-week reminder and finish weddings",
+      "steps": ["Open the wedding calendar", "See weddings in the next week highlighted", "Read the reminder notification", "Mark the wedding completed or cancel it with a note"],
+      "cases": ["C12", "C13", "C14", "C15", "C16", "C23"]
+    },
+    {"id": "J4", "role": "COORDINATOR", "title": "Work setup tasks and fittings", "steps": ["Open setup tasks", "Add a task for a wedding with a due date", "Mark tasks done", "Book a dress fitting"], "cases": [
+      "C17",
+      "C18",
+      "C19",
+      "C20",
+      "C24"
+    ]},
+    {
+      "id": "J5",
+      "role": "COUPLE",
+      "title": "Follow my wedding",
+      "steps": ["Sign up with the email the planner recorded", "Open My wedding", "See date, setup progress, fittings and balance"],
+      "cases": ["C25", "C26", "C27"]
+    },
+    {"id": "J6", "role": "PLANNER", "title": "Invite a coordinator", "steps": ["Invite a coordinator by email", "Coordinator accepts and signs in"], "cases": ["C28", "C29"]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Planner books a wedding and confirms it", "rules": ["R1", "R7", "R5"], "kind": "happy", "expect": "Amelia creates the wedding 'Marlowe wedding' for couple Sofia Marlowe on 2027-06-12 at Rosewood Manor; it starts as Enquiry; after Confirm booking it is Booked."},
+    {"id": "C2", "title": "Wedding without a date is refused", "rules": ["R1"], "kind": "refusal", "expect": "Saving a wedding with a couple but no wedding date is refused with a message that the wedding date is required; no wedding is created."},
+    {"id": "C3", "title": "Wedding without a couple is refused", "rules": ["R1"], "kind": "refusal", "expect": "Saving a wedding dated 2027-06-12 with no couple is refused with a message that the couple is required; no wedding is created."},
+    {"id": "C4", "title": "Double booking a venue is refused", "rules": ["R2"], "kind": "refusal", "expect": "With a Booked wedding on 2027-06-12 at 'Rosewood Manor', saving another wedding on 2027-06-12 at 'rosewood manor ' is refused with a message that the venue is already booked that day; only one wedding exists for that date and venue."},
+    {"id": "C5", "title": "Same venue another day, or another venue same day, is allowed", "rules": ["R2"], "kind": "happy", "expect": "With a wedding on 2027-06-12 at Rosewood Manor, a wedding on 2027-06-13 at Rosewood Manor and a wedding on 2027-06-12 at Lakeside Barn both save."},
+    {"id": "C6", "title": "A cancelled wedding frees the venue", "rules": ["R2"], "kind": "edge", "expect": "After the 2027-06-12 Rosewood Manor wedding is cancelled, a new wedding on 2027-06-12 at Rosewood Manor saves."},
+    {"id": "C7", "title": "Balance due follows payments", "rules": ["R3", "R5"], "kind": "happy", "expect": "Total price 12,000.00 and deposit paid 3,000.00 give balance due 9,000.00; after balance paid 9,000.00 is recorded the balance due is 0.00."},
+    {"id": "C8", "title": "Paying more than the price is refused", "rules": ["R12"], "kind": "refusal", "expect": "With total price 12,000.00 and deposit paid 3,000.00, recording balance paid 10,000.00 is refused; balance paid stays as before and balance due stays 9,000.00."},
+    {"id": "C9", "title": "Negative money is refused", "rules": ["R11"], "kind": "refusal", "expect": "Saving deposit paid of -100.00 is refused; the stored deposit paid is unchanged."},
+    {"id": "C10", "title": "Deposit bigger than price is refused", "rules": ["R13"], "kind": "refusal", "expect": "With total price 5,000.00, setting deposit due to 6,000.00 is refused; setting it to 5,000.00 saves."},
+    {"id": "C11", "title": "Negative or fractional guest count is refused", "rules": ["R14"], "kind": "refusal", "expect": "Guests of -5 or 120.5 is refused; guests of 0 and 120 save."},
+    {"id": "C12", "title": "One-week reminder reaches planner and coordinators", "rules": ["R4"], "kind": "happy", "expect": "For the Planning wedding on 2027-06-12, on 2027-06-05 Amelia and Jon each have exactly one notification naming the Marlowe wedding and its date; nothing is sent on 2027-06-04, and running the reminder again on 2027-06-05 adds no second notification."},
+    {"id": "C13", "title": "Cancelled weddings get no reminder", "rules": ["R4"], "kind": "edge", "expect": "A wedding on 2027-07-10 cancelled before 2027-07-03 produces no notification on 2027-07-03 for anyone."},
+    {"id": "C14", "title": "Cancelling needs a note", "rules": ["R8"], "kind": "refusal", "expect": "Amelia cancelling a Booked wedding with an empty note is refused and it stays Booked; with the note 'Couple postponed indefinitely' it becomes Cancelled and the note is kept."},
+    {"id": "C15", "title": "Finished weddings stay finished", "rules": ["R9", "R7"], "kind": "refusal", "expect": "A Completed wedding offers no moves and an attempt to cancel it is refused; a Cancelled wedding cannot be confirmed again. Marking an Enquiry wedding completed directly is refused."},
+    {"id": "C16", "title": "Planner completes a wedding", "rules": ["R7"], "kind": "happy", "expect": "Amelia marks a Planning wedding completed and it becomes Completed."},
+    {"id": "C17", "title": "Coordinator starts planning and works tasks", "rules": ["R7", "R10"], "kind": "happy", "expect": "Jon moves a Booked wedding to Planning, adds the setup task 'Arch flowers' due 2027-06-10 and marks it done."},
+    {"id": "C18", "title": "Coordinator can't touch money or bookings", "rules": ["R5", "R10"], "kind": "refusal", "expect": "Jon's attempts to create a wedding, change total price or record deposit paid, and to confirm, complete or cancel a wedding are all refused; the wedding's money and status are unchanged."},
+    {"id": "C19", "title": "Dates after the wedding are refused", "rules": ["R16", "R15"], "kind": "refusal", "expect": "For the 2027-06-12 wedding, a setup task due 2027-06-13 and a fitting on 2027-06-14 10:00 are refused; a Day-of setup task due 2027-06-12 and a final fitting on 2027-06-05 14:00 save. A fitting with no wedding is refused."},
+    {"id": "C20", "title": "Setup progress percentage", "rules": ["R17"], "kind": "happy", "expect": "With 2 of 3 setup tasks done the wedding shows 67% setup progress; with all 8 of 8 done it shows 100%; a wedding with no tasks shows 0%."},
+    {"id": "C21", "title": "Couple must exist before a wedding is booked for them", "rules": ["R1", "R15"], "kind": "edge", "expect": "The couple picker on a new wedding lists existing couples; Sofia Marlowe can be picked once she has been added with email sofia@example.com."},
+    {"id": "C22", "title": "Deposit outstanding", "rules": ["R18"], "kind": "happy", "expect": "Deposit due 3,000.00 with 1,000.00 paid shows 2,000.00 outstanding; once 3,000.00 is paid it shows 0.00."},
+    {"id": "C23", "title": "Calendar highlights the coming week", "rules": ["R19"], "kind": "happy", "expect": "On 2026-11-18, a Planning wedding on 2026-11-25 is highlighted, one on 2026-11-26 is not, and a cancelled wedding on 2026-11-20 is not."},
+    {"id": "C24", "title": "Coordinator adds a vendor", "rules": ["R10"], "kind": "happy", "expect": "Jon adds vendor 'Bloom & Vine' with service Florist and links it to a setup task."},
+    {"id": "C25", "title": "Couple sees their own wedding", "rules": ["R6", "R3", "R17"], "kind": "happy", "expect": "Sofia signs up with sofia@example.com and My wedding shows the 2027-06-12 Rosewood Manor wedding, its setup progress, fittings and balance due 9,000.00."},
+    {"id": "C26", "title": "Couple can't see others or edit", "rules": ["R6"], "kind": "refusal", "expect": "Sofia cannot open another couple's wedding, tasks or fittings, and cannot change any field or status of her own wedding; attempts are refused and nothing changes."},
+    {"id": "C27", "title": "Couple with no matching email sees no wedding", "rules": ["R6"], "kind": "edge", "expect": "A couple account signed up as other@example.com, matching no couple record, sees no wedding on My wedding."},
+    {"id": "C28", "title": "Planner invites a coordinator", "rules": ["R20"], "kind": "happy", "expect": "Amelia invites jon@example.com as coordinator; Jon accepts and lands on Setup tasks."},
+    {"id": "C29", "title": "Only the planner invites", "rules": ["R20"], "kind": "refusal", "expect": "Jon (coordinator) and Sofia (couple) cannot invite anyone; signing up as a coordinator without an invitation is refused."}
+  ]
+}

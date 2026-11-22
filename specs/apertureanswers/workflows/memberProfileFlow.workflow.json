@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "memberProfileFlow", "label": "Member", "subject": "MemberProfile", "initial": "ACTIVE", "states": ["ACTIVE", "BANNED"], "final": [], "transitions": [
+  {"action": "ban", "label": "Ban member", "from": ["ACTIVE"], "to": "BANNED", "roles": "MODERATOR|ADMIN", "pre": {"requireNote": "Why is this member being banned?"}, "effects": [{"notify": {"to": "$row.user", "title": "Your account was banned", "body": "{$note}", "kind": "moderation"}}], "ui": {
+    "confirm": "Ban this member?",
+    "danger": true
+  }},
+  {"action": "unban", "label": "Lift ban", "from": ["BANNED"], "to": "ACTIVE", "roles": "ADMIN"}
+]}

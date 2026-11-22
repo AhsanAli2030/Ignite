@@ -1,0 +1,11 @@
+{
+  "gaps": [
+    {"need": "A Student row in the demo seed for priyashah@recitalroom.dev", "why": "The seed data is outside the data model tools; I can only define entities and fields, not rows. The model already lets a login own a Student (Student.user, unique) and a parent own several via Family.", "closest": "Student.user is an optional unique link to User and Student.family groups children under a parent. The seed needs a Student row for Priya's account with user set, plus her Family row and children."}
+  ],
+  "unproven": [
+    {"where": "seed/catalog.json#/Student", "rule": "demo-no-profile", "message": "demo account priyashah@recitalroom.dev (STUDENT) has no Student row, and what they may see needs one: that account can't do its job in the demo"}
+  ],
+  "at": "2026-11-14T19:52:57.872Z",
+  "tier": "simple",
+  "domain": null
+}

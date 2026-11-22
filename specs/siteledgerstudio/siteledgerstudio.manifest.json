@@ -1,0 +1,1243 @@
+{
+  "version": 2,
+  "app": {"name": "siteledgerstudio", "title": "SiteLedger", "description": "We're a building contractor. I need an app to plan our construction projects, track tasks on site and keep photos and drawings.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5556, "apiPort": 5557}},
+  "backend": {
+    "roles": [
+      {"name": "PLANNER", "label": "Office planner", "staff": true, "description": "Builds project schedules, assigns tasks to crews, manages drawings"},
+      {"name": "SITE_MANAGER", "label": "Site manager", "staff": true, "description": "Updates progress on site, watches every crew, hands the tablet to clients for stage sign-off"},
+      {"name": "CREW", "label": "Site crew", "staff": true, "description": "Sees only their own tasks, moves them across the board, uploads photos"}
+    ],
+    "entities": [
+      {
+        "model": "Project",
+        "label": ["code", "name"],
+        "fields": {"code": "string!unique", "name": "string", "address": "string", "type": {"values": ["RESIDENTIAL_BUILD", "COMMERCIAL_FIT_OUT"]}, "startDate": "date", "endDate": "date?", "siteManager": "string?", "location": "geo?", "holdReason": "text?", "completedAt": "datetime?"},
+        "system": ["code", "completedAt"],
+        "numbering": {"field": "code", "prefix": "PRJ-", "pad": 3, "start": 1},
+        "api": {"list": "ADMIN|PLANNER|SITE_MANAGER|CREW", "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW", "create": "ADMIN|PLANNER", "update": "ADMIN|PLANNER", "delete": "ADMIN"},
+        "ui": {"list": ["code", "name", "address", "type", "state", "startDate", "endDate", "siteManager"], "form": ["name", "address", "type", "startDate", "endDate", "siteManager", "location"], "search": [
+          "name",
+          "address",
+          "code"
+        ]}
+      },
+      {
+        "model": "Crew",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "foreman": "string", "headcount": "int?", "trade": "string?"},
+        "api": {"list": "ADMIN|PLANNER|SITE_MANAGER|CREW", "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW", "create": "ADMIN|PLANNER", "update": "ADMIN|PLANNER", "delete": "ADMIN"},
+        "ui": {"list": ["name", "foreman", "headcount", "trade"], "form": ["name", "foreman", "headcount", "trade"], "search": ["name", "foreman"]}
+      },
+      {
+        "model": "CrewMember",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "crew": {"relation": "Crew", "onDelete": "Restrict", "inverse": "members"}, "fullName": "string", "phone": "phone?"},
+        "api": {"list": "ADMIN|PLANNER|SITE_MANAGER|CREW", "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW", "create": "ADMIN|PLANNER", "update": "ADMIN|PLANNER", "delete": "ADMIN|PLANNER"},
+        "ui": {"list": ["fullName", "crew", "phone"], "form": ["user", "crew", "fullName", "phone"]}
+      },
+      {
+        "model": "Task",
+        "label": ["name"],
+        "fields": {
+          "project": {"relation": "Project", "onDelete": "Restrict", "inverse": "tasks"},
+          "name": "string",
+          "crew": {"relation": "Crew", "onDelete": "SetNull", "optional": true, "inverse": "tasks"},
+          "startDate": "date",
+          "endDate": "date",
+          "dependsOn": {"relation": "Task", "inverse": "dependents", "many": true},
+          "notes": "text?",
+          "reopenReason": "text?",
+          "clashFlag": "boolean=false",
+          "completedAt": "datetime?",
+          "openPredecessors": "int?"
+        },
+        "system": ["completedAt", "clashFlag"],
+        "invariants": [
+          {"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "The end date can't be before the start"}
+        ],
+        "api": {"list": "ADMIN|PLANNER|SITE_MANAGER|CREW", "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW", "create": "ADMIN|PLANNER", "update": "ADMIN|PLANNER|SITE_MANAGER", "delete": "ADMIN|PLANNER"},
+        "ui": {"list": ["name", "project", "crew", "startDate", "endDate", "state"], "form": ["project", "name", "crew", "startDate", "endDate", "dependsOn", "notes"], "search": ["name"]}
+      },
+      {
+        "model": "SitePhoto",
+        "label": ["caption", "takenAt"],
+        "fields": {
+          "project": {"relation": "Project", "onDelete": "Restrict", "inverse": "photos"},
+          "task": {"relation": "Task", "onDelete": "SetNull", "optional": true, "inverse": "photos"},
+          "image": "image",
+          "caption": "string?",
+          "takenAt": "datetime=now",
+          "annotatedImage": "image?",
+          "markedBy": "string?"
+        },
+        "api": {"list": "ADMIN|PLANNER|SITE_MANAGER|CREW", "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW", "create": "ADMIN|PLANNER|SITE_MANAGER|CREW", "update": "ADMIN|PLANNER|SITE_MANAGER", "delete": "ADMIN|PLANNER"},
+        "ui": {"list": ["image", "caption", "project", "task", "takenAt"], "form": ["project", "task", "image", "caption", "takenAt", "annotatedImage", "markedBy"], "search": ["caption"]}
+      },
+      {
+        "model": "Drawing",
+        "label": ["title", "revision"],
+        "fields": {"project": {"relation": "Project", "onDelete": "Restrict", "inverse": "drawings"}, "title": "string", "file": "pdf", "revision": "string", "uploadedOn": "date=today"},
+        "api": {"list": "ADMIN|PLANNER|SITE_MANAGER|CREW", "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW", "create": "ADMIN|PLANNER", "update": "ADMIN|PLANNER", "delete": "ADMIN|PLANNER"},
+        "ui": {"list": ["title", "project", "revision", "uploadedOn"], "form": ["project", "title", "file", "revision", "uploadedOn"], "search": ["title"]}
+      },
+      {
+        "model": "Stage",
+        "label": ["name"],
+        "fields": {"project": {"relation": "Project", "onDelete": "Restrict", "inverse": "stages"}, "name": "string", "clientName": "string?", "signature": "signature?", "signedAt": "datetime?", "readyAt": "datetime?", "rejectReason": "text?"},
+        "system": ["readyAt"],
+        "api": {"list": "ADMIN|PLANNER|SITE_MANAGER", "detail": "ADMIN|PLANNER|SITE_MANAGER", "create": "ADMIN|PLANNER|SITE_MANAGER", "update": "ADMIN|PLANNER|SITE_MANAGER", "delete": "ADMIN|PLANNER"},
+        "ui": {"list": ["name", "project", "state", "clientName", "signedAt"], "form": ["project", "name", "clientName", "signature"], "search": ["name", "clientName"]}
+      },
+      {
+        "model": "RoomComparison",
+        "label": ["room"],
+        "fields": {"project": {"relation": "Project", "onDelete": "Restrict", "inverse": "roomComparisons"}, "room": "string", "beforeImage": "image", "afterImage": "image?", "beforeTakenOn": "date?", "afterTakenOn": "date?"},
+        "api": {"list": "ADMIN|PLANNER|SITE_MANAGER|CREW", "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW", "create": "ADMIN|PLANNER|SITE_MANAGER|CREW", "update": "ADMIN|PLANNER|SITE_MANAGER|CREW", "delete": "ADMIN|PLANNER"},
+        "ui": {"list": ["room", "project", "beforeTakenOn", "afterTakenOn"], "form": ["project", "room", "beforeImage", "afterImage", "beforeTakenOn", "afterTakenOn"], "search": [
+          "room"
+        ]}
+      },
+      {
+        "model": "PlanNote",
+        "label": ["text"],
+        "fields": {"project": {"relation": "Project", "onDelete": "Restrict", "inverse": "planNotes"}, "text": "string", "colour": "color?", "posX": "int?", "posY": "int?", "phase": "string?", "convertedTask": {"relation": "Task", "onDelete": "SetNull", "optional": true}},
+        "api": {"list": "ADMIN|PLANNER|SITE_MANAGER", "detail": "ADMIN|PLANNER|SITE_MANAGER", "create": "ADMIN|PLANNER|SITE_MANAGER", "update": "ADMIN|PLANNER|SITE_MANAGER", "delete": "ADMIN|PLANNER"},
+        "ui": {"list": ["text", "project", "phase", "state", "convertedTask"], "form": ["project", "text", "colour", "phase"], "search": ["text", "phase"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "ibm-plex-sans", "mode": "light", "radius": "xl"},
+    "brand": {"name": "SiteLedger", "tagline": "Every job, drawn and dated", "logoIcon": "HardHat"},
+    "design": {
+      "colors": {"background": "#06231F", "foreground": "#EAFBF6", "primary": "#3DDBC0", "primaryForeground": "#04201B", "card": "#0B302B", "muted": "#11403A", "mutedForeground": "#A9D6CC", "accent": "#8CF5E0", "border": "#2A6A60", "dark": {
+        "background": "#031512",
+        "foreground": "#E3F5F0",
+        "primary": "#4BE3C8",
+        "primaryForeground": "#021512",
+        "card": "#072320",
+        "muted": "#0C312C",
+        "mutedForeground": "#9CC9BF",
+        "accent": "#7AEBD6",
+        "border": "#1F544B"
+      }},
+      "typography": {"heading": "young-serif", "body": "ibm-plex-sans", "headingWeight": 400, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "soft", "radius": "xl"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "styles": {"hairlineBar": "border-b border-border text-foreground", "staffBar": "border-b border-border text-foreground", "deskStrip": "border-t border-border px-4 py-1.5 text-xs text-muted-foreground tabular-nums sm:px-6", "sectionRule": "border-t border-border py-8", "openingSplit": "grid items-end gap-6 lg:grid-cols-12", "openingWords": "lg:col-span-5", "openingRecord": "lg:col-span-7", "openingLine": "text-4xl font-bold leading-[1.02] tracking-tight text-foreground md:text-6xl", "nextRecordCard": "rounded-t-[3rem] rounded-b-xl border border-border bg-card p-6", "smallLabel": "text-xs font-medium text-muted-foreground", "timeFigure": "text-2xl font-bold leading-none tabular-nums tracking-tight text-foreground", "priceFigure": "font-bold tabular-nums text-foreground", "columnBoard": "grid gap-4 md:grid-cols-2 xl:grid-cols-4", "boardColumn": "flex min-w-0 flex-col gap-2 border-t-2 border-primary pt-2", "columnHeading": "flex items-baseline justify-between text-base font-bold tracking-tight text-foreground", "columnCount": "text-2xl font-bold leading-none tabular-nums text-primary", "markCard": "rounded-t-[1.75rem] rounded-b-lg border border-border bg-card px-4 pb-3 pt-4", "markCardAlert": "@markCard border-accent", "alertFlag": "inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-background", "pillRack": "flex flex-wrap gap-2", "openPill": "inline-flex items-center rounded-full border border-border px-4 py-1.5 text-sm font-semibold tabular-nums text-foreground hover:border-primary hover:text-primary", "pickedPill": "inline-flex items-center rounded-full bg-primary px-4 py-1.5 text-sm font-bold tabular-nums text-primary-foreground", "titledShelf": "grid gap-4 border-t border-border py-6 md:grid-cols-[15rem_1fr] md:gap-8", "shelfTitle": "text-lg font-bold tracking-tight text-foreground", "shelfHelp": "mt-1 text-sm text-muted-foreground", "historySpine": "mx-auto flex max-w-2xl flex-col border-l-2 border-primary pl-6", "historyStep": "relative border-b border-border py-4", "historyStepActions": "mt-3 flex flex-wrap gap-2", "alertNote": "border-l-2 border-accent pl-3 text-sm text-foreground", "signInPanel": "flex min-h-[40vh] flex-col justify-end bg-primary p-8 text-primary-foreground lg:min-h-screen lg:p-12", "signInLine": "text-5xl font-bold leading-[0.98] tracking-tight md:text-7xl", "signInForm": "flex items-center justify-center bg-background p-8", "nameplate": "block whitespace-nowrap text-[13.5vw] font-bold leading-[0.85] tracking-tighter text-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-3xl font-bold tracking-tight text-foreground",
+          "eyebrow": "text-sm font-medium normal-case tracking-normal text-muted-foreground",
+          "lead": "text-base text-muted-foreground",
+          "root": "border-b border-border pb-4"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-semibold text-foreground",
+          "control": "rounded-2xl border-border bg-card text-foreground",
+          "hint": "text-xs text-muted-foreground",
+          "error": "text-xs font-semibold text-accent"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "rounded-t-[1.75rem] rounded-b-lg border border-border bg-card text-card-foreground",
+          "title": "text-base font-bold tracking-tight text-foreground",
+          "meta": "text-xs text-muted-foreground",
+          "price": "font-bold tabular-nums text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"text": "text-xs font-semibold"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "icon": "text-primary",
+          "title": "text-lg font-bold tracking-tight text-foreground",
+          "text": "text-sm text-muted-foreground"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs font-semibold normal-case tracking-normal text-muted-foreground",
+          "row": "border-b border-border hover:bg-muted",
+          "cell": "text-sm tabular-nums text-foreground",
+          "empty": "text-sm text-muted-foreground"
+        }},
+        "siteFooter": {"variant": "bigBrand", "parts": {
+          "wordmark": "font-bold tracking-tighter text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "tabs": {"variant": "pills", "parts": {"tab": "rounded-full text-sm font-semibold", "count": "font-bold tabular-nums"}},
+        "calendar": {"variant": "split", "parts": {
+          "day": "rounded-full font-medium tabular-nums",
+          "month": "font-bold tracking-tight"
+        }},
+        "gallery": {"variant": "grid", "parts": {
+          "tile": "rounded-2xl border border-border",
+          "caption": "text-sm text-muted-foreground",
+          "counter": "text-xs font-semibold tabular-nums text-foreground"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "day": "font-bold text-foreground",
+          "event": "rounded-xl border border-border bg-card text-sm"
+        }},
+        "map": {"variant": "stacked", "parts": {
+          "pin": "text-primary",
+          "item": "rounded-2xl border border-border bg-card text-foreground",
+          "card": "rounded-2xl border border-border bg-card text-foreground"
+        }},
+        "filters": {"variant": "bar", "parts": {"pill": "rounded-full text-sm font-semibold", "clear": "text-sm text-primary"}},
+        "thread": {"variant": "cards", "parts": {
+          "bubble": "rounded-2xl border border-border bg-card text-foreground",
+          "time": "text-xs tabular-nums text-muted-foreground"
+        }},
+        "chart": {"variant": "card", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "total": "font-bold tabular-nums text-foreground",
+          "delta": "text-sm font-semibold text-primary"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "label": "text-xs font-medium text-muted-foreground",
+          "value": "font-bold tabular-nums tracking-tight text-foreground"
+        }},
+        "timeline": {"variant": "line", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "text": "text-sm text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"mark": "text-primary", "wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "underline", "parts": {
+          "link": "text-sm font-medium text-muted-foreground hover:text-foreground",
+          "badge": "font-bold tabular-nums"
+        }},
+        "accountMenu": {
+          "variant": "face",
+          "parts": {"face": "bg-primary font-bold text-primary-foreground", "link": "text-sm font-semibold text-foreground hover:text-primary", "who": "text-sm font-semibold", "item": "text-sm"},
+          "face": "circle",
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "themeToggle": {"variant": "icon", "parts": {"icon": "text-muted-foreground"}},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "panel": "bg-background text-foreground",
+          "link": "text-base font-semibold text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "board": {"variant": "columns", "parts": {
+          "column": "rounded-2xl bg-muted/40",
+          "columnTitle": "font-bold tracking-tight text-foreground",
+          "count": "font-bold tabular-nums text-primary",
+          "card": "rounded-t-[1.75rem] rounded-b-lg border border-border bg-card text-card-foreground",
+          "due": "text-xs font-semibold tabular-nums text-accent"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary",
+          "barName": "text-sm font-semibold text-foreground",
+          "group": "font-bold text-foreground",
+          "today": "bg-accent",
+          "critical": "text-accent"
+        }},
+        "attachments": {"variant": "list", "parts": {
+          "file": "border-b border-border text-sm text-foreground",
+          "name": "font-semibold text-foreground",
+          "meta": "text-xs text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "groupLabel": "text-sm font-bold text-foreground",
+          "item": "border-b border-border",
+          "itemTitle": "text-sm font-semibold text-foreground",
+          "time": "text-xs tabular-nums text-muted-foreground"
+        }},
+        "headerBar": {"variant": "static", "parts": {"root": "text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"panel": "bg-background text-foreground"}},
+        "footerLinks": {"variant": "inline", "parts": {"line": "text-sm text-muted-foreground hover:text-foreground"}},
+        "signaturePad": {"variant": "box", "parts": {
+          "frame": "rounded-2xl border border-border bg-card",
+          "baseline": "border-primary",
+          "hint": "text-sm text-muted-foreground"
+        }},
+        "sketch": {"variant": "annotate", "parts": {
+          "frame": "rounded-2xl border border-border bg-card",
+          "tool": "rounded-full text-sm font-semibold",
+          "hint": "text-sm text-muted-foreground"
+        }},
+        "pdfViewer": {"variant": "frame", "parts": {
+          "toolbar": "border-b border-border text-sm text-foreground",
+          "title": "font-bold text-foreground",
+          "counter": "text-xs tabular-nums text-muted-foreground"
+        }},
+        "whiteboard": {"variant": "board", "parts": {
+          "canvas": "rounded-2xl border border-border bg-card",
+          "note": "rounded-xl text-sm font-medium",
+          "toolbar": "rounded-full border border-border bg-card text-foreground"
+        }}
+      },
+      "page": {"wide": "mx-auto w-full max-w-7xl px-4 py-6 sm:px-6", "narrow": "mx-auto w-full max-w-4xl px-4 py-6 sm:px-6"},
+      "density": "compact",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "ADMIN": "overview",
+      "PLANNER": "projects",
+      "SITE_MANAGER": "crew-board",
+      "CREW": "my-tasks",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "@hairlineBar bg-background", "children": [
+            {"el": "div", "class": "mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 sm:px-6 md:grid-cols-[1fr_auto_1fr]", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "mobileNav", "show": "phone"}, {"el": "brand", "variant": "inline"}]},
+              {"el": "navLinks", "variant": "plain", "class": "hidden text-sm md:flex", "label": "The job book", "links": [
+                {"label": "Office overview", "to": "overview"},
+                {"label": "Crew board", "to": "crew-board"},
+                {"label": "Site photos", "to": "site-photos"},
+                {"label": "Drawings", "to": "drawings"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16 border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-5 text-sm sm:px-6", "children": [
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "SiteLedger", "lines": [
+                  {"label": "Sign in", "to": "login"},
+                  {"label": "Projects", "to": "projects"},
+                  {"label": "My tasks", "to": "my-tasks"},
+                  {"label": "Stage sign-offs", "to": "stages"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "inline"}
+            ]},
+            {"el": "div", "class": "overflow-hidden px-2 pb-2", "children": [{"el": "brand", "variant": "name", "parts": {"wordmark": "@nameplate"}}]}
+          ]}
+        ]
+      }},
+      "app": {"layout": "console", "access": "ADMIN|PLANNER|SITE_MANAGER|CREW", "basePath": "/app", "home": "overview", "menu": "app", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "SiteLedger office and site", "class": "border-r border-border", "children": [
+            {"el": "brand", "label": "Site record"},
+            {"el": "navLinks", "variant": "list", "menu": "app", "label": "Site record sections"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border pt-3", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "static", "class": "@staffBar md:hidden", "children": [
+            {"el": "div", "class": "flex items-center gap-3 px-4 py-2", "children": [
+              {"el": "mobileNav", "menu": "app", "label": "Menu"},
+              {"el": "brand"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@deskStrip flex items-center justify-between", "children": [
+            {"el": "span", "text": "SiteLedger · every job, drawn and dated"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "ADMIN|PLANNER|SITE_MANAGER|CREW", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "HardHat"}],
+      "byRole": {
+        "ADMIN": [
+          {"label": "Overview", "page": "overview", "icon": "Gauge"},
+          {"label": "Projects", "page": "projects", "icon": "Building2"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "PLANNER": [
+          {"label": "Projects", "page": "projects", "icon": "Building2"},
+          {"label": "Overview", "page": "overview", "icon": "Gauge"},
+          {"label": "Planning notes", "page": "plan-notes", "icon": "StickyNote"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "SITE_MANAGER": [
+          {"label": "Crew board", "page": "crew-board", "icon": "Columns3"},
+          {"label": "Stage sign-offs", "page": "stages", "icon": "PenLine"},
+          {"label": "Sites map", "page": "sites-map", "icon": "MapPin"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "CREW": [
+          {"label": "My tasks", "page": "my-tasks", "icon": "ClipboardCheck"},
+          {"label": "Site photos", "page": "site-photos", "icon": "Camera"},
+          {"label": "Drawings", "page": "drawings", "icon": "Ruler"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© SiteLedger", "about": "Plan jobs, run site tasks, keep photos and drawings together."},
+    "menus": {"app": [
+      {"label": "Today", "items": [
+        {"label": "Overview", "page": "overview", "icon": "Gauge"},
+        {"label": "Crew board", "page": "crew-board", "icon": "Columns3", "roles": "ADMIN|PLANNER|SITE_MANAGER"},
+        {"label": "My tasks", "page": "my-tasks", "icon": "ClipboardCheck", "roles": "CREW"},
+        {"label": "Notifications", "page": "inbox", "icon": "Bell", "badge": "unread"}
+      ]},
+      {"label": "Jobs", "items": [
+        {"label": "Projects", "page": "projects", "icon": "Building2", "roles": "ADMIN|PLANNER|SITE_MANAGER"},
+        {"label": "Sites map", "page": "sites-map", "icon": "MapPin", "roles": "ADMIN|PLANNER|SITE_MANAGER"},
+        {"label": "Tasks", "page": "tasks", "icon": "ListChecks", "roles": "ADMIN|PLANNER|SITE_MANAGER"},
+        {"label": "Crews", "page": "crews", "icon": "Users", "roles": "ADMIN|PLANNER|SITE_MANAGER"}
+      ]},
+      {"label": "Site record", "items": [
+        {"label": "Site photos", "page": "site-photos", "icon": "Camera"},
+        {"label": "Drawings", "page": "drawings", "icon": "Ruler"},
+        {"label": "Before and after", "page": "room-comparisons", "icon": "SplitSquareHorizontal"},
+        {"label": "Stage sign-offs", "page": "stages", "icon": "PenLine", "roles": "ADMIN|PLANNER|SITE_MANAGER", "badge": {"entity": "Stage", "states": ["READY_FOR_SIGN_OFF"]}}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Project": {"name": "Project", "plural": "Projects", "icon": "Building2"}, "Crew": {"name": "Crew", "plural": "Crews", "icon": "Users"}, "CrewMember": {"name": "Crew member", "plural": "Crew members", "icon": "HardHat"}, "Task": {"name": "Task", "plural": "Tasks", "icon": "ListChecks"}, "SitePhoto": {"name": "Site photo", "plural": "Site photos", "icon": "Camera"}, "Drawing": {"name": "Drawing", "plural": "Drawings", "icon": "Ruler"}, "Stage": {"name": "Stage sign-off", "plural": "Stage sign-offs", "icon": "PenLine"}, "RoomComparison": {"name": "Room before and after", "plural": "Before and after", "icon": "SplitSquareHorizontal"}, "PlanNote": {
+        "name": "Planning note",
+        "plural": "Planning notes",
+        "icon": "StickyNote"
+      }},
+      "states": {
+        "taskFlow": {"TO_DO": {"text": "To do", "tone": "muted", "icon": "Circle"}, "DOING": {"text": "Doing", "tone": "info", "icon": "Hammer"}, "DONE": {"text": "Done", "tone": "success", "icon": "CheckCircle2"}},
+        "stageFlow": {"IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "Hammer"}, "READY_FOR_SIGN_OFF": {"text": "Ready for sign-off", "tone": "warning", "icon": "PenLine"}, "SIGNED_OFF": {"text": "Signed off", "tone": "success", "icon": "BadgeCheck"}},
+        "projectFlow": {"PLANNING": {"text": "Planning", "tone": "muted", "icon": "Ruler"}, "ACTIVE": {"text": "Active", "tone": "success", "icon": "HardHat"}, "ON_HOLD": {"text": "On hold", "tone": "warning", "icon": "PauseCircle"}, "COMPLETED": {"text": "Completed", "tone": "primary", "icon": "Flag"}},
+        "planNoteFlow": {"ON_THE_BOARD": {"text": "On the board", "tone": "info", "icon": "StickyNote"}, "CONVERTED": {"text": "Converted", "tone": "success", "icon": "ListChecks"}}
+      },
+      "enums": {"Project.type": {
+        "RESIDENTIAL_BUILD": {"text": "Residential build", "icon": "Home"},
+        "COMMERCIAL_FIT_OUT": {"text": "Commercial fit-out", "icon": "Store"}
+      }},
+      "fields": {"Task.clashFlag": "Clash after reschedule", "Project.holdReason": "Reason on hold", "Task.reopenReason": "Reason reopened"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "SiteLedger", "layout": "wide", "view": [
+        {"el": "section", "class": "@openingSplit pb-10 pt-6", "children": [
+          {"el": "div", "class": "@openingWords flex flex-col gap-5", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "datumMark"},
+              {"el": "span", "class": "@smallLabel", "text": "The job book for our builds"}
+            ]},
+            {"el": "h1", "class": "@openingLine", "text": "Plan the job in the office. Tick it off on site."},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Each project's Gantt, every crew's board, the site photos and the architect's PDFs sit with the job they belong to."},
+            {"el": "div", "children": [
+              {"el": "a", "to": "login", "class": "@pickedPill", "children": [{"el": "icon", "icon": "HardHat", "class": "mr-2 h-4 w-4"}, "Sign in"]}
+            ]}
+          ]},
+          {"el": "figure", "class": "@openingRecord", "children": [
+            {"el": "img", "src": "unsplash:1541888946425-d81bb19240f5", "alt": "A building site with scaffolding and a crane", "eager": true, "width": 900, "class": "aspect-[4/3] w-full rounded-xl object-cover"},
+            {"el": "figcaption", "class": "@smallLabel mt-2", "text": "Six live jobs, about twenty-five people across the crews."}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "@titledShelf", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "Schedule"},
+              {"el": "p", "class": "@shelfHelp", "text": "For the office planner"}
+            ]},
+            {"el": "p", "class": "text-base text-foreground", "text": "Each project is a Gantt with its dependencies drawn in. Drag a bar and the tasks still waiting on it move by the same number of days; anything already started stays put and turns red so the clash gets sorted."}
+          ]},
+          {"el": "div", "class": "@titledShelf", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "Crew board"},
+              {"el": "p", "class": "@shelfHelp", "text": "For site managers and crews"}
+            ]},
+            {"el": "p", "class": "text-base text-foreground", "text": "A row for every crew across To do, Doing and Done. A task waiting on unfinished work snaps back and names what it waits on, unless the site manager starts it anyway."}
+          ]},
+          {"el": "div", "class": "@titledShelf", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "Photos and drawings"},
+              {"el": "p", "class": "@shelfHelp", "text": "Filed by job, not by phone"}
+            ]},
+            {"el": "p", "class": "text-base text-foreground", "text": "Progress photos are uploaded from site against the job and the task. Circle a defect on a photo and the marked-up copy is kept with it. Drawings open on the project page with their revision letter beside them."}
+          ]},
+          {"el": "div", "class": "@titledShelf", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "Stage sign-off"},
+              {"el": "p", "class": "@shelfHelp", "text": "On the tablet, on site"}
+            ]},
+            {"el": "p", "class": "text-base text-foreground", "text": "When a stage is finished, the site manager hands over the tablet and the client signs on screen. Their name, signature and the time stay on the stage."}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "text-title max-w-4xl font-bold tracking-tight text-foreground", "text": "Drawn for tablets in full sun: dark type, large dates, and one warning colour kept for the job that needs you now."}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen lg:grid-cols-12", "children": [
+          {"el": "section", "class": "@signInPanel lg:col-span-7", "children": [
+            {"el": "div", "class": "mb-auto", "children": [{"el": "use", "view": "datumMark"}]},
+            {"el": "p", "class": "@signInLine", "text": "Back on the job."},
+            {"el": "p", "class": "mt-4 max-w-md text-lg", "text": "Today's tasks, the schedule and the latest drawings are where you left them."}
+          ]},
+          {"el": "section", "class": "@signInForm lg:col-span-5", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "h1", "class": "text-title font-bold tracking-tight text-foreground", "text": "Sign in to SiteLedger"},
+              {"el": "p", "class": "@shelfHelp mb-6", "text": "Use the email the office set up for you."},
+              {"el": "form", "action": {"auth": "signIn"}, "onDone": {"to": "overview"}, "children": [
+                {"el": "field", "name": "email", "label": "Work email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@pickedPill mt-2 w-full justify-center", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "a", "to": "home", "class": "@smallLabel mt-6 inline-block hover:text-foreground", "text": "Back to the front page"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "overview", "surface": "app", "path": "/app/overview", "title": "Overview", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Today's jobs", "lead": "What is waiting, what is under way and what got finished, across every site.", "children": [{"el": "use", "view": "datumMark"}]},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Live jobs", "entity": "Project", "state": ["ACTIVE"], "to": "projects"},
+          {"label": "Tasks to do", "entity": "Task", "state": ["TO_DO"]},
+          {"label": "Tasks under way", "entity": "Task", "state": ["DOING"]},
+          {"label": "Finished in the last 30 days", "entity": "Task", "state": ["DONE"], "period": "30d", "compare": true}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle mb-3", "text": "Needs you now"},
+          {"el": "div", "class": "grid gap-3 md:grid-cols-2", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-2",
+              "source": {"entity": "Task", "filter": {"where": {"clashFlag": true}}, "sort": "startDate:asc", "limit": 12},
+              "live": 30,
+              "as": "t",
+              "empty": [
+                {"el": "p", "class": "@smallLabel", "text": "No tasks clash after a reschedule. When a planner moves a bar and a started task can't follow, it shows here."}
+              ],
+              "children": [
+                {"el": "a", "class": "@markCardAlert block", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "children": [
+                  {"el": "span", "class": "@alertFlag", "text": "Clash after reschedule"},
+                  {"el": "strong", "class": "mt-2 block text-base text-foreground", "text": "{$t.name}"},
+                  {"el": "span", "class": "@smallLabel block", "text": "{$t.project} · {$t.crew}"},
+                  {"el": "span", "class": "@timeFigure mt-2 block", "text": "{date:$t.startDate} – {date:$t.endDate}"}
+                ]}
+              ]
+            },
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-2",
+              "roles": "ADMIN|PLANNER|SITE_MANAGER",
+              "source": {"entity": "Stage", "filter": {"state": ["READY_FOR_SIGN_OFF"]}, "sort": "readyAt:asc", "limit": 12},
+              "live": 30,
+              "as": "s",
+              "empty": [
+                {"el": "p", "class": "@smallLabel", "text": "No stages are waiting for a client's signature. Mark a finished stage ready from its sign-off page."}
+              ],
+              "children": [
+                {"el": "a", "class": "@markCardAlert block", "to": {"page": "stage-sign-off", "params": {"id": "$s.id"}}, "children": [
+                  {"el": "span", "class": "@alertFlag", "text": "Waiting for sign-off"},
+                  {"el": "strong", "class": "mt-2 block text-base text-foreground", "text": "{$s.name}"},
+                  {"el": "span", "class": "@smallLabel block", "text": "{$s.project} · ready {relative:$s.readyAt}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle mb-1", "text": "Every task by state"},
+          {"el": "p", "class": "@shelfHelp mb-4", "text": "Drag a card to start, finish or pause it. Late tasks are marked on their end date."},
+          {"el": "board", "variant": "columns", "source": {"entity": "Task", "sort": "startDate:asc"}, "as": "t", "columns": ["TO_DO", "DOING", "DONE"], "title": "{$t.name}", "subtitle": "{$t.project}", "meta": "{$t.crew}", "due": "$t.endDate", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "live": 30}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "chart", "type": "bars", "source": {"entity": "Task", "filter": {"state": ["DONE"]}, "limit": 100}, "field": "count", "group": "crew", "title": "Tasks finished per crew"}
+        ]}
+      ]},
+      {"id": "projects", "surface": "app", "path": "/app/projects", "title": "Projects", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every job we have on, live or planned", "actions": [{"label": "New project", "to": "project-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Project",
+          "search": true,
+          "rowLink": {"page": "project-detail"},
+          "empty": "No projects yet. Create the first one to start planning its schedule.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Planning", "state": ["PLANNING"]},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "On hold", "state": ["ON_HOLD"]},
+            {"label": "Completed", "state": ["COMPLETED"]}
+          ],
+          "facets": ["type"]
+        }}
+      ]},
+      {"id": "project-new", "surface": "app", "path": "/app/projects/new", "title": "New project", "roles": "ADMIN|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "lead": "Set up a new building job"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up a new building job"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "create",
+              "fields": ["name", "address", "type", "startDate", "endDate", "siteManager", "location"],
+              "onSuccess": {"page": "projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "project-edit", "surface": "app", "path": "/app/projects/[id]/edit", "title": "Edit project", "roles": "ADMIN|PLANNER", "layout": "wide", "load": {"r": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "projects", "label": "Projects"}, "lead": "Update the job's details"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update the job's details"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Project",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "address", "type", "startDate", "endDate", "siteManager", "location"],
+              "onSuccess": {"page": "projects"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "project-detail", "surface": "app", "path": "/app/projects/[id]", "title": "{$page.p.name}", "layout": "wide", "load": {"p": {"entity": "Project", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "projects", "label": "All projects"},
+          "eyebrow": "{$page.p.code}",
+          "title": "{$page.p.name}",
+          "lead": "{$page.p.address}",
+          "actions": [
+            {"label": "Schedule", "to": {"page": "project-schedule", "params": {"id": "$page.p.id"}}, "icon": "GanttChart"},
+            {"label": "Whiteboard", "to": {"page": "planning-board", "params": {"id": "$page.p.id"}}, "icon": "StickyNote", "variant": "outline"},
+            {"label": "Edit", "to": {"page": "project-edit", "params": {"id": "$page.p.id"}}, "icon": "Pencil", "variant": "ghost"}
+          ],
+          "children": [{"el": "div", "children": [{"el": "status", "value": "$page.p.state"}]}]
+        },
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8", "children": [
+            {"el": "facts", "variant": "tiles", "record": "$page.p", "fields": ["siteManager", "type", "startDate", "endDate"]}
+          ]},
+          {"el": "div", "class": "lg:col-span-4 flex flex-col gap-2", "children": [
+            {"el": "p", "class": "@smallLabel", "text": "Days on the job"},
+            {"el": "p", "class": "@timeFigure", "text": "Started {date:$page.p.startDate}"},
+            {"el": "p", "class": "@alertNote", "when": {"$page.p.state": "ON_HOLD"}, "text": "On hold: {$page.p.holdReason}"}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "@historySpine", "children": [
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "h2", "class": "@shelfTitle", "text": "Where this job stands"},
+              {"el": "p", "class": "@shelfHelp", "text": "Each move on the project is recorded below with who made it and when."},
+              {"el": "div", "class": "@historyStepActions", "children": [
+                {"el": "button", "action": {"transition": "projectFlow.activate", "record": "$page.p"}, "text": "Start on site", "pendingText": "Starting…"},
+                {"el": "button", "action": {"transition": "projectFlow.hold", "record": "$page.p"}, "text": "Put on hold", "pendingText": "Holding…"},
+                {"el": "button", "action": {"transition": "projectFlow.complete", "record": "$page.p"}, "text": "Complete the job", "pendingText": "Completing…"}
+              ]}
+            ]},
+            {"el": "div", "class": "@historyStep", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "p", "workflow": "projectFlow"}}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Tasks"},
+            {"el": "p", "class": "@shelfHelp", "text": "Flagged tasks clashed after a reschedule."}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Task", "filter": {"where": {"project": "$page.p.id"}}, "sort": "startDate:asc", "limit": 100},
+            "as": "t",
+            "columns": [
+              {"label": "Task", "value": "{$t.name}"},
+              {"label": "Crew", "value": "{$t.crew}", "hide": "sm"},
+              {"label": "Start", "value": "{date:$t.startDate}"},
+              {"label": "End", "value": "{date:$t.endDate}", "hide": "sm"},
+              {"label": "State", "status": "$t.state"}
+            ],
+            "to": {"page": "task-detail", "params": {"id": "$t.id"}},
+            "empty": "No tasks on this job yet. Add one from New task or turn a whiteboard note into one."
+          }
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Drawings"},
+            {"el": "p", "class": "@shelfHelp", "text": "Read the latest revision here, no download needed."}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Drawing", "filter": {"where": {"project": "$page.p.id"}}, "sort": "uploadedOn:desc", "limit": 20},
+            "as": "d",
+            "tag": "div",
+            "class": "flex flex-col gap-6",
+            "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "use", "view": "gridBubble"},
+                  {"el": "a", "class": "font-bold text-foreground hover:text-primary", "to": {"page": "drawing-detail", "params": {"id": "$d.id"}}, "text": "{$d.title}"},
+                  {"el": "span", "class": "@smallLabel", "text": "Rev {$d.revision} · {date:$d.uploadedOn}"}
+                ]},
+                {"el": "pdfViewer", "record": "$d", "field": "file", "label": "{$d.title} · Rev {$d.revision}", "height": "70vh"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Ruler", "title": "No drawings on this job", "text": "Upload the architect's PDF so the crew can read it on site.", "action": {"label": "Upload drawing", "to": "drawing-new"}}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Stage sign-offs"},
+            {"el": "p", "class": "@shelfHelp", "text": "Stages the client signs on the tablet."}
+          ]},
+          {
+            "el": "dataTable",
+            "roles": "ADMIN|PLANNER|SITE_MANAGER",
+            "source": {"entity": "Stage", "filter": {"where": {"project": "$page.p.id"}}, "limit": 50},
+            "as": "s",
+            "columns": [
+              {"label": "Stage", "value": "{$s.name}"},
+              {"label": "Signed by", "value": "{$s.clientName}", "hide": "sm"},
+              {"label": "Signed", "value": "{date:$s.signedAt}", "hide": "sm"},
+              {"label": "State", "status": "$s.state"}
+            ],
+            "to": {"page": "stage-sign-off", "params": {"id": "$s.id"}},
+            "empty": "No stages yet. Add the first stage of this job to plan its sign-off."
+          }
+        ]},
+        {"el": "section", "class": "@titledShelf", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Site photos"},
+            {"el": "p", "class": "@shelfHelp", "text": "Newest from site first."}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "SitePhoto", "filter": {"where": {"project": "$page.p.id"}}, "sort": "takenAt:desc", "limit": 12},
+            "as": "ph",
+            "tag": "div",
+            "class": "grid grid-cols-2 gap-3 md:grid-cols-4",
+            "children": [
+              {"el": "a", "class": "flex flex-col gap-1", "to": {"page": "site-photo-detail", "params": {"id": "$ph.id"}}, "children": [
+                {"el": "img", "class": "aspect-[4/3] w-full rounded-lg object-cover", "src": "{$ph.image.url}", "alt": "{$ph.caption}", "width": 400},
+                {"el": "span", "class": "text-sm font-medium text-foreground", "text": "{$ph.caption}"},
+                {"el": "span", "class": "@smallLabel", "text": "{datetime:$ph.takenAt}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Camera", "title": "No photos from this site yet", "text": "Upload one from site to start the record.", "action": {"label": "Upload photo", "to": "site-photo-new"}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "project-schedule", "surface": "app", "path": "/app/projects/[id]/schedule", "title": "Schedule · {$page.project.name}", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "load": {"project": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "project-detail", "params": {"id": "$page.project.id"}}, "label": "{$page.project.name}"},
+          "title": "Schedule for {$page.project.name}",
+          "lead": "{$page.project.address} · from {date:$page.project.startDate}",
+          "actions": [
+            {"label": "Whiteboard", "to": {"page": "planning-board", "params": {"id": "$page.project.id"}}, "icon": "StickyNote", "variant": "outline"}
+          ],
+          "children": [
+            {"el": "a", "to": "task-new", "roles": "ADMIN|PLANNER", "class": "@pickedPill gap-1", "children": [{"el": "icon", "icon": "Plus"}, "Add a task"]}
+          ]
+        },
+        {"el": "each", "tag": "div", "class": "mb-4 flex flex-col gap-2", "source": {"entity": "Task", "filter": {"where": {"project": "$page.project.id", "clashFlag": true}}, "limit": 20}, "live": 20, "as": "c", "children": [
+          {"el": "a", "to": {"page": "task-detail", "params": {"id": "$c.id"}}, "class": "@alertNote block", "children": [
+            {"el": "span", "class": "@alertFlag", "text": "Clash"},
+            " {$c.name} is already {$c.state} but the work it waits on moved. Check its dates."
+          ]}
+        ]},
+        {
+          "el": "gantt",
+          "source": {"entity": "Task", "filter": {"where": {"project": "$page.project.id"}}, "limit": 100},
+          "as": "t",
+          "start": "startDate",
+          "end": "endDate",
+          "title": "{$t.name}",
+          "group": "crew",
+          "to": {"page": "task-detail", "params": {"id": "$t.id"}},
+          "live": 20
+        },
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Crews across the weeks"},
+          {"el": "p", "class": "@shelfHelp", "text": "Planners can drag a task to new dates here. Tasks that wait on it and haven't started move by the same days; ones already under way stay put and are flagged."},
+          {
+            "el": "gantt",
+            "variant": "lanes",
+            "source": {"entity": "Task", "filter": {"where": {"project": "$page.project.id"}}, "limit": 100},
+            "as": "s",
+            "start": "startDate",
+            "end": "endDate",
+            "title": "{$s.name}",
+            "group": "crew",
+            "to": {"page": "task-detail", "params": {"id": "$s.id"}},
+            "live": 20
+          }
+        ]}
+      ]},
+      {"id": "crew-board", "surface": "app", "path": "/app/crew-board", "title": "Crew board", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Crew board", "lead": "A row for every crew. Drag a card across to start, finish or pause it.", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "to do", "entity": "Task", "state": ["TO_DO"]},
+          {"label": "under way", "entity": "Task", "state": ["DOING"]},
+          {"label": "finished this week", "entity": "Task", "state": ["DONE"], "period": "7d"}
+        ]},
+        {"el": "board", "variant": "swimlanes", "source": {"entity": "Task", "sort": "startDate:asc"}, "as": "t", "columns": ["TO_DO", "DOING", "DONE"], "lanes": "crew", "title": "{$t.name}", "subtitle": "{$t.project}", "due": "$t.endDate", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "live": 20},
+        {"el": "p", "class": "@alertNote mt-4", "text": "A task waiting on unfinished work snaps back and names what it waits on. To start it anyway, open the task and use Start anyway."}
+      ]},
+      {"id": "my-tasks", "surface": "app", "path": "/app/my-tasks", "title": "My tasks", "roles": "CREW", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My tasks", "lead": "Drag a card to Doing when you start and to Done when it is finished. A task waiting on unfinished work stays put and says why.", "actions": [{"label": "Upload a site photo", "to": "site-photo-new", "icon": "Camera"}]},
+        {"el": "board", "source": {"entity": "Task", "sort": "startDate:asc"}, "as": "t", "title": "{$t.name}", "subtitle": "{$t.project.name}", "meta": "{date:$t.startDate} – {date:$t.endDate}", "due": "$t.endDate", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "live": 20}
+      ]},
+      {"id": "tasks", "surface": "app", "path": "/app/tasks", "title": "Tasks", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All scheduled work across jobs", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "rowLink": {"page": "task-detail"},
+          "empty": "No tasks yet. Add one from a project or turn a sticky note into a task.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "To do", "state": ["TO_DO"]},
+            {"label": "Doing", "state": ["DOING"]},
+            {"label": "Done", "state": ["DONE"]}
+          ]
+        }}
+      ]},
+      {"id": "task-new", "surface": "app", "path": "/app/tasks/new", "title": "New task", "roles": "ADMIN|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "crew-board", "label": "Crew board"}, "lead": "Schedule a piece of work"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Schedule a piece of work"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Task",
+              "mode": "create",
+              "fields": ["project", "name", "crew", "startDate", "endDate", "dependsOn", "notes"],
+              "onSuccess": {"page": "crew-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "task-detail", "surface": "app", "path": "/app/tasks/[id]", "title": "Task", "layout": "wide", "load": {"r": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "crew-board", "label": "Crew board"}, "title": "{$page.r.name}", "lead": "Everything about this piece of work", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "taskFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "taskFlow", "title": "History"}}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "crews", "surface": "app", "path": "/app/crews", "title": "Crews", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The crews tasks are assigned to", "actions": [{"label": "New crew", "to": "crew-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Crew",
+          "search": true,
+          "rowLink": {"page": "crew-detail"},
+          "empty": "No crews yet. Add one so tasks can be assigned."
+        }}
+      ]},
+      {"id": "crew-new", "surface": "app", "path": "/app/crews/new", "title": "New crew", "roles": "ADMIN|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "crews", "label": "Crews"}, "lead": "Add a site crew"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a site crew"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Crew",
+              "mode": "create",
+              "fields": ["name", "foreman", "headcount", "trade"],
+              "onSuccess": {"page": "crews"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "crew-detail", "surface": "app", "path": "/app/crews/[id]", "title": "Crew", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "load": {"r": {"entity": "Crew", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "crews", "label": "Crews"}, "title": "{$page.r.name}", "lead": "Who is on this crew and what they have on"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "site-photos", "surface": "app", "path": "/app/photos", "title": "Site photos", "layout": "wide", "query": {"photo": "string"}, "load": {"photo": {"entity": "SitePhoto", "by": {"id": "$query.photo"}}}, "view": [
+        {"el": "pageHeader", "title": "Site photos", "lead": "Progress shots from every job. Open one to mark a defect on it.", "actions": [{"label": "Upload photo", "to": "site-photo-new", "icon": "Camera"}]},
+        {"el": "splitView", "param": "photo", "record": "$page.photo", "size": 45, "empty": "Pick a photo from the list to see it large and mark it up.", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "SitePhoto", "sort": "takenAt:desc"},
+            "as": "p",
+            "search": true,
+            "pageSize": 25,
+            "caption": "Site photos",
+            "columns": [
+              {"label": "Caption", "value": "{$p.caption}"},
+              {"label": "Project", "value": "{$p.project}"},
+              {"label": "Task", "value": "{$p.task}", "hide": "md"},
+              {"label": "Taken", "value": "{date:$p.takenAt}", "align": "end", "sort": "takenAt"}
+            ],
+            "to": {"page": "site-photos", "query": {"photo": "$p.id"}},
+            "empty": "No photos yet. Upload the first one from site."
+          },
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "{$page.photo.caption}"},
+            {"el": "p", "class": "@smallLabel", "text": "{$page.photo.project} · {$page.photo.task} · {datetime:$page.photo.takenAt}"},
+            {"el": "div", "roles": "ADMIN|PLANNER|SITE_MANAGER", "children": [
+              {"el": "sketch", "variant": "annotate", "record": "$page.photo", "photo": "image", "field": "annotatedImage", "label": "Mark the defect", "hint": "Draw circles and arrows, then save. The marked-up photo stays with the task."}
+            ]},
+            {"el": "div", "roles": "CREW", "children": [
+              {"el": "img", "src": "{$page.photo.image.url}", "alt": "{$page.photo.caption}", "class": "w-full rounded-lg"}
+            ]},
+            {"el": "a", "to": {"page": "site-photo-detail", "params": {"id": "$page.photo.id"}}, "class": "@openPill", "text": "Open photo page"}
+          ]}
+        ]}
+      ]},
+      {"id": "site-photo-new", "surface": "app", "path": "/app/photos/new", "title": "Upload photo", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "site-photos", "label": "Site photos"}, "lead": "Add a progress photo"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a progress photo"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SitePhoto",
+              "mode": "create",
+              "fields": ["project", "task", "image", "caption", "takenAt", "annotatedImage", "markedBy"],
+              "onSuccess": {"page": "site-photos"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "site-photo-detail", "surface": "app", "path": "/app/photos/[id]", "title": "Photo", "layout": "wide", "load": {"r": {"entity": "SitePhoto", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "site-photos", "label": "Site photos"}, "title": "{$page.r.caption}", "lead": "The photo and any defect marks"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "drawings", "surface": "app", "path": "/app/drawings", "title": "Drawings", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Plans and drawings kept with each job", "actions": [{"label": "New drawing", "to": "drawing-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Drawing",
+          "search": true,
+          "rowLink": {"page": "drawing-detail"},
+          "empty": "No drawings yet. Upload the architect's PDFs."
+        }}
+      ]},
+      {"id": "drawing-new", "surface": "app", "path": "/app/drawings/new", "title": "Upload drawing", "roles": "ADMIN|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "drawings", "label": "Drawings"}, "lead": "Add a drawing or a new revision"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a drawing or a new revision"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Drawing",
+              "mode": "create",
+              "fields": ["project", "title", "file", "revision", "uploadedOn"],
+              "onSuccess": {"page": "drawings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "drawing-detail", "surface": "app", "path": "/app/drawings/[id]", "title": "Drawing", "layout": "wide", "load": {"r": {"entity": "Drawing", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "drawings", "label": "Drawings"}, "title": "{$page.r.title}", "lead": "Read the drawing here"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "stages", "surface": "app", "path": "/app/stages", "title": "Stage sign-offs", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Finished stages and what is waiting for the client", "actions": [{"label": "New stage", "to": "stage-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Stage",
+          "search": true,
+          "rowLink": {"page": "stage-sign-off"},
+          "empty": "No stages yet. Add the stages of a job to track sign-off.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "In progress", "state": ["IN_PROGRESS"]},
+            {"label": "Ready for sign-off", "state": ["READY_FOR_SIGN_OFF"]},
+            {"label": "Signed off", "state": ["SIGNED_OFF"]}
+          ]
+        }}
+      ]},
+      {"id": "stage-new", "surface": "app", "path": "/app/stages/new", "title": "New stage", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "stages", "label": "Stage sign-offs"}, "lead": "Add a stage to sign off"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a stage to sign off"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Stage",
+              "mode": "create",
+              "fields": ["project", "name", "clientName", "signature"],
+              "onSuccess": {"page": "stages"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "stage-sign-off", "surface": "app", "path": "/app/stages/[id]", "title": "Sign-off: {$page.s.name}", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "narrow", "load": {"s": {"entity": "Stage", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "stages", "label": "All stage sign-offs"}, "eyebrow": "{$page.s.project}", "title": "{$page.s.name}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.s.state", "size": "lg"}]}
+        ]},
+        {"el": "div", "class": "@historySpine", "children": [
+          {"el": "div", "class": "@historyStep", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "1. Finish the stage on site"},
+            {"el": "p", "class": "@shelfHelp", "text": "When the work is done, mark it ready and the office is told."},
+            {"el": "div", "class": "@historyStepActions", "children": [
+              {"el": "button", "action": {"transition": "stageFlow.markReady", "record": "$page.s"}, "text": "Mark ready for sign-off", "pendingText": "Marking…"}
+            ]},
+            {"el": "p", "class": "@alertNote", "when": {"$page.s.rejectReason": {"isNull": false}}, "text": "Sent back last time: {$page.s.rejectReason}"}
+          ]},
+          {"el": "div", "class": "@historyStep", "when": {"$page.s.state": "READY_FOR_SIGN_OFF"}, "children": [
+            {"el": "h2", "class": "text-title font-bold text-foreground", "text": "2. Hand the tablet to the client"},
+            {"el": "p", "class": "@shelfHelp", "text": "Type your name, then sign in the box with your finger."},
+            {"el": "div", "class": "mt-4 flex flex-col gap-4", "children": [
+              {"el": "facts", "record": "$page.s", "fields": ["clientName"], "edit": true},
+              {"el": "signaturePad", "record": "$page.s", "field": "signature", "variant": "sheet", "save": "button", "label": "Client signature", "hint": "By signing you confirm this stage is finished to your satisfaction."}
+            ]},
+            {"el": "div", "class": "@historyStepActions", "children": [
+              {"el": "button", "action": {"transition": "stageFlow.signOff", "record": "$page.s"}, "text": "Record the sign-off", "pendingText": "Recording…", "unavailable": "disable"},
+              {"el": "button", "action": {"transition": "stageFlow.reject", "record": "$page.s"}, "text": "Send back to site", "pendingText": "Sending back…"}
+            ]}
+          ]},
+          {"el": "div", "class": "@historyStep", "when": {"$page.s.state": "SIGNED_OFF"}, "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "Signed off"},
+            {"el": "p", "class": "@timeFigure", "text": "{datetime:$page.s.signedAt}"},
+            {"el": "p", "class": "@shelfHelp", "text": "Signed by {$page.s.clientName}"},
+            {"el": "signaturePad", "record": "$page.s", "field": "signature", "readOnly": true, "label": "Client signature"}
+          ]},
+          {"el": "div", "class": "@historyStep", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "History"},
+            {"el": "block", "block": {"type": "timeline", "record": "s", "workflow": "stageFlow"}}
+          ]}
+        ]}
+      ]},
+      {"id": "room-comparisons", "surface": "app", "path": "/app/before-after", "title": "Before and after", "layout": "wide", "query": {"project": "string"}, "view": [
+        {"el": "pageHeader", "title": "Before and after, room by room", "lead": "See each room as it was and as it is.", "actions": [{"label": "Add a room", "to": "room-comparison-new", "icon": "Plus"}]},
+        {"el": "div", "class": "@pillRack", "children": [
+          {"el": "a", "to": "room-comparisons", "exact": true, "class": "@openPill", "text": "All projects"},
+          {"el": "each", "source": {"entity": "Project", "sort": "name:asc", "limit": 50}, "as": "pr", "children": [
+            {"el": "a", "to": {"page": "room-comparisons", "query": {"project": "$pr.id"}}, "class": "@openPill", "classIf": [{"when": {"$query.project": {"eq": "$pr.id"}}, "class": "@pickedPill"}], "text": "{$pr.name}"}
+          ]}
+        ]},
+        {
+          "el": "each",
+          "when": {"$query.project": {"isNull": true}},
+          "class": "mt-6 grid gap-8 md:grid-cols-2",
+          "source": {"entity": "RoomComparison", "sort": "afterTakenOn:desc", "limit": 50},
+          "as": "r",
+          "empty": [
+            {"el": "emptyState", "icon": "SplitSquareHorizontal", "title": "No rooms photographed yet", "text": "Take a before photo of a room when work starts, then add it here.", "action": {"label": "Add a room", "to": "room-comparison-new"}}
+          ],
+          "children": [
+            {"el": "article", "class": "@markCard", "children": [
+              {"el": "div", "class": "grid grid-cols-2 gap-2", "children": [
+                {"el": "img", "src": "{$r.beforeImage.url}", "alt": "{$r.room} before", "class": "w-full rounded-lg"},
+                {"el": "img", "when": {"$r.afterImage": {"isNull": false}}, "src": "{$r.afterImage.url}", "alt": "{$r.room} after", "class": "w-full rounded-lg"}
+              ]},
+              {"el": "h2", "class": "mt-3 text-lg font-bold text-foreground", "text": "{$r.room}"},
+              {"el": "p", "class": "@smallLabel", "text": "{$r.project}"},
+              {"el": "p", "class": "@smallLabel", "text": "Before {date:$r.beforeTakenOn} · After {date:$r.afterTakenOn}"}
+            ]}
+          ]
+        },
+        {
+          "el": "each",
+          "when": {"$query.project": {"isNull": false}},
+          "class": "mt-6 grid gap-8 md:grid-cols-2",
+          "source": {"entity": "RoomComparison", "filter": {"where": {"project": "$query.project"}}, "sort": "afterTakenOn:desc", "limit": 50},
+          "as": "r",
+          "empty": [
+            {"el": "emptyState", "icon": "SplitSquareHorizontal", "title": "No rooms on this project yet", "text": "Add the first room with its before photo.", "action": {"label": "Add a room", "to": "room-comparison-new"}}
+          ],
+          "children": [
+            {"el": "article", "class": "@markCard", "children": [
+              {"el": "div", "class": "grid grid-cols-2 gap-2", "children": [
+                {"el": "img", "src": "{$r.beforeImage.url}", "alt": "{$r.room} before", "class": "w-full rounded-lg"},
+                {"el": "img", "when": {"$r.afterImage": {"isNull": false}}, "src": "{$r.afterImage.url}", "alt": "{$r.room} after", "class": "w-full rounded-lg"}
+              ]},
+              {"el": "h2", "class": "mt-3 text-lg font-bold text-foreground", "text": "{$r.room}"},
+              {"el": "p", "class": "@smallLabel", "text": "{$r.project}"},
+              {"el": "p", "class": "@smallLabel", "text": "Before {date:$r.beforeTakenOn} · After {date:$r.afterTakenOn}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "room-comparison-new", "surface": "app", "path": "/app/before-after/new", "title": "Add room", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "room-comparisons", "label": "Before and after"}, "lead": "Record a room's before and after"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record a room's before and after"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "RoomComparison",
+              "mode": "create",
+              "fields": ["project", "room", "beforeImage", "afterImage", "beforeTakenOn", "afterTakenOn"],
+              "onSuccess": {"page": "room-comparisons"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "planning-board", "surface": "app", "path": "/app/projects/[id]/whiteboard", "title": "Planning whiteboard · {$page.project.name}", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "load": {"project": {"entity": "Project", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "project-detail", "params": {"id": "$page.project.id"}}, "label": "Back to {$page.project.name}"},
+          "title": "Planning the next phase",
+          "lead": "Double-click to add a note, drag it where it belongs. Positions save as you go.",
+          "actions": [
+            {"label": "Schedule", "to": {"page": "project-schedule", "params": {"id": "$page.project.id"}}, "icon": "GanttChart", "variant": "outline"}
+          ]
+        },
+        {"el": "whiteboard", "source": {"entity": "PlanNote", "filter": {"where": {"project": "$page.project"}}}, "x": "posX", "y": "posY", "text": "text", "color": "colour", "height": "70vh"},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Turn notes into tasks"},
+          {"el": "p", "class": "@shelfHelp", "text": "A converted note stays on the board and its task appears on the schedule."},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "mt-4 flex flex-col",
+            "source": {"entity": "PlanNote", "filter": {"where": {"project": "$page.project"}}, "limit": 100},
+            "as": "n",
+            "empty": [
+              {"el": "emptyState", "icon": "StickyNote", "title": "No notes on this board yet", "text": "Double-click the canvas above to add the first one."}
+            ],
+            "children": [
+              {"el": "li", "class": "flex items-center justify-between gap-3 border-b border-border py-2", "children": [
+                {"el": "span", "class": "text-sm text-foreground", "text": "{$n.text} · {$n.phase}"},
+                {"el": "div", "class": "flex items-center gap-2", "children": [
+                  {"el": "status", "value": "$n.state"},
+                  {"el": "button", "roles": "PLANNER", "action": {"transition": "planNoteFlow.convertToTask", "record": "$n"}, "text": "Turn into task", "pendingText": "Creating…"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "plan-notes", "surface": "app", "path": "/app/plan-notes", "title": "Planning notes", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every planning note and where it got to", "actions": [{"label": "New plan note", "to": "plan-note-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PlanNote",
+          "search": true,
+          "empty": "No notes yet. Open a project's whiteboard to add some.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "On the board", "state": ["ON_THE_BOARD"]},
+            {"label": "Converted", "state": ["CONVERTED"]}
+          ]
+        }}
+      ]},
+      {"id": "plan-note-new", "surface": "app", "path": "/app/plan-notes/new", "title": "New note", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "plan-notes", "label": "Planning notes"}, "lead": "Jot down a planning idea"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Jot down a planning idea"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "PlanNote",
+              "mode": "create",
+              "fields": ["project", "text", "colour", "phase"],
+              "onSuccess": {"page": "plan-notes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "sites-map", "surface": "app", "path": "/app/sites-map", "title": "Sites map", "roles": "ADMIN|PLANNER|SITE_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Every site we're on", "lead": "One pin per project. Open a pin to go to that job.", "children": [{"el": "use", "view": "datumMark"}]},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "On site now", "entity": "Project", "state": ["ACTIVE"]},
+          {"label": "Being planned", "entity": "Project", "state": ["PLANNING"]},
+          {"label": "On hold", "entity": "Project", "state": ["ON_HOLD"]}
+        ]},
+        {"el": "each", "tag": "ul", "class": "grid gap-4 md:grid-cols-2 xl:grid-cols-3", "source": {"entity": "Project", "sort": "name:asc", "limit": 100}, "as": "p", "children": [
+          {"el": "li", "children": [
+            {"el": "card", "title": "{$p.name}", "subtitle": "{$p.address}", "to": {"page": "project-detail", "params": {"id": "$p.id"}}}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@shelfTitle", "text": "Jobs on hold"},
+          {"el": "p", "class": "@shelfHelp", "text": "These sites are paused. Check them before sending a crew."},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "mt-4 flex flex-col",
+            "source": {"entity": "Project", "filter": {"state": ["ON_HOLD"]}, "sort": "startDate:asc", "limit": 20},
+            "as": "h",
+            "empty": [
+              {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "No site is on hold. Every job on the map is either planned or moving."}
+            ],
+            "children": [
+              {"el": "li", "class": "@hairlineBar py-3", "children": [
+                {"el": "a", "to": {"page": "project-detail", "params": {"id": "$h.id"}}, "class": "@alertNote block", "children": [{"el": "strong", "text": "{$h.name}"}, " — {$h.address}"]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "inbox", "surface": "app", "path": "/app/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "app", "path": "/app/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your name, password, signed-in devices and how SiteLedger looks on your tablet."},
+        {"el": "themeToggle", "variant": "switch"},
+        {"el": "block", "block": {"type": "notifications", "limit": 10}}
+      ]}
+    ],
+    "views": {
+      "datumMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 34, "fill": "none", "stroke": "current", "strokeWidth": 4},
+          {"kind": "path", "d": "M48 48V14a34 34 0 0 1 34 34Z", "fill": "mark"},
+          {"kind": "path", "d": "M48 48H14a34 34 0 0 1 34-34Z", "fill": "current"},
+          {"kind": "line", "x1": 48, "y1": 4, "x2": 48, "y2": 92, "stroke": "current", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 4, "y1": 48, "x2": 92, "y2": 48, "stroke": "current", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "gridBubble": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 26, "r": 18, "fill": "none", "stroke": "mark", "strokeWidth": 4},
+          {"kind": "line", "x1": 48, "y1": 44, "x2": 48, "y2": 92, "stroke": "foreground", "strokeWidth": 3, "strokeDasharray": "8 6", "opacity": 0.6, "round": true},
+          {"kind": "line", "x1": 38, "y1": 26, "x2": 58, "y2": 26, "stroke": "primary", "strokeWidth": 4, "round": true}
+        ]}
+      ],
+      "roomPair": {"params": {"r": {}}, "children": [
+        {"el": "article", "class": "@sectionRule flex flex-col gap-3", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-3", "children": [
+            {"el": "h2", "class": "@shelfTitle", "text": "{$r.room}"},
+            {"el": "span", "class": "@smallLabel", "text": "{$r.project}"}
+          ]},
+          {"el": "div", "when": {"$r.afterImage": {"isNull": false}}, "class": "grid grid-cols-2 gap-2", "children": [
+            {"el": "figure", "class": "flex flex-col gap-1", "children": [
+              {"el": "img", "src": "{$r.beforeImage.url}", "alt": "{$r.room} before work", "width": 640, "class": "aspect-[4/3] w-full rounded-xl object-cover"},
+              {"el": "figcaption", "class": "@smallLabel", "text": "Before"}
+            ]},
+            {"el": "figure", "class": "flex flex-col gap-1", "children": [
+              {"el": "img", "src": "{$r.afterImage.url}", "alt": "{$r.room} after work", "width": 640, "class": "aspect-[4/3] w-full rounded-xl object-cover"},
+              {"el": "figcaption", "class": "@smallLabel", "text": "After"}
+            ]}
+          ]},
+          {"el": "div", "when": {"$r.afterImage": {"isNull": true}}, "class": "flex flex-col gap-2", "children": [
+            {"el": "img", "src": "{$r.beforeImage.url}", "alt": "{$r.room} before work", "width": 640, "class": "aspect-[4/3] w-full rounded-xl object-cover"},
+            {"el": "p", "class": "@alertNote", "text": "No after photo yet. Add one when the room is finished."}
+          ]},
+          {"el": "dl", "class": "flex gap-6 text-sm", "children": [
+            {"el": "div", "children": [
+              {"el": "dt", "class": "@smallLabel", "text": "Before"},
+              {"el": "dd", "class": "font-bold tabular-nums", "text": "{date:$r.beforeTakenOn}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "dt", "class": "@smallLabel", "text": "After"},
+              {"el": "dd", "class": "font-bold tabular-nums", "text": "{date:$r.afterTakenOn}"}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto grid w-full max-w-7xl gap-6 px-4 py-20 sm:px-6 lg:grid-cols-12", "children": [
+        {"el": "div", "class": "lg:col-span-2", "children": [{"el": "use", "view": "gridBubble"}]},
+        {"el": "div", "class": "lg:col-span-8", "children": [
+          {"el": "h1", "class": "@openingLine", "text": "This sheet isn't in the set."},
+          {"el": "p", "class": "mt-4 text-lg text-muted-foreground", "text": "The page may have moved or never been drawn. Go back to the front page, or sign in to open your jobs."},
+          {"el": "div", "class": "mt-6 flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "home", "class": "@openPill", "text": "Front page"},
+            {"el": "a", "to": "login", "class": "@pickedPill", "text": "Sign in"}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+}

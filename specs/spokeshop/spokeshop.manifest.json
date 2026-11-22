@@ -1,0 +1,757 @@
+{
+  "version": 2,
+  "app": {
+    "name": "spokeshop",
+    "title": "Spoke Shop",
+    "description": "Bike repair workshop app where customers book and follow repairs, mechanics log parts and finish jobs, and the owner sets prices and watches takings.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5730,
+      "apiPort": 5731
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "CUSTOMER",
+        "label": "Customer",
+        "staff": false,
+        "description": "A bike owner who books repairs, drops the bike off and follows its progress."
+      },
+      {
+        "name": "MECHANIC",
+        "label": "Mechanic",
+        "staff": true,
+        "description": "Works the jobs assigned for the day, adds the parts used and marks repairs done."
+      },
+      {
+        "name": "OWNER",
+        "label": "Owner",
+        "staff": true,
+        "description": "Runs the workshop: sets prices, assigns and sees every job, takes payment and watches the takings."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "CUSTOMER",
+        "principal": "CustomerProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Bike",
+            "via": "customer"
+          },
+          {
+            "entity": "RepairJob",
+            "via": "customer"
+          },
+          {
+            "entity": "ExtraWork",
+            "via": "customer"
+          },
+          {
+            "entity": "JobPart",
+            "through": "job"
+          },
+          {
+            "entity": "Payment",
+            "through": "job"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?"
+        },
+        "api": {
+          "list": "MECHANIC|OWNER|CUSTOMER",
+          "detail": "MECHANIC|OWNER|CUSTOMER",
+          "create": "MECHANIC|OWNER",
+          "update": "MECHANIC|OWNER|CUSTOMER",
+          "delete": "MECHANIC|OWNER"
+        }
+      },
+      {
+        "model": "MechanicProfile",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?"
+        },
+        "api": {
+          "list": "MECHANIC|OWNER|CUSTOMER",
+          "detail": "MECHANIC|OWNER|CUSTOMER",
+          "create": "MECHANIC|OWNER",
+          "update": "MECHANIC|OWNER",
+          "delete": "MECHANIC|OWNER"
+        }
+      },
+      {
+        "model": "Bike",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {
+            "relation": "CustomerProfile",
+            "onDelete": "Restrict",
+            "inverse": "bikes"
+          },
+          "make": "string",
+          "model": "string",
+          "kind": {
+            "values": [
+              "ROAD",
+              "MOUNTAIN",
+              "HYBRID",
+              "ELECTRIC",
+              "KIDS",
+              "OTHER"
+            ]
+          },
+          "colour": "string?"
+        },
+        "system": [
+          "reference"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "BIKE-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "MECHANIC|OWNER|CUSTOMER",
+          "detail": "MECHANIC|OWNER|CUSTOMER",
+          "create": "CUSTOMER",
+          "update": "CUSTOMER",
+          "delete": "CUSTOMER"
+        }
+      },
+      {
+        "model": "ServiceType",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "description": "text?",
+          "price": "money",
+          "estimatedMinutes": "int=60",
+          "active": "boolean=true"
+        },
+        "api": {
+          "list": "MECHANIC|OWNER|CUSTOMER",
+          "detail": "MECHANIC|OWNER|CUSTOMER",
+          "create": "MECHANIC|OWNER",
+          "update": "MECHANIC|OWNER",
+          "delete": "MECHANIC|OWNER"
+        }
+      },
+      {
+        "model": "Part",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string",
+          "sku": "string!unique",
+          "unitPrice": "money",
+          "stockOnHand": "int=0"
+        },
+        "api": {
+          "list": "MECHANIC|OWNER",
+          "detail": "MECHANIC|OWNER",
+          "create": "MECHANIC|OWNER",
+          "update": "MECHANIC|OWNER",
+          "delete": "MECHANIC|OWNER"
+        }
+      },
+      {
+        "model": "RepairJob",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {
+            "relation": "CustomerProfile",
+            "onDelete": "Restrict",
+            "inverse": "jobs"
+          },
+          "bike": {
+            "relation": "Bike",
+            "onDelete": "Restrict",
+            "inverse": "jobs"
+          },
+          "serviceType": {
+            "relation": "ServiceType",
+            "onDelete": "Restrict",
+            "inverse": "jobs"
+          },
+          "dropOffDay": {
+            "relation": "DropOffDay",
+            "onDelete": "Restrict",
+            "inverse": "jobs"
+          },
+          "issueNotes": "text?",
+          "mechanic": {
+            "relation": "MechanicProfile",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "jobs"
+          },
+          "labourPrice": "money?",
+          "partsTotal": {
+            "computed": "$row.labourPrice + $row.partsTotal + $row.extrasTotal",
+            "type": "money"
+          },
+          "total": {
+            "computed": "$row.labourPrice + $row.partsTotal",
+            "type": "money"
+          },
+          "amountPaid": {
+            "sum": "payments.amount"
+          },
+          "balance": {
+            "computed": "$row.total - $row.amountPaid",
+            "type": "money"
+          },
+          "extrasTotal": {
+            "sum": "extras.approvedAmount"
+          },
+          "droppedOffAt": "datetime?",
+          "startedAt": "datetime?",
+          "readyAt": "datetime?",
+          "collectedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "labourPrice",
+          "droppedOffAt",
+          "startedAt",
+          "readyAt",
+          "collectedAt",
+          "cancelledAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "JOB-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "MECHANIC|OWNER|CUSTOMER",
+          "detail": "MECHANIC|OWNER|CUSTOMER",
+          "update": "CUSTOMER",
+          "delete": "CUSTOMER"
+        },
+        "attachments": true
+      },
+      {
+        "model": "JobPart",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "job": {
+            "relation": "RepairJob",
+            "onDelete": "Cascade",
+            "inverse": "parts"
+          },
+          "part": {
+            "relation": "Part",
+            "onDelete": "Restrict",
+            "inverse": "uses"
+          },
+          "quantity": "int=1",
+          "unitPrice": "money",
+          "lineTotal": {
+            "computed": "$row.quantity * $row.unitPrice",
+            "type": "money"
+          }
+        },
+        "system": [
+          "reference"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "USE-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|MECHANIC",
+          "detail": "OWNER|MECHANIC",
+          "create": "OWNER|MECHANIC",
+          "update": "OWNER|MECHANIC",
+          "delete": "OWNER|MECHANIC"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.quantity": {
+                "gte": 1
+              }
+            },
+            "message": "Quantity must be at least 1."
+          }
+        ]
+      },
+      {
+        "model": "Payment",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "job": {
+            "relation": "RepairJob",
+            "onDelete": "Cascade",
+            "inverse": "payments"
+          },
+          "amount": "money",
+          "method": {
+            "values": [
+              "CARD",
+              "CASH"
+            ]
+          },
+          "takenAt": "datetime=now"
+        },
+        "system": [
+          "reference",
+          "takenAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "PAY-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "DropOffDay",
+        "label": [
+          "day"
+        ],
+        "fields": {
+          "day": "date!unique",
+          "capacity": "int=8",
+          "booked": {
+            "count": "jobs"
+          }
+        },
+        "api": {
+          "list": "OWNER|MECHANIC|CUSTOMER",
+          "detail": "OWNER|MECHANIC|CUSTOMER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "ExtraWork",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "job": {
+            "relation": "RepairJob",
+            "onDelete": "Cascade",
+            "inverse": "extras"
+          },
+          "customer": {
+            "relation": "CustomerProfile",
+            "onDelete": "Restrict",
+            "inverse": "extraWorks"
+          },
+          "description": "text",
+          "amount": "money",
+          "approvedAmount": "money?",
+          "approvedAt": "datetime?",
+          "declinedAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "approvedAmount",
+          "approvedAt",
+          "declinedAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "EXT-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "MECHANIC|OWNER|CUSTOMER",
+          "detail": "MECHANIC|OWNER|CUSTOMER",
+          "create": "CUSTOMER",
+          "update": "CUSTOMER",
+          "delete": "CUSTOMER"
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "CUSTOMER",
+      "invite": {
+        "by": "OWNER",
+        "roles": "MECHANIC|OWNER"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "OWNER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "nature",
+      "font": "outfit",
+      "mode": "light",
+      "radius": "sm"
+    },
+    "brand": {
+      "name": "Spoke Shop",
+      "tagline": "Repairs you can follow, from drop-off to handback",
+      "logoIcon": "Bike"
+    },
+    "design": {
+      "colors": {
+        "background": "#FFFFFF",
+        "foreground": "#000000",
+        "primary": "#FF6B00",
+        "primaryForeground": "#000000",
+        "card": "#FFFFFF",
+        "muted": "#F2F2F2",
+        "mutedForeground": "#55555A",
+        "accent": "#C24E00",
+        "border": "#CFCFCF",
+        "dark": {
+          "background": "#000000",
+          "foreground": "#FFFFFF",
+          "primary": "#FF7A1A",
+          "primaryForeground": "#000000",
+          "card": "#0D0D0D",
+          "muted": "#1A1A1A",
+          "mutedForeground": "#B8B8B8",
+          "accent": "#FF8A33",
+          "border": "#333333"
+        }
+      },
+      "typography": {
+        "heading": "montserrat",
+        "body": "outfit",
+        "headingWeight": 700,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "square",
+        "buttons": "square",
+        "shadows": "soft"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "tightHeadline": "text-display font-extrabold tracking-tighter leading-none text-foreground",
+        "ruledRow": "border-b border-border py-4 flex items-baseline justify-between gap-4",
+        "growButton": "inline-flex items-center px-4 py-2 rounded-sm bg-foreground text-background transition-transform hover:scale-105 active:scale-95",
+        "outlineButton": "inline-flex items-center px-4 py-2 rounded-sm border border-border text-foreground transition-transform hover:scale-105 active:scale-95",
+        "signalMark": "text-accent",
+        "figureLine": "font-semibold tracking-tight leading-none text-title text-foreground",
+        "sectionRule": "border-t border-border pt-8 mt-12",
+        "leadSentence": "text-lede text-foreground max-w-2xl",
+        "quietNote": "text-sm text-muted-foreground border-l-2 border-border pl-4",
+        "tagLabel": "text-xs uppercase tracking-widest font-semibold text-muted-foreground",
+        "tagPanel": "bg-card border border-border p-6 shadow-sm",
+        "jobNumber": "text-xs uppercase tracking-widest font-bold text-accent"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "text-title font-extrabold tracking-tighter leading-none text-foreground",
+            "lead": "text-muted-foreground",
+            "eyebrow": "text-xs uppercase tracking-widest font-bold text-accent"
+          }
+        },
+        "card": {
+          "variant": "horizontal",
+          "parts": {
+            "root": "bg-card border border-border shadow-sm",
+            "title": "font-bold tracking-tight"
+          }
+        },
+        "status": {
+          "variant": "text",
+          "parts": {
+            "root": "text-xs uppercase tracking-wider font-bold"
+          }
+        },
+        "dataTable": {
+          "variant": "lined",
+          "parts": {
+            "row": "border-b border-border",
+            "head": "text-xs uppercase tracking-wider font-semibold text-muted-foreground"
+          }
+        },
+        "tabs": {
+          "variant": "pills",
+          "parts": {
+            "tab": "text-sm font-semibold"
+          }
+        },
+        "calendar": {
+          "variant": "strip",
+          "parts": {
+            "day": "font-extrabold tracking-tighter border border-border",
+            "header": "text-xs uppercase tracking-widest font-bold"
+          }
+        },
+        "gallery": {
+          "variant": "grid",
+          "parts": {
+            "tile": "border border-border",
+            "caption": "text-xs uppercase tracking-wider"
+          }
+        },
+        "schedule": {
+          "variant": "agenda",
+          "parts": {
+            "day": "text-xs uppercase tracking-widest font-bold",
+            "event": "border-b border-border"
+          }
+        },
+        "filters": {
+          "variant": "bar",
+          "parts": {
+            "pill": "border border-border text-foreground"
+          }
+        },
+        "chart": {
+          "variant": "card",
+          "parts": {
+            "root": "bg-card border border-border shadow-sm",
+            "total": "font-extrabold tracking-tighter",
+            "delta": "text-accent font-bold"
+          }
+        },
+        "figures": {
+          "variant": "inline",
+          "parts": {
+            "value": "font-extrabold tracking-tighter leading-none text-foreground",
+            "label": "text-xs uppercase tracking-wider font-semibold text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "name",
+          "parts": {
+            "wordmark": "font-extrabold tracking-tighter text-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "tabs",
+          "parts": {
+            "link": "text-sm font-semibold text-foreground hover:text-accent"
+          }
+        },
+        "accountMenu": {
+          "variant": "text",
+          "face": "none",
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "board": {
+          "variant": "columns",
+          "parts": {
+            "column": "bg-muted border border-border",
+            "columnTitle": "text-xs uppercase tracking-widest font-bold",
+            "card": "bg-card border border-border shadow-sm"
+          }
+        },
+        "gantt": {
+          "variant": "roadmap",
+          "parts": {
+            "bar": "bg-primary",
+            "group": "text-xs uppercase tracking-widest font-bold"
+          }
+        },
+        "attachments": {
+          "variant": "list",
+          "parts": {
+            "file": "border-b border-border",
+            "meta": "text-xs uppercase tracking-wider text-muted-foreground"
+          }
+        },
+        "notificationCenter": {
+          "variant": "list",
+          "parts": {
+            "groupLabel": "text-xs uppercase tracking-widest font-bold text-muted-foreground",
+            "item": "border-b border-border"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-7xl mx-auto px-6 md:px-10 py-12",
+        "narrow": "max-w-2xl mx-auto px-6 py-12"
+      },
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "views": {
+      "repairTag": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "polygon",
+              "points": "30,10 66,10 66,86 30,86 18,74 18,22",
+              "fill": "none",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "circle",
+              "cx": 42,
+              "cy": 24,
+              "r": 5,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "line",
+              "x1": 30,
+              "y1": 46,
+              "x2": 54,
+              "y2": 46,
+              "stroke": "border",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "line",
+              "x1": 30,
+              "y1": 58,
+              "x2": 48,
+              "y2": 58,
+              "stroke": "border",
+              "strokeWidth": 3
+            }
+          ]
+        }
+      ],
+      "spokeWheel": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 38,
+              "fill": "none",
+              "stroke": "border",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 48,
+              "y1": 10,
+              "x2": 48,
+              "y2": 86,
+              "stroke": "border",
+              "strokeWidth": 1
+            },
+            {
+              "kind": "line",
+              "x1": 10,
+              "y1": 48,
+              "x2": 86,
+              "y2": 48,
+              "stroke": "border",
+              "strokeWidth": 1
+            },
+            {
+              "kind": "line",
+              "x1": 21,
+              "y1": 21,
+              "x2": 75,
+              "y2": 75,
+              "stroke": "border",
+              "strokeWidth": 1
+            },
+            {
+              "kind": "line",
+              "x1": 75,
+              "y1": 21,
+              "x2": 21,
+              "y2": 75,
+              "stroke": "border",
+              "strokeWidth": 1
+            },
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 5,
+              "fill": "primary",
+              "stroke": "none"
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

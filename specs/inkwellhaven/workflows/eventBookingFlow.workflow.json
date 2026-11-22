@@ -1,0 +1,8 @@
+{"kind": "stateMachine", "name": "eventBookingFlow", "label": "Event booking", "subject": "EventBooking", "initial": "CONFIRMED", "states": ["CONFIRMED", "ATTENDED", "CANCELLED"], "final": ["ATTENDED", "CANCELLED"], "transitions": [
+  {"action": "cancelBooking", "label": "Cancel booking", "from": "CONFIRMED", "to": "CANCELLED", "roles": "CUSTOMER|MANAGER|system", "effects": [
+    {"set": {"cancelledAt": "$now"}},
+    {"adjust": "AuthorEvent", "id": "$row.event", "field": "seatsBooked", "by": {"neg": "$row.seats"}, "min": 0, "message": "Could not free seats"},
+    {"notify": {"to": "$row.customer.user", "title": "Your booking was cancelled", "kind": "bookings"}}
+  ]},
+  {"action": "markAttended", "label": "Mark attended", "from": "CONFIRMED", "to": "ATTENDED", "roles": "MANAGER"}
+]}

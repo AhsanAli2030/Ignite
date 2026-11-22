@@ -1,0 +1,9 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice", "subject": "Invoice", "initial": "ISSUED", "states": ["ISSUED", "PAID", "OVERDUE", "VOID"], "final": ["PAID", "VOID"], "transitions": [
+  {"action": "pay", "label": "Pay now", "from": ["ISSUED", "OVERDUE"], "to": "PAID", "roles": "MEMBER", "effects": [{"set": {"paidOn": "$now"}}], "ui": {"successToast": "Payment recorded (demo)."}, "implements": ["R23"]},
+  {"action": "markPaid", "label": "Mark paid", "from": ["ISSUED", "OVERDUE"], "to": "PAID", "roles": "FRONT_DESK|MANAGER", "effects": [{"set": {"paidOn": "$now"}}], "implements": ["R24"]},
+  {"action": "markOverdue", "label": "Mark overdue", "from": ["ISSUED"], "to": "OVERDUE", "roles": "FRONT_DESK|MANAGER", "pre": {"where": [{"test": {"$now": {"gt": "$row.dueOn"}}, "message": "The invoice is not past its due date yet."}]}, "implements": [
+    "R26"
+  ]},
+  {"action": "autoOverdue", "label": "Overdue", "from": ["ISSUED"], "to": "OVERDUE", "roles": "system", "timeout": {"after": "P1D", "since": "dueOn"}, "implements": ["R26"]},
+  {"action": "void", "label": "Void", "from": ["ISSUED", "OVERDUE"], "to": "VOID", "roles": "MANAGER", "pre": {"requireNote": "Why is this invoice void?"}, "effects": [{"set": {"voidNote": "$note"}}], "ui": {"danger": true}, "implements": ["R25"]}
+]}

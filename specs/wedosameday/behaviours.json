@@ -1,0 +1,119 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A job can only move to Picked up after the driver scans a barcode that matches the job's parcel barcode; a scan that doesn't match is refused and the job stays Assigned.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: proves the driver has the right parcel in hand (pickUp guard)."},
+    {"id": "R2", "text": "A job can only be marked Delivered once the receiver's signature has been drawn on the driver's phone and a name for who signed is given; no photo is required.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: the signature is the proof of delivery (deliver guard)."},
+    {"id": "R3", "text": "Marking a delivery Failed needs a note saying why; without a note it is refused.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule (fail move needs a note)."},
+    {"id": "R4", "text": "Customers follow a parcel through a public tracking link with its tracking code and no sign-in; the page shows only the status with the time of each change and the driver's progress, never the customer name, receiver name or phone, barcode or other jobs.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule; the public page reads one job by tracking code through a narrow public read."},
+    {"id": "R5", "text": "Every job gets a printable sticker-sized label with its barcode and parcel details as soon as it is created, one label per parcel.", "kind": "automation", "mechanism": "capability", "why": "Brief rule; the barcode label component prints it."},
+    {"id": "R6", "text": "A parcel gets two delivery attempts: a Failed job can be re-dispatched back to New only while it has fewer than 2 failed attempts.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule (retry guard)."},
+    {"id": "R7", "text": "Return to sender is the dispatcher's decision, offered only once the job has 2 failed attempts, and needs a note.", "kind": "validation", "mechanism": "workflow", "why": "Brief lifecycle (returnToSender guard and note)."},
+    {"id": "R8", "text": "The dispatcher gets an alert when a job is 30 minutes or less from its deliver-by time and is still New, Assigned or Picked up; each job raises this alert once.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification; a scheduled check raises it, once per job so the dispatcher isn't flooded."},
+    {"id": "R9", "text": "The dispatcher gets an alert every time a delivery is marked Failed, showing the job and the note.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification, raised on the fail move."},
+    {"id": "R10", "text": "Dragging a card to Delivered on the jobs board is refused unless the receiver's signature has been captured on the driver's phone: the card snaps back to its old column with a message saying a signature is missing. There is no dispatcher override.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; the board runs the same deliver move and guard."},
+    {"id": "R11", "text": "A job only moves along its lifecycle (New → Assigned → Picked up → Out for delivery → Delivered or Failed; Failed → New or Returned to sender), by the roles allowed for each move; dragging a card to any other column is refused and the card snaps back.", "kind": "validation", "mechanism": "workflow", "why": "Lifecycle in the brief; the board can't skip steps."},
+    {"id": "R12", "text": "Only a dispatcher assigns a job, and assigning needs a driver chosen; the job then shows that driver and its stop order in the driver's run.", "kind": "permission", "mechanism": "workflow", "why": "Brief assign move is dispatcher-only."},
+    {"id": "R13", "text": "A job's delivery attempts start at 0 and go up by one each time the job is marked Failed.", "kind": "computation", "mechanism": "workflow", "why": "Brief field note on attempts."},
+    {"id": "R14", "text": "The delivered-at time is set to the moment the job is marked Delivered and is not entered by hand.", "kind": "computation", "mechanism": "workflow", "why": "Brief field note; reports depend on it."},
+    {"id": "R15", "text": "Re-dispatching a failed job clears its driver and stop order so the dispatcher assigns it afresh.", "kind": "automation", "mechanism": "workflow", "why": "A job back in New has no driver yet; it must be assigned again."},
+    {"id": "R16", "text": "Every job gets its own tracking code when it is created, and no two jobs share one.", "kind": "automation", "mechanism": "workflow", "why": "The public link must point at exactly one parcel."},
+    {"id": "R17", "text": "No two jobs can have the same reference or the same parcel barcode.", "kind": "validation", "mechanism": "capability", "why": "A barcode scan must identify one parcel; unique columns enforce it."},
+    {"id": "R18", "text": "A driver sees only the jobs assigned to them, in stop order, on My run, and can only move their own jobs.", "kind": "permission", "mechanism": "workflow", "why": "Drivers shouldn't see or change other drivers' runs."},
+    {"id": "R19", "text": "Only a driver who is on shift can be given a job.", "kind": "validation", "mechanism": "workflow", "why": "A job given to someone off shift would sit undelivered."},
+    {"id": "R20", "text": "A driver's phone records their own position; the live map shows each on-shift driver at their latest position, moving as new positions arrive.", "kind": "automation", "mechanism": "capability", "why": "Live position from the dispatch capability's location reporting."},
+    {"id": "R21", "text": "On the live map each driver's route is a line through their open stops in stop order.", "kind": "computation", "mechanism": "capability", "why": "Brief component mapRoute."},
+    {"id": "R22", "text": "A job has at most one proof of delivery, recorded with who signed and the time signed, and it cannot be changed afterwards.", "kind": "validation", "mechanism": "workflow", "why": "Proof of delivery must be trustworthy."},
+    {"id": "R23", "text": "Managers can read jobs, drivers, proofs, zones and reports but cannot create, assign or move jobs.", "kind": "permission", "mechanism": "workflow", "why": "The manager role is reporting only."},
+    {"id": "R24", "text": "A delivery zone needs a name and an outline of at least 3 points on the map.", "kind": "validation", "mechanism": "capability", "why": "An area needs at least three corners; the map draw component enforces it."},
+    {"id": "R25", "text": "A delivery counts as on time when it is delivered at or before its deliver-by time, and late otherwise.", "kind": "computation", "mechanism": "workflow", "why": "Punctuality report definition."},
+    {"id": "R26", "text": "Reports count only Delivered jobs, by the day (UTC) of their delivered-at time, over the date range the manager picks.", "kind": "computation", "mechanism": "workflow", "why": "Deliveries per day, punctuality and per driver reports."},
+    {"id": "R27", "text": "Delivered and Returned to sender are final: no further moves are allowed.", "kind": "validation", "mechanism": "workflow", "why": "Final states in the lifecycle."},
+    {"id": "R28", "text": "A job's deliver-by time must be later than the time the job is created.", "kind": "validation", "mechanism": "workflow", "why": "Same-day jobs can't be due in the past."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Attempts after a failed delivery", "formula": "attempts + 1", "examples": [
+      {"given": {"attempts": 0}, "expect": 1},
+      {"given": {"attempts": 1}, "expect": 2}
+    ]},
+    {"id": "K2", "name": "Delivery attempts left", "formula": "max(0, 2 - attempts)", "examples": [
+      {"given": {"attempts": 0}, "expect": 2},
+      {"given": {"attempts": 1}, "expect": 1},
+      {"given": {"attempts": 2}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Minutes until deliver-by (alert at 30 or less)", "formula": "deliverByMinute - nowMinute", "examples": [
+      {"given": {"deliverByMinute": 840, "nowMinute": 810}, "expect": 30},
+      {"given": {"deliverByMinute": 840, "nowMinute": 809}, "expect": 31},
+      {"given": {"deliverByMinute": 840, "nowMinute": 825}, "expect": 15}
+    ]},
+    {"id": "K4", "name": "Minutes late", "formula": "max(0, deliveredAtMinute - deliverByMinute)", "examples": [
+      {"given": {"deliveredAtMinute": 850, "deliverByMinute": 840}, "expect": 10},
+      {"given": {"deliveredAtMinute": 840, "deliverByMinute": 840}, "expect": 0},
+      {"given": {"deliveredAtMinute": 800, "deliverByMinute": 840}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "On-time rate (percent)", "formula": "round(onTime * 100 / delivered)", "examples": [
+      {"given": {"onTime": 45, "delivered": 50}, "expect": 90},
+      {"given": {"onTime": 2, "delivered": 3}, "expect": 67},
+      {"given": {"onTime": 50, "delivered": 50}, "expect": 100}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "dispatcher",
+      "title": "Create a job and send it out",
+      "steps": ["Create a job with reference, barcode, customer, addresses, receiver and deliver-by", "Print the sticker label", "Assign an on-shift driver and set the stop order", "Watch the driver move on the live map and the card move across the jobs board"],
+      "cases": ["C1", "C2", "C3", "C16", "C20", "C21", "C24", "C25"]
+    },
+    {
+      "id": "J2",
+      "role": "dispatcher",
+      "title": "Handle a failed delivery",
+      "steps": ["See the failed-delivery alert", "Open the job and read the note", "Re-dispatch it for a second attempt, or after two failures return it to sender"],
+      "cases": ["C10", "C11", "C12", "C13", "C14", "C15"]
+    },
+    {
+      "id": "J3",
+      "role": "driver",
+      "title": "Do a stop on my run",
+      "steps": ["Open My run and pick the next stop", "Scan the parcel barcode at pickup", "Mark Out for delivery", "Get the receiver's signature and mark Delivered, or mark Failed with a note"],
+      "cases": ["C4", "C5", "C6", "C7", "C8", "C9", "C17", "C22"]
+    },
+    {"id": "J4", "role": "manager", "title": "Review the week", "steps": ["Open Reports", "Pick last week or last month", "Read deliveries per day, punctuality and deliveries per driver"], "cases": [
+      "C26",
+      "C27",
+      "C23"
+    ]},
+    {"id": "J5", "role": "public", "title": "Track my parcel", "steps": ["Open the tracking link", "See the parcel's status, times and the driver's progress"], "cases": [
+      "C18",
+      "C19"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Dispatcher creates a job and prints its label", "rules": ["R5", "R13", "R16"], "kind": "happy", "expect": "Job JOB-1001 with barcode WDS-1001 is saved as New with 0 delivery attempts and its own tracking code; Print label gives one sticker showing barcode WDS-1001, the reference and the delivery address."},
+    {"id": "C2", "title": "Dispatcher assigns a job to an on-shift driver", "rules": ["R12", "R19"], "kind": "happy", "expect": "JOB-1001 is Assigned to Tomasz (on shift) at stop order 3 and appears third on Tomasz's My run."},
+    {"id": "C3", "title": "Assigning to a driver who is off shift is refused", "rules": ["R19"], "kind": "refusal", "expect": "Assigning JOB-1001 to a driver whose On shift is off is refused; the job stays New with no driver."},
+    {"id": "C4", "title": "Driver scans the matching barcode at pickup", "rules": ["R1"], "kind": "happy", "expect": "Tomasz scans WDS-1001 on JOB-1001 and the job moves to Picked up."},
+    {"id": "C5", "title": "Scanning the wrong barcode is refused", "rules": ["R1"], "kind": "refusal", "expect": "Tomasz scans WDS-9999 on JOB-1001; the move is refused with a message that the barcode doesn't match and the job stays Assigned."},
+    {"id": "C6", "title": "Driver sets off with the parcel", "rules": ["R11"], "kind": "happy", "expect": "JOB-1001 moves from Picked up to Out for delivery."},
+    {"id": "C7", "title": "Driver delivers with a signature", "rules": ["R2", "R14", "R22"], "kind": "happy", "expect": "The receiver signs on Tomasz's phone as 'J. Smith' at 13:52; JOB-1001 is Delivered with delivered-at 13:52, and one proof of delivery exists showing signed by J. Smith at 13:52."},
+    {"id": "C8", "title": "Marking Delivered without a signature is refused", "rules": ["R2"], "kind": "refusal", "expect": "Tomasz tries to mark JOB-1002 Delivered with no signature drawn; it is refused and the job stays Out for delivery with no proof of delivery."},
+    {"id": "C9", "title": "Failing a delivery without a note is refused", "rules": ["R3"], "kind": "refusal", "expect": "Marking JOB-1003 Failed with an empty note is refused; the job stays Out for delivery and attempts stay 0."},
+    {"id": "C10", "title": "First failed delivery alerts the dispatcher", "rules": ["R3", "R9", "R13"], "kind": "happy", "expect": "Tomasz marks JOB-1003 Failed with note 'Nobody home'; the job is Failed, attempts go from 0 to 1, and Maya sees an alert for JOB-1003 with the note 'Nobody home'."},
+    {"id": "C11", "title": "Dispatcher re-dispatches after the first failure", "rules": ["R6", "R15"], "kind": "happy", "expect": "JOB-1003 with 1 attempt is re-dispatched: it is New again with no driver and no stop order, attempts still 1."},
+    {"id": "C12", "title": "Re-dispatch after the second failure is refused", "rules": ["R6", "R13"], "kind": "refusal", "expect": "JOB-1003 fails a second time (attempts 2); Re-dispatch is refused and the job stays Failed."},
+    {"id": "C13", "title": "Dispatcher returns a twice-failed parcel to sender", "rules": ["R7", "R27"], "kind": "happy", "expect": "Maya marks JOB-1003 (2 attempts) Returned to sender with note 'Two failed attempts'; the job is Returned to sender and no further moves are offered."},
+    {"id": "C14", "title": "Return to sender after one failure is refused", "rules": ["R7"], "kind": "refusal", "expect": "Return to sender on JOB-1004 with 1 attempt is refused; the job stays Failed."},
+    {"id": "C15", "title": "Dragging a card to Delivered without a signature snaps back", "rules": ["R10"], "kind": "refusal", "expect": "Maya drags JOB-1002 (Out for delivery, no signature captured) to Delivered; the card snaps back to Out for delivery with a message that the receiver's signature is missing, and the job's status is unchanged."},
+    {"id": "C16", "title": "Dragging a card to skip steps is refused", "rules": ["R11"], "kind": "refusal", "expect": "Maya drags JOB-1005 from New straight to Out for delivery; the card snaps back to New and the status stays New."},
+    {"id": "C17", "title": "A delivered job can't be moved again", "rules": ["R27"], "kind": "refusal", "expect": "Trying to mark Delivered JOB-1001 as Failed is refused; it stays Delivered."},
+    {"id": "C18", "title": "Customer tracks a parcel without signing in", "rules": ["R4"], "kind": "happy", "expect": "Opening the tracking link for JOB-1002 without signing in shows Out for delivery with the time of each status change and the driver's progress; the customer name, receiver name and phone and barcode are not shown."},
+    {"id": "C19", "title": "A wrong tracking code shows nothing", "rules": ["R4"], "kind": "refusal", "expect": "Opening a tracking link with an unknown code shows a 'parcel not found' message and no job details."},
+    {"id": "C20", "title": "Dispatcher is warned about a job running late", "rules": ["R8"], "kind": "edge", "expect": "JOB-1006 is due by 14:00 and still Assigned at 13:30 (30 minutes left); Maya gets one alert for it, and no second alert at 13:40. JOB-1007, due 14:00 and already Out for delivery at 13:30, raises no alert; JOB-1008 still Assigned at 13:29 (31 minutes left) raises none yet."},
+    {"id": "C21", "title": "Live map shows drivers and their routes", "rules": ["R20", "R21"], "kind": "happy", "expect": "Tomasz's newest position appears on Maya's live map and moves when the next position arrives; his route line runs through his open stops in stop order 1, 2, 3."},
+    {"id": "C22", "title": "A driver only sees and moves their own jobs", "rules": ["R18"], "kind": "refusal", "expect": "Tomasz's My run lists only jobs assigned to him, in stop order; trying to move a job assigned to another driver is refused."},
+    {"id": "C23", "title": "A manager can't move jobs", "rules": ["R23", "R12"], "kind": "refusal", "expect": "Priya can open JOB-1005 but has no assign or status moves; an attempt to assign it is refused and it stays New."},
+    {"id": "C24", "title": "A zone outline needs at least three points", "rules": ["R24"], "kind": "refusal", "expect": "Saving zone 'City Centre' with only 2 points is refused; with 4 points it is saved and stays as a shape on the map."},
+    {"id": "C25", "title": "Duplicate barcode and past deliver-by are refused", "rules": ["R17", "R28"], "kind": "refusal", "expect": "Creating a job with barcode WDS-1001 again is refused; creating a job whose deliver-by is earlier than now is refused. No job is created in either case."},
+    {"id": "C26", "title": "Manager reads punctuality for the week", "rules": ["R25", "R26"], "kind": "edge", "expect": "Last week had 50 Delivered jobs, 45 delivered at or before their deliver-by; punctuality shows 45 on time, 5 late, 90% on time. A job delivered exactly at its deliver-by counts as on time."},
+    {"id": "C27", "title": "Manager reads deliveries per day and per driver", "rules": ["R26"], "kind": "happy", "expect": "For the picked last week, the bar chart has one bar per day counting Delivered jobs by delivered-at day; failed and returned jobs are not counted; deliveries per driver totals add up to the same number as the daily bars."}
+  ]
+}

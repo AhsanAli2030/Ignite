@@ -5,6 +5,7 @@
  * icons, and for a guest favourite a laurel with the big score.
  */
 import * as React from 'react';
+import { starScore } from './kinds';
 import { cn } from '@/lib/utils';
 import { number, numOf, part, type ElBase, type IconComp } from './el-kit';
 import { ElRating } from './el-rating';
@@ -43,24 +44,23 @@ export function ElReviewSummary({
   favorite,
   favoriteText,
   variant = 'full',
-  mark,
+  studio,
   parts,
   className,
   v,
 }: ElBase & { rating: unknown; count: unknown; scale?: number; categories?: { label: string; value: unknown; icon?: IconComp }[]; favorite?: unknown; favoriteText?: string }) {
   const n = numOf(count);
-  const div = scale > 5 ? scale : 1;
-  const score = numOf(rating) / div;
+  const score = starScore(numOf(rating), scale);
   const shown = number(score, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
   if (!n) {
     return (
-      <div {...part('reviews', 'root', parts, cn('rounded-2xl border border-border p-6', className), 'empty')} data-studio={mark}>
+      <div data-variant={variant} {...part('reviews', 'root', parts, cn('rounded-2xl border border-border p-6', className), 'empty')} data-studio={studio}>
         <p className="text-base font-semibold text-foreground">{t('el.reviews.noneTitle')}</p>
         <p className="mt-1 text-sm text-muted-foreground">{t('el.reviews.noneText')}</p>
       </div>
     );
   }
-  const cats = (categories ?? []).map((c) => ({ ...c, score: numOf(c.value) / div }));
+  const cats = (categories ?? []).map((c) => ({ ...c, score: starScore(numOf(c.value), scale) }));
   const catGrid = cats.length ? (
     <div {...part('reviews', 'categories', parts, cn('grid gap-x-8 overflow-hidden', variant === 'hero' ? 'grid-cols-2 gap-y-4 @lg:grid-cols-3 @4xl:grid-cols-6 @4xl:gap-y-0' : 'grid-cols-1 @xl:grid-cols-2'))}>
       {cats.map((c) => {
@@ -85,7 +85,7 @@ export function ElReviewSummary({
               aria-valuemax={5}
               {...part('reviews', 'meter', parts, 'relative hidden h-1 flex-1 overflow-hidden rounded-full bg-muted @xs:block')}
             >
-              <span className="absolute inset-y-0 start-0 rounded-full bg-foreground" style={{ width: `${(c.score / 5) * 100}%` }} />
+              <span className="absolute inset-y-0 start-0 rounded-full bg-[var(--sel,var(--foreground))]" style={{ width: `${(c.score / 5) * 100}%` }} />
             </span>
             <span className="w-8 text-end text-sm font-semibold tabular-nums text-foreground">{number(c.score, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
           </div>
@@ -95,7 +95,7 @@ export function ElReviewSummary({
   ) : null;
   if (variant === 'hero' || (variant === 'full' && favorite)) {
     return (
-      <div {...part('reviews', 'root', parts, cn('@container grid gap-10', className), favorite ? 'favorite' : undefined)} data-studio={mark}>
+      <div data-variant={variant} {...part('reviews', 'root', parts, cn('@container grid gap-10', className), favorite ? 'favorite' : undefined)} data-studio={studio}>
         <div className="grid justify-items-center gap-3 text-center">
           <div {...part('reviews', 'laurel', parts, 'flex items-center gap-1 text-foreground')}>
             <Laurel className="h-20 w-10 sm:h-28 sm:w-14" />
@@ -109,9 +109,34 @@ export function ElReviewSummary({
       </div>
     );
   }
+  if (variant === 'bars') {
+    // the score on one side, each category a standing bar on the other
+    return (
+      <div data-variant={variant} {...part('reviews', 'root', parts, cn('grid items-end gap-6 rounded-2xl bg-muted/50 p-6 sm:grid-cols-[auto_1fr]', className))}>
+        <div className="grid gap-1.5">
+          <span {...part('reviews', 'score', parts, 'ds-display text-5xl font-semibold leading-none tabular-nums text-foreground')}>{shown}</span>
+          <span {...part('reviews', 'stars', parts)}>
+            <ElRating v={v} value={rating} scale={scale} parts={{ value: 'sr-only' }} />
+          </span>
+          <span {...part('reviews', 'count', parts, 'text-sm text-muted-foreground')}>{tn('el.reviews.count', n)}</span>
+        </div>
+        {cats.length ? (
+          <div {...part('reviews', 'categories', parts, 'flex h-40 items-end gap-2 sm:gap-4')}>
+            {cats.map((c) => (
+              <div key={c.label} role="meter" aria-label={c.label} aria-valuenow={c.score} aria-valuemin={0} aria-valuemax={5} {...part('reviews', 'category', parts, 'flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5')}>
+                <span className="text-xs font-semibold tabular-nums text-foreground">{number(c.score, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
+                <span {...part('reviews', 'meter', parts, 'w-full max-w-10 rounded-t-md bg-[var(--sel,var(--foreground))]')} style={{ height: `${Math.max(6, (c.score / 5) * 70)}%` }} />
+                <span className="w-full truncate text-center text-[11px] text-muted-foreground">{c.label}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   if (variant === 'compact') {
     return (
-      <div {...part('reviews', 'root', parts, cn('flex flex-wrap items-center gap-2', className))} data-studio={mark}>
+      <div data-variant={variant} {...part('reviews', 'root', parts, cn('flex flex-wrap items-center gap-2', className))} data-studio={studio}>
         <ElRating v={v} value={rating} scale={scale} variant="compact" />
         <span aria-hidden className="text-muted-foreground">·</span>
         <span {...part('reviews', 'count', parts, 'text-sm font-medium text-foreground underline underline-offset-4')}>{tn('el.reviews.count', n)}</span>
@@ -119,7 +144,7 @@ export function ElReviewSummary({
     );
   }
   return (
-    <div {...part('reviews', 'root', parts, cn('@container grid gap-6', className))} data-studio={mark}>
+    <div data-variant={variant} {...part('reviews', 'root', parts, cn('@container grid gap-6', className))} data-studio={studio}>
       <div className="flex flex-wrap items-center gap-3">
         <span {...part('reviews', 'score', parts, 'ds-display text-3xl font-semibold tabular-nums text-foreground')}>{shown}</span>
         <span {...part('reviews', 'stars', parts)}>

@@ -1,0 +1,342 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "procedures",
+ "procedures": [
+  {
+   "name": "reschedule",
+   "label": "Move the visit",
+   "subject": "Appointment",
+   "roles": "PATIENT|@STAFF",
+   "input": {
+    "startsAt": {
+     "type": "datetime",
+     "required": true
+    },
+    "endsAt": {
+     "type": "datetime",
+     "required": true
+    }
+   },
+   "steps": [
+    {
+     "set": {
+      "startsAt": "$input.startsAt"
+     }
+    },
+    {
+     "set": {
+      "endsAt": "$input.endsAt"
+     }
+    }
+   ],
+   "returns": {
+    "appointmentId": "$row.id"
+   }
+  },
+  {
+   "name": "addNote",
+   "label": "Add a staff note",
+   "roles": "@STAFF",
+   "input": {
+    "appointment": {
+     "type": "ref",
+     "entity": "Appointment",
+     "required": true
+    },
+    "body": {
+     "type": "text",
+     "required": true
+    }
+   },
+   "steps": [
+    {
+     "create": "Note",
+     "as": "n",
+     "data": {
+      "appointment": "$input.appointment",
+      "body": "$input.body",
+      "internal": true
+     }
+    }
+   ],
+   "returns": {
+    "noteId": "$n.id"
+   }
+  },
+  {
+   "name": "book",
+   "label": "Book a visit",
+   "roles": "PATIENT",
+   "idempotent": true,
+   "input": {
+    "startsAt": {
+     "type": "datetime",
+     "required": true
+    },
+    "endsAt": {
+     "type": "datetime",
+     "required": true
+    }
+   },
+   "steps": [
+    {
+     "create": "Appointment",
+     "as": "a",
+     "data": {
+      "patient": "$actor.patient.id",
+      "startsAt": "$input.startsAt",
+      "endsAt": "$input.endsAt"
+     }
+    }
+   ],
+   "returns": {
+    "appointmentId": "$a.id"
+   }
+  },
+  {
+   "name": "badCreate",
+   "label": "Create a visit that ends before it starts",
+   "roles": "ADMIN",
+   "input": {
+    "patient": {
+     "type": "ref",
+     "entity": "Patient",
+     "required": true
+    }
+   },
+   "steps": [
+    {
+     "create": "Appointment",
+     "as": "a",
+     "data": {
+      "patient": "$input.patient",
+      "startsAt": "$now",
+      "endsAt": {
+       "shift": [
+        "$now",
+        "-PT1H"
+       ]
+      }
+     }
+    }
+   ],
+   "returns": {
+    "appointmentId": "$a.id"
+   }
+  },
+  {
+   "name": "supplyStats",
+   "label": "Supply stats",
+   "roles": "@STAFF",
+   "subject": "Supply",
+   "steps": [
+    {
+     "assert": {
+      "$row.name": {
+       "isNull": false
+      }
+     },
+     "message": "a supply has a name"
+    }
+   ],
+   "returns": {
+    "orders": {
+     "count": "$row.orders"
+    },
+    "bigOrders": {
+     "count": "$row.orders",
+     "where": {
+      "qtyKg": {
+       "gte": 10
+      }
+     }
+    },
+    "totalKg": {
+     "sum": "$row.orders",
+     "field": "qtyKg"
+    },
+    "shout": {
+     "upper": {
+      "trim": "$row.name"
+     }
+    },
+    "halfKg": {
+     "round": [
+      {
+       "div": [
+        "$row.quantityKg",
+        2
+       ]
+      },
+      1
+     ]
+    },
+    "odd": {
+     "mod": [
+      7,
+      2
+     ]
+    },
+    "monthStart": {
+     "startOf": [
+      "$now",
+      "month"
+     ]
+    },
+    "weekday": {
+     "part": [
+      "$now",
+      "weekday"
+     ]
+    },
+    "slug": {
+     "slugify": "$row.name"
+    },
+    "padded": {
+     "pad": [
+      7,
+      3
+     ]
+    }
+   }
+  },
+  {
+   "name": "tidyAll",
+   "label": "Tidy supplies",
+   "roles": "ADMIN",
+   "input": {
+    "prefix": {
+     "type": "string",
+     "required": true
+    }
+   },
+   "steps": [
+    {
+     "enqueue": {
+      "job": "tidySupplies",
+      "input": {
+       "prefix": "$input.prefix"
+      }
+     },
+     "as": "job"
+    }
+   ],
+   "returns": {
+    "jobId": "$job"
+   }
+  },
+  {
+   "name": "sweepFolders",
+   "label": "Sweep folders",
+   "roles": "ADMIN",
+   "input": {
+    "word": {
+     "type": "string",
+     "required": true
+    }
+   },
+   "steps": [
+    {
+     "forEach": {
+      "entity": "Folder",
+      "where": {
+       "name": {
+        "startsWith": "$input.word"
+       }
+      },
+      "limit": 50
+     },
+     "as": "f",
+     "do": [
+      {
+       "delete": "$f"
+      }
+     ]
+    },
+    {
+     "upsert": "Tag",
+     "where": {
+      "name": "swept"
+     },
+     "data": {
+      "colour": "#111111"
+     },
+     "as": "t"
+    },
+    {
+     "stop": true
+    },
+    {
+     "upsert": "Tag",
+     "where": {
+      "name": "never"
+     },
+     "data": {}
+    }
+   ],
+   "returns": {
+    "tag": "$t.id"
+   }
+  },
+  {
+   "name": "emailMe",
+   "label": "Email me",
+   "roles": "@STAFF|PATIENT",
+   "steps": [
+    {
+     "email": {
+      "to": "$actor.id",
+      "template": "hello",
+      "data": {
+       "when": "$now"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "whenIs",
+   "label": "When is",
+   "roles": "@STAFF",
+   "input": {
+    "at": {
+     "type": "datetime",
+     "required": true
+    }
+   },
+   "steps": [
+    {
+     "assert": {
+      "$input.at": {
+       "isNull": false
+      }
+     },
+     "message": "Say when"
+    }
+   ],
+   "returns": {
+    "day": {
+     "fmt": "{date:$input.at}"
+    },
+    "full": {
+     "fmt": "{datetime:$input.at}"
+    },
+    "clock": {
+     "fmt": "{clock:$input.at}"
+    },
+    "hour": {
+     "part": [
+      "$input.at",
+      "hour"
+     ]
+    },
+    "dayStarts": {
+     "startOf": [
+      "$input.at",
+      "day"
+     ]
+    }
+   }
+  }
+ ]
+}

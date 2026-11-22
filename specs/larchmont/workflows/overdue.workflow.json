@@ -1,0 +1,11 @@
+{
+  "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+  "kind": "job",
+  "name": "markOverdue",
+  "label": "Check for overdue loans",
+  "each": {"entity": "Loan", "where": {"state": ["OUT"], "dueOn": {"lt": "$now"}, "overdue": false}},
+  "as": "loan",
+  "do": [{"set": {"overdue": true}}],
+  "batch": 20,
+  "roles": "@LIBS"
+}

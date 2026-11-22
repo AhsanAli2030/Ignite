@@ -1,0 +1,65 @@
+{
+  "kind": "stateMachine",
+  "name": "ticketFlow",
+  "label": "Ticket",
+  "subject": "Ticket",
+  "initial": "BACKLOG",
+  "states": ["BACKLOG", "BUILDING", "CODE_REVIEW", "CLIENT_TESTING", "SHIPPED"],
+  "final": ["SHIPPED"],
+  "transitions": [
+    {"action": "pickUp", "label": "Pick up", "from": ["BACKLOG"], "to": "BUILDING", "roles": "DEVELOPER|LEAD"},
+    {"action": "review", "label": "Ready for review", "from": ["BUILDING"], "to": "CODE_REVIEW", "roles": "DEVELOPER|LEAD"},
+    {"action": "rework", "label": "Needs work", "from": ["CODE_REVIEW"], "to": "BUILDING", "roles": "LEAD", "pre": {"requireNote": "What needs more work?"}, "ui": {"noteLabel": "Needs work because"}},
+    {"action": "toClient", "label": "Send to the client", "from": ["CODE_REVIEW"], "to": "CLIENT_TESTING", "roles": "LEAD", "effects": [
+      {"set": {"sentToClientAt": "$now"}},
+      {"find": "Product", "id": "$row.product", "as": "prod"},
+      {"find": "Client", "id": "$prod.client", "as": "cl"},
+      {"notify": {
+        "to": "$cl.user",
+        "title": "{title} is ready for you to test",
+        "link": "myProduct",
+        "kind": "approvals"
+      }}
+    ]},
+    {
+      "action": "reject",
+      "label": "Not right yet",
+      "from": ["CLIENT_TESTING"],
+      "to": "BUILDING",
+      "roles": "CLIENT|LEAD",
+      "pre": {"requireNote": "What isn't right yet?"},
+      "effects": [
+        {"set": {"sentToClientAt": null}},
+        {"notify": {
+          "to": {"roles": ["LEAD", "DEVELOPER"]},
+          "title": "{title} was sent back",
+          "body": "{$note}",
+          "link": "sprintBoard",
+          "kind": "approvals"
+        }}
+      ],
+      "ui": {"noteLabel": "Not right because"}
+    },
+    {"action": "ship", "label": "Ship it", "from": ["CLIENT_TESTING"], "to": "SHIPPED", "roles": "CLIENT|LEAD", "effects": [
+      {"set": {"shippedAt": "$now", "progress": 100}},
+      {"notify": {"to": {"roles": ["LEAD"]}, "title": "{title} shipped", "link": "sprintBoard"}}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "planTicket",
+      "label": "Estimate and update progress",
+      "subject": "Ticket",
+      "roles": "DEVELOPER|LEAD",
+      "when": ["BACKLOG", "BUILDING", "CODE_REVIEW"],
+      "input": {"estimate": {"type": "int", "min": 0, "max": 1000, "label": "Estimate (points)"}, "progress": {"type": "int", "min": 0, "max": 100, "label": "Progress (%)"}},
+      "steps": [
+        {"set": {
+          "estimate": {"coalesce": ["$input.estimate", "$row.estimate"]},
+          "progress": {"coalesce": ["$input.progress", "$row.progress"]}
+        }}
+      ],
+      "ui": {"successToast": "Ticket updated."}
+    }
+  ]
+}

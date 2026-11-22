@@ -1,0 +1,88 @@
+{
+  "kind": "procedures",
+  "procedures": [
+    {
+      "name": "bookRepair",
+      "label": "Book a repair",
+      "roles": "CUSTOMER",
+      "input": {
+        "bike": {
+          "type": "ref",
+          "entity": "Bike",
+          "required": true,
+          "label": "Bike"
+        },
+        "serviceType": {
+          "type": "ref",
+          "entity": "ServiceType",
+          "required": true,
+          "label": "Repair"
+        },
+        "dropOffDay": {
+          "type": "ref",
+          "entity": "DropOffDay",
+          "required": true,
+          "label": "Drop-off day"
+        },
+        "issueNotes": {
+          "type": "text",
+          "label": "What's wrong"
+        }
+      },
+      "steps": [
+        {
+          "find": "ServiceType",
+          "id": "$input.serviceType",
+          "as": "s"
+        },
+        {
+          "assert": {
+            "$s.active": true
+          },
+          "message": "That repair isn't offered right now."
+        },
+        {
+          "find": "DropOffDay",
+          "id": "$input.dropOffDay",
+          "as": "d"
+        },
+        {
+          "assert": {
+            "$d.booked": {
+              "lt": "$d.capacity"
+            }
+          },
+          "message": "That day is full. Please pick another."
+        },
+        {
+          "create": "RepairJob",
+          "data": {
+            "bike": "$input.bike",
+            "customer": "$actor.customerProfile.id",
+            "dropOffDay": "$input.dropOffDay",
+            "issueNotes": "$input.issueNotes",
+            "labourPrice": "$s.price",
+            "serviceType": "$input.serviceType"
+          },
+          "as": "made"
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "OWNER"
+              ]
+            },
+            "title": "New repair booked"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$made.id"
+      },
+      "ui": {
+        "successToast": "Your repair is booked. Bring the bike in on the day you chose."
+      }
+    }
+  ]
+}

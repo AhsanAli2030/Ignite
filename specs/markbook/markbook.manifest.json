@@ -1,0 +1,1015 @@
+{
+  "version": 2,
+  "app": {"name": "markbook", "title": "Markbook", "description": "A homework tracker where a teacher sets work for each class, students hand it in, and the teacher marks it with feedback.", "currency": "USD", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5642, "apiPort": 5643}},
+  "backend": {
+    "roles": [
+      {"name": "TEACHER", "label": "Teacher", "staff": true, "description": "Sets homework for each class, invites students, marks hand-ins and gives feedback."},
+      {"name": "STUDENT", "label": "Student", "staff": false, "description": "Sees homework for their classes, hands in work and reads marks and feedback."}
+    ],
+    "scopes": [
+      {"role": "STUDENT", "principal": "User", "entities": [
+        {"entity": "Submission", "via": "student"},
+        {"entity": "Enrollment", "via": "student"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "SchoolClass",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "yearGroup": "string", "subject": "string?"},
+        "api": {"list": "TEACHER|STUDENT", "detail": "TEACHER|STUDENT", "create": "TEACHER", "update": "TEACHER", "delete": "TEACHER"},
+        "ui": {"list": ["name", "yearGroup", "subject"], "form": ["name", "yearGroup", "subject"], "search": ["name", "subject"]}
+      },
+      {
+        "model": "Assignment",
+        "label": ["title"],
+        "fields": {"title": "string", "schoolClass": {"relation": "SchoolClass", "onDelete": "Restrict", "inverse": "assignments"}, "instructions": "richtext", "materials": "file?", "dueAt": "datetime", "totalMarks": "int", "setAt": "datetime?", "closedAt": "datetime?", "submissionCount": {"count": "submissions"}, "lateCount": {"count": "submissions", "where": {"isLate": true}}, "averageMark": {"avg": "submissions.mark"}},
+        "system": ["setAt", "closedAt"],
+        "invariants": [{"test": {"$row.totalMarks": {"gt": 0}}, "message": "Total marks must be more than 0"}],
+        "api": {"list": "TEACHER|STUDENT", "detail": "TEACHER|STUDENT", "create": "TEACHER", "update": "TEACHER", "delete": "TEACHER"},
+        "ui": {"list": ["title", "schoolClass", "dueAt", "totalMarks", "state"], "form": ["title", "schoolClass", "instructions", "materials", "dueAt", "totalMarks"], "search": ["title"], "dateField": "dueAt"},
+        "detail": {"include": {"submissions": ["student", "submittedAt", "isLate", "state", "mark"]}}
+      },
+      {
+        "model": "Submission",
+        "label": ["assignment", "student"],
+        "fields": {
+          "assignment": {"relation": "Assignment", "onDelete": "Restrict", "inverse": "submissions"},
+          "student": {"relation": "User", "onDelete": "Restrict", "inverse": "submissions", "default": "$actor"},
+          "answerText": "text?",
+          "workFile": "file?",
+          "submittedAt": "datetime=now",
+          "isLate": "boolean=false",
+          "mark": "int?",
+          "feedback": "text?",
+          "markedAt": "datetime?"
+        },
+        "system": ["submittedAt", "isLate", "markedAt"],
+        "unique": [["assignment", "student"]],
+        "invariants": [
+          {
+            "test": {"any": [{"$row.answerText": {"isNull": false}}, {"$row.workFile": {"isNull": false}}]},
+            "message": "A hand-in needs a typed answer, a file, or both."
+          },
+          {
+            "test": {"any": [
+              {"$row.mark": {"isNull": true}},
+              {"all": [{"$row.mark": {"gte": 0}}, {"$row.mark": {"lte": "$row.assignment.totalMarks"}}]}
+            ]},
+            "message": "The mark must be from 0 to the homework's total marks."
+          }
+        ],
+        "hooks": {"onCreate": [
+          {"if": {"$row.submittedAt": {"gt": "$row.assignment.dueAt"}}, "then": [{"set": {"isLate": true}}]}
+        ]},
+        "api": {"list": "TEACHER|STUDENT", "detail": "TEACHER|STUDENT", "update": "TEACHER"},
+        "ui": {"list": ["assignment", "student", "submittedAt", "isLate", "state", "mark"], "form": ["mark", "feedback"], "search": ["feedback"], "dateField": "submittedAt"}
+      },
+      {
+        "model": "Enrollment",
+        "label": ["schoolClass", "student"],
+        "fields": {"schoolClass": {"relation": "SchoolClass", "onDelete": "Cascade", "inverse": "enrollments"}, "student": {"relation": "User", "onDelete": "Cascade", "inverse": "enrollments"}},
+        "unique": [["schoolClass", "student"]]
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "TEACHER", "roles": "STUDENT|TEACHER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "TEACHER"}
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "instrument-sans", "mode": "light", "radius": "md"},
+    "brand": {"name": "Markbook", "tagline": "Set it, hand it in, mark it.", "logoIcon": "PenLine"},
+    "design": {
+      "colors": {"background": "#F5EADB", "foreground": "#1F2623", "primary": "#0B6572", "primaryForeground": "#FFFFFF", "card": "#FFF8EC", "muted": "#EDDFCA", "mutedForeground": "#565E59", "accent": "#0C7F8C", "border": "#DCCBB0", "dark": {
+        "background": "#14181A",
+        "foreground": "#EEF1EA",
+        "primary": "#52D0D6",
+        "primaryForeground": "#0C1F1A",
+        "card": "#1C2123",
+        "muted": "#262C2E",
+        "mutedForeground": "#B3BCB6",
+        "accent": "#45C4CB",
+        "border": "#363E40"
+      }},
+      "typography": {"heading": "oswald", "body": "instrument-sans", "headingWeight": 600, "headingCase": "upper", "headingTracking": "wide"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "outlinedBox": "bg-card border border-border p-5", "labelPlate": "text-xs uppercase tracking-[0.5px] text-muted-foreground", "tightHeadline": "text-display font-medium leading-[0.92] tracking-tight text-foreground", "figureLine": "text-4xl font-medium text-foreground", "mutedNote": "text-sm text-muted-foreground", "tabUnderline": "px-4 py-3 font-medium text-foreground shadow-[inset_0_-4px_0_0_var(--border)]", "tabActive": "shadow-[inset_0_-4px_0_0_var(--ds-accent)]", "bigAction": "bg-primary text-primary-foreground border border-primary px-6 py-5 font-medium", "quietAction": "bg-card text-foreground border border-border px-6 py-5 font-medium hover:bg-muted", "tagPill": "inline-flex items-center border border-border rounded-full px-3 text-sm text-foreground", "stepBand": "border-t border-border py-10 grid gap-6 md:grid-cols-[96px_1fr]", "sectionRule": "border-t border-border pt-8 mt-12"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-medium tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {
+          "parts": {"root": "bg-card border border-border shadow-none hover:border-foreground/40", "title": "font-medium text-foreground"},
+          "variant": "poster"
+        },
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-card text-foreground"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs uppercase tracking-wide text-muted-foreground border-b border-border",
+          "row": "border-b border-border hover:bg-muted"
+        }},
+        "tabs": {"variant": "underline", "parts": {
+          "tab": "text-foreground font-medium data-[state=selected]:shadow-[inset_0_-4px_0_0_var(--ds-accent)] hover:shadow-[inset_0_-4px_0_0_var(--border)]"
+        }},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "header": "font-semibold uppercase tracking-wide text-foreground"
+        }},
+        "schedule": {"variant": "grid", "parts": {"event": "bg-primary text-primary-foreground", "cell": "border border-border"}},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "text-xs uppercase tracking-wide text-muted-foreground",
+          "total": "font-semibold text-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-medium tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium hover:text-muted-foreground"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "board": {"variant": "list", "parts": {
+          "column": "border-b border-border",
+          "card": "bg-card border border-border hover:border-foreground/40"
+        }},
+        "gantt": {"variant": "lanes", "parts": {"bar": "bg-primary text-primary-foreground", "row": "border-b border-border"}},
+        "attachments": {"variant": "inline", "parts": {
+          "chip": "border border-border bg-card text-foreground",
+          "file": "text-foreground"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {"item": "border-b border-border hover:bg-muted", "unreadDot": "bg-primary"}}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"TEACHER": "marking-queue", "STUDENT": "my-homework"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "class": "bg-background", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 pt-6 pb-3 flex flex-col gap-3", "children": [
+              {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+                {"el": "div", "class": "flex items-baseline gap-3", "children": [{"el": "brand", "variant": "stacked", "tagline": true}]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "themeToggle", "variant": "icon"},
+                  {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex gap-0", "children": [
+                {"el": "div", "class": "w-10 border-r-2 border-accent h-3"},
+                {"el": "div", "class": "flex-1 border-b border-border h-3"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 flex", "children": [
+              {"el": "div", "class": "w-10 border-r-2 border-accent shrink-0"},
+              {"el": "div", "class": "flex-1 py-6 pl-5 flex flex-col gap-2", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Markbook · for one teacher and their classes"},
+                {"el": "p", "class": "@mutedNote", "text": "Accounts are made by your teacher. If you can't sign in, ask them to send your invitation again."}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "teach": {"layout": "console", "access": "TEACHER", "basePath": "/teach", "home": "marking-queue", "menu": "teach", "chrome": {
+        "frame": "tabs",
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 flex items-center justify-between gap-4 py-3", "children": [
+              {"el": "div", "class": "flex items-baseline gap-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "span", "class": "@labelPlate hidden sm:inline border-l border-border pl-3", "text": "Staffroom"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "commandPalette", "placeholder": "Find a class, homework or student"},
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "teach", "phone": "scroll", "label": "Teaching"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3 @mutedNote", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Marks and feedback are seen only by the student they belong to."},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "student": {"layout": "account", "access": "STUDENT", "basePath": "/student", "home": "my-homework", "menu": "student", "chrome": {
+        "frame": "column",
+        "class": "bg-background",
+        "main": "max-w-2xl mx-auto w-full",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-5 sm:px-8 pt-6 pb-4 flex flex-col items-center gap-4", "children": [
+              {"el": "div", "class": "w-full flex items-center justify-between gap-4", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]},
+              {"el": "navLinks", "variant": "pill", "menu": "student", "phone": "scroll", "label": "Your study pages", "class": "justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-2xl mx-auto w-full px-5 sm:px-8 py-6 mt-12 border-t border-border flex items-center justify-between gap-4 text-sm text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "TEACHER", "page": "teacher-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"TEACHER": [{"label": "Your settings", "page": "teacher-settings", "icon": "SlidersHorizontal"}], "STUDENT": [
+        {"label": "Your settings", "page": "student-settings", "icon": "SlidersHorizontal"}
+      ]}
+    }},
+    "footer": {"note": "© Markbook"},
+    "menus": {
+      "teach": [
+        {"label": "Teaching", "items": [
+          {"label": "To mark", "page": "marking-queue", "icon": "PenLine", "badge": {"entity": "Submission", "states": ["SUBMITTED"]}},
+          {"label": "Homework", "page": "homework", "icon": "BookOpenCheck"},
+          {"label": "Hand-ins", "page": "hand-ins", "icon": "Inbox"},
+          {"label": "Classes", "page": "classes", "icon": "School"},
+          {"label": "Results", "page": "class-results", "icon": "ChartColumn"},
+          {"label": "People", "page": "people", "icon": "UserPlus"},
+          {"label": "Notifications", "page": "teacher-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "student": [
+        {"label": "Study", "items": [
+          {"label": "My homework", "page": "my-homework", "icon": "NotebookPen"},
+          {"label": "All homework", "page": "my-homework-list", "icon": "BookOpen"},
+          {"label": "My hand-ins", "page": "my-hand-ins", "icon": "FileCheck"},
+          {"label": "Notifications", "page": "student-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"SchoolClass": {"name": "Class", "plural": "Classes", "icon": "School"}, "Assignment": {"name": "Homework", "plural": "Homework", "icon": "BookOpenCheck"}, "Submission": {"name": "Hand-in", "plural": "Hand-ins", "icon": "FileCheck"}},
+      "states": {
+        "assignmentFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "Pencil"}, "SET": {"text": "Set", "tone": "info", "icon": "Send"}, "CLOSED": {"text": "Closed", "tone": "neutral", "icon": "Lock"}},
+        "submissionFlow": {"SUBMITTED": {"text": "Handed in", "tone": "warning", "customerText": "Waiting to be marked", "icon": "Inbox"}, "MARKED": {
+          "text": "Marked",
+          "tone": "success",
+          "customerText": "Marked",
+          "icon": "CheckCheck"
+        }}
+      },
+      "fields": {"Assignment.dueAt": "Deadline", "Assignment.totalMarks": "Total marks", "Submission.isLate": "Late", "Submission.submittedAt": "Handed in at"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2 bg-background", "children": [
+          {"el": "section", "label": "Markbook", "class": "hidden md:flex flex-col justify-between bg-muted border-r border-border p-10 lg:p-14", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "grid grid-cols-3 gap-4 max-w-md", "children": [
+              {"el": "div", "class": "@outlinedBox rounded-md col-span-2 flex flex-col gap-3", "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "text-sm text-foreground", "text": "Fractions, set 4"},
+                  {"el": "icon", "icon": "CheckCheck", "class": "text-primary"}
+                ]},
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "text-sm text-foreground", "text": "Angles in a triangle"},
+                  {"el": "icon", "icon": "Check", "class": "text-primary"}
+                ]},
+                {"el": "div", "class": "@ruledRow border-b-0", "children": [
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "Simultaneous equations"},
+                  {"el": "span", "class": "text-xs border border-border rounded-full px-2 text-muted-foreground", "text": "Late"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex items-center justify-center rounded-md border-2 border-primary bg-card aspect-square", "children": [
+                {"el": "p", "class": "text-3xl font-medium", "children": [
+                  {"el": "span", "class": "text-foreground", "text": "17"},
+                  {"el": "span", "class": "text-muted-foreground", "text": "/20"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex items-center justify-center rounded-full border border-border bg-card aspect-square", "children": [{"el": "icon", "icon": "PenLine", "class": "size-8 text-foreground"}]},
+              {"el": "div", "class": "flex items-center justify-center rounded-md border border-border bg-card aspect-square", "children": [{"el": "icon", "icon": "BookOpenCheck", "class": "size-8 text-foreground"}]},
+              {"el": "div", "class": "flex items-center justify-center rounded-md bg-primary text-primary-foreground aspect-square", "children": [{"el": "icon", "icon": "FileCheck", "class": "size-8"}]},
+              {"el": "div", "class": "col-span-3", "children": [
+                {"el": "drawing", "viewBox": "0 0 300 60", "height": 60, "shapes": [
+                  {"kind": "line", "x1": 0, "y1": 12, "x2": 300, "y2": 12, "stroke": "border", "strokeWidth": 1},
+                  {"kind": "line", "x1": 0, "y1": 30, "x2": 300, "y2": 30, "stroke": "border", "strokeWidth": 1},
+                  {"kind": "line", "x1": 0, "y1": 48, "x2": 300, "y2": 48, "stroke": "border", "strokeWidth": 1},
+                  {"kind": "line", "x1": 36, "y1": 0, "x2": 36, "y2": 60, "stroke": "mark", "strokeWidth": 2},
+                  {"kind": "path", "d": "M60 26 L68 34 L84 18", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "@mutedNote max-w-sm", "text": "Homework set by class, handed in online, and marked with feedback you can read the same evening."}
+          ]},
+          {"el": "main", "class": "flex items-center justify-center px-5 sm:px-8 py-14", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "div", "class": "md:hidden mb-8", "children": [{"el": "brand", "variant": "name"}]},
+              {"el": "h1", "class": "@tightHeadline uppercase", "text": "Open your markbook"},
+              {"el": "div", "class": "mt-4 h-px w-16 bg-accent"},
+              {"el": "p", "class": "mt-5 @mutedNote", "text": "Teachers and students sign in with the email their account was made with."},
+              {"el": "div", "class": "mt-8", "children": [{"el": "form", "action": {"auth": "signIn"}, "submit": "Sign in"}]},
+              {"el": "p", "class": "mt-8 border-t border-border pt-5 @mutedNote", "text": "Students: your teacher sends you an invitation by email. Use the link in it to choose a password first."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "marking-queue", "surface": "teach", "path": "/teach", "title": "To mark", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "To mark", "lead": "Hand-ins waiting for you, class by class. Late work is flagged."},
+        {"el": "use", "view": "marginRule"},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[1fr_340px] mt-8", "children": [
+          {"el": "section", "label": "Hand-ins waiting", "children": [
+            {"el": "p", "class": "@labelPlate", "children": [
+              "Waiting to be marked: ",
+              {"el": "stat", "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED"]}}}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "SchoolClass", "sort": "name:asc", "limit": 50},
+              "as": "c",
+              "tag": "div",
+              "class": "mt-4",
+              "empty": [
+                {"el": "emptyState", "icon": "School", "title": "No classes yet", "text": "Make a class first, then set its homework.", "action": {"label": "New class", "to": "class-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "class": "mt-10", "children": [
+                  {"el": "h2", "class": "text-title font-medium border-b-2 border-foreground pb-2", "text": "{$c.name} · {$c.yearGroup}"},
+                  {
+                    "el": "each",
+                    "source": {"entity": "Assignment", "filter": {"state": ["SET", "CLOSED"], "where": {"schoolClass": "$c.id"}}, "sort": "dueAt:desc", "limit": 20},
+                    "as": "a",
+                    "children": [
+                      {
+                        "el": "each",
+                        "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED"], "where": {"assignment": "$a.id"}}, "sort": "submittedAt:asc", "limit": 50},
+                        "as": "s",
+                        "live": 30,
+                        "tag": "ul",
+                        "children": [
+                          {"el": "li", "children": [
+                            {"el": "a", "to": {"page": "hand-in-detail", "params": {"id": "$s.id"}}, "class": "@ruledRow hover:bg-muted px-2", "children": [
+                              {"el": "span", "class": "flex flex-col", "children": [
+                                {"el": "strong", "class": "font-medium", "text": "{$s.student.firstName} {$s.student.lastName}"},
+                                {"el": "span", "class": "@mutedNote", "text": "{$a.title} · handed in {relative:$s.submittedAt}"}
+                              ]},
+                              {"el": "span", "class": "flex items-center gap-3", "children": [
+                                {"el": "span", "when": {"$s.isLate": true}, "class": "@tagPill border-foreground", "children": [{"el": "icon", "icon": "Clock"}, " Late"]},
+                                {"el": "span", "class": "@mutedNote", "text": "Out of {$a.totalMarks}"},
+                                {"el": "icon", "icon": "ChevronRight"}
+                              ]}
+                            ]}
+                          ]}
+                        ]
+                      }
+                    ]
+                  }
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-10", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "What changed"},
+              {"el": "notificationCenter", "variant": "list", "tabs": false, "chips": false, "limit": 6, "group": "none", "density": "compact", "title": "Latest"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Due in the next week"},
+              {
+                "el": "each",
+                "source": {"entity": "Assignment", "filter": {"state": ["SET"]}, "range": {"days": 7}, "sort": "dueAt:asc", "limit": 10},
+                "as": "d",
+                "tag": "ul",
+                "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "Nothing falls due this week."}],
+                "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "to": {"page": "homework-detail", "params": {"id": "$d.id"}}, "class": "@ruledRow hover:bg-muted", "children": [
+                      {"el": "span", "class": "flex flex-col", "children": [
+                        {"el": "span", "class": "font-medium", "text": "{$d.title}"},
+                        {"el": "span", "class": "@mutedNote", "text": "{$d.schoolClass}"}
+                      ]},
+                      {"el": "time", "class": "@mutedNote", "text": "{weekday:$d.dueAt} {time:$d.dueAt}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Still in draft"},
+              {"el": "each", "source": {"entity": "Assignment", "filter": {"state": ["DRAFT"]}, "sort": "dueAt:asc", "limit": 10}, "as": "h", "tag": "ul", "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "No drafts. Everything written has been set."}], "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "to": {"page": "homework-detail", "params": {"id": "$h.id"}}, "class": "@ruledRow hover:bg-muted", "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "span", "class": "font-medium", "text": "{$h.title}"},
+                      {"el": "span", "class": "@mutedNote", "text": "{$h.schoolClass} · due {date:$h.dueAt}"}
+                    ]},
+                    {"el": "icon", "icon": "Pencil"}
+                  ]}
+                ]}
+              ]},
+              {"el": "a", "to": "homework-new", "class": "@quietAction mt-4 inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Plus"}, "Write homework"]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "classes", "surface": "teach", "path": "/teach/classes", "title": "Classes", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your year groups and teaching groups.", "actions": [{"label": "New school class", "to": "class-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "SchoolClass",
+          "search": true,
+          "rowLink": {"page": "class-detail"},
+          "empty": "No classes yet. Add your first class, then invite its students."
+        }}
+      ]},
+      {"id": "class-new", "surface": "teach", "path": "/teach/classes/new", "title": "New class", "roles": "TEACHER", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "classes", "label": "Classes"}, "lead": "Set up a teaching group."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "SchoolClass",
+            "mode": "create",
+            "fields": ["name", "yearGroup", "subject"],
+            "onSuccess": {"page": "classes"}
+          }}
+        ]}
+      ]},
+      {"id": "class-detail", "surface": "teach", "path": "/teach/classes/[id]", "title": "Class", "roles": "TEACHER", "layout": "wide", "load": {"r": {"entity": "SchoolClass", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "classes", "label": "Classes"}, "title": "{$page.r.name}", "lead": "Who is in this class and what has been set.", "actions": [
+            {"label": "Edit", "to": {"page": "class-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "class-edit", "surface": "teach", "path": "/teach/classes/[id]/edit", "title": "Edit class", "roles": "TEACHER", "layout": "narrow", "load": {"r": {"entity": "SchoolClass", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "classes", "label": "Classes"}, "lead": "Update this class."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "SchoolClass",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["name", "yearGroup", "subject"],
+            "onSuccess": {"page": "classes"}
+          }}
+        ]}
+      ]},
+      {"id": "homework", "surface": "teach", "path": "/teach/homework", "title": "Homework", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything you have set, by class.", "actions": [{"label": "New assignment", "to": "homework-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Draft"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Assignment", "sort": "dueAt:desc", "limit": 20, "filter": {"state": ["DRAFT"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "School class", "value": "{$r.schoolClass}"},
+                {"label": "Deadline", "value": "{date:$r.dueAt}", "hide": "sm"},
+                {"label": "Total marks", "value": "{$r.totalMarks}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "homework-detail", "params": {"id": "$r.id"}},
+              "caption": "Draft",
+              "empty": "No homework yet. Set your first piece for a class."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Set"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Assignment", "sort": "dueAt:desc", "limit": 20, "filter": {"state": ["SET"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "School class", "value": "{$r.schoolClass}"},
+                {"label": "Deadline", "value": "{date:$r.dueAt}", "hide": "sm"},
+                {"label": "Total marks", "value": "{$r.totalMarks}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "homework-detail", "params": {"id": "$r.id"}},
+              "caption": "Set",
+              "empty": "No homework yet. Set your first piece for a class."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "homework-new", "surface": "teach", "path": "/teach/homework/new", "title": "New homework", "roles": "TEACHER", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "homework", "label": "Homework"}, "lead": "Draft homework, then set it for the class."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Assignment",
+            "mode": "create",
+            "fields": ["title", "schoolClass", "instructions", "materials", "dueAt", "totalMarks"],
+            "onSuccess": {"page": "homework"}
+          }}
+        ]}
+      ]},
+      {"id": "homework-detail", "surface": "teach", "path": "/teach/homework/[id]", "title": "Homework detail", "roles": "TEACHER", "layout": "wide", "load": {"r": {"entity": "Assignment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": "homework", "label": "Homework"},
+            "title": "{$page.r.title}",
+            "lead": "Instructions and who has handed in.",
+            "actions": [
+              {"label": "Edit", "to": {"page": "homework-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+            ],
+            "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+          },
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "assignmentFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "submissions",
+            "columns": ["student", "submittedAt", "isLate", "state", "mark"],
+            "title": "Submissions"
+          }},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "assignmentFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "homework-edit", "surface": "teach", "path": "/teach/homework/[id]/edit", "title": "Edit homework", "roles": "TEACHER", "layout": "narrow", "load": {"r": {"entity": "Assignment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "homework", "label": "Homework"}, "lead": "Update this homework."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Assignment",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["title", "schoolClass", "instructions", "materials", "dueAt", "totalMarks"],
+            "onSuccess": {"page": "homework"}
+          }}
+        ]}
+      ]},
+      {"id": "hand-ins", "surface": "teach", "path": "/teach/hand-ins", "title": "Hand-ins", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every piece of work handed in."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Submission",
+          "search": true,
+          "sort": "submittedAt:desc",
+          "rowLink": {"page": "hand-in-detail"},
+          "empty": "Nothing handed in yet. Hand-ins appear once students submit.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Handed in", "state": ["SUBMITTED"]},
+            {"label": "Marked", "state": ["MARKED"]}
+          ]
+        }}
+      ]},
+      {
+        "id": "hand-in-detail",
+        "surface": "teach",
+        "path": "/teach/hand-ins/[id]",
+        "title": "Hand-in",
+        "roles": "TEACHER",
+        "layout": "wide",
+        "load": {"s": {"entity": "Submission", "by": {"id": "$param.id"}}, "hw": {"entity": "Assignment", "by": {"id": "$page.s.assignment"}}},
+        "view": [
+          {"el": "band", "tone": "surface", "pad": "md", "children": [
+            {"el": "pageHeader", "back": {"to": "marking-queue", "label": "Back to the pile"}, "title": "{$page.s.student.firstName} {$page.s.student.lastName}", "lead": "{$page.hw.title} · {$page.hw.schoolClass}", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "status", "value": "$page.s.state"},
+                {"el": "span", "when": {"$page.s.isLate": true}, "class": "@tagPill border-foreground", "children": [{"el": "icon", "icon": "Clock"}, " Late"]}
+              ]}
+            ]},
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Handed in", "value": "{datetime:$page.s.submittedAt}", "icon": "Inbox"},
+              {"label": "Deadline", "value": "{datetime:$page.hw.dueAt}", "icon": "CalendarClock"},
+              {"label": "Out of", "value": "{$page.hw.totalMarks} marks", "icon": "Hash"}
+            ]}
+          ]},
+          {"el": "div", "class": "grid gap-12 lg:grid-cols-[1fr_360px] mt-10", "children": [
+            {"el": "div", "class": "flex flex-col", "children": [
+              {"el": "section", "children": [
+                {"el": "h2", "class": "@labelPlate", "text": "The student's answer"},
+                {"el": "div", "class": "border-l-2 border-accent pl-6 mt-3", "children": [
+                  {"el": "prose", "value": "{$page.s.answerText}", "variant": "article", "when": {"$page.s.answerText": {"isNull": false}}},
+                  {"el": "p", "class": "@mutedNote", "when": {"$page.s.answerText": {"isNull": true}}, "text": "No typed answer — the work is in the file below."}
+                ]}
+              ]},
+              {"el": "section", "class": "@sectionRule", "children": [
+                {"el": "h2", "class": "@labelPlate", "text": "Uploaded file"},
+                {"el": "fileInput", "record": "$page.s", "field": "workFile", "readOnly": true, "variant": "button", "class": "mt-3"}
+              ]},
+              {"el": "section", "class": "@sectionRule", "children": [
+                {"el": "h2", "class": "@labelPlate", "text": "What was set"},
+                {"el": "prose", "record": "$page.hw", "field": "instructions", "variant": "compact", "clamp": 8, "class": "mt-3"},
+                {"el": "a", "to": {"page": "homework-detail", "params": {"id": "$page.hw.id"}}, "class": "@mutedNote underline mt-3 inline-block", "text": "Open the homework and its other hand-ins"}
+              ]},
+              {"el": "section", "class": "@sectionRule", "children": [
+                {"el": "h2", "class": "@labelPlate", "text": "History"},
+                {"el": "block", "block": {"type": "timeline", "record": "s", "workflow": "submissionFlow"}}
+              ]}
+            ]},
+            {"el": "aside", "class": "flex flex-col gap-6", "children": [
+              {"el": "div", "class": "@outlinedBox", "when": {"$page.s.state": "SUBMITTED"}, "children": [
+                {"el": "h2", "class": "text-title font-medium", "text": "Mark this work"},
+                {"el": "p", "class": "@mutedNote mt-1", "text": "Give a mark from 0 to {$page.hw.totalMarks}. {$page.s.student.firstName} {$page.s.student.lastName} sees the mark and your feedback once you save."},
+                {
+                  "el": "form",
+                  "class": "mt-5",
+                  "action": {"transition": "submissionFlow.markWork", "record": "$page.s"},
+                  "fields": [
+                    {"name": "mark", "label": "Mark out of {$page.hw.totalMarks}"},
+                    {"name": "feedback", "label": "Feedback", "rows": 6, "placeholder": "What went well, and one thing to work on"}
+                  ],
+                  "submit": "Save mark",
+                  "onDone": {"to": "marking-queue", "toast": "Marked. Next one is waiting."}
+                }
+              ]},
+              {"el": "div", "class": "@outlinedBox flex flex-col gap-4", "when": {"$page.s.state": "MARKED"}, "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Mark"},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "use", "view": "markBox"},
+                  {"el": "p", "class": "@figureLine", "children": [
+                    {"el": "span", "text": "{$page.s.mark}"},
+                    {"el": "span", "class": "text-muted-foreground", "text": "/{$page.hw.totalMarks}"}
+                  ]}
+                ]},
+                {"el": "p", "class": "@mutedNote", "text": "Marked {relative:$page.s.markedAt}"},
+                {"el": "p", "class": "@labelPlate border-t border-border pt-4", "text": "Feedback"},
+                {"el": "p", "class": "whitespace-pre-line", "text": "{$page.s.feedback}"}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "class-results", "surface": "teach", "path": "/teach/results", "title": "Class results", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Class results", "lead": "How each class is doing: the average mark on each homework, how many handed it in, and how many were late."},
+        {"el": "use", "view": "marginRule"},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Hand-ins this month", "entity": "Submission", "period": "30d", "compare": true},
+          {"label": "Marked this month", "entity": "Submission", "state": ["MARKED"], "period": "30d"},
+          {"label": "Still to mark", "entity": "Submission", "state": ["SUBMITTED"], "to": "marking-queue"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "SchoolClass", "sort": "name:asc", "limit": 50},
+          "as": "c",
+          "tag": "div",
+          "class": "mt-4",
+          "empty": [
+            {"el": "emptyState", "icon": "ChartColumn", "title": "No classes to report on", "text": "Results appear here once a class has homework handed in.", "action": {"label": "New class", "to": "class-new"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title font-medium", "text": "{$c.name}"},
+                {"el": "a", "to": {"page": "class-detail", "params": {"id": "$c.id"}}, "class": "@mutedNote underline", "text": "{$c.yearGroup} · open class"}
+              ]},
+              {
+                "el": "dataTable",
+                "class": "mt-4",
+                "source": {"entity": "Assignment", "filter": {"state": ["SET", "CLOSED"], "where": {"schoolClass": "$c.id"}}, "sort": "dueAt:desc", "limit": 50},
+                "as": "a",
+                "columns": [
+                  {"label": "Homework", "value": "{$a.title}"},
+                  {"label": "Deadline", "value": "{date:$a.dueAt}", "hide": "sm"},
+                  {"label": "Handed in", "value": "{$a.submissionCount}", "align": "end"},
+                  {"label": "Late", "value": "{$a.lateCount}", "align": "end"},
+                  {"label": "Average", "value": "{$a.averageMark} / {$a.totalMarks}", "align": "end"},
+                  {"label": "State", "status": "$a.state"}
+                ],
+                "to": {"page": "homework-detail", "params": {"id": "$a.id"}},
+                "empty": "No homework set for this class yet.",
+                "caption": "{$c.name} results"
+              }
+            ]}
+          ]
+        },
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-16", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Where the hand-ins stand"},
+          {"el": "p", "class": "@mutedNote mt-1", "text": "Every hand-in over the last term, waiting or marked."},
+          {"el": "chart", "type": "donut", "group": "state", "source": {"entity": "Submission", "limit": 100}, "field": "count", "variant": "bare", "title": "Hand-ins by state"}
+        ]}
+      ]},
+      {"id": "people", "surface": "teach", "path": "/teach/people", "title": "People", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Invite students to Markbook by email, change roles and pause accounts."},
+        {"el": "use", "view": "marginRule"},
+        {"el": "userAdmin", "variant": "table"}
+      ]},
+      {"id": "teacher-inbox", "surface": "teach", "path": "/teach/notifications", "title": "Notifications", "roles": "TEACHER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "teacher-settings", "surface": "teach", "path": "/teach/settings", "title": "Your settings", "roles": "TEACHER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your name, password, two-step sign-in and the devices signed in as you."},
+        {"el": "accountSettings", "variant": "tabs"}
+      ]},
+      {"id": "my-homework", "surface": "student", "path": "/student", "title": "My homework", "roles": "STUDENT", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "label": "Due next", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Due next"},
+            {"el": "a", "to": "my-homework-list", "class": "@mutedNote underline", "text": "All homework"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Assignment", "filter": {"state": ["SET"]}, "range": {"days": 60}, "sort": "dueAt:asc", "limit": 1},
+            "as": "a",
+            "children": [
+              {"el": "a", "to": {"page": "my-homework-detail", "params": {"id": "$a.id"}}, "class": "mt-3 block border-l-2 border-primary pl-4 py-2 hover:bg-muted", "children": [
+                {"el": "span", "class": "block text-title font-medium text-foreground", "text": "{$a.title}"},
+                {"el": "span", "class": "mt-2 flex flex-wrap items-center gap-3 @mutedNote", "children": [
+                  {"el": "span", "text": "{$a.schoolClass} · {datetime:$a.dueAt}"},
+                  {"el": "countdown", "to": "$a.dueAt", "prefix": "Due in", "variant": "pill", "warnBelow": 1440, "doneText": "Deadline passed"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "mt-3 @mutedNote", "text": "Nothing due in the next two months. New homework for your classes will appear here."}
+            ]
+          }
+        ]},
+        {"el": "notificationCenter", "variant": "split", "title": "My homework", "limit": 12, "chips": false, "class": "mt-10"},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Marks received"},
+          {
+            "el": "each",
+            "class": "mt-4 flex flex-wrap gap-4",
+            "source": {"entity": "Submission", "filter": {"state": ["MARKED"]}, "sort": "markedAt:desc", "limit": 6},
+            "as": "s",
+            "children": [
+              {"el": "a", "to": {"page": "my-hand-in-detail", "params": {"id": "$s.id"}}, "class": "flex w-36 flex-col items-center gap-2 text-center hover:opacity-80", "children": [
+                {"el": "span", "class": "inline-flex items-center justify-center w-16 h-16 rounded-full border-2 border-primary text-2xl font-medium text-foreground", "text": "{$s.mark}"},
+                {"el": "small", "class": "@mutedNote", "text": "{$s.assignment}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@mutedNote", "text": "No marks yet. When your teacher marks a hand-in, its score lands here."}
+            ]
+          },
+          {"el": "a", "to": "my-hand-ins", "class": "mt-4 inline-block @mutedNote underline", "text": "Every hand-in and its feedback"}
+        ]}
+      ]},
+      {"id": "my-homework-list", "surface": "student", "path": "/student/homework", "title": "All homework", "roles": "STUDENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "All homework", "lead": "Everything set for your classes, soonest deadline first."},
+        {"el": "use", "view": "marginRule"},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "open", "label": "Open", "count": {"entity": "Assignment", "filter": {"state": ["SET"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Assignment", "filter": {"state": ["SET"]}, "sort": "dueAt:asc", "limit": 100},
+              "as": "a",
+              "children": [
+                {"el": "a", "class": "@ruledRow", "to": {"page": "my-homework-detail", "params": {"id": "$a.id"}}, "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$a.title}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "@mutedNote", "text": "{$a.schoolClass} · out of {$a.totalMarks}"}
+                  ]},
+                  {"el": "time", "class": "@mutedNote", "text": "Due {datetime:$a.dueAt}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "BookOpen", "title": "Nothing open right now", "text": "New homework appears here as soon as your teacher sets it.", "action": {"label": "See your hand-ins", "to": "my-hand-ins"}}
+              ]
+            }
+          ]},
+          {"id": "closed", "label": "Closed", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Assignment", "filter": {"state": ["CLOSED"]}, "sort": "dueAt:desc", "limit": 100},
+              "as": "a",
+              "children": [
+                {"el": "a", "class": "@ruledRow", "to": {"page": "my-homework-detail", "params": {"id": "$a.id"}}, "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$a.title}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "@mutedNote", "text": "{$a.schoolClass}"}
+                  ]},
+                  {"el": "time", "class": "@mutedNote", "text": "Was due {date:$a.dueAt}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Lock", "title": "No closed homework yet", "text": "Homework moves here once your teacher closes it."}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-homework-detail", "surface": "student", "path": "/student/homework/[id]", "title": "{$page.a.title}", "roles": "STUDENT", "layout": "narrow", "load": {"a": {"entity": "Assignment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "my-homework-list", "class": "@mutedNote underline", "text": "All homework"},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "class": "mt-4", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+            {"el": "status", "value": "$page.a.state", "audience": "customer"},
+            {"el": "span", "class": "@mutedNote", "text": "{$page.a.schoolClass}"}
+          ]},
+          {"el": "h1", "class": "mt-3 text-title font-medium", "text": "{$page.a.title}"},
+          {"el": "facts", "variant": "inline", "class": "mt-4", "items": [
+            {"label": "Deadline", "value": "{datetime:$page.a.dueAt}", "icon": "CalendarClock"},
+            {"label": "Out of", "value": "{$page.a.totalMarks} marks", "icon": "Target"}
+          ]},
+          {"el": "div", "class": "mt-4", "when": {"$page.a.state": "SET"}, "children": [
+            {"el": "countdown", "to": "$page.a.dueAt", "prefix": "Due in", "variant": "pill", "warnBelow": 1440, "doneText": "The deadline has passed: you can still hand in, it will be marked late"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Your hand-in"},
+          {
+            "el": "each",
+            "source": {"entity": "Submission", "filter": {"where": {"assignment": "$page.a.id"}}, "limit": 1},
+            "as": "s",
+            "children": [
+              {"el": "a", "to": {"page": "my-hand-in-detail", "params": {"id": "$s.id"}}, "class": "@ruledRow hover:bg-muted", "children": [
+                {"el": "span", "text": "Handed in {datetime:$s.submittedAt}"},
+                {"el": "span", "class": "font-medium underline", "text": "Open your hand-in"}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "mt-3 flex flex-col gap-2", "when": {"$page.a.state": "SET"}, "children": [
+                {"el": "a", "to": {"page": "hand-in-new", "params": {"id": "$page.a.id"}}, "class": "@bigAction text-center", "text": "Hand in this homework"},
+                {"el": "p", "class": "@mutedNote", "text": "You can hand in once, so check your work first."}
+              ]},
+              {"el": "p", "class": "mt-3 @mutedNote", "when": {"$page.a.state": "CLOSED"}, "text": "This homework is closed and no longer takes hand-ins."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-xl font-medium", "text": "Instructions"},
+          {"el": "prose", "record": "$page.a", "field": "instructions", "variant": "article", "class": "mt-4"}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-xl font-medium", "text": "Materials"},
+          {"el": "fileInput", "record": "$page.a", "field": "materials", "readOnly": true, "variant": "button", "label": "From your teacher", "class": "mt-4"}
+        ]}
+      ]},
+      {"id": "hand-in-new", "surface": "student", "path": "/student/homework/[id]/hand-in", "title": "Hand in", "roles": "STUDENT", "layout": "narrow", "load": {"hw": {"entity": "Assignment", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "my-homework-detail", "params": {"id": "$page.hw.id"}}, "label": "Back to the homework"},
+          "title": "Hand in: {$page.hw.title}",
+          "lead": "Due {datetime:$page.hw.dueAt}"
+        },
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@outlinedBox", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Out of {$page.hw.totalMarks} marks"},
+            {
+              "el": "form",
+              "action": {"procedure": "handIn"},
+              "initial": {"assignment": "$page.hw.id"},
+              "fields": [
+                {"name": "answerText", "label": "Your answer", "rows": 10, "hint": "Write your answer here. You can hand in once, so check it first."}
+              ],
+              "submit": "Hand in my work",
+              "onDone": {"to": "my-hand-ins"}
+            },
+            {"el": "p", "class": "@mutedNote mt-4", "text": "Work handed in after the deadline is still accepted and is marked late for your teacher."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-hand-ins", "surface": "student", "path": "/student/hand-ins", "title": "My hand-ins", "roles": "STUDENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "My hand-ins", "lead": "Your work, with marks and feedback once your teacher has marked it."},
+        {"el": "use", "view": "marginRule"},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@labelPlate", "children": [
+            "Waiting to be marked (",
+            {"el": "stat", "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED"]}}},
+            ")"
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Submission", "filter": {"state": ["SUBMITTED"]}, "sort": "submittedAt:desc", "limit": 50},
+            "as": "s",
+            "empty": [
+              {"el": "p", "class": "@mutedNote py-3", "text": "Nothing waiting. Everything you have handed in has been marked."}
+            ],
+            "children": [
+              {"el": "a", "class": "@ruledRow", "to": {"page": "my-hand-in-detail", "params": {"id": "$s.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "strong", "text": "{$s.assignment}"},
+                  {"el": "br"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "Handed in {datetime:$s.submittedAt}"}
+                ]},
+                {"el": "span", "when": {"$s.isLate": true}, "class": "@tagPill", "text": "Late"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@labelPlate", "children": [
+            "Marked (",
+            {"el": "stat", "source": {"entity": "Submission", "filter": {"state": ["MARKED"]}}},
+            ")"
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Submission", "filter": {"state": ["MARKED"]}, "sort": "submittedAt:desc", "limit": 50},
+            "as": "s",
+            "empty": [
+              {"el": "emptyState", "icon": "FileCheck", "title": "No marks yet", "text": "When your teacher marks your work, it will appear here with feedback.", "action": {"label": "See my homework", "to": "my-homework"}}
+            ],
+            "children": [
+              {"el": "a", "class": "@ruledRow", "to": {"page": "my-hand-in-detail", "params": {"id": "$s.id"}}, "children": [
+                {"el": "span", "children": [
+                  {"el": "strong", "text": "{$s.assignment}"},
+                  {"el": "br"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$s.feedback}"}
+                ]},
+                {"el": "span", "class": "@figureLine text-2xl", "text": "{$s.mark}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {
+        "id": "my-hand-in-detail",
+        "surface": "student",
+        "path": "/student/hand-ins/[id]",
+        "title": "My hand-in: {$page.sub.assignment}",
+        "roles": "STUDENT",
+        "layout": "narrow",
+        "load": {"sub": {"entity": "Submission", "by": {"id": "$param.id"}}, "hw": {"entity": "Assignment", "by": {"id": "$page.sub.assignment"}}},
+        "view": [
+          {"el": "a", "to": "my-hand-ins", "class": "@mutedNote underline", "text": "My hand-ins"},
+          {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "class": "mt-4", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                  {"el": "status", "value": "$page.sub.state", "audience": "customer"},
+                  {"el": "span", "when": {"$page.sub.isLate": true}, "class": "inline-flex items-center rounded-full border border-border px-2 text-xs text-muted-foreground", "text": "Late"}
+                ]},
+                {"el": "h1", "class": "mt-3 text-title font-medium", "text": "{$page.sub.assignment}"},
+                {"el": "p", "class": "mt-2 @mutedNote", "text": "Handed in {datetime:$page.sub.submittedAt}"}
+              ]},
+              {"el": "div", "when": {"$page.sub.state": "MARKED"}, "class": "flex flex-col items-center gap-1", "children": [
+                {"el": "p", "class": "inline-flex items-baseline justify-center rounded-full border-2 border-primary px-5 py-4 font-medium", "children": [
+                  {"el": "span", "class": "text-4xl text-foreground", "text": "{$page.sub.mark}"},
+                  {"el": "span", "class": "text-xl text-muted-foreground", "text": "/{$page.hw.totalMarks}"}
+                ]},
+                {"el": "small", "class": "@mutedNote", "text": "Marked {date:$page.sub.markedAt}"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-10", "children": [
+            {"el": "h2", "class": "text-xl font-medium", "text": "Your work"},
+            {"el": "prose", "value": "{$page.sub.answerText}", "variant": "compact", "class": "mt-4", "when": {"$page.sub.answerText": {"isNull": false}}},
+            {"el": "fileInput", "record": "$page.sub", "field": "workFile", "readOnly": true, "variant": "button", "label": "Your file", "class": "mt-4"}
+          ]},
+          {"el": "section", "class": "@sectionRule", "children": [
+            {"el": "h2", "class": "text-xl font-medium", "text": "Feedback"},
+            {"el": "div", "when": {"$page.sub.state": "MARKED"}, "class": "mt-4 border-l-2 border-primary pl-4", "children": [{"el": "prose", "value": "{$page.sub.feedback}", "variant": "compact"}]},
+            {"el": "p", "when": {"$page.sub.state": "SUBMITTED"}, "class": "mt-4 @mutedNote", "text": "Your teacher hasn't marked this yet. You'll get a notification when the mark and feedback are ready."}
+          ]},
+          {"el": "a", "to": {"page": "my-homework-detail", "params": {"id": "$page.hw.id"}}, "class": "mt-10 inline-block @mutedNote underline", "text": "Read the homework again"}
+        ]
+      },
+      {"id": "student-inbox", "surface": "student", "path": "/student/notifications", "title": "Notifications", "roles": "STUDENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "student-settings", "surface": "student", "path": "/student/settings", "title": "Your settings", "roles": "STUDENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your password, email, two-step sign-in and the devices you're signed in on."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "preferences", "data"]}
+      ]}
+    ],
+    "views": {
+      "markBox": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 14, "width": 76, "height": 68, "rx": 10, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "polyline", "points": "26,50 38,62 62,34", "fill": "none", "stroke": "mark", "strokeWidth": 5, "round": true}
+        ]}
+      ],
+      "marginRule": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 24, "y1": 8, "x2": 24, "y2": 88, "stroke": "mark", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 8, "y1": 28, "x2": 88, "y2": 28, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 8, "y1": 48, "x2": 88, "y2": 48, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 8, "y1": 68, "x2": 60, "y2": 68, "stroke": "border", "strokeWidth": 3, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 sm:px-8 py-20", "children": [
+        {"el": "p", "class": "@labelPlate", "text": "Page not found"},
+        {"el": "h1", "class": "@tightHeadline mt-3", "text": "This page isn't in the book"},
+        {"el": "div", "class": "mt-6 h-px w-16 bg-accent"},
+        {"el": "p", "class": "mt-6 text-lede text-muted-foreground", "text": "The link may be old, or the homework may have been removed. Start again from the sign-in page."},
+        {"el": "a", "to": "sign-in", "class": "@bigAction mt-8 inline-flex", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

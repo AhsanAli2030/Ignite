@@ -1,0 +1,32 @@
+{"kind": "stateMachine", "name": "orderFlow", "label": "Order lifecycle", "subject": "Order", "initial": "PLACED", "states": ["PLACED", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"], "final": ["DELIVERED", "CANCELLED"], "transitions": [
+  {"action": "confirm", "label": "Confirm order", "from": ["PLACED"], "to": "CONFIRMED", "roles": "OWNER", "pre": {"exists": [{"entity": "OrderLine", "where": {"order": "$row.id"}, "message": "Add order lines first."}]}, "effects": [
+    {"set": {"confirmedAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your order {reference} is confirmed", "kind": "orders"}}
+  ]},
+  {"action": "ship", "label": "Mark shipped", "from": ["CONFIRMED"], "to": "SHIPPED", "roles": "OWNER", "input": {"trackingNumber": {"type": "string", "label": "Tracking number"}}, "effects": [
+    {"set": {"shippedAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your order {reference} is on its way", "kind": "orders"}}
+  ]},
+  {"action": "deliver", "label": "Mark delivered", "from": ["SHIPPED"], "to": "DELIVERED", "roles": "OWNER", "effects": [
+    {"set": {"deliveredAt": "$now"}},
+    {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Your order {reference} was delivered", "kind": "orders"}}
+  ]},
+  {
+    "action": "cancel",
+    "label": "Cancel order",
+    "from": ["PLACED", "CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "OWNER|CUSTOMER",
+    "pre": {"requireNote": true, "where": [
+      {
+        "test": {"any": [{"$row.customer.user": "$actor.id"}, {"$actor.role": {"in": ["OWNER"]}}]},
+        "message": "Only the customer on this order can do this."
+      }
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["CUSTOMER"]}, "title": "Order {reference} was cancelled", "kind": "orders"}}
+    ],
+    "ui": {"confirm": "Cancel this order?", "danger": true}
+  }
+]}

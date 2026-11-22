@@ -1,0 +1,326 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "REQUESTED",
+  "states": [
+    "REQUESTED",
+    "BOOKED",
+    "CHECKED_IN",
+    "IN_CONSULTATION",
+    "COMPLETED",
+    "CANCELLED",
+    "NO_SHOW"
+  ],
+  "final": [
+    "COMPLETED",
+    "CANCELLED",
+    "NO_SHOW"
+  ],
+  "transitions": [
+    {
+      "action": "confirm",
+      "label": "Confirm booking",
+      "from": "REQUESTED",
+      "to": "BOOKED",
+      "roles": "RECEPTIONIST|DOCTOR",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.endsAt": {
+                "gt": "$row.startsAt"
+              }
+            },
+            "message": "The end must be after the start."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "update": "DoctorProfile",
+          "where": {
+            "id": "$row.doctor"
+          },
+          "set": {
+            "lastBookedAt": "$now"
+          },
+          "require": true,
+          "message": "Doctor not found."
+        },
+        {
+          "find": "DoctorAvailability",
+          "where": {
+            "doctor": "$row.doctor",
+            "startsAt": {
+              "lte": "$row.startsAt"
+            },
+            "endsAt": {
+              "gte": "$row.endsAt"
+            }
+          },
+          "as": "slot",
+          "require": true,
+          "message": "The slot is outside the doctor's free time."
+        },
+        {
+          "find": "Appointment",
+          "where": {
+            "doctor": "$row.doctor",
+            "id": {
+              "ne": "$row.id"
+            },
+            "state": [
+              "BOOKED",
+              "CHECKED_IN",
+              "IN_CONSULTATION"
+            ],
+            "startsAt": {
+              "lt": "$row.endsAt"
+            },
+            "endsAt": {
+              "gt": "$row.startsAt"
+            }
+          },
+          "as": "clash",
+          "require": false
+        },
+        {
+          "assert": {
+            "$clash.id": {
+              "isNull": true
+            }
+          },
+          "message": "The doctor already has an appointment that overlaps this slot."
+        },
+        {
+          "set": {
+            "confirmedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.patient.user",
+            "title": "Your visit on {datetime:startsAt} is confirmed",
+            "kind": "appointments"
+          }
+        }
+      ],
+      "implements": [
+        "R1",
+        "R5"
+      ]
+    },
+    {
+      "action": "checkIn",
+      "label": "Check in",
+      "from": "BOOKED",
+      "to": "CHECKED_IN",
+      "roles": "RECEPTIONIST",
+      "effects": [
+        {
+          "set": {
+            "checkedInAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.doctor.user",
+            "title": "{$row.patient.fullName} has checked in",
+            "kind": "appointments"
+          }
+        }
+      ]
+    },
+    {
+      "action": "startConsultation",
+      "label": "Start consultation",
+      "from": "CHECKED_IN",
+      "to": "IN_CONSULTATION",
+      "roles": "DOCTOR"
+    },
+    {
+      "action": "complete",
+      "label": "Complete",
+      "from": "IN_CONSULTATION",
+      "to": "COMPLETED",
+      "roles": "DOCTOR",
+      "effects": [
+        {
+          "set": {
+            "completedAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": [
+        "REQUESTED",
+        "BOOKED"
+      ],
+      "to": "CANCELLED",
+      "roles": "RECEPTIONIST|DOCTOR|PATIENT",
+      "pre": {
+        "requireNote": "Tell us why this visit is cancelled"
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelReason": "$note",
+            "cancelledAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.patient.user",
+            "title": "Your visit on {datetime:startsAt} was cancelled",
+            "body": "{$note}",
+            "kind": "appointments"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this appointment?",
+        "danger": true
+      },
+      "implements": [
+        "R3"
+      ]
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": "BOOKED",
+      "to": "NO_SHOW",
+      "roles": "RECEPTIONIST",
+      "ui": {
+        "danger": true
+      }
+    }
+  ],
+  "procedures": [
+    {
+      "name": "requestAppointment",
+      "label": "Request a visit",
+      "roles": "PATIENT",
+      "input": {
+        "doctor": {
+          "type": "ref",
+          "entity": "DoctorProfile",
+          "required": true,
+          "label": "Doctor"
+        },
+        "startsAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Preferred start"
+        },
+        "endsAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Preferred end"
+        },
+        "visitType": {
+          "type": "enumOf",
+          "of": "Appointment.visitType",
+          "required": true,
+          "label": "Visit type"
+        },
+        "reason": {
+          "type": "text",
+          "max": 2000,
+          "label": "Reason for visit"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$input.endsAt": {
+                "gt": "$input.startsAt"
+              }
+            },
+            "message": "The end must be after the start."
+          },
+          {
+            "test": {
+              "$input.startsAt": {
+                "gt": "$now"
+              }
+            },
+            "message": "Pick a time in the future."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "create": "Appointment",
+          "data": {
+            "patient": "$actor.patient.id",
+            "doctor": "$input.doctor",
+            "startsAt": "$input.startsAt",
+            "endsAt": "$input.endsAt",
+            "visitType": "$input.visitType",
+            "reason": "$input.reason"
+          },
+          "as": "a"
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "RECEPTIONIST"
+              ]
+            },
+            "title": "New appointment request from {$actor.patient.fullName}",
+            "link": "requests",
+            "kind": "requests"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$a.id",
+        "message": "Request sent. The front desk will confirm a slot."
+      },
+      "implements": [
+        "R4"
+      ]
+    },
+    {
+      "name": "setPatientLocation",
+      "label": "Set home location",
+      "subject": "Patient",
+      "roles": "RECEPTIONIST|DOCTOR",
+      "input": {
+        "latitudeE6": {
+          "type": "int",
+          "required": true,
+          "min": -90000000,
+          "max": 90000000,
+          "label": "Latitude (degrees × 1,000,000)"
+        },
+        "longitudeE6": {
+          "type": "int",
+          "required": true,
+          "min": -180000000,
+          "max": 180000000,
+          "label": "Longitude (degrees × 1,000,000)"
+        }
+      },
+      "steps": [
+        {
+          "set": {
+            "latitudeE6": "$input.latitudeE6",
+            "longitudeE6": "$input.longitudeE6"
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Location saved."
+      }
+    }
+  ]
+}

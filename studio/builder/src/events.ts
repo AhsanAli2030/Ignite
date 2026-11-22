@@ -9,6 +9,8 @@ import type { JobEvent, LiveJobEvent } from 'studio-shared';
 export type BuilderEvent = JobEvent | LiveJobEvent | { type: 'session'; id: string } | { type: 'site.scaffolded' };
 
 export function emit(e: BuilderEvent) {
+  // the library commands print their own tables: they switch the job protocol off
+  if (process.env.STUDIO_EVENTS === 'off') return;
   process.stdout.write(`${JSON.stringify(e)}\n`);
 }
 

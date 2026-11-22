@@ -1,0 +1,275 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "CONFIRMED", "PICKED_UP", "RETURNED", "CLOSED", "CANCELLED"],
+  "final": ["CLOSED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "confirm",
+      "label": "Confirm booking",
+      "from": ["REQUESTED"],
+      "to": "CONFIRMED",
+      "roles": "AGENT|OWNER",
+      "pre": {"where": [
+        {"test": {"$row.returnDate": {"gt": "$row.pickupDate"}}, "message": "The return date must be after the pick-up date."},
+        {"test": {"$row.vehicle.state": ["AVAILABLE", "RENTED"]}, "message": "This car is in the workshop or retired."}
+      ]},
+      "effects": [
+        {"update": "Vehicle", "where": {"id": "$row.vehicle", "state": ["AVAILABLE", "RENTED"]}, "set": {"lastBookedAt": "$now"}, "require": true, "message": "This car is in the workshop or retired."},
+        {
+          "find": "Booking",
+          "where": {"vehicle": "$row.vehicle", "id": {"ne": "$row.id"}, "state": ["REQUESTED", "CONFIRMED", "PICKED_UP"], "pickupDate": {"lt": "$row.returnDate"}, "returnDate": {"gt": "$row.pickupDate"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "This car is already booked for those dates."},
+        {"set": {
+          "days": {"max": [1, {"ceil": {"div": [{"diff": ["$row.pickupDate", "$row.returnDate", "minutes"]}, 1440]}}]}
+        }},
+        {"set": {"dailyRate": "$row.vehicle.vehicleClass.dailyRate"}},
+        {"set": {
+          "extrasTotal": {"add": [
+            {"sum": "$row.extras", "field": "price", "where": {"pricing": "PER_RENTAL"}},
+            {"mul": [{"sum": "$row.extras", "field": "price", "where": {"pricing": "PER_DAY"}}, "$row.days"]}
+          ]}
+        }},
+        {"set": {"total": {"add": [{"mul": ["$row.days", "$row.dailyRate"]}, "$row.extrasTotal"]}}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Your booking {reference} is confirmed",
+          "link": "myBookings",
+          "kind": "bookings"
+        }}
+      ],
+      "implements": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R20", "R29"]
+    },
+    {
+      "action": "handOver",
+      "label": "Hand over car",
+      "from": ["CONFIRMED"],
+      "to": "PICKED_UP",
+      "roles": "AGENT|OWNER",
+      "pre": {
+        "where": [
+          {"test": {"$row.vehicle.state": "AVAILABLE"}, "message": "This car is not available: it is in the workshop, retired or already out."},
+          {"test": {"$row.customer.licenceNumber": {"isNull": false}}, "message": "The customer has no licence number on file."},
+          {"test": {"$row.customer.licenceExpiry": {"gte": "$row.returnDate"}}, "message": "The customer's licence expires before the return date."}
+        ],
+        "exists": [
+          {
+            "entity": "Inspection",
+            "where": {"booking": "$row.id", "checkType": "PICK_UP", "photos": {"isNull": false}, "customerSignature": {"isNull": false}},
+            "message": "Record a pick-up check with photos and the customer's signature first."
+          }
+        ]
+      },
+      "effects": [
+        {"transition": {"workflow": "vehicleFlow", "action": "rentOut", "target": "$row.vehicle", "require": true}}
+      ],
+      "implements": ["R9", "R11", "R20", "R23", "R24"]
+    },
+    {
+      "action": "takeBack",
+      "label": "Take car back",
+      "from": ["PICKED_UP"],
+      "to": "RETURNED",
+      "roles": "AGENT|OWNER",
+      "pre": {"exists": [
+        {"entity": "Inspection", "where": {"booking": "$row.id", "checkType": "RETURN"}, "message": "Record a return check first."}
+      ]},
+      "effects": [
+        {"find": "Inspection", "where": {"booking": "$row.id", "checkType": "RETURN"}, "orderBy": "checkedAt:desc", "as": "ret"},
+        {"update": "Vehicle", "where": {"id": "$row.vehicle"}, "set": {"mileage": "$ret.mileage"}},
+        {"transition": {"workflow": "vehicleFlow", "action": "backIn", "target": "$row.vehicle", "when": ["RENTED"]}}
+      ],
+      "implements": ["R10", "R20", "R23", "R27"]
+    },
+    {"action": "close", "label": "Close booking", "from": ["RETURNED"], "to": "CLOSED", "roles": "AGENT|OWNER", "implements": ["R20"]},
+    {"action": "cancel", "label": "Cancel", "from": ["REQUESTED", "CONFIRMED"], "to": "CANCELLED", "roles": "AGENT|OWNER|CUSTOMER", "pre": {"requireNote": "Why is it being cancelled?"}, "ui": {"confirm": "Cancel this booking?", "danger": true}, "implements": ["R17", "R18"]},
+    {
+      "action": "remindPickup",
+      "label": "Remind",
+      "from": "CONFIRMED",
+      "to": "CONFIRMED",
+      "roles": "system",
+      "effects": [
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Reminder: pick-up of {reference} is tomorrow",
+          "kind": "bookings"
+        }}
+      ],
+      "timeout": {"before": "P1D", "at": "pickupDate"},
+      "implements": ["R30"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "requestBooking",
+      "label": "Book a car",
+      "roles": "CUSTOMER",
+      "input": {"vehicle": {"type": "ref", "entity": "Vehicle", "required": true, "label": "Car"}, "pickupDate": {"type": "datetime", "required": true, "label": "Pick-up"}, "returnDate": {"type": "datetime", "required": true, "label": "Return"}, "notes": {"type": "text", "label": "Notes"}},
+      "pre": {"where": [
+        {"test": {"$input.returnDate": {"gt": "$input.pickupDate"}}, "message": "The return date must be after the pick-up date."},
+        {"test": {"$input.pickupDate": {"gte": "$now"}}, "message": "The pick-up can't be in the past."}
+      ]},
+      "steps": [
+        {"update": "Vehicle", "where": {"id": "$input.vehicle", "state": ["AVAILABLE", "RENTED"]}, "set": {"lastBookedAt": "$now"}, "require": true, "message": "That car is not available."},
+        {
+          "find": "Booking",
+          "where": {"vehicle": "$input.vehicle", "state": ["REQUESTED", "CONFIRMED", "PICKED_UP"], "pickupDate": {"lt": "$input.returnDate"}, "returnDate": {"gt": "$input.pickupDate"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That car is already booked for those dates."},
+        {"find": "Vehicle", "id": "$input.vehicle", "as": "v"},
+        {
+          "create": "Booking",
+          "data": {"customer": "$actor.customer.id", "vehicle": "$input.vehicle", "pickupDate": "$input.pickupDate", "returnDate": "$input.returnDate", "notes": "$input.notes", "days": {"max": [1, {"ceil": {"div": [{"diff": ["$input.pickupDate", "$input.returnDate", "minutes"]}, 1440]}}]}, "dailyRate": "$v.vehicleClass.dailyRate", "extrasTotal": 0, "total": {
+            "mul": [
+              {"max": [1, {"ceil": {"div": [{"diff": ["$input.pickupDate", "$input.returnDate", "minutes"]}, 1440]}}]},
+              "$v.vehicleClass.dailyRate"
+            ]
+          }},
+          "as": "b"
+        },
+        {"notify": {"to": {"roles": ["AGENT"]}, "title": "New booking request {$b.reference}", "kind": "bookings"}}
+      ],
+      "returns": {"id": "$b.id", "message": "Booking requested."},
+      "implements": ["R1", "R2", "R3", "R4", "R32", "R33", "R34"]
+    },
+    {
+      "name": "createBookingForCustomer",
+      "label": "Book for a customer",
+      "roles": "AGENT|OWNER",
+      "input": {"customer": {"type": "ref", "entity": "Customer", "required": true, "label": "Customer"}, "vehicle": {"type": "ref", "entity": "Vehicle", "required": true, "label": "Car"}, "pickupDate": {"type": "datetime", "required": true, "label": "Pick-up"}, "returnDate": {"type": "datetime", "required": true, "label": "Return"}, "notes": {"type": "text", "label": "Notes"}},
+      "pre": {"where": [
+        {"test": {"$input.returnDate": {"gt": "$input.pickupDate"}}, "message": "The return date must be after the pick-up date."},
+        {"test": {"$input.pickupDate": {"gte": "$now"}}, "message": "The pick-up can't be in the past."}
+      ]},
+      "steps": [
+        {"update": "Vehicle", "where": {"id": "$input.vehicle", "state": ["AVAILABLE", "RENTED"]}, "set": {"lastBookedAt": "$now"}, "require": true, "message": "That car is not available."},
+        {
+          "find": "Booking",
+          "where": {"vehicle": "$input.vehicle", "state": ["REQUESTED", "CONFIRMED", "PICKED_UP"], "pickupDate": {"lt": "$input.returnDate"}, "returnDate": {"gt": "$input.pickupDate"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That car is already booked for those dates."},
+        {"find": "Vehicle", "id": "$input.vehicle", "as": "v"},
+        {
+          "create": "Booking",
+          "data": {"customer": "$input.customer", "vehicle": "$input.vehicle", "pickupDate": "$input.pickupDate", "returnDate": "$input.returnDate", "notes": "$input.notes", "days": {"max": [1, {"ceil": {"div": [{"diff": ["$input.pickupDate", "$input.returnDate", "minutes"]}, 1440]}}]}, "dailyRate": "$v.vehicleClass.dailyRate", "extrasTotal": 0, "total": {
+            "mul": [
+              {"max": [1, {"ceil": {"div": [{"diff": ["$input.pickupDate", "$input.returnDate", "minutes"]}, 1440]}}]},
+              "$v.vehicleClass.dailyRate"
+            ]
+          }},
+          "as": "b"
+        }
+      ],
+      "returns": {"id": "$b.id", "message": "Booking created."},
+      "implements": ["R1", "R2", "R3", "R4", "R32", "R33", "R34"]
+    },
+    {
+      "name": "changeBooking",
+      "label": "Change booking",
+      "subject": "Booking",
+      "roles": "CUSTOMER|AGENT|OWNER",
+      "when": ["REQUESTED"],
+      "input": {"vehicle": {"type": "ref", "entity": "Vehicle", "label": "Car"}, "pickupDate": {"type": "datetime", "label": "Pick-up"}, "returnDate": {"type": "datetime", "label": "Return"}},
+      "pre": {"where": [
+        {"test": {"$input.returnDate": {"isNull": false}, "$input.pickupDate": {"isNull": false}}, "message": "Give both the new pick-up and return."},
+        {"test": {"$input.returnDate": {"gt": "$input.pickupDate"}}, "message": "The return date must be after the pick-up date."},
+        {"test": {"$input.pickupDate": {"gte": "$now"}}, "message": "The pick-up can't be in the past."}
+      ]},
+      "steps": [
+        {"find": "Vehicle", "id": {"coalesce": ["$input.vehicle", "$row.vehicle"]}, "as": "v"},
+        {"update": "Vehicle", "where": {"id": "$v.id", "state": ["AVAILABLE", "RENTED"]}, "set": {"lastBookedAt": "$now"}, "require": true, "message": "That car is not available."},
+        {
+          "find": "Booking",
+          "where": {"vehicle": "$v.id", "id": {"ne": "$row.id"}, "state": ["REQUESTED", "CONFIRMED", "PICKED_UP"], "pickupDate": {"lt": "$input.returnDate"}, "returnDate": {"gt": "$input.pickupDate"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That car is already booked for those dates."},
+        {"set": {
+          "vehicle": "$v.id",
+          "pickupDate": "$input.pickupDate",
+          "returnDate": "$input.returnDate",
+          "days": {"max": [
+            1,
+            {"ceil": {"div": [{"diff": ["$input.pickupDate", "$input.returnDate", "minutes"]}, 1440]}}
+          ]},
+          "dailyRate": "$v.vehicleClass.dailyRate",
+          "extrasTotal": {"add": [
+            {"sum": "$row.extras", "field": "price", "where": {"pricing": "PER_RENTAL"}},
+            {"mul": [
+              {"sum": "$row.extras", "field": "price", "where": {"pricing": "PER_DAY"}},
+              {"max": [1, {"ceil": {"div": [{"diff": ["$input.pickupDate", "$input.returnDate", "minutes"]}, 1440]}}]}
+            ]}
+          ]},
+          "total": {"add": [
+            {"mul": [
+              {"max": [1, {"ceil": {"div": [{"diff": ["$input.pickupDate", "$input.returnDate", "minutes"]}, 1440]}}]},
+              "$v.vehicleClass.dailyRate"
+            ]},
+            {"add": [
+              {"sum": "$row.extras", "field": "price", "where": {"pricing": "PER_RENTAL"}},
+              {"mul": [
+                {"sum": "$row.extras", "field": "price", "where": {"pricing": "PER_DAY"}},
+                {"max": [1, {"ceil": {"div": [{"diff": ["$input.pickupDate", "$input.returnDate", "minutes"]}, 1440]}}]}
+              ]}
+            ]}
+          ]}
+        }}
+      ],
+      "ui": {"successToast": "Booking updated and re-priced."},
+      "implements": ["R1", "R2", "R3", "R19"]
+    },
+    {
+      "name": "recordInspection",
+      "label": "Record vehicle check",
+      "subject": "Booking",
+      "roles": "AGENT|OWNER",
+      "when": ["CONFIRMED", "PICKED_UP"],
+      "input": {"checkType": {"type": "enumOf", "of": "Inspection.checkType", "required": true}, "mileage": {"type": "int", "required": true, "min": 0}, "fuelLevel": {"type": "enumOf", "of": "Inspection.fuelLevel", "required": true}, "damageFound": {"type": "boolean", "default": false}, "damageNotes": {"type": "text"}},
+      "pre": {"where": [
+        {
+          "test": {"any": [
+            {"$input.checkType": "RETURN", "$row.state": "PICKED_UP"},
+            {"$input.checkType": "PICK_UP", "$row.state": "CONFIRMED"}
+          ]},
+          "message": "That check doesn't fit the booking's stage."
+        }
+      ]},
+      "steps": [
+        {"if": {"$input.checkType": "RETURN"}, "then": [
+          {"find": "Inspection", "where": {"booking": "$row.id", "checkType": "PICK_UP"}, "orderBy": "checkedAt:desc", "as": "pick", "require": false},
+          {"if": {"$pick": {"isNull": false}}, "then": [
+            {"assert": {"$input.mileage": {"gte": "$pick.mileage"}}, "message": "The return mileage can't be lower than the pick-up mileage."}
+          ]}
+        ]},
+        {
+          "create": "Inspection",
+          "data": {"booking": "$row.id", "checkType": "$input.checkType", "checkedAt": "$now", "mileage": "$input.mileage", "fuelLevel": "$input.fuelLevel", "damageFound": "$input.damageFound", "damageNotes": "$input.damageNotes"},
+          "as": "i"
+        },
+        {"if": {"$input.damageFound": true, "$input.checkType": "RETURN"}, "then": [
+          {"notify": {
+            "to": {"roles": ["OWNER"]},
+            "title": "Damage found on return of {reference}",
+            "body": "{$input.damageNotes}",
+            "link": "bookingRecord",
+            "kind": "damage"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$i.id", "message": "Check recorded. Add photos and the customer's signature on the check."},
+      "implements": ["R21", "R26", "R28"]
+    }
+  ]
+}

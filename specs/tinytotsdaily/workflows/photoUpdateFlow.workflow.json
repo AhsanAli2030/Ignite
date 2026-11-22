@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "photoUpdateFlow", "label": "Photo update", "subject": "PhotoUpdate", "initial": "PUBLISHED", "states": ["PUBLISHED", "HIDDEN"], "final": [], "transitions": [
+  {"action": "hidePhoto", "label": "Hide from parents", "from": ["PUBLISHED"], "to": "HIDDEN", "roles": "OWNER", "pre": {"requireNote": "Why hide it?"}, "effects": [{"set": {"hiddenNote": "$note"}}]},
+  {"action": "unhidePhoto", "label": "Show to parents again", "from": ["HIDDEN"], "to": "PUBLISHED", "roles": "OWNER", "effects": [{"set": {"hiddenNote": null}}]}
+]}

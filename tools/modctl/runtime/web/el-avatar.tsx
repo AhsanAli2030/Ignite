@@ -46,7 +46,7 @@ export function ElAvatar({
   size = 'md',
   badge,
   variant = 'circle',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & { personName: string; src?: unknown; size?: string; badge?: { when?: unknown; label: string; icon?: IconComp } }) {
@@ -54,7 +54,7 @@ export function ElAvatar({
   const Icon = badge?.icon;
   const s = SIZE[size] ?? SIZE.md;
   return (
-    <span role="img" aria-label={showBadge ? `${personName} · ${badge!.label}` : personName} data-studio={mark} className={cn('relative inline-flex shrink-0', className)}>
+    <span role="img" aria-label={showBadge ? `${personName} · ${badge!.label}` : personName} data-studio={studio} className={cn('relative inline-flex shrink-0', className)}>
       <Face name={personName} src={src} size={size} shape={variant} parts={parts} />
       {showBadge ? (
         <span
@@ -81,7 +81,7 @@ export function ElAvatarGroup({
   max = 4,
   size = 'sm',
   variant = 'overlap',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & { items?: ViewRow[]; source?: ViewQuery; personName: (r: ViewRow) => string; src?: (r: ViewRow) => unknown; max?: number; size?: string }) {
@@ -92,7 +92,7 @@ export function ElAvatarGroup({
   const rest = (source ? list.total : rows.length) - shown.length;
   const s = SIZE[size] ?? SIZE.sm;
   return (
-    <span role="group" aria-label={tn('el.avatars.label', source ? list.total : rows.length)} {...part('avatars', 'root', parts, cn('inline-flex items-center', variant === 'overlap' ? '-space-x-2' : 'gap-1', className))} data-studio={mark}>
+    <span role="group" aria-label={tn('el.avatars.label', source ? list.total : rows.length)} {...part('avatars', 'root', parts, cn('inline-flex items-center', variant === 'overlap' ? '-space-x-2' : 'gap-1', className))} data-studio={studio}>
       {shown.map((r, i) => (
         <span key={(r.id as string) ?? i} {...part('avatars', 'item', parts)}>
           <Face name={personName(r)} src={src?.(r)} size={size} shape="circle" />

@@ -1,0 +1,1766 @@
+{
+  "version": 2,
+  "app": {"name": "curtaincall", "title": "Curtain Call", "description": "I run a theatre. People pick their seats and buy tickets, we scan them at the door, and we manage the season.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5540, "apiPort": 5541}},
+  "backend": {
+    "roles": [
+      {"name": "PATRON", "label": "Patron", "staff": false, "description": "Picks seats and buys tickets online"},
+      {"name": "BOX_OFFICE", "label": "Box office", "staff": true, "description": "Sells and refunds tickets, helps patrons"},
+      {"name": "DOOR_STAFF", "label": "Door staff", "staff": true, "description": "Scans tickets at the entrance"},
+      {"name": "MANAGER", "label": "Theatre manager", "staff": true, "description": "Plans the season, sets prices, sees sales"}
+    ],
+    "scopes": [
+      {"role": "PATRON", "principal": "Patron", "userField": "user", "entities": [{"entity": "Order", "via": "patron"}, {"entity": "Ticket", "through": "order"}]}
+    ],
+    "entities": [
+      {
+        "model": "PriceBand",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "price": "money", "description": "string?"},
+        "invariants": [{"test": {"$row.price": {"gte": 0}}, "message": "A price can't be negative"}],
+        "api": {"list": "BOX_OFFICE|MANAGER|ADMIN", "detail": "BOX_OFFICE|MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "MANAGER|ADMIN"},
+        "ui": {"list": ["name", "price", "description"], "form": ["name", "price", "description"], "search": ["name"], "public": ["name", "price", "description"]}
+      },
+      {
+        "model": "Production",
+        "label": ["title"],
+        "fields": {"slug": "string!unique", "title": "string", "synopsis": "text?", "runtimeMinutes": "int", "poster": "string?", "openingDate": "date", "closingDate": "date"},
+        "invariants": [
+          {"test": {"$row.closingDate": {"gte": "$row.openingDate"}}, "message": "The closing date can't be before the opening date"},
+          {"test": {"$row.runtimeMinutes": {"gt": 0}}, "message": "Runtime must be positive"}
+        ],
+        "api": {"list": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN", "detail": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "MANAGER|ADMIN"},
+        "ui": {
+          "list": ["title", "runtimeMinutes", "openingDate", "closingDate"],
+          "form": ["title", "slug", "synopsis", "runtimeMinutes", "poster", "openingDate", "closingDate"],
+          "search": ["title"],
+          "public": ["slug", "title", "synopsis", "runtimeMinutes", "poster", "openingDate", "closingDate"],
+          "publicKey": "slug"
+        },
+        "detail": {"include": {"performances": ["startsAt", "state", "priceAdjustmentPercent", "occupancyPercent"]}}
+      },
+      {
+        "model": "Seat",
+        "label": ["section", "row", "number"],
+        "fields": {"section": {"values": ["STALLS", "DRESS_CIRCLE", "UPPER_CIRCLE", "BOXES"]}, "row": "string", "number": "int", "priceBand": {"relation": "PriceBand", "onDelete": "Restrict", "inverse": "seats"}, "accessible": "boolean=false"},
+        "unique": [["section", "row", "number"]],
+        "api": {"list": "PATRON|BOX_OFFICE|MANAGER|ADMIN", "detail": "PATRON|BOX_OFFICE|MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "MANAGER|ADMIN"},
+        "ui": {"list": ["section", "row", "number", "priceBand", "accessible"], "form": ["section", "row", "number", "priceBand", "accessible"], "search": ["row"]}
+      },
+      {
+        "model": "Performance",
+        "label": ["code"],
+        "fields": {"code": "string!unique", "production": {"relation": "Production", "onDelete": "Restrict", "inverse": "performances"}, "startsAt": "datetime", "doorsOpenAt": "datetime?", "notes": "string?", "priceAdjustmentPercent": "int=0", "cancelNote": "text?", "cancelledAt": "datetime?", "ninetyAlertSentAt": "datetime?", "ticketsSold": "int=0", "revenue": "money=0", "occupancyPercent": "int=0", "ninetyNotified": "boolean=false"},
+        "system": ["code", "cancelledAt", "ninetyAlertSentAt"],
+        "numbering": {"field": "code", "prefix": "PF-", "pad": 4, "start": 1},
+        "invariants": [
+          {"test": {"$row.priceAdjustmentPercent": {"gte": -100}}, "message": "Adjustment can't be below -100%"},
+          {"test": {"$row.priceAdjustmentPercent": {"lte": 100}}, "message": "Adjustment can't be above +100%"},
+          {
+            "test": {"any": [{"$row.doorsOpenAt": {"isNull": true}}, {"$row.doorsOpenAt": {"lt": "$row.startsAt"}}]},
+            "message": "Doors must open before the performance starts"
+          }
+        ],
+        "api": {"list": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN", "detail": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "MANAGER|ADMIN"},
+        "ui": {"list": ["production", "startsAt", "state", "priceAdjustmentPercent", "ticketsSold", "occupancyPercent"], "form": ["production", "startsAt", "doorsOpenAt", "notes", "priceAdjustmentPercent"], "search": ["code", "notes"], "dateField": "startsAt", "public": [
+          "production",
+          "startsAt",
+          "doorsOpenAt",
+          "notes",
+          "priceAdjustmentPercent",
+          "ticketsSold",
+          "occupancyPercent"
+        ]},
+        "publicWhere": {"state": ["ON_SALE", "CLOSED"]},
+        "detail": {"include": {"tickets": ["seat", "price", "state", "scannedAt"]}}
+      },
+      {
+        "model": "Patron",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?"},
+        "api": {"list": "BOX_OFFICE|MANAGER|ADMIN", "detail": "PATRON|BOX_OFFICE|MANAGER|ADMIN", "update": "PATRON|MANAGER|ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone"], "form": ["fullName", "phone"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "MapLocation",
+        "label": ["name"],
+        "fields": {"name": "string", "kind": {"values": ["THEATRE", "CAR_PARK"]}, "address": "string", "latitudeMicro": "int", "longitudeMicro": "int", "notes": "string?"},
+        "invariants": [
+          {"test": {"$row.latitudeMicro": {"gte": -90000000}}, "message": "Latitude must be between -90 and 90"},
+          {"test": {"$row.latitudeMicro": {"lte": 90000000}}, "message": "Latitude must be between -90 and 90"},
+          {"test": {"$row.longitudeMicro": {"gte": -180000000}}, "message": "Longitude must be between -180 and 180"},
+          {"test": {"$row.longitudeMicro": {"lte": 180000000}}, "message": "Longitude must be between -180 and 180"}
+        ],
+        "api": {"list": "MANAGER|ADMIN", "detail": "MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "MANAGER|ADMIN"},
+        "ui": {"list": ["name", "kind", "address", "notes"], "form": ["name", "kind", "address", "latitudeMicro", "longitudeMicro", "notes"], "search": ["name", "address"], "public": ["name", "kind", "address", "latitudeMicro", "longitudeMicro", "notes"]}
+      },
+      {
+        "model": "Order",
+        "label": ["orderNumber"],
+        "fields": {
+          "orderNumber": "string!unique",
+          "patron": {"relation": "Patron", "onDelete": "Restrict", "optional": true, "inverse": "orders"},
+          "performance": {"relation": "Performance", "onDelete": "Restrict", "inverse": "orders"},
+          "buyerName": "string",
+          "buyerEmail": "string",
+          "total": "money=0",
+          "channel": {"values": ["ONLINE", "BOX_OFFICE", "PHONE"], "default": "ONLINE"},
+          "placedAt": "datetime=now",
+          "holdExpiresAt": "datetime?",
+          "paidAt": "datetime?",
+          "refundedAt": "datetime?",
+          "refundNote": "text?"
+        },
+        "system": ["orderNumber", "total", "placedAt", "holdExpiresAt", "paidAt", "refundedAt"],
+        "numbering": {"field": "orderNumber", "prefix": "CC-", "pad": 5, "start": 1},
+        "api": {"list": "PATRON|BOX_OFFICE|MANAGER|ADMIN", "detail": "PATRON|BOX_OFFICE|MANAGER|ADMIN", "create": "PATRON|BOX_OFFICE|ADMIN"},
+        "ui": {
+          "list": ["orderNumber", "performance", "buyerName", "channel", "total", "state", "placedAt"],
+          "form": ["performance", "buyerName", "buyerEmail", "channel"],
+          "search": ["orderNumber", "buyerName", "buyerEmail"],
+          "dateField": "placedAt"
+        },
+        "detail": {"include": {"tickets": ["seat", "price", "qrCode", "state"]}}
+      },
+      {
+        "model": "Ticket",
+        "label": ["qrCode"],
+        "fields": {"order": {"relation": "Order", "onDelete": "Restrict", "inverse": "tickets"}, "performance": {"relation": "Performance", "onDelete": "Restrict", "inverse": "tickets"}, "seat": {"relation": "Seat", "onDelete": "Restrict", "inverse": "tickets"}, "price": "money=0", "qrCode": "string!unique?", "scannedAt": "datetime?", "voidNote": "text?", "voidedAt": "datetime?", "paid": "boolean=false"},
+        "system": ["price", "qrCode", "scannedAt", "voidedAt"],
+        "api": {"list": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN", "detail": "PATRON|BOX_OFFICE|DOOR_STAFF|MANAGER|ADMIN"},
+        "ui": {"list": ["performance", "seat", "price", "state", "scannedAt", "qrCode"], "form": [], "search": ["qrCode"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "karla", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "Curtain Call", "tagline": "Reserved seats, one season at a time", "logoIcon": "Drama"},
+    "design": {
+      "colors": {"background": "#5A0F1A", "foreground": "#F7EEDC", "primary": "#C9A227", "primaryForeground": "#3A0810", "card": "#6A1824", "muted": "#73202D", "mutedForeground": "#E6CDBF", "accent": "#C9A227", "border": "#94404C", "dark": {
+        "background": "#3B0A12",
+        "foreground": "#F3E8D2",
+        "primary": "#D8B340",
+        "primaryForeground": "#2E060C",
+        "card": "#4A111B",
+        "muted": "#561A25",
+        "mutedForeground": "#DCC3B4",
+        "accent": "#D8B340",
+        "border": "#7A3440"
+      }},
+      "typography": {"heading": "playfair", "body": "karla", "headingWeight": 500, "headingCase": "normal", "headingTracking": "normal", "labels": "upper", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "compact",
+      "header": {"layout": "centered", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"itemCard": "stamp bg-card border border-border rounded-lg p-4 relative", "figureNumeral": "font-heading text-3xl tabular-nums text-foreground leading-none", "accentRule": "h-px w-12 bg-accent", "tintedCanvas": "bg-muted/40 rounded-xl p-4 sm:p-6", "cardGrid": "grid gap-5 sm:grid-cols-2 lg:grid-cols-3", "namePlate": "stamp bg-card border border-border rounded-lg p-5 flex flex-col gap-2", "placeTag": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground tabular-nums", "columnCount": "font-heading text-accent tabular-nums", "stepSpine": "relative border-l border-border pl-6 ml-3 flex flex-col gap-6", "stepItem": "relative before:absolute before:-left-[29px] before:top-1.5 before:h-2 before:w-2 before:rounded-full before:bg-accent", "nextStepNote": "bg-muted/60 border-l-2 border-accent rounded-lg p-5 text-sm text-muted-foreground", "mastheadName": "font-heading text-4xl sm:text-5xl tracking-[0.2em] text-foreground text-center", "recordRail": "flex gap-4 overflow-x-auto snap-x pb-2", "statusStrip": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground border-t border-border py-2 px-4", "signInStatement": "font-heading text-display text-foreground max-w-2xl leading-tight", "smallCaps": "text-[11px] uppercase tracking-[0.18em] text-muted-foreground", "ticketStub": "stamp bg-card border border-dashed border-accent/70 rounded-lg p-4 flex flex-col gap-1", "houseLights": "text-[11px] uppercase tracking-[0.22em] text-accent"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-heading text-title text-foreground",
+          "eyebrow": "text-[11px] tracking-[0.2em] uppercase text-accent",
+          "lead": "text-sm text-muted-foreground max-w-prose"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "control": "bg-card border-border",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "stamp bg-card border border-border rounded-lg",
+          "title": "font-heading text-lg text-foreground",
+          "meta": "text-xs text-muted-foreground tabular-nums"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "text-xs"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "title": "font-heading text-xl text-foreground",
+          "text": "text-sm text-muted-foreground",
+          "icon": "text-accent"
+        }},
+        "dataTable": {"variant": "cards", "parts": {
+          "head": "text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "row": "border-b border-border/70 hover:bg-muted/60",
+          "cell": "py-2 text-sm tabular-nums",
+          "card": "stamp bg-card border border-border rounded-lg"
+        }},
+        "siteFooter": {"variant": "bigBrand", "parts": {
+          "wordmark": "font-heading text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "tabs": {"variant": "segmented", "parts": {
+          "tab": "text-xs uppercase tracking-[0.14em] text-muted-foreground data-[state=active]:text-foreground",
+          "count": "text-accent tabular-nums"
+        }},
+        "calendar": {"variant": "split", "parts": {
+          "header": "font-heading text-foreground",
+          "day": "rounded-md hover:bg-muted data-[state=selected]:bg-accent data-[state=selected]:text-primary-foreground",
+          "dot": "bg-accent"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "rounded-lg border border-border",
+          "caption": "text-xs text-muted-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-card border-l-2 border-accent text-foreground text-xs",
+          "now": "bg-accent",
+          "hours": "text-[11px] text-muted-foreground tabular-nums",
+          "title": "font-heading"
+        }},
+        "map": {"variant": "stacked", "parts": {
+          "pin": "text-accent",
+          "item": "stamp bg-card border border-border rounded-lg",
+          "card": "bg-card text-foreground border border-border"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "font-heading text-foreground",
+          "axis": "text-[11px] text-muted-foreground tabular-nums",
+          "total": "font-heading text-accent"
+        }},
+        "brand": {"variant": "name", "parts": {
+          "wordmark": "font-heading tracking-[0.18em] text-foreground",
+          "tagline": "text-xs text-muted-foreground"
+        }},
+        "navLinks": {"variant": "underline", "parts": {
+          "link": "text-[11px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground",
+          "badge": "bg-accent text-foreground"
+        }},
+        "accountMenu": {
+          "variant": "face",
+          "parts": {"face": "font-heading text-sm bg-muted text-foreground border border-border", "link": "font-heading text-2xl text-foreground", "who": "text-xs text-muted-foreground"},
+          "face": "square",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "font-heading text-xl text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "chat": {"variant": "stacked", "parts": {
+          "sender": "font-heading text-sm text-foreground",
+          "day": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground"
+        }},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/50 rounded-lg",
+          "columnTitle": "font-heading text-base text-foreground",
+          "count": "text-accent tabular-nums",
+          "card": "stamp bg-card border border-border rounded-lg"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-accent/80 rounded-sm",
+          "today": "border-accent",
+          "barName": "text-xs text-foreground"
+        }},
+        "attachments": {"variant": "inline", "parts": {"chip": "bg-muted text-foreground text-xs"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "groupLabel": "text-[11px] uppercase tracking-[0.16em] text-accent",
+          "unreadDot": "bg-accent",
+          "item": "stamp bg-card border border-border rounded-lg"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"variant": "rail", "parts": {
+          "panel": "bg-card text-foreground border-r border-border",
+          "toggle": "text-muted-foreground hover:text-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-4 sm:px-8 py-8", "narrow": "max-w-3xl mx-auto px-4 sm:px-8 py-10"},
+      "customCss": [".tabular-nums{font-variant-numeric:tabular-nums}", ".stamp{box-shadow:3px 3px 0 0 rgba(0,0,0,.45)}"],
+      "density": "compact",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "PATRON": "account-home",
+      "BOX_OFFICE": "box-office-desk",
+      "DOOR_STAFF": "door-tonight",
+      "MANAGER": "manager-dashboard",
+      "ADMIN": "manager-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8 pt-6 pb-3 flex justify-center", "children": [{"el": "brand", "variant": "name", "class": "@mastheadName"}]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8 pb-3 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center", "children": [{"el": "mobileNav", "label": "Programme"}]},
+              {"el": "navLinks", "variant": "underline", "class": "@smallCaps", "label": "Programme", "links": [
+                {"label": "What's on", "to": "home", "exact": true},
+                {"label": "Calendar", "to": "season-calendar"},
+                {"label": "Find us", "to": "find-us"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-2", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button", "label": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-20 border-t border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8 pt-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4", "children": [
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "The house", "lines": [
+                  {"label": "What's on", "to": "home"},
+                  {"label": "Season calendar", "to": "season-calendar"},
+                  {"label": "Find us", "to": "find-us"},
+                  {"label": "My tickets", "to": "my-tickets", "when": "signedIn"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "inline"}
+            ]},
+            {"el": "div", "class": "overflow-hidden px-2 pt-6 pb-2", "children": [
+              {"el": "brand", "variant": "name", "class": "block text-center font-heading leading-none tracking-tight text-[15vw] text-foreground whitespace-nowrap"}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "PATRON", "basePath": "/account", "home": "account-home", "menu": "account", "chrome": {
+        "class": "bg-background text-foreground min-h-screen flex flex-col",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8", "children": [
+              {"el": "div", "class": "flex flex-col items-center pt-5 pb-2 gap-1", "children": [
+                {"el": "brand", "variant": "name", "tagline": true, "home": "account-home", "class": "@mastheadName"},
+                {"el": "div", "class": "@accentRule"}
+              ]},
+              {"el": "div", "class": "grid grid-cols-[1fr_auto_1fr] items-center py-2", "children": [
+                {"el": "div", "class": "flex items-center", "children": [
+                  {"el": "mobileNav", "label": "Menu", "theme": true, "notes": [{"label": "Box office opens an hour before curtain"}]}
+                ]},
+                {"el": "navLinks", "variant": "underline", "label": "Your visits", "links": [
+                  {"label": "What's on", "to": "home", "exact": true},
+                  {"label": "Calendar", "to": "season-calendar"},
+                  {"label": "Your evenings", "to": "account-home", "exact": true},
+                  {"label": "My tickets", "to": "my-tickets"},
+                  {"label": "Orders", "to": "my-orders"},
+                  {"label": "Your details", "to": "account-profile"}
+                ]},
+                {"el": "div", "class": "flex items-center justify-end gap-2", "children": [
+                  {"el": "themeToggle", "variant": "icon"},
+                  {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-20 border-t border-border overflow-hidden", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-8 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4", "children": [
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "The house", "lines": [
+                  {"label": "What's on", "to": "home"},
+                  {"label": "Season calendar", "to": "season-calendar"},
+                  {"label": "Find us", "to": "find-us"},
+                  {"label": "My tickets", "to": "my-tickets"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "inline"}
+            ]},
+            {"el": "div", "class": "px-2 pt-6 pb-2 text-center", "children": [
+              {"el": "brand", "variant": "name", "home": "home", "class": "font-heading text-[15vw] leading-[0.85] tracking-tight text-foreground/90 block"}
+            ]}
+          ]}
+        ]
+      }},
+      "boxoffice": {"layout": "console", "access": "BOX_OFFICE", "basePath": "/box-office", "home": "box-office-desk", "menu": "boxoffice", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Box office", "children": [
+            {"el": "brand", "variant": "mark", "label": "Box office", "home": "box-office-desk"},
+            {"el": "navLinks", "variant": "list", "menu": "boxoffice", "label": "Box office desk"},
+            {"el": "div", "class": "mt-auto flex flex-col items-center gap-2 pt-4 border-t border-border", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "boxoffice", "label": "Desk", "theme": true},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet"}
+          ]},
+          {"el": "div", "class": "hidden md:flex items-center justify-between border-b border-border px-8 py-2", "children": [
+            {"el": "p", "class": "@houseLights", "text": "Box office · front of house"},
+            {"el": "p", "class": "@smallCaps", "text": "Holds release after 10 minutes"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@statusStrip", "children": [{"el": "smallPrint", "variant": "inline", "note": "Box office desk"}]}
+        ]
+      }},
+      "door": {"layout": "console", "access": "DOOR_STAFF", "basePath": "/door", "home": "door-tonight", "menu": "door", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "The door", "children": [
+            {"el": "brand", "variant": "mark", "label": "Door"},
+            {"el": "navLinks", "variant": "list", "menu": "door", "label": "Entrance"},
+            {"el": "div", "class": "mt-auto flex flex-col gap-2 items-center", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "door", "label": "Entrance"},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "div", "class": "hidden md:flex items-center justify-between border-b border-border px-8 py-2", "children": [
+            {"el": "span", "class": "@houseLights", "text": "Front of house · the entrance"},
+            {"el": "span", "class": "@smallCaps", "text": "Curtain Call"}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@statusStrip", "text": "Scans save as they happen. A ticket scanned once is turned away after."}
+        ]
+      }},
+      "manage": {"layout": "console", "access": "MANAGER|ADMIN", "basePath": "/manage", "home": "manager-dashboard", "menu": "manage", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Season management", "children": [
+            {"el": "brand", "variant": "mark", "label": "Manage"},
+            {"el": "navLinks", "variant": "list", "menu": "manage", "label": "Season"},
+            {"el": "div", "class": "mt-auto flex flex-col gap-2 items-start", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "manage", "theme": true},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet"}
+          ]},
+          {"el": "div", "class": "hidden md:flex items-center justify-between border-b border-border px-8 py-2", "children": [{"el": "span", "class": "@houseLights", "text": "Front of house · management"}]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@statusStrip", "text": "Curtain Call — one house, 1,200 seats. Prices and on-sale dates are set here."}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "What's on", "page": "home"},
+        {"label": "Calendar", "page": "season-calendar"},
+        {"label": "Find us", "page": "find-us"}
+      ],
+      "account": {"signedOut": [{"label": "Sign in", "page": "login", "icon": "Ticket"}, {"label": "Join", "page": "join", "icon": "Drama"}], "byRole": {
+        "PATRON": [
+          {"label": "Your evenings", "page": "account-home", "icon": "Drama"},
+          {"label": "My tickets", "page": "my-tickets", "icon": "Ticket"},
+          {"label": "Past orders", "page": "my-orders", "icon": "Receipt"},
+          {"label": "Your details", "page": "account-profile", "icon": "Contact"}
+        ],
+        "BOX_OFFICE": [
+          {"label": "The desk", "page": "box-office-desk", "icon": "Store"},
+          {"label": "Orders", "page": "desk-orders", "icon": "Receipt"},
+          {"label": "Tickets", "page": "desk-tickets", "icon": "Ticket"}
+        ],
+        "DOOR_STAFF": [
+          {"label": "Tonight", "page": "door-tonight", "icon": "DoorOpen"},
+          {"label": "Scan", "page": "door-scan", "icon": "ScanLine"}
+        ],
+        "MANAGER": [
+          {"label": "The season", "page": "manager-dashboard", "icon": "Theater"},
+          {"label": "Performances", "page": "performances", "icon": "CalendarClock"},
+          {"label": "Price bands", "page": "price-bands", "icon": "Coins"}
+        ],
+        "ADMIN": [
+          {"label": "The season", "page": "manager-dashboard", "icon": "Theater"},
+          {"label": "Orders", "page": "manager-orders", "icon": "Receipt"},
+          {"label": "Venue pins", "page": "map-locations", "icon": "MapPinned"}
+        ]
+      }}
+    },
+    "footer": {
+      "note": "© Curtain Call Theatre",
+      "about": "An independent theatre with 1,200 seats and a new season every year.",
+      "columns": [
+        {"title": "Visit", "links": [
+          {"label": "What's on", "page": "home"},
+          {"label": "Season calendar", "page": "season-calendar"},
+          {"label": "Find us and parking", "page": "find-us"}
+        ]},
+        {"title": "Your tickets", "links": [
+          {"label": "Sign in", "page": "login"},
+          {"label": "Create account", "page": "join"}
+        ]}
+      ],
+      "trust": [
+        {"icon": "Armchair", "title": "Pick your exact seat", "text": "Choose from the live seating map"},
+        {"icon": "QrCode", "title": "Tickets on your phone", "text": "A QR code for every seat"}
+      ]
+    },
+    "menus": {
+      "account": [
+        {"label": "Your visits", "items": [
+          {"label": "Your evenings", "page": "account-home", "icon": "Drama"},
+          {"label": "My tickets", "page": "my-tickets", "icon": "Ticket"},
+          {"label": "Orders", "page": "my-orders", "icon": "Receipt"},
+          {"label": "Your details", "page": "account-profile", "icon": "Contact"}
+        ]}
+      ],
+      "boxoffice": [
+        {"label": "Selling", "items": [
+          {"label": "Desk", "page": "box-office-desk", "icon": "Store"},
+          {"label": "Orders", "page": "desk-orders", "icon": "Receipt", "badge": {"entity": "Order", "states": ["PENDING"]}},
+          {"label": "Tickets", "page": "desk-tickets", "icon": "Ticket"}
+        ]},
+        {"label": "Season", "items": [
+          {"label": "Performances", "page": "desk-performances", "icon": "CalendarClock"},
+          {"label": "Calendar", "page": "desk-calendar", "icon": "CalendarDays"}
+        ]}
+      ],
+      "door": [
+        {"label": "Entrance", "items": [
+          {"label": "Tonight", "page": "door-tonight", "icon": "DoorOpen"},
+          {"label": "Scan", "page": "door-scan", "icon": "ScanLine"},
+          {"label": "Scanned in", "page": "door-scanned", "icon": "CheckCheck"}
+        ]}
+      ],
+      "manage": [
+        {"label": "Season", "items": [
+          {"label": "Dashboard", "page": "manager-dashboard", "icon": "Theater"},
+          {"label": "Reports", "page": "manager-reports", "icon": "ChartPie"},
+          {"label": "Productions", "page": "productions", "icon": "Clapperboard"},
+          {"label": "Performances", "page": "performances", "icon": "CalendarClock", "badge": {"entity": "Performance", "states": ["DRAFT"]}},
+          {"label": "Calendar", "page": "manager-calendar", "icon": "CalendarDays"}
+        ]},
+        {"label": "Sales", "items": [
+          {"label": "Orders", "page": "manager-orders", "icon": "Receipt"},
+          {"label": "Tickets", "page": "manager-tickets", "icon": "Ticket"}
+        ]},
+        {"label": "House", "items": [
+          {"label": "Price bands", "page": "price-bands", "icon": "Coins"},
+          {"label": "Seats", "page": "seats", "icon": "Armchair"},
+          {"label": "Venue and parking", "page": "map-locations", "icon": "MapPinned"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Production": {"name": "Production", "plural": "Productions", "icon": "Clapperboard"}, "PriceBand": {"name": "Price band", "plural": "Price bands", "icon": "Coins"}, "Seat": {"name": "Seat", "plural": "Seats", "icon": "Armchair"}, "Performance": {"name": "Performance", "plural": "Performances", "icon": "CalendarClock"}, "Patron": {"name": "Patron", "plural": "Patrons", "icon": "Contact"}, "MapLocation": {"name": "Map pin", "plural": "Map pins", "icon": "MapPinned"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Receipt"}, "Ticket": {"name": "Ticket", "plural": "Tickets", "icon": "Ticket"}},
+      "states": {
+        "ticketFlow": {"VALID": {"text": "Valid", "tone": "success", "icon": "BadgeCheck"}, "SCANNED": {"text": "Scanned in", "tone": "info", "icon": "ScanLine"}, "VOID": {"text": "Void", "tone": "danger", "icon": "Ban"}},
+        "orderFlow": {"PENDING": {"text": "Awaiting payment", "tone": "warning", "icon": "Hourglass"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "EXPIRED": {"text": "Expired", "tone": "muted", "icon": "TimerOff"}, "REFUNDED": {"text": "Refunded", "tone": "danger", "icon": "Undo2"}},
+        "performanceFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "ON_SALE": {"text": "On sale", "tone": "success", "icon": "Ticket"}, "CLOSED": {"text": "Sales closed", "tone": "warning", "icon": "Lock"}, "COMPLETED": {"text": "Completed", "tone": "info", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "CircleX"}}
+      },
+      "enums": {
+        "Seat.section": {"STALLS": {"text": "Stalls"}, "DRESS_CIRCLE": {"text": "Dress circle"}, "UPPER_CIRCLE": {"text": "Upper circle"}, "BOXES": {"text": "Boxes"}},
+        "Order.channel": {"ONLINE": {"text": "Online", "icon": "Globe"}, "BOX_OFFICE": {"text": "Box office", "icon": "Store"}, "PHONE": {"text": "Phone", "icon": "Phone"}},
+        "MapLocation.kind": {"THEATRE": {"text": "Theatre", "icon": "Theater"}, "CAR_PARK": {"text": "Car park", "icon": "ParkingCircle"}}
+      },
+      "fields": {"Performance.priceAdjustmentPercent": "Price adjustment (%)", "Performance.ticketsSold": "Tickets sold", "Performance.occupancyPercent": "Occupancy (%)", "Production.runtimeMinutes": "Runtime (minutes)", "Ticket.qrCode": "QR code", "MapLocation.latitudeMicro": "Latitude (millionths of a degree)", "MapLocation.longitudeMicro": "Longitude (millionths of a degree)"},
+      "formats": {"Production.poster": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "What's on", "layout": "wide", "view": [
+        {"el": "section", "class": "flex flex-col gap-3 pt-4", "children": [
+          {"el": "use", "view": "curtainArch"},
+          {"el": "h1", "class": "font-heading text-title text-foreground", "text": "This season on our stage"},
+          {"el": "div", "class": "@accentRule"},
+          {"el": "p", "class": "text-muted-foreground max-w-xl", "text": "Every production in the run, then every curtain-up still to come. Pick a show to see its performances and prices."}
+        ]},
+        {"el": "section", "class": "@tintedCanvas mt-8", "children": [
+          {"el": "rail", "title": "In the season", "label": "Productions this season", "variant": "peek", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Production", "public": true, "sort": "openingDate:asc", "limit": 24},
+              "as": "p",
+              "empty": [
+                {"el": "emptyState", "icon": "Drama", "title": "The new season is being cast", "text": "Productions appear here as soon as they are announced. The calendar shows anything already on sale.", "action": {"label": "Open the calendar", "to": "season-calendar"}}
+              ],
+              "children": [
+                {"el": "div", "class": "w-64 shrink-0 snap-start", "children": [
+                  {"el": "card", "image": "$p.poster", "title": "{$p.title}", "subtitle": "{date:$p.openingDate} – {date:$p.closingDate}", "meta": "{$p.runtimeMinutes} minutes", "ratio": "portrait", "to": {"page": "show", "params": {"slug": "$p.slug"}}}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 grid gap-8 lg:grid-cols-[1fr_2fr]", "children": [
+          {"el": "div", "class": "flex flex-col gap-3", "children": [
+            {"el": "p", "class": "@houseLights", "text": "Curtain-ups"},
+            {"el": "h2", "class": "font-heading text-2xl text-foreground", "text": "The next performances"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Choose seats to see the seating map. Seats are held for ten minutes while you check out."},
+            {"el": "a", "to": "season-calendar", "class": "text-sm text-accent underline underline-offset-4", "text": "See the whole season by date"}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "flex flex-col divide-y divide-border border-y border-border",
+            "source": {"entity": "Performance", "public": true, "sort": "startsAt:asc", "limit": 10},
+            "as": "pf",
+            "empty": [
+              {"el": "p", "class": "py-6 text-muted-foreground", "text": "Nothing is on sale right now. New dates go on sale through the season, so check back soon."}
+            ],
+            "children": [
+              {"el": "li", "class": "flex flex-wrap items-center gap-4 py-4", "children": [
+                {"el": "div", "class": "w-24 shrink-0", "children": [
+                  {"el": "p", "class": "@figureNumeral text-2xl", "text": "{day:$pf.startsAt}"},
+                  {"el": "p", "class": "@placeTag", "text": "{weekday:$pf.startsAt} · {time:$pf.startsAt}"}
+                ]},
+                {"el": "div", "class": "flex-1 min-w-40", "children": [
+                  {"el": "a", "class": "font-heading text-lg text-foreground hover:text-accent", "to": {"page": "show", "params": {"slug": "$pf.production.slug"}}, "text": "{$pf.production.title}"},
+                  {"el": "p", "class": "@smallCaps", "text": "{month:$pf.startsAt}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$pf.notes": {"isNull": false}}, "text": "{$pf.notes}"}
+                ]},
+                {"el": "a", "class": "rounded-md border border-accent px-4 py-2 text-sm text-foreground hover:bg-accent hover:text-background", "to": {"page": "seat-picker", "params": {"id": "$pf.id"}}, "text": "Book seats"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "show", "surface": "site", "path": "/shows/[slug]", "title": "{$page.production.title}", "layout": "wide", "load": {"production": {"entity": "Production", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "home", "class": "@smallCaps inline-flex items-center gap-2 hover:text-accent", "children": [{"el": "icon", "icon": "ArrowLeft"}, "What's on"]},
+        {"el": "section", "class": "mt-6 grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "img", "class": "w-full rounded-lg border border-border aspect-[3/4] object-cover", "src": "{$page.production.poster}", "alt": "Poster for {$page.production.title}", "width": 520, "eager": true, "when": {"$page.production.poster": {"isNull": false}}}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "h1", "class": "font-heading text-display text-foreground leading-tight", "text": "{$page.production.title}"},
+            {"el": "div", "class": "@accentRule"},
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Running", "value": "{date:$page.production.openingDate} – {date:$page.production.closingDate}", "icon": "CalendarRange"},
+              {"label": "Runtime", "value": "{$page.production.runtimeMinutes} minutes", "icon": "Clock"}
+            ]},
+            {"el": "p", "class": "text-lede text-muted-foreground whitespace-pre-line", "when": {"$page.production.synopsis": {"isNull": false}}, "text": "{$page.production.synopsis}"},
+            {
+              "el": "each",
+              "source": {"entity": "Performance", "public": true, "filter": {"where": {"production": "$page.production"}}, "sort": "startsAt:asc", "limit": 1},
+              "as": "n",
+              "children": [
+                {"el": "div", "class": "@ticketStub mt-2", "children": [
+                  {"el": "p", "class": "@houseLights", "text": "Next curtain-up"},
+                  {"el": "p", "class": "font-heading text-2xl text-foreground", "text": "{weekday:$n.startsAt} {date:$n.startsAt}, {time:$n.startsAt}"},
+                  {"el": "countdown", "to": "$n.startsAt", "prefix": "Curtain up in", "variant": "clock", "doneText": "The curtain is up"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16 grid gap-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-heading text-2xl text-foreground", "text": "Performances"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-1 mb-6", "text": "Pick a date to choose your seats on the seating map."},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "@stepSpine",
+              "source": {"entity": "Performance", "public": true, "filter": {"where": {"production": "$page.production"}}, "sort": "startsAt:asc", "limit": 60},
+              "as": "pf",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarClock", "title": "No performances on sale yet", "text": "Dates for this production go on sale soon. The season calendar shows everything already selling.", "action": {"label": "Open the calendar", "to": "season-calendar"}}
+              ],
+              "children": [
+                {"el": "li", "class": "@stepItem flex flex-wrap items-center justify-between gap-4", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-heading text-lg text-foreground tabular-nums", "text": "{weekday:$pf.startsAt} {date:$pf.startsAt} · {time:$pf.startsAt}"},
+                    {"el": "p", "class": "@placeTag", "when": {"$pf.doorsOpenAt": {"isNull": false}}, "text": "Doors {time:$pf.doorsOpenAt}"},
+                    {"el": "p", "class": "text-sm text-accent", "when": {"$pf.priceAdjustmentPercent": {"lt": 0}}, "text": "{$pf.priceAdjustmentPercent}% on every band"},
+                    {"el": "p", "class": "text-sm text-accent", "when": {"$pf.priceAdjustmentPercent": {"gt": 0}}, "text": "+{$pf.priceAdjustmentPercent}% on every band"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$pf.notes": {"isNull": false}}, "text": "{$pf.notes}"}
+                  ]},
+                  {"el": "a", "class": "rounded-md border border-accent px-4 py-2 text-sm text-foreground hover:bg-accent hover:text-background", "to": {"page": "seat-picker", "params": {"id": "$pf.id"}}, "text": "Choose seats"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "@tintedCanvas self-start", "children": [
+            {"el": "p", "class": "@houseLights", "text": "Seat prices"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2 mb-4", "text": "Each seat belongs to a band. A performance's adjustment above is applied to the band price."},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "flex flex-col gap-3",
+              "source": {"entity": "PriceBand", "public": true, "sort": "price:desc", "limit": 20},
+              "as": "b",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Prices are being set. They show on the seating map when you choose seats."}
+              ],
+              "children": [
+                {"el": "li", "class": "@itemCard flex items-baseline justify-between gap-4", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-heading text-foreground", "text": "{$b.name}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "when": {"$b.description": {"isNull": false}}, "text": "{$b.description}"}
+                  ]},
+                  {"el": "p", "class": "@columnCount text-xl", "text": "{money:$b.price}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "season-calendar", "surface": "site", "path": "/calendar", "title": "Season calendar", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "The season, by date", "lead": "Every performance on sale. Choose a date's show to see its seats and prices."},
+        {"el": "section", "class": "@tintedCanvas", "children": [
+          {"el": "calendar", "months": 2, "source": {"entity": "Performance", "public": true, "sort": "startsAt:asc", "limit": 100}, "date": "startsAt", "heat": "count"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "font-heading text-2xl text-foreground", "text": "The next two months"},
+          {"el": "div", "class": "@accentRule mt-2 mb-6"},
+          {
+            "el": "each",
+            "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+            "as": "day",
+            "groupBy": {"day": "startsAt"},
+            "source": {"entity": "Performance", "public": true, "range": {"days": 60}, "sort": "startsAt:asc", "limit": 100},
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarDays", "title": "No performances in the next two months", "text": "New dates go on sale through the season. See what's in the programme meanwhile.", "action": {"label": "See what's on", "to": "home"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@namePlate", "children": [
+                {"el": "p", "class": "@houseLights", "text": "{weekday:$day.date}"},
+                {"el": "p", "class": "@figureNumeral", "text": "{date:$day.date}"},
+                {"el": "each", "tag": "ul", "class": "mt-2 flex flex-col gap-2", "source": "$day.items", "as": "pf", "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "class": "flex items-baseline justify-between gap-3 hover:text-accent", "to": {"page": "show", "params": {"slug": "$pf.production.slug"}}, "children": [
+                      {"el": "span", "class": "font-heading text-foreground", "text": "{$pf.production.title}"},
+                      {"el": "span", "class": "@placeTag", "text": "{time:$pf.startsAt}"}
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "find-us", "surface": "site", "path": "/find-us", "title": "Find us", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Find us", "lead": "The theatre, and the car parks a short walk from the stage door."},
+        {"el": "div", "class": "@accentRule mb-8"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-5", "children": [
+          {"el": "div", "class": "lg:col-span-3", "children": [
+            {"el": "map", "source": {"entity": "MapLocation", "public": true, "limit": 50}, "as": "m", "lat": "latitudeMicro", "lng": "longitudeMicro", "title": "{$m.name}"}
+          ]},
+          {
+            "el": "each",
+            "class": "lg:col-span-2 @tintedCanvas flex flex-col gap-4",
+            "source": {"entity": "MapLocation", "public": true, "sort": "kind:asc", "limit": 50},
+            "as": "m",
+            "empty": [
+              {"el": "emptyState", "icon": "MapPinned", "title": "No pins on the map yet", "text": "Call the box office and we'll talk you through the way in.", "action": {"label": "See what's on", "to": "home"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@namePlate", "children": [
+                {"el": "p", "class": "@houseLights", "text": "{$m.kind}"},
+                {"el": "h2", "class": "font-heading text-xl", "text": "{$m.name}"},
+                {"el": "p", "class": "text-sm", "text": "{$m.address}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$m.notes": {"isNull": false}}, "text": "{$m.notes}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "max-w-xl mx-auto px-6 py-16 flex flex-col gap-8", "children": [
+          {"el": "brand"},
+          {"el": "h1", "class": "@signInStatement", "text": "Your seats are waiting in the house."},
+          {"el": "div", "class": "@accentRule"},
+          {"el": "form", "action": {"auth": "signIn"}, "children": [
+            {"el": "field", "name": "email", "label": "Email"},
+            {"el": "field", "name": "password", "label": "Password"},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "text": "Take me in", "pendingText": "Opening the doors…"}
+          ]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+            "First time with us? ",
+            {"el": "a", "to": "join", "class": "text-accent underline", "text": "Create an account"}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "max-w-xl mx-auto px-6 py-16 flex flex-col gap-8", "children": [
+          {"el": "brand"},
+          {"el": "h1", "class": "@signInStatement", "text": "Keep every ticket of the season together."},
+          {"el": "p", "class": "text-muted-foreground", "text": "Your orders and QR codes live here, ready to show at the door."},
+          {"el": "form", "action": {"auth": "register"}, "submit": "Create my account"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+            "Already have an account? ",
+            {"el": "a", "to": "login", "class": "text-accent underline", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "account-home", "surface": "account", "path": "/account", "title": "Your evenings out", "roles": "PATRON", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your evenings out", "lead": "Tickets you hold, orders you've placed, and the next curtain in the house."},
+        {
+          "el": "each",
+          "source": {"entity": "Performance", "public": true, "sort": "startsAt:asc", "range": {"days": 90}, "limit": 1},
+          "as": "p",
+          "tag": "section",
+          "class": "mt-6",
+          "empty": [
+            {"el": "div", "class": "@tintedCanvas", "children": [
+              {"el": "use", "view": "curtainArch"},
+              {"el": "emptyState", "icon": "Drama", "title": "Nothing on sale in the next three months", "text": "The new season goes on sale soon. Have a look at the calendar for what's planned.", "action": {"label": "Open the calendar", "to": "season-calendar"}}
+            ]}
+          ],
+          "children": [
+            {"el": "div", "class": "@ticketStub p-6 sm:p-10 grid gap-6 md:grid-cols-[1fr_auto] md:items-end", "children": [
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "p", "class": "@houseLights", "text": "Next curtain in the house"},
+                {"el": "h2", "class": "font-heading text-display leading-tight text-foreground", "text": "{$p.production}"},
+                {"el": "p", "class": "@placeTag", "text": "{weekday:$p.startsAt} {date:$p.startsAt} · curtain {time:$p.startsAt}"},
+                {"el": "div", "children": [
+                  {"el": "countdown", "to": "$p.startsAt", "prefix": "Curtain up in", "variant": "clock", "warnBelow": 120, "doneText": "The curtain is up"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "a", "to": {"page": "seat-picker", "params": {"id": "$p.id"}}, "class": "inline-flex items-center gap-2 rounded-md bg-primary text-primary-foreground px-5 py-3 font-medium", "children": [{"el": "icon", "icon": "Armchair"}, "Choose seats"]},
+                {"el": "a", "to": "my-tickets", "class": "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "QrCode"}, "Show my QR codes"]}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 mb-4", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "font-heading text-title", "text": "Tickets in your pocket"},
+              {"el": "div", "class": "@accentRule mt-2"}
+            ]},
+            {"el": "a", "to": "my-tickets", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "All tickets"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Ticket", "filter": {"state": ["VALID"]}, "limit": 6},
+            "as": "t",
+            "tag": "div",
+            "class": "@recordRail",
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "No tickets waiting to be scanned. Pick a show below and choose your seats."}
+            ],
+            "children": [
+              {"el": "a", "to": "my-tickets", "class": "@ticketStub min-w-[220px] snap-start", "children": [
+                {"el": "span", "class": "@placeTag", "text": "{$t.performance}"},
+                {"el": "strong", "class": "@figureNumeral", "text": "{$t.seat}"},
+                {"el": "span", "class": "text-sm text-muted-foreground tabular-nums", "text": "{money:$t.price}"},
+                {"el": "code", "class": "text-xs text-accent truncate", "text": "{$t.qrCode}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14 @tintedCanvas", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 mb-5", "children": [
+            {"el": "h2", "class": "font-heading text-title", "text": "Recent orders"},
+            {"el": "a", "to": "my-orders", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "Every order"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Order", "sort": "placedAt:desc", "limit": 4},
+            "as": "o",
+            "tag": "div",
+            "class": "grid gap-4 sm:grid-cols-2",
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "You haven't ordered yet. Your first booking will be listed here with its tickets."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "@namePlate", "children": [
+                {"el": "span", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "strong", "class": "@figureNumeral text-2xl", "text": "{money:$o.total}"},
+                  {"el": "span", "class": "@placeTag", "text": "{$o.orderNumber}"}
+                ]},
+                {"el": "span", "class": "font-heading text-lg", "text": "{$o.performance}"},
+                {"el": "span", "class": "@smallCaps", "text": "Placed {date:$o.placedAt} · {$o.channel} · {$o.state}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "p", "class": "mt-12 text-center text-lede text-muted-foreground", "children": [
+          "Looking for another night out? ",
+          {"el": "a", "to": "home", "class": "text-foreground underline underline-offset-4", "text": "See what's on"}
+        ]}
+      ]},
+      {"id": "seat-picker", "surface": "account", "path": "/account/performances/[id]/seats", "title": "Choose your seats", "roles": "PATRON", "layout": "wide", "load": {"performance": {"entity": "Performance", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "home", "label": "What's on"}, "title": "Choose your seats", "lead": "{$page.performance.production} · {weekday:$page.performance.startsAt} {date:$page.performance.startsAt}, curtain {time:$page.performance.startsAt}"},
+        {"el": "div", "class": "mt-8 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 @tintedCanvas", "children": [
+            {
+              "el": "form",
+              "action": {"procedure": "startOrder"},
+              "initial": {"performance": "$page.performance.id", "channel": "ONLINE", "buyerName": "$user.fullName", "buyerEmail": "$user.email"},
+              "onDone": {"to": {"page": "checkout", "params": {"id": "$result.orderId"}}},
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-1 mb-4", "children": [
+                  {"el": "p", "class": "@houseLights", "text": "Stage this way"},
+                  {"el": "div", "class": "h-1 w-full rounded-full bg-accent/40"}
+                ]},
+                {"el": "choice", "name": "seat", "as": "s", "source": {"entity": "Seat", "sort": "section:asc", "limit": 100}, "class": "grid gap-3 grid-cols-2 sm:grid-cols-3 md:grid-cols-4", "option": {
+                  "class": "@itemCard cursor-pointer flex flex-col gap-1 aria-checked:border-accent aria-checked:ring-2 aria-checked:ring-accent",
+                  "children": [
+                    {"el": "span", "class": "@placeTag", "text": "{$s.section}"},
+                    {"el": "strong", "class": "@figureNumeral text-2xl", "text": "{$s.row}{$s.number}"},
+                    {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$s.priceBand}"},
+                    {"el": "span", "class": "inline-flex items-center gap-1 text-xs text-accent", "when": {"$s.accessible": true}, "children": [{"el": "icon", "icon": "Accessibility"}, "Accessible"]}
+                  ]
+                }},
+                {"el": "div", "class": "mt-6 grid gap-4 sm:grid-cols-2", "children": [
+                  {"el": "field", "name": "buyerName", "label": "Name for the tickets"},
+                  {"el": "field", "name": "buyerEmail", "label": "Email for the QR codes"}
+                ]},
+                {"el": "error"},
+                {"el": "div", "class": "mt-6", "children": [
+                  {"el": "button", "action": "submit", "text": "Hold this seat", "pendingText": "Holding…"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "div", "class": "@nextStepNote flex flex-col gap-4", "children": [
+              {"el": "p", "class": "@houseLights", "text": "What happens next"},
+              {"el": "div", "class": "@stepSpine", "children": [
+                {"el": "div", "class": "@stepItem", "children": [
+                  {"el": "p", "class": "text-foreground", "text": "Pick a seat"},
+                  {"el": "p", "text": "Seats are listed by section, with accessible seats marked. If it has just been sold, we'll say so here."}
+                ]},
+                {"el": "div", "class": "@stepItem", "children": [
+                  {"el": "p", "class": "text-foreground", "text": "We hold it for 10 minutes"},
+                  {"el": "p", "text": "At checkout you can add more seats for the same performance and confirm payment."}
+                ]},
+                {"el": "div", "class": "@stepItem", "children": [
+                  {"el": "p", "class": "text-foreground", "text": "Tickets by email"},
+                  {"el": "p", "text": "Once paid, every ticket gets its own QR code, emailed to you and kept under My tickets."}
+                ]}
+              ]},
+              {"el": "p", "class": "@smallCaps", "text": "Prices follow the seat's band and this performance's adjustment"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "checkout", "surface": "account", "path": "/account/checkout/[id]", "title": "Checkout", "roles": "PATRON", "layout": "wide", "load": {"order": {"entity": "Order", "by": {"id": "$param.id"}, "live": 5}}, "view": [
+        {"el": "pageHeader", "title": "Checkout", "lead": "Order {$page.order.orderNumber} · {$page.order.performance}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 @tintedCanvas", "children": [
+            {"el": "wizard", "onDone": {"to": {"page": "my-order", "params": {"id": "$page.order.id"}}}, "header": [{"el": "steps", "variant": "bar"}], "steps": [
+              {"id": "seats", "title": "Your seats", "children": [
+                {"el": "h2", "class": "font-heading text-title", "text": "The seats you chose"},
+                {
+                  "el": "dataTable",
+                  "source": {"entity": "Ticket", "filter": {"where": {"order": "$page.order"}}, "limit": 20},
+                  "as": "t",
+                  "columns": [
+                    {"label": "Seat", "value": "{$t.seat}"},
+                    {"label": "Price", "value": "{money:$t.price}", "align": "end"}
+                  ],
+                  "empty": "No seats on this order yet. Go back to the seating map to choose some."
+                },
+                {"el": "button", "action": "submit", "text": "These are my seats"}
+              ]},
+              {"id": "details", "title": "Your details", "children": [
+                {"el": "h2", "class": "font-heading text-title", "text": "Who the tickets are for"},
+                {"el": "facts", "record": "$page.order", "fields": ["buyerName", "buyerEmail", "channel"]},
+                {"el": "div", "class": "flex gap-3", "children": [
+                  {"el": "button", "action": "back", "text": "Back"},
+                  {"el": "button", "action": "submit", "text": "Continue"}
+                ]}
+              ]},
+              {"id": "pay", "title": "Confirm and pay", "run": {"transition": "orderFlow.pay", "record": "$page.order"}, "children": [
+                {"el": "p", "class": "@smallCaps", "text": "Total"},
+                {"el": "p", "class": "@figureNumeral text-display", "text": "{money:$page.order.total}"},
+                {"el": "error"},
+                {"el": "div", "class": "flex gap-3", "children": [
+                  {"el": "button", "action": "back", "text": "Back"},
+                  {"el": "button", "action": "submit", "text": "Confirm payment", "pendingText": "Confirming…"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "@nextStepNote flex flex-col gap-3", "children": [
+            {"el": "p", "class": "@houseLights", "text": "Seats held"},
+            {"el": "div", "when": {"$page.order.state": "PENDING"}, "children": [
+              {"el": "countdown", "to": "$page.order.holdExpiresAt", "prefix": "Released in", "variant": "pill", "warnBelow": 3, "doneText": "Your hold has ended and the seats are back on sale."}
+            ]},
+            {"el": "p", "text": "We hold your seats for 10 minutes while you check out. If time runs out they go back on sale."},
+            {"el": "p", "text": "Once payment is confirmed each ticket gets its own QR code, emailed to you and kept under My tickets."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-tickets", "surface": "account", "path": "/account/tickets", "title": "My tickets", "roles": "PATRON", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My tickets", "lead": "Show the QR code at the door; each one scans once."},
+        {
+          "el": "each",
+          "source": {"entity": "Ticket", "sort": "performance:desc", "limit": 50},
+          "as": "t",
+          "class": "@tintedCanvas @cardGrid",
+          "empty": [
+            {"el": "emptyState", "icon": "Ticket", "title": "No tickets yet", "text": "Pick a performance and choose your seats.", "action": {"label": "See what's on", "to": "home"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@ticketStub", "children": [
+              {"el": "p", "class": "@houseLights", "text": "{$t.performance}"},
+              {"el": "p", "class": "@figureNumeral", "text": "{$t.seat}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "{money:$t.price}"},
+              {"el": "div", "children": [{"el": "status", "value": "$t.state", "audience": "customer"}]},
+              {"el": "code", "class": "@smallCaps break-all", "text": "{$t.qrCode}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "PATRON", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My orders"},
+        {
+          "el": "each",
+          "source": {"entity": "Order", "sort": "placedAt:desc", "limit": 50},
+          "as": "o",
+          "class": "@tintedCanvas @cardGrid",
+          "empty": [
+            {"el": "emptyState", "icon": "Receipt", "title": "No orders yet", "text": "Your orders appear here once you book seats.", "action": {"label": "See what's on", "to": "home"}}
+          ],
+          "children": [
+            {"el": "a", "class": "@namePlate", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "children": [
+              {"el": "span", "class": "@figureNumeral", "text": "{money:$o.total}"},
+              {"el": "span", "class": "font-heading", "text": "{$o.performance}"},
+              {"el": "span", "class": "@placeTag", "text": "{$o.orderNumber} · {$o.channel} · {date:$o.placedAt}"}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$o.state", "audience": "customer"}]}
+          ]
+        }
+      ]},
+      {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.order.orderNumber}", "roles": "PATRON", "layout": "wide", "load": {"order": {"entity": "Order", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-orders", "label": "All orders"}, "eyebrow": "{$page.order.performance}", "title": "Order {$page.order.orderNumber}", "lead": "Placed {datetime:$page.order.placedAt} · {money:$page.order.total}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.order.state", "audience": "customer"}]}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-7 flex flex-col gap-6", "children": [
+            {"el": "div", "class": "@nextStepNote flex flex-col gap-3", "when": {"$page.order.state": "PENDING"}, "children": [
+              {"el": "p", "class": "@houseLights", "text": "Your seats are held"},
+              {"el": "div", "children": [
+                {"el": "countdown", "to": "$page.order.holdExpiresAt", "prefix": "Released in", "variant": "pill", "warnBelow": 3, "doneText": "The hold has ended and the seats are back on sale"}
+              ]},
+              {"el": "p", "class": "text-foreground", "text": "Confirm payment before the hold ends. Your QR codes are issued the moment it goes through."},
+              {"el": "div", "children": [
+                {"el": "button", "action": {"transition": "orderFlow.pay", "record": "$page.order"}, "text": "Confirm payment", "pendingText": "Confirming…"}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "font-heading text-title", "text": "The story of this order"},
+              {"el": "div", "class": "@accentRule mt-2 mb-5"},
+              {"el": "div", "class": "@stepSpine", "children": [
+                {"el": "block", "block": {
+                  "type": "timeline",
+                  "record": "order",
+                  "workflow": "orderFlow",
+                  "audience": "customer"
+                }}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-5 flex flex-col gap-6", "children": [
+            {"el": "div", "class": "@tintedCanvas flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-title", "text": "Your tickets"},
+              {
+                "el": "each",
+                "source": {"entity": "Ticket", "filter": {"where": {"order": "$page.order"}}, "limit": 20},
+                "as": "t",
+                "tag": "div",
+                "class": "flex flex-col gap-3",
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground text-sm", "text": "No seats on this order yet. Choose seats for the performance to add them."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ticketStub", "children": [
+                    {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                      {"el": "strong", "class": "@figureNumeral text-2xl", "text": "{$t.seat}"},
+                      {"el": "status", "value": "$t.state", "audience": "customer"}
+                    ]},
+                    {"el": "p", "class": "@placeTag", "text": "{money:$t.price}"},
+                    {"el": "code", "class": "text-sm text-accent break-all", "when": {"$t.qrCode": {"isNull": false}}, "text": "{$t.qrCode}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "when": {"$t.qrCode": {"isNull": true}}, "text": "QR code arrives once payment is confirmed"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "facts", "record": "$page.order", "fields": ["buyerName", "buyerEmail", "channel", "total"], "variant": "list"}
+          ]}
+        ]}
+      ]},
+      {"id": "account-profile", "surface": "account", "path": "/account/profile", "title": "Your details", "roles": "PATRON", "layout": "narrow", "load": {"me": {"principal": "Patron"}}, "view": [
+        {"el": "pageHeader", "lead": "The name, email and phone we use on your orders."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Patron",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "phone"]
+        }}
+      ]},
+      {"id": "box-office-desk", "surface": "boxoffice", "path": "/box-office", "title": "Box office desk", "roles": "BOX_OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Box office desk", "lead": "Click a performance to sell seats to a walk-up or phone buyer.", "actions": [
+          {"label": "All performances", "to": "desk-performances", "icon": "CalendarClock", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_22rem]", "children": [
+          {"el": "section", "class": "flex flex-col gap-3", "label": "Today on stage", "children": [
+            {"el": "board", "source": {"entity": "Performance", "range": {"days": 1}, "sort": "startsAt:asc"}, "columns": ["ON_SALE", "CLOSED"], "as": "p", "title": "{time:$p.startsAt} · {$p.production}", "subtitle": "Doors {time:$p.doorsOpenAt}", "meta": "{plural:$p.ticketsSold|# seat sold|# seats sold} · {$p.occupancyPercent}% full", "to": {"page": "desk-sell", "params": {"id": "$p.id"}}, "live": 30}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between gap-3", "children": [
+              {"el": "h2", "class": "font-heading text-xl text-foreground", "text": "Seats on hold"},
+              {"el": "stat", "class": "@columnCount text-2xl", "source": {"entity": "Order", "filter": {"state": ["PENDING"]}}}
+            ]},
+            {"el": "p", "class": "@houseLights", "text": "Released after 10 minutes unpaid"},
+            {
+              "el": "each",
+              "source": {"entity": "Order", "filter": {"state": ["PENDING"]}, "sort": "holdExpiresAt:asc", "limit": 8},
+              "as": "o",
+              "live": 15,
+              "tag": "div",
+              "class": "flex flex-col gap-3",
+              "empty": [
+                {"el": "emptyState", "icon": "Hourglass", "title": "No seats are on hold", "text": "A sale that is started but not paid waits here until its hold runs out."}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "desk-order", "params": {"id": "$o.id"}}, "class": "@ticketStub hover:border-accent", "children": [
+                  {"el": "span", "class": "@smallCaps", "text": "{$o.orderNumber} · {$o.channel}"},
+                  {"el": "strong", "class": "font-heading text-lg text-foreground", "text": "{$o.buyerName}"},
+                  {"el": "span", "class": "flex items-center justify-between gap-2", "children": [
+                    {"el": "span", "class": "tabular-nums text-sm text-muted-foreground", "text": "{money:$o.total}"},
+                    {"el": "countdown", "to": "$o.holdExpiresAt", "prefix": "Releases in", "variant": "pill", "warnBelow": 3, "doneText": "Hold ended"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 @tintedCanvas flex flex-col gap-3", "children": [
+          {"el": "h2", "class": "font-heading text-title text-foreground", "text": "A patron on the phone? Find their order"},
+          {"el": "div", "class": "@accentRule"},
+          {"el": "block", "block": {
+            "type": "table",
+            "entity": "Order",
+            "columns": ["orderNumber", "buyerName", "performance", "channel", "total", "state"],
+            "search": true,
+            "sort": "placedAt:desc",
+            "pageSize": 8,
+            "rowLink": {"page": "desk-order"},
+            "empty": "No order matches. Try the buyer's email or the order number from their confirmation."
+          }}
+        ]}
+      ]},
+      {"id": "desk-sell", "surface": "boxoffice", "path": "/box-office/performances/[id]/sell", "title": "Sell tickets", "roles": "BOX_OFFICE", "layout": "wide", "load": {"performance": {"entity": "Performance", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "box-office-desk", "label": "Back to the desk"}, "eyebrow": "{$page.performance.code}", "title": "{$page.performance.production}", "lead": "{weekday:$page.performance.startsAt} {date:$page.performance.startsAt} at {time:$page.performance.startsAt} · {plural:$page.performance.ticketsSold|# seat sold|# seats sold}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "div", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "when": {"not": {"$page.performance.state": "ON_SALE"}}, "class": "@nextStepNote", "children": [
+              {"el": "p", "text": "This performance is not on sale, so no seats can be held for it. Ask the theatre manager to reopen sales."}
+            ]},
+            {
+              "el": "form",
+              "when": {"$page.performance.state": "ON_SALE"},
+              "action": {"procedure": "startOrder"},
+              "initial": {"performance": "$page.performance.id", "channel": "BOX_OFFICE"},
+              "onDone": {"to": {"page": "desk-checkout", "params": {"id": "$result.orderId"}}, "toast": "Seat held for 10 minutes"},
+              "class": "flex flex-col gap-6",
+              "children": [
+                {"el": "div", "class": "@tintedCanvas flex flex-col gap-4", "children": [
+                  {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                    {"el": "h2", "class": "font-heading text-title text-foreground", "text": "Choose the first seat"},
+                    {"el": "span", "class": "@houseLights", "text": "Stage this way"}
+                  ]},
+                  {"el": "choice", "name": "seat", "as": "s", "source": {"entity": "Seat", "sort": "row:asc", "limit": 100}, "class": "grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4", "option": {
+                    "class": "@itemCard flex flex-col gap-1 cursor-pointer hover:border-accent aria-checked:border-accent aria-checked:bg-muted",
+                    "children": [
+                      {"el": "span", "class": "@placeTag", "text": "{$s.section}"},
+                      {"el": "strong", "class": "@figureNumeral text-2xl", "text": "{$s.row}{$s.number}"},
+                      {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$s.priceBand}"},
+                      {"el": "span", "when": {"$s.accessible": true}, "class": "flex items-center gap-1 text-xs text-accent", "children": [{"el": "icon", "icon": "Accessibility"}, "Accessible"]}
+                    ]
+                  }}
+                ]},
+                {"el": "div", "class": "grid gap-4 sm:grid-cols-2", "children": [
+                  {"el": "field", "name": "buyerName", "label": "Buyer's name", "autoComplete": "name"},
+                  {"el": "field", "name": "buyerEmail", "label": "Buyer's email", "hint": "Tickets and QR codes go to this address once paid.", "autoComplete": "email"},
+                  {"el": "field", "name": "channel", "label": "Sold at", "type": "pills", "wide": true}
+                ]},
+                {"el": "error"},
+                {"el": "div", "children": [
+                  {"el": "button", "action": "submit", "text": "Hold seat and continue", "pendingText": "Holding the seat…"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "@nextStepNote flex flex-col gap-3", "children": [
+              {"el": "p", "class": "@houseLights", "text": "What happens next"},
+              {"el": "p", "text": "The seat is held for 10 minutes. On the next screen you can add more seats for the same buyer, then take payment."},
+              {"el": "p", "text": "A seat already sold for this performance is refused with a message; pick another."},
+              {"el": "p", "text": "Once payment is confirmed, each ticket gets its own QR code and is emailed to the buyer."}
+            ]},
+            {"el": "facts", "variant": "list", "record": "$page.performance", "fields": ["doorsOpenAt", "priceAdjustmentPercent", "occupancyPercent"]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-checkout", "surface": "boxoffice", "path": "/box-office/checkout/[id]", "title": "Desk checkout", "roles": "BOX_OFFICE", "layout": "wide", "load": {"order": {"entity": "Order", "by": {"id": "$param.id"}, "live": 5}}, "view": [
+        {"el": "pageHeader", "back": {"to": "box-office-desk", "label": "Back to the desk"}, "eyebrow": "Order {$page.order.orderNumber}", "title": "Desk checkout", "lead": "{$page.order.performance} · for {$page.order.buyerName}"},
+        {"el": "div", "when": {"not": {"$page.order.state": "PENDING"}}, "class": "@nextStepNote flex flex-col gap-3", "children": [
+          {"el": "p", "text": "This order is no longer waiting for payment."},
+          {"el": "div", "children": [{"el": "status", "value": "$page.order.state"}]},
+          {"el": "a", "to": {"page": "desk-order", "params": {"id": "$page.order.id"}}, "class": "text-accent underline", "text": "Open the order"}
+        ]},
+        {"el": "div", "when": {"$page.order.state": "PENDING"}, "class": "grid gap-8 lg:grid-cols-[1fr_20rem]", "children": [
+          {
+            "el": "wizard",
+            "onDone": {"to": {"page": "desk-order", "params": {"id": "$page.order.id"}}},
+            "header": [
+              {"el": "div", "class": "flex flex-wrap items-center justify-between gap-3 pb-4", "children": [
+                {"el": "steps", "variant": "bar"},
+                {"el": "countdown", "to": "$page.order.holdExpiresAt", "prefix": "Seats held for", "variant": "pill", "warnBelow": 3, "doneText": "The hold has ended; these seats may be released"}
+              ]}
+            ],
+            "steps": [
+              {"id": "seats", "title": "Seats", "children": [
+                {"el": "div", "class": "@tintedCanvas flex flex-col gap-4", "children": [
+                  {"el": "h2", "class": "font-heading text-title text-foreground", "text": "Seats in this order"},
+                  {
+                    "el": "each",
+                    "source": {"entity": "Ticket", "filter": {"where": {"order": "$page.order.id"}}, "limit": 50},
+                    "as": "t",
+                    "live": 5,
+                    "tag": "div",
+                    "class": "@cardGrid",
+                    "empty": [
+                      {"el": "emptyState", "icon": "Armchair", "title": "No seats yet", "text": "Add a seat from the panel beside this checkout."}
+                    ],
+                    "children": [
+                      {"el": "div", "class": "@ticketStub", "children": [
+                        {"el": "span", "class": "@placeTag", "text": "Seat"},
+                        {"el": "strong", "class": "@figureNumeral text-2xl", "text": "{$t.seat}"},
+                        {"el": "span", "class": "@columnCount", "text": "{money:$t.price}"}
+                      ]}
+                    ]
+                  }
+                ]},
+                {"el": "div", "class": "pt-4", "children": [{"el": "button", "action": "submit", "text": "Seats are right"}]}
+              ]},
+              {"id": "buyer", "title": "Buyer", "children": [
+                {"el": "div", "class": "@namePlate", "children": [
+                  {"el": "span", "class": "@smallCaps", "text": "Buyer"},
+                  {"el": "strong", "class": "font-heading text-2xl text-foreground", "text": "{$page.order.buyerName}"},
+                  {"el": "facts", "variant": "list", "record": "$page.order", "fields": ["buyerEmail", "channel"]},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Tickets and QR codes are emailed to this address once payment is confirmed."}
+                ]},
+                {"el": "div", "class": "flex gap-3 pt-4", "children": [
+                  {"el": "button", "action": "back", "text": "Back"},
+                  {"el": "button", "action": "submit", "text": "Details are right"}
+                ]}
+              ]},
+              {"id": "confirm", "title": "Confirm payment", "run": {"transition": "orderFlow.pay", "record": "$page.order"}, "children": [
+                {"el": "div", "class": "flex flex-col items-start gap-2 py-4", "children": [
+                  {"el": "span", "class": "@houseLights", "text": "To take"},
+                  {"el": "strong", "class": "font-heading text-display tabular-nums text-foreground", "text": "{money:$page.order.total}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Take the money at the desk or over the phone, then confirm it here."}
+                ]},
+                {"el": "error"},
+                {"el": "div", "class": "flex gap-3", "children": [
+                  {"el": "button", "action": "back", "text": "Back"},
+                  {"el": "button", "action": "submit", "text": "Confirm payment", "pendingText": "Confirming…"}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "form", "action": {"procedure": "addSeat", "record": "$page.order"}, "class": "@itemCard flex flex-col gap-3", "children": [
+              {"el": "h3", "class": "font-heading text-lg text-foreground", "text": "Add another seat"},
+              {"el": "choice", "name": "seat", "as": "s", "source": {"entity": "Seat", "sort": "row:asc", "limit": 100}, "class": "grid grid-cols-3 gap-2 max-h-72 overflow-y-auto", "option": {
+                "class": "border border-border rounded-md p-2 text-center cursor-pointer hover:border-accent aria-checked:border-accent aria-checked:bg-muted",
+                "children": [
+                  {"el": "span", "class": "@placeTag block", "text": "{$s.section}"},
+                  {"el": "strong", "class": "tabular-nums", "text": "{$s.row}{$s.number}"}
+                ]
+              }},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "text": "Add seat", "pendingText": "Holding…"}
+            ]},
+            {"el": "div", "class": "@nextStepNote flex flex-col gap-2", "children": [
+              {"el": "p", "class": "@houseLights", "text": "Before you confirm"},
+              {"el": "p", "text": "Seats stay held for 10 minutes from the start of the sale. If payment isn't confirmed by then, they go back on sale."},
+              {"el": "p", "text": "Confirming payment issues each ticket a QR code and emails them to the buyer."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-orders", "surface": "boxoffice", "path": "/box-office/orders", "title": "Orders", "roles": "BOX_OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every order, newest first."},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Order",
+          "titleField": "orderNumber",
+          "fields": ["performance", "buyerName", "channel"],
+          "rowLink": {"page": "desk-order"},
+          "sort": "placedAt:desc"
+        }}
+      ]},
+      {"id": "desk-order", "surface": "boxoffice", "path": "/box-office/orders/[id]", "title": "Order {$page.order.orderNumber}", "roles": "BOX_OFFICE", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-orders", "label": "Orders"}, "title": "{$page.r.orderNumber}", "lead": "The buyer, the seats and what you can do with this order.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "tickets",
+                "columns": ["seat", "price", "qrCode", "state"],
+                "title": "Tickets"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-tickets", "surface": "boxoffice", "path": "/box-office/tickets", "title": "Tickets", "roles": "BOX_OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tickets per performance, with scan status."},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Ticket",
+          "titleField": "state",
+          "fields": ["performance", "seat", "price"]
+        }}
+      ]},
+      {"id": "desk-performances", "surface": "boxoffice", "path": "/box-office/performances", "title": "Performances", "roles": "BOX_OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Performances", "lead": "Every showing by where it stands. Close sales when the house is full, or open a performance to sell seats."},
+        {"el": "div", "class": "@tintedCanvas", "children": [
+          {"el": "board", "source": {"entity": "Performance"}, "as": "p", "columns": ["ON_SALE", "CLOSED", "DRAFT", "COMPLETED"], "title": "{datetime:$p.startsAt}", "subtitle": "{$p.production}", "meta": "{$p.ticketsSold} sold · {$p.occupancyPercent}% full · {$p.priceAdjustmentPercent}% price", "progress": "$p.occupancyPercent", "to": {"page": "desk-sell", "params": {"id": "$p.id"}}, "live": 30}
+        ]}
+      ]},
+      {"id": "desk-calendar", "surface": "boxoffice", "path": "/box-office/calendar", "title": "Season calendar", "roles": "BOX_OFFICE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Season calendar", "lead": "Pick a performance to sell its seats."},
+        {"el": "schedule", "variant": "agenda", "view": "month", "source": {"entity": "Performance"}, "start": "startsAt", "minutes": 150, "skip": ["CANCELLED"], "as": "p", "title": "{$p.production}", "subtitle": "{$p.occupancyPercent}% full", "to": {"page": "desk-sell", "params": {"id": "$p.id"}}, "live": 60}
+      ]},
+      {"id": "door-tonight", "surface": "door", "path": "/door", "title": "Tonight at the door", "roles": "DOOR_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Tonight at the door", "lead": "Every performance on today, when its doors open, and how many are in.", "actions": [{"label": "Start scanning", "to": "door-scan", "icon": "ScanLine"}]},
+        {"el": "div", "class": "@accentRule mb-6"},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "Tickets scanned in today", "entity": "Ticket", "state": ["SCANNED"], "period": "today"},
+          {"label": "Performances on today", "entity": "Performance", "state": ["ON_SALE", "CLOSED"], "period": "today"}
+        ]},
+        {
+          "el": "each",
+          "class": "@tintedCanvas @cardGrid mt-8",
+          "source": {"entity": "Performance", "filter": {"state": ["ON_SALE", "CLOSED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 20},
+          "as": "p",
+          "live": 15,
+          "empty": [
+            {"el": "div", "class": "@tintedCanvas mt-8", "children": [
+              {"el": "use", "view": "curtainArch"},
+              {"el": "emptyState", "icon": "DoorClosed", "title": "No performances tonight", "text": "The house is dark today. Scanned tickets from earlier shows are under Scanned in.", "action": {"label": "See scanned tickets", "to": "door-scanned"}}
+            ]}
+          ],
+          "children": [
+            {"el": "article", "class": "@namePlate gap-4", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@houseLights", "text": "Curtain up"},
+                  {"el": "p", "class": "font-heading text-display tabular-nums leading-none", "text": "{time:$p.startsAt}"}
+                ]},
+                {"el": "div", "children": [{"el": "status", "value": "$p.state"}]}
+              ]},
+              {"el": "h2", "class": "font-heading text-title text-foreground", "text": "{$p.production}"},
+              {"el": "p", "class": "@smallCaps", "when": {"$p.doorsOpenAt": {"isNull": false}}, "text": "Doors open {time:$p.doorsOpenAt}"},
+              {"el": "div", "class": "grid grid-cols-2 gap-3 border-t border-border pt-3", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@smallCaps", "text": "Sold"},
+                  {"el": "p", "class": "@figureNumeral", "text": "{number:$p.ticketsSold}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@smallCaps", "text": "Scanned in"},
+                  {"el": "stat", "class": "@figureNumeral text-accent", "source": {
+                    "entity": "Ticket",
+                    "filter": {"state": ["SCANNED"], "where": {"performance": "$p.id"}}
+                  }}
+                ]}
+              ]},
+              {"el": "a", "class": "inline-flex items-center justify-center gap-2 rounded-lg bg-primary text-primary-foreground px-5 py-4 text-lg font-medium", "to": {"page": "door-scan", "query": {"performance": "$p.id"}}, "children": [{"el": "icon", "icon": "ScanLine"}, "Start scanning"]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "door-scan", "surface": "door", "path": "/door/scan", "title": "Door scan", "roles": "DOOR_STAFF", "layout": "wide", "query": {"performance": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "The entrance", "title": "Door scan", "lead": "Pick the performance, then scan or type each ticket's code as patrons come through."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "form", "name": "scanTicketForm", "class": "@tintedCanvas flex flex-col gap-6", "action": {"procedure": "scanTicket"}, "initial": {"performance": "$query.performance"}, "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "p", "class": "@houseLights", "text": "Tonight's performance"},
+              {
+                "el": "choice",
+                "name": "performance",
+                "as": "p",
+                "source": {"entity": "Performance", "filter": {"state": ["ON_SALE", "CLOSED"]}, "range": {"days": 2}, "sort": "startsAt:asc", "limit": 12},
+                "class": "grid gap-3 sm:grid-cols-2",
+                "option": {"class": "@itemCard cursor-pointer flex flex-col gap-1 aria-checked:border-accent aria-checked:ring-1 aria-checked:ring-accent", "children": [
+                  {"el": "span", "class": "@figureNumeral", "text": "{time:$p.startsAt}"},
+                  {"el": "span", "class": "font-heading text-lg", "text": "{$p.production}"},
+                  {"el": "span", "class": "@placeTag", "text": "{weekday:$p.startsAt} {date:$p.startsAt} · doors {time:$p.doorsOpenAt}"}
+                ]}
+              }
+            ]},
+            {"el": "div", "class": "@ticketStub gap-3", "children": [
+              {"el": "field", "name": "code", "label": "Ticket code", "placeholder": "Scan the QR or type the code", "autoComplete": "off", "hint": "A handheld scanner types straight into this box; press Enter to check the ticket."},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "self-start", "text": "Check ticket", "pendingText": "Checking…"}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-5", "children": [
+            {"el": "div", "class": "@nextStepNote flex flex-col gap-3", "children": [
+              {"el": "p", "class": "@houseLights", "text": "What you'll see"},
+              {"el": "p", "text": "A valid ticket is marked scanned in at once and the patron can go through."},
+              {"el": "p", "text": "A ticket already used is turned away with the time it was scanned. Void tickets and tickets for another performance are turned away too: send the patron to the box office."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "font-heading text-xl", "text": "Just through the door"},
+                {"el": "a", "to": "door-scanned", "class": "@smallCaps underline", "text": "All scanned"}
+              ]},
+              {"el": "span", "class": "@accentRule block"},
+              {
+                "el": "each",
+                "source": {"entity": "Ticket", "filter": {"state": ["SCANNED"]}, "sort": "scannedAt:desc", "limit": 6},
+                "as": "t",
+                "live": 10,
+                "tag": "ul",
+                "class": "flex flex-col gap-2",
+                "empty": [
+                  {"el": "emptyState", "icon": "ScanLine", "title": "No one scanned in yet", "text": "The first ticket you check will appear here."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@itemCard flex items-center justify-between gap-3 p-3", "children": [
+                    {"el": "span", "class": "font-heading tabular-nums", "text": "{$t.seat}"},
+                    {"el": "span", "class": "@placeTag", "text": "{time:$t.scannedAt}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "door-scanned", "surface": "door", "path": "/door/scanned", "title": "Scanned in", "roles": "DOOR_STAFF", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone already through the door.", "actions": [{"label": "New ticket", "to": "door-scan", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Ticket",
+          "titleField": "state",
+          "fields": ["performance", "seat", "price"]
+        }}
+      ]},
+      {"id": "manager-dashboard", "surface": "manage", "path": "/manage", "title": "Season dashboard", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "The season", "title": "Season dashboard", "lead": "What is on sale, what is still in draft, and how the house is filling.", "actions": [
+          {"label": "New performance", "to": "performance-new", "icon": "CalendarPlus"},
+          {"label": "Sales reports", "to": "manager-reports", "icon": "ChartPie", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Revenue on sale now", "entity": "Performance", "state": ["ON_SALE"], "metric": "sum.revenue", "format": "money", "to": {"page": "manager-reports"}},
+          {"label": "Tickets sold for on-sale performances", "entity": "Performance", "state": ["ON_SALE"], "metric": "sum.ticketsSold"},
+          {"label": "Drafts waiting to go on sale", "entity": "Performance", "state": ["DRAFT"], "to": {"page": "performances"}},
+          {"label": "Orders awaiting payment", "entity": "Order", "state": ["PENDING"], "to": {"page": "manager-orders"}}
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-3", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "h2", "class": "font-heading text-title text-foreground", "text": "The playbill, by state"},
+              {"el": "div", "class": "@accentRule"}
+            ]},
+            {"el": "a", "to": "performances", "class": "@houseLights", "text": "Open the full board"}
+          ]},
+          {"el": "board", "variant": "columns", "source": {"entity": "Performance"}, "as": "p", "columns": ["ON_SALE", "DRAFT", "CLOSED", "COMPLETED"], "title": "{datetime:$p.startsAt}", "subtitle": "{$p.production}", "meta": "{$p.ticketsSold} sold · {$p.occupancyPercent}% full · {$p.priceAdjustmentPercent}% price", "progress": "$p.occupancyPercent", "to": {"page": "performance", "params": {"id": "$p.id"}}, "limit": 12, "live": 30}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-8 lg:grid-cols-3 @tintedCanvas", "children": [
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "chart", "type": "donut", "source": {"entity": "Ticket", "filter": {"state": ["VALID", "SCANNED"]}, "limit": 100}, "field": "count", "group": "seat", "title": "Tickets sold per price band"}
+          ]},
+          {"el": "div", "class": "flex flex-col justify-center gap-3", "children": [
+            {"el": "p", "class": "@smallCaps", "text": "Read the house"},
+            {"el": "p", "class": "font-heading text-lede text-foreground", "text": "Every valid or scanned ticket this season, split by the band its seat belongs to."},
+            {"el": "a", "to": "price-bands", "class": "@houseLights", "text": "Adjust price bands"}
+          ]}
+        ]}
+      ]},
+      {"id": "manager-reports", "surface": "manage", "path": "/manage/reports", "title": "Sales reports", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Sales", "title": "Sales reports", "lead": "Tickets, revenue and occupancy across the season and the week ahead."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-5", "children": [
+          {"el": "div", "class": "lg:col-span-2 @tintedCanvas", "children": [
+            {"el": "chart", "type": "donut", "source": {"entity": "Ticket", "filter": {"state": ["VALID", "SCANNED"]}, "limit": 100}, "field": "count", "group": "performance", "title": "Tickets sold per performance, whole season"}
+          ]},
+          {"el": "div", "class": "lg:col-span-3", "children": [
+            {"el": "chart", "source": {"entity": "Performance", "limit": 100}, "field": "revenue", "date": "startsAt", "by": "week", "periods": 12, "format": "money", "mark": "area", "title": "Revenue by week of performance", "compare": true}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "font-heading text-title text-foreground", "text": "The week ahead"},
+            {"el": "div", "class": "@accentRule"}
+          ]},
+          {"el": "p", "class": "text-sm text-muted-foreground max-w-xl", "text": "Every performance in the next seven days, with what it has sold so far. The weekly summary email to the manager carries the same figures."},
+          {
+            "el": "dataTable",
+            "variant": "cards",
+            "source": {"entity": "Performance", "range": {"days": 7}, "sort": "startsAt:asc", "limit": 50},
+            "as": "p",
+            "caption": "Performances in the next seven days",
+            "columns": [
+              {"label": "Performance", "value": "{$p.production}"},
+              {"label": "Curtain up", "value": "{datetime:$p.startsAt}"},
+              {"label": "Tickets sold", "value": "{$p.ticketsSold}", "align": "end"},
+              {"label": "Revenue", "value": "{money:$p.revenue}", "align": "end"},
+              {"label": "Occupancy", "value": "{$p.occupancyPercent}%", "align": "end", "hide": "sm"},
+              {"label": "Status", "status": "$p.state"}
+            ],
+            "to": {"page": "performance", "params": {"id": "$p.id"}},
+            "empty": "No performances in the next seven days. Add one from Performances."
+          }
+        ]},
+        {"el": "section", "class": "mt-12 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "font-heading text-title text-foreground", "text": "The whole season"},
+            {"el": "div", "class": "@accentRule"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "lined",
+            "zebra": true,
+            "source": {"entity": "Performance", "sort": "startsAt:asc", "limit": 100},
+            "as": "p",
+            "caption": "Every performance this season",
+            "columns": [
+              {"label": "Performance", "value": "{$p.production}"},
+              {"label": "Date", "value": "{date:$p.startsAt}"},
+              {"label": "Sold", "value": "{$p.ticketsSold}", "align": "end"},
+              {"label": "Revenue", "value": "{money:$p.revenue}", "align": "end"},
+              {"label": "Occupancy", "value": "{$p.occupancyPercent}%", "align": "end", "hide": "sm"},
+              {"label": "Status", "status": "$p.state"}
+            ],
+            "to": {"page": "performance", "params": {"id": "$p.id"}},
+            "empty": "No performances yet. Plan the first one from Performances."
+          }
+        ]}
+      ]},
+      {"id": "productions", "surface": "manage", "path": "/manage/productions", "title": "Productions", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every show in the season.", "actions": [{"label": "New production", "to": "production-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Production",
+          "titleField": "title",
+          "fields": ["runtimeMinutes", "openingDate", "closingDate"],
+          "rowLink": {"page": "production"}
+        }}
+      ]},
+      {"id": "production-new", "surface": "manage", "path": "/manage/productions/new", "title": "New production", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "productions", "label": "Productions"}, "lead": "Add a show to the season."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a show to the season."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Production",
+              "mode": "create",
+              "fields": ["title", "slug", "synopsis", "runtimeMinutes", "poster", "openingDate", "closingDate"],
+              "onSuccess": {"page": "productions"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "production", "surface": "manage", "path": "/manage/productions/[id]", "title": "{$page.production.title}", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Production", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "productions", "label": "Productions"}, "title": "{$page.r.title}", "lead": "The show's details and its performances."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "performances",
+            "columns": ["startsAt", "state", "priceAdjustmentPercent", "occupancyPercent"],
+            "title": "Performances"
+          }}
+        ]}
+      ]},
+      {"id": "performances", "surface": "manage", "path": "/manage/performances", "title": "Performances", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "The season", "title": "Performances", "lead": "Drag a performance to put it on sale, close sales, reopen, mark it completed or cancel it. Cancelling asks for a note.", "actions": [
+          {"label": "New performance", "to": "performance-new", "icon": "CalendarPlus"},
+          {"label": "Calendar", "to": "manager-calendar", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {"el": "board", "variant": "columns", "source": {"entity": "Performance"}, "as": "p", "columns": ["DRAFT", "ON_SALE", "CLOSED", "COMPLETED", "CANCELLED"], "title": "{datetime:$p.startsAt}", "subtitle": "{$p.production}", "meta": "{$p.priceAdjustmentPercent}% price · {$p.ticketsSold} sold · {$p.occupancyPercent}% full", "progress": "$p.occupancyPercent", "to": {"page": "performance", "params": {"id": "$p.id"}}, "add": "performance-new", "live": 20},
+        {"el": "p", "class": "mt-8 @nextStepNote", "text": "Price adjustments apply to every seat's band price for that performance. Open a performance to change its adjustment or send its sales summary."}
+      ]},
+      {"id": "performance-new", "surface": "manage", "path": "/manage/performances/new", "title": "New performance", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "performances", "label": "Performances"}, "lead": "Schedule one showing of a production."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Schedule one showing of a production."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Performance",
+              "mode": "create",
+              "fields": ["production", "startsAt", "doorsOpenAt", "notes", "priceAdjustmentPercent"],
+              "onSuccess": {"page": "performances"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "performance", "surface": "manage", "path": "/manage/performances/[id]", "title": "Performance {$page.performance.code}", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Performance", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "performances", "label": "Performances"}, "title": "{$page.r.code}", "lead": "Sales, state and the actions for this showing.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "performanceFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "performanceFlow",
+                "title": "History"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "tickets",
+                "columns": ["seat", "price", "state", "scannedAt"],
+                "title": "Tickets"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "price-bands", "surface": "manage", "path": "/manage/price-bands", "title": "Price bands", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The price levels seats are grouped into.", "actions": [{"label": "New price band", "to": "price-band-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "PriceBand",
+          "titleField": "name",
+          "fields": ["price", "description"]
+        }}
+      ]},
+      {"id": "price-band-new", "surface": "manage", "path": "/manage/price-bands/new", "title": "New price band", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "price-bands", "label": "Price bands"}, "lead": "Name a price level and set what it costs."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Name a price level and set what it costs."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "PriceBand",
+              "mode": "create",
+              "fields": ["name", "price", "description"],
+              "onSuccess": {"page": "price-bands"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "seats", "surface": "manage", "path": "/manage/seats", "title": "Seats", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The 1,200 seats with section and price band."},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Seat",
+          "titleField": "row",
+          "fields": ["section", "number", "priceBand"]
+        }}
+      ]},
+      {"id": "seat-edit", "surface": "manage", "path": "/manage/seats/[id]", "title": "Edit seat", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"seat": {"entity": "Seat", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "seats", "label": "All seats"}, "title": "Seat {$page.seat.row}{$page.seat.number}", "lead": "{$page.seat.section} · {$page.seat.priceBand}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 @tintedCanvas", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Seat",
+              "mode": "edit",
+              "record": "seat",
+              "fields": ["section", "row", "number", "priceBand", "accessible"],
+              "onSuccess": {"page": "seats", "toast": "Seat saved"}
+            }}
+          ]},
+          {"el": "aside", "class": "@nextStepNote", "children": [
+            {"el": "p", "class": "@houseLights", "text": "What happens next"},
+            {"el": "p", "text": "A new price band changes what this seat costs at every performance not yet sold. Tickets already sold keep the price paid."},
+            {"el": "p", "text": "Mark a seat accessible so patrons see it flagged on the seating map."}
+          ]}
+        ]}
+      ]},
+      {"id": "manager-orders", "surface": "manage", "path": "/manage/orders", "title": "Orders", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All orders across the season."},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Order",
+          "titleField": "orderNumber",
+          "fields": ["performance", "buyerName", "channel"],
+          "rowLink": {"page": "manager-order"},
+          "sort": "placedAt:desc"
+        }}
+      ]},
+      {"id": "manager-order", "surface": "manage", "path": "/manage/orders/[id]", "title": "Order {$page.order.orderNumber}", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "manager-orders", "label": "Orders"}, "title": "{$page.r.orderNumber}", "lead": "Buyer, seats and state of one order.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "tickets",
+                "columns": ["seat", "price", "qrCode", "state"],
+                "title": "Tickets"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "manager-tickets", "surface": "manage", "path": "/manage/tickets", "title": "Tickets", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every ticket with its scan status."},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Ticket",
+          "titleField": "state",
+          "fields": ["performance", "seat", "price"]
+        }}
+      ]},
+      {"id": "manager-calendar", "surface": "manage", "path": "/manage/calendar", "title": "Season calendar", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Season calendar", "lead": "Every performance by date and state. Open one to put it on sale, close or cancel it."},
+        {"el": "schedule", "source": {"entity": "Performance"}, "start": "startsAt", "minutes": 150, "skip": ["CANCELLED"], "as": "p", "title": "{$p.production}", "subtitle": "{time:$p.startsAt} · {$p.state}", "to": {"page": "performance", "params": {"id": "$p.id"}}, "open": 10, "close": 23, "live": 60, "view": "week"}
+      ]},
+      {"id": "map-locations", "surface": "manage", "path": "/manage/venue", "title": "Venue and parking", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The pins shown on the Find us map.", "actions": [{"label": "New map location", "to": "map-location-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "MapLocation",
+          "titleField": "name",
+          "fields": ["kind", "address", "notes"]
+        }}
+      ]},
+      {"id": "map-location-new", "surface": "manage", "path": "/manage/venue/new", "title": "New map pin", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "map-locations", "label": "Venue and parking"}, "lead": "Add the theatre or a car park to the map."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add the theatre or a car park to the map."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "MapLocation",
+              "mode": "create",
+              "fields": ["name", "kind", "address", "latitudeMicro", "longitudeMicro", "notes"],
+              "onSuccess": {"page": "map-locations"}
+            }}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "ticketStub": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 26, "width": 76, "height": 44, "rx": 5, "fill": "card", "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 66, "y1": 26, "x2": 66, "y2": 70, "stroke": "mark", "strokeWidth": 1.5, "strokeDasharray": "3 3"},
+          {"kind": "circle", "cx": 66, "cy": 26, "r": 4, "fill": "background"},
+          {"kind": "circle", "cx": 66, "cy": 70, "r": 4, "fill": "background"},
+          {"kind": "line", "x1": 20, "y1": 40, "x2": 54, "y2": 40, "stroke": "mark", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 20, "y1": 54, "x2": 42, "y2": 54, "stroke": "muted", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "curtainArch": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M16 82 V40 A32 32 0 0 1 80 40 V82", "fill": "none", "stroke": "mark", "strokeWidth": 1.5},
+          {"kind": "path", "d": "M22 82 V42 Q36 52 40 82", "fill": "muted", "stroke": "border", "strokeWidth": 1},
+          {"kind": "path", "d": "M74 82 V42 Q60 52 56 82", "fill": "muted", "stroke": "border", "strokeWidth": 1},
+          {"kind": "line", "x1": 10, "y1": 82, "x2": 86, "y2": 82, "stroke": "foreground", "strokeWidth": 1.5, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-4 sm:px-8 py-20 flex flex-col items-center text-center gap-5", "children": [
+        {"el": "use", "view": "curtainArch"},
+        {"el": "p", "class": "@houseLights", "text": "No performance here"},
+        {"el": "h1", "class": "font-heading text-title text-foreground", "text": "The curtain is down on this page"},
+        {"el": "div", "class": "@accentRule"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The show may have closed, or the link was mistyped. Tonight's programme is still running."},
+        {"el": "a", "to": "home", "class": "underline underline-offset-4 text-foreground", "text": "Back to what's on"}
+      ]}
+    ]
+  }
+}

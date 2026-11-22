@@ -1,0 +1,46 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "createPlan",
+    "label": "Create plan",
+    "roles": "OWNER",
+    "input": {"name": {"type": "string", "required": true, "max": 120}, "kind": {"type": "enumOf", "of": "MembershipPlan.kind", "required": true}, "price": {"type": "money", "required": true, "min": 0}, "credits": {"type": "int", "min": 1}, "validDays": {"type": "int", "required": true, "min": 1}},
+    "pre": {"where": [
+      {"test": {"any": [{"$input.kind": "UNLIMITED"}, {"$input.credits": {"gte": 1}}]}, "message": "A class pack needs at least 1 credit."},
+      {"test": {"any": [{"$input.kind": "CLASS_PACK"}, {"$input.credits": {"isNull": true}}]}, "message": "An Unlimited plan has no credits."}
+    ]},
+    "steps": [
+      {
+        "create": "MembershipPlan",
+        "data": {"name": "$input.name", "kind": "$input.kind", "price": "$input.price", "credits": "$input.credits", "validDays": "$input.validDays", "active": true},
+        "as": "p"
+      }
+    ],
+    "returns": {"id": "$p.id", "message": "Plan created."},
+    "implements": ["R24"]
+  },
+  {
+    "name": "sellMembership",
+    "label": "Record a membership sale",
+    "roles": "OWNER",
+    "input": {"member": {"type": "ref", "entity": "Member", "required": true}, "plan": {"type": "ref", "entity": "MembershipPlan", "where": {"active": true}, "required": true}, "startDate": {
+      "type": "date",
+      "required": true
+    }},
+    "pre": {"notExists": [
+      {"entity": "Membership", "where": {"member": "$input.member", "state": ["ACTIVE", "PAST_DUE"]}, "message": "This member already has a current membership."}
+    ]},
+    "steps": [
+      {"find": "MembershipPlan", "id": "$input.plan", "as": "pl"},
+      {"assert": {"$pl.active": true}, "message": "That plan is not on sale."},
+      {
+        "create": "Membership",
+        "data": {"member": "$input.member", "plan": "$pl.id", "startDate": "$input.startDate", "endDate": {"shift": ["$input.startDate", {"days": "$pl.validDays"}]}, "creditsRemaining": {"if": {"$pl.kind": "CLASS_PACK"}, "then": "$pl.credits", "else": null}, "autoRenew": {"if": {"$pl.kind": "UNLIMITED"}, "then": true, "else": false}},
+        "as": "ms"
+      },
+      {"find": "Member", "id": "$input.member", "as": "mb"},
+      {"notify": {"to": "$mb.user", "title": "Your {$pl.name} membership is active", "kind": "membership"}}
+    ],
+    "returns": {"id": "$ms.id", "message": "Membership recorded."},
+    "implements": ["R25", "R26"]
+  }
+]}

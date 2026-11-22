@@ -10,8 +10,8 @@ if its fonts, palette, header, footer, account control or home page repeats one.
 
 ## The sign-in and sign-up pages are designed, not stock
 Write the sign-in page (and the sign-up page, if roles register themselves) as a **view** with `layout: "auth"`
-(FORMAT §4.9): `{ "el": "form", "action": { "auth": "signIn" } }` is a whole sign-in form, `{ "signInAs": "$a" }`
-signs in as a demo account. Follow the direction's sign-in concept, in this app's own colours and type, with its
+(FORMAT §4.9): `{ "el": "form", "action": { "auth": "signIn" } }` is a whole sign-in form: email and password only, with no demo-account or role buttons (never `signInAs` or
+`$auth.demoAccounts`). Follow the direction's sign-in concept, in this app's own colours and type, with its
 own headline and words. Never use the `authForm` block or the kit's `aside` panel: a checker rejects them.
 
 ## Set the look once (manifest `frontend.design`, FORMAT.md §4.7)
@@ -28,8 +28,7 @@ own headline and words. Never use the `authForm` block or the kit's `aside` pane
 - **chrome**: each area's header and footer composed from the chrome blocks (FORMAT §4.9) in the drawn arrangement — never `siteHeader` / `siteFooter`.
 
 ## Layout patterns
-- **Dashboard**: pageHeader → a row of 3–4 KPIs → two-column panels (a chart or list beside a table). The first
-  screen of a role answers "what needs me now".
+- **A role's first screen** (where it lands once signed in): built for its main job — a queue of what needs them, their day in time order, a board, a feed, a map, section tiles, one record in focus — with the action at hand. A row of KPIs over panels is one choice among many (for people who watch numbers), never the default.
 - **List**: pageHeader with the primary action → facets and search → a dense table with status chips → a real
   empty state.
 - **Record**: header (title, status, key facts) → primary actions → two-column rows of related panels → activity

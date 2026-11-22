@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "matchFlow", "label": "Match lifecycle", "subject": "Match", "initial": "SCHEDULED", "states": ["SCHEDULED", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "complete", "label": "Mark completed", "from": ["SCHEDULED"], "to": "COMPLETED", "roles": "EXECUTIVE", "pre": {"requireFields": ["result"]}, "effects": [{"set": {"completedAt": "$now"}}]},
+  {"action": "cancel", "label": "Cancel match", "from": ["SCHEDULED"], "to": "CANCELLED", "roles": "EXECUTIVE", "effects": [{"set": {"cancelledAt": "$now"}}], "ui": {"confirm": "Cancel this match?", "danger": true}}
+]}

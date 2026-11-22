@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "eventFlow", "label": "Event", "subject": "Event", "initial": "DRAFT", "states": ["DRAFT", "PUBLISHED", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "MANAGER", "pre": {
+    "where": [{"test": {"$row.capacity": {"gt": 0}}, "message": "Set a capacity first"}]
+  }},
+  {"action": "complete", "label": "Mark completed", "from": ["PUBLISHED"], "to": "COMPLETED", "roles": "BOOKSELLER|MANAGER"},
+  {"action": "cancel", "label": "Cancel event", "from": ["DRAFT", "PUBLISHED"], "to": "CANCELLED", "roles": "MANAGER", "pre": {"requireNote": "Why is the event cancelled?"}, "ui": {"danger": true}}
+]}

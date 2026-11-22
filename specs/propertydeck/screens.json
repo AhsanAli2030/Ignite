@@ -1,0 +1,1554 @@
+{
+  "pages": [
+    {
+      "id": "public-listings",
+      "surface": "entry",
+      "path": "/",
+      "title": "Buildings for sale",
+      "kind": "list",
+      "entity": "Building",
+      "about": "Public page: every building still listed or under offer as photo cards beside a map with a pin per building (map pins), filter by type and price, open one; sign up to make an offer.",
+      "lead": "Every building we have for sale right now.",
+      "empty": "No buildings are on the market at the moment. Check back soon.",
+      "custom": true,
+      "components": [
+        "mapPins"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-building",
+            "title": "Find a building",
+            "intent": "Narrow the listings by building type and price before browsing.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "buildingType",
+                "askingPrice"
+              ],
+              "filter": "filters on type and asking price; only buildings still listed or under offer"
+            }
+          },
+          {
+            "id": "buildings-for-sale",
+            "title": "Buildings for sale",
+            "intent": "Browse photo cards of every building still listed or under offer, beside a map with a pin per building, and open one.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "title",
+                "address",
+                "buildingType",
+                "askingPrice",
+                "areaSqft",
+                "floors"
+              ],
+              "filter": "buildings listed or under offer, newest listing first"
+            },
+            "links": [
+              "public-building"
+            ]
+          },
+          {
+            "id": "make-an-offer",
+            "title": "Want to make an offer?",
+            "intent": "Invite visitors to create a buyer account or sign in so they can enquire and make offers.",
+            "links": [
+              "sign-up",
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "public-building",
+      "surface": "entry",
+      "path": "/buildings/[id]",
+      "title": "Building",
+      "kind": "record",
+      "entity": "Building",
+      "about": "Public details of one building: address, type, floors, area, year built, asking price, description and its stage; a prompt to sign in or sign up to enquire or make an offer.",
+      "lead": "Everything we publish about this building.",
+      "map": {
+        "sections": [
+          {
+            "id": "building-summary",
+            "title": "About this building",
+            "intent": "Show a visitor the building's headline: title, address, stage and asking price.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "title",
+                "address",
+                "buildingType",
+                "askingPrice"
+              ],
+              "filter": "the building being viewed"
+            }
+          },
+          {
+            "id": "building-details",
+            "title": "Details",
+            "intent": "Let a visitor read the building's specifications and description before deciding to get in touch.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "buildingType",
+                "floors",
+                "areaSqft",
+                "yearBuilt",
+                "askingPrice",
+                "description"
+              ],
+              "filter": "the building being viewed"
+            }
+          },
+          {
+            "id": "sign-in-prompt",
+            "title": "Interested? Sign in to get in touch",
+            "intent": "Invite a visitor to sign in or create a buyer account so they can enquire or make an offer.",
+            "links": [
+              "sign-in",
+              "sign-up",
+              "public-listings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for brokers, agents and buyers, with a link to create a buyer account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Brokers, agents and buyers enter their email and password to reach their own home.",
+            "links": [
+              "sales-board",
+              "browse-buildings"
+            ]
+          },
+          {
+            "id": "create-account",
+            "title": "New here?",
+            "intent": "Point first-time buyers to create a buyer account.",
+            "links": [
+              "sign-up",
+              "public-listings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your buyer account",
+      "kind": "auth",
+      "about": "Buyers register themselves with name, email, phone and budget to enquire and make offers.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-buyer-account",
+            "title": "Create your buyer account",
+            "intent": "A new buyer enters their details to register so they can enquire and make offers.",
+            "shows": {
+              "entity": "BuyerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "budget"
+              ],
+              "filter": "the new buyer's own details being filled in"
+            },
+            "links": [
+              "sign-in",
+              "public-listings"
+            ]
+          },
+          {
+            "id": "already-registered",
+            "title": "Already have an account?",
+            "intent": "Someone who already registered goes to sign in instead, or keeps browsing buildings.",
+            "links": [
+              "sign-in",
+              "public-listings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sales-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Sales board",
+      "kind": "dashboard",
+      "about": "Every building by sale stage in lanes: listed, under offer, contract, sold (kanban board). Move a building along its steps from its card; a line of figures above in words: offers waiting, viewings requested, sales in progress; offers awaiting a decision listed beneath, oldest first.",
+      "lead": "Where every sale stands today.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "at-a-glance",
+            "title": "Where things stand",
+            "intent": "Read a line of figures in words: offers waiting, viewings requested, sales in progress.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "amount",
+                "building.title"
+              ],
+              "filter": "offers in submitted state, counted with enquiries that request a viewing and buildings under offer or in contract"
+            }
+          },
+          {
+            "id": "sales-lanes",
+            "title": "Sales by stage",
+            "intent": "See every building in lanes (listed, under offer, contract, sold) and move a building along its steps from its card.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "title",
+                "address",
+                "askingPrice",
+                "listingAgent.fullName",
+                "salePrice"
+              ],
+              "filter": "all buildings grouped by stage: listed, under offer, contract, sold"
+            },
+            "actions": [
+              "markUnderOffer",
+              "offerFellThrough",
+              "signContract",
+              "completeSale",
+              "withdraw"
+            ],
+            "links": [
+              "building-detail",
+              "building-new",
+              "buildings"
+            ]
+          },
+          {
+            "id": "offers-awaiting-decision",
+            "title": "Offers awaiting a decision",
+            "intent": "Work through submitted offers, oldest first, and open one to accept or reject.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "buyer.fullName",
+                "building.title",
+                "amount",
+                "validUntil",
+                "conditions"
+              ],
+              "filter": "offers still submitted, oldest first"
+            },
+            "actions": [
+              "accept",
+              "reject"
+            ],
+            "links": [
+              "offer-detail",
+              "offers"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "buildings",
+      "surface": "desk",
+      "path": "/desk/buildings",
+      "title": "Buildings",
+      "kind": "list",
+      "entity": "Building",
+      "about": "All buildings with address, asking price, agent and stage; search by title or address, filter by stage and type, open one or add a new building.",
+      "lead": "Every building the agency has listed.",
+      "empty": "No buildings yet. Add the first listing to start tracking its sale."
+    },
+    {
+      "id": "building-new",
+      "surface": "desk",
+      "path": "/desk/buildings/new",
+      "title": "New building",
+      "kind": "form",
+      "entity": "Building",
+      "about": "Create a listing: title, address, map location, description, type, floors, area, year built, asking price, commission rate and listing agent; photos can be attached.",
+      "lead": "Add a building to the market."
+    },
+    {
+      "id": "building-edit",
+      "surface": "desk",
+      "path": "/desk/buildings/[id]/edit",
+      "title": "Edit building",
+      "kind": "form",
+      "entity": "Building",
+      "about": "Change a building's details, price, commission rate or listing agent.",
+      "lead": "Keep the listing accurate."
+    },
+    {
+      "id": "building-detail",
+      "surface": "desk",
+      "path": "/desk/buildings/[id]",
+      "title": "Building",
+      "kind": "record",
+      "entity": "Building",
+      "about": "One building: photo gallery with a lightbox, details, stage with the moves available (under offer, back on market, contract signed, complete sale with final price, withdraw with a note), commission earned once sold, and its enquiries and offers.",
+      "lead": "Photos, details, enquiries and offers for this building.",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "building-summary",
+            "title": "Building",
+            "intent": "See the building's details and current sale stage at a glance, with its photo gallery opening in a lightbox.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "reference",
+                "title",
+                "address",
+                "buildingType",
+                "floors",
+                "areaSqft",
+                "yearBuilt",
+                "askingPrice",
+                "listingAgent.fullName",
+                "listedAt",
+                "description"
+              ]
+            },
+            "links": [
+              "buildings",
+              "building-edit",
+              "agent-detail"
+            ]
+          },
+          {
+            "id": "sale-stage",
+            "title": "Sale stage",
+            "intent": "Move the building along its sale steps: mark under offer, put back on market, sign contract, complete the sale with the final price, or withdraw with a note.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "underOfferAt",
+                "contractAt",
+                "soldAt",
+                "withdrawnAt",
+                "stateNote"
+              ]
+            },
+            "actions": [
+              "markUnderOffer",
+              "offerFellThrough",
+              "signContract",
+              "completeSale",
+              "withdraw"
+            ]
+          },
+          {
+            "id": "commission",
+            "title": "Commission earned",
+            "intent": "Once sold, see the final sale price and the commission earned at the building's rate.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "salePrice",
+                "commissionRate",
+                "commissionAmount",
+                "soldAt"
+              ],
+              "filter": "only when the building is sold"
+            }
+          },
+          {
+            "id": "building-offers",
+            "title": "Offers",
+            "intent": "Review offers made on this building and open one to decide.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "buyer.fullName",
+                "amount",
+                "validUntil",
+                "acceptedAt",
+                "rejectedAt",
+                "withdrawnAt"
+              ],
+              "filter": "offers on this building, newest first"
+            },
+            "links": [
+              "offer-detail"
+            ]
+          },
+          {
+            "id": "building-enquiries",
+            "title": "Enquiries",
+            "intent": "Read buyer questions and viewing requests about this building.",
+            "shows": {
+              "entity": "Enquiry",
+              "fields": [
+                "reference",
+                "buyer.fullName",
+                "message",
+                "viewingAt"
+              ],
+              "filter": "enquiries on this building, newest first"
+            },
+            "links": [
+              "enquiry-detail",
+              "buyer-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "offers",
+      "surface": "desk",
+      "path": "/desk/offers",
+      "title": "Offers",
+      "kind": "list",
+      "entity": "Offer",
+      "about": "Offers on buildings with buyer, amount, validity and state; filter by state, open one to accept or reject.",
+      "lead": "Offers waiting for a decision, and those already decided.",
+      "empty": "No offers yet. They appear here when a buyer makes one."
+    },
+    {
+      "id": "offer-detail",
+      "surface": "desk",
+      "path": "/desk/offers/[id]",
+      "title": "Offer",
+      "kind": "record",
+      "entity": "Offer",
+      "about": "One offer: buyer, building, amount, conditions, validity, with Accept and Reject moves.",
+      "lead": "Review the offer and decide."
+    },
+    {
+      "id": "enquiries",
+      "surface": "desk",
+      "path": "/desk/enquiries",
+      "title": "Enquiries",
+      "kind": "list",
+      "entity": "Enquiry",
+      "about": "Buyer questions and viewing requests, newest first; search by message or buyer.",
+      "lead": "Questions and viewing requests from buyers.",
+      "empty": "No enquiries yet."
+    },
+    {
+      "id": "enquiry-detail",
+      "surface": "desk",
+      "path": "/desk/enquiries/[id]",
+      "title": "Enquiry",
+      "kind": "record",
+      "entity": "Enquiry",
+      "about": "One enquiry: buyer, building, message and preferred viewing time.",
+      "lead": "What the buyer asked."
+    },
+    {
+      "id": "buyers",
+      "surface": "desk",
+      "path": "/desk/buyers",
+      "title": "Buyers",
+      "kind": "list",
+      "entity": "BuyerProfile",
+      "about": "Registered buyers with contact details and budgets; search by name or email.",
+      "lead": "Everyone registered to buy.",
+      "empty": "No buyers have registered yet."
+    },
+    {
+      "id": "buyer-detail",
+      "surface": "desk",
+      "path": "/desk/buyers/[id]",
+      "title": "Buyer",
+      "kind": "record",
+      "entity": "BuyerProfile",
+      "about": "One buyer: contact details, budget, and their enquiries and offers.",
+      "lead": "A buyer's details and history with us."
+    },
+    {
+      "id": "agents",
+      "surface": "desk",
+      "path": "/desk/agents",
+      "title": "Agents",
+      "roles": "BROKER",
+      "kind": "list",
+      "entity": "AgentProfile",
+      "about": "The agency's agents with contact and licence number; open one to see listings.",
+      "lead": "Your agents and their licences.",
+      "empty": "No agents yet. Invite one from People."
+    },
+    {
+      "id": "agent-detail",
+      "surface": "desk",
+      "path": "/desk/agents/[id]",
+      "title": "Agent",
+      "roles": "BROKER",
+      "kind": "record",
+      "entity": "AgentProfile",
+      "about": "One agent: contact details, licence number and the buildings they list.",
+      "lead": "An agent and their listings."
+    },
+    {
+      "id": "sales-report",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Sales and commission",
+      "roles": "BROKER",
+      "kind": "dashboard",
+      "about": "Buildings sold, total sale value and commission earned, by agent and by month, from completed sales.",
+      "lead": "What has sold and what it earned.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "sales-totals",
+            "title": "Sales at a glance",
+            "intent": "See how many buildings sold, the total sale value and the commission earned from completed sales.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "reference",
+                "salePrice",
+                "commissionAmount",
+                "soldAt"
+              ],
+              "filter": "completed sales (sold buildings)"
+            }
+          },
+          {
+            "id": "sales-by-agent",
+            "title": "By agent",
+            "intent": "Compare each agent's buildings sold, sale value and commission earned.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "listingAgent.fullName",
+                "salePrice",
+                "commissionAmount"
+              ],
+              "filter": "sold buildings, grouped by listing agent"
+            },
+            "links": [
+              "agent-detail"
+            ]
+          },
+          {
+            "id": "sales-by-month",
+            "title": "By month",
+            "intent": "Follow buildings sold, sale value and commission month by month.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "soldAt",
+                "salePrice",
+                "commissionAmount"
+              ],
+              "filter": "sold buildings, grouped by month sold, latest first"
+            }
+          },
+          {
+            "id": "sold-buildings",
+            "title": "Completed sales",
+            "intent": "List the sales behind the figures and open one.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "reference",
+                "title",
+                "listingAgent.fullName",
+                "salePrice",
+                "commissionAmount",
+                "soldAt"
+              ],
+              "filter": "sold buildings, latest sale first"
+            },
+            "links": [
+              "building-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "BROKER",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite agents, see who has access.",
+      "lead": "Who can sign in to the agency.",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "invite-agent",
+            "title": "Invite an agent",
+            "intent": "The broker invites a new agent by email so they can sign in and list buildings."
+          },
+          {
+            "id": "who-has-access",
+            "title": "Who has access",
+            "intent": "The broker sees every account with access to the desk, and manages their access.",
+            "shows": {
+              "entity": "AgentProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone",
+                "licenceNumber"
+              ],
+              "filter": "all agents in the agency, by name"
+            },
+            "links": [
+              "agents",
+              "agent-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "New offers and enquiries on your buildings."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your profile",
+      "kind": "settings",
+      "about": "Your password, email, two-step sign-in, sessions and closing your account.",
+      "lead": "Your sign-in and account.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "password-and-email",
+            "title": "Password and email",
+            "intent": "Change your sign-in email and password.",
+            "links": []
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "Turn two-step sign-in on or off for your account."
+          },
+          {
+            "id": "sessions",
+            "title": "Where you're signed in",
+            "intent": "See your active sessions and sign out of the ones you don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Permanently close your account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "browse-buildings",
+      "surface": "buyer",
+      "path": "/buy",
+      "title": "Buildings for sale",
+      "kind": "list",
+      "entity": "Building",
+      "about": "Buyer's home: listed buildings as photo cards with filters for type and price and a search; open one to enquire or make an offer.",
+      "lead": "Find a building to enquire about or bid on.",
+      "empty": "Nothing is listed right now.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-building",
+            "title": "Find a building",
+            "intent": "Search by title or address and narrow by building type and price so the buyer finds a fitting building.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "title",
+                "address",
+                "buildingType",
+                "askingPrice"
+              ],
+              "filter": "search by title or address; filter by building type and asking price range"
+            }
+          },
+          {
+            "id": "buildings-for-sale",
+            "title": "Buildings for sale",
+            "intent": "Browse buildings still listed or under offer as photo cards and open one to enquire or make an offer.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "title",
+                "address",
+                "buildingType",
+                "floors",
+                "areaSqft",
+                "askingPrice"
+              ],
+              "filter": "buildings that are listed or under offer, newest listed first"
+            },
+            "links": [
+              "buyer-building"
+            ]
+          },
+          {
+            "id": "nothing-found",
+            "title": "No buildings match",
+            "intent": "When no building matches the search or filters, tell the buyer and let them clear the filters to see all buildings.",
+            "links": [
+              "browse-buildings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "buyer-building",
+      "surface": "buyer",
+      "path": "/buy/buildings/[id]",
+      "title": "Building",
+      "kind": "record",
+      "entity": "Building",
+      "about": "One building with photo gallery lightbox and details, plus Ask about this building and Make an offer actions for buyers.",
+      "lead": "Photos and details, then ask or bid.",
+      "custom": true,
+      "components": [
+        "lightbox"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "photos",
+            "title": "Photos",
+            "intent": "Look through the building's photo gallery and open a photo in the lightbox."
+          },
+          {
+            "id": "building-details",
+            "title": "About this building",
+            "intent": "Read the building's details and its current stage before deciding to enquire or offer.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "title",
+                "address",
+                "buildingType",
+                "floors",
+                "areaSqft",
+                "yearBuilt",
+                "askingPrice",
+                "description"
+              ],
+              "filter": "this building"
+            },
+            "links": [
+              "browse-buildings"
+            ]
+          },
+          {
+            "id": "enquire-or-offer",
+            "title": "Ask or make an offer",
+            "intent": "Send an enquiry with an optional viewing time, or make an offer on this building while it is listed or under offer.",
+            "actions": [
+              "sendEnquiry",
+              "makeOffer"
+            ],
+            "links": [
+              "my-enquiries",
+              "my-offers"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-offers",
+      "surface": "buyer",
+      "path": "/buy/offers",
+      "title": "Your offers",
+      "kind": "list",
+      "entity": "Offer",
+      "about": "The buyer's own offers with building, amount and state; open one or withdraw it.",
+      "lead": "Every offer you have made.",
+      "empty": "You have not made an offer yet. Browse buildings to find one.",
+      "map": {
+        "sections": [
+          {
+            "id": "state-filter",
+            "title": "Filter by state",
+            "intent": "Narrow your offers to submitted, accepted, rejected or withdrawn."
+          },
+          {
+            "id": "your-offers",
+            "title": "Your offers",
+            "intent": "See each offer you made with its building, amount and state; open one or withdraw it.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "building.title",
+                "amount",
+                "validUntil",
+                "acceptedAt",
+                "rejectedAt",
+                "withdrawnAt"
+              ],
+              "filter": "the signed-in buyer's own offers, newest first, narrowed by the chosen state"
+            },
+            "actions": [
+              "withdrawOffer"
+            ],
+            "links": [
+              "my-offer"
+            ]
+          },
+          {
+            "id": "no-offers",
+            "title": "No offers yet",
+            "intent": "When the buyer has made no offers, point them to browse buildings and make one.",
+            "links": [
+              "browse-buildings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-offer",
+      "surface": "buyer",
+      "path": "/buy/offers/[id]",
+      "title": "Offer",
+      "kind": "record",
+      "entity": "Offer",
+      "about": "One of your offers: building, amount, conditions, validity, state and a withdraw move.",
+      "lead": "Where your offer stands.",
+      "map": {
+        "sections": [
+          {
+            "id": "offer-summary",
+            "title": "Your offer",
+            "intent": "See the state of your offer, the amount you offered, your conditions and how long it is valid.",
+            "shows": {
+              "entity": "Offer",
+              "fields": [
+                "reference",
+                "building.title",
+                "building.address",
+                "amount",
+                "conditions",
+                "validUntil",
+                "acceptedAt",
+                "rejectedAt",
+                "withdrawnAt"
+              ],
+              "filter": "this offer, only if it belongs to the signed-in buyer"
+            },
+            "actions": [
+              "withdrawOffer"
+            ],
+            "links": [
+              "buyer-building",
+              "my-offers"
+            ]
+          },
+          {
+            "id": "offer-building",
+            "title": "The building",
+            "intent": "Remind yourself which building the offer is on and open it to read details or ask a question.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "title",
+                "address",
+                "buildingType",
+                "askingPrice"
+              ],
+              "filter": "the building this offer is on"
+            },
+            "links": [
+              "buyer-building"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-enquiries",
+      "surface": "buyer",
+      "path": "/buy/enquiries",
+      "title": "Your enquiries",
+      "kind": "list",
+      "entity": "Enquiry",
+      "about": "The buyer's own enquiries and viewing requests.",
+      "lead": "Questions you have sent.",
+      "empty": "No enquiries yet. Open a building and ask about it.",
+      "map": {
+        "sections": [
+          {
+            "id": "your-enquiries",
+            "title": "Your enquiries and viewings",
+            "intent": "Look back over the questions and viewing requests you have sent, newest first, and open one.",
+            "shows": {
+              "entity": "Enquiry",
+              "fields": [
+                "reference",
+                "building.title",
+                "building.address",
+                "message",
+                "viewingAt"
+              ],
+              "filter": "the signed-in buyer's own enquiries, newest first"
+            },
+            "links": [
+              "my-enquiry"
+            ]
+          },
+          {
+            "id": "no-enquiries",
+            "title": "No enquiries yet",
+            "intent": "When the buyer has sent none, invite them to browse buildings and ask about one.",
+            "links": [
+              "browse-buildings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-enquiry",
+      "surface": "buyer",
+      "path": "/buy/enquiries/[id]",
+      "title": "Enquiry",
+      "kind": "record",
+      "entity": "Enquiry",
+      "about": "One of your enquiries: building, message and preferred viewing.",
+      "lead": "What you asked.",
+      "map": {
+        "sections": [
+          {
+            "id": "enquiry-summary",
+            "title": "Your enquiry",
+            "intent": "Read what you asked about a building, your message and the viewing time you preferred.",
+            "shows": {
+              "entity": "Enquiry",
+              "fields": [
+                "reference",
+                "building.title",
+                "building.address",
+                "message",
+                "viewingAt"
+              ],
+              "filter": "this enquiry, only if it belongs to the signed-in buyer"
+            },
+            "links": [
+              "buyer-building",
+              "my-enquiries"
+            ]
+          },
+          {
+            "id": "enquiry-building",
+            "title": "The building",
+            "intent": "Check the building you asked about and its current stage, then open it to enquire further or make an offer.",
+            "shows": {
+              "entity": "Building",
+              "fields": [
+                "title",
+                "address",
+                "buildingType",
+                "askingPrice"
+              ],
+              "filter": "the building this enquiry is about"
+            },
+            "actions": [
+              "makeOffer"
+            ],
+            "links": [
+              "buyer-building"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "buyer-notifications",
+      "surface": "buyer",
+      "path": "/buy/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Updates when an offer is accepted or declined."
+    },
+    {
+      "id": "buyer-profile",
+      "surface": "buyer",
+      "path": "/buy/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "BuyerProfile",
+      "about": "Edit your name, phone and budget, and manage password, email, two-step sign-in, sessions and closing your account.",
+      "lead": "Your details and sign-in.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ]
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "public-listings"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "BROKER|AGENT",
+      "basePath": "/desk",
+      "home": "sales-board",
+      "menu": "desk"
+    },
+    "buyer": {
+      "layout": "account",
+      "access": "BUYER",
+      "basePath": "/buy",
+      "home": "browse-buildings",
+      "menu": "buyer"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "BROKER|AGENT",
+      "page": "desk-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in"
+        },
+        {
+          "label": "Create account",
+          "page": "sign-up"
+        }
+      ],
+      "byRole": {
+        "BROKER": [
+          {
+            "label": "Your profile",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "AGENT": [
+          {
+            "label": "Your profile",
+            "page": "desk-settings",
+            "icon": "IdCard"
+          }
+        ],
+        "BUYER": [
+          {
+            "label": "Your details",
+            "page": "buyer-profile",
+            "icon": "Contact"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PropertyDeck",
+    "about": "Every building, buyer and offer, to completion.",
+    "columns": [
+      {
+        "title": "Buy",
+        "links": [
+          {
+            "label": "Buildings for sale",
+            "page": "public-listings"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Sales",
+        "items": [
+          {
+            "label": "Sales board",
+            "page": "sales-board",
+            "icon": "Columns3"
+          },
+          {
+            "label": "Buildings",
+            "page": "buildings",
+            "icon": "Building2"
+          },
+          {
+            "label": "Offers",
+            "page": "offers",
+            "icon": "HandCoins",
+            "badge": {
+              "entity": "Offer",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "Enquiries",
+            "page": "enquiries",
+            "icon": "MessageSquareText"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Buyers",
+            "page": "buyers",
+            "icon": "Users"
+          },
+          {
+            "label": "Agents",
+            "page": "agents",
+            "icon": "BadgeCheck",
+            "roles": "BROKER"
+          },
+          {
+            "label": "Access",
+            "page": "people",
+            "icon": "UserCog",
+            "roles": "BROKER"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Sales and commission",
+            "page": "sales-report",
+            "icon": "ChartNoAxesCombined",
+            "roles": "BROKER"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "buyer": [
+      {
+        "label": "Your deck",
+        "items": [
+          {
+            "label": "Buildings",
+            "page": "browse-buildings",
+            "icon": "Building2"
+          },
+          {
+            "label": "Your offers",
+            "page": "my-offers",
+            "icon": "HandCoins"
+          },
+          {
+            "label": "Your enquiries",
+            "page": "my-enquiries",
+            "icon": "MessageSquareText"
+          },
+          {
+            "label": "Notifications",
+            "page": "buyer-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "BuyerProfile": {
+        "name": "Buyer",
+        "plural": "Buyers",
+        "icon": "Users"
+      },
+      "Building": {
+        "name": "Building",
+        "plural": "Buildings",
+        "icon": "Building2"
+      },
+      "Enquiry": {
+        "name": "Enquiry",
+        "plural": "Enquiries",
+        "icon": "MessageSquareText"
+      },
+      "Offer": {
+        "name": "Offer",
+        "plural": "Offers",
+        "icon": "HandCoins"
+      },
+      "AgentProfile": {
+        "name": "Agent",
+        "plural": "Agents",
+        "icon": "BadgeCheck"
+      }
+    },
+    "states": {
+      "buildingFlow": {
+        "LISTED": {
+          "text": "Listed",
+          "tone": "info",
+          "icon": "Tag"
+        },
+        "UNDER_OFFER": {
+          "text": "Under offer",
+          "tone": "warning",
+          "icon": "HandCoins"
+        },
+        "CONTRACT": {
+          "text": "Contract",
+          "tone": "primary",
+          "icon": "FileSignature"
+        },
+        "SOLD": {
+          "text": "Sold",
+          "tone": "success",
+          "icon": "KeyRound"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "Undo2"
+        }
+      },
+      "offerFlow": {
+        "SUBMITTED": {
+          "text": "Submitted",
+          "tone": "info",
+          "customerText": "Awaiting a decision",
+          "icon": "Send"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "customerText": "Declined",
+          "icon": "CircleX"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "enums": {
+      "Building.buildingType": {
+        "RESIDENTIAL": {
+          "text": "Residential",
+          "icon": "House"
+        },
+        "COMMERCIAL": {
+          "text": "Commercial",
+          "icon": "Store"
+        },
+        "MIXED_USE": {
+          "text": "Mixed use",
+          "icon": "Blocks"
+        },
+        "INDUSTRIAL": {
+          "text": "Industrial",
+          "icon": "Factory"
+        }
+      }
+    },
+    "fields": {
+      "Building.askingPrice": "Asking price",
+      "Building.areaSqft": "Area (sq ft)",
+      "Building.commissionAmount": "Commission earned",
+      "Building.commissionRate": "Commission %"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "BROKER": "sales-board",
+      "AGENT": "sales-board",
+      "BUYER": "browse-buildings"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "BuyerProfile": {
+      "api": {
+        "list": "BROKER|AGENT|BUYER",
+        "detail": "BROKER|AGENT|BUYER",
+        "create": "BROKER|AGENT",
+        "update": "BROKER|AGENT|BUYER",
+        "delete": "BROKER|AGENT"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "budget"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "budget"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "enquiries": [
+            "reference",
+            "building",
+            "message",
+            "viewingAt"
+          ],
+          "offers": [
+            "reference",
+            "building",
+            "amount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Building": {
+      "api": {
+        "list": "BROKER|AGENT|BUYER",
+        "detail": "BROKER|AGENT|BUYER",
+        "create": "BROKER|AGENT",
+        "update": "BROKER|AGENT",
+        "delete": "BROKER|AGENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "address",
+          "buildingType",
+          "askingPrice",
+          "listingAgent",
+          "state"
+        ],
+        "form": [
+          "title",
+          "address",
+          "location",
+          "description",
+          "buildingType",
+          "floors",
+          "areaSqft",
+          "yearBuilt",
+          "askingPrice",
+          "commissionRate",
+          "listingAgent"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ],
+        "public": [
+          "reference",
+          "title",
+          "address",
+          "location",
+          "description",
+          "buildingType",
+          "floors",
+          "areaSqft",
+          "yearBuilt",
+          "askingPrice",
+          "state"
+        ],
+        "publicKey": "reference",
+        "filters": {
+          "type": {
+            "field": "buildingType",
+            "op": "in"
+          },
+          "minPrice": {
+            "field": "askingPrice",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "askingPrice",
+            "op": "lte"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "LISTED",
+          "UNDER_OFFER"
+        ]
+      },
+      "detail": {
+        "include": {
+          "enquiries": [
+            "reference",
+            "buyer",
+            "message",
+            "viewingAt"
+          ],
+          "offers": [
+            "reference",
+            "buyer",
+            "amount",
+            "validUntil",
+            "state"
+          ]
+        }
+      }
+    },
+    "Enquiry": {
+      "api": {
+        "list": "BROKER|AGENT|BUYER",
+        "detail": "BROKER|AGENT|BUYER",
+        "create": "BUYER",
+        "update": "BUYER",
+        "delete": "BUYER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "building",
+          "buyer",
+          "message",
+          "viewingAt"
+        ],
+        "form": [
+          "building",
+          "message",
+          "viewingAt"
+        ],
+        "search": [
+          "reference",
+          "message"
+        ]
+      }
+    },
+    "Offer": {
+      "api": {
+        "list": "BROKER|AGENT|BUYER",
+        "detail": "BROKER|AGENT|BUYER",
+        "create": "BUYER",
+        "update": "BUYER",
+        "delete": "BUYER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "building",
+          "buyer",
+          "amount",
+          "validUntil",
+          "state"
+        ],
+        "form": [
+          "building",
+          "amount",
+          "conditions",
+          "validUntil"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "AgentProfile": {
+      "api": {
+        "list": "BROKER|AGENT",
+        "detail": "BROKER|AGENT",
+        "create": "BROKER|AGENT",
+        "update": "BROKER|AGENT",
+        "delete": "BROKER|AGENT"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "licenceNumber"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "licenceNumber"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "listings": [
+            "reference",
+            "title",
+            "askingPrice",
+            "state"
+          ]
+        }
+      }
+    }
+  }
+}

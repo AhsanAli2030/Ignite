@@ -2,8 +2,9 @@
  * A scripted stand-in for the Interviewer (the real one is the Claude Messages API with the
  * update_brief and ask tools). It turns an answer into Brief patches for the dimension that was
  * asked, then asks about the new weakest dimension, so the prototype behaves like the real loop.
+ * (`openingTurn` and `answersTurn`, at the end, are the app-generator's form interview: its mock routes use them; the thread here does not.)
  */
-import { applyPatch, askLabel, coverage, itemText, type AnswerEffects, type AskControl, type Brief, type BriefPatch, type SetPatch, type DimensionKey } from 'studio-shared';
+import { applyPatch, askLabel, coverage, itemText, type AnswerEffects, type AnswersBody, type AskControl, type Brief, type BriefPatch, type DimensionKey, type InterviewQuestion, type SetPatch } from 'studio-shared';
 import { REVIEW, effectsOf } from './previews';
 
 export { REVIEW };
@@ -74,6 +75,8 @@ export function patchesFor(b: Brief, dim: DimensionKey, answer: string): SetPatc
       const d = /rugged|outdoor|sun|site|kitchen/i.test(answer) ? DESIGN_DIRECTIONS.rugged : /premium|quiet|upmarket|serif/i.test(answer) ? DESIGN_DIRECTIONS.premium : DESIGN_DIRECTIONS.calm;
       return [{ path: 'design.direction', value: auto ? d.direction : `${title(answer)}. ${d.direction}` }, { path: 'design.palette', value: { canvas: d.canvas, ink: d.ink, accent: d.accent } }, { path: 'design.typeface', value: { heading: d.heading, body: d.body } }];
     }
+    case 'components':
+      return auto ? [] : [{ path: 'components.-', value: { id: 'other', ask: answer, roles: [] } }];
     case 'demo': {
       const names = ['Sam Okoro', 'Lena Fischer', 'Ravi Menon', 'Grace Kim'];
       return b.roles.slice(0, 4).map((r, i) => ({ path: 'demo.personas.-', value: { name: names[i], role: r.key, story: `A ${r.label.toLowerCase()} on a busy Monday` } }));
@@ -132,6 +135,7 @@ const QUESTIONS: Record<DimensionKey, (b: Brief) => { q: string; s: string[]; la
   },
   rules: () => ({ q: 'What must never happen? A rule, a limit, or who can’t see what.', s: ['Only managers approve', 'People only see their own records', 'Decide for me'], label: 'What must never happen?', about: '', control: { kind: 'choice' }, focus: 'never happen' }),
   screens: (b) => ({ q: `When ${b.roles[0] ? article(b.roles[0].label.toLowerCase()) : 'someone'} opens the app in the morning, what should they see first?`, s: ['What needs my attention today', 'A list of everything open', 'Decide for me'], label: 'Their first screen?', about: ref('role', b.roles.find((r) => r.staff)?.key), control: { kind: 'choice' }, focus: 'see first' }),
+  components: () => ({ q: 'Anything on screen that has to work a particular way — a calendar you drag, a signature, a map, a player?', s: ['A calendar I can drag bookings on', 'Clients sign on a tablet', 'Decide for me'], label: 'Anything special on screen?', about: '', control: { kind: 'choice' }, focus: 'work a particular way' }),
   notifications: (b) => ({ q: 'Who needs to hear about what, without having to look?', s: ['Assignees when something is assigned', 'Managers when something is late', 'Decide for me'], label: 'Who hears about changes?', about: ref('rec', b.records[0]?.key), control: { kind: 'choice' }, focus: 'hear about what' }),
   reports: () => ({ q: 'What would a manager want to measure at the end of the month?', s: ['Throughput and lateness', 'Revenue and utilisation', 'Decide for me'], label: 'What to measure?', about: '', control: { kind: 'choice' }, focus: 'measure' }),
   design: (b) => ({ q: `What should ${b.app.name || 'it'} feel like? A few words on the mood is enough; I’ll propose the rest.`, s: ['Calm and focused', 'Rugged — used outdoors on a phone', 'Premium and quiet'], label: 'What should it feel like?', about: '', control: { kind: 'choice' }, focus: 'feel like' }),
@@ -155,4 +159,50 @@ export function interviewTurn(brief: Brief, askedAbout: DimensionKey | null, ans
   if (!cov.weakest || cov.total >= 96) return closingTurn(next, patches);
   const { q, s, label, about, control, focus } = QUESTIONS[cov.weakest](next);
   return { brief: next, patches, dimension: cov.weakest, suggestions: s, question: q, label, about, control, focus };
+}
+
+/** The people a description names, or the one team that does the work. */
+function rolesIn(line: string): string[] {
+  const found = ['Staff', 'Customer', 'Client', 'Patient', 'Member', 'Manager', 'Driver', 'Teacher', 'Student', 'Tenant']
+    .filter((r) => new RegExp(`\\b${r}s?\\b`, 'i').test(line));
+  return found.length ? found : ['Team'];
+}
+
+const apply = (b: Brief, patches: BriefPatch[], fn: (b: Brief, p: BriefPatch) => Brief) => patches.reduce(fn, b);
+
+/**
+ * Reads a description: the brief filled with defaults (roles only from its words), and a short form when the
+ * description is short. A long one goes straight to a finished brief.
+ */
+export function openingTurn(brief: Brief, line: string, fn: (b: Brief, p: BriefPatch) => Brief) {
+  let b = brief;
+  const patches: BriefPatch[] = [];
+  const add = (ps: BriefPatch[]) => { patches.push(...ps); b = apply(b, ps, fn); };
+  add([{ path: 'app.audience', value: 'The people who run the work day to day' }, { path: 'app.publicSite', value: 'none' }]);
+  add(patchesFor(b, 'roles', rolesIn(line).join(', ')));
+  add(patchesFor(b, 'records', 'Decide for me'));
+  add(patchesFor(b, 'lifecycles', 'Decide for me'));
+  add(patchesFor(b, 'rules', 'Decide for me'));
+  add(patchesFor(b, 'screens', ''));
+  add([{ path: 'design.direction', value: 'Studio designs an original look' }, { path: 'notNeeded', value: ['notifications', 'reports'] }]);
+  add(patchesFor(b, 'demo', ''));
+  const questions: InterviewQuestion[] = line.trim().length > 200 ? [] : [
+    { id: 'signOff', header: 'Sign-off', question: 'Does someone have to approve work before it counts as done?', dimension: 'lifecycles', multiSelect: false, recommended: 'No sign-off',
+      options: [{ label: 'No sign-off', description: 'Whoever does the work marks it done.' }, { label: 'A lead approves', description: 'A lead reviews and approves before it is done.' }] },
+    { id: 'outsiders', header: 'Outsiders', question: 'Should anyone outside the team see anything before signing in?', dimension: 'purpose', multiSelect: false, recommended: 'Nobody',
+      options: [{ label: 'Nobody', description: 'The app opens on its sign-in page.' }, { label: 'A public page', description: 'A page people can use without an account, such as a request form.' }] },
+  ];
+  return { brief: b, patches, questions };
+}
+
+/** Records the answers to a form, then the interview is done. */
+export function answersTurn(brief: Brief, questions: InterviewQuestion[], body: AnswersBody, fn: (b: Brief, p: BriefPatch) => Brief) {
+  const patches: BriefPatch[] = [];
+  for (const q of questions) {
+    const a = body.answers.find((x) => x.id === q.id);
+    const said = [...(a?.selected ?? []), ...(a?.other ? [a.other] : [])].join('; ');
+    if (said) patches.push({ path: 'rules.-', value: { text: `${q.header}: ${said}`, kind: 'validation' } });
+  }
+  if (body.note.trim()) patches.push({ path: 'openQuestions.-', value: body.note.trim() });
+  return { brief: apply(brief, patches, fn), patches };
 }

@@ -1,0 +1,160 @@
+{
+  "kind": "stateMachine",
+  "name": "eventFlow",
+  "subject": "Event",
+  "initial": "DRAFT",
+  "states": [
+    "DRAFT",
+    "ON_SALE",
+    "SOLD_OUT",
+    "FINISHED",
+    "CANCELLED"
+  ],
+  "final": [
+    "FINISHED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "publish",
+      "label": "Put on sale",
+      "from": "DRAFT",
+      "to": "ON_SALE",
+      "roles": "ORGANISER"
+    },
+    {
+      "action": "markSoldOut",
+      "label": "Mark sold out",
+      "from": "ON_SALE",
+      "to": "SOLD_OUT",
+      "roles": "ORGANISER|system",
+      "effects": [
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "ORGANISER"
+              ]
+            },
+            "title": "{title} has sold out",
+            "kind": "sales"
+          }
+        }
+      ]
+    },
+    {
+      "action": "reopenSales",
+      "label": "Reopen sales",
+      "from": "SOLD_OUT",
+      "to": "ON_SALE",
+      "roles": "ORGANISER"
+    },
+    {
+      "action": "finish",
+      "label": "Finish gig",
+      "from": [
+        "ON_SALE",
+        "SOLD_OUT"
+      ],
+      "to": "FINISHED",
+      "roles": "ORGANISER",
+      "ui": {
+        "confirm": "Finish this gig?"
+      }
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel gig",
+      "from": [
+        "DRAFT",
+        "ON_SALE",
+        "SOLD_OUT"
+      ],
+      "to": "CANCELLED",
+      "roles": "ORGANISER",
+      "pre": {
+        "requireNote": "Why is the gig cancelled?"
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now",
+            "cancelReason": "$note"
+          }
+        },
+        {
+          "forEach": {
+            "entity": "Ticket",
+            "where": {
+              "event": "$row.id",
+              "state": [
+                "VALID"
+              ]
+            },
+            "limit": 1000
+          },
+          "as": "t",
+          "do": [
+            {
+              "transition": {
+                "workflow": "ticketFlow",
+                "action": "voidTicket",
+                "target": "$t.id",
+                "note": "Gig cancelled"
+              }
+            }
+          ]
+        },
+        {
+          "forEach": {
+            "entity": "Order",
+            "where": {
+              "event": "$row.id",
+              "state": [
+                "PAID"
+              ]
+            },
+            "limit": 1000
+          },
+          "as": "o",
+          "do": [
+            {
+              "set": {
+                "refundDue": true
+              },
+              "on": "$o"
+            },
+            {
+              "if": {
+                "$o.fan": {
+                  "isNull": false
+                }
+              },
+              "then": [
+                {
+                  "notify": {
+                    "to": "$o.fan.user",
+                    "title": "{title} has been cancelled",
+                    "body": "Your refund will be arranged by the organiser.",
+                    "kind": "orders",
+                    "channels": [
+                      "app",
+                      "email"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this gig? Tickets will be voided.",
+        "danger": true
+      },
+      "implements": [
+        "R6"
+      ]
+    }
+  ]
+}

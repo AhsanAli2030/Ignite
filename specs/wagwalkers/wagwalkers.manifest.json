@@ -1,0 +1,781 @@
+{
+  "version": 2,
+  "app": {
+    "name": "wagwalkers",
+    "title": "WagWalkers",
+    "description": "Dog owners browse vetted local walkers, book and pay for walks in the app, follow photo updates and a route map, and leave reviews.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5654,
+      "apiPort": 5655
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "OWNER",
+        "label": "Dog owner",
+        "staff": false,
+        "description": "Adds their dogs, finds walkers nearby, books walks, pays and leaves reviews."
+      },
+      {
+        "name": "WALKER",
+        "label": "Dog walker",
+        "staff": false,
+        "description": "Keeps a public profile with area, rate and availability, and accepts and completes walk bookings."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "OWNER",
+        "principal": "Owner",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Dog",
+            "via": "owner"
+          },
+          {
+            "entity": "Booking",
+            "via": "owner"
+          },
+          {
+            "entity": "Review",
+            "through": "booking"
+          },
+          {
+            "entity": "WalkUpdate",
+            "through": "booking"
+          }
+        ]
+      },
+      {
+        "role": "WALKER",
+        "principal": "WalkerProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "AvailabilitySlot",
+            "via": "walkerProfile"
+          },
+          {
+            "entity": "Booking",
+            "via": "walkerProfile"
+          },
+          {
+            "entity": "Review",
+            "via": "walkerProfile"
+          },
+          {
+            "entity": "WalkUpdate",
+            "through": "booking"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Owner",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?",
+          "address": "address?"
+        },
+        "api": {
+          "list": "ADMIN",
+          "detail": "ADMIN|OWNER",
+          "update": "ADMIN|OWNER"
+        }
+      },
+      {
+        "model": "WalkerProfile",
+        "label": [
+          "displayName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "email": "email!unique",
+          "slug": "slug<-displayName",
+          "displayName": "string",
+          "photo": "image?",
+          "bio": "text",
+          "neighbourhood": "string",
+          "serviceArea": "area?",
+          "hourlyRate": "money",
+          "yearsExperience": "int?",
+          "acceptedSizes": "string[]",
+          "suspendedAt": "datetime?",
+          "suspendReason": "text?",
+          "approvedAt": "datetime?",
+          "reviewCount": {
+            "count": "reviews"
+          },
+          "ratingAvg": {
+            "avg": "reviews.rating"
+          }
+        },
+        "system": [
+          "suspendedAt",
+          "suspendReason",
+          "approvedAt"
+        ],
+        "api": {
+          "list": "WALKER|ADMIN",
+          "detail": "WALKER|ADMIN|OWNER",
+          "create": "WALKER|ADMIN",
+          "update": "WALKER|ADMIN"
+        },
+        "publicWhere": {
+          "state": [
+            "APPROVED"
+          ]
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.hourlyRate": {
+                "gt": 0
+              }
+            },
+            "message": "Rate must be above zero"
+          }
+        ]
+      },
+      {
+        "model": "Dog",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "owner": {
+            "relation": "Owner",
+            "onDelete": "Cascade",
+            "inverse": "dogs"
+          },
+          "name": "string",
+          "breed": "string?",
+          "size": {
+            "values": [
+              "SMALL",
+              "MEDIUM",
+              "LARGE"
+            ]
+          },
+          "age": "int?",
+          "photo": "image?",
+          "careNotes": "text?"
+        },
+        "api": {
+          "list": "OWNER|ADMIN",
+          "detail": "OWNER|ADMIN",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "AvailabilitySlot",
+        "label": [
+          "weekday",
+          "startTime"
+        ],
+        "fields": {
+          "walkerProfile": {
+            "relation": "WalkerProfile",
+            "onDelete": "Cascade",
+            "inverse": "slots"
+          },
+          "weekday": {
+            "values": [
+              "MON",
+              "TUE",
+              "WED",
+              "THU",
+              "FRI",
+              "SAT",
+              "SUN"
+            ]
+          },
+          "startTime": "time",
+          "endTime": "time"
+        },
+        "api": {
+          "list": "WALKER|ADMIN|OWNER",
+          "detail": "WALKER|ADMIN|OWNER",
+          "create": "WALKER",
+          "update": "WALKER",
+          "delete": "WALKER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.endTime": {
+                "gt": "$row.startTime"
+              }
+            },
+            "message": "End must be after the start"
+          }
+        ]
+      },
+      {
+        "model": "Booking",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "owner": {
+            "relation": "Owner",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "walkerProfile": {
+            "relation": "WalkerProfile",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "dog": {
+            "relation": "Dog",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "startsAt": "datetime",
+          "durationMinutes": "int",
+          "pickupAddress": "string",
+          "price": "money=0",
+          "instructions": "text?",
+          "repeat": "recurrence?",
+          "platformFee": {
+            "computed": "$row.price * 15 / 100",
+            "type": "money"
+          },
+          "walkerEarnings": {
+            "computed": "$row.price - ($row.price * 15 / 100)",
+            "type": "money"
+          },
+          "paymentStatus": {
+            "values": [
+              "UNPAID",
+              "HELD",
+              "PAID_OUT",
+              "REFUNDED"
+            ],
+            "default": "UNPAID"
+          },
+          "routeTrack": "text?",
+          "latE6": "int?",
+          "lngE6": "int?",
+          "confirmedAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?",
+          "declineReason": "text?",
+          "paidAt": "datetime?",
+          "paidOutAt": "datetime?",
+          "refundedAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "price",
+          "paymentStatus",
+          "confirmedAt",
+          "completedAt",
+          "cancelledAt",
+          "cancelReason",
+          "declineReason",
+          "paidAt",
+          "paidOutAt",
+          "refundedAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "WW-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|WALKER|ADMIN",
+          "detail": "OWNER|WALKER|ADMIN",
+          "create": "ADMIN",
+          "update": "WALKER"
+        },
+        "invariants": [
+          {
+            "on": [
+              "create"
+            ],
+            "test": {
+              "$row.startsAt": {
+                "gt": "$now"
+              }
+            },
+            "message": "A booking must start in the future"
+          },
+          {
+            "test": {
+              "$row.durationMinutes": {
+                "gte": 15
+              }
+            },
+            "message": "A walk is at least 15 minutes"
+          }
+        ],
+        "hooks": {
+          "afterWrite": [
+            {
+              "set": {
+                "price": "$row.walkerProfile.hourlyRate * $row.durationMinutes / 60"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "model": "Review",
+        "label": [
+          "rating"
+        ],
+        "fields": {
+          "booking": {
+            "relation": "Booking",
+            "onDelete": "Restrict",
+            "unique": true,
+            "inverse": "review"
+          },
+          "walkerProfile": {
+            "relation": "WalkerProfile",
+            "onDelete": "Cascade",
+            "optional": true,
+            "inverse": "reviews"
+          },
+          "rating": "int",
+          "comment": "text?"
+        },
+        "system": [
+          "walkerProfile"
+        ],
+        "api": {
+          "list": "OWNER|WALKER|ADMIN",
+          "detail": "OWNER|WALKER|ADMIN",
+          "create": "OWNER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "all": [
+                {
+                  "$row.rating": {
+                    "gte": 1
+                  }
+                },
+                {
+                  "$row.rating": {
+                    "lte": 5
+                  }
+                }
+              ]
+            },
+            "message": "Rating must be 1 to 5 stars"
+          },
+          {
+            "on": [
+              "create"
+            ],
+            "test": {
+              "$row.booking.state": {
+                "in": [
+                  "COMPLETED"
+                ]
+              }
+            },
+            "message": "Only completed walks can be reviewed"
+          }
+        ],
+        "hooks": {
+          "onCreate": [
+            {
+              "set": {
+                "walkerProfile": "$row.booking.walkerProfile"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "model": "WalkUpdate",
+        "label": [
+          "sentAt"
+        ],
+        "fields": {
+          "booking": {
+            "relation": "Booking",
+            "onDelete": "Cascade",
+            "inverse": "updates"
+          },
+          "photo": "image",
+          "note": "string?",
+          "sentAt": "datetime=now"
+        },
+        "system": [
+          "sentAt"
+        ],
+        "api": {
+          "list": "OWNER|WALKER|ADMIN",
+          "detail": "OWNER|WALKER|ADMIN",
+          "create": "WALKER"
+        },
+        "invariants": [
+          {
+            "on": [
+              "create"
+            ],
+            "test": {
+              "$row.booking.state": {
+                "in": [
+                  "CONFIRMED"
+                ]
+              }
+            },
+            "message": "Updates can only be added to a confirmed walk"
+          }
+        ]
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "OWNER|WALKER",
+      "invite": {
+        "by": "ADMIN",
+        "roles": "ADMIN"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "ADMIN"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "violet-bloom",
+      "font": "mulish",
+      "mode": "dark",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "WagWalkers",
+      "tagline": "Vetted local walkers, one lead away",
+      "logoIcon": "PawPrint"
+    },
+    "design": {
+      "colors": {
+        "background": "#2B0F2A",
+        "foreground": "#FBEFF7",
+        "primary": "#E0408A",
+        "primaryForeground": "#1E0A1B",
+        "card": "#3A1938",
+        "muted": "#46214A",
+        "mutedForeground": "#DDBFD7",
+        "accent": "#7CF0C8",
+        "border": "#6A3A68",
+        "dark": {
+          "background": "#1E0A1C",
+          "foreground": "#FAEDF5",
+          "primary": "#F0559D",
+          "primaryForeground": "#1E0A1B",
+          "card": "#2C1229",
+          "muted": "#3A1B37",
+          "mutedForeground": "#D4B0CD",
+          "accent": "#8CF5D0",
+          "border": "#5A2F57"
+        }
+      },
+      "typography": {
+        "heading": "baloo",
+        "body": "mulish",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "normal",
+        "labels": "normal"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "crisp",
+        "radius": "md"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "light"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "dogPhotoCard": "rounded-2xl overflow-hidden bg-muted aspect-[4/3] border-2 border-border",
+        "walkerBanner": "rounded-3xl overflow-hidden bg-card border-2 border-border shadow-[4px_4px_0_0_var(--ds-primary)]",
+        "leadButton": "rounded-full bg-primary text-primary-foreground font-semibold px-6 py-3 active:scale-95 shadow-[3px_3px_0_0_var(--ds-accent)]",
+        "stampedCard": "rounded-2xl border-2 border-border bg-card p-6 shadow-[4px_4px_0_0_var(--ds-primary)]",
+        "findBar": "rounded-full border-2 border-border bg-card px-6 py-3",
+        "walkMeta": "text-sm text-muted-foreground",
+        "walkTitle": "font-semibold text-foreground",
+        "queueRow": "flex items-center gap-4 rounded-2xl border-2 border-border bg-card p-4 shadow-[3px_3px_0_0_var(--ds-primary)]",
+        "trailRule": "border-t-2 border-dashed border-border my-6",
+        "mintFigure": "font-bold text-accent",
+        "sizeChip": "rounded-full bg-muted text-foreground px-3 py-1 text-sm border border-border",
+        "stateHeading": "flex items-center justify-between font-semibold text-lg text-foreground border-b-2 border-dashed border-border pb-2"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "font-semibold tracking-tight text-foreground",
+            "lead": "text-muted-foreground"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "text-sm font-medium text-foreground",
+            "control": "rounded-lg border border-border bg-background"
+          }
+        },
+        "card": {
+          "variant": "stacked",
+          "parts": {
+            "root": "bg-card border-2 border-border rounded-2xl overflow-hidden",
+            "media": "rounded-xl overflow-hidden",
+            "title": "font-semibold text-foreground",
+            "meta": "text-sm text-muted-foreground",
+            "price": "font-semibold text-accent"
+          }
+        },
+        "status": {
+          "variant": "text"
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "row": "border-b-2 border-border",
+            "head": "text-muted-foreground text-sm font-semibold"
+          }
+        },
+        "tabs": {
+          "variant": "vertical",
+          "parts": {
+            "tab": "font-medium text-foreground"
+          }
+        },
+        "calendar": {
+          "variant": "split",
+          "parts": {
+            "day": "rounded-xl hover:bg-muted",
+            "header": "font-semibold text-foreground",
+            "side": "bg-card border-2 border-border rounded-2xl"
+          }
+        },
+        "gallery": {
+          "variant": "single",
+          "parts": {
+            "tile": "rounded-2xl overflow-hidden border-2 border-border",
+            "counter": "bg-primary text-primary-foreground rounded-full px-3 font-semibold"
+          }
+        },
+        "schedule": {
+          "variant": "cards",
+          "parts": {
+            "event": "bg-card border-2 border-border rounded-xl",
+            "cell": "border-border"
+          }
+        },
+        "map": {
+          "variant": "stacked",
+          "parts": {
+            "pin": "text-primary",
+            "item": "bg-card border-2 border-border rounded-2xl",
+            "canvas": "rounded-2xl border-2 border-border overflow-hidden"
+          }
+        },
+        "chart": {
+          "variant": "bare",
+          "parts": {
+            "title": "font-semibold text-foreground",
+            "bar": "fill-primary",
+            "axis": "text-muted-foreground"
+          }
+        },
+        "figures": {
+          "variant": "inline"
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "wordmark": "text-foreground font-semibold"
+          }
+        },
+        "navLinks": {
+          "variant": "underline",
+          "parts": {
+            "link": "text-foreground font-medium"
+          }
+        },
+        "accountMenu": {
+          "variant": "text",
+          "parts": {
+            "trigger": "text-foreground font-medium hover:underline"
+          },
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "mobileNav": {
+          "variant": "sheet"
+        },
+        "board": {
+          "variant": "list",
+          "parts": {
+            "column": "bg-card border-2 border-border rounded-2xl",
+            "card": "bg-muted rounded-xl border border-border",
+            "columnTitle": "font-semibold text-foreground",
+            "count": "bg-primary text-primary-foreground rounded-full px-2"
+          }
+        },
+        "gantt": {
+          "variant": "lanes",
+          "parts": {
+            "bar": "bg-primary text-primary-foreground rounded-full",
+            "lane": "border-b-2 border-dashed border-border"
+          }
+        },
+        "notificationCenter": {
+          "variant": "feed",
+          "parts": {
+            "item": "bg-card border-2 border-border rounded-2xl",
+            "unreadDot": "bg-primary",
+            "groupLabel": "font-semibold text-muted-foreground"
+          }
+        },
+        "headerBar": {
+          "variant": "overlay"
+        },
+        "footerLinks": {
+          "variant": "columns",
+          "parts": {
+            "title": "font-semibold text-foreground",
+            "line": "text-sm text-muted-foreground"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-7xl mx-auto px-6 md:px-10 py-10",
+        "narrow": "max-w-2xl mx-auto px-6 py-10"
+      },
+      "customCss": [
+        "[data-el=\"card\"]{box-shadow:4px 4px 0 0 var(--ds-primary)}"
+      ],
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "views": {
+      "routeLoop": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "path",
+              "d": "M12 72 C 20 30, 50 20, 64 38 S 84 66, 52 74 S 20 80, 12 72",
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 3,
+              "strokeDasharray": "2 7",
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 12,
+              "cy": 72,
+              "r": 6,
+              "fill": "primary",
+              "stroke": "none"
+            }
+          ]
+        }
+      ],
+      "pawStamp": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "ellipse",
+              "cx": 48,
+              "cy": 62,
+              "rx": 20,
+              "ry": 16,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "circle",
+              "cx": 22,
+              "cy": 40,
+              "r": 8,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "circle",
+              "cx": 40,
+              "cy": 26,
+              "r": 8,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "circle",
+              "cx": 58,
+              "cy": 26,
+              "r": 8,
+              "fill": "primary",
+              "stroke": "none"
+            },
+            {
+              "kind": "circle",
+              "cx": 76,
+              "cy": 40,
+              "r": 8,
+              "fill": "primary",
+              "stroke": "none"
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

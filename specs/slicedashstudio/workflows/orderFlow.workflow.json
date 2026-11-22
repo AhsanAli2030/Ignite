@@ -1,0 +1,228 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "NEW",
+  "states": [
+    "NEW",
+    "ACCEPTED",
+    "PREPARING",
+    "READY",
+    "OUT_FOR_DELIVERY",
+    "COMPLETED",
+    "CANCELLED"
+  ],
+  "final": [
+    "COMPLETED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Accept",
+      "from": [
+        "NEW"
+      ],
+      "to": "ACCEPTED",
+      "roles": "KITCHEN|OWNER",
+      "effects": [
+        {
+          "if": {
+            "$row.customer": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$row.customer.user",
+                "title": "Order {orderNumber} accepted",
+                "kind": "orders"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "action": "startPrep",
+      "label": "Start preparing",
+      "from": [
+        "ACCEPTED"
+      ],
+      "to": "PREPARING",
+      "roles": "KITCHEN|OWNER"
+    },
+    {
+      "action": "markReady",
+      "label": "Mark ready",
+      "from": [
+        "PREPARING"
+      ],
+      "to": "READY",
+      "roles": "KITCHEN|OWNER",
+      "effects": [
+        {
+          "if": {
+            "$row.fulfilment": "DELIVERY"
+          },
+          "then": [
+            {
+              "notify": {
+                "to": {
+                  "roles": [
+                    "DRIVER"
+                  ]
+                },
+                "title": "Order {orderNumber} is ready for delivery",
+                "kind": "deliveries"
+              }
+            }
+          ]
+        },
+        {
+          "if": {
+            "$row.customer": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$row.customer.user",
+                "title": "Order {orderNumber} is ready",
+                "kind": "orders"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "action": "sendOut",
+      "label": "Out for delivery",
+      "from": [
+        "READY"
+      ],
+      "to": "OUT_FOR_DELIVERY",
+      "roles": "DRIVER|OWNER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.fulfilment": "DELIVERY"
+            },
+            "message": "Delivery orders only"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "assignedDriver": "$actor.id"
+          }
+        },
+        {
+          "if": {
+            "$row.customer": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$row.customer.user",
+                "title": "Order {orderNumber} is out for delivery",
+                "kind": "orders"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "action": "handOver",
+      "label": "Handed to customer",
+      "from": [
+        "READY"
+      ],
+      "to": "COMPLETED",
+      "roles": "KITCHEN|OWNER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.fulfilment": "PICKUP"
+            },
+            "message": "Pickup orders only"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "completedAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "delivered",
+      "label": "Delivered",
+      "from": [
+        "OUT_FOR_DELIVERY"
+      ],
+      "to": "COMPLETED",
+      "roles": "DRIVER|OWNER",
+      "effects": [
+        {
+          "set": {
+            "completedAt": "$now"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": [
+        "NEW",
+        "ACCEPTED"
+      ],
+      "to": "CANCELLED",
+      "roles": "OWNER|KITCHEN|CUSTOMER",
+      "pre": {
+        "requireNote": "Why is the order being cancelled?"
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelReason": "$note"
+          }
+        },
+        {
+          "if": {
+            "$row.customer": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$row.customer.user",
+                "title": "Order {orderNumber} was cancelled",
+                "body": "{$note}",
+                "kind": "orders"
+              }
+            }
+          ]
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this order?",
+        "danger": true
+      }
+    }
+  ]
+}

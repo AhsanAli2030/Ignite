@@ -1,0 +1,140 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PENDING",
+  "states": ["PENDING", "PAID", "EXPIRED", "REFUNDED"],
+  "final": ["EXPIRED", "REFUNDED"],
+  "transitions": [
+    {
+      "action": "pay",
+      "label": "Confirm payment",
+      "from": "PENDING",
+      "to": "PAID",
+      "roles": "PATRON|BOX_OFFICE",
+      "pre": {"exists": [{"entity": "Ticket", "where": {"order": "$row.id"}, "message": "An order needs at least one seat."}], "within": [
+        {"since": "$row.placedAt", "for": "PT10M", "message": "The 10-minute seat hold has run out."}
+      ]},
+      "effects": [
+        {"set": {"paidAt": "$now"}},
+        {"each": "$row.tickets", "as": "t", "do": [
+          {"set": {"paid": true, "qrCode": {"fmt": "CC-{$t.performance}-{$t.seat}"}}, "on": "$t"}
+        ]},
+        {"use": "recountSales"},
+        {"notify": {
+          "to": "$row.patron.user",
+          "title": "Order {orderNumber} is paid — your tickets and QR codes are ready",
+          "link": "myTickets",
+          "kind": "orders"
+        }}
+      ],
+      "ui": {"successToast": "Payment confirmed."},
+      "implements": ["R6", "R9", "R18"]
+    },
+    {"action": "expire", "label": "Release seats", "from": "PENDING", "to": "EXPIRED", "roles": "BOX_OFFICE|MANAGER", "effects": [{"use": "releaseSeats"}], "ui": {"confirm": "Release these held seats?"}, "implements": ["R2", "R19"]},
+    {"action": "autoExpire", "label": "Hold ran out", "from": "PENDING", "to": "EXPIRED", "roles": "system", "effects": [{"use": "releaseSeats"}], "timeout": {"after": "PT10M", "since": "placedAt"}, "implements": ["R2"]},
+    {
+      "action": "refund",
+      "label": "Refund order",
+      "from": "PAID",
+      "to": "REFUNDED",
+      "roles": "BOX_OFFICE|MANAGER",
+      "pre": {"requireNote": "Why is this order being refunded?", "notExists": [
+        {"entity": "Ticket", "where": {"order": "$row.id", "state": "SCANNED"}, "message": "A ticket in this order has already been scanned, so it can't be refunded."}
+      ]},
+      "effects": [
+        {"set": {"refundedAt": "$now", "refundNote": "$note"}},
+        {"use": "releaseSeats"},
+        {"notify": {
+          "to": "$row.patron.user",
+          "title": "Order {orderNumber} refunded: {money:total}",
+          "link": "myTickets",
+          "kind": "orders"
+        }}
+      ],
+      "ui": {"confirm": "Refund the full order?", "successToast": "Order refunded.", "danger": true},
+      "implements": ["R14", "R15", "R19"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "startOrder",
+      "label": "Hold a seat",
+      "roles": "PATRON|BOX_OFFICE",
+      "input": {"performance": {"type": "ref", "entity": "Performance", "required": true, "label": "Performance"}, "seat": {"type": "ref", "entity": "Seat", "required": true, "label": "Seat"}, "buyerName": {"type": "string", "required": true, "label": "Buyer name"}, "buyerEmail": {"type": "string", "required": true, "label": "Buyer email"}, "channel": {"type": "enum", "values": ["BOX_OFFICE", "PHONE"], "label": "Sale type (staff)", "default": "BOX_OFFICE"}, "patron": {
+        "type": "ref",
+        "entity": "Patron",
+        "label": "Patron account (staff sales)"
+      }},
+      "steps": [
+        {"find": "Performance", "id": "$input.performance", "as": "perf"},
+        {"assert": {"$perf.state": "ON_SALE"}, "message": "This performance is not on sale."},
+        {"assert": {"any": [{"$actor.role": "PATRON"}, {"$input.patron": {"isNull": false}}]}, "message": "Choose the patron account this sale belongs to.", "status": 400},
+        {
+          "create": "Order",
+          "data": {"performance": "$perf.id", "patron": {"if": {"$actor.role": "PATRON"}, "then": "$actor.patron.id", "else": "$input.patron"}, "buyerName": "$input.buyerName", "buyerEmail": "$input.buyerEmail", "channel": {"if": {"$actor.role": "PATRON"}, "then": "ONLINE", "else": "$input.channel"}, "total": 0, "placedAt": "$now", "holdExpiresAt": {
+            "shift": ["$now", "PT10M"]
+          }},
+          "as": "o"
+        },
+        {"use": "addTicket"}
+      ],
+      "returns": {"orderId": "$o.id", "message": "Seat held for 10 minutes."},
+      "implements": ["R1", "R10", "R11", "R12", "R26"]
+    },
+    {
+      "name": "addSeat",
+      "label": "Add a seat",
+      "subject": "Order",
+      "roles": "PATRON|BOX_OFFICE",
+      "when": ["PENDING"],
+      "input": {"seat": {"type": "ref", "entity": "Seat", "required": true, "label": "Seat"}},
+      "pre": {"within": [
+        {"since": "$row.placedAt", "for": "PT10M", "message": "The 10-minute seat hold has run out."}
+      ]},
+      "steps": [
+        {"find": "Order", "id": "$row.id", "as": "o"},
+        {"find": "Performance", "id": "$row.performance", "as": "perf"},
+        {"assert": {"$perf.state": "ON_SALE"}, "message": "This performance is not on sale."},
+        {"use": "addTicket"}
+      ],
+      "ui": {"successToast": "Seat added."},
+      "implements": ["R1", "R10", "R11", "R12"]
+    }
+  ],
+  "fragments": {
+    "releaseSeats": [
+      {"transition": {
+        "workflow": "ticketFlow",
+        "action": "voidTicket",
+        "targets": "$row.tickets",
+        "when": ["VALID"],
+        "note": "Order released or refunded"
+      }}
+    ],
+    "addTicket": [
+      {"find": "Seat", "id": "$input.seat", "as": "s"},
+      {"find": "PriceBand", "id": "$s.priceBand", "as": "pb"},
+      {
+        "create": "Ticket",
+        "data": {
+          "order": "$o.id",
+          "performance": "$perf.id",
+          "seat": "$s.id",
+          "price": {
+            "mulDiv": ["$pb.price", {"add": [100, {"coalesce": ["$perf.priceAdjustmentPercent", 0]}]}, 100],
+            "round": "halfUp"
+          },
+          "qrCode": {"fmt": "CC-{$perf.id}-{$s.id}"}
+        },
+        "as": "tk"
+      },
+      {"aggregate": {
+        "entity": "Order",
+        "id": "$o.id",
+        "set": {"total": {"fn": "sum", "of": "Ticket.price", "via": "order"}}
+      }}
+    ]
+  }
+}

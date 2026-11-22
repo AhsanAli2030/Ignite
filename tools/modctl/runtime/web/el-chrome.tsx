@@ -23,7 +23,7 @@ import { PaymentBadge, SOCIAL } from './brand-icons';
 import { initials, part, usePrefersReducedMotion, type ElBase, type IconComp } from './el-kit';
 import { menuHref, RING, useActive, useHref } from './el-nav';
 import { imageUrl } from './image';
-import { NotificationBell, useMenu, useMenuBadge, useSignOut } from './layouts';
+import { NotificationBell, useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
 import { hasAny, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuItem, NavLink } from './types';
 import { t } from './text';
@@ -31,7 +31,7 @@ import type { ViewCtx } from './view-hooks';
 
 type Parts = Record<string, string> | undefined;
 
-interface LinkItem {
+export interface LinkItem {
   label: string;
   to: string;
   icon?: IconComp;
@@ -64,7 +64,7 @@ function shownFor(v: ViewCtx) {
 }
 
 /** frontend.navbar.account for the viewer: signed out, its links; signed in, the links of each of your roles. */
-function accountGroups(v: ViewCtx): NavLink[][] {
+export function accountGroups(v: ViewCtx): NavLink[][] {
   const acct = SPEC.navbar.account;
   const groups = v.user ? acct.byRole.filter((g) => hasAny(v.roles, g.roles)).map((g) => g.links) : v.user === null ? [signedOutLinks()] : [];
   return groups.filter((g) => g.length > 0);
@@ -76,8 +76,8 @@ function signedOutLinks(): NavLink[] {
   return l.length ? l : [{ label: t('el.chrome.signIn'), page: SPEC.auth.signInPage }];
 }
 
-const linkTo = (l: NavLink) => pathFor(l.page, {}, l.query);
-const iconOf = (name?: string): IconComp | undefined => (name ? ICONS[name] : undefined);
+export const linkTo = (l: NavLink) => pathFor(l.page, {}, l.query);
+export const iconOf = (name?: string): IconComp | undefined => (name ? ICONS[name] : undefined);
 const nameOf = (v: ViewCtx) => (v.user ? v.user.fullName || v.user.email : '');
 
 function useMounted(): boolean {
@@ -87,7 +87,7 @@ function useMounted(): boolean {
 }
 
 /** A panel (sheet) that closes when the page changes. */
-function useClosingOnNavigation(): [boolean, (open: boolean) => void] {
+export function useClosingOnNavigation(): [boolean, (open: boolean) => void] {
   const [open, setOpen] = React.useState(false);
   const pathname = usePathname();
   React.useEffect(() => setOpen(false), [pathname]);
@@ -96,14 +96,14 @@ function useClosingOnNavigation(): [boolean, (open: boolean) => void] {
 
 // ── sideBar context ─────────────────────────────────────────────────────────────────────────────────
 
-const SideBarContext = React.createContext<{ collapsed: boolean } | null>(null);
+export const SideBarContext = React.createContext<{ collapsed: boolean } | null>(null);
 
 /** Inside a sideBar: whether it is collapsed to its icons — the blocks in it then hide their words, never cut them off. */
 export const useSideBar = () => React.useContext(SideBarContext);
 
 // ── brand ───────────────────────────────────────────────────────────────────────────────────────────
 
-export function ElBrand({ home, label, tagline, variant: asked = 'inline', mark: studio, parts, className }: ElBase & { home?: string; label?: string; tagline?: boolean }) {
+export function ElBrand({ home, label, tagline, variant: asked = 'inline', studio, parts, className }: ElBase & { home?: string; label?: string; tagline?: boolean }) {
   const b = SPEC.brand;
   const inSide = useSideBar();
   // a collapsed sideBar has room for the mark alone; an open one stacks the area's name under the brand's
@@ -165,12 +165,14 @@ export function ElBrand({ home, label, tagline, variant: asked = 'inline', mark:
 const NAV_LINK: Record<string, string> = {
   plain: 'inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground',
   underline:
-    'relative inline-flex h-10 items-center gap-2 px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full aria-[current=page]:after:bg-foreground',
-  pill: 'inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-foreground aria-[current=page]:text-background',
+    'relative inline-flex h-10 items-center gap-2 px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full aria-[current=page]:after:bg-[var(--sel,var(--foreground))]',
+  pill: 'inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-[var(--sel,var(--foreground))] aria-[current=page]:text-[var(--sel-fg,var(--background))]',
   list: 'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground',
+  // a row of section tabs under the header: each tab the full height of the row, the current one marked by a bar on the edge
+  tabs: 'relative inline-flex h-11 items-center gap-2 border-b-2 border-transparent px-3 text-sm font-medium text-muted-foreground transition-colors hover:border-border hover:text-foreground aria-[current=page]:border-[var(--sel,var(--primary))] aria-[current=page]:text-foreground',
 };
 
-interface Entry {
+export interface Entry {
   key: string;
   href: string;
   label: string;
@@ -179,11 +181,12 @@ interface Entry {
   badge?: MenuItem['badge'];
 }
 
-function NavEntry({ e, roles, el, cls, parts, onNavigate, compact }: { e: Entry; roles: string[]; el: string; cls: string; parts: Parts; onNavigate?: () => void; compact?: boolean }) {
+export function NavEntry({ e, roles, el, cls, parts, onNavigate, compact, hidden, refer }: { e: Entry; roles: string[]; el: string; cls: string; parts: Parts; onNavigate?: () => void; compact?: boolean; hidden?: boolean; refer?: (x: HTMLElement | null) => void }) {
   const n = useMenuBadge(e.badge, roles);
-  // compact (a collapsed sideBar): the icon alone, centred, its words kept for screen readers and as a tooltip
+  // compact (a collapsed sideBar): the icon alone, centred, its words kept for screen readers and as a tooltip.
+  // A link folded behind "More" stays in the row, unseen, so its width is known when there is room again.
   return (
-    <li className="shrink-0">
+    <li ref={refer} className={cn('shrink-0', hidden && 'pointer-events-none invisible absolute')} aria-hidden={hidden || undefined}>
       <Link
         href={e.href}
         onClick={onNavigate}
@@ -208,7 +211,7 @@ function NavEntry({ e, roles, el, cls, parts, onNavigate, compact }: { e: Entry;
 }
 
 /** The entries of `links` (shown to this viewer) or of a frontend.menus key (by role, with badges). */
-function useEntries(v: ViewCtx, links: LinkItem[] | undefined, menu: string | undefined): { entries: Entry[]; roles: string[] } {
+export function useEntries(v: ViewCtx, links: LinkItem[] | undefined, menu: string | undefined): { entries: Entry[]; roles: string[] } {
   const shown = shownFor(v);
   const href = useHref();
   const active = useActive();
@@ -227,38 +230,131 @@ function useEntries(v: ViewCtx, links: LinkItem[] | undefined, menu: string | un
   };
 }
 
+/** How many of `count` links fit on one line of `root`, leaving room for the "More" button once some don't. */
+function useFits(count: number, on: boolean, root: React.RefObject<HTMLElement | null>, items: React.MutableRefObject<(HTMLElement | null)[]>, more: React.RefObject<HTMLElement | null>, sizeKey: string): number {
+  const [fit, setFit] = React.useState(count);
+  const lastMore = React.useRef(88);
+  React.useLayoutEffect(() => {
+    const el = root.current;
+    if (!on || !el) return setFit(count);
+    const measure = () => {
+      const widths = items.current.slice(0, count).map((x) => x?.offsetWidth ?? 0);
+      if (!widths.length || widths.every((w) => w === 0)) return;
+      const ul = el.querySelector('ul');
+      const gap = ul ? parseFloat(getComputedStyle(ul).columnGap) || 0 : 0;
+      const room = el.clientWidth;
+      if (more.current?.offsetWidth) lastMore.current = more.current.offsetWidth;
+      const all = widths.reduce((a, w) => a + w, 0) + gap * (count - 1);
+      if (all <= room + 1) return setFit(count);
+      let used = lastMore.current + gap;
+      let n = 0;
+      for (const w of widths) {
+        if (used + w + gap > room) break;
+        used += w + gap;
+        n++;
+      }
+      setFit(Math.max(1, n));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count, on, sizeKey]);
+  return Math.min(fit, count);
+}
+
 export function ElNavLinks({
   v,
   links,
   menu,
   label,
   phone,
+  overflow = 'more',
   variant = 'plain',
-  mark,
+  studio,
   parts,
   className,
-}: ElBase & { links?: LinkItem[]; menu?: string; label?: string; phone?: 'hide' | 'scroll' | 'show' }) {
+}: ElBase & { links?: LinkItem[]; menu?: string; label?: string; phone?: 'hide' | 'scroll' | 'show'; overflow?: 'more' | 'none' }) {
   const { entries, roles } = useEntries(v, links, menu);
   const compact = !!useSideBar()?.collapsed;
-  if (!entries.length) return null;
   const mode = phone ?? (variant === 'list' ? 'show' : 'hide');
+  // a row is one line: the links that don't fit go behind "More" (a list, a scrolling row or `overflow: none` keep what they were)
+  const folds = variant !== 'list' && mode !== 'scroll' && overflow === 'more';
+  const root = React.useRef<HTMLElement>(null);
+  const items = React.useRef<(HTMLElement | null)[]>([]);
+  const more = React.useRef<HTMLButtonElement>(null);
+  const fit = useFits(entries.length, folds, root, items, more, entries.map((e) => e.key).join('|'));
+  if (!entries.length) return null;
+  // the page you are on stays on the row: it takes the last place when it would fold away
+  const at = entries.findIndex((e) => e.active);
+  const shown = new Set(entries.map((_, i) => i).slice(0, at >= fit && fit > 0 ? fit - 1 : fit));
+  if (at >= fit && fit > 0) shown.add(at);
+  const folded = folds ? entries.map((e, i) => ({ e, i })).filter(({ i }) => !shown.has(i)) : [];
   return (
     <nav
+      ref={root}
       aria-label={label ?? t(menu ? 'shell.sectionNav' : 'shell.mainNav')}
-      {...part('navLinks', 'root', parts, cn(mode === 'hide' && 'max-md:hidden', mode === 'scroll' && 'min-w-0 overflow-x-auto [scrollbar-width:none]', className))} data-studio={mark}
+      {...part('navLinks', 'root', parts, cn(mode === 'hide' && 'max-md:hidden', mode === 'scroll' && 'min-w-0 max-w-full overflow-x-auto [scrollbar-width:none]', folds && 'flex min-w-0 flex-1 overflow-hidden', className))} data-studio={studio}
     >
-      <ul {...part('navLinks', 'list', parts, variant === 'list' ? 'grid gap-1' : cn('flex items-center gap-1', mode === 'scroll' ? 'flex-nowrap' : 'flex-wrap'))}>
-        {entries.map((e) => (
-          <NavEntry key={e.key} e={e} roles={roles} el="navLinks" cls={NAV_LINK[variant] ?? NAV_LINK.plain} parts={parts} compact={compact} />
-        ))}
+      <ul {...part('navLinks', 'list', parts, variant === 'list' ? 'grid gap-1' : cn('flex items-center gap-1', mode === 'scroll' || folds ? 'flex-nowrap' : 'flex-wrap', folds && 'relative'))}>
+        {entries.map((e, i) => {
+          const away = folds && !shown.has(i);
+          return (
+            <NavEntry
+              key={e.key}
+              e={e}
+              roles={roles}
+              el="navLinks"
+              cls={NAV_LINK[variant] ?? NAV_LINK.plain}
+              parts={parts}
+              compact={compact}
+              hidden={away}
+              refer={(x) => {
+                items.current[i] = x;
+              }}
+            />
+          );
+        })}
+        {folded.length ? (
+          <li className="shrink-0">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button ref={more} type="button" {...part('navLinks', 'more', parts, cn(NAV_LINK[variant] ?? NAV_LINK.plain, 'cursor-pointer', RING))}>
+                  {t('el.nav.more')}
+                  <ChevronDownIcon aria-hidden className="size-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" {...part('navLinks', 'moreMenu', parts, 'min-w-48')}>
+                {folded.map(({ e }) => (
+                  <MoreEntry key={e.key} e={e} roles={roles} parts={parts} />
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </li>
+        ) : null}
       </ul>
     </nav>
   );
 }
 
+/** A link folded behind "More": a menu item that goes to its page. */
+function MoreEntry({ e, roles, parts }: { e: Entry; roles: string[]; parts: Parts }) {
+  const n = useMenuBadge(e.badge, roles);
+  return (
+    <DropdownMenuItem asChild>
+      <Link href={e.href} aria-current={e.active ? 'page' : undefined} {...part('navLinks', 'moreItem', parts, 'gap-2.5')}>
+        {e.Icon ? <e.Icon aria-hidden className="size-4 shrink-0" /> : null}
+        {e.label}
+        {n > 0 ? <span className="ms-auto rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary-foreground">{n > 99 ? '99+' : n}</span> : null}
+      </Link>
+    </DropdownMenuItem>
+  );
+}
+
 // ── themeToggle ─────────────────────────────────────────────────────────────────────────────────────
 
-export function ElThemeToggle({ label, variant: asked = 'icon', mark, parts, className }: ElBase & { label?: string }) {
+export function ElThemeToggle({ label, variant: asked = 'icon', studio, parts, className }: ElBase & { label?: string }) {
   const { resolvedTheme, setTheme } = useTheme();
   const variant = useSideBar()?.collapsed && (asked === 'text' || asked === 'segmented') ? 'icon' : asked;
   const mounted = useMounted();
@@ -272,7 +368,7 @@ export function ElThemeToggle({ label, variant: asked = 'icon', mark, parts, cla
         aria-checked={mounted ? dark : undefined}
         aria-label={label ?? t('el.chrome.darkMode')}
         onClick={() => set(!dark)}
-        {...part('themeToggle', 'root', parts, cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-border bg-muted p-0.5 transition-colors dark:bg-primary', RING, className))} data-studio={mark}
+        {...part('themeToggle', 'root', parts, cn('inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-border bg-muted p-0.5 transition-colors dark:bg-primary', RING, className))} data-studio={studio}
       >
         <span {...part('themeToggle', 'thumb', parts, 'flex size-5 items-center justify-center rounded-full bg-background text-foreground shadow-sm transition-transform dark:translate-x-5')}>
           <SunIcon aria-hidden className="size-3 dark:hidden" />
@@ -284,7 +380,7 @@ export function ElThemeToggle({ label, variant: asked = 'icon', mark, parts, cla
   if (variant === 'segmented') {
     const opt = 'rounded-full px-3 py-1 text-xs font-medium transition-colors';
     return (
-      <div role="group" aria-label={label ?? t('el.nav.theme')} {...part('themeToggle', 'root', parts, cn('inline-flex items-center gap-0.5 rounded-full border border-border p-0.5', className))} data-studio={mark}>
+      <div role="group" aria-label={label ?? t('el.nav.theme')} {...part('themeToggle', 'root', parts, cn('inline-flex items-center gap-0.5 rounded-full border border-border p-0.5', className))} data-studio={studio}>
         <button
           type="button"
           aria-pressed={mounted ? !dark : undefined}
@@ -309,7 +405,7 @@ export function ElThemeToggle({ label, variant: asked = 'icon', mark, parts, cla
       <button
         type="button"
         onClick={() => set(!dark)}
-        {...part('themeToggle', 'root', parts, cn('inline-flex w-fit items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition hover:text-foreground', RING, className))} data-studio={mark}
+        {...part('themeToggle', 'root', parts, cn('inline-flex w-fit items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition hover:text-foreground', RING, className))} data-studio={studio}
       >
         <SunMoonIcon aria-hidden {...part('themeToggle', 'icon', parts, 'size-4')} />
         <span {...part('themeToggle', 'label', parts)}>{label ?? t('el.nav.theme')}</span>
@@ -321,7 +417,7 @@ export function ElThemeToggle({ label, variant: asked = 'icon', mark, parts, cla
       type="button"
       onClick={() => set(!dark)}
       aria-label={label ?? t('shell.toggleTheme')}
-      {...part('themeToggle', 'root', parts, cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground', RING, className))} data-studio={mark}
+      {...part('themeToggle', 'root', parts, cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground', RING, className))} data-studio={studio}
     >
       <SunIcon aria-hidden className="size-[18px] dark:hidden" />
       <MoonIcon aria-hidden className="hidden size-[18px] dark:block" />
@@ -372,7 +468,7 @@ export function ElAccountMenu({
   signedOut = 'menu',
   theme,
   variant = 'face',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & {
@@ -392,12 +488,12 @@ export function ElAccountMenu({
   const inSide = useSideBar();
   const compact = !!inSide?.collapsed;
   const root = (state: string, children: React.ReactNode) => (
-    <span {...part('accountMenu', 'root', parts, cn('inline-flex shrink-0 items-center gap-1', className), state)} data-studio={mark}>{children}</span>
+    <span {...part('accountMenu', 'root', parts, cn('inline-flex shrink-0 items-center gap-1', className), state)} data-studio={studio}>{children}</span>
   );
 
   // the session isn't known yet (server render, hydration): hold the space, show nothing either way
   if (v.user === undefined) {
-    return <span aria-hidden {...part('accountMenu', 'root', parts, cn('inline-block h-10 shrink-0', variant === 'face' || variant === 'icon' ? 'w-10' : 'w-24', className), 'loading')} data-studio={mark} />;
+    return <span aria-hidden {...part('accountMenu', 'root', parts, cn('inline-block h-10 shrink-0', variant === 'face' || variant === 'icon' ? 'w-10' : 'w-24', className), 'loading')} data-studio={studio} />;
   }
 
   if (v.user === null && signedOut !== 'menu') {
@@ -535,7 +631,7 @@ export function ElAccountMenu({
           ))}
           <div className="mt-auto grid gap-2 border-t border-border pt-4">
             {theme ? <ThemeRow el="accountMenu" parts={parts} /> : null}
-            {user ? (
+            {user && CAN_SIGN_OUT ? (
               <button
                 type="button"
                 onClick={() => void signOut()}
@@ -590,7 +686,7 @@ export function ElAccountMenu({
             </DropdownMenuItem>
           </>
         ) : null}
-        {user ? (
+        {user && CAN_SIGN_OUT ? (
           <>
             <DropdownMenuSeparator {...part('accountMenu', 'separator', parts)} />
             <DropdownMenuItem onSelect={() => void signOut()} {...part('accountMenu', 'signOut', parts, 'gap-2.5')}>
@@ -621,7 +717,7 @@ export function ElMobileNav({
   show = 'phone',
   children,
   variant = 'sheet',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & {
@@ -671,7 +767,7 @@ export function ElMobileNav({
               className,
             ),
           )}
-          data-studio={mark}
+          data-studio={studio}
         >
           <Glyph aria-hidden {...part('mobileNav', 'icon', parts, 'size-5')} />
           {label ? <span {...part('mobileNav', 'label', parts)}>{label}</span> : null}
@@ -734,7 +830,7 @@ export function ElMobileNav({
           ))}
           {children}
           {theme ? <ThemeRow el="mobileNav" parts={parts} /> : null}
-          {account && v.user ? (
+          {account && v.user && CAN_SIGN_OUT ? (
             <button
               type="button"
               onClick={() => void signOut()}
@@ -752,11 +848,11 @@ export function ElMobileNav({
 
 // ── bell ────────────────────────────────────────────────────────────────────────────────────────────
 
-export function ElBell({ v, mark, parts, className }: ElBase) {
+export function ElBell({ v, studio, parts, className }: ElBase) {
   const n = SPEC.navbar.notifications;
   if (!n || !v.user) return null;
   return (
-    <span {...part('bell', 'root', parts, cn('inline-flex shrink-0', className))} data-studio={mark}>
+    <span {...part('bell', 'root', parts, cn('inline-flex shrink-0', className))} data-studio={studio}>
       <NotificationBell page={n.page} triggerClassName={parts?.trigger} />
     </span>
   );
@@ -772,7 +868,7 @@ const BAR: Record<string, string> = {
 };
 
 /** The header landmark, aware of the scroll: `data-state` is top, scrolled or (autoHide, scrolling down) hidden. */
-export function ElHeaderBar({ children, variant = 'sticky', mark, parts, className }: ElBase & { children?: React.ReactNode }) {
+export function ElHeaderBar({ children, variant = 'sticky', studio, parts, className }: ElBase & { children?: React.ReactNode }) {
   const [state, setState] = React.useState<'top' | 'scrolled' | 'hidden'>('top');
   const reduced = usePrefersReducedMotion();
   React.useEffect(() => {
@@ -788,7 +884,7 @@ export function ElHeaderBar({ children, variant = 'sticky', mark, parts, classNa
     window.addEventListener('scroll', on, { passive: true });
     return () => window.removeEventListener('scroll', on);
   }, [variant, reduced]);
-  return <header {...part('headerBar', 'root', parts, cn('z-40 w-full', BAR[variant] ?? BAR.sticky, className), variant === 'static' ? undefined : state)} data-studio={mark}>{children}</header>;
+  return <header {...part('headerBar', 'root', parts, cn('z-40 w-full', BAR[variant] ?? BAR.sticky, className), variant === 'static' ? undefined : state)} data-studio={studio}>{children}</header>;
 }
 
 // ── sideBar ─────────────────────────────────────────────────────────────────────────────────────────
@@ -796,28 +892,25 @@ export function ElHeaderBar({ children, variant = 'sticky', mark, parts, classNa
 /**
  * Side navigation that can't be drawn wrong: in the page's flow beside it (the compiler places it; the page and footer
  * are never under it and nothing is offset), sticky at full height from md up, hidden on phones (a mobileNav carries
- * its links there). `rail`: icons only until hovered or focused from the keyboard, then an opaque panel over the page
- * with the words; `toggle`: a button collapses it to icons and back, remembered on this device; `open`: always open.
- * While collapsed, the blocks inside read useSideBar() and hide their words instead of being cut off.
+ * its links there). `open`: always open. `toggle`: open, and a button collapses it to icons. `rail`: icons with their names
+ * as tooltips, and the same button opens it. Either way it stays beside the page: it never lies over what someone is reading,
+ * and the choice is remembered on this device. While collapsed, the blocks inside read useSideBar() and hide their words.
  */
-export function ElSideBar({ v, children, label, side = 'left', variant = 'open', mark, parts, className }: ElBase & { children?: React.ReactNode; label?: string; side?: 'left' | 'right' }) {
+export function ElSideBar({ v, children, label, side = 'left', variant = 'open', studio, parts, className }: ElBase & { children?: React.ReactNode; label?: string; side?: 'left' | 'right' }) {
   const rail = variant === 'rail';
-  const toggle = variant === 'toggle';
+  const foldable = rail || variant === 'toggle';
   const key = `sideBar:${v.surface}`;
-  const root = React.useRef<HTMLElement>(null);
-  const [hover, setHover] = React.useState(false);
-  const [focus, setFocus] = React.useState(false);
-  const [folded, setFolded] = React.useState(false);
+  const [folded, setFolded] = React.useState(rail);
   React.useEffect(() => {
-    if (!toggle) return;
+    if (!foldable) return;
     try {
-      setFolded(localStorage.getItem(key) === 'collapsed');
+      const saved = localStorage.getItem(key);
+      if (saved) setFolded(saved === 'collapsed');
     } catch {
-      /* private mode: open */
+      /* private mode: as drawn */
     }
-  }, [toggle, key]);
-  const open = rail ? hover || focus : !folded;
-  const collapsed = (rail || toggle) && !open;
+  }, [foldable, key]);
+  const collapsed = foldable && folded;
   const ctx = React.useMemo(() => ({ collapsed }), [collapsed]);
   const end = side === 'right';
   const flip = () => {
@@ -831,58 +924,34 @@ export function ElSideBar({ v, children, label, side = 'left', variant = 'open',
   };
   return (
     <aside
-      ref={root}
       aria-label={label ?? t('el.chrome.sideBar')}
-      onPointerEnter={rail ? (e) => e.pointerType !== 'touch' && setHover(true) : undefined}
-      onPointerLeave={rail ? () => setHover(false) : undefined}
-      onFocusCapture={rail ? () => setFocus(true) : undefined}
-      onBlurCapture={rail ? (e) => !root.current?.contains(e.relatedTarget as Node | null) && setFocus(false) : undefined}
-      onKeyDown={
-        rail
-          ? (e) => {
-              if (e.key !== 'Escape') return;
-              setHover(false);
-              setFocus(false);
-            }
-          : undefined
-      }
       {...part(
         'sideBar',
         'root',
         parts,
         cn(
           'relative z-30 hidden shrink-0 md:sticky md:top-0 md:flex md:h-svh md:self-start',
-          rail || collapsed ? 'md:w-[4.5rem]' : 'md:w-64',
-          toggle && 'transition-[width] duration-200 motion-reduce:transition-none',
+          collapsed ? 'md:w-[4.5rem]' : 'md:w-64',
+          foldable && 'transition-[width] duration-200 motion-reduce:transition-none',
           end && 'md:order-last',
           className,
         ),
         collapsed ? 'collapsed' : 'open',
       )}
-      data-studio={mark}
+      data-studio={studio}
     >
-      <div
-        {...part(
-          'sideBar',
-          'panel',
-          parts,
-          cn(
-            'flex h-full w-full flex-col gap-4 overflow-y-auto overflow-x-hidden border-border bg-background px-3 py-5',
-            end ? 'border-s' : 'border-e',
-            rail && open && cn('absolute inset-y-0 z-40 w-60 shadow-xl', end ? 'end-0' : 'start-0'),
-          ),
-        )}
-      >
+      <div {...part('sideBar', 'panel', parts, cn('flex h-full w-full flex-col gap-4 overflow-y-auto overflow-x-hidden border-border bg-background px-3 py-5', end ? 'border-s' : 'border-e'))}>
         <SideBarContext.Provider value={ctx}>{children}</SideBarContext.Provider>
-        {toggle ? (
+        {foldable ? (
           <button
             type="button"
             onClick={flip}
-            aria-expanded={open}
-            aria-label={t(open ? 'el.chrome.collapse' : 'el.chrome.expand')}
+            aria-expanded={!collapsed}
+            aria-label={t(collapsed ? 'el.chrome.expand' : 'el.chrome.collapse')}
+            title={t(collapsed ? 'el.chrome.expand' : 'el.chrome.collapse')}
             {...part('sideBar', 'toggle', parts, cn('mt-auto inline-flex size-10 shrink-0 items-center justify-center self-start rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground', RING))}
           >
-            {open ? <PanelLeftCloseIcon aria-hidden className="size-[18px]" /> : <PanelLeftOpenIcon aria-hidden className="size-[18px]" />}
+            {collapsed ? <PanelLeftOpenIcon aria-hidden className="size-[18px]" /> : <PanelLeftCloseIcon aria-hidden className="size-[18px]" />}
           </button>
         ) : null}
       </div>
@@ -892,7 +961,7 @@ export function ElSideBar({ v, children, label, side = 'left', variant = 'open',
 
 // ── footer blocks ───────────────────────────────────────────────────────────────────────────────────
 
-export function ElFooterLinks({ v, columns, variant = 'columns', mark, parts, className }: ElBase & { columns?: FooterColumn[] }) {
+export function ElFooterLinks({ v, columns, variant = 'columns', studio, parts, className }: ElBase & { columns?: FooterColumn[] }) {
   const shown = shownFor(v);
   const href = useHref();
   const fromSpec: FooterColumn[] = (SPEC.footer?.columns ?? []).map((c) => ({ title: c.title, lines: c.links.map((l) => ({ label: l.label, to: linkTo(l) })) }));
@@ -913,7 +982,7 @@ export function ElFooterLinks({ v, columns, variant = 'columns', mark, parts, cl
     );
   if (variant === 'inline') {
     return (
-      <div {...part('footerLinks', 'root', parts, className)} data-studio={mark}>
+      <div {...part('footerLinks', 'root', parts, className)} data-studio={studio}>
         <ul {...part('footerLinks', 'list', parts, 'flex flex-wrap items-center gap-x-6 gap-y-2')}>
           {cols.flatMap((c) =>
             c.lines.map((l, i) => (
@@ -925,7 +994,7 @@ export function ElFooterLinks({ v, columns, variant = 'columns', mark, parts, cl
     );
   }
   return (
-    <div {...part('footerLinks', 'root', parts, cn(variant === 'list' ? 'grid gap-6' : 'grid gap-8 [grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))]', className))} data-studio={mark}>
+    <div {...part('footerLinks', 'root', parts, cn(variant === 'list' ? 'grid gap-6' : 'grid gap-8 [grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))]', className))} data-studio={studio}>
       {cols.map((c) => (
         <div key={c.title} {...part('footerLinks', 'column', parts, 'grid content-start gap-3')}>
           <p {...part('footerLinks', 'title', parts, 'text-sm font-semibold text-foreground')}>{c.title}</p>
@@ -940,11 +1009,11 @@ export function ElFooterLinks({ v, columns, variant = 'columns', mark, parts, cl
   );
 }
 
-export function ElSocialLinks({ label, variant = 'icons', mark, parts, className }: ElBase & { label?: string }) {
+export function ElSocialLinks({ label, variant = 'icons', studio, parts, className }: ElBase & { label?: string }) {
   const items = SPEC.footer?.social ?? [];
   if (!items.length) return null;
   return (
-    <ul aria-label={label ?? t('el.chrome.social')} {...part('socialLinks', 'root', parts, cn('flex flex-wrap items-center', variant === 'text' ? 'gap-x-5 gap-y-2' : 'gap-2', className))} data-studio={mark}>
+    <ul aria-label={label ?? t('el.chrome.social')} {...part('socialLinks', 'root', parts, cn('flex flex-wrap items-center', variant === 'text' ? 'gap-x-5 gap-y-2' : 'gap-2', className))} data-studio={studio}>
       {items.map((s) => {
         const m = SOCIAL[s.network];
         if (!m) return null;
@@ -977,12 +1046,12 @@ export function ElSocialLinks({ label, variant = 'icons', mark, parts, className
   );
 }
 
-export function ElSmallPrint({ note, payments, variant = 'inline', mark, parts, className }: ElBase & { note?: string; payments?: boolean }) {
+export function ElSmallPrint({ note, payments, variant = 'inline', studio, parts, className }: ElBase & { note?: string; payments?: boolean }) {
   const year = new Date().getFullYear();
   const noteText = note ?? SPEC.footer?.note;
   const methods = payments ? (SPEC.footer?.payments ?? []) : [];
   return (
-    <div {...part('smallPrint', 'root', parts, cn(variant === 'stacked' ? 'grid gap-2' : 'flex flex-wrap items-center gap-x-4 gap-y-2', 'text-xs text-muted-foreground', className))} data-studio={mark}>
+    <div {...part('smallPrint', 'root', parts, cn(variant === 'stacked' ? 'grid gap-2' : 'flex flex-wrap items-center gap-x-4 gap-y-2', 'text-xs text-muted-foreground', className))} data-studio={studio}>
       <p {...part('smallPrint', 'copyright', parts)}>{t('shell.copyright', { year: String(year), brand: SPEC.brand.name })}</p>
       {noteText ? <p {...part('smallPrint', 'note', parts)}>{noteText}</p> : null}
       {methods.length ? (

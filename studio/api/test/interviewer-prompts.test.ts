@@ -892,19 +892,19 @@ test('the app prompt says the question asked now is not held', () => {
 
 /**
  * The app interviewer wraps up only for a brief that can be approved (the real run's first app interview offered "Review the brief" at coverage 83, under the
- * line of 85, and said it was ready). The page never shows the chip; the closing line is the model's, so the tool holds it to `briefReady`.
+ * line of 85, and said it was ready; with the components dimension the same two briefs score 78 and 88). The page never shows the chip; the closing line is the model's, so the tool holds it to `briefReady`.
  */
 describe('the app interviewer’s closing line', () => {
-  const below = () => { const b = structuredClone(BRIEFS.tidemark); b.rules = []; return b; };   // coverage 83: the real run's
-  const ready = () => structuredClone(BRIEFS.tidemark);                                          // coverage 93
+  const below = () => { const b = structuredClone(BRIEFS.tidemark); b.rules = []; return b; };   // coverage 78: the real run's brief, under the line
+  const ready = () => structuredClone(BRIEFS.tidemark);                                          // coverage 88
   const wrap = { question: 'Is anything missing, or is it ready to review and approve?', dimension: 'purpose' as const, suggestions: opts('Review the brief', 'Add a photo option') };
   const setup = (brief = below()) => {
     const events: Record<string, unknown>[] = [];
     return { events, tools: appTools({ brief, transcript: [], out: (e) => { events.push(e); }, log: () => undefined }) as unknown as Tools };
   };
 
-  test('the fixtures stand where they are meant to: 83 is below the line and not ready, 93 is ready', () => {
-    expect([coverage(below()).total, briefReady(below())]).toEqual([83, false]);
+  test('the fixtures stand where they are meant to: 78 is below the line and not ready, 88 is ready', () => {
+    expect([coverage(below()).total, briefReady(below())]).toEqual([78, false]);
     expect(coverage(below()).total).toBeLessThan(APPROVE_AT);
     expect(briefReady(ready())).toBe(true);
   });
@@ -913,7 +913,7 @@ describe('the app interviewer’s closing line', () => {
     const { tools, events } = setup();
     const r = await call(tools.ask, wrap);
     expect(r.isError).toBe(true);
-    expect(say(r)).toContain('The brief is not ready to review yet: coverage is 83% and it needs 85%.');
+    expect(say(r)).toContain('The brief is not ready to review yet: coverage is 78% and it needs 85%.');
     expect(say(r)).toContain('Do not wrap up, say it is ready, or offer "Review the brief".');
     expect(say(r)).toMatch(/Ask about \w+ \(.+\) instead, then call ask again\./);
     expect(events).toEqual([]);
@@ -1006,7 +1006,7 @@ describe('the app interviewer’s closing line', () => {
 
   test('what the model reads says so: below the line the progress says the brief is not ready; its prompt says only a ready brief wraps up', () => {
     const said = appContext(below(), 1, [], 'Any baker');
-    expect(said).toContain('the brief is NOT ready to review yet (coverage 83% of the 85% it needs), so keep asking and do not wrap up, whatever the target is');
+    expect(said).toContain('the brief is NOT ready to review yet (coverage 78% of the 85% it needs), so keep asking and do not wrap up, whatever the target is');
     expect(appContext(ready(), 1, [], 'Any baker')).not.toContain('NOT ready');
     const text = builder('prompt/interviewer.md');
     expect(text).toContain('Wrap up only when `<progress>` says "none left: the brief is ready to review"');

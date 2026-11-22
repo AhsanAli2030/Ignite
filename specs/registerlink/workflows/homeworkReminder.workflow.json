@@ -1,0 +1,17 @@
+{"kind": "schedule", "name": "homeworkReminder", "every": "day at 15:00", "steps": [
+  {"forEach": {"entity": "Homework", "where": {"state": ["CURRENT"]}}, "as": "h", "do": [
+    {
+      "if": {"$h.dueDate": {
+        "gte": {"startOf": [{"shift": ["$now", "P1D"]}, "day"]},
+        "lt": {"startOf": [{"shift": ["$now", "P2D"]}, "day"]}
+      }},
+      "then": [
+        {"forEach": {"entity": "Pupil", "where": {"class": "$h.class"}}, "as": "p", "do": [
+          {"if": {"$p.parentUser": {"isNull": false}}, "then": [
+            {"notify": {"to": "$p.parentUser", "title": "Homework due tomorrow: {$h.title}", "kind": "homework"}}
+          ]}
+        ]}
+      ]
+    }
+  ]}
+]}

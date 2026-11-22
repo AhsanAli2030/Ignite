@@ -1,0 +1,1299 @@
+{
+  "version": 2,
+  "app": {"name": "stitchtrack", "title": "StitchTrack", "description": "A tailor shop app to record customer measurements, track each dress order to ready, and keep advance and balance payments.", "currency": "PKR", "locale": "en-PK", "timezone": "Asia/Karachi", "dev": {"webPort": 5662, "apiPort": 5663}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Runs the shop: takes orders and measurements, assigns tailors, records payments, hands over finished dresses."},
+      {"name": "TAILOR", "label": "Tailor", "staff": true, "description": "Works on assigned orders and moves them through cutting, stitching and ready; can view measurements."},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Signs up to follow their own orders' status and payments; cannot change measurements."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Measurement", "via": "customer"},
+        {"entity": "Order", "via": "customer"},
+        {"entity": "Payment", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "TailorProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "fullName": "string", "phone": "phone?", "speciality": "string?"},
+        "api": {"list": "OWNER|TAILOR", "detail": "OWNER|TAILOR", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["fullName", "phone", "speciality"], "form": ["fullName", "phone", "speciality"], "search": ["fullName", "speciality"]},
+        "detail": {"include": {"orders": ["orderNumber", "garment", "dueDate", "state"]}}
+      },
+      {
+        "model": "CustomerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "fullName": "string", "phone": "phone", "email": "email?", "address": "string?", "notes": "text?", "loginEmail": "string!unique?"},
+        "api": {"list": "OWNER|TAILOR", "detail": "CUSTOMER|OWNER|TAILOR", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["fullName", "phone", "email", "address"], "form": ["fullName", "phone", "email", "address", "notes"], "search": ["fullName", "phone"]},
+        "detail": {"include": {
+          "measurements": ["takenOn", "chest", "waist"],
+          "orders": ["orderNumber", "garment", "dueDate", "state"]
+        }}
+      },
+      {
+        "model": "Measurement",
+        "label": ["customer", "takenOn"],
+        "fields": {
+          "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "measurements"},
+          "takenOn": "date=today",
+          "neck": "decimal(5,2)?",
+          "chest": "decimal(5,2)?",
+          "waist": "decimal(5,2)?",
+          "hip": "decimal(5,2)?",
+          "shoulder": "decimal(5,2)?",
+          "sleeveLength": "decimal(5,2)?",
+          "garmentLength": "decimal(5,2)?",
+          "inseam": "decimal(5,2)?",
+          "notes": "text?"
+        },
+        "api": {"list": "CUSTOMER|OWNER|TAILOR", "detail": "CUSTOMER|OWNER|TAILOR", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {
+          "list": ["customer", "takenOn", "chest", "waist", "hip"],
+          "form": ["customer", "takenOn", "neck", "chest", "waist", "hip", "shoulder", "sleeveLength", "garmentLength", "inseam", "notes"],
+          "search": ["notes"],
+          "dateField": "takenOn"
+        }
+      },
+      {
+        "model": "Order",
+        "label": ["orderNumber"],
+        "fields": {
+          "orderNumber": "string!unique?",
+          "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "orders"},
+          "measurement": {"relation": "Measurement", "onDelete": "Restrict", "inverse": "orders"},
+          "garment": {"values": ["SHALWAR_KAMEEZ", "SUIT", "DRESS", "BLOUSE", "TROUSERS", "ALTERATION", "OTHER"]},
+          "description": "text?",
+          "reference": "image?",
+          "orderedOn": "date=today",
+          "dueDate": "date",
+          "tailor": {"relation": "TailorProfile", "onDelete": "SetNull", "optional": true, "inverse": "orders"},
+          "price": "money",
+          "amountPaid": {"sum": "payments.amount"},
+          "balance": {"computed": "$row.price - $row.amountPaid"},
+          "readyAt": "datetime?",
+          "deliveredAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?"
+        },
+        "system": ["orderNumber", "readyAt", "deliveredAt", "cancelledAt"],
+        "numbering": {"field": "orderNumber", "prefix": "ST-", "pad": 4, "start": 1},
+        "api": {"list": "CUSTOMER|OWNER|TAILOR", "detail": "CUSTOMER|OWNER|TAILOR", "update": "OWNER", "delete": "OWNER"},
+        "detail": {"include": {"payments": ["kind", "amount", "method", "paidOn"]}},
+        "invariants": [
+          {"test": {"$row.dueDate": {"gte": "$row.orderedOn"}}, "message": "Promised date cannot be before the order date"},
+          {"on": ["create", "update"], "test": {"$row.balance": {"gte": 0}}, "message": "A payment cannot exceed the balance due"}
+        ],
+        "ui": {
+          "list": ["orderNumber", "customer", "garment", "dueDate", "state", "balance"],
+          "form": ["customer", "measurement", "garment", "description", "reference", "orderedOn", "dueDate", "tailor", "price"],
+          "search": ["orderNumber", "description"],
+          "dateField": "dueDate"
+        }
+      },
+      {
+        "model": "Payment",
+        "label": ["order", "amount"],
+        "fields": {"order": {"relation": "Order", "onDelete": "Restrict", "inverse": "payments"}, "kind": {"values": ["ADVANCE", "BALANCE", "OTHER"], "default": "ADVANCE"}, "amount": "money", "method": {"values": ["CASH", "BANK_TRANSFER", "MOBILE_WALLET"], "default": "CASH"}, "paidOn": "date=today"},
+        "api": {"list": "CUSTOMER|OWNER", "detail": "CUSTOMER|OWNER", "update": "OWNER", "delete": "OWNER"},
+        "invariants": [
+          {"on": ["create", "update"], "test": {"$row.amount": {"gt": 0}}, "message": "Payment must be more than zero"}
+        ],
+        "ui": {"list": ["order", "kind", "amount", "method", "paidOn"], "form": ["order", "kind", "amount", "method", "paidOn"], "search": [], "dateField": "paidOn"}
+      }
+    ],
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "OWNER", "roles": "TAILOR|OWNER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "manrope", "mode": "light", "radius": "lg"},
+    "brand": {"name": "StitchTrack", "tagline": "Every measure, every order, every rupee", "logoIcon": "Scissors"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#000000", "primary": "#000000", "primaryForeground": "#FFFFFF", "card": "#F6F6F6", "muted": "#EBEBEB", "mutedForeground": "#505050", "accent": "#C22800", "border": "#D6D6D4", "dark": {
+        "background": "#080808",
+        "foreground": "#F5F5F4",
+        "primary": "#FF5A36",
+        "primaryForeground": "#080808",
+        "card": "#141414",
+        "muted": "#1F1F1F",
+        "mutedForeground": "#B4B4B2",
+        "accent": "#FF5A36",
+        "border": "#333333"
+      }},
+      "typography": {"heading": "roboto-slab", "body": "manrope", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "deep", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"claimTagCard": "bg-card border border-border rounded-2xl shadow-2xl p-5", "tapeRule": "border-b-2 border-foreground pb-2", "inchLabel": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "dueStamp": "inline-flex items-center rounded-md bg-accent text-primary-foreground text-xs font-bold uppercase tracking-wider px-2 py-1", "balanceFigure": "font-bold tracking-tight text-title text-foreground tabular-nums", "paidFigure": "font-semibold tabular-nums text-muted-foreground", "fittingRow": "flex items-center justify-between gap-4 border-b border-dashed border-border py-3", "chalkNote": "text-sm text-muted-foreground border-l-4 border-accent pl-3", "patternSheet": "bg-card border border-border rounded-2xl shadow-xl", "stitchButton": "bg-primary text-primary-foreground rounded-xl font-bold shadow-lg", "readyBand": "bg-foreground text-background rounded-2xl p-6 shadow-2xl", "searchBig": "w-full text-lede border-2 border-foreground rounded-2xl px-5 py-4 bg-background shadow-xl"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground",
+          "eyebrow": "text-accent font-bold"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "border border-border bg-background rounded-md",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-sm",
+          "title": "font-bold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary-soft text-primary font-semibold text-xs"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "root": "bg-card",
+          "row": "border-b border-border",
+          "card": "border border-border rounded-2xl shadow-xl",
+          "number": "font-bold tabular-nums"
+        }},
+        "tabs": {"variant": "vertical", "parts": {"tab": "font-semibold uppercase tracking-wider"}},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border rounded-lg",
+          "header": "font-bold uppercase tracking-wider",
+          "today": "bg-accent text-primary-foreground"
+        }},
+        "gallery": {"variant": "single", "parts": {
+          "image": "rounded-2xl shadow-xl",
+          "counter": "bg-foreground text-background font-bold"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-card border border-border rounded-xl shadow-xl",
+          "weekday": "font-bold uppercase tracking-wider",
+          "now": "bg-accent"
+        }},
+        "map": {"variant": "inset", "parts": {
+          "pin": "text-accent",
+          "item": "border-b border-border",
+          "card": "bg-card shadow-xl rounded-2xl"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "text-xs font-semibold uppercase tracking-widest text-muted-foreground",
+          "bar": "fill-accent"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-bold tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "icon", "face": "none", "panel": "dropdown", "signedOut": "menu"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted rounded-2xl",
+          "columnTitle": "font-bold uppercase tracking-wider",
+          "card": "bg-card border border-border rounded-xl shadow-xl",
+          "due": "text-accent font-bold"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-accent rounded-md",
+          "barName": "font-semibold",
+          "group": "bg-muted font-bold"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {
+          "item": "bg-card border border-border rounded-2xl shadow-lg",
+          "kind": "text-accent font-bold uppercase tracking-wider"
+        }},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-muted-foreground hover:text-foreground"
+        }},
+        "tabBar": {"variant": "side", "parts": {"tab": "font-semibold", "label": "text-xs uppercase tracking-wider"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "orders-board", "TAILOR": "my-jobs", "CUSTOMER": "my-orders"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground min-h-screen flex flex-col",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 py-5 flex items-center justify-between @tapeRule", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "icon", "icon": "Scissors", "panel": "dropdown", "signedOut": "menu"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "w-full bg-foreground text-background", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 py-6 grid gap-4 md:grid-cols-3 md:items-end", "children": [
+              {"el": "p", "class": "ds-display text-title", "text": "0″ — every order starts at the zero mark."},
+              {"el": "footerLinks", "variant": "list", "columns": [
+                {"title": "At the counter", "lines": [
+                  {"label": "Follow your order", "to": "sign-in"},
+                  {"label": "Register with your phone", "to": "sign-up"}
+                ]}
+              ]},
+              {"el": "p", "class": "text-xs uppercase tracking-widest opacity-70 md:text-right", "text": "StitchTrack · made-to-measure, Pakistan"}
+            ]}
+          ]}
+        ]
+      }},
+      "shop": {"layout": "console", "access": "OWNER", "basePath": "/shop", "home": "orders-board", "menu": "shop", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "shop"},
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "@tapeRule flex items-center justify-between gap-4 px-6 py-3", "children": [
+              {"el": "brand", "variant": "inline", "label": "Shop"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "icon", "icon": "Ruler", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-3 border-t border-dashed border-border", "children": [
+            {"el": "span", "class": "@inchLabel", "text": "Every measure, every order, every rupee"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "bench": {"layout": "console", "access": "TAILOR", "basePath": "/bench", "home": "my-jobs", "menu": "bench", "chrome": {
+        "frame": "tabbar",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "bench"},
+          {"el": "headerBar", "variant": "sticky", "class": "border-b-2 border-foreground bg-background", "children": [
+            {"el": "div", "class": "flex h-12 items-center justify-between gap-4 px-4 md:px-6", "children": [
+              {"el": "brand", "variant": "inline", "label": "Bench"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "icon", "icon": "Pin", "panel": "dropdown", "signedOut": "menu", "theme": true}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-4 py-3 md:px-6", "children": [
+            {"el": "p", "class": "@inchLabel", "text": "StitchTrack bench · cut, stitch, mark ready"}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "my-orders", "menu": "account", "chrome": {
+        "frame": "tabbar",
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "account"},
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-3", "children": [
+              {"el": "brand", "variant": "inline", "home": "my-orders"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "span", "class": "@inchLabel hidden sm:inline", "text": "Your tags"},
+                {"el": "accountMenu", "variant": "icon", "icon": "Tag", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-6 py-3", "children": [
+            {"el": "p", "class": "@inchLabel", "text": "Measurements are kept by the shop · ask at the counter to change them"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "Scissors"},
+        {"label": "Create account", "page": "sign-up", "icon": "Ruler"}
+      ],
+      "byRole": {
+        "OWNER": [
+          {"label": "Shop settings", "page": "shop-settings", "icon": "Settings2"},
+          {"label": "People", "page": "people", "icon": "Users"}
+        ],
+        "TAILOR": [{"label": "Your settings", "page": "bench-settings", "icon": "Settings2"}],
+        "CUSTOMER": [{"label": "Your settings", "page": "account-settings", "icon": "Settings2"}]
+      }
+    }},
+    "footer": {"note": "© StitchTrack"},
+    "menus": {
+      "shop": [
+        {"label": "Shop", "items": [
+          {"label": "Board", "page": "orders-board", "icon": "Kanban", "badge": {"entity": "Order", "states": ["READY"]}},
+          {"label": "Orders", "page": "orders", "icon": "Shirt"},
+          {"label": "Customers", "page": "customers", "icon": "Contact"},
+          {"label": "Measures", "page": "measurements", "icon": "Ruler"},
+          {"label": "Payments", "page": "payments", "icon": "Banknote"},
+          {"label": "Owed", "page": "outstanding", "icon": "Wallet"},
+          {"label": "Tailors", "page": "tailors", "icon": "Scissors"}
+        ]}
+      ],
+      "bench": [
+        {"label": "Bench", "items": [
+          {"label": "My jobs", "page": "my-jobs", "icon": "Scissors"},
+          {"label": "Customers", "page": "bench-customers", "icon": "Contact"},
+          {"label": "Measures", "page": "bench-measurements", "icon": "Ruler"}
+        ]}
+      ],
+      "account": [
+        {"label": "Account", "items": [
+          {"label": "Orders", "page": "my-orders", "icon": "Shirt"},
+          {"label": "Measures", "page": "my-measurements", "icon": "Ruler"},
+          {"label": "Payments", "page": "my-payments", "icon": "Banknote"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Contact"}, "Measurement": {"name": "Measurement", "plural": "Measurements", "icon": "Ruler"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Shirt"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "Banknote"}, "TailorProfile": {"name": "Tailor", "plural": "Tailors", "icon": "Scissors"}},
+      "states": {"orderFlow": {
+        "PLACED": {"text": "Placed", "tone": "info", "customerText": "Order received", "icon": "ClipboardList"},
+        "CUTTING": {"text": "Cutting", "tone": "warning", "customerText": "Cloth being cut", "icon": "Scissors"},
+        "STITCHING": {"text": "Stitching", "tone": "warning", "customerText": "Being stitched", "icon": "Shirt"},
+        "READY": {"text": "Ready", "tone": "success", "customerText": "Ready for pickup", "icon": "BadgeCheck"},
+        "DELIVERED": {"text": "Handed over", "tone": "muted", "customerText": "Collected", "icon": "PackageCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "Ban"}
+      }},
+      "fields": {"Order.price": "Price", "Order.amountPaid": "Paid so far", "Order.balance": "Balance due", "Order.dueDate": "Promised date"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen grid lg:grid-cols-2", "children": [
+          {"el": "aside", "class": "bg-foreground text-background p-8 lg:p-14 flex flex-col justify-between gap-10", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "grid grid-cols-3 gap-4 max-w-md", "children": [
+              {"el": "div", "class": "aspect-square rounded-2xl border-2 border-background/30 flex items-center justify-center", "children": [{"el": "icon", "icon": "Scissors", "class": "size-10"}]},
+              {"el": "div", "class": "aspect-square rounded-full bg-accent flex items-center justify-center", "children": [{"el": "span", "class": "font-bold text-title tabular-nums", "text": "0″"}]},
+              {"el": "div", "class": "aspect-square rounded-2xl border-2 border-dashed border-background/40 flex items-center justify-center", "children": [{"el": "icon", "icon": "Ruler", "class": "size-10"}]},
+              {"el": "div", "class": "col-span-2 rounded-2xl bg-background text-foreground p-4 flex items-center gap-3 shadow-2xl", "children": [
+                {"el": "icon", "icon": "Tag", "class": "size-6"},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@inchLabel", "text": "Claim tag"},
+                  {"el": "p", "class": "font-bold", "text": "Shalwar kameez · Ready"}
+                ]}
+              ]},
+              {"el": "div", "class": "aspect-square rounded-2xl border-2 border-background/30 flex items-center justify-center", "children": [{"el": "icon", "icon": "Shirt", "class": "size-10"}]},
+              {"el": "div", "class": "aspect-square rounded-2xl border-2 border-dashed border-background/40 flex items-center justify-center", "children": [{"el": "icon", "icon": "Banknote", "class": "size-10"}]},
+              {"el": "div", "class": "col-span-2 rounded-2xl border-2 border-background/30 p-4", "children": [
+                {"el": "p", "class": "text-xs uppercase tracking-widest opacity-70", "text": "Chest 38″ · Waist 32″ · Sleeve 24″"}
+              ]}
+            ]},
+            {"el": "use", "view": "tapeMeasure"}
+          ]},
+          {"el": "section", "class": "flex items-center justify-center p-8 lg:p-14", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "h1", "class": "ds-display text-display @tapeRule", "text": "Back at the counter"},
+              {"el": "p", "class": "text-lede text-muted-foreground mt-5", "text": "The owner sees the board, tailors see their bench, and customers see what's ready and what's still owed."},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "mt-8 flex flex-col gap-4", "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@stitchButton w-full px-5 py-3", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "@chalkNote mt-8", "children": [
+                "Ordered a suit with us? ",
+                {"el": "a", "to": "sign-up", "class": "font-semibold text-foreground underline", "text": "Register with your phone number"},
+                " to follow it."
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen grid lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3 flex items-center justify-center p-8 lg:p-14 order-2 lg:order-1", "children": [
+            {"el": "div", "class": "w-full max-w-md", "children": [
+              {"el": "h1", "class": "ds-display text-display @tapeRule", "text": "Follow your order from cloth to collection"},
+              {"el": "p", "class": "text-lede text-muted-foreground mt-5", "text": "Use the phone number you gave at the shop, so your orders and payments find you."},
+              {"el": "form", "action": {"auth": "register"}, "class": "mt-8", "onDone": {"to": "my-orders"}},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-6", "children": [
+                "Already registered? ",
+                {"el": "a", "to": "sign-in", "class": "font-semibold text-foreground underline", "text": "Sign in"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-2 bg-muted p-8 lg:p-12 flex flex-col justify-center gap-6 order-1 lg:order-2", "children": [
+            {"el": "use", "view": "claimTag"},
+            {"el": "p", "class": "@inchLabel", "text": "What you'll see"},
+            {"el": "ul", "class": "flex flex-col", "children": [
+              {"el": "li", "class": "@fittingRow", "children": [
+                {"el": "span", "text": "Each order's stage"},
+                {"el": "icon", "icon": "Scissors"}
+              ]},
+              {"el": "li", "class": "@fittingRow", "children": [
+                {"el": "span", "text": "Your promised date"},
+                {"el": "icon", "icon": "CalendarDays"}
+              ]},
+              {"el": "li", "class": "@fittingRow", "children": [
+                {"el": "span", "text": "Advance paid and balance due"},
+                {"el": "icon", "icon": "Banknote"}
+              ]},
+              {"el": "li", "class": "@fittingRow", "children": [
+                {"el": "span", "text": "Your measurements, in inches"},
+                {"el": "icon", "icon": "Ruler"}
+              ]}
+            ]},
+            {"el": "p", "class": "@chalkNote", "text": "Measurements are taken and changed only at the shop. When your dress is ready, you'll get a notification."}
+          ]}
+        ]}
+      ]},
+      {"id": "orders-board", "surface": "shop", "path": "/shop", "title": "Orders board", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "section", "class": "flex flex-col gap-3", "children": [
+          {"el": "h1", "class": "ds-display text-display @tapeRule", "text": "What's on the cutting table"},
+          {"el": "commandPalette", "variant": "spotlight", "placeholder": "Find a customer, an order number or a measurement set…", "class": "@searchBig"}
+        ]},
+        {"el": "section", "class": "@readyBand mt-10 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Ready to hand over"},
+            {"el": "span", "class": "text-xs font-semibold uppercase tracking-widest", "children": [
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["READY"]}}},
+              " waiting"
+            ]}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "flex flex-col",
+            "source": {"entity": "Order", "filter": {"state": ["READY"]}, "sort": "dueDate:asc", "limit": 6},
+            "as": "r",
+            "live": 30,
+            "empty": [
+              {"el": "p", "class": "text-sm", "text": "Nothing is finished yet. When a tailor marks a garment ready it lands here for collection."}
+            ],
+            "children": [
+              {"el": "li", "children": [
+                {"el": "a", "to": {"page": "order-detail", "params": {"id": "$r.id"}}, "class": "flex flex-wrap items-center justify-between gap-3 border-b border-dashed py-3", "children": [
+                  {"el": "strong", "class": "tabular-nums", "text": "{$r.orderNumber}"},
+                  {"el": "span", "class": "flex-1", "text": "{$r.garment} for {$r.customer}"},
+                  {"el": "span", "class": "text-sm", "text": "Promised {date:$r.dueDate}"},
+                  {"el": "span", "class": "@dueStamp", "text": "Due {money:$r.balance}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 @tapeRule", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Every order, by stage"},
+            {"el": "a", "to": "order-new", "class": "@stitchButton px-4 py-2 text-sm", "text": "Take an order"}
+          ]},
+          {"el": "p", "class": "@chalkNote", "text": "Drag a card to the next stage, or open its menu. Handing over and cancelling happen on the order itself."},
+          {"el": "board", "variant": "columns", "source": {"entity": "Order"}, "as": "o", "columns": ["PLACED", "CUTTING", "STITCHING", "READY", "DELIVERED"], "title": "{$o.customer}", "subtitle": "{$o.garment} · {$o.orderNumber}", "meta": "Balance {money:$o.balance}", "person": "$o.tailor", "due": "$o.dueDate", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "add": "order-new", "live": 30}
+        ]}
+      ]},
+      {"id": "orders", "surface": "shop", "path": "/shop/orders", "title": "Orders", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every order the shop has taken, newest first", "actions": [{"label": "New order", "to": "order-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Order",
+          "titleField": "orderNumber",
+          "fields": ["customer", "garment", "dueDate"],
+          "rowLink": {"page": "order-detail"},
+          "sort": "dueDate:desc"
+        }}
+      ]},
+      {"id": "order-new", "surface": "shop", "path": "/shop/orders/new", "title": "Take an order", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Take an order", "lead": "Pin a new claim tag to a customer's garment."},
+        {"el": "use", "view": "tapeMeasure"},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3 mt-8", "children": [
+          {"el": "div", "class": "md:col-span-2 @patternSheet p-6", "children": [
+            {"el": "wizard", "header": [{"el": "steps", "variant": "bar"}], "onDone": {"to": {"page": "order-detail", "params": {"id": "$result.id"}}}, "steps": [
+              {"id": "who", "title": "Customer", "children": [
+                {"el": "field", "name": "customer", "label": "Customer"},
+                {"el": "field", "name": "measurement", "label": "Measurements to use", "hint": "Pick a set taken for this customer."},
+                {"el": "button", "action": "submit", "text": "Continue"}
+              ]},
+              {"id": "what", "title": "Garment", "children": [
+                {"el": "field", "name": "garment"},
+                {"el": "field", "name": "description", "label": "Style details", "rows": 4},
+                {"el": "button", "action": "back", "text": "Back"},
+                {"el": "button", "action": "submit", "text": "Continue"}
+              ]},
+              {"id": "when", "title": "Date and price", "run": {"procedure": "createOrder"}, "children": [
+                {"el": "field", "name": "orderedOn"},
+                {"el": "field", "name": "dueDate", "label": "Promised date"},
+                {"el": "field", "name": "tailor", "label": "Assign a tailor (optional)"},
+                {"el": "field", "name": "price"},
+                {"el": "error"},
+                {"el": "button", "action": "back", "text": "Back"},
+                {"el": "button", "action": "submit", "text": "Take the order", "pendingText": "Saving…"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "p", "class": "@inchLabel", "text": "What happens next"},
+            {"el": "p", "class": "@chalkNote", "text": "The order gets its number and goes on the board as Placed. If you assign a tailor, they are told at once."},
+            {"el": "p", "class": "@chalkNote", "text": "Take the advance afterwards from the order page with Record payment."},
+            {"el": "p", "class": "@inchLabel", "text": "You need"},
+            {"el": "p", "class": "text-sm", "text": "A measurement set for this customer, a promised date on or after the order date, and the agreed price in PKR."}
+          ]}
+        ]}
+      ]},
+      {"id": "order-detail", "surface": "shop", "path": "/shop/orders/[id]", "title": "Order {$page.o.orderNumber}", "roles": "OWNER", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "orders", "class": "@inchLabel inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All orders"]},
+        {"el": "band", "tone": "ink", "pad": "md", "class": "mt-4 rounded-2xl", "children": [
+          {"el": "use", "view": "tapeMeasure"},
+          {"el": "div", "class": "flex flex-wrap items-start justify-between gap-6 mt-4", "children": [
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "p", "class": "@inchLabel", "text": "Order {$page.o.orderNumber} · {$page.o.customer}"},
+              {"el": "h1", "class": "ds-display text-display", "text": "{$page.o.garment}"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.o.state", "size": "md"}]}
+            ]},
+            {"el": "dl", "class": "flex gap-10", "children": [
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@inchLabel", "text": "Promised"},
+                {"el": "dd", "class": "text-title font-bold tabular-nums", "text": "{date:$page.o.dueDate}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "dt", "class": "@inchLabel", "text": "Balance due"},
+                {"el": "dd", "children": [
+                  {"el": "span", "class": "@dueStamp text-lede", "text": "{money:$page.o.balance}"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 mt-10 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 flex flex-col gap-10", "children": [
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "ds-display text-title @tapeRule", "text": "The garment"},
+              {"el": "facts", "record": "$page.o", "fields": ["customer", "garment", "orderedOn", "dueDate", "tailor", "price"]},
+              {"el": "p", "class": "@chalkNote", "when": {"$page.o.description": {"isNull": false}}, "text": "{$page.o.description}"},
+              {"el": "img", "when": {"$page.o.reference": {"isNull": false}}, "src": "{$page.o.reference.url}", "alt": "Reference photo for this order", "width": 480, "class": "rounded-2xl border border-border max-w-sm"},
+              {"el": "a", "to": {"page": "measurement-detail", "params": {"id": "$page.o.measurement"}}, "class": "inline-flex items-center gap-2 font-semibold underline", "children": [{"el": "icon", "icon": "Ruler"}, "Open the measurements used"]}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "ds-display text-title @tapeRule", "text": "Payments ledger"},
+              {"el": "div", "class": "flex gap-10", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@inchLabel", "text": "Price"},
+                  {"el": "p", "class": "@paidFigure", "text": "{money:$page.o.price}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@inchLabel", "text": "Paid so far"},
+                  {"el": "p", "class": "@paidFigure", "text": "{money:$page.o.amountPaid}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@inchLabel", "text": "Balance due"},
+                  {"el": "p", "class": "@balanceFigure", "text": "{money:$page.o.balance}"}
+                ]}
+              ]},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "o",
+                "include": "payments",
+                "columns": ["paidOn", "kind", "method", "amount"],
+                "empty": "No money taken on this order yet. Record the advance on the right."
+              }}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "ds-display text-title @tapeRule", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "o", "workflow": "orderFlow", "showNotes": true}}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "class": "@claimTagCard flex flex-col gap-3", "children": [
+              {"el": "p", "class": "@inchLabel", "text": "Next step"},
+              {"el": "button", "class": "@stitchButton px-4 py-3", "action": {"transition": "orderFlow.startCutting", "record": "$page.o"}, "text": "Start cutting", "pendingText": "Moving…"},
+              {"el": "button", "class": "@stitchButton px-4 py-3", "action": {"transition": "orderFlow.startStitching", "record": "$page.o"}, "text": "Start stitching", "pendingText": "Moving…"},
+              {"el": "button", "class": "@stitchButton px-4 py-3", "action": {"transition": "orderFlow.markReady", "record": "$page.o"}, "text": "Mark ready", "pendingText": "Moving…"},
+              {"el": "p", "class": "@chalkNote", "when": {"all": [{"$page.o.state": "READY"}, {"$page.o.balance": {"gt": 0}}]}, "text": "{money:$page.o.balance} is still owed. You can hand over anyway, or record the balance first."},
+              {"el": "button", "class": "@stitchButton px-4 py-3", "action": {"transition": "orderFlow.handOver", "record": "$page.o"}, "text": "Hand over", "pendingText": "Handing over…"},
+              {"el": "button", "class": "px-4 py-2 text-sm underline", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "text": "Cancel order", "pendingText": "Cancelling…"}
+            ]},
+            {"el": "div", "class": "@claimTagCard flex flex-col gap-3", "when": {"$page.o.state": ["PLACED", "CUTTING", "STITCHING"]}, "children": [
+              {"el": "p", "class": "@inchLabel", "text": "Assign tailor"},
+              {"el": "form", "action": {"procedure": "assignTailor", "record": "$page.o"}, "submit": "Assign"}
+            ]},
+            {"el": "div", "class": "@claimTagCard flex flex-col gap-3", "when": {"$page.o.balance": {"gt": 0}}, "children": [
+              {"el": "p", "class": "@inchLabel", "text": "Record payment"},
+              {"el": "form", "action": {"procedure": "recordPayment", "record": "$page.o"}, "initial": {"paidOn": "$now"}, "submit": "Record payment"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "customers", "surface": "shop", "path": "/shop/customers", "title": "Customers", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone the shop sews for", "actions": [{"label": "New customer profile", "to": "customer-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "CustomerProfile",
+          "titleField": "fullName",
+          "fields": ["phone", "email", "address"],
+          "rowLink": {"page": "customer-detail"}
+        }}
+      ]},
+      {"id": "customer-new", "surface": "shop", "path": "/shop/customers/new", "title": "New customer", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "lead": "Name and phone are enough to begin"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Name and phone are enough to begin"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "CustomerProfile",
+              "mode": "create",
+              "fields": ["fullName", "phone", "email", "address", "notes"],
+              "onSuccess": {"page": "customers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "customer-detail", "surface": "shop", "path": "/shop/customers/[id]", "title": "Customer", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "title": "{$page.r.fullName}", "lead": "Contact details, measurement sets and orders"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "measurements",
+            "columns": ["takenOn", "chest", "waist"],
+            "title": "Measurements"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["orderNumber", "garment", "dueDate", "state"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "measurements", "surface": "shop", "path": "/shop/measurements", "title": "Measurements", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every measurement set on file, in inches", "actions": [{"label": "New measurement", "to": "measurement-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Measurement",
+          "titleField": "customer",
+          "fields": ["takenOn", "chest", "waist"],
+          "rowLink": {"page": "measurement-detail"},
+          "sort": "takenOn:desc"
+        }}
+      ]},
+      {"id": "measurement-new", "surface": "shop", "path": "/shop/measurements/new", "title": "Take measurements", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "measurements", "label": "Measurements"}, "lead": "Record neck to inseam in inches"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record neck to inseam in inches"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Measurement",
+              "mode": "create",
+              "fields": ["customer", "takenOn", "neck", "chest", "waist", "hip", "shoulder", "sleeveLength", "garmentLength", "inseam", "notes"],
+              "onSuccess": {"page": "measurements"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "measurement-detail", "surface": "shop", "path": "/shop/measurements/[id]", "title": "Measurement", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Measurement", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "measurements", "label": "Measurements"}, "title": "{$page.r.customer}", "lead": "One set of measurements in inches"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "payments", "surface": "shop", "path": "/shop/payments", "title": "Payments", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Money received against orders"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Payment",
+          "titleField": "order",
+          "fields": ["kind", "amount", "method"],
+          "sort": "paidOn:desc"
+        }}
+      ]},
+      {"id": "outstanding", "surface": "shop", "path": "/shop/outstanding", "title": "Outstanding balances", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Who owes what", "lead": "Money still due on open and finished orders, soonest promise first."},
+        {"el": "use", "view": "tapeMeasure"},
+        {"el": "figures", "variant": "inline", "class": "mt-6", "items": [
+          {"label": "Balance due on open orders", "entity": "Order", "metric": "sum.balance", "state": ["PLACED", "CUTTING", "STITCHING", "READY"], "format": "money"},
+          {"label": "Ready and waiting to be paid for", "entity": "Order", "metric": "sum.balance", "state": ["READY"], "format": "money"},
+          {"label": "Open orders", "entity": "Order", "state": ["PLACED", "CUTTING", "STITCHING", "READY"], "to": {"page": "orders"}}
+        ]},
+        {"el": "section", "class": "mt-12 flex flex-col gap-3", "children": [
+          {"el": "h2", "class": "ds-display text-title @tapeRule", "text": "Due this week, in promise order"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "flex flex-col",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "CUTTING", "STITCHING", "READY"]}, "sort": "dueDate:asc", "range": {"days": 7}, "limit": 50},
+            "as": "r",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "Wallet", "title": "Nothing is promised this week", "text": "Orders due later are listed below by customer.", "action": {"label": "See all orders", "to": "orders"}}
+            ],
+            "children": [
+              {"el": "li", "children": [
+                {"el": "a", "to": {"page": "order-detail", "params": {"id": "$r.id"}}, "class": "@fittingRow", "children": [
+                  {"el": "time", "class": "@inchLabel w-24", "text": "{weekday:$r.dueDate} {day:$r.dueDate}"},
+                  {"el": "span", "class": "flex-1 text-lede font-semibold", "text": "{$r.customer}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$r.garment} · {$r.state}"},
+                  {"el": "span", "class": "@dueStamp", "text": "{money:$r.balance}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-10 lg:grid-cols-5", "children": [
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {
+              "el": "chart",
+              "type": "bars",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "CUTTING", "STITCHING", "READY"]}, "limit": 100},
+              "group": "customer",
+              "field": "balance",
+              "format": "money",
+              "title": "Balance due by customer"
+            }
+          ]},
+          {"el": "div", "class": "lg:col-span-3 flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "@inchLabel", "text": "Later and earlier, every open order"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "CUTTING", "STITCHING", "READY"]}, "sort": "dueDate:asc"},
+              "as": "o",
+              "columns": [
+                {"label": "Customer", "value": "{$o.customer}", "sort": "customer"},
+                {"label": "Order", "value": "{$o.orderNumber}", "hide": "sm"},
+                {"label": "Promised", "value": "{date:$o.dueDate}", "sort": "dueDate"},
+                {"label": "Stage", "status": "$o.state"},
+                {"label": "Balance", "value": "{money:$o.balance}", "align": "end"}
+              ],
+              "to": {"page": "order-detail", "params": {"id": "$o.id"}},
+              "search": true,
+              "pageSize": 25,
+              "empty": "No open orders: every balance is settled.",
+              "caption": "Open orders with balances"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "tailors", "surface": "shop", "path": "/shop/tailors", "title": "Tailors", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The people stitching for the shop", "actions": [{"label": "New tailor profile", "to": "tailor-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "TailorProfile",
+          "titleField": "fullName",
+          "fields": ["phone", "speciality"],
+          "rowLink": {"page": "tailor-detail"}
+        }}
+      ]},
+      {"id": "tailor-new", "surface": "shop", "path": "/shop/tailors/new", "title": "New tailor", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "tailors", "label": "Tailors"}, "lead": "Add a tailor to assign orders to"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a tailor to assign orders to"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "TailorProfile",
+              "mode": "create",
+              "fields": ["fullName", "phone", "speciality"],
+              "onSuccess": {"page": "tailors"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "tailor-detail", "surface": "shop", "path": "/shop/tailors/[id]", "title": "Tailor", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "TailorProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "tailors", "label": "Tailors"}, "title": "{$page.r.fullName}", "lead": "Details and the orders assigned"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["orderNumber", "garment", "dueDate", "state"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "people", "surface": "shop", "path": "/shop/people", "title": "People", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "People", "lead": "Who can sign in to the shop. Invite tailors here; customers join on their own."},
+        {"el": "userAdmin"}
+      ]},
+      {"id": "shop-settings", "surface": "shop", "path": "/shop/settings", "title": "Your settings", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your password, email, two-step sign-in and devices."},
+        {"el": "accountSettings", "variant": "tabs"},
+        {"el": "h2", "class": "@tapeRule text-title font-bold mt-10", "text": "Signed-in devices"},
+        {"el": "sessions"}
+      ]},
+      {"id": "my-jobs", "surface": "bench", "path": "/bench", "title": "My jobs", "roles": "TAILOR", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "title": "My jobs", "lead": "The garments on your bench, the closest promise first."},
+        {"el": "use", "view": "tapeMeasure"},
+        {"el": "form", "action": {"query": "my-jobs"}, "class": "mt-8 flex flex-col gap-3 sm:flex-row", "children": [
+          {"el": "input", "name": "q", "type": "text", "class": "@searchBig", "placeholder": "Find a job by order number or style detail"},
+          {"el": "button", "action": "submit", "class": "@stitchButton px-6 py-4", "text": "Find"}
+        ]},
+        {"el": "section", "when": {"$query.q": {"isNull": false}}, "class": "mt-8", "children": [
+          {"el": "p", "class": "@inchLabel", "text": "Matches for “{$query.q}”"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "mt-2",
+            "as": "m",
+            "source": {"entity": "Order", "query": {"q": "$query.q"}, "sort": "dueDate:asc", "limit": 20},
+            "empty": [
+              {"el": "p", "class": "@chalkNote mt-3", "text": "None of your jobs match that. Try the order number on the claim tag."}
+            ],
+            "children": [
+              {"el": "li", "class": "@fittingRow", "children": [
+                {"el": "a", "to": {"page": "job-detail", "params": {"id": "$m.id"}}, "class": "flex min-w-0 flex-1 items-baseline gap-4", "children": [
+                  {"el": "span", "class": "@inchLabel w-24 shrink-0", "text": "{$m.orderNumber}"},
+                  {"el": "span", "class": "font-semibold", "text": "{$m.garment} · {$m.customer}"}
+                ]},
+                {"el": "div", "children": [{"el": "status", "value": "$m.state", "size": "sm"}]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@tapeRule text-title font-bold", "text": "On your bench"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "as": "o",
+            "live": 30,
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "CUTTING", "STITCHING"]}, "sort": "dueDate:asc", "limit": 50},
+            "empty": [
+              {"el": "div", "class": "@claimTagCard mt-6 flex items-center gap-5", "children": [
+                {"el": "use", "view": "claimTag"},
+                {"el": "p", "class": "text-lede", "text": "Nothing on your bench. The owner will assign the next garment here, and you will get a notification when it arrives."}
+              ]}
+            ],
+            "children": [
+              {"el": "li", "class": "@fittingRow flex-wrap", "let": {"soon": {"shift": ["$now", "P2D"]}}, "children": [
+                {"el": "a", "to": {"page": "job-detail", "params": {"id": "$o.id"}}, "class": "flex min-w-0 flex-1 items-baseline gap-4", "children": [
+                  {"el": "span", "class": "@inchLabel w-24 shrink-0", "text": "{$o.orderNumber}"},
+                  {"el": "span", "class": "min-w-0", "children": [
+                    {"el": "strong", "class": "block text-lg font-bold", "text": "{$o.garment}"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$o.customer} · promised {date:$o.dueDate}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "span", "class": "@dueStamp", "when": {"$o.dueDate": {"lte": "$soon"}}, "text": "Due soon"},
+                  {"el": "status", "value": "$o.state", "size": "sm"}
+                ]},
+                {"el": "div", "class": "flex gap-2", "children": [
+                  {"el": "button", "class": "@stitchButton px-4 py-2 text-sm", "action": {"transition": "orderFlow.startCutting", "record": "$o"}, "text": "Start cutting", "pendingText": "Starting…"},
+                  {"el": "button", "class": "@stitchButton px-4 py-2 text-sm", "action": {"transition": "orderFlow.startStitching", "record": "$o"}, "text": "Start stitching", "pendingText": "Starting…"},
+                  {"el": "button", "class": "@stitchButton px-4 py-2 text-sm", "action": {"transition": "orderFlow.markReady", "record": "$o"}, "text": "Mark ready", "pendingText": "Marking…"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "p", "class": "@inchLabel", "text": "Finished, waiting for the owner to hand over"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "mt-2",
+            "as": "r",
+            "source": {"entity": "Order", "filter": {"state": ["READY"]}, "sort": "dueDate:asc", "limit": 8},
+            "empty": [
+              {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Nothing waiting. Mark a job ready and it moves here."}
+            ],
+            "children": [
+              {"el": "li", "class": "flex items-center justify-between gap-4 border-b border-dashed border-border py-2 text-sm", "children": [
+                {"el": "a", "to": {"page": "job-detail", "params": {"id": "$r.id"}}, "class": "text-muted-foreground hover:text-foreground", "text": "{$r.orderNumber} · {$r.garment} · {$r.customer}"},
+                {"el": "span", "class": "tabular-nums text-muted-foreground", "text": "{date:$r.dueDate}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "job-detail", "surface": "bench", "path": "/bench/jobs/[id]", "title": "Job", "roles": "TAILOR", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "title": "{$page.r.orderNumber}", "lead": "What to make, in what measures, by when", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "payments",
+            "columns": ["kind", "amount", "method", "paidOn"],
+            "title": "Payments"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "bench-customers", "surface": "bench", "path": "/bench/customers", "title": "Customers", "roles": "TAILOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Customer directory"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "CustomerProfile",
+          "titleField": "fullName",
+          "fields": ["phone", "email", "address"]
+        }}
+      ]},
+      {"id": "bench-measurements", "surface": "bench", "path": "/bench/measurements", "title": "Measurements", "roles": "TAILOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Measurement sets, read-only"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Measurement",
+          "titleField": "customer",
+          "fields": ["takenOn", "chest", "waist"],
+          "rowLink": {"page": "bench-measurement"},
+          "sort": "takenOn:desc"
+        }}
+      ]},
+      {"id": "bench-measurement", "surface": "bench", "path": "/bench/measurements/[id]", "title": "Measurement", "roles": "TAILOR", "layout": "wide", "load": {"r": {"entity": "Measurement", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "bench-measurements", "label": "Measurements"}, "title": "{$page.r.customer}", "lead": "One set of measurements in inches"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "bench-settings", "surface": "bench", "path": "/bench/settings", "title": "Your settings", "roles": "TAILOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your sign-in, your password and the devices you use at the bench."},
+        {"el": "use", "view": "tapeMeasure"},
+        {"el": "p", "class": "@chalkNote mt-6 max-w-2xl", "text": "Changing your email sends a confirmation to the new address first. Changing your password signs out your other devices."},
+        {"el": "accountSettings", "variant": "tabs", "class": "mt-8", "sections": ["profile", "security", "devices", "preferences", "data"]}
+      ]},
+      {"id": "my-orders", "surface": "account", "path": "/account", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "header", "class": "flex flex-col gap-3", "children": [
+          {"el": "h1", "class": "ds-display text-display @tapeRule", "text": "Your orders at the shop"},
+          {"el": "use", "view": "tapeMeasure"}
+        ]},
+        {"el": "form", "class": "mt-8 flex flex-col gap-3 sm:flex-row", "action": {"query": "my-orders"}, "initial": {"q": "$query.q"}, "children": [
+          {"el": "input", "name": "q", "type": "text", "class": "@searchBig", "placeholder": "Find an order by its tag number or style", "label": "Search your orders"},
+          {"el": "button", "action": "submit", "class": "@stitchButton px-6 py-4", "text": "Find"}
+        ]},
+        {"el": "section", "class": "mt-10 @readyBand", "children": [
+          {"el": "h2", "class": "ds-display text-title", "text": "Ready to collect"},
+          {"el": "p", "class": "mt-1 text-sm opacity-80", "text": "Bring the balance due when you come to the shop; the dress is handed over at the counter."},
+          {"el": "each", "tag": "div", "class": "mt-5 grid gap-4 text-foreground", "source": {"entity": "Order", "filter": {"state": ["READY"]}, "sort": "dueDate:asc", "limit": 20}, "as": "o", "live": 30, "children": [{"el": "use", "view": "accountOrderRow", "with": {"o": "$o"}}], "empty": [
+            {"el": "p", "class": "mt-4 text-sm opacity-80", "text": "Nothing is ready yet. You'll get a notification the moment an order is marked ready."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "ds-display text-title @tapeRule", "text": "In the workroom"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-6 grid gap-5",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "CUTTING", "STITCHING"]}, "query": {"q": "$query.q"}, "sort": "dueDate:asc", "limit": 50},
+            "as": "o",
+            "live": 60,
+            "children": [
+              {
+                "el": "div",
+                "class": "flex flex-col gap-3",
+                "let": {"stage": {
+                  "if": {"$o.state": "PLACED"},
+                  "then": 1,
+                  "else": {"if": {"$o.state": "CUTTING"}, "then": 2, "else": 3}
+                }},
+                "children": [
+                  {"el": "use", "view": "accountOrderRow", "with": {"o": "$o"}},
+                  {"el": "div", "class": "px-5", "children": [
+                    {"el": "steps", "variant": "dots", "current": "$stage", "items": [
+                      {"label": "Received"},
+                      {"label": "Cutting"},
+                      {"label": "Stitching"},
+                      {"label": "Ready"}
+                    ]}
+                  ]}
+                ]
+              }
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Scissors", "title": "Nothing on the cutting table", "text": "When the shop takes a new order for you, it appears here with its promised date and what is still owed.", "variant": "dashed"}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@inchLabel", "text": "Collected and closed"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "mt-3",
+            "source": {"entity": "Order", "filter": {"state": ["DELIVERED", "CANCELLED"]}, "sort": "dueDate:desc", "limit": 30},
+            "as": "o",
+            "children": [
+              {"el": "li", "class": "@fittingRow text-sm", "children": [
+                {"el": "a", "class": "hover:underline", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "text": "{$o.orderNumber} · {$o.garment}"},
+                {"el": "div", "children": [
+                  {"el": "status", "value": "$o.state", "audience": "customer", "variant": "text", "size": "sm"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "text": "Your collected orders will be listed here."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.o.orderNumber}", "roles": "CUSTOMER", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$params.id"}, "live": 30}}, "view": [
+        {"el": "a", "class": "@inchLabel hover:text-foreground", "to": "my-orders", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All my orders"]},
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "mt-4 rounded-2xl", "children": [
+          {"el": "div", "class": "flex flex-col gap-6 px-6", "children": [
+            {"el": "use", "view": "tapeMeasure"},
+            {"el": "div", "class": "flex flex-wrap items-start justify-between gap-6", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "p", "class": "@inchLabel", "text": "Tag {$page.o.orderNumber}"},
+                {"el": "h1", "class": "ds-display text-display", "text": "{$page.o.garment}"},
+                {"el": "div", "children": [
+                  {"el": "status", "value": "$page.o.state", "audience": "customer", "size": "lg"}
+                ]}
+              ]},
+              {"el": "dl", "class": "grid grid-cols-2 gap-8", "children": [
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@inchLabel", "text": "Promised"},
+                  {"el": "dd", "class": "mt-1 text-title font-bold", "text": "{date:$page.o.dueDate}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@inchLabel", "text": "Balance due"},
+                  {"el": "dd", "class": "mt-1 @dueStamp text-lede", "text": "{money:$page.o.balance}"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "flex flex-col gap-12 lg:col-span-2", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "ds-display text-title @tapeRule", "text": "Where it is now"},
+              {"el": "div", "class": "mt-6", "children": [
+                {"el": "block", "block": {
+                  "type": "progress",
+                  "record": "o",
+                  "workflow": "orderFlow",
+                  "path": ["PLACED", "CUTTING", "STITCHING", "READY", "DELIVERED"]
+                }}
+              ]},
+              {"el": "p", "class": "mt-4 @chalkNote", "when": {"$page.o.state": "READY"}, "text": "It's ready. Come to the shop to try it on and collect it; the balance due is settled at the counter."}
+            ]},
+            {"el": "section", "when": {"any": [{"$page.o.description": {"isNull": false}}, {"$page.o.reference": {"isNull": false}}]}, "children": [
+              {"el": "h2", "class": "ds-display text-title @tapeRule", "text": "Style details"},
+              {"el": "div", "class": "mt-6 grid gap-6 sm:grid-cols-2", "children": [
+                {"el": "p", "class": "text-lede whitespace-pre-line", "when": {"$page.o.description": {"isNull": false}}, "text": "{$page.o.description}"},
+                {"el": "img", "class": "w-full rounded-2xl border border-border", "when": {"$page.o.reference": {"isNull": false}}, "src": "{$page.o.reference.url}", "alt": "Reference photo for this order", "width": 480}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "ds-display text-title @tapeRule", "text": "History"},
+              {"el": "div", "class": "mt-6", "children": [
+                {"el": "block", "block": {
+                  "type": "timeline",
+                  "record": "o",
+                  "workflow": "orderFlow",
+                  "audience": "customer"
+                }}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-8", "children": [
+            {"el": "section", "class": "@patternSheet p-6", "children": [
+              {"el": "h2", "class": "@inchLabel", "text": "The account"},
+              {"el": "dl", "class": "mt-3", "children": [
+                {"el": "div", "class": "@fittingRow", "children": [
+                  {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Price"},
+                  {"el": "dd", "class": "font-semibold tabular-nums", "text": "{money:$page.o.price}"}
+                ]},
+                {"el": "div", "class": "@fittingRow", "children": [
+                  {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Paid so far"},
+                  {"el": "dd", "class": "@paidFigure", "text": "{money:$page.o.amountPaid}"}
+                ]},
+                {"el": "div", "class": "flex items-center justify-between gap-4 pt-4", "children": [
+                  {"el": "dt", "class": "text-sm font-semibold", "text": "Balance due"},
+                  {"el": "dd", "class": "@balanceFigure", "text": "{money:$page.o.balance}"}
+                ]}
+              ]},
+              {"el": "h3", "class": "mt-8 @inchLabel", "text": "Payments made"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-2",
+                "source": "$page.o.payments",
+                "as": "p",
+                "children": [
+                  {"el": "li", "class": "@fittingRow", "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "span", "class": "text-sm font-semibold", "text": "{$p.kind} · {$p.method}"},
+                      {"el": "span", "class": "text-xs text-muted-foreground", "text": "{date:$p.paidOn}"}
+                    ]},
+                    {"el": "span", "class": "font-semibold tabular-nums", "text": "{money:$p.amount}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No payments yet. The shop records each one when you pay at the counter."}
+                ]
+              }
+            ]},
+            {"el": "a", "class": "@claimTagCard flex items-center justify-between gap-3 hover:border-foreground", "to": {"page": "my-measurement", "params": {"id": "$page.o.measurement.id"}}, "children": [
+              {"el": "span", "class": "flex flex-col", "children": [
+                {"el": "span", "class": "@inchLabel", "text": "Cut to"},
+                {"el": "strong", "text": "The measurements used"}
+              ]},
+              {"el": "icon", "icon": "Ruler"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-measurements", "surface": "account", "path": "/account/measurements", "title": "My measurements", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My measurements", "lead": "Taken in the shop, in inches. If something looks off, tell Rukhsana at your next fitting."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-6 md:grid-cols-2",
+          "source": {"entity": "Measurement", "sort": "takenOn:desc", "limit": 50},
+          "as": "m",
+          "empty": [
+            {"el": "emptyState", "icon": "Ruler", "title": "No measurements yet", "text": "Your measurements appear here once they are taken at the shop.", "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "my-measurement", "params": {"id": "$m.id"}}, "class": "@claimTagCard block", "children": [
+              {"el": "span", "class": "@inchLabel block", "text": "Taken on"},
+              {"el": "span", "class": "@balanceFigure block @tapeRule", "text": "{date:$m.takenOn}"},
+              {"el": "span", "class": "@fittingRow", "children": [
+                {"el": "span", "text": "Chest"},
+                {"el": "strong", "class": "tabular-nums", "text": "{decimal:$m.chest}″"}
+              ]},
+              {"el": "span", "class": "@fittingRow", "children": [
+                {"el": "span", "text": "Waist"},
+                {"el": "strong", "class": "tabular-nums", "text": "{decimal:$m.waist}″"}
+              ]},
+              {"el": "span", "class": "@fittingRow", "children": [
+                {"el": "span", "text": "Hip"},
+                {"el": "strong", "class": "tabular-nums", "text": "{decimal:$m.hip}″"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-measurement", "surface": "account", "path": "/account/measurements/[id]", "title": "Measurements of {date:$page.m.takenOn}", "roles": "CUSTOMER", "layout": "wide", "load": {"m": {"entity": "Measurement", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "a", "class": "@inchLabel hover:text-foreground", "to": "my-measurements", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All my measurements"]},
+        {"el": "band", "tone": "ink", "pad": "md", "class": "mt-4 rounded-2xl", "children": [
+          {"el": "div", "class": "flex flex-col gap-4 px-6", "children": [
+            {"el": "use", "view": "tapeMeasure"},
+            {"el": "p", "class": "@inchLabel", "text": "Taken in the shop"},
+            {"el": "h1", "class": "ds-display text-display", "text": "{date:$page.m.takenOn}"},
+            {"el": "p", "class": "text-lede opacity-80", "text": "{$page.m.customer}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-3", "children": [
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "ds-display text-title @tapeRule", "text": "The fitting, in inches"},
+            {"el": "dl", "class": "mt-4", "children": [
+              {"el": "div", "class": "@fittingRow", "when": {"$page.m.neck": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@inchLabel", "text": "Neck"},
+                {"el": "dd", "class": "text-lede font-bold tabular-nums", "text": "{decimal:$page.m.neck}″"}
+              ]},
+              {"el": "div", "class": "@fittingRow", "when": {"$page.m.chest": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@inchLabel", "text": "Chest"},
+                {"el": "dd", "class": "text-lede font-bold tabular-nums", "text": "{decimal:$page.m.chest}″"}
+              ]},
+              {"el": "div", "class": "@fittingRow", "when": {"$page.m.waist": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@inchLabel", "text": "Waist"},
+                {"el": "dd", "class": "text-lede font-bold tabular-nums", "text": "{decimal:$page.m.waist}″"}
+              ]},
+              {"el": "div", "class": "@fittingRow", "when": {"$page.m.hip": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@inchLabel", "text": "Hip"},
+                {"el": "dd", "class": "text-lede font-bold tabular-nums", "text": "{decimal:$page.m.hip}″"}
+              ]},
+              {"el": "div", "class": "@fittingRow", "when": {"$page.m.shoulder": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@inchLabel", "text": "Shoulder"},
+                {"el": "dd", "class": "text-lede font-bold tabular-nums", "text": "{decimal:$page.m.shoulder}″"}
+              ]},
+              {"el": "div", "class": "@fittingRow", "when": {"$page.m.sleeveLength": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@inchLabel", "text": "Sleeve length"},
+                {"el": "dd", "class": "text-lede font-bold tabular-nums", "text": "{decimal:$page.m.sleeveLength}″"}
+              ]},
+              {"el": "div", "class": "@fittingRow", "when": {"$page.m.garmentLength": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@inchLabel", "text": "Garment length"},
+                {"el": "dd", "class": "text-lede font-bold tabular-nums", "text": "{decimal:$page.m.garmentLength}″"}
+              ]},
+              {"el": "div", "class": "@fittingRow", "when": {"$page.m.inseam": {"isNull": false}}, "children": [
+                {"el": "dt", "class": "@inchLabel", "text": "Inseam"},
+                {"el": "dd", "class": "text-lede font-bold tabular-nums", "text": "{decimal:$page.m.inseam}″"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "when": {"$page.m.notes": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "@inchLabel", "text": "Fitting notes"},
+              {"el": "p", "class": "mt-3 @chalkNote whitespace-pre-line", "text": "{$page.m.notes}"}
+            ]},
+            {"el": "div", "class": "@patternSheet p-6", "children": [
+              {"el": "h2", "class": "@inchLabel", "text": "Something changed?"},
+              {"el": "p", "class": "mt-3 text-sm", "text": "Only the shop records measurements. Ask to be measured again at your next visit, and the new set will appear in your measurements."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-payments", "surface": "account", "path": "/account/payments", "title": "My payments", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My payments", "lead": "Every advance and balance you have paid the shop."},
+        {"el": "figures", "items": [
+          {"label": "Paid in total", "entity": "Payment", "metric": "sum.amount", "format": "money"},
+          {"label": "Payments", "entity": "Payment"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Payment", "sort": "paidOn:desc"},
+          "as": "p",
+          "caption": "Payments",
+          "columns": [
+            {"label": "Paid on", "value": "{date:$p.paidOn}"},
+            {"label": "Order", "value": "{$p.order}"},
+            {"label": "Type", "value": "{$p.kind}"},
+            {"label": "Method", "value": "{$p.method}", "hide": "sm"},
+            {"label": "Amount", "value": "{money:$p.amount}", "align": "end"}
+          ],
+          "to": {"page": "my-order", "params": {"id": "$p.order.id"}},
+          "empty": "No payments yet. Your advance shows here once the shop records it."
+        }
+      ]},
+      {"id": "account-settings", "surface": "account", "path": "/account/settings", "title": "Your settings", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your password, email, two-step sign-in and devices."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "data"]}
+      ]}
+    ],
+    "views": {
+      "tapeMeasure": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 4, "y": 36, "width": 88, "height": 24, "rx": 3, "fill": "primary"},
+          {"kind": "line", "x1": 16, "y1": 36, "x2": 16, "y2": 50, "stroke": "primary-foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 28, "y1": 36, "x2": 28, "y2": 44, "stroke": "primary-foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 40, "y1": 36, "x2": 40, "y2": 50, "stroke": "primary-foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 52, "y1": 36, "x2": 52, "y2": 44, "stroke": "primary-foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 64, "y1": 36, "x2": 64, "y2": 50, "stroke": "primary-foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 4, "y": 36, "width": 7, "height": 24, "fill": "mark"}
+        ]}
+      ],
+      "claimTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polygon", "points": "30,14 66,14 72,26 72,86 24,86 24,26", "fill": "card", "stroke": "foreground", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 26, "r": 4, "fill": "background", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 36, "y1": 52, "x2": 60, "y2": 52, "stroke": "mark", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 36, "y1": 64, "x2": 54, "y2": 64, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "path", "d": "M48 22 C 38 6, 60 4, 52 18", "fill": "none", "stroke": "foreground", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "accountOrderRow": {"params": {"o": {}}, "children": [
+        {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "@claimTagCard flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between hover:border-foreground", "children": [
+          {"el": "span", "class": "flex flex-col gap-1", "children": [
+            {"el": "span", "class": "@inchLabel", "text": "Tag {$o.orderNumber}"},
+            {"el": "strong", "class": "text-lede font-bold", "text": "{$o.garment}"},
+            {"el": "span", "class": "text-sm text-muted-foreground", "text": "Promised {date:$o.dueDate}"}
+          ]},
+          {"el": "span", "class": "flex items-center gap-5", "children": [
+            {"el": "span", "class": "flex flex-col items-end", "children": [
+              {"el": "span", "class": "@inchLabel", "text": "Balance due"},
+              {"el": "span", "class": "@balanceFigure text-lede", "text": "{money:$o.balance}"},
+              {"el": "span", "class": "@paidFigure text-xs", "text": "Paid {money:$o.amountPaid}"}
+            ]}
+          ]}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24", "children": [
+        {"el": "use", "view": "claimTag"},
+        {"el": "h1", "class": "ds-display text-display mt-6 @tapeRule", "text": "No tag with this number"},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-6", "text": "This page isn't on the rail. It may have been handed over, or the address was mistyped."},
+        {"el": "a", "to": "sign-in", "class": "@stitchButton inline-flex mt-8 px-5 py-3", "text": "Back to sign in"}
+      ]}
+    ]
+  }
+}

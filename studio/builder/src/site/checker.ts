@@ -6,7 +6,9 @@
  *
  *   bun studio/builder/src/site/checker.ts --self-test
  */
+import type { Style } from 'studio-shared';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { KIT_DIR } from './common.ts';
 
@@ -14,8 +16,39 @@ declare const Bun: { Transpiler: new (o: { loader: 'ts' | 'tsx' }) => { transfor
 
 /** A rule of this site's design family: code it may not contain, or (`must`) has to contain. */
 export type DesignRule = { re: RegExp; why: string; files?: RegExp; must?: boolean };
-/** `sectionIds`: the ids the plan gives the page a route file is, in order, asked each time (a change adds pages); undefined for a file that is no plan page's route. */
-export type CheckCtx = { kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string>; design?: DesignRule[]; sectionIds?: (rel: string) => string[] | undefined };
+export type CheckCtx = {
+  kitNames: Set<string>; lucideNames: Set<string>; assetKeys: Set<string>; design?: DesignRule[];
+  /** The kit's heavy parts the site uses (brief.experience): each one's pieces exist only on a site that uses it. */
+  styles?: Style[];
+  /** A cinematic site's clips, by key (`video:<key>`). */
+  videoKeys?: Set<string>;
+  /** A WebGL (or 3D parallax) site's 3D models, by key (`model:<key>`). */
+  modelKeys?: Set<string>;
+  /** A 3D parallax site's prepared photos, by key (`scene:<key>`). */
+  sceneKeys?: Set<string>;
+  /** The ids the plan gives the page a route file is, in order, asked each time (a change adds pages); undefined for a file that is no plan page's route. */
+  sectionIds?: (rel: string) => string[] | undefined;
+};
+
+/** Each style's own kit pieces: on a site without that style they don't exist, as before. */
+export const STYLE_KIT: Record<Style, string[]> = {
+  cinematic: [
+    'BackgroundVideo', 'VideoBand', 'ParallaxLayers', 'ScrollVideo', 'SiteVideos', 'SiteVideo',
+    'Film', 'TitleKnockout', 'VideoPortal', 'FilmActs', 'FilmAct', 'VideoMosaic', 'SplitReel', 'SplitSide', 'ReelGallery', 'ReelItem', 'Showreel', 'VideoWords', 'CreditsRoll', 'Credit',
+  ],
+  depth: [
+    'DepthScene', 'DepthDolly', 'TiltReveal', 'CardStack3D', 'Carousel3D', 'Type3D', 'DepthFloor',
+    'Landscape', 'LandscapeKind', 'PartsBreakdown', 'BreakdownPart', 'BreakdownItem', 'ScrollTurn', 'PhotoDepth', 'SubjectTitle', 'ZoomThrough', 'ShutterReveal', 'PhotoShatter', 'DepthTrack', 'InfiniteZoom', 'SplitScroll', 'Atmosphere', 'AtmosphereKind',
+    'Scenery', 'SitePictures', 'SitePicture', 'SiteModelPart',
+  ],
+  webgl: [
+    'Scene3D', 'Model3D', 'SceneSection', 'SiteModels', 'SiteModel', 'Scene3DPreset', 'SiteModelLook', 'SiteModelHotspot',
+    'ProductViewer', 'ProductHero', 'ProductLineup', 'LineupItem', 'Configurator3D', 'ConfigPart', 'ConfigColor', 'ModelTour', 'ExplodedView', 'Compare3D', 'CompareItem', 'MaterialStudy', 'MaterialSample',
+  ],
+};
+export const CINEMATIC_KIT = STYLE_KIT.cinematic;
+/** What a check needs to know of the site's style: given by checkOptions in style.ts. */
+export type CheckOptions = { styles?: Style[]; videoKeys?: string[]; modelKeys?: string[]; sceneKeys?: string[] };
 export type CheckResult = { ok: boolean; reasons: string[]; fixed: string[]; code: string };
 
 const MAX_BYTES = 80_000;
@@ -29,9 +62,20 @@ export function kitExports(): Set<string> {
   return names;
 }
 
-export async function loadCheckContext(assetKeys: string[]): Promise<CheckCtx> {
+/** `opts.styles`: the site's styles, which are what make their pieces available (and only theirs). */
+export async function loadCheckContext(assetKeys: string[], opts: CheckOptions = {}): Promise<CheckCtx> {
   const lucide = await import(path.join(KIT_DIR, 'node_modules', 'lucide-react'));
-  return { kitNames: kitExports(), lucideNames: new Set(Object.keys(lucide)), assetKeys: new Set(assetKeys) };
+  const kitNames = kitExports();
+  const styles = opts.styles ?? [];
+  // a name two styles share (none today) stays when either is chosen
+  const kept = new Set(styles.flatMap((s) => STYLE_KIT[s]));
+  for (const [s, names] of Object.entries(STYLE_KIT) as [Style, string[]][]) if (!styles.includes(s)) for (const n of names) if (!kept.has(n)) kitNames.delete(n);
+  return {
+    kitNames, lucideNames: new Set(Object.keys(lucide)), assetKeys: new Set(assetKeys), styles,
+    ...(styles.includes('cinematic') ? { videoKeys: new Set(opts.videoKeys ?? []) } : {}),
+    ...(styles.includes('webgl') || styles.includes('depth') ? { modelKeys: new Set(opts.modelKeys ?? []) } : {}),
+    ...(styles.includes('depth') ? { sceneKeys: new Set(opts.sceneKeys ?? []) } : {}),
+  };
 }
 
 /** Where an agent may write. Everything else in a site belongs to the kit or to Studio. */
@@ -49,22 +93,14 @@ export function pathProblem(rel: string): string | null {
   return null;
 }
 
-const ALLOWED = new Set(['react', 'next', 'next/link', 'next/image', 'next/navigation', 'motion/react', 'lucide-react', '@/kit', '@/site/config', 'clsx']);
+const ALLOWED = new Set(['react', 'next', 'next/link', 'next/image', 'next/navigation', 'motion/react', 'lucide-react', '@/kit', '@/site/config', '@/site/credits', 'clsx']);
 const ALLOWED_PREFIX = ['@/sections/', '@/components/', '@/site/chrome/'];
 const CLIENT_HOOK = /\buse(?:State|Effect|LayoutEffect|Ref|Memo|Callback|Reducer|Context|Transition|DeferredValue|Id|Scroll|Transform|InView|MotionValue|MotionValueEvent|MotionTemplate|Spring|Animation|Animate|AnimationFrame|Velocity|ReducedMotion|Pathname|Router|SearchParams|Params)\s*[(<]/;
 const HANDLER = /\bon(?:Click|Change|Submit|Input|Focus|Blur|Key(?:Down|Up|Press)|Mouse(?:Enter|Leave|Move|Down|Up|Over|Out)|Pointer(?:Enter|Leave|Move|Down|Up)|Touch(?:Start|Move|End)|Wheel|Scroll|Load|Error|Drag\w*)=\{/;
 const USE_CLIENT = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/;
+const SERVER_ONLY = new Set(['Chart', 'ChartBlock']);
 const BANS: [RegExp, string][] = [
   [/dangerouslySetInnerHTML/, 'dangerouslySetInnerHTML is off limits'],
-  [/\beval\s*\(/, 'eval is off limits'],
-  [/new\s+Function\s*\(/, 'new Function is off limits'],
-  [/process\.env/, 'process.env is off limits: a site\'s settings live in @/site/config'],
-  [/\bfetch\s*\(/, 'no network calls: forms go through <SiteForm>, and the content is in the code'],
-  [/XMLHttpRequest|navigator\.sendBeacon/, 'no network calls'],
-  [/<script\b/, 'no <script> tags'],
-  [/<img\b/, 'use <Photo> or <ImageReveal> from @/kit instead of <img>'],
-  [/<iframe\b/, 'use <MapEmbed> from @/kit instead of <iframe>'],
-  [/document\.cookie/, 'no cookies'],
   [/lorem ipsum/i, 'no placeholder text: use the plan\'s words'],
 ];
 const PALETTE = /\b(?:bg|text|border|from|to|via|ring|fill|stroke|divide|outline|decoration|accent|caret|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/;
@@ -72,6 +108,47 @@ const RAW_COLOUR_CLASS = /\b(?:bg|text|border|from|to|via|ring|fill|stroke)-\[#[
 
 /** A section's wrapper in a route: data-section="id", in any of the ways JSX writes a string. */
 const wrapsSection = (code: string, id: string) => new RegExp(`data-section\\s*=\\s*\\{?\\s*["'\`]${id}["'\`]`).test(code);
+/** Names code may never reach, wherever they appear as code. Words in strings and JSX text are the site's own. */
+const FORBIDDEN: Record<string, string> = {
+  eval: 'eval is off limits', Function: 'new Function is off limits', require: 'require is off limits',
+  process: "process.env is off limits: a site's settings live in @/site/config", global: 'global is off limits', globalThis: 'globalThis is off limits', Bun: 'Bun is off limits', Reflect: 'Reflect is off limits', WebAssembly: 'WebAssembly is off limits',
+  fetch: 'no network calls: forms go through <SiteForm>, and the content is in the code', XMLHttpRequest: 'no network calls', WebSocket: 'no network calls', EventSource: 'no network calls', RTCPeerConnection: 'no network calls', Worker: 'no workers', SharedWorker: 'no workers',
+  localStorage: 'no stored data', sessionStorage: 'no stored data', indexedDB: 'no stored data', navigator: 'navigator is off limits', location: 'use next/link or next/navigation to move between pages',
+};
+const FORBIDDEN_MEMBER: Record<string, string> = { cookie: 'no cookies', sendBeacon: 'no network calls', location: FORBIDDEN.location, localStorage: FORBIDDEN.localStorage, sessionStorage: FORBIDDEN.localStorage, navigator: FORBIDDEN.navigator, fetch: FORBIDDEN.fetch, eval: FORBIDDEN.eval };
+const FORBIDDEN_TAG: Record<string, string> = {
+  script: 'no <script> tags', img: 'use <Photo> or <ImageReveal> from @/kit instead of <img>', iframe: 'use <MapEmbed> from @/kit instead of <iframe>',
+  form: 'forms go through <SiteForm> from @/kit', input: 'forms go through <SiteForm> from @/kit', select: 'forms go through <SiteForm> from @/kit', textarea: 'forms go through <SiteForm> from @/kit',
+  object: 'no embedded objects', embed: 'no embedded objects', base: 'no <base>', meta: 'metadata goes in the page\'s export', link: 'use next/link', style: 'style with the kit\'s tokens',
+};
+
+type TS = typeof import('typescript');
+let tsLib: TS | null = null;
+const ts = () => (tsLib ??= createRequire(path.join(KIT_DIR, 'package.json'))('typescript') as TS);
+
+/** Walks the code itself, so a word in a string or in the page's text is never mistaken for it. */
+function codeProblems(code: string, rel: string, cinematic = false): string[] {
+  const t = ts();
+  const out: string[] = [];
+  const file = t.createSourceFile(rel, code, t.ScriptTarget.Latest, true, rel.endsWith('.ts') ? t.ScriptKind.TS : t.ScriptKind.TSX);
+  const walk = (n: import('typescript').Node) => {
+    if (t.isCallExpression(n) && n.expression.kind === t.SyntaxKind.ImportKeyword) out.push('dynamic import() is off limits');
+    if (t.isMetaProperty(n)) out.push('import.meta is off limits');
+    if (t.isIdentifier(n) && Object.prototype.hasOwnProperty.call(FORBIDDEN, n.text)) {
+      // `{ location: x }`, `obj.location`, `const location = …` only name something; the value side is still walked
+      if ((n.parent as { name?: unknown }).name !== n) out.push(FORBIDDEN[n.text]);
+    }
+    if (t.isPropertyAccessExpression(n) && Object.prototype.hasOwnProperty.call(FORBIDDEN_MEMBER, n.name.text)) out.push(FORBIDDEN_MEMBER[n.name.text]);
+    if (t.isElementAccessExpression(n) && t.isIdentifier(n.expression) && ['window', 'document', 'self'].includes(n.expression.text)) out.push(`computed access on ${n.expression.text} is off limits`);
+    if ((t.isJsxOpeningElement(n) || t.isJsxSelfClosingElement(n)) && t.isIdentifier(n.tagName) && Object.prototype.hasOwnProperty.call(FORBIDDEN_TAG, n.tagName.text)) out.push(FORBIDDEN_TAG[n.tagName.text]);
+    if (cinematic && (t.isJsxOpeningElement(n) || t.isJsxSelfClosingElement(n)) && t.isIdentifier(n.tagName) && n.tagName.text === 'video') out.push('use <BackgroundVideo>, <VideoBand> or <ScrollVideo> from @/kit instead of <video>');
+    if (cinematic && (t.isJsxOpeningElement(n) || t.isJsxSelfClosingElement(n)) && t.isIdentifier(n.tagName) && n.tagName.text === 'canvas') out.push('a clip is drawn by the kit\'s pieces (VideoMosaic, ScrollVideo …), never on a canvas of your own');
+    if ((t.isStringLiteral(n) || t.isNoSubstitutionTemplateLiteral(n)) && /^\s*javascript:/i.test(n.text)) out.push('javascript: links are off limits');
+    t.forEachChild(n, walk);
+  };
+  walk(file);
+  return out;
+}
 
 function needsClient(code: string, imports: string[]) {
   return CLIENT_HOOK.test(code) || HANDLER.test(code) || imports.includes('motion/react');
@@ -136,6 +213,8 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   // comments may mention anything
   const live = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
   for (const [re, why] of BANS) if (re.test(live)) reasons.push(why);
+  const styles = ctx.styles ?? [];
+  reasons.push(...codeProblems(code, rel, styles.includes('cinematic')));
   const pal = PALETTE.exec(live);
   if (pal) reasons.push(`"${pal[0]}" is a stock colour: use the site's tokens (bg-canvas, bg-surface, text-ink, text-muted, border-rule, bg-accent, text-accent-ink)`);
   const raw = RAW_COLOUR_CLASS.exec(live);
@@ -143,9 +222,20 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
   for (const r of ctx.design ?? []) if ((!r.files || r.files.test(rel)) && r.re.test(live) !== !!r.must) reasons.push(r.why);
 
   for (const m of live.matchAll(/asset:([a-z][a-z0-9-]*)/g)) if (!ctx.assetKeys.has(m[1])) reasons.push(`There is no upload "${m[1]}". The uploads are: ${[...ctx.assetKeys].join(', ') || 'none'}`);
+  if (ctx.videoKeys) for (const m of live.matchAll(/['"`]video:([a-z][a-z0-9-]*)/g)) if (!ctx.videoKeys.has(m[1])) reasons.push(`There is no clip "video:${m[1]}". The clips are: ${[...ctx.videoKeys].map((k) => `video:${k}`).join(', ') || 'none'}`);
+  if (ctx.modelKeys) for (const m of live.matchAll(/['"`]model:([a-z][a-z0-9-]*)/g)) if (!ctx.modelKeys.has(m[1])) reasons.push(`There is no 3D model "model:${m[1]}". The models are: ${[...ctx.modelKeys].map((k) => `model:${k}`).join(', ') || 'none'}`);
+  if (ctx.sceneKeys) for (const m of live.matchAll(/['"`]scene:([a-z][a-z0-9-]*)/g)) if (!ctx.sceneKeys.has(m[1])) reasons.push(`There is no prepared photo "scene:${m[1]}". The prepared photos are: ${[...ctx.sceneKeys].map((k) => `scene:${k}`).join(', ') || 'none'}`);
+  // a model on a parallax site is pictures of it: it is never drawn live there, unless the site is 3D WebGL too
+  if (styles.includes('depth') && !styles.includes('webgl') && /<(?:Model3D|ProductViewer|ProductHero)\b/.test(live)) reasons.push('A 3D parallax site has no live 3D: show a model through PartsBreakdown or ScrollTurn');
+  // the pieces that set their own (cinema) tone already make their words light: the canvas colour there is the dark one
+  if (styles.length && /<(?:VideoBand|ParallaxLayers|ScrollVideo|DepthScene|DepthDolly|SceneSection|SubjectTitle|ZoomThrough|InfiniteZoom|Showreel|TitleKnockout|VideoPortal|FilmActs|VideoWords|CreditsRoll)\b/.test(live) && /\btext-canvas\b/.test(live)) reasons.push('On the cinema-tone pieces (VideoBand, Showreel, TitleKnockout, VideoPortal, FilmActs, ScrollVideo, VideoWords, CreditsRoll, ParallaxLayers, DepthScene, DepthDolly, SubjectTitle, ZoomThrough, InfiniteZoom, SceneSection) the words are already light: use text-ink and text-muted, or no colour class, never text-canvas');
+  // three.js is only ever reached through the kit's sealed pieces
+  if (/from\s+['"](?:three|@react-three\/[\w-]+)(?:\/[^'"]*)?['"]/.test(code)) reasons.push('three.js is drawn by the kit: use its pieces from @/kit (Scene3D, ProductViewer, ProductLineup …)');
   if (/\.html?['"]/.test(live) && /href=/.test(live)) reasons.push('Links go to the site\'s routes, not .html files');
 
   const client = USE_CLIENT.test(code);
+  // a chart's layout code and font metrics are megabytes that must stay on the server, where it draws the picture
+  if (client) for (const n of namedImports(code, '@/kit')) if (SERVER_ONLY.has(n)) reasons.push(`<${n}> is drawn on the server, and this file has 'use client': put it in a server component and pass it in as children.`);
   if (rel.endsWith('/page.tsx')) {
     if (client) reasons.push("A page.tsx can't be a client component (it exports metadata). Move what needs 'use client' into a section.");
     else if (needsClient(code, imports)) reasons.push("This page uses hooks, handlers or motion directly. Move that into a section with 'use client'; a page only composes sections.");
@@ -163,7 +253,7 @@ export function checkFile(rel: string, source: string, ctx: CheckCtx): CheckResu
 /* ---------- self-test ---------- */
 
 function selfTest() {
-  const ctx: CheckCtx = { kitNames: new Set(['Reveal', 'Photo']), lucideNames: new Set(['ArrowRight']), assetKeys: new Set(['logo']) };
+  const ctx: CheckCtx = { kitNames: new Set(['Reveal', 'Photo', 'Chart']), lucideNames: new Set(['ArrowRight']), assetKeys: new Set(['logo']) };
   const sec = 'src/sections/home/hero.tsx';
   const page = 'src/app/(pages)/page.tsx';
   const good = "import { Reveal } from '@/kit';\nexport function Hero() { return <Reveal><h1 className=\"text-display text-ink\">Hi</h1></Reveal>; }\n";
@@ -197,7 +287,19 @@ function selfTest() {
     ['framer-motion', sec, "import { motion } from 'framer-motion';\nexport const A = () => <motion.div />;\n", 'fixed', 'motion/react'],
     ['deep kit import', sec, "import { Reveal } from '@/kit/Reveal';\nexport const A = () => <Reveal>x</Reveal>;\n", 'fixed', '"@/kit"'],
     ['unsplash url', sec, 'export const a = "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=800";\n', 'fixed', 'unsplash:'],
+    ['words about a process, in the text', sec, 'export const A = () => <p className="text-ink">Our process: we fetch( the beans; location and cookie policy.</p>;\n', 'ok'],
+    ['a string with those words', sec, 'export const a = "process.env fetch(x) <img src> <script>";\n', 'ok'],
+    ['dynamic import', sec, "export const a = () => import('node:fs');\n", 'bad', 'dynamic import'],
+    ['require', sec, "export const a = require('fs');\n", 'bad', 'require'],
+    ['global object', sec, 'export const a = globalThis;\n', 'bad', 'globalThis'],
+    ['websocket', sec, "export const a = () => new WebSocket('ws://x');\n", 'bad', 'network'],
+    ['window.fetch', sec, "export const a = () => window.fetch('/x');\n", 'bad', 'network'],
+    ['computed window', sec, "export const a = () => window['fe' + 'tch'];\n", 'bad', 'computed access'],
+    ['a raw form', sec, 'export const A = () => <form action="https://x.example"><input name="p" /></form>;\n', 'bad', 'SiteForm'],
+    ['javascript link', sec, 'export const A = () => <a href="javascript:alert(1)">x</a>;\n', 'bad', 'javascript:'],
+    ['cookie', sec, 'export const a = () => document.cookie;\n', 'bad', 'cookies'],
     ['comment mentions', sec, '// never fetch( or process.env here\nexport const a = 1;\n', 'ok'],
+    ['a chart in a client file', sec, "'use client';\nimport { Chart } from '@/kit';\nexport const A = () => <Chart type=\"bars\" />;\n", 'bad', 'drawn on the server'],
   ];
   const designed: CheckCtx = { ...ctx, design: [
     { re: /\bborder-(?:t|b|rule)\b/, why: 'This family has no hairlines.' },
@@ -223,7 +325,68 @@ function selfTest() {
     const pass = (want === 'bad' ? !r.ok : r.ok) && (want !== 'fixed' || r.fixed.length > 0) && (!needle || text.includes(needle));
     if (!pass) { failed++; console.log(`FAIL ${name}: ok=${r.ok} ${text}`); }
   }
-  const total = cases.length + designCases.length;
+  // a cinematic site: its pieces and its clips, and no raw <video>; any other site is exactly as it was
+  const cine: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'VideoBand']), styles: ['cinematic'], videoKeys: new Set(['hero']) };
+  const cineMore: CheckCtx = { ...cine, kitNames: new Set([...cine.kitNames, 'Showreel', 'FilmActs', 'TitleKnockout']) };
+  const gl: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Model3D', 'Scene3D', 'ProductViewer', 'ProductLineup']), styles: ['webgl'], modelKeys: new Set(['chair', 'shoe']) };
+  const depth: CheckCtx = { ...ctx, kitNames: new Set([...ctx.kitNames, 'Landscape', 'SubjectTitle', 'PhotoDepth', 'PartsBreakdown']), styles: ['depth'], modelKeys: new Set(['camera']), sceneKeys: new Set(['portrait']) };
+  // Premium contexts, built the way loadCheckContext builds them: the union of the site's parts' pieces and media
+  const allKit = [...ctx.kitNames];
+  const premium = (styles: Style[]): CheckCtx => ({
+    ...ctx, styles,
+    kitNames: new Set([...allKit, ...styles.flatMap((s) => STYLE_KIT[s])]),
+    ...(styles.includes('cinematic') ? { videoKeys: new Set(['hero']) } : {}),
+    ...(styles.includes('webgl') || styles.includes('depth') ? { modelKeys: new Set(['camera']) } : {}),
+    ...(styles.includes('depth') ? { sceneKeys: new Set(['portrait']) } : {}),
+  });
+  const all3 = premium(['cinematic', 'depth', 'webgl']), depthGl = premium(['depth', 'webgl']), cineDepth = premium(['cinematic', 'depth']), cineGl = premium(['cinematic', 'webgl']);
+  const cineCases: [string, CheckCtx, string, boolean, string?][] = [
+    ['a chosen clip', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:hero\"><h1>Hi</h1></VideoBand>;\n", true],
+    ['a clip not chosen', cine, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:sea\"><h1>Hi</h1></VideoBand>;\n", false, 'no clip'],
+    ['a raw video on a cinematic site', cine, 'export const A = () => <video src="/x.mp4" />;\n', false, 'BackgroundVideo'],
+    ['a showreel on a chosen clip', cineMore, "import { Showreel } from '@/kit';\nexport const A = () => <Showreel src=\"video:hero\"><h1>Hi</h1></Showreel>;\n", true],
+    ['acts naming a clip not chosen', cineMore, "import { FilmActs } from '@/kit';\nexport const A = () => <FilmActs acts={[{ title: 'I', media: 'video:sea' }]} />;\n", false, 'no clip'],
+    ['a canvas on a cinematic site', cineMore, 'export const A = () => <canvas />;\n', false, 'never on a canvas'],
+    ['dark words on a showreel', cineMore, "import { Showreel } from '@/kit';\nexport const A = () => <Showreel src=\"video:hero\"><h1 className=\"text-canvas\">Hi</h1></Showreel>;\n", false, 'never text-canvas'],
+    ['a cinematic piece on another site', ctx, "import { TitleKnockout } from '@/kit';\nexport const A = () => <TitleKnockout src=\"video:hero\" word=\"Hi\" />;\n", false, 'The kit has no "TitleKnockout"'],
+    ['a cinematic piece on another site', ctx, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:hero\" />;\n", false, 'The kit has no "VideoBand"'],
+    ['a raw video elsewhere, as before', ctx, 'export const A = () => <video src="/x.mp4" />;\n', true],
+    ['a chosen model', gl, "import { Model3D } from '@/kit';\nexport const A = () => <Model3D src=\"model:chair\" />;\n", true],
+    ['a model not chosen', gl, "import { Model3D } from '@/kit';\nexport const A = () => <Model3D src=\"model:sofa\" />;\n", false, 'no 3D model'],
+    ['three.js imported directly', gl, "import { Mesh } from 'three';\nexport const A = () => null;\nexport const m = Mesh;\n", false, 'drawn by the kit'],
+    ['a WebGL piece on another site', ctx, "import { Scene3D } from '@/kit';\nexport const A = () => <Scene3D preset=\"blob\" />;\n", false, 'The kit has no "Scene3D"'],
+    ['a raw video on a WebGL site, as before', gl, 'export const A = () => <video src="/x.mp4" />;\n', true],
+    ['a viewer on a chosen model', gl, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:shoe\" look=\"Street\" />;\n", true],
+    ['a lineup naming a model not chosen', gl, "import { ProductLineup } from '@/kit';\nexport const A = () => <ProductLineup items={[{ model: 'model:shoe', title: 'A' }, { model: 'model:boot', title: 'B' }]} />;\n", false, 'no 3D model'],
+    ['a showroom piece on another site', ctx, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:shoe\" />;\n", false, 'The kit has no "ProductViewer"'],
+    ['dark words on the cinema tone', gl, "import { SceneSection } from '@/kit';\nexport const A = () => <SceneSection preset=\"blob\"><h2 className=\"text-canvas\">Hi</h2></SceneSection>;\n", false, 'never text-canvas'],
+    // a 3D parallax site: its own pieces, its prepared photos and its taken-apart models; never live 3D
+    ['a drawn world on a depth site', depth, "import { Landscape } from '@/kit';\nexport const A = () => <Landscape kind=\"mountains\"><h1>Hi</h1></Landscape>;\n", true],
+    ['a prepared photo', depth, "import { SubjectTitle } from '@/kit';\nexport const A = () => <SubjectTitle scene=\"scene:portrait\" title=\"Jo\" />;\n", true],
+    ['a photo not prepared', depth, "import { PhotoDepth } from '@/kit';\nexport const A = () => <PhotoDepth scene=\"scene:harbour\" />;\n", false, 'no prepared photo'],
+    ['a chosen model taken apart', depth, "import { PartsBreakdown } from '@/kit';\nexport const A = () => <PartsBreakdown model=\"model:camera\" items={[{ title: 'Lens', part: 1 }]} />;\n", true],
+    ['a model not chosen, taken apart', depth, "import { PartsBreakdown } from '@/kit';\nexport const A = () => <PartsBreakdown model=\"model:kettle\" items={[]} />;\n", false, 'no 3D model'],
+    ['live 3D on a depth site', depth, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:camera\" />;\n", false, 'The kit has no "ProductViewer"'],
+    ['a depth piece on another site', ctx, "import { Landscape } from '@/kit';\nexport const A = () => <Landscape kind=\"sea\" />;\n", false, 'The kit has no "Landscape"'],
+    ['dark words on a subject title', depth, "import { SubjectTitle } from '@/kit';\nexport const A = () => <SubjectTitle scene=\"scene:portrait\" title=\"Jo\"><p className=\"text-canvas\">Hi</p></SubjectTitle>;\n", false, 'never text-canvas'],
+    // a Premium site: every part's pieces and media together, each part's own rules still in force
+    ['film, depth and live 3D on one premium site', all3, "import { Showreel, PartsBreakdown, ProductViewer } from '@/kit';\nexport const A = () => <><Showreel src=\"video:hero\"><h1>Hi</h1></Showreel><PartsBreakdown model=\"model:camera\" items={[]} /><ProductViewer model=\"model:camera\" /></>;\n", true],
+    ['live 3D on depth + webgl', depthGl, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:camera\" />;\n", true],
+    ['a model taken apart on depth + webgl', depthGl, "import { PartsBreakdown } from '@/kit';\nexport const A = () => <PartsBreakdown model=\"model:camera\" items={[]} />;\n", true],
+    ['a clip beside a drawn world', cineDepth, "import { VideoBand, Landscape } from '@/kit';\nexport const A = () => <><VideoBand src=\"video:hero\"><h1>Hi</h1></VideoBand><Landscape kind=\"sea\" /></>;\n", true],
+    ['live 3D on cinematic + depth (no WebGL)', cineDepth, "import { Model3D } from '@/kit';\nexport const A = () => <Model3D src=\"model:camera\" />;\n", false, 'no live 3D'],
+    ['a WebGL piece on cinematic + depth', cineDepth, "import { ProductViewer } from '@/kit';\nexport const A = () => <ProductViewer model=\"model:camera\" />;\n", false, 'The kit has no "ProductViewer"'],
+    ['a depth piece on cinematic + webgl', cineGl, "import { Landscape } from '@/kit';\nexport const A = () => <Landscape kind=\"sea\" />;\n", false, 'The kit has no "Landscape"'],
+    ['a raw video on cinematic + webgl', cineGl, 'export const A = () => <video src="/x.mp4" />;\n', false, 'BackgroundVideo'],
+    ['a clip not chosen on a premium site', all3, "import { VideoBand } from '@/kit';\nexport const A = () => <VideoBand src=\"video:sea\"><h1>Hi</h1></VideoBand>;\n", false, 'no clip'],
+    ['a photo not prepared on a premium site', all3, "import { PhotoDepth } from '@/kit';\nexport const A = () => <PhotoDepth scene=\"scene:harbour\" />;\n", false, 'no prepared photo'],
+    ['dark words on a premium film', all3, "import { Showreel } from '@/kit';\nexport const A = () => <Showreel src=\"video:hero\"><h1 className=\"text-canvas\">Hi</h1></Showreel>;\n", false, 'never text-canvas'],
+  ];
+  for (const [name, c, code, want, needle] of cineCases) {
+    const r = checkFile(sec, code, c);
+    if (r.ok !== want || (needle && !r.reasons.join(' ').includes(needle))) { failed++; console.log(`FAIL ${name}: ok=${r.ok} ${r.reasons.join(' | ')}`); }
+  }
+  const total = cases.length + designCases.length + cineCases.length;
   console.log(failed ? `${failed} of ${total} failed` : `all ${total} passed`);
   process.exit(failed ? 1 : 0);
 }

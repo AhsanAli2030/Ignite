@@ -1,0 +1,1049 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Framepick",
+      "kind": "home",
+      "about": "Light, airy landing page for the studio: a hero photo, the kinds of shoot on offer with prices, how booking and private proofing galleries work, and a Sign in link"
+    },
+    {
+      "id": "packages",
+      "surface": "site",
+      "path": "/packages",
+      "title": "Shoots and prices",
+      "kind": "list",
+      "entity": "ShootType",
+      "about": "Public list of active shoot types as cards with duration, price and description, and a button to sign in and book",
+      "lead": "Every kind of shoot you can book, with its length and price",
+      "empty": "No shoots are on offer yet. Check back soon."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in form with a photo panel beside it; clients and the photographer use the same page"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Client self sign-up with name, email, phone and password; creates their client profile so they can book and see their galleries"
+    },
+    {
+      "id": "today",
+      "surface": "site",
+      "path": "/today",
+      "title": "Today",
+      "roles": "ADMIN|PHOTOGRAPHER|CLIENT",
+      "kind": "dashboard",
+      "about": "Role-aware overview: the photographer sees upcoming shoots, requests waiting and galleries awaiting picks; a client sees their next shoot, galleries waiting for picks and a book-a-shoot shortcut",
+      "custom": true
+    },
+    {
+      "id": "book",
+      "surface": "client",
+      "path": "/my/book",
+      "title": "Book a shoot",
+      "kind": "list",
+      "entity": "AvailabilitySlot",
+      "about": "Booking calendar: client picks a shoot type, sees only start times with enough free minutes for its duration, clicks one, adds location and notes and books it",
+      "lead": "Choose a kind of shoot, then pick a free time",
+      "empty": "No free times are open right now. Check back soon.",
+      "custom": true
+    },
+    {
+      "id": "my-bookings",
+      "surface": "client",
+      "path": "/my/bookings",
+      "title": "My bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The client's own bookings with shoot type, date, location and state; open one",
+      "lead": "Your shoots, past and coming up",
+      "empty": "You have not booked a shoot yet. Pick a time on the calendar."
+    },
+    {
+      "id": "my-booking",
+      "surface": "client",
+      "path": "/my/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking with state timeline, shoot details, link to its gallery, and Cancel with a note (only up to 48 hours before the start)",
+      "lead": "Your shoot, where it stands and its gallery"
+    },
+    {
+      "id": "my-galleries",
+      "surface": "client",
+      "path": "/my/galleries",
+      "title": "My galleries",
+      "kind": "list",
+      "entity": "Gallery",
+      "about": "Client's own galleries as cover cards with state; ones waiting for picks are highlighted",
+      "lead": "Private galleries from your shoots",
+      "empty": "No gallery has been shared with you yet. Your photographer will tell you when photos are ready."
+    },
+    {
+      "id": "my-gallery",
+      "surface": "client",
+      "path": "/my/galleries/[id]",
+      "title": "Gallery",
+      "kind": "record",
+      "entity": "Gallery",
+      "about": "Masonry photo grid; click opens a full-screen viewer with swipe; star favourites, comment, and Submit my picks; locked once delivered",
+      "lead": "Your photos: star favourites, comment, and submit your picks",
+      "custom": true
+    },
+    {
+      "id": "my-photo",
+      "surface": "client",
+      "path": "/my/photos/[id]",
+      "title": "Photo",
+      "kind": "record",
+      "entity": "Photo",
+      "about": "Full-screen photo with swipe to next and previous, star, comments, drawing circles on spots to retouch with a note, and a before/after slider when an edited image exists; locked after delivery",
+      "lead": "One photo, up close",
+      "custom": true
+    },
+    {
+      "id": "my-comments",
+      "surface": "client",
+      "path": "/my/comments",
+      "title": "My comments",
+      "kind": "list",
+      "entity": "PhotoComment",
+      "about": "The client's comments with photo thumbnail and gallery, newest first",
+      "lead": "Everything you have said about your photos",
+      "empty": "You have not commented on any photo yet."
+    },
+    {
+      "id": "my-retouch",
+      "surface": "client",
+      "path": "/my/retouch",
+      "title": "My retouch requests",
+      "kind": "list",
+      "entity": "RetouchMark",
+      "about": "The client's retouch marks with photo, note and whether resolved",
+      "lead": "Spots you circled for retouching",
+      "empty": "You have not circled anything to retouch."
+    },
+    {
+      "id": "my-notifications",
+      "surface": "client",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Booking confirmations, shared galleries, delivered galleries and the 48-hour shoot reminder"
+    },
+    {
+      "id": "my-profile",
+      "surface": "client",
+      "path": "/my/profile",
+      "title": "My details",
+      "kind": "settings",
+      "entity": "ClientProfile",
+      "about": "Edit name, email and phone",
+      "lead": "How the studio reaches you"
+    },
+    {
+      "id": "dashboard",
+      "surface": "admin",
+      "path": "/studio",
+      "title": "Dashboard",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "dashboard",
+      "about": "Upcoming shoots this week, booking requests awaiting confirmation, galleries waiting for client picks, KPIs and a bookings-by-week chart",
+      "custom": true
+    },
+    {
+      "id": "availability",
+      "surface": "admin",
+      "path": "/studio/availability",
+      "title": "Availability",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "list",
+      "entity": "AvailabilitySlot",
+      "about": "Calendar of free and booked slots; add or remove availability by clicking days and times",
+      "lead": "Your free and booked times",
+      "empty": "No availability yet. Add the times you can shoot.",
+      "custom": true
+    },
+    {
+      "id": "slot-new",
+      "surface": "admin",
+      "path": "/studio/availability/new",
+      "title": "Add availability",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "form",
+      "entity": "AvailabilitySlot",
+      "about": "Form for start and end of a free block",
+      "lead": "Open a block of time clients can book"
+    },
+    {
+      "id": "shoot-types",
+      "surface": "admin",
+      "path": "/studio/shoot-types",
+      "title": "Shoot types",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "list",
+      "entity": "ShootType",
+      "about": "Table of shoot types with duration, price and active flag",
+      "lead": "What clients can book, how long it takes and what it costs",
+      "empty": "No shoot types yet. Add your first, such as a portrait session."
+    },
+    {
+      "id": "shoot-type-new",
+      "surface": "admin",
+      "path": "/studio/shoot-types/new",
+      "title": "New shoot type",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "form",
+      "entity": "ShootType",
+      "about": "Form: name, duration, price, description, active",
+      "lead": "Describe a shoot clients can book"
+    },
+    {
+      "id": "shoot-type",
+      "surface": "admin",
+      "path": "/studio/shoot-types/[id]",
+      "title": "Shoot type",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "record",
+      "entity": "ShootType",
+      "about": "One shoot type with edit and delete",
+      "lead": "Edit this shoot's length, price and description"
+    },
+    {
+      "id": "clients",
+      "surface": "admin",
+      "path": "/studio/clients",
+      "title": "Clients",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "list",
+      "entity": "ClientProfile",
+      "about": "Searchable clients with email and phone",
+      "lead": "Everyone who has booked with you",
+      "empty": "No clients yet. They appear when someone signs up or books."
+    },
+    {
+      "id": "client-new",
+      "surface": "admin",
+      "path": "/studio/clients/new",
+      "title": "Add client",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "form",
+      "entity": "ClientProfile",
+      "about": "Form: name, email, phone",
+      "lead": "Add a client you already work with"
+    },
+    {
+      "id": "client",
+      "surface": "admin",
+      "path": "/studio/clients/[id]",
+      "title": "Client",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "record",
+      "entity": "ClientProfile",
+      "about": "Client contact details with their bookings",
+      "lead": "Contact details and everything this client has done with you"
+    },
+    {
+      "id": "bookings",
+      "surface": "admin",
+      "path": "/studio/bookings",
+      "title": "Bookings",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings filterable by state, searchable by reference or client, with confirm and mark shot",
+      "lead": "Every shoot, requested to shot",
+      "empty": "No bookings yet. They appear when a client books a slot."
+    },
+    {
+      "id": "booking",
+      "surface": "admin",
+      "path": "/studio/bookings/[id]",
+      "title": "Booking",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking details, state timeline, moves (confirm, mark shot, cancel) and link to its gallery",
+      "lead": "One shoot: confirm it, mark it shot or cancel with a note"
+    },
+    {
+      "id": "galleries",
+      "surface": "admin",
+      "path": "/studio/galleries",
+      "title": "Galleries",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "list",
+      "entity": "Gallery",
+      "about": "All galleries by state: uploading, shared, picks submitted, delivered",
+      "lead": "Every private gallery and where it stands",
+      "empty": "No galleries yet. Create one from a booking after the shoot."
+    },
+    {
+      "id": "gallery-new",
+      "surface": "admin",
+      "path": "/studio/galleries/new",
+      "title": "New gallery",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "form",
+      "entity": "Gallery",
+      "about": "Form: booking and title",
+      "lead": "Start a private gallery for a booking"
+    },
+    {
+      "id": "gallery",
+      "surface": "admin",
+      "path": "/studio/galleries/[id]",
+      "title": "Gallery",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "record",
+      "entity": "Gallery",
+      "about": "Drag a folder to upload with a progress bar, masonry grid, pick cover by dragging and resizing a crop frame then confirming, Share with client, see starred favourites and comments, Deliver final photos",
+      "lead": "Upload, choose a cover, share and read the client's picks",
+      "custom": true
+    },
+    {
+      "id": "photo",
+      "surface": "admin",
+      "path": "/studio/photos/[id]",
+      "title": "Photo",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "record",
+      "entity": "Photo",
+      "about": "Full-screen photo with swipe, upload of edited version, before/after slider, comments and retouch circles shown on the image with resolve",
+      "lead": "One photo with the client's feedback",
+      "custom": true
+    },
+    {
+      "id": "comments",
+      "surface": "admin",
+      "path": "/studio/comments",
+      "title": "Photo comments",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "list",
+      "entity": "PhotoComment",
+      "about": "All client comments with photo, client and gallery",
+      "lead": "What clients are saying about their photos",
+      "empty": "No comments yet. They appear as clients review galleries."
+    },
+    {
+      "id": "retouch",
+      "surface": "admin",
+      "path": "/studio/retouch",
+      "title": "Retouch requests",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "list",
+      "entity": "RetouchMark",
+      "about": "Retouch marks with photo, client, note and resolved flag; mark resolved",
+      "lead": "Spots clients circled for fixing",
+      "empty": "No retouch requests. Nothing to fix."
+    },
+    {
+      "id": "reports",
+      "surface": "admin",
+      "path": "/studio/reports",
+      "title": "Weekly summary",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "dashboard",
+      "about": "Weekly studio summary: shoots booked, galleries awaiting picks and revenue by shoot type with charts",
+      "custom": true
+    },
+    {
+      "id": "inbox",
+      "surface": "admin",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "inbox",
+      "about": "Booking requests, submitted picks, comments and retouch marks from clients"
+    },
+    {
+      "id": "settings",
+      "surface": "admin",
+      "path": "/studio/settings",
+      "title": "Settings",
+      "roles": "ADMIN|PHOTOGRAPHER",
+      "kind": "settings",
+      "entity": "ClientProfile",
+      "about": "Photographer account details and notification preferences",
+      "lead": "Your account and studio preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "client": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/my",
+      "home": "my-galleries",
+      "menu": "client"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN|PHOTOGRAPHER",
+      "basePath": "/studio",
+      "home": "dashboard",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Shoots and prices",
+        "page": "packages"
+      }
+    ],
+    "notifications": {
+      "roles": "CLIENT",
+      "page": "my-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Aperture"
+        }
+      ],
+      "byRole": {
+        "CLIENT": [
+          {
+            "label": "My galleries",
+            "page": "my-galleries",
+            "icon": "Images"
+          },
+          {
+            "label": "Book a shoot",
+            "page": "book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "Contact"
+          }
+        ],
+        "PHOTOGRAPHER": [
+          {
+            "label": "Studio desk",
+            "page": "dashboard",
+            "icon": "Camera"
+          },
+          {
+            "label": "Bookings",
+            "page": "bookings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Galleries",
+            "page": "galleries",
+            "icon": "Images"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Studio desk",
+            "page": "dashboard",
+            "icon": "Camera"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Users"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Framepick",
+    "about": "Private galleries for every shoot.",
+    "columns": [
+      {
+        "title": "Studio",
+        "links": [
+          {
+            "label": "Shoots and prices",
+            "page": "packages"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "client": [
+      {
+        "label": "Your shoots",
+        "items": [
+          {
+            "label": "Galleries",
+            "page": "my-galleries",
+            "icon": "Images",
+            "badge": {
+              "entity": "Gallery",
+              "states": [
+                "SHARED"
+              ]
+            }
+          },
+          {
+            "label": "Book a shoot",
+            "page": "book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Bookings",
+            "page": "my-bookings",
+            "icon": "CalendarCheck"
+          }
+        ]
+      },
+      {
+        "label": "Your feedback",
+        "items": [
+          {
+            "label": "Comments",
+            "page": "my-comments",
+            "icon": "MessageSquare"
+          },
+          {
+            "label": "Retouch requests",
+            "page": "my-retouch",
+            "icon": "PenTool"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "Contact"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Studio",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Sun"
+          },
+          {
+            "label": "Availability",
+            "page": "availability",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Bookings",
+            "page": "bookings",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Photos",
+        "items": [
+          {
+            "label": "Galleries",
+            "page": "galleries",
+            "icon": "Images",
+            "badge": {
+              "entity": "Gallery",
+              "states": [
+                "PICKS_SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "Comments",
+            "page": "comments",
+            "icon": "MessageSquare"
+          },
+          {
+            "label": "Retouch requests",
+            "page": "retouch",
+            "icon": "PenTool"
+          }
+        ]
+      },
+      {
+        "label": "Business",
+        "items": [
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Users"
+          },
+          {
+            "label": "Shoot types",
+            "page": "shoot-types",
+            "icon": "Tag"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "ShootType": {
+        "name": "Shoot type",
+        "plural": "Shoot types",
+        "icon": "Tag"
+      },
+      "AvailabilitySlot": {
+        "name": "Slot",
+        "plural": "Availability",
+        "icon": "CalendarClock"
+      },
+      "ClientProfile": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Users"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "CalendarCheck"
+      },
+      "Gallery": {
+        "name": "Gallery",
+        "plural": "Galleries",
+        "icon": "Images"
+      },
+      "Photo": {
+        "name": "Photo",
+        "plural": "Photos",
+        "icon": "Image"
+      },
+      "PhotoComment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageSquare"
+      },
+      "RetouchMark": {
+        "name": "Retouch mark",
+        "plural": "Retouch requests",
+        "icon": "PenTool"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "customerText": "Waiting for confirmation",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "You're booked in",
+          "icon": "CalendarCheck"
+        },
+        "SHOT": {
+          "text": "Shot",
+          "tone": "success",
+          "customerText": "Shoot done",
+          "icon": "Camera"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CalendarX"
+        }
+      },
+      "galleryFlow": {
+        "UPLOADING": {
+          "text": "Uploading",
+          "tone": "muted",
+          "customerText": "Being prepared",
+          "icon": "Upload"
+        },
+        "SHARED": {
+          "text": "Shared",
+          "tone": "info",
+          "customerText": "Ready for your picks",
+          "icon": "Share2"
+        },
+        "PICKS_SUBMITTED": {
+          "text": "Picks submitted",
+          "tone": "warning",
+          "customerText": "Picks sent",
+          "icon": "Heart"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Final photos delivered",
+          "icon": "PackageCheck"
+        }
+      }
+    },
+    "fields": {
+      "ShootType.durationMinutes": "Duration (minutes)",
+      "Photo.image": "Raw image",
+      "Photo.editedImage": "Edited image",
+      "Photo.isFavourite": "Favourite",
+      "AvailabilitySlot.isBooked": "Booked",
+      "RetouchMark.isResolved": "Resolved",
+      "RetouchMark.note": "What to fix",
+      "PhotoComment.body": "Comment",
+      "RetouchMark.shapeData": "Where on the photo"
+    },
+    "formats": {
+      "Photo.image": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Photo.editedImage": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "ClientProfile.name": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "CLIENT": "my-galleries",
+      "PHOTOGRAPHER": "dashboard",
+      "ADMIN": "dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "ShootType": {
+      "api": {
+        "list": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "detail": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "create": "PHOTOGRAPHER|ADMIN",
+        "update": "PHOTOGRAPHER|ADMIN",
+        "delete": "PHOTOGRAPHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "form": [
+          "name",
+          "durationMinutes",
+          "price",
+          "description",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "durationMinutes",
+          "price",
+          "description"
+        ],
+        "publicKey": "name"
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "ClientProfile": {
+      "api": {
+        "list": "PHOTOGRAPHER|ADMIN",
+        "detail": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "create": "PHOTOGRAPHER|ADMIN",
+        "update": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "startsAt",
+            "location"
+          ]
+        }
+      }
+    },
+    "AvailabilitySlot": {
+      "api": {
+        "list": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "detail": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "create": "PHOTOGRAPHER|ADMIN",
+        "update": "PHOTOGRAPHER|ADMIN",
+        "delete": "PHOTOGRAPHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "startsAt",
+          "endsAt",
+          "isBooked"
+        ],
+        "form": [
+          "startsAt",
+          "endsAt"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "booked": {
+            "field": "isBooked",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "detail": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "create": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "update": "PHOTOGRAPHER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "client",
+          "shootType",
+          "startsAt",
+          "location"
+        ],
+        "form": [
+          "client",
+          "shootType",
+          "slot",
+          "startsAt",
+          "location",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "location"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "Gallery": {
+      "api": {
+        "list": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "detail": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "create": "PHOTOGRAPHER|ADMIN",
+        "update": "PHOTOGRAPHER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "booking",
+          "sharedAt",
+          "deliveredAt"
+        ],
+        "form": [
+          "booking",
+          "title",
+          "slug"
+        ],
+        "search": [
+          "title"
+        ]
+      },
+      "detail": {
+        "include": {
+          "photos": [
+            "filename",
+            "isFavourite"
+          ]
+        }
+      }
+    },
+    "Photo": {
+      "api": {
+        "list": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "detail": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "create": "PHOTOGRAPHER|ADMIN",
+        "update": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "delete": "PHOTOGRAPHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "filename",
+          "gallery",
+          "isFavourite"
+        ],
+        "form": [
+          "gallery",
+          "image",
+          "editedImage",
+          "filename",
+          "isFavourite"
+        ],
+        "search": [
+          "filename"
+        ],
+        "filters": {
+          "favourite": {
+            "field": "isFavourite",
+            "op": "eq"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "comments": [
+            "author",
+            "body"
+          ]
+        }
+      }
+    },
+    "PhotoComment": {
+      "api": {
+        "list": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "detail": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "create": "CLIENT",
+        "update": "CLIENT",
+        "delete": "PHOTOGRAPHER|ADMIN|CLIENT"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "author",
+          "body"
+        ],
+        "form": [
+          "photo",
+          "body"
+        ],
+        "search": [
+          "body"
+        ]
+      }
+    },
+    "RetouchMark": {
+      "api": {
+        "list": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "detail": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "create": "CLIENT",
+        "update": "PHOTOGRAPHER|ADMIN|CLIENT",
+        "delete": "PHOTOGRAPHER|ADMIN|CLIENT"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "author",
+          "note",
+          "isResolved"
+        ],
+        "form": [
+          "photo",
+          "shapeData",
+          "note",
+          "isResolved"
+        ],
+        "search": [
+          "note"
+        ],
+        "filters": {
+          "resolved": {
+            "field": "isResolved",
+            "op": "eq"
+          }
+        }
+      }
+    }
+  }
+}

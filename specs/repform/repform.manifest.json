@@ -1,0 +1,1801 @@
+{
+  "version": 2,
+  "app": {"name": "repform", "title": "RepForm", "description": "I'm a personal trainer. Clients follow my workout plans in the app, log sessions and track progress.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5512, "apiPort": 5513}},
+  "backend": {
+    "roles": [
+      {"name": "TRAINER", "label": "Trainer", "staff": true, "description": "Builds workout plans, assigns them to clients, monitors adherence and progress"},
+      {"name": "CLIENT", "label": "Client", "staff": false, "description": "Follows assigned plans, runs workouts with the timer, logs sessions, sees own progress and the monthly leaderboard (first names only)"}
+    ],
+    "scopes": [
+      {"role": "CLIENT", "principal": "ClientProfile", "userField": "user", "entities": [
+        {"entity": "PlanAssignment", "via": "client"},
+        {"entity": "BodyWeightEntry", "via": "client"},
+        {"entity": "WorkoutSession", "through": "assignment"},
+        {"entity": "SetLog", "through": "session"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Exercise",
+        "label": ["name"],
+        "fields": {
+          "name": "string!unique",
+          "demoVideo": "string",
+          "muscleGroup": {"values": ["LEGS", "CHEST", "BACK", "SHOULDERS", "ARMS", "CORE", "FULL_BODY", "CARDIO"], "optional": true},
+          "equipment": "string?",
+          "formCues": "text?"
+        },
+        "api": {"list": "TRAINER|ADMIN|CLIENT", "detail": "TRAINER|ADMIN|CLIENT", "create": "TRAINER|ADMIN", "update": "TRAINER|ADMIN", "delete": "TRAINER|ADMIN"},
+        "ui": {"list": ["name", "muscleGroup", "equipment"], "form": ["name", "demoVideo", "muscleGroup", "equipment", "formCues"], "search": ["name", "equipment"]}
+      },
+      {
+        "model": "Plan",
+        "label": ["name"],
+        "fields": {"name": "string", "goal": {"values": ["STRENGTH", "FAT_LOSS", "MUSCLE_GAIN", "MOBILITY", "GENERAL_FITNESS"], "optional": true}, "weeks": "int?", "description": "text?", "isSnapshot": "boolean=false", "sourcePlan": {
+          "relation": "Plan",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "copies"
+        }},
+        "system": ["isSnapshot", "sourcePlan"],
+        "invariants": [
+          {"test": {"any": [{"$row.weeks": {"isNull": true}}, {"$row.weeks": {"gte": 1}}]}, "message": "Length must be at least one week"}
+        ],
+        "api": {"list": "TRAINER|ADMIN|CLIENT", "detail": "TRAINER|ADMIN|CLIENT", "create": "TRAINER|ADMIN", "update": "TRAINER|ADMIN", "delete": "TRAINER|ADMIN"},
+        "ui": {"list": ["name", "goal", "weeks"], "form": ["name", "goal", "weeks", "description"], "search": ["name"]}
+      },
+      {
+        "model": "ClientProfile",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Restrict", "optional": true, "unique": true}, "name": "string", "email": "string!unique", "phone": "string?", "goal": "string?", "startDate": "date?", "weeklySessionsGoal": "int?", "weeklyMinutesGoal": "int?", "trainerNotes": "text?"},
+        "api": {"list": "TRAINER|ADMIN", "detail": "TRAINER|ADMIN|CLIENT", "create": "TRAINER|ADMIN", "update": "TRAINER|ADMIN|CLIENT", "delete": "TRAINER|ADMIN"},
+        "ui": {"list": ["name", "email", "goal", "startDate", "weeklySessionsGoal"], "form": ["name", "email", "phone", "goal", "startDate", "weeklySessionsGoal", "weeklyMinutesGoal", "trainerNotes"], "search": [
+          "name",
+          "email"
+        ]}
+      },
+      {
+        "model": "PlanDay",
+        "label": ["label"],
+        "fields": {"plan": {"relation": "Plan", "onDelete": "Restrict", "inverse": "days"}, "label": "string", "position": "int", "focus": "string?"},
+        "ui": {"list": ["plan", "label", "position", "focus"], "form": ["plan", "label", "position", "focus"], "search": ["label", "focus"]},
+        "api": {"list": "TRAINER|ADMIN|CLIENT", "detail": "TRAINER|ADMIN|CLIENT", "create": "TRAINER|ADMIN", "update": "TRAINER|ADMIN", "delete": "TRAINER|ADMIN"}
+      },
+      {
+        "model": "PlanExercise",
+        "label": ["exercise", "position"],
+        "fields": {"day": {"relation": "PlanDay", "onDelete": "Restrict", "inverse": "exercises"}, "exercise": {"relation": "Exercise", "onDelete": "Restrict", "inverse": "placements"}, "position": "int", "sets": "int", "reps": "string", "coachingNote": "text?"},
+        "ui": {"list": ["day", "exercise", "position", "sets", "reps"], "form": ["day", "exercise", "position", "sets", "reps", "coachingNote"]},
+        "invariants": [{"test": {"$row.sets": {"gte": 1}}, "message": "At least one set"}],
+        "api": {"list": "TRAINER|ADMIN|CLIENT", "detail": "TRAINER|ADMIN|CLIENT", "create": "TRAINER|ADMIN", "update": "TRAINER|ADMIN", "delete": "TRAINER|ADMIN"}
+      },
+      {
+        "model": "PlanAssignment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "client": {"relation": "ClientProfile", "onDelete": "Restrict", "inverse": "assignments"}, "plan": {"relation": "Plan", "onDelete": "Restrict", "inverse": "assignments"}, "startDate": "date", "endDate": "date", "sessionsPerWeek": "int", "startedAt": "datetime?", "completedAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?"},
+        "system": ["reference", "startedAt", "completedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "ASG-", "pad": 4, "start": 1},
+        "invariants": [
+          {"test": {"$row.endDate": {"gt": "$row.startDate"}}, "message": "The end date must be after the start date"},
+          {"test": {"$row.sessionsPerWeek": {"gte": 1}}, "message": "At least one session per week"}
+        ],
+        "api": {"list": "TRAINER|ADMIN|CLIENT", "detail": "TRAINER|ADMIN|CLIENT", "create": "TRAINER|ADMIN", "update": "TRAINER|ADMIN", "delete": "TRAINER|ADMIN"},
+        "ui": {"list": ["reference", "client", "plan", "startDate", "endDate", "sessionsPerWeek"], "form": ["client", "plan", "startDate", "endDate", "sessionsPerWeek"], "search": ["reference"]}
+      },
+      {
+        "model": "WorkoutSession",
+        "label": ["sessionDate"],
+        "fields": {"assignment": {"relation": "PlanAssignment", "onDelete": "Restrict", "inverse": "sessions"}, "day": {"relation": "PlanDay", "onDelete": "Restrict", "inverse": "sessions"}, "sessionDate": "datetime=now", "effort": "int?", "clientNote": "text?", "durationMinutes": "int?", "finishedAt": "datetime?", "skipReason": "text?"},
+        "system": ["finishedAt"],
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.effort": {"isNull": true}},
+              {"all": [{"$row.effort": {"gte": 1}}, {"$row.effort": {"lte": 10}}]}
+            ]},
+            "message": "Effort must be between 1 and 10"
+          }
+        ],
+        "api": {"list": "TRAINER|ADMIN|CLIENT", "detail": "TRAINER|ADMIN|CLIENT", "create": "CLIENT", "update": "CLIENT", "delete": "ADMIN"},
+        "ui": {"list": ["assignment", "day", "sessionDate", "effort", "durationMinutes"], "form": ["assignment", "day", "sessionDate", "effort", "clientNote", "durationMinutes"], "dateField": "sessionDate"}
+      },
+      {
+        "model": "SetLog",
+        "label": ["setNumber", "reps"],
+        "fields": {"session": {"relation": "WorkoutSession", "onDelete": "Restrict", "inverse": "setLogs"}, "planExercise": {"relation": "PlanExercise", "onDelete": "Restrict", "inverse": "setLogs"}, "setNumber": "int", "weightKg": "int?", "reps": "int"},
+        "unique": [["session", "planExercise", "setNumber"]],
+        "invariants": [{"test": {"$row.reps": {"gte": 0}}, "message": "Reps can't be negative"}],
+        "api": {"list": "TRAINER|ADMIN|CLIENT", "detail": "TRAINER|ADMIN|CLIENT", "create": "CLIENT", "update": "CLIENT", "delete": "CLIENT"},
+        "ui": {"list": ["session", "planExercise", "setNumber", "weightKg", "reps"], "form": ["session", "planExercise", "setNumber", "weightKg", "reps"]}
+      },
+      {
+        "model": "BodyWeightEntry",
+        "label": ["entryDate", "weightKg"],
+        "fields": {"client": {"relation": "ClientProfile", "onDelete": "Restrict", "inverse": "bodyWeights"}, "entryDate": "date", "weightKg": "int", "note": "string?"},
+        "unique": [["client", "entryDate"]],
+        "invariants": [{"test": {"$row.weightKg": {"gt": 0}}, "message": "Weight must be positive"}],
+        "api": {"list": "TRAINER|ADMIN|CLIENT", "detail": "TRAINER|ADMIN|CLIENT", "create": "CLIENT|TRAINER|ADMIN", "update": "CLIENT|TRAINER|ADMIN", "delete": "CLIENT|ADMIN"},
+        "ui": {"list": ["client", "entryDate", "weightKg", "note"], "form": ["client", "entryDate", "weightKg", "note"], "dateField": "entryDate"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "lexend", "mode": "dark", "radius": "md"},
+    "brand": {"name": "RepForm", "tagline": "Your plan, your reps, your rings — logged set by set", "logoIcon": "Dumbbell"},
+    "design": {
+      "colors": {"background": "#F4F6EF", "foreground": "#0B0D08", "primary": "#3F6212", "primaryForeground": "#F7FEE7", "card": "#FFFFFF", "muted": "#E6EADD", "mutedForeground": "#4E5546", "accent": "#4D7C0F", "border": "#D3D8C8", "dark": {
+        "background": "#000000",
+        "foreground": "#F2F5EC",
+        "primary": "#A3E635",
+        "primaryForeground": "#0B1200",
+        "card": "#0D0E0B",
+        "muted": "#1A1C17",
+        "mutedForeground": "#A1A898",
+        "accent": "#A3E635",
+        "border": "#2B2E26"
+      }},
+      "typography": {"heading": "alfa-slab", "body": "lexend", "headingWeight": 400, "headingCase": "upper", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"utilityStrip": "bg-muted text-muted-foreground text-xs tracking-wide border-b border-border", "mainBar": "bg-background text-foreground border-b border-border", "stampCard": "bg-card text-card-foreground rounded-md border border-border border-b-4 border-r-4", "workBlock": "bg-primary text-primary-foreground rounded-md font-semibold", "restBlock": "bg-muted text-muted-foreground rounded-md", "intervalLabel": "text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-medium", "repCount": "tabular-nums font-bold tracking-tight text-foreground", "bigRep": "@repCount text-display leading-none text-primary", "setSheet": "bg-card rounded-md border border-border divide-y divide-border", "setRow": "grid grid-cols-[3rem_1fr_auto_auto] items-center gap-4 py-3 px-4 tabular-nums", "dayHeading": "font-heading uppercase tracking-tight text-title text-foreground", "marginCaption": "text-xs uppercase tracking-[0.18em] text-muted-foreground border-t-2 border-primary pt-2", "columnGrid": "grid grid-cols-1 lg:grid-cols-[12rem_1fr] gap-x-10 gap-y-6", "chosenWash": "bg-primary/15 text-primary", "tallyCell": "rounded-sm bg-muted data-[on=true]:bg-primary", "brandSlab": "font-heading uppercase leading-none tracking-tighter text-[18vw] text-foreground/90", "formNext": "text-sm text-muted-foreground mt-3", "statusWord": "text-xs uppercase tracking-[0.16em] font-semibold"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "eyebrow": "@intervalLabel text-primary",
+          "title": "font-heading uppercase tracking-tight",
+          "emphasis": "text-primary",
+          "lead": "text-muted-foreground max-w-2xl"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "@intervalLabel text-foreground",
+          "control": "bg-card border-border focus-visible:ring-primary",
+          "hint": "text-muted-foreground text-xs",
+          "submit": "bg-primary text-primary-foreground"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "@stampCard",
+          "title": "font-heading uppercase tracking-tight",
+          "meta": "text-muted-foreground text-xs",
+          "badge": "bg-primary text-primary-foreground"
+        }},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border-border",
+          "icon": "text-primary",
+          "title": "font-heading uppercase",
+          "text": "text-muted-foreground"
+        }},
+        "dataTable": {"variant": "grid", "parts": {
+          "root": "rounded-md border border-border",
+          "head": "bg-muted text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "row": "hover:bg-muted/60 data-[state=selected]:bg-primary/15",
+          "cell": "border-border",
+          "number": "tabular-nums text-muted-foreground"
+        }},
+        "tabs": {"variant": "underline", "parts": {
+          "tab": "text-sm uppercase tracking-wide text-muted-foreground data-[state=active]:text-foreground data-[state=active]:border-primary",
+          "count": "bg-primary/15 text-primary"
+        }},
+        "calendar": {"variant": "split", "parts": {
+          "header": "font-heading uppercase tracking-tight text-foreground",
+          "day": "rounded-md tabular-nums hover:bg-muted data-[state=selected]:bg-primary/15 data-[state=selected]:text-primary",
+          "side": "bg-card border-l border-border",
+          "legend": "text-xs text-muted-foreground",
+          "heat": "bg-primary"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "laneHead": "@intervalLabel text-foreground",
+          "event": "bg-primary/15 text-primary border-l-4 border-primary rounded-sm",
+          "now": "bg-primary",
+          "hours": "text-muted-foreground text-xs tabular-nums"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "@intervalLabel",
+          "plot": "text-primary",
+          "axis": "text-muted-foreground"
+        }},
+        "figures": {"variant": "lead", "parts": {"value": "@repCount", "label": "@intervalLabel", "delta": "text-primary"}},
+        "brand": {"variant": "inline", "parts": {
+          "mark": "bg-primary text-primary-foreground",
+          "wordmark": "font-heading uppercase tracking-tight text-foreground",
+          "tagline": "text-muted-foreground"
+        }},
+        "navLinks": {"variant": "underline", "parts": {
+          "link": "text-sm font-medium text-muted-foreground hover:text-foreground data-[state=active]:text-foreground",
+          "badge": "bg-primary text-primary-foreground"
+        }},
+        "accountMenu": {
+          "variant": "text",
+          "parts": {"trigger": "text-sm font-medium text-foreground hover:underline underline-offset-4 decoration-primary decoration-2", "panel": "bg-card border border-border", "item": "text-sm", "signOut": "text-muted-foreground"},
+          "panel": "dropdown",
+          "signedOut": "links"
+        },
+        "mobileNav": {"variant": "sheet", "parts": {
+          "panel": "bg-background text-foreground",
+          "link": "text-base font-medium text-foreground",
+          "badge": "bg-primary text-primary-foreground"
+        }},
+        "board": {"variant": "list", "parts": {
+          "columnTitle": "font-heading uppercase tracking-tight",
+          "count": "bg-primary/15 text-primary tabular-nums",
+          "card": "bg-card border border-border rounded-md hover:border-primary",
+          "drop": "bg-primary/10 border-primary"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-primary text-primary-foreground rounded-sm",
+          "today": "bg-primary",
+          "side": "bg-card border-r border-border",
+          "tick": "text-muted-foreground text-xs"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "@stampCard",
+          "title": "font-heading uppercase",
+          "unreadDot": "bg-primary",
+          "time": "text-muted-foreground text-xs tabular-nums"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"variant": "open", "parts": {"panel": "bg-card text-foreground border-r border-border"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-12", "narrow": "max-w-xl mx-auto px-4 sm:px-6 py-10"},
+      "customCss": "[data-el=\"figures\"] [data-part=\"value\"]{font-variant-numeric:tabular-nums}",
+      "density": "spacious",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "CLIENT": "client-home",
+      "TRAINER": "coach-dashboard",
+      "ADMIN": "coach-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "@utilityStrip", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-8 flex items-center justify-between gap-4", "children": [
+                {"el": "p", "class": "truncate uppercase", "text": "One coach, about twenty clients, every set on the record"},
+                {"el": "themeToggle", "variant": "text"}
+              ]}
+            ]},
+            {"el": "div", "class": "@mainBar", "children": [
+              {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center gap-8", "children": [
+                {"el": "mobileNav", "variant": "sheet"},
+                {"el": "brand", "variant": "inline"},
+                {"el": "navLinks", "variant": "underline", "class": "flex-1", "links": [{"label": "How coaching works", "to": "how-it-works"}]},
+                {"el": "accountMenu", "variant": "text", "label": "My training", "panel": "dropdown", "signedOut": "links", "class": "ml-auto"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16 overflow-hidden", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 flex flex-wrap items-center justify-between gap-4", "children": [
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "RepForm", "lines": [
+                  {"label": "How coaching works", "to": "how-it-works"},
+                  {"label": "Sign in", "to": "login"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "inline"}
+            ]},
+            {"el": "div", "class": "px-2 pb-2 pt-6", "children": [{"el": "brand", "variant": "name", "class": "@brandSlab block"}]}
+          ]}
+        ]
+      }},
+      "coach": {"layout": "console", "access": "TRAINER|ADMIN", "basePath": "/coach", "home": "coach-dashboard", "menu": "coach", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Coach desk", "children": [
+            {"el": "brand", "label": "Coach desk"},
+            {"el": "navLinks", "variant": "list", "menu": "coach", "label": "Coach desk"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border pt-3", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "text", "label": "Coach", "panel": "dropdown"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "@mainBar flex items-center justify-between gap-3 px-4 py-3", "children": [{"el": "mobileNav", "menu": "coach", "label": "Menu"}, {"el": "brand"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@utilityStrip flex items-center justify-between gap-4 px-6 py-2 border-t", "children": [
+            {"el": "span", "class": "@intervalLabel", "text": "Coach desk · RepForm"},
+            {"el": "smallPrint"}
+          ]}
+        ]
+      }},
+      "client": {"layout": "account", "access": "CLIENT", "basePath": "/me", "home": "client-home", "menu": "client", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Your training", "children": [
+            {"el": "brand", "label": "Training"},
+            {"el": "navLinks", "variant": "list", "menu": "client", "label": "Training menu"},
+            {"el": "div", "class": "flex items-center justify-between gap-2 border-t border-border pt-3", "children": [
+              {"el": "accountMenu", "variant": "text", "label": "My corner", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]},
+          {"el": "div", "class": "@utilityStrip hidden md:block", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-6 py-1.5", "children": [
+              {"el": "p", "text": "Coached by Dan Reyes. Log every set and the rings do the rest."},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]},
+          {"el": "div", "class": "@mainBar md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "client", "label": "Menu", "theme": true},
+              {"el": "brand"},
+              {"el": "accountMenu", "variant": "text", "label": "My corner", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16 border-t border-border overflow-hidden", "children": [
+            {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 px-6 py-4", "children": [
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "Training", "lines": [
+                  {"label": "Today", "to": "client-home"},
+                  {"label": "My plans", "to": "my-plans"},
+                  {"label": "Leaderboard", "to": "my-leaderboard"},
+                  {"label": "Settings", "to": "my-settings"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "inline"}
+            ]},
+            {"el": "div", "class": "px-4 pb-2", "children": [{"el": "brand", "variant": "name", "class": "@brandSlab block"}]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "How it works", "page": "how-it-works"}], "account": {
+      "signedOut": [{"label": "Sign in", "page": "login"}, {"label": "How it works", "page": "how-it-works"}],
+      "byRole": {
+        "CLIENT": [
+          {"label": "Today", "page": "client-home", "icon": "Flame"},
+          {"label": "My plans", "page": "my-plans", "icon": "ClipboardList"},
+          {"label": "My progress", "page": "my-progress", "icon": "TrendingUp"},
+          {"label": "Leaderboard", "page": "my-leaderboard", "icon": "Trophy"}
+        ],
+        "TRAINER": [
+          {"label": "Coach desk", "page": "coach-dashboard", "icon": "Clipboard"},
+          {"label": "Clients", "page": "clients", "icon": "Users"},
+          {"label": "Plans", "page": "plans", "icon": "ListChecks"}
+        ],
+        "ADMIN": [
+          {"label": "Coach desk", "page": "coach-dashboard", "icon": "Gauge"},
+          {"label": "Sessions", "page": "sessions", "icon": "Activity"}
+        ]
+      }
+    }},
+    "footer": {"note": "© RepForm", "about": "Coaching plans, workouts and progress in one place.", "columns": [
+      {"title": "RepForm", "links": [
+        {"label": "How it works", "page": "how-it-works"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {
+      "coach": [
+        {"label": "Coaching", "items": [
+          {"label": "Dashboard", "page": "coach-dashboard", "icon": "Gauge"},
+          {"label": "Clients", "page": "clients", "icon": "Users"},
+          {"label": "Assigned plans", "page": "assignments", "icon": "CalendarRange"},
+          {"label": "Sessions", "page": "sessions", "icon": "Activity"},
+          {"label": "Set logs", "page": "set-logs", "icon": "Dumbbell"},
+          {"label": "Body weight", "page": "coach-body-weight", "icon": "Scale"},
+          {"label": "Leaderboard", "page": "coach-leaderboard", "icon": "Trophy"}
+        ]},
+        {"label": "Programming", "items": [
+          {"label": "Plans", "page": "plans", "icon": "ListChecks"},
+          {"label": "Exercises", "page": "exercises", "icon": "Video"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "coach-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "coach-settings", "icon": "Settings"}
+        ]}
+      ],
+      "client": [
+        {"label": "Train", "items": [
+          {"label": "Today", "page": "client-home", "icon": "Flame"},
+          {"label": "My plans", "page": "my-plans", "icon": "ClipboardList"},
+          {"label": "Start workout", "page": "workout-start", "icon": "Timer"}
+        ]},
+        {"label": "Progress", "items": [
+          {"label": "My progress", "page": "my-progress", "icon": "TrendingUp"},
+          {"label": "Body weight", "page": "my-body-weight", "icon": "Scale"},
+          {"label": "Leaderboard", "page": "my-leaderboard", "icon": "Trophy"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "my-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "my-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Exercise": {"name": "Exercise", "plural": "Exercises", "icon": "Video"}, "Plan": {"name": "Plan", "plural": "Plans", "icon": "ListChecks"}, "PlanDay": {"name": "Workout day", "plural": "Workout days", "icon": "CalendarDays"}, "PlanExercise": {"name": "Day exercise", "plural": "Day exercises", "icon": "Dumbbell"}, "ClientProfile": {"name": "Client", "plural": "Clients", "icon": "Users"}, "PlanAssignment": {"name": "Assigned plan", "plural": "Assigned plans", "icon": "CalendarRange"}, "WorkoutSession": {"name": "Workout session", "plural": "Workout sessions", "icon": "Activity"}, "SetLog": {"name": "Set log", "plural": "Set logs", "icon": "Repeat"}, "BodyWeightEntry": {"name": "Body weight entry", "plural": "Body weight", "icon": "Scale"}},
+      "states": {
+        "workoutSessionFlow": {"IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "Timer"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CheckCheck"}, "SKIPPED": {"text": "Skipped", "tone": "warning", "icon": "SkipForward"}},
+        "planAssignmentFlow": {"ASSIGNED": {"text": "Assigned", "tone": "info", "icon": "Send"}, "ACTIVE": {"text": "Active", "tone": "success", "icon": "Play"}, "COMPLETED": {"text": "Completed", "tone": "muted", "icon": "Flag"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "Ban"}}
+      },
+      "enums": {
+        "Exercise.muscleGroup": {"FULL_BODY": {"text": "Full body"}, "LEGS": {"text": "Legs"}, "CHEST": {"text": "Chest"}, "BACK": {"text": "Back"}, "SHOULDERS": {"text": "Shoulders"}, "ARMS": {"text": "Arms"}, "CORE": {"text": "Core"}, "CARDIO": {"text": "Cardio"}},
+        "Plan.goal": {"FAT_LOSS": {"text": "Fat loss"}, "MUSCLE_GAIN": {"text": "Muscle gain"}, "GENERAL_FITNESS": {"text": "General fitness"}, "STRENGTH": {"text": "Strength"}, "MOBILITY": {"text": "Mobility"}}
+      },
+      "fields": {"SetLog.weightKg": "Weight (kg)", "BodyWeightEntry.weightKg": "Body weight (kg)", "WorkoutSession.effort": "Effort (1-10)", "ClientProfile.weeklySessionsGoal": "Weekly sessions goal", "ClientProfile.weeklyMinutesGoal": "Weekly minutes goal"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "RepForm", "layout": "wide", "class": "space-y-20", "view": [
+        {"el": "band", "tone": "ink", "pad": "md", "label": "The interval clock", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[auto_1fr_auto] items-center", "children": [
+            {"el": "use", "view": "intervalRing"},
+            {"el": "div", "class": "flex items-baseline gap-4", "children": [
+              {"el": "span", "class": "@bigRep", "text": "40"},
+              {"el": "span", "class": "@repCount text-title text-muted-foreground", "text": "/ 20"}
+            ]},
+            {"el": "p", "class": "max-w-xs text-sm text-muted-foreground", "text": "Seconds of work, then rest, for every exercise and round of Dan Reyes's plans, with the demo video above the countdown."}
+          ]}
+        ]},
+        {"el": "section", "class": "@columnGrid", "children": [
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@marginCaption", "text": "Week 3 of 12"},
+            {"el": "h1", "class": "font-heading uppercase tracking-tight leading-none text-title text-foreground", "text": "Strength block board"}
+          ]},
+          {"el": "tabs", "variant": "underline", "tabs": [
+            {"id": "day-a", "label": "Day A · Lower", "children": [
+              {"el": "ol", "class": "@setSheet mt-4", "children": [
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "01"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Back squat"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Legs · barbell and rack"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "4 sets"},
+                  {"el": "span", "class": "@repCount text-lg text-primary", "text": "6"}
+                ]},
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "02"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Romanian deadlift"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Back · barbell"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "3 sets"},
+                  {"el": "span", "class": "@repCount text-lg", "text": "8–10"}
+                ]},
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "03"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Walking lunge"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Legs · dumbbells"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "3 sets"},
+                  {"el": "span", "class": "@repCount text-lg", "text": "12"}
+                ]},
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "04"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Dead bug"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Core · bodyweight"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "3 sets"},
+                  {"el": "span", "class": "@repCount text-lg", "text": "10"}
+                ]}
+              ]}
+            ]},
+            {"id": "day-b", "label": "Day B · Push", "children": [
+              {"el": "ol", "class": "@setSheet mt-4", "children": [
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "01"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Bench press"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Chest · barbell and bench"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "4 sets"},
+                  {"el": "span", "class": "@repCount text-lg text-primary", "text": "5"}
+                ]},
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "02"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Seated dumbbell press"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Shoulders · dumbbells"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "3 sets"},
+                  {"el": "span", "class": "@repCount text-lg", "text": "8–12"}
+                ]},
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "03"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Push-up"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Chest · bodyweight"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "3 sets"},
+                  {"el": "span", "class": "@repCount text-lg", "text": "15"}
+                ]},
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "04"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Cable triceps pushdown"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Arms · cable"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "3 sets"},
+                  {"el": "span", "class": "@repCount text-lg", "text": "12"}
+                ]}
+              ]}
+            ]},
+            {"id": "day-c", "label": "Day C · Pull", "children": [
+              {"el": "ol", "class": "@setSheet mt-4", "children": [
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "01"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Deadlift"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Full body · barbell"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "3 sets"},
+                  {"el": "span", "class": "@repCount text-lg text-primary", "text": "5"}
+                ]},
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "02"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Bent-over row"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Back · barbell"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "4 sets"},
+                  {"el": "span", "class": "@repCount text-lg", "text": "8"}
+                ]},
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "03"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Assisted pull-up"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Back · band"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "3 sets"},
+                  {"el": "span", "class": "@repCount text-lg", "text": "6–8"}
+                ]},
+                {"el": "li", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "04"},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold", "text": "Farmer's carry"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Full body · kettlebells"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "4 sets"},
+                  {"el": "span", "class": "@repCount text-lg", "text": "40 m"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@columnGrid", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "The record"},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "@setSheet", "children": [
+              {"el": "div", "class": "@setRow @intervalLabel", "children": [
+                {"el": "span", "text": "Set"},
+                {"el": "span", "text": "Back squat"},
+                {"el": "span", "text": "kg"},
+                {"el": "span", "text": "Reps"}
+              ]},
+              {"el": "div", "class": "@setRow", "children": [
+                {"el": "span", "class": "@repCount", "text": "1"},
+                {"el": "span", "class": "text-muted-foreground", "text": "Done"},
+                {"el": "span", "class": "@repCount", "text": "60"},
+                {"el": "span", "class": "@repCount", "text": "6"}
+              ]},
+              {"el": "div", "class": "@setRow", "children": [
+                {"el": "span", "class": "@repCount", "text": "2"},
+                {"el": "span", "class": "text-muted-foreground", "text": "Done"},
+                {"el": "span", "class": "@repCount", "text": "62.5"},
+                {"el": "span", "class": "@repCount", "text": "6"}
+              ]},
+              {"el": "div", "class": "@setRow @chosenWash", "children": [
+                {"el": "span", "class": "font-bold tabular-nums", "text": "3"},
+                {"el": "span", "text": "In hand"},
+                {"el": "span", "class": "font-bold tabular-nums", "text": "65"},
+                {"el": "span", "class": "font-bold tabular-nums", "text": "—"}
+              ]}
+            ]},
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "@dayHeading", "text": "Every set, in kilos"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Log the weight and reps for each set as you go. A workout can only be finished once every set is in, so the numbers your coach reads are the ones you lifted. Bodyweight moves leave the weight blank."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@columnGrid", "children": [
+            {"el": "p", "class": "@marginCaption", "text": "The month"},
+            {"el": "div", "class": "grid gap-6 md:grid-cols-3", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "p", "class": "@intervalLabel", "text": "Rings"},
+                {"el": "p", "class": "text-sm", "text": "Two rings on your Today screen fill with this week's completed sessions and minutes, against the goals your coach set with you."}
+              ]},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "p", "class": "@intervalLabel", "text": "Progress"},
+                {"el": "p", "class": "text-sm", "text": "Body weight and your top lifts over time, as charts, plus a grid of every day you trained in recent months."}
+              ]},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "p", "class": "@intervalLabel", "text": "Leaderboard"},
+                {"el": "p", "class": "text-sm", "text": "Clients ranked by sessions completed this calendar month. First names and counts only: nobody sees your weights."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@columnGrid", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Clients"},
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6 border-b border-border pb-8", "children": [
+            {"el": "p", "class": "@dayHeading max-w-2xl", "text": "Training with Dan? Your plan is already loaded."},
+            {"el": "div", "class": "flex items-center gap-6", "children": [
+              {"el": "a", "to": "how-it-works", "class": "text-sm underline underline-offset-4 text-muted-foreground hover:text-foreground", "text": "How coaching works"},
+              {"el": "a", "to": "login", "class": "@workBlock inline-flex px-6 py-3", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How coaching works", "layout": "wide", "class": "space-y-16", "view": [
+        {"el": "section", "class": "@columnGrid", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Five steps"},
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "h1", "class": "font-heading uppercase tracking-tight leading-none text-display", "text": "From plan to leaderboard"},
+            {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "text": "How a week of coaching runs in RepForm, from the moment Dan builds a plan to the last set you log on a Friday."}
+          ]}
+        ]},
+        {"el": "section", "class": "@columnGrid", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "01 · The plan"},
+          {"el": "div", "class": "grid gap-6 lg:grid-cols-[1fr_16rem]", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "@dayHeading", "text": "Your own copy"},
+              {"el": "p", "class": "text-muted-foreground max-w-2xl", "text": "Dan builds a plan from workout days, each with its exercises in order, sets, reps and a coaching note. When he assigns it to you, you get your own copy as it stands that day, with a start date, an end date and how many sessions a week to aim for. If he changes the original later, your copy and the weights you've logged against it stay as they were; a new version comes to you as a new assignment."}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground border-l-2 border-primary pl-4 self-start", "text": "Plans start on their start date and close once the end date passes. You'll get a notification when a new plan arrives and when one is ending."}
+          ]}
+        ]},
+        {"el": "band", "tone": "ink", "pad": "md", "children": [
+          {"el": "div", "class": "@columnGrid", "children": [
+            {"el": "p", "class": "@marginCaption", "text": "02 · The timer"},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "div", "class": "flex items-baseline gap-6", "children": [
+                {"el": "span", "class": "@bigRep", "text": "40"},
+                {"el": "span", "class": "@repCount text-title text-muted-foreground", "text": "/ 20"}
+              ]},
+              {"el": "p", "class": "max-w-2xl", "text": "Open the day's workout and the countdown takes over: forty seconds of work, twenty of rest, for each exercise and round. The demo video and form cues sit with the clock, so you never have to leave the screen to check how a move is done."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@columnGrid", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "03 · The log"},
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-2", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "@dayHeading", "text": "Weight and reps, set by set"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Each set gets its kilos and reps. Once every set is logged, finish the workout with an effort score from 1 to 10, how many minutes it took and a note for Dan. Can't train today? Skip it and say why; he sees that too."}
+            ]},
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "use", "view": "setTally"},
+              {"el": "div", "class": "@setSheet", "children": [
+                {"el": "div", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@intervalLabel", "text": "Set"},
+                  {"el": "span", "class": "@intervalLabel", "text": "Bench press"},
+                  {"el": "span", "class": "@intervalLabel", "text": "kg"},
+                  {"el": "span", "class": "@intervalLabel", "text": "Reps"}
+                ]},
+                {"el": "div", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@repCount", "text": "1"},
+                  {"el": "span", "text": ""},
+                  {"el": "span", "class": "@repCount", "text": "40"},
+                  {"el": "span", "class": "@repCount", "text": "5"}
+                ]},
+                {"el": "div", "class": "@setRow", "children": [
+                  {"el": "span", "class": "@repCount", "text": "2"},
+                  {"el": "span", "text": ""},
+                  {"el": "span", "class": "@repCount", "text": "42.5"},
+                  {"el": "span", "class": "@repCount", "text": "5"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@columnGrid", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "04 · Progress"},
+          {"el": "dl", "class": "grid gap-px bg-border border border-border rounded-md overflow-hidden sm:grid-cols-3", "children": [
+            {"el": "div", "class": "bg-card p-5 space-y-2", "children": [
+              {"el": "dt", "class": "@intervalLabel", "text": "Weekly rings"},
+              {"el": "dd", "class": "text-sm", "text": "Sessions and minutes this week against your goals, filling as you finish workouts."}
+            ]},
+            {"el": "div", "class": "bg-card p-5 space-y-2", "children": [
+              {"el": "dt", "class": "@intervalLabel", "text": "Charts"},
+              {"el": "dd", "class": "text-sm", "text": "Body weight over time, and the top weight you've lifted on each main lift."}
+            ]},
+            {"el": "div", "class": "bg-card p-5 space-y-2", "children": [
+              {"el": "dt", "class": "@intervalLabel", "text": "Training grid"},
+              {"el": "dd", "class": "text-sm", "text": "A square for every day of recent months, lit on the days you trained."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@columnGrid", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "05 · The month"},
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "@dayHeading", "text": "A leaderboard that counts sessions"},
+            {"el": "p", "class": "text-muted-foreground max-w-2xl", "text": "Every client is ranked by workouts completed in the current calendar month. The board shows first names and session counts, nothing else: your lifts, weights and notes stay between you and Dan."},
+            {"el": "accordion", "variant": "separated", "items": [
+              {"title": "Who can see my weights?", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Only you and your coach. Other clients see your first name and how many sessions you've completed this month."}
+              ]},
+              {"title": "How do I get an account?", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Dan sets you up as a client when you start coaching with him. Then sign in with the email he has for you."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@columnGrid", "children": [
+          {"el": "span", "text": ""},
+          {"el": "a", "to": "login", "class": "@workBlock inline-flex w-fit px-6 py-3", "text": "Sign in to train"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "w-full max-w-sm mx-auto px-4 py-16 space-y-8", "children": [
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "a", "to": "home", "class": "inline-flex items-center gap-2 font-heading uppercase tracking-tight text-2xl text-foreground", "children": [{"el": "icon", "icon": "Dumbbell", "class": "text-primary"}, "RepForm"]},
+            {"el": "p", "class": "text-muted-foreground", "text": "Dan Reyes's coaching: your plan, your sets, your rings."}
+          ]},
+          {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+            {"el": "field", "name": "email", "label": "Email"},
+            {"el": "field", "name": "password", "label": "Password"},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@workBlock w-full py-3", "text": "Sign in", "pendingText": "Signing in…"}
+          ]}
+        ]}
+      ]},
+      {"id": "coach-dashboard", "surface": "coach", "path": "/coach", "title": "Dashboard", "roles": "TRAINER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Who trained", "lead": "The last seven days of sessions, the ones skipped, and the plans about to run out.", "actions": [
+          {"label": "Assign a plan", "to": "assignment-new", "icon": "CalendarPlus"},
+          {"label": "All sessions", "to": "sessions", "icon": "Activity", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Workouts finished in the last 7 days", "entity": "WorkoutSession", "state": ["COMPLETED"], "period": "7d", "compare": true, "to": "sessions"},
+          {"label": "Skipped in the last 7 days", "entity": "WorkoutSession", "state": ["SKIPPED"], "period": "7d"},
+          {"label": "Active plans", "entity": "PlanAssignment", "state": ["ACTIVE"], "to": "assignments"},
+          {"label": "Waiting to start", "entity": "PlanAssignment", "state": ["ASSIGNED"], "to": "assignments"}
+        ]},
+        {"el": "section", "class": "@columnGrid mt-12", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Skipped workouts"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@dayHeading mb-4", "text": "Who missed a session"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@setSheet",
+              "live": 60,
+              "source": {"entity": "WorkoutSession", "filter": {"state": ["SKIPPED"]}, "sort": "sessionDate:desc", "limit": 8},
+              "as": "s",
+              "empty": [
+                {"el": "emptyState", "icon": "CheckCheck", "title": "Nobody has skipped a workout lately.", "text": "Skipped sessions land here with the client's reason, so you can check in."}
+              ],
+              "children": [
+                {"el": "div", "class": "@setRow", "children": [
+                  {"el": "time", "class": "@intervalLabel", "text": "{day:$s.sessionDate}"},
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "coach-session", "params": {"id": "$s.id"}}, "text": "{$s.assignment} · {$s.day}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground truncate", "text": "{$s.clientNote}"}
+                  ]},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{relative:$s.finishedAt}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$s.state", "variant": "dot", "size": "sm"}]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@columnGrid mt-14", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@marginCaption", "text": "Client notes"},
+            {"el": "div", "class": "mt-4 hidden lg:block", "children": [{"el": "use", "view": "intervalRing"}]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@dayHeading mb-4", "text": "Finished workouts"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@setSheet",
+              "live": 60,
+              "source": {"entity": "WorkoutSession", "filter": {"state": ["COMPLETED"]}, "sort": "sessionDate:desc", "limit": 10},
+              "as": "s",
+              "empty": [
+                {"el": "emptyState", "icon": "Activity", "title": "No finished workouts yet this week.", "text": "When a client finishes a session, their effort and note show up here.", "action": {"label": "Check assigned plans", "to": "assignments"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@setRow", "children": [
+                  {"el": "time", "class": "@intervalLabel", "text": "{day:$s.sessionDate}"},
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "coach-session", "params": {"id": "$s.id"}}, "text": "{$s.assignment} · {$s.day}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$s.clientNote": {"isNull": false}}, "text": "“{$s.clientNote}”"}
+                  ]},
+                  {"el": "span", "class": "@repCount text-lg", "text": "{$s.effort}/10"},
+                  {"el": "span", "class": "@repCount text-lg", "text": "{$s.durationMinutes} min"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@columnGrid mt-14", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Ending soon"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@dayHeading mb-4", "text": "Plans running out"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "PlanAssignment", "filter": {"state": ["ACTIVE"]}, "sort": "endDate:asc", "limit": 8},
+              "as": "a",
+              "caption": "Active plans by end date",
+              "columns": [
+                {"label": "Client", "value": "{$a.client}"},
+                {"label": "Plan", "value": "{$a.plan}"},
+                {"label": "Ends", "value": "{date:$a.endDate}"},
+                {"label": "Per week", "value": "{$a.sessionsPerWeek}", "align": "end", "hide": "sm"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "coach-assignment", "params": {"id": "$a.id"}},
+              "empty": "No active plans. Assign one to get a client training."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "exercises", "surface": "coach", "path": "/coach/exercises", "title": "Exercises", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your reusable exercise library, each with a demo video", "actions": [{"label": "New exercise", "to": "exercise-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Exercise",
+          "search": true,
+          "rowLink": {"page": "exercise"},
+          "empty": "No exercises yet. Add your first move with a demo video so it can go into plans.",
+          "facets": ["muscleGroup"]
+        }}
+      ]},
+      {"id": "exercise-new", "surface": "coach", "path": "/coach/exercises/new", "title": "New exercise", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "exercises", "label": "Exercises"}, "lead": "Add a move to the library with its demo video and form cues"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Exercise",
+          "mode": "create",
+          "fields": ["name", "demoVideo", "muscleGroup", "equipment", "formCues"],
+          "onSuccess": {"page": "exercises"}
+        }}
+      ]},
+      {"id": "exercise", "surface": "coach", "path": "/coach/exercises/[id]", "title": "Exercise", "layout": "wide", "load": {"r": {"entity": "Exercise", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "exercises", "label": "Exercises"}, "title": "{$page.r.name}", "lead": "Demo video, equipment and form cues for this move"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "plans", "surface": "coach", "path": "/coach/plans", "title": "Plans", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every workout plan you have built, ready to assign", "actions": [{"label": "New plan", "to": "plan-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Plan",
+          "search": true,
+          "rowLink": {"page": "plan-builder"},
+          "empty": "No plans yet. Build your first plan, then assign it to a client.",
+          "facets": ["goal"]
+        }}
+      ]},
+      {"id": "plan-new", "surface": "coach", "path": "/coach/plans/new", "title": "New plan", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "plans", "label": "Plans"}, "lead": "Name the plan, set its goal and length, then add days"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Plan",
+          "mode": "create",
+          "fields": ["name", "goal", "weeks", "description"],
+          "onSuccess": {"page": "plans"}
+        }}
+      ]},
+      {"id": "plan-builder", "surface": "coach", "path": "/coach/plans/[id]", "title": "{$page.plan.name}", "layout": "wide", "load": {"plan": {"entity": "Plan", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "plans", "label": "All plans"}, "title": "{$page.plan.name}", "lead": "{$page.plan.description}", "actions": [
+          {"label": "Add a day", "to": "plan-day-new", "icon": "CalendarPlus"},
+          {"label": "Add an exercise", "to": "plan-exercise-new", "icon": "Plus", "variant": "outline"},
+          {"label": "Assign to a client", "to": "assignment-new", "icon": "Send", "variant": "outline"}
+        ]},
+        {"el": "facts", "variant": "inline", "record": "$page.plan", "fields": ["goal", "weeks"]},
+        {"el": "section", "class": "@columnGrid mt-10", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@marginCaption", "text": "Workout days"},
+            {"el": "div", "class": "mt-4", "children": [{"el": "use", "view": "setTally"}]}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "space-y-10",
+            "source": {"entity": "PlanDay", "filter": {"where": {"plan": "$page.plan"}}, "sort": "position:asc", "limit": 20},
+            "as": "d",
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarDays", "title": "This plan has no workout days yet.", "text": "Add Day A first, then put exercises into it.", "action": {"label": "Add a day", "to": "plan-day-new"}}
+            ],
+            "children": [
+              {"el": "div", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-3", "children": [
+                  {"el": "h2", "class": "@dayHeading", "children": [
+                    {"el": "a", "class": "hover:text-primary", "to": {"page": "plan-day", "params": {"id": "$d.id"}}, "text": "{$d.label}"}
+                  ]},
+                  {"el": "span", "class": "@intervalLabel", "text": "{$d.focus}"}
+                ]},
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "class": "@setSheet",
+                  "source": {"entity": "PlanExercise", "filter": {"where": {"day": "$d"}}, "sort": "position:asc", "limit": 50},
+                  "as": "x",
+                  "empty": [
+                    {"el": "p", "class": "px-4 py-5 text-sm text-muted-foreground", "text": "No exercises in this day yet. Use Add an exercise above and pick this day."}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "@setRow", "children": [
+                      {"el": "span", "class": "@repCount text-muted-foreground", "text": "{$x.position}"},
+                      {"el": "div", "class": "min-w-0", "children": [
+                        {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "plan-exercise", "params": {"id": "$x.id"}}, "text": "{$x.exercise}"},
+                        {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$x.coachingNote": {"isNull": false}}, "text": "{$x.coachingNote}"}
+                      ]},
+                      {"el": "span", "class": "@repCount text-xl", "text": "{$x.sets} × {$x.reps}"},
+                      {"el": "span", "class": "@intervalLabel", "text": "sets × reps"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-14 rounded-md", "children": [
+          {"el": "div", "class": "@columnGrid", "children": [
+            {"el": "p", "class": "@marginCaption", "text": "Copies handed out"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Each client trains on their own copy, taken the day it was assigned. Changes here reach only the next copy you assign."},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "@setSheet",
+                "source": {"entity": "Plan", "filter": {"where": {"sourcePlan": "$page.plan"}}, "limit": 50},
+                "as": "c",
+                "empty": [
+                  {"el": "p", "class": "px-4 py-5 text-sm text-muted-foreground", "text": "Nobody has a copy of this plan yet. Assign it to a client to hand one out."}
+                ],
+                "children": [
+                  {"el": "each", "source": {"entity": "PlanAssignment", "filter": {"where": {"plan": "$c"}}, "limit": 5}, "as": "a", "children": [
+                    {"el": "div", "class": "@setRow", "children": [
+                      {"el": "span", "class": "@intervalLabel", "text": "{$a.reference}"},
+                      {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "coach-assignment", "params": {"id": "$a.id"}}, "text": "{$a.client}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "{date:$a.startDate} – {date:$a.endDate}"},
+                      {"el": "div", "children": [{"el": "status", "value": "$a.state", "variant": "dot", "size": "sm"}]}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "plan-day-new", "surface": "coach", "path": "/coach/plan-days/new", "title": "New workout day", "layout": "narrow", "view": [
+        {"el": "pageHeader", "lead": "Add a day such as Day A to a plan"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "PlanDay",
+          "mode": "create",
+          "fields": ["plan", "label", "position", "focus"]
+        }}
+      ]},
+      {"id": "plan-day", "surface": "coach", "path": "/coach/plan-days/[id]", "title": "Workout day", "layout": "wide", "load": {"r": {"entity": "PlanDay", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.r.label}", "lead": "One day of a plan and the exercises in it"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "plan-exercise-new", "surface": "coach", "path": "/coach/plan-exercises/new", "title": "Add exercise to day", "layout": "narrow", "view": [
+        {"el": "pageHeader", "lead": "Place an exercise in a day with sets, reps and a coaching note"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "PlanExercise",
+          "mode": "create",
+          "fields": ["day", "exercise", "position", "sets", "reps", "coachingNote"]
+        }}
+      ]},
+      {"id": "plan-exercise", "surface": "coach", "path": "/coach/plan-exercises/[id]", "title": "Day exercise", "layout": "wide", "load": {"r": {"entity": "PlanExercise", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.r.exercise}", "lead": "The prescription for this exercise in its day"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "clients", "surface": "coach", "path": "/coach/clients", "title": "Clients", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone you coach and how they are getting on", "actions": [{"label": "New client profile", "to": "client-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ClientProfile",
+          "search": true,
+          "rowLink": {"page": "client-detail"},
+          "empty": "No clients yet. Add a client to start assigning plans."
+        }}
+      ]},
+      {"id": "client-new", "surface": "coach", "path": "/coach/clients/new", "title": "New client", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Add a client with their weekly session and minutes goals"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "ClientProfile",
+          "mode": "create",
+          "fields": ["name", "email", "phone", "goal", "startDate", "weeklySessionsGoal", "weeklyMinutesGoal", "trainerNotes"],
+          "onSuccess": {"page": "clients"}
+        }}
+      ]},
+      {"id": "client-detail", "surface": "coach", "path": "/coach/clients/[id]", "title": "{$page.c.name}", "layout": "wide", "load": {"c": {"entity": "ClientProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "All clients"}, "title": "{$page.c.name}", "lead": "{$page.c.goal}", "actions": [{"label": "Assign a plan", "to": "assignment-new", "icon": "Send"}]},
+        {
+          "el": "each",
+          "tag": "div",
+          "source": {"entity": "PlanAssignment", "filter": {"state": ["ACTIVE"], "where": {"client": "$page.c"}}, "sort": "startDate:desc", "limit": 1},
+          "as": "a",
+          "live": 60,
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarRange", "title": "{$page.c.name} has no active plan right now.", "text": "Assign a plan to start counting their week.", "action": {"label": "Assign a plan", "to": "assignment-new"}}
+          ],
+          "children": [
+            {"el": "section", "class": "grid gap-8 lg:grid-cols-[1fr_1fr_2fr] items-end", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@intervalLabel", "text": "Sessions, last 7 days"},
+                {"el": "p", "class": "@bigRep", "children": [
+                  {"el": "stat", "source": {
+                    "entity": "WorkoutSession",
+                    "filter": {"state": ["COMPLETED"], "where": {"assignment": "$a"}},
+                    "period": "7d"
+                  }}
+                ]},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "goal {$page.c.weeklySessionsGoal} a week"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@intervalLabel", "text": "Minutes, last 7 days"},
+                {"el": "p", "class": "@repCount text-display leading-none", "children": [
+                  {
+                    "el": "stat",
+                    "source": {"entity": "WorkoutSession", "filter": {"state": ["COMPLETED"], "where": {"assignment": "$a"}}, "period": "7d"},
+                    "metric": "sum.durationMinutes"
+                  }
+                ]},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "goal {$page.c.weeklyMinutesGoal} a week"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@intervalLabel", "text": "On {$a.plan} · {date:$a.startDate} – {date:$a.endDate}"},
+                {
+                  "el": "chart",
+                  "type": "calendarHeatmap",
+                  "source": {"entity": "WorkoutSession", "filter": {"state": ["COMPLETED"], "where": {"assignment": "$a"}}, "limit": 100},
+                  "field": "count",
+                  "date": "sessionDate",
+                  "by": "day",
+                  "periods": 120,
+                  "title": "Training days"
+                }
+              ]}
+            ]},
+            {"el": "section", "class": "@columnGrid mt-12", "children": [
+              {"el": "p", "class": "@marginCaption", "text": "Recent sessions"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "@setSheet",
+                "source": {"entity": "WorkoutSession", "filter": {"where": {"assignment": "$a"}}, "sort": "sessionDate:desc", "limit": 8},
+                "as": "s",
+                "empty": [
+                  {"el": "p", "class": "px-4 py-5 text-sm text-muted-foreground", "text": "No sessions logged on this plan yet."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@setRow", "children": [
+                    {"el": "time", "class": "@intervalLabel", "text": "{day:$s.sessionDate}"},
+                    {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "coach-session", "params": {"id": "$s.id"}}, "text": "{$s.day}"},
+                    {"el": "span", "class": "@repCount", "text": "{$s.durationMinutes} min"},
+                    {"el": "div", "children": [{"el": "status", "value": "$s.state", "variant": "dot", "size": "sm"}]}
+                  ]}
+                ]
+              }
+            ]}
+          ]
+        },
+        {"el": "section", "class": "@columnGrid mt-14", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Body weight"},
+          {
+            "el": "chart",
+            "mark": "line",
+            "source": {"entity": "BodyWeightEntry", "filter": {"where": {"client": "$page.c"}}, "limit": 100},
+            "field": "weightKg",
+            "date": "entryDate",
+            "by": "week",
+            "periods": 16,
+            "title": "Body weight (kg) by week"
+          }
+        ]},
+        {"el": "section", "class": "@columnGrid mt-14", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Assigned plans"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "PlanAssignment", "filter": {"where": {"client": "$page.c"}}, "sort": "startDate:desc", "limit": 20},
+            "as": "p",
+            "caption": "Plans assigned to this client",
+            "columns": [
+              {"label": "Ref", "value": "{$p.reference}"},
+              {"label": "Plan", "value": "{$p.plan}"},
+              {"label": "Dates", "value": "{date:$p.startDate} – {date:$p.endDate}", "hide": "sm"},
+              {"label": "Per week", "value": "{$p.sessionsPerWeek}", "align": "end"},
+              {"label": "Status", "status": "$p.state"}
+            ],
+            "to": {"page": "coach-assignment", "params": {"id": "$p.id"}},
+            "empty": "No plans assigned yet. Use Assign a plan to hand one out."
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-14 rounded-md", "children": [
+          {"el": "div", "class": "@columnGrid", "children": [
+            {"el": "p", "class": "@marginCaption", "text": "The client"},
+            {"el": "div", "class": "grid gap-10 lg:grid-cols-2", "children": [
+              {"el": "div", "children": [
+                {"el": "facts", "record": "$page.c", "fields": ["email", "phone", "startDate", "weeklySessionsGoal", "weeklyMinutesGoal"]},
+                {"el": "h3", "class": "@intervalLabel mt-6 mb-2", "text": "Trainer notes"},
+                {"el": "p", "class": "text-sm whitespace-pre-line", "text": "{$page.c.trainerNotes}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "h3", "class": "@dayHeading mb-3", "text": "Weekly goals"},
+                {
+                  "el": "form",
+                  "action": {"procedure": "setGoals", "record": "$page.c"},
+                  "initial": {"weeklySessionsGoal": "$page.c.weeklySessionsGoal", "weeklyMinutesGoal": "$page.c.weeklyMinutesGoal"},
+                  "fields": ["weeklySessionsGoal", "weeklyMinutesGoal"],
+                  "submit": "Save goals"
+                },
+                {"el": "p", "class": "@formNext", "text": "The new goals fill this client's rings from today."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "assignments", "surface": "coach", "path": "/coach/assignments", "title": "Assigned plans", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every plan copy given to a client and where it stands", "actions": [{"label": "New plan assignment", "to": "assignment-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "PlanAssignment",
+          "search": true,
+          "rowLink": {"page": "coach-assignment"},
+          "empty": "Nothing assigned yet. Pick a client and a plan to assign.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Assigned", "state": ["ASSIGNED"]},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "assignment-new", "surface": "coach", "path": "/coach/assignments/new", "title": "Assign a plan", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Assign a *plan*", "back": {"to": "assignments", "label": "Assigned plans"}},
+        {"el": "form", "action": {"procedure": "assignPlan", "record": "$form.plan"}, "onDone": {"to": "assignments"}, "class": "flex flex-col gap-8", "children": [
+          {"el": "p", "class": "@intervalLabel", "text": "Plan"},
+          {"el": "choice", "name": "plan", "as": "p", "source": {"entity": "Plan", "filter": {"where": {"isSnapshot": false}}, "sort": "name:asc", "limit": 50}, "option": {
+            "class": "@setSheet px-4 py-3 aria-checked:bg-primary/15 aria-checked:text-primary",
+            "children": [
+              {"el": "strong", "text": "{$p.name}"},
+              {"el": "span", "class": "text-sm text-muted-foreground ml-2", "text": "{$p.goal} · {$p.weeks} wk"}
+            ]
+          }},
+          {"el": "p", "class": "@intervalLabel", "text": "Client"},
+          {"el": "choice", "name": "client", "as": "c", "source": {"entity": "ClientProfile", "sort": "name:asc", "limit": 50}, "option": {
+            "class": "@setSheet px-4 py-3 aria-checked:bg-primary/15 aria-checked:text-primary",
+            "children": [
+              {"el": "strong", "text": "{$c.name}"},
+              {"el": "span", "class": "text-sm text-muted-foreground ml-2", "text": "{$c.goal}"}
+            ]
+          }},
+          {"el": "p", "class": "@intervalLabel", "text": "Training block"},
+          {"el": "calendar", "mode": "range", "from": "startDate", "to": "endDate", "months": 2},
+          {"el": "field", "name": "sessionsPerWeek", "label": "Sessions per week"},
+          {"el": "error"},
+          {"el": "button", "action": "submit", "text": "Assign plan", "pendingText": "Assigning…"},
+          {"el": "p", "class": "@formNext", "text": "The client gets their own copy of this plan as it stands today; later edits to the plan won't change it."}
+        ]}
+      ]},
+      {"id": "coach-assignment", "surface": "coach", "path": "/coach/assignments/[id]", "title": "Assigned plan", "layout": "wide", "load": {"r": {"entity": "PlanAssignment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "assignments", "label": "Assigned plans"}, "title": "{$page.r.reference}", "lead": "The client's own copy of the plan, with its status", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "planAssignmentFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "planAssignmentFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "sessions", "surface": "coach", "path": "/coach/sessions", "title": "Sessions", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every workout your clients have logged"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "WorkoutSession",
+          "search": false,
+          "sort": "sessionDate:desc",
+          "rowLink": {"page": "coach-session"},
+          "empty": "No sessions logged yet. They appear once a client starts a workout.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "In progress", "state": ["IN_PROGRESS"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Skipped", "state": ["SKIPPED"]}
+          ]
+        }}
+      ]},
+      {"id": "coach-session", "surface": "coach", "path": "/coach/sessions/[id]", "title": "Session", "layout": "wide", "load": {"r": {"entity": "WorkoutSession", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "sessions", "label": "Sessions"}, "title": "{$page.r.sessionDate}", "lead": "What the client lifted, set by set", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "workoutSessionFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "workoutSessionFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "set-logs", "surface": "coach", "path": "/coach/set-logs", "title": "Set logs", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every set clients have logged, with weight and reps"},
+        {"el": "block", "block": {"type": "table", "entity": "SetLog", "search": false, "empty": "No sets logged yet."}}
+      ]},
+      {"id": "coach-body-weight", "surface": "coach", "path": "/coach/body-weight", "title": "Body weight", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Client body weight entries over time"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "BodyWeightEntry",
+          "search": false,
+          "sort": "entryDate:desc",
+          "empty": "No body weight entries yet. Clients add them from their own area."
+        }}
+      ]},
+      {"id": "coach-leaderboard", "surface": "coach", "path": "/coach/leaderboard", "title": "Leaderboard", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "This month's *leaderboard*", "lead": "Completed sessions this calendar month, per assigned plan. Clients see first names and counts only."},
+        {"el": "chart", "type": "bars", "source": {"entity": "WorkoutSession", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "count", "group": "assignment", "date": "sessionDate", "title": "Completed sessions"},
+        {"el": "h2", "class": "@dayHeading mt-10 mb-4", "text": "Latest completed"},
+        {
+          "el": "dataTable",
+          "source": {"entity": "WorkoutSession", "filter": {"state": ["COMPLETED"]}, "sort": "sessionDate:desc", "limit": 50},
+          "as": "s",
+          "columns": [
+            {"label": "Plan", "value": "{$s.assignment}"},
+            {"label": "Day", "value": "{$s.day}"},
+            {"label": "Date", "value": "{date:$s.sessionDate}"},
+            {"label": "Minutes", "value": "{$s.durationMinutes}", "align": "end"}
+          ],
+          "to": {"page": "coach-session", "params": {"id": "$s.id"}},
+          "empty": "No completed workouts yet this month. Check the dashboard for who is behind."
+        }
+      ]},
+      {"id": "coach-inbox", "surface": "coach", "path": "/coach/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "coach-settings", "surface": "coach", "path": "/coach/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings"},
+        {"el": "div", "class": "@setSheet", "children": [
+          {"el": "div", "class": "flex items-center gap-4 p-4", "children": [
+            {"el": "avatar", "name": "{$user.fullName}", "size": "lg"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-semibold", "text": "{$user.fullName}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$user.email}"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-between p-4", "children": [
+            {"el": "span", "class": "@intervalLabel", "text": "Appearance"},
+            {"el": "themeToggle", "variant": "segmented"}
+          ]},
+          {"el": "div", "class": "p-4", "children": [{"el": "button", "action": "signOut", "text": "Sign out"}]}
+        ]}
+      ]},
+      {"id": "client-home", "surface": "client", "path": "/me", "title": "Today", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Train *today*", "lead": "Your next workout, and how this week is filling up."},
+        {"el": "section", "class": "@stampCard p-6 lg:p-10 mb-10", "children": [
+          {"el": "p", "class": "@intervalLabel", "text": "Up next"},
+          {
+            "el": "each",
+            "source": {"entity": "PlanAssignment", "filter": {"state": ["ACTIVE"]}, "sort": "startDate:desc", "limit": 1},
+            "as": "a",
+            "live": 30,
+            "children": [
+              {"el": "div", "class": "mt-3 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between", "children": [
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "@dayHeading text-display", "text": "{$a.plan}"},
+                  {"el": "p", "class": "text-muted-foreground mt-2", "text": "{plural:$a.sessionsPerWeek|# session|# sessions} a week · {date:$a.startDate} – {date:$a.endDate}"}
+                ]},
+                {"el": "a", "to": "workout-start", "class": "@workBlock inline-flex items-center gap-2 px-8 py-4 text-lg", "children": [{"el": "icon", "icon": "Timer"}, "Start workout"]}
+              ]},
+              {"el": "div", "class": "mt-4", "children": [
+                {"el": "a", "to": {"page": "my-assignment", "params": {"id": "$a.id"}}, "class": "text-sm text-muted-foreground underline-offset-4 hover:underline", "text": "See the days and exercises in this plan"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "ClipboardList", "title": "No active plan yet", "text": "Once Dan's plan for you starts, today's workout shows here. Check your plans to see what's lined up.", "action": {"label": "See my plans", "to": "my-plans"}}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "@columnGrid mb-10", "children": [
+          {"el": "div", "children": [
+            {"el": "use", "view": "intervalRing"},
+            {"el": "p", "class": "@marginCaption mt-3", "text": "This week"}
+          ]},
+          {"el": "figures", "variant": "lead", "items": [
+            {"label": "Sessions done", "entity": "WorkoutSession", "state": ["COMPLETED"], "period": "7d", "compare": true, "hint": "Last 7 days, against the week before"},
+            {"label": "Minutes trained", "entity": "WorkoutSession", "state": ["COMPLETED"], "metric": "sum.durationMinutes", "period": "7d"},
+            {"label": "Skipped", "entity": "WorkoutSession", "state": ["SKIPPED"], "period": "7d", "to": "my-progress"}
+          ]}
+        ]},
+        {"el": "div", "class": "@columnGrid", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Recent sessions"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "WorkoutSession", "sort": "sessionDate:desc", "limit": 6},
+            "as": "s",
+            "columns": [
+              {"label": "Date", "value": "{date:$s.sessionDate}"},
+              {"label": "Day", "value": "{$s.day}"},
+              {"label": "Effort", "value": "{$s.effort}", "align": "end", "hide": "sm"},
+              {"label": "Minutes", "value": "{$s.durationMinutes}", "align": "end"},
+              {"label": "Status", "status": "$s.state"}
+            ],
+            "to": {"page": "my-session", "params": {"id": "$s.id"}},
+            "empty": "No sessions logged yet. Start your first workout and it lands here.",
+            "caption": "Recent sessions"
+          }
+        ]}
+      ]},
+      {"id": "my-plans", "surface": "client", "path": "/me/plans", "title": "My plans", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My *plans*", "lead": "Each plan is your own copy, fixed on the day it was assigned.", "actions": [{"label": "Start workout", "to": "workout-start", "icon": "Timer"}]},
+        {"el": "tabs", "variant": "underline", "param": "tab", "tabs": [
+          {"id": "current", "label": "Current", "count": {"entity": "PlanAssignment", "filter": {"state": ["ASSIGNED", "ACTIVE"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "PlanAssignment", "filter": {"state": ["ASSIGNED", "ACTIVE"]}, "sort": "startDate:asc", "limit": 50},
+              "as": "a",
+              "columns": [
+                {"label": "Plan", "value": "{$a.plan}"},
+                {"label": "Starts", "value": "{date:$a.startDate}"},
+                {"label": "Ends", "value": "{date:$a.endDate}", "hide": "sm"},
+                {"label": "Per week", "value": "{$a.sessionsPerWeek}", "align": "end"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "my-assignment", "params": {"id": "$a.id"}},
+              "empty": "No current plans. When Dan assigns you one, it appears here and you'll get a notification.",
+              "caption": "Current plans"
+            }
+          ]},
+          {"id": "finished", "label": "Finished", "count": {"entity": "PlanAssignment", "filter": {"state": ["COMPLETED", "CANCELLED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "PlanAssignment", "filter": {"state": ["COMPLETED", "CANCELLED"]}, "sort": "endDate:desc", "limit": 50},
+              "as": "a",
+              "columns": [
+                {"label": "Plan", "value": "{$a.plan}"},
+                {"label": "Started", "value": "{date:$a.startDate}"},
+                {"label": "Ended", "value": "{date:$a.endDate}", "hide": "sm"},
+                {"label": "Per week", "value": "{$a.sessionsPerWeek}", "align": "end"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "my-assignment", "params": {"id": "$a.id"}},
+              "empty": "Nothing finished yet. Completed plans move here, with every session still on record.",
+              "caption": "Finished plans"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-assignment", "surface": "client", "path": "/me/plans/[id]", "title": "{$page.a.plan}", "layout": "wide", "load": {"a": {"entity": "PlanAssignment", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "div", "class": "max-w-3xl space-y-10", "children": [
+          {"el": "pageHeader", "back": {"to": "my-plans", "label": "My plans"}, "eyebrow": "Plan {$page.a.reference}", "title": "{$page.a.plan}", "lead": "{date:$page.a.startDate} to {date:$page.a.endDate}", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.a.state", "audience": "customer"}]}
+          ]},
+          {"el": "section", "class": "@stampCard p-6 space-y-6", "children": [
+            {"el": "facts", "record": "$page.a", "fields": ["startDate", "endDate", "sessionsPerWeek"]},
+            {"el": "div", "class": "space-y-3 border-t border-border pt-5", "when": {"$page.a.state": "ASSIGNED"}, "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "This plan switches on by itself on {date:$page.a.startDate}. Start it now if you want to train from it today."},
+              {"el": "button", "class": "@workBlock px-6 py-3", "action": {"transition": "planAssignmentFlow.start", "record": "$page.a"}, "text": "Start plan", "pendingText": "Starting…"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5", "when": {"$page.a.state": "ACTIVE"}, "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "{plural:$page.a.sessionsPerWeek|# session|# sessions} a week until {date:$page.a.endDate}."},
+              {"el": "a", "class": "@workBlock px-6 py-3 inline-flex items-center gap-2", "to": "workout-start", "children": [{"el": "icon", "icon": "Timer"}, "Start a workout"]}
+            ]},
+            {"el": "p", "class": "border-t border-border pt-5 text-sm text-muted-foreground", "when": {"$page.a.state": "CANCELLED"}, "text": "Your coach cancelled this plan: {$page.a.cancelReason}"}
+          ]},
+          {"el": "section", "class": "space-y-6", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+              {"el": "h2", "class": "@dayHeading", "text": "The days"},
+              {"el": "use", "view": "setTally"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-8",
+              "source": {"entity": "PlanDay", "filter": {"where": {"plan": "$page.a.plan"}}, "sort": "position:asc", "limit": 20},
+              "as": "d",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarDays", "title": "No days in this plan yet", "text": "Your coach is still writing it. Check back once you get the new-plan notification."}
+              ],
+              "children": [
+                {"el": "article", "class": "space-y-3", "children": [
+                  {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                    {"el": "h3", "class": "text-xl font-heading uppercase tracking-tight", "text": "{$d.label}"},
+                    {"el": "p", "class": "@intervalLabel", "when": {"$d.focus": {"isNull": false}}, "text": "{$d.focus}"}
+                  ]},
+                  {
+                    "el": "each",
+                    "tag": "div",
+                    "class": "@setSheet",
+                    "source": {"entity": "PlanExercise", "filter": {"where": {"day": "$d"}}, "sort": "position:asc", "limit": 30},
+                    "as": "e",
+                    "empty": [
+                      {"el": "p", "class": "px-4 py-3 text-sm text-muted-foreground", "text": "No exercises on this day yet."}
+                    ],
+                    "children": [
+                      {"el": "div", "class": "@setRow", "children": [
+                        {"el": "span", "class": "text-muted-foreground", "text": "{$e.position}"},
+                        {"el": "div", "children": [
+                          {"el": "p", "class": "font-semibold", "text": "{$e.exercise}"},
+                          {"el": "p", "class": "text-xs text-muted-foreground", "when": {"$e.coachingNote": {"isNull": false}}, "text": "{$e.coachingNote}"}
+                        ]},
+                        {"el": "span", "class": "@repCount", "text": "{plural:$e.sets|# set|# sets}"},
+                        {"el": "span", "class": "@repCount", "text": "× {$e.reps}"}
+                      ]}
+                    ]
+                  }
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "@marginCaption", "text": "Sessions on this plan"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "WorkoutSession", "filter": {"where": {"assignment": "$page.a"}}, "sort": "sessionDate:desc", "limit": 50},
+              "as": "w",
+              "columns": [
+                {"label": "Date", "value": "{date:$w.sessionDate}"},
+                {"label": "Day", "value": "{$w.day}"},
+                {"label": "Effort", "value": "{$w.effort}", "align": "end", "hide": "sm"},
+                {"label": "Minutes", "value": "{$w.durationMinutes}", "align": "end", "hide": "sm"},
+                {"label": "Status", "status": "$w.state"}
+              ],
+              "to": {"page": "my-session", "params": {"id": "$w.id"}},
+              "empty": "No sessions logged on this plan yet — your first workout will show here.",
+              "caption": "Sessions on this plan"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "workout-start", "surface": "client", "path": "/me/workout/start", "title": "Start a workout", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Start a *workout*", "lead": "Pick your plan and the day you're training."},
+        {"el": "use", "view": "setTally"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "WorkoutSession",
+          "mode": "create",
+          "fields": ["assignment", "day"],
+          "onSuccess": {"page": "workout-player", "toast": "Session started. First interval is yours."}
+        }},
+        {"el": "p", "class": "@formNext", "text": "Starting opens the workout player: 40 seconds of work, 20 of rest, and a line to log each set."}
+      ]},
+      {"id": "workout-player", "surface": "client", "path": "/me/workout/[id]", "title": "Workout · {$page.s.day}", "layout": "wide", "load": {"s": {"entity": "WorkoutSession", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "div", "class": "max-w-3xl space-y-10", "children": [
+          {"el": "pageHeader", "back": {"to": "client-home", "label": "Today"}, "eyebrow": "{$page.s.assignment}", "title": "{$page.s.day}", "lead": "Started {datetime:$page.s.sessionDate}", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.s.state", "audience": "customer"}]}
+          ]},
+          {"el": "section", "class": "grid gap-6 sm:grid-cols-[auto_1fr] items-center", "children": [
+            {"el": "use", "view": "intervalRing"},
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@intervalLabel", "text": "Every round"},
+              {"el": "div", "class": "flex gap-2", "children": [
+                {"el": "div", "class": "@workBlock flex-[2] px-4 py-5", "children": [
+                  {"el": "p", "class": "@repCount text-title text-primary-foreground", "text": "40s"},
+                  {"el": "p", "class": "@statusWord", "text": "Work"}
+                ]},
+                {"el": "div", "class": "@restBlock flex-1 px-4 py-5", "children": [
+                  {"el": "p", "class": "@repCount text-title text-muted-foreground", "text": "20s"},
+                  {"el": "p", "class": "@statusWord", "text": "Rest"}
+                ]}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Run each exercise below in 40 seconds on, 20 off. Log the weight and reps for every set as you finish it."}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "space-y-6",
+            "source": {"entity": "PlanExercise", "filter": {"where": {"day": "$page.s.day"}}, "sort": "position:asc", "limit": 30},
+            "as": "e",
+            "empty": [
+              {"el": "emptyState", "icon": "Dumbbell", "title": "This day has no exercises", "text": "Skip this workout with a short reason and tell your coach the day looks empty."}
+            ],
+            "children": [
+              {"el": "article", "class": "@stampCard p-5 space-y-4", "children": [
+                {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "@intervalLabel", "text": "Exercise {$e.position}"},
+                    {"el": "h2", "class": "text-2xl font-heading uppercase tracking-tight", "text": "{$e.exercise}"}
+                  ]},
+                  {"el": "p", "class": "@repCount text-2xl text-right", "text": "{$e.sets} × {$e.reps}"}
+                ]},
+                {"el": "p", "class": "text-sm text-muted-foreground border-l-2 border-primary pl-3", "when": {"$e.coachingNote": {"isNull": false}}, "text": "{$e.coachingNote}"},
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "class": "@setSheet",
+                  "live": 10,
+                  "source": {"entity": "SetLog", "filter": {"where": {"session": "$page.s", "planExercise": "$e"}}, "sort": "setNumber:asc", "limit": 20},
+                  "as": "l",
+                  "empty": [
+                    {"el": "p", "class": "px-4 py-3 text-sm text-muted-foreground", "text": "No sets logged yet. Your first one goes in below."}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "@setRow", "children": [
+                      {"el": "span", "class": "@intervalLabel", "text": "Set {$l.setNumber}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "Logged"},
+                      {"el": "span", "class": "@repCount", "children": [
+                        {"el": "span", "when": {"$l.weightKg": {"isNull": false}}, "text": "{$l.weightKg} kg"},
+                        {"el": "span", "when": {"$l.weightKg": {"isNull": true}}, "text": "Bodyweight"}
+                      ]},
+                      {"el": "span", "class": "@repCount", "text": "{plural:$l.reps|# rep|# reps}"}
+                    ]}
+                  ]
+                },
+                {
+                  "el": "form",
+                  "when": {"$page.s.state": "IN_PROGRESS"},
+                  "action": {"procedure": "logSet", "record": "$page.s"},
+                  "initial": {"planExercise": "$e.id"},
+                  "fields": ["setNumber", {"name": "weightKg", "hint": "Leave blank for bodyweight moves"}, "reps"],
+                  "columns": 2,
+                  "submit": "Log set"
+                }
+              ]}
+            ]
+          },
+          {"el": "band", "tone": "surface", "pad": "md", "when": {"$page.s.state": "IN_PROGRESS"}, "children": [
+            {"el": "div", "class": "space-y-5", "children": [
+              {"el": "h2", "class": "@dayHeading", "text": "Finish the workout"},
+              {
+                "el": "form",
+                "action": {"transition": "workoutSessionFlow.finish", "record": "$page.s"},
+                "fields": [
+                  {"name": "effort", "label": "Effort (1-10)", "hint": "1 is easy, 10 is everything you had"},
+                  {"name": "durationMinutes", "label": "Minutes trained"},
+                  {"name": "clientNote", "label": "Note for your coach", "rows": 3, "wide": true}
+                ],
+                "columns": 2,
+                "submit": "Finish workout",
+                "onDone": {"to": {"page": "my-session", "params": {"id": "$page.s.id"}}}
+              },
+              {"el": "p", "class": "@formNext", "text": "Every set needs its reps logged first. Your coach hears you finished, and the minutes go into this week's ring."},
+              {"el": "div", "class": "border-t border-border pt-4", "children": [
+                {"el": "button", "class": "text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground", "action": {"transition": "workoutSessionFlow.skip", "record": "$page.s"}, "text": "Skip this workout", "onDone": {"to": "client-home"}}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@stampCard p-5 flex flex-wrap items-center justify-between gap-3", "when": {"$page.s.state": ["COMPLETED", "SKIPPED"]}, "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "This workout is closed."},
+            {"el": "a", "class": "text-sm font-semibold text-primary underline underline-offset-4", "to": {"page": "my-session", "params": {"id": "$page.s.id"}}, "text": "See the session"}
+          ]}
+        ]}
+      ]},
+      {"id": "log-set", "surface": "client", "path": "/me/workout/[id]/log-set", "title": "Log a set", "layout": "narrow", "load": {"s": {"entity": "WorkoutSession", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "workout-player", "params": {"id": "$page.s.id"}}, "label": "Back to the workout"},
+          "title": "Log a *set*",
+          "lead": "{$page.s.day} · {date:$page.s.sessionDate}"
+        },
+        {"el": "use", "view": "setTally"},
+        {"el": "form", "action": {"procedure": "logSet", "record": "$page.s"}, "onDone": {"to": {"page": "workout-player", "params": {"id": "$page.s.id"}}, "toast": "Set logged"}, "children": [
+          {"el": "p", "class": "@intervalLabel", "text": "Exercise"},
+          {"el": "choice", "name": "planExercise", "as": "x", "source": {"entity": "PlanExercise", "filter": {"where": {"day": "$page.s.day"}}, "sort": "position:asc", "limit": 50}, "option": {
+            "class": "@setRow border border-border rounded-md aria-checked:bg-primary/15 aria-checked:text-primary",
+            "children": [
+              {"el": "span", "class": "@repCount", "text": "{$x.position}"},
+              {"el": "span", "text": "{$x.exercise}"},
+              {"el": "span", "class": "text-muted-foreground", "text": "{$x.sets} × {$x.reps}"}
+            ]
+          }},
+          {"el": "field", "name": "setNumber", "label": "Set number"},
+          {"el": "field", "name": "weightKg", "label": "Weight (kg)", "hint": "Leave blank for bodyweight moves."},
+          {"el": "field", "name": "reps", "label": "Reps done"},
+          {"el": "error"},
+          {"el": "button", "action": "submit", "class": "@workBlock w-full py-3 mt-4", "text": "Log set", "pendingText": "Logging…"},
+          {"el": "p", "class": "@formNext", "text": "The set joins this session's log; you need every set logged before you finish."}
+        ]}
+      ]},
+      {"id": "my-progress", "surface": "client", "path": "/me/progress", "title": "My progress", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My *progress*", "lead": "Every session you've logged, newest first."},
+        {"el": "figures", "items": [
+          {"label": "Sessions completed, last 30 days", "entity": "WorkoutSession", "state": ["COMPLETED"], "period": "30d", "compare": true},
+          {"label": "Skipped, last 30 days", "entity": "WorkoutSession", "state": ["SKIPPED"], "period": "30d"},
+          {"label": "Average effort", "entity": "WorkoutSession", "metric": "avg.effort", "period": "30d"}
+        ]},
+        {"el": "section", "class": "@columnGrid mt-10", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Training days"},
+          {"el": "chart", "type": "calendarHeatmap", "source": {"entity": "WorkoutSession", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "count", "date": "sessionDate", "title": "Days you trained"}
+        ]},
+        {"el": "section", "class": "@columnGrid mt-10", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Minutes trained"},
+          {"el": "chart", "mark": "line", "source": {"entity": "WorkoutSession", "limit": 100}, "field": "durationMinutes", "date": "sessionDate", "by": "week", "periods": 12, "title": "Minutes trained per week"}
+        ]},
+        {"el": "section", "class": "@columnGrid mt-10", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Session log"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "WorkoutSession", "sort": "sessionDate:desc", "limit": 50},
+            "as": "s",
+            "columns": [
+              {"label": "Date", "value": "{date:$s.sessionDate}"},
+              {"label": "Day", "value": "{$s.day}"},
+              {"label": "Status", "status": "$s.state"},
+              {"label": "Effort", "value": "{$s.effort}", "align": "end"},
+              {"label": "Minutes", "value": "{$s.durationMinutes}", "align": "end", "hide": "sm"}
+            ],
+            "to": {"page": "my-session", "params": {"id": "$s.id"}},
+            "empty": "No sessions yet — start today's workout and it lands here.",
+            "caption": "Your sessions"
+          }
+        ]}
+      ]},
+      {"id": "my-session", "surface": "client", "path": "/me/progress/[id]", "title": "Session · {$page.s.day}", "layout": "wide", "load": {"s": {"entity": "WorkoutSession", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "class": "max-w-3xl space-y-10", "children": [
+          {"el": "pageHeader", "back": {"to": "my-progress", "label": "My progress"}, "eyebrow": "{$page.s.assignment}", "title": "{$page.s.day}", "lead": "{datetime:$page.s.sessionDate}", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.s.state", "audience": "customer"}]}
+          ]},
+          {"el": "section", "class": "@stampCard p-6 space-y-6", "children": [
+            {"el": "div", "class": "grid grid-cols-2 gap-6", "when": {"$page.s.state": "COMPLETED"}, "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@intervalLabel", "text": "Effort"},
+                {"el": "p", "class": "@bigRep", "text": "{$page.s.effort}"},
+                {"el": "p", "class": "text-xs text-muted-foreground", "text": "out of 10"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@intervalLabel", "text": "Time"},
+                {"el": "p", "class": "@repCount text-display leading-none", "text": "{$page.s.durationMinutes}"},
+                {"el": "p", "class": "text-xs text-muted-foreground", "text": "minutes"}
+              ]}
+            ]},
+            {"el": "facts", "items": [
+              {"label": "Plan", "value": "{$page.s.assignment}", "icon": "ClipboardList"},
+              {"label": "Day", "value": "{$page.s.day}", "icon": "CalendarDays"},
+              {"label": "Finished", "value": "{datetime:$page.s.finishedAt}", "icon": "Flag"}
+            ]},
+            {"el": "blockquote", "class": "border-l-2 border-primary pl-4 text-foreground", "when": {"$page.s.clientNote": {"isNull": false}}, "text": "“{$page.s.clientNote}”"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.s.skipReason": {"isNull": false}}, "text": "Skipped: {$page.s.skipReason}"},
+            {"el": "a", "class": "inline-flex text-sm font-semibold text-primary underline underline-offset-4", "when": {"$page.s.state": "IN_PROGRESS"}, "to": {"page": "workout-player", "params": {"id": "$page.s.id"}}, "text": "Back to the workout"}
+          ]},
+          {"el": "section", "class": "space-y-6", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+              {"el": "h2", "class": "@dayHeading", "text": "Set by set"},
+              {"el": "use", "view": "setTally"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "space-y-6",
+              "source": {"entity": "PlanExercise", "filter": {"where": {"day": "$page.s.day"}}, "sort": "position:asc", "limit": 30},
+              "as": "e",
+              "empty": [
+                {"el": "emptyState", "icon": "Dumbbell", "title": "No exercises on this day", "text": "Head back to My progress to open another session."}
+              ],
+              "children": [
+                {"el": "div", "class": "space-y-2", "children": [
+                  {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                    {"el": "h3", "class": "text-lg font-heading uppercase tracking-tight", "text": "{$e.exercise}"},
+                    {"el": "p", "class": "@intervalLabel", "text": "Plan {$e.sets} × {$e.reps}"}
+                  ]},
+                  {
+                    "el": "each",
+                    "tag": "div",
+                    "class": "@setSheet",
+                    "source": {"entity": "SetLog", "filter": {"where": {"session": "$page.s", "planExercise": "$e"}}, "sort": "setNumber:asc", "limit": 20},
+                    "as": "l",
+                    "empty": [
+                      {"el": "p", "class": "px-4 py-3 text-sm text-muted-foreground", "text": "No sets logged for this exercise."}
+                    ],
+                    "children": [
+                      {"el": "div", "class": "@setRow", "children": [
+                        {"el": "span", "class": "@intervalLabel", "text": "Set {$l.setNumber}"},
+                        {"el": "span"},
+                        {"el": "span", "class": "@repCount", "children": [
+                          {"el": "span", "when": {"$l.weightKg": {"isNull": false}}, "text": "{$l.weightKg} kg"},
+                          {"el": "span", "when": {"$l.weightKg": {"isNull": true}}, "text": "Bodyweight"}
+                        ]},
+                        {"el": "span", "class": "@repCount", "text": "{plural:$l.reps|# rep|# reps}"}
+                      ]}
+                    ]
+                  }
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-body-weight", "surface": "client", "path": "/me/body-weight", "title": "Body weight", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Body *weight*", "actions": [{"label": "Log body weight", "to": "log-body-weight", "icon": "Plus"}]},
+        {"el": "chart", "source": {"entity": "BodyWeightEntry", "sort": "entryDate:asc", "limit": 100}, "field": "weightKg", "date": "entryDate", "by": "week", "periods": 16, "mark": "line", "title": "Weekly trend (kg)"},
+        {"el": "section", "class": "@columnGrid mt-10", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Every weigh-in"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "BodyWeightEntry", "sort": "entryDate:desc", "limit": 100},
+            "as": "e",
+            "caption": "Body weight entries",
+            "columns": [
+              {"label": "Date", "value": "{date:$e.entryDate}"},
+              {"label": "Note", "value": "{$e.note}", "hide": "sm"},
+              {"label": "kg", "value": "{$e.weightKg}", "align": "end"}
+            ],
+            "empty": "No weigh-ins yet. Log your first one to start the chart."
+          }
+        ]}
+      ]},
+      {"id": "log-body-weight", "surface": "client", "path": "/me/body-weight/new", "title": "Log body weight", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Log *body weight*", "back": {"to": "my-body-weight", "label": "Body weight"}},
+        {"el": "form", "action": {"procedure": "logBodyWeight"}, "onDone": {"to": "my-body-weight"}, "children": [
+          {"el": "field", "name": "weightKg", "label": "Weight (kg)", "placeholder": "72"},
+          {"el": "field", "name": "entryDate", "label": "Date"},
+          {"el": "field", "name": "note", "label": "Note", "placeholder": "Morning, before breakfast"},
+          {"el": "error"},
+          {"el": "button", "action": "submit", "class": "w-full", "text": "Save entry", "pendingText": "Saving…"},
+          {"el": "p", "class": "@formNext", "text": "The entry joins your body weight chart straight away."}
+        ]}
+      ]},
+      {"id": "my-leaderboard", "surface": "client", "path": "/me/leaderboard", "title": "Leaderboard", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "This month's *board*", "lead": "Clients are ranked by completed sessions this calendar month. Only first names and session counts are shared."},
+        {"el": "figures", "items": [
+          {"label": "Your completed sessions, last 30 days", "entity": "WorkoutSession", "state": ["COMPLETED"], "period": "30d", "compare": true}
+        ]},
+        {"el": "section", "class": "@columnGrid mt-10", "children": [
+          {"el": "p", "class": "@marginCaption", "text": "Your month"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "WorkoutSession", "filter": {"state": ["COMPLETED"]}, "range": {"days": 31, "from": "today"}, "sort": "sessionDate:desc", "limit": 50},
+            "as": "s",
+            "columns": [
+              {"label": "Date", "value": "{date:$s.sessionDate}"},
+              {"label": "Day", "value": "{$s.day}"},
+              {"label": "Minutes", "value": "{$s.durationMinutes}", "align": "end"}
+            ],
+            "to": {"page": "my-session", "params": {"id": "$s.id"}},
+            "empty": "No completed sessions yet this month — finish a workout to get on the board.",
+            "caption": "Sessions that count"
+          }
+        ]}
+      ]},
+      {"id": "my-inbox", "surface": "client", "path": "/me/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-settings", "surface": "client", "path": "/me/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your *settings*"},
+        {"el": "div", "class": "@setSheet", "children": [
+          {"el": "div", "class": "@setRow", "children": [
+            {"el": "span", "class": "@intervalLabel", "text": "Name"},
+            {"el": "span", "text": "{$user.fullName}"}
+          ]},
+          {"el": "div", "class": "@setRow", "children": [
+            {"el": "span", "class": "@intervalLabel", "text": "Email"},
+            {"el": "span", "text": "{$user.email}"}
+          ]},
+          {"el": "div", "class": "@setRow", "children": [
+            {"el": "span", "class": "@intervalLabel", "text": "Theme"},
+            {"el": "themeToggle", "variant": "segmented"}
+          ]}
+        ]},
+        {"el": "p", "class": "@formNext", "text": "Your goals, phone and weekly targets are set by your coach. Ask Dan to change them."},
+        {"el": "button", "action": "signOut", "class": "@restBlock px-4 py-2 mt-6", "text": "Sign out"}
+      ]}
+    ],
+    "views": {
+      "intervalRing": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 40, "fill": "none", "stroke": "muted", "strokeWidth": 10},
+          {"kind": "path", "d": "M48 8 A40 40 0 1 1 13.36 68", "fill": "none", "stroke": "primary", "strokeWidth": 10, "round": true},
+          {"kind": "text", "x": 48, "y": 56, "text": "40", "size": 24, "anchor": "middle", "weight": 700, "fill": "foreground"}
+        ]}
+      ],
+      "setTally": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 4, "y1": 48, "x2": 92, "y2": 48, "stroke": "border", "strokeWidth": 4, "round": true},
+          {"kind": "rect", "x": 20, "y": 24, "width": 8, "height": 48, "rx": 2, "fill": "primary"},
+          {"kind": "rect", "x": 30, "y": 30, "width": 6, "height": 36, "rx": 2, "fill": "muted"},
+          {"kind": "rect", "x": 68, "y": 24, "width": 8, "height": 48, "rx": 2, "fill": "muted"},
+          {"kind": "rect", "x": 60, "y": 30, "width": 6, "height": 36, "rx": 2, "fill": "muted"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 @columnGrid", "children": [
+        {"el": "p", "class": "@marginCaption", "text": "Set missed"},
+        {"el": "div", "class": "space-y-6", "children": [
+          {"el": "p", "class": "@bigRep", "text": "404"},
+          {"el": "h1", "class": "@dayHeading", "text": "This page isn't in the plan"},
+          {"el": "p", "class": "text-lede text-muted-foreground max-w-xl", "text": "The link may be old, or the page has moved. Start again from the front of the board."},
+          {"el": "a", "to": "home", "class": "@workBlock inline-flex px-5 py-3", "text": "Back to RepForm"}
+        ]}
+      ]}
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "gaps": [
+    {"need": "No two bookings may overlap on a table at any time within their duration.", "why": "Overlap of time ranges can't be enforced safely: a check that reads other bookings then writes can let two simultaneous requests both pass, and a unique index only catches identical start times.", "closest": "A unique rule on table plus booking time stops two bookings starting at the same moment on one table, and seat capacity is still enforced. Partial overlaps (for example 19:00 and 19:30) are not blocked, and a cancelled booking still holds its slot until it is edited or removed."}
+  ],
+  "tier": "simple",
+  "domain": null,
+  "at": "2026-11-15T12:59:03.870Z"
+}

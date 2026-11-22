@@ -1,0 +1,170 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Accept",
+      "from": ["PLACED"],
+      "to": "ACCEPTED",
+      "roles": "KITCHEN|OWNER",
+      "pre": {
+        "where": [
+          {
+            "test": {"any": [{"$row.fulfilment": "PICKUP"}, {"$row.deliveryAddress": {"isNull": false}}]},
+            "message": "A delivery order needs a delivery address."
+          }
+        ],
+        "exists": [
+          {"entity": "OrderLine", "where": {"order": "$row.id"}, "message": "An order needs at least one line."}
+        ]
+      },
+      "implements": ["R1", "R9", "R18", "R20"]
+    },
+    {"action": "startPreparing", "label": "Start preparing", "from": ["ACCEPTED"], "to": "PREPARING", "roles": "KITCHEN|OWNER", "implements": ["R18", "R20"]},
+    {
+      "action": "markReady",
+      "label": "Mark ready",
+      "from": ["PREPARING"],
+      "to": "READY",
+      "roles": "KITCHEN|OWNER",
+      "effects": [
+        {"if": {"$row.fulfilment": "DELIVERY"}, "then": [
+          {"notify": {
+            "to": {"roles": ["DRIVER"]},
+            "title": "Order {number} is ready for delivery",
+            "link": "deliveryRuns",
+            "kind": "deliveries"
+          }}
+        ]}
+      ],
+      "implements": ["R18", "R20", "R26"]
+    },
+    {"action": "sendOut", "label": "Take out for delivery", "from": ["READY"], "to": "OUT_FOR_DELIVERY", "roles": "DRIVER|OWNER|KITCHEN", "pre": {"where": [{"test": {"$row.fulfilment": "DELIVERY"}, "message": "Only delivery orders can be taken out."}]}, "implements": [
+      "R18",
+      "R19",
+      "R20"
+    ]},
+    {"action": "handOver", "label": "Handed over", "from": ["READY"], "to": "COMPLETED", "roles": "KITCHEN|OWNER", "pre": {"where": [{"test": {"$row.fulfilment": "PICKUP"}, "message": "Only pickup orders are handed over here."}]}, "effects": [{"set": {"paymentStatus": "PAID", "completedAt": "$now"}}], "implements": [
+      "R17",
+      "R18",
+      "R19",
+      "R20"
+    ]},
+    {"action": "delivered", "label": "Delivered", "from": ["OUT_FOR_DELIVERY"], "to": "COMPLETED", "roles": "DRIVER|OWNER", "effects": [{"set": {"paymentStatus": "PAID", "completedAt": "$now"}}], "implements": ["R17", "R18", "R20"]},
+    {"action": "cancel", "label": "Cancel", "from": ["PLACED", "ACCEPTED", "PREPARING"], "to": "CANCELLED", "roles": "OWNER|KITCHEN", "pre": {"requireNote": "Why is the order being cancelled?"}, "effects": [{"set": {"cancelledAt": "$now", "cancelReason": "$note"}}], "ui": {"confirm": "Cancel this order?", "danger": true}, "implements": ["R21"]}
+  ],
+  "procedures": [
+    {
+      "name": "addLine",
+      "label": "Add a line",
+      "subject": "Order",
+      "roles": "OWNER|KITCHEN",
+      "when": ["PLACED"],
+      "input": {"menuItem": {"type": "ref", "entity": "MenuItem", "required": true, "label": "Menu item"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity", "default": 1}, "size": {"type": "ref", "entity": "MenuOption", "where": {"kind": "SIZE"}, "label": "Size"}, "extra": {
+        "type": "ref",
+        "entity": "MenuOption",
+        "where": {"kind": "EXTRA_TOPPING"},
+        "label": "Extra topping"
+      }},
+      "steps": [
+        {"find": "MenuItem", "id": "$input.menuItem", "as": "item"},
+        {"assert": {"$item.available": true}, "message": "That item is not available today."},
+        {
+          "if": {"$input.size": {"isNull": false}},
+          "then": [
+            {"find": "MenuOption", "id": "$input.size", "as": "sz"},
+            {"assert": {"$sz.menuItem": "$input.menuItem", "$sz.kind": "SIZE"}, "message": "That size does not belong to this item."},
+            {
+              "if": {"$input.extra": {"isNull": false}},
+              "then": [
+                {"find": "MenuOption", "id": "$input.extra", "as": "ex"},
+                {"assert": {"$ex.menuItem": "$input.menuItem", "$ex.kind": "EXTRA_TOPPING"}, "message": "That extra does not belong to this item."},
+                {"create": "OrderLine", "data": {
+                  "order": "$row.id",
+                  "menuItem": "$input.menuItem",
+                  "quantity": "$input.quantity",
+                  "choices": {"concat": ["$sz.label", ", ", "$ex.label"]},
+                  "lineTotal": {"mul": [
+                    {"add": ["$item.basePrice", "$sz.priceChange", "$ex.priceChange"]},
+                    "$input.quantity"
+                  ]}
+                }}
+              ],
+              "else": [
+                {"create": "OrderLine", "data": {
+                  "order": "$row.id",
+                  "menuItem": "$input.menuItem",
+                  "quantity": "$input.quantity",
+                  "choices": "$sz.label",
+                  "lineTotal": {"mul": [{"add": ["$item.basePrice", "$sz.priceChange"]}, "$input.quantity"]}
+                }}
+              ]
+            }
+          ],
+          "else": [
+            {
+              "if": {"$input.extra": {"isNull": false}},
+              "then": [
+                {"find": "MenuOption", "id": "$input.extra", "as": "ex2"},
+                {"assert": {"$ex2.menuItem": "$input.menuItem", "$ex2.kind": "EXTRA_TOPPING"}, "message": "That extra does not belong to this item."},
+                {"create": "OrderLine", "data": {
+                  "order": "$row.id",
+                  "menuItem": "$input.menuItem",
+                  "quantity": "$input.quantity",
+                  "choices": "$ex2.label",
+                  "lineTotal": {"mul": [{"add": ["$item.basePrice", "$ex2.priceChange"]}, "$input.quantity"]}
+                }}
+              ],
+              "else": [
+                {"create": "OrderLine", "data": {
+                  "order": "$row.id",
+                  "menuItem": "$input.menuItem",
+                  "quantity": "$input.quantity",
+                  "lineTotal": {"mul": ["$item.basePrice", "$input.quantity"]}
+                }}
+              ]
+            }
+          ]
+        },
+        {"find": "ShopSettings", "where": {}, "as": "shop", "message": "Shop settings are not set up yet."},
+        {"set": {
+          "deliveryFee": {"if": {"$row.fulfilment": "PICKUP"}, "then": 0, "else": {
+            "if": {"$shop.freeDeliveryAbove": {"lt": "$row.subtotal"}},
+            "then": 0,
+            "else": "$shop.deliveryFee"
+          }}
+        }}
+      ],
+      "returns": {"message": "Line added."},
+      "ui": {"successToast": "Line added"},
+      "implements": ["R2", "R3", "R4", "R5", "R6", "R8", "R10", "R14"]
+    },
+    {
+      "name": "priceOrder",
+      "label": "Work out delivery fee",
+      "subject": "Order",
+      "roles": "OWNER|KITCHEN",
+      "when": ["PLACED"],
+      "steps": [
+        {"find": "ShopSettings", "where": {}, "as": "shop", "message": "Shop settings are not set up yet."},
+        {"set": {
+          "deliveryFee": {"if": {"$row.fulfilment": "PICKUP"}, "then": 0, "else": {
+            "if": {"$shop.freeDeliveryAbove": {"lt": "$row.subtotal"}},
+            "then": 0,
+            "else": "$shop.deliveryFee"
+          }}
+        }}
+      ],
+      "returns": {"message": "Delivery fee updated."},
+      "ui": {"successToast": "Delivery fee updated"},
+      "implements": ["R4"]
+    },
+    {"name": "markPaid", "label": "Mark as paid", "subject": "Order", "roles": "OWNER|KITCHEN", "when": ["PLACED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY"], "steps": [{"set": {"paymentStatus": "PAID"}}], "ui": {"successToast": "Marked as paid"}, "implements": ["R16"]}
+  ]
+}

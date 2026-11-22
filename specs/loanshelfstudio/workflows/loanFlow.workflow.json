@@ -1,0 +1,91 @@
+{
+  "kind": "stateMachine",
+  "name": "loanFlow",
+  "label": "Loan",
+  "subject": "Loan",
+  "initial": "ON_LOAN",
+  "states": ["ON_LOAN", "OVERDUE", "RETURNED"],
+  "final": ["RETURNED"],
+  "transitions": [
+    {
+      "action": "renew",
+      "label": "Renew",
+      "from": ["ON_LOAN"],
+      "to": "ON_LOAN",
+      "roles": "LIBRARIAN",
+      "pre": {"where": [{"test": {"$row.renewals": {"lt": 1}}, "message": "This loan has already been renewed once."}]},
+      "effects": [
+        {"set": {
+          "dueOn": {"shift": ["$row.dueOn", "P14D"]},
+          "renewals": {"add": [{"coalesce": ["$row.renewals", 0]}, 1]},
+          "lastRenewedAt": "$now"
+        }}
+      ],
+      "ui": {"successToast": "Renewed for another 14 days."},
+      "implements": ["R3"]
+    },
+    {"action": "markOverdue", "label": "Mark overdue", "from": ["ON_LOAN"], "to": "OVERDUE", "roles": "LIBRARIAN", "effects": [
+      {"set": {"overdueAt": "$now"}},
+      {"notify": {
+        "to": "$row.member.user",
+        "title": "Your loan is overdue",
+        "body": "Please return {$row.book.title} as soon as you can.",
+        "link": "myLoans",
+        "kind": "overdue"
+      }},
+      {"notify": {
+        "to": {"roles": ["LIBRARIAN"]},
+        "title": "A loan is overdue: {$row.book.title}",
+        "body": "Borrowed by {$row.member.fullName}",
+        "kind": "overdue"
+      }}
+    ]},
+    {
+      "action": "autoOverdue",
+      "label": "Becomes overdue",
+      "from": ["ON_LOAN"],
+      "to": "OVERDUE",
+      "roles": "system",
+      "effects": [
+        {"set": {"overdueAt": "$now"}},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your loan is overdue",
+          "body": "Please return {$row.book.title} as soon as you can.",
+          "link": "myLoans",
+          "kind": "overdue"
+        }},
+        {"notify": {
+          "to": {"roles": ["LIBRARIAN"]},
+          "title": "A loan is overdue: {$row.book.title}",
+          "body": "Borrowed by {$row.member.fullName}",
+          "kind": "overdue"
+        }}
+      ],
+      "timeout": {"after": "P1D", "since": "dueOn"},
+      "implements": ["R4"]
+    },
+    {"action": "returnBook", "label": "Return", "from": ["ON_LOAN", "OVERDUE"], "to": "RETURNED", "roles": "LIBRARIAN", "effects": [{"set": {"returnedOn": "$now"}}]}
+  ],
+  "procedures": [
+    {
+      "name": "lendBook",
+      "label": "Lend a book",
+      "roles": "LIBRARIAN",
+      "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "member": {"type": "ref", "entity": "Member", "required": true, "label": "Member"}},
+      "steps": [
+        {"find": "Member", "id": "$input.member", "as": "m"},
+        {"assert": {"$m.active": true}, "message": "This membership is not active, so the member cannot borrow."},
+        {"find": "Book", "id": "$input.book", "as": "b"},
+        {"assert": {"$b.copiesOnLoan": {"lt": "$b.copies"}}, "message": "No copies of this book are available."},
+        {
+          "create": "Loan",
+          "data": {"book": "$input.book", "member": "$input.member", "borrowedOn": "$now", "dueOn": {"shift": ["$now", "P14D"]}, "renewals": 0},
+          "as": "l"
+        }
+      ],
+      "returns": {"id": "$l.id", "message": "Book lent. Due in 14 days."},
+      "implements": ["R1", "R2", "R5"]
+    }
+  ]
+}

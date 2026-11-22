@@ -1,0 +1,409 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "subject": "Order",
+  "initial": "PENDING",
+  "states": [
+    "PENDING",
+    "PAID",
+    "REFUNDED",
+    "EXPIRED"
+  ],
+  "final": [
+    "REFUNDED",
+    "EXPIRED"
+  ],
+  "transitions": [
+    {
+      "action": "pay",
+      "label": "Confirm payment",
+      "from": "PENDING",
+      "to": "PAID",
+      "roles": "ORGANISER|FAN|system",
+      "effects": [
+        {
+          "set": {
+            "paidAt": "$now"
+          }
+        },
+        {
+          "each": "$row.lines",
+          "as": "line",
+          "do": [
+            {
+              "if": {
+                "$line.quantity": {
+                  "gte": 1
+                }
+              },
+              "then": [
+                {
+                  "create": "Ticket",
+                  "data": {
+                    "order": "$row.id",
+                    "event": "$row.event",
+                    "ticketType": "$line.ticketType",
+                    "code": {
+                      "uuid": true
+                    },
+                    "holderName": "$row.buyerName"
+                  }
+                }
+              ]
+            },
+            {
+              "if": {
+                "$line.quantity": {
+                  "gte": 2
+                }
+              },
+              "then": [
+                {
+                  "create": "Ticket",
+                  "data": {
+                    "order": "$row.id",
+                    "event": "$row.event",
+                    "ticketType": "$line.ticketType",
+                    "code": {
+                      "uuid": true
+                    },
+                    "holderName": "$row.buyerName"
+                  }
+                }
+              ]
+            },
+            {
+              "if": {
+                "$line.quantity": {
+                  "gte": 3
+                }
+              },
+              "then": [
+                {
+                  "create": "Ticket",
+                  "data": {
+                    "order": "$row.id",
+                    "event": "$row.event",
+                    "ticketType": "$line.ticketType",
+                    "code": {
+                      "uuid": true
+                    },
+                    "holderName": "$row.buyerName"
+                  }
+                }
+              ]
+            },
+            {
+              "if": {
+                "$line.quantity": {
+                  "gte": 4
+                }
+              },
+              "then": [
+                {
+                  "create": "Ticket",
+                  "data": {
+                    "order": "$row.id",
+                    "event": "$row.event",
+                    "ticketType": "$line.ticketType",
+                    "code": {
+                      "uuid": true
+                    },
+                    "holderName": "$row.buyerName"
+                  }
+                }
+              ]
+            },
+            {
+              "if": {
+                "$line.quantity": {
+                  "gte": 5
+                }
+              },
+              "then": [
+                {
+                  "create": "Ticket",
+                  "data": {
+                    "order": "$row.id",
+                    "event": "$row.event",
+                    "ticketType": "$line.ticketType",
+                    "code": {
+                      "uuid": true
+                    },
+                    "holderName": "$row.buyerName"
+                  }
+                }
+              ]
+            },
+            {
+              "if": {
+                "$line.quantity": {
+                  "gte": 6
+                }
+              },
+              "then": [
+                {
+                  "create": "Ticket",
+                  "data": {
+                    "order": "$row.id",
+                    "event": "$row.event",
+                    "ticketType": "$line.ticketType",
+                    "code": {
+                      "uuid": true
+                    },
+                    "holderName": "$row.buyerName"
+                  }
+                }
+              ]
+            },
+            {
+              "if": {
+                "$line.quantity": {
+                  "gte": 7
+                }
+              },
+              "then": [
+                {
+                  "create": "Ticket",
+                  "data": {
+                    "order": "$row.id",
+                    "event": "$row.event",
+                    "ticketType": "$line.ticketType",
+                    "code": {
+                      "uuid": true
+                    },
+                    "holderName": "$row.buyerName"
+                  }
+                }
+              ]
+            },
+            {
+              "if": {
+                "$line.quantity": {
+                  "gte": 8
+                }
+              },
+              "then": [
+                {
+                  "create": "Ticket",
+                  "data": {
+                    "order": "$row.id",
+                    "event": "$row.event",
+                    "ticketType": "$line.ticketType",
+                    "code": {
+                      "uuid": true
+                    },
+                    "holderName": "$row.buyerName"
+                  }
+                }
+              ]
+            },
+            {
+              "if": {
+                "$line.quantity": {
+                  "gte": 9
+                }
+              },
+              "then": [
+                {
+                  "create": "Ticket",
+                  "data": {
+                    "order": "$row.id",
+                    "event": "$row.event",
+                    "ticketType": "$line.ticketType",
+                    "code": {
+                      "uuid": true
+                    },
+                    "holderName": "$row.buyerName"
+                  }
+                }
+              ]
+            },
+            {
+              "if": {
+                "$line.quantity": {
+                  "gte": 10
+                }
+              },
+              "then": [
+                {
+                  "create": "Ticket",
+                  "data": {
+                    "order": "$row.id",
+                    "event": "$row.event",
+                    "ticketType": "$line.ticketType",
+                    "code": {
+                      "uuid": true
+                    },
+                    "holderName": "$row.buyerName"
+                  }
+                }
+              ]
+            },
+            {
+              "find": "TicketType",
+              "id": "$line.ticketType",
+              "as": "tt"
+            },
+            {
+              "assert": {
+                "$tt.sold": {
+                  "lte": "$tt.quantity"
+                }
+              },
+              "message": "Those tickets are no longer available."
+            }
+          ]
+        },
+        {
+          "find": "Event",
+          "id": "$row.event",
+          "as": "ev"
+        },
+        {
+          "assert": {
+            "$ev.ticketsSold": {
+              "lte": "$ev.capacity"
+            }
+          },
+          "message": "The gig no longer has enough places."
+        },
+        {
+          "if": {
+            "$ev.ticketsSold": {
+              "gte": "$ev.capacity"
+            }
+          },
+          "then": [
+            {
+              "transition": {
+                "workflow": "eventFlow",
+                "action": "markSoldOut",
+                "target": "$ev.id",
+                "when": [
+                  "ON_SALE"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "if": {
+            "$row.fan": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$row.fan.user",
+                "title": "Your tickets for {event.title} are ready",
+                "kind": "orders",
+                "channels": [
+                  "app",
+                  "email"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "implements": [
+        "R6",
+        "R9",
+        "R10",
+        "R11",
+        "R20"
+      ]
+    },
+    {
+      "action": "expire",
+      "label": "Expire",
+      "from": "PENDING",
+      "to": "EXPIRED",
+      "roles": "ORGANISER"
+    },
+    {
+      "action": "refund",
+      "label": "Refund order",
+      "from": "PAID",
+      "to": "REFUNDED",
+      "roles": "ORGANISER",
+      "pre": {
+        "requireNote": "Record the refund details",
+        "notExists": [
+          {
+            "entity": "Ticket",
+            "where": {
+              "order": "$row.id",
+              "state": [
+                "SCANNED"
+              ]
+            },
+            "message": "A ticket on this order has been scanned, so it cannot be refunded."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "refundedAt": "$now",
+            "refundNote": "$note",
+            "refundDue": false
+          }
+        },
+        {
+          "forEach": {
+            "entity": "Ticket",
+            "where": {
+              "order": "$row.id",
+              "state": [
+                "VALID"
+              ]
+            },
+            "limit": 100
+          },
+          "as": "t",
+          "do": [
+            {
+              "transition": {
+                "workflow": "ticketFlow",
+                "action": "voidTicket",
+                "target": "$t.id",
+                "note": "Order refunded"
+              }
+            }
+          ]
+        },
+        {
+          "if": {
+            "$row.fan": {
+              "isNull": false
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$row.fan.user",
+                "title": "Your order for {event.title} was refunded",
+                "kind": "orders",
+                "channels": [
+                  "app",
+                  "email"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "ui": {
+        "confirm": "Record a manual refund for this order?",
+        "danger": true
+      },
+      "implements": [
+        "R17",
+        "R18"
+      ]
+    }
+  ]
+}

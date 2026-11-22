@@ -1,0 +1,1004 @@
+{
+  "version": 2,
+  "app": {"name": "myownsurvey", "title": "My Own Survey", "description": "I want my own survey tool: I build surveys, share them, people answer, and I see results.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5566, "apiPort": 5567}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Survey owner", "staff": true, "description": "Builds surveys, shares them and reads results"},
+      {"name": "RESPONDENT", "label": "Respondent", "staff": false, "description": "Answers a survey through a public link"}
+    ],
+    "scopes": [
+      {"role": "OWNER", "principal": "User", "entities": [{"entity": "Survey", "via": "owner"}]},
+      {"role": "RESPONDENT", "principal": "User", "entities": [
+        {"entity": "Survey", "via": "owner"},
+        {"entity": "Response", "through": "survey"},
+        {"entity": "ResponseItem", "through": "response"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Survey",
+        "audit": true,
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "slug": "string!unique",
+          "description": "text?",
+          "owner": {"relation": "User", "onDelete": "Restrict", "inverse": "surveys", "default": "$actor"},
+          "questions": "form",
+          "scored": "boolean=false",
+          "scoreBands": "form?",
+          "brandColor": "color?",
+          "closesOn": "date?",
+          "publishedAt": "datetime?",
+          "closedAt": "datetime?",
+          "responseCount": {"count": "responses"},
+          "completedCount": {"count": "responses", "where": {"state": ["COMPLETED"]}},
+          "maxScore": "int?"
+        },
+        "system": ["publishedAt", "closedAt"],
+        "api": {"list": "OWNER|ADMIN", "detail": "OWNER|ADMIN", "create": "OWNER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "detail": {"include": {"responses": ["deviceId", "state", "lastPage", "submittedAt", "totalScore"]}},
+        "invariants": [
+          {"on": ["edit"], "test": {"any": [{"$old.state": "DRAFT"}, {"$row.slug": "$old.slug"}]}, "message": "The short link is locked once the survey is live"}
+        ],
+        "ui": {
+          "list": ["title", "slug", "state", "closesOn", "scored"],
+          "form": ["title", "slug", "description", "questions", "scored", "scoreBands", "brandColor", "closesOn"],
+          "search": ["title", "slug"],
+          "dateField": "closesOn",
+          "public": ["title", "slug", "description", "questions", "scored", "scoreBands", "brandColor", "closesOn"],
+          "publicKey": "slug"
+        },
+        "publicWhere": {"state": ["LIVE", "CLOSED"]}
+      },
+      {
+        "model": "Response",
+        "label": ["deviceId"],
+        "fields": {"survey": {"relation": "Survey", "onDelete": "Restrict", "inverse": "responses"}, "deviceId": "string", "answers": "form?", "startedAt": "datetime=now", "submittedAt": "datetime?", "lastPage": "int?", "totalScore": "int?", "maxScore": "int?"},
+        "system": ["submittedAt", "totalScore", "maxScore"],
+        "unique": [["survey", "deviceId"]],
+        "api": {"list": "OWNER|ADMIN", "detail": "OWNER|ADMIN", "create": "OWNER|RESPONDENT|ADMIN", "update": "OWNER|RESPONDENT|ADMIN"},
+        "detail": {"include": {
+          "items": ["questionId", "questionLabel", "choice", "ratingValue", "textValue", "points"]
+        }},
+        "ui": {"list": ["survey", "state", "startedAt", "lastPage", "submittedAt", "totalScore"], "form": ["survey", "deviceId", "answers", "lastPage"], "search": ["deviceId"], "dateField": "startedAt", "filters": {"minPage": {"field": "lastPage", "op": "gte"}}}
+      },
+      {
+        "model": "ResponseItem",
+        "label": ["questionLabel"],
+        "fields": {"response": {"relation": "Response", "onDelete": "Cascade", "inverse": "items"}, "questionId": "string", "questionLabel": "string", "kind": {"values": ["CHOICE", "RATING", "TEXT"], "default": "TEXT"}, "choice": "string?", "ratingValue": "int?", "textValue": "text?", "points": "int?", "page": "int?"},
+        "unique": [["response", "questionId"]],
+        "api": {"list": "OWNER|ADMIN", "detail": "OWNER|ADMIN", "create": "OWNER|RESPONDENT|ADMIN", "update": "OWNER|RESPONDENT|ADMIN"},
+        "ui": {"list": ["response", "questionLabel", "kind", "choice", "ratingValue", "textValue", "points"], "form": ["response", "questionId", "questionLabel", "kind", "choice", "ratingValue", "textValue", "points", "page"], "search": [
+          "questionLabel",
+          "textValue"
+        ]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "schibsted-grotesk", "mode": "system", "radius": "lg"},
+    "brand": {"name": "My Own Survey", "tagline": "Build it, share it, read the answers.", "logoIcon": "ClipboardList"},
+    "design": {
+      "colors": {"background": "#EEF5F6", "foreground": "#0B1F2A", "primary": "#1E3A8A", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#DCEAEC", "mutedForeground": "#44606B", "accent": "#1E3A8A", "border": "#BCD3D8", "dark": {
+        "background": "#06222B",
+        "foreground": "#E6F4F6",
+        "primary": "#FFC15A",
+        "primaryForeground": "#06222B",
+        "card": "#0B2F3B",
+        "muted": "#123A47",
+        "mutedForeground": "#A9C6CD",
+        "accent": "#FFC15A",
+        "border": "#1F4D5C"
+      }},
+      "typography": {"heading": "roboto-slab", "body": "schibsted-grotesk", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"whisperBox": "bg-card border border-border rounded-xl shadow-sm", "whisperRule": "border-b border-border", "tightHeadline": "font-bold tracking-tight text-foreground", "warmBand": "bg-muted text-foreground", "quietText": "text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border", "statusPill": "inline-flex items-center rounded-full bg-primary-soft text-primary text-xs font-semibold", "figureLine": "text-title font-bold tracking-tight text-foreground", "pageSheet": "bg-card border border-border rounded-xl", "actionLink": "text-primary font-medium hover:underline", "softButton": "bg-muted text-foreground rounded-md font-medium", "metricCard": "bg-card border border-border rounded-xl shadow-sm"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "border border-border bg-background rounded-md",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-sm",
+          "title": "font-bold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary-soft text-primary font-semibold text-xs"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "root": "border border-border rounded-xl bg-card",
+          "row": "border-b border-border"
+        }},
+        "tabs": {"variant": "pills", "parts": {"tab": "font-medium", "list": "gap-1"}},
+        "calendar": {"variant": "strip", "parts": {"day": "font-semibold text-foreground", "header": "text-foreground"}},
+        "schedule": {"variant": "agenda", "parts": {"day": "font-semibold text-foreground", "event": "border-b border-border"}},
+        "chart": {"variant": "card", "parts": {"title": "font-semibold text-foreground", "total": "text-foreground"}},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-bold tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {"column": "border-b border-border", "card": "bg-card border border-border"}},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary", "row": "border-b border-border"}},
+        "notificationCenter": {"variant": "list", "parts": {"item": "border-b border-border", "groupLabel": "text-muted-foreground"}},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-muted-foreground hover:text-foreground"
+        }},
+        "colorPicker": {"variant": "swatches", "parts": {"label": "font-medium text-foreground", "swatch": "border border-border"}},
+        "qrCode": {"variant": "card", "parts": {"title": "font-semibold text-foreground", "caption": "text-muted-foreground"}},
+        "sortableList": {"variant": "handles", "parts": {"item": "border-b border-border", "title": "font-semibold text-foreground"}},
+        "formBuilder": {"variant": "split", "parts": {
+          "question": "bg-card border border-border",
+          "palette": "border-r border-border"
+        }},
+        "formRenderer": {"variant": "steps", "parts": {
+          "question": "text-foreground",
+          "label": "font-semibold text-foreground",
+          "progress": "text-primary"
+        }}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "registerPage": "register", "landing": {
+      "OWNER": "dashboard",
+      "ADMIN": "dashboard",
+      "RESPONDENT": "respondent-home",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "navLinks", "variant": "underline", "class": "text-xs", "links": [
+                {"label": "How it works", "to": "how-it-works"},
+                {"label": "Help", "to": "help"},
+                {"label": "Privacy", "to": "privacy"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "theme": false},
+                {"el": "mobileNav", "variant": "full", "side": "right", "icon": "Menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-background mt-16", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 py-14 grid gap-12 md:grid-cols-[3fr_2fr]", "children": [
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "The tool", "lines": [
+                  {"label": "How it works", "to": "how-it-works"},
+                  {"label": "Help", "to": "help"}
+                ]},
+                {"title": "Answering", "lines": [
+                  {"label": "Privacy", "to": "privacy"},
+                  {"label": "Open a survey", "to": "respondent-home", "roles": "RESPONDENT"}
+                ]},
+                {"title": "Owners", "lines": [
+                  {"label": "Sign in", "to": "login", "when": "signedOut"},
+                  {"label": "Create an account", "to": "register", "when": "signedOut"},
+                  {"label": "My surveys", "to": "dashboard", "roles": "OWNER|ADMIN"}
+                ]}
+              ]},
+              {"el": "div", "class": "space-y-4 md:text-right md:justify-self-end max-w-xs", "children": [
+                {"el": "brand", "variant": "stacked", "tagline": true},
+                {"el": "p", "class": "@quietText text-sm", "text": "Build the questions, share one short link, see who finished and who stopped."},
+                {"el": "smallPrint", "variant": "stacked", "note": "Respondents stay anonymous: no names, no emails."}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "respond": {"layout": "account", "access": "RESPONDENT", "basePath": "/respond", "home": "respondent-home", "chrome": {
+        "class": "min-h-screen flex flex-col bg-background text-foreground",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "@whisperRule bg-background", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 h-14 grid grid-cols-[auto_1fr_auto] items-center gap-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "mobileNav", "label": "Menu"}, {"el": "brand", "variant": "inline"}]},
+              {"el": "navLinks", "menu": "respond", "variant": "plain", "label": "Respond", "class": "justify-self-center text-sm"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 py-12 grid gap-10 md:grid-cols-[1.2fr_2fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "@quietText text-sm max-w-xs", "text": "Surveys answered from a shared link. No name, no email — just your answers."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Answering", "lines": [
+                  {"label": "Open a survey", "to": "respondent-home"},
+                  {"label": "How it works", "to": "how-it-works"}
+                ]},
+                {"title": "Questions", "lines": [{"label": "Help", "to": "help"}, {"label": "Privacy", "to": "privacy"}]},
+                {"title": "For owners", "lines": [
+                  {"label": "Build your own survey", "to": "home"},
+                  {"label": "Sign in", "to": "login", "when": "signedOut"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 pb-8", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "OWNER|ADMIN", "basePath": "/studio", "home": "dashboard", "menu": "studio", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Survey studio", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 @whisperRule", "children": [{"el": "brand", "variant": "inline", "label": "Studio"}]},
+            {"el": "navLinks", "variant": "list", "menu": "studio", "label": "Studio", "class": "px-2 py-4 flex-1"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start", "theme": true},
+              {"el": "bell"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 px-4 py-3 @whisperRule bg-background", "children": [
+            {"el": "mobileNav", "menu": "studio", "label": "Menu", "side": "left"},
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "bell"}, {"el": "accountMenu", "variant": "face", "face": "circle"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 text-xs @quietText flex items-center justify-between gap-4", "children": [
+            {"el": "span", "text": "Answers stay anonymous: only a device token is kept."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "How it works", "page": "how-it-works"}, {"label": "Help", "page": "help"}], "notifications": {"roles": "OWNER|ADMIN", "page": "notifications"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "ArrowRight"}],
+      "byRole": {
+        "OWNER": [
+          {"label": "My surveys", "page": "dashboard", "icon": "ClipboardList"},
+          {"label": "Completion funnel", "page": "reports", "icon": "Filter"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "ADMIN": [
+          {"label": "All surveys", "page": "surveys", "icon": "LibraryBig"},
+          {"label": "All responses", "page": "responses", "icon": "MessagesSquare"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "RESPONDENT": [
+          {"label": "Open a survey", "page": "respondent-home", "icon": "Link"},
+          {"label": "Privacy", "page": "privacy", "icon": "ShieldCheck"}
+        ]
+      }
+    }},
+    "footer": {"note": "© My Own Survey", "about": "Build a survey, share a link, see who finishes.", "columns": [
+      {"title": "Learn", "links": [
+        {"label": "How it works", "page": "how-it-works"},
+        {"label": "Help", "page": "help"},
+        {"label": "Privacy", "page": "privacy"}
+      ]}
+    ]},
+    "menus": {
+      "studio": [
+        {"label": "Surveys", "items": [
+          {"label": "My surveys", "page": "dashboard", "icon": "ClipboardList"},
+          {"label": "All surveys", "page": "surveys", "icon": "LibraryBig", "badge": {"entity": "Survey", "states": ["LIVE"]}},
+          {"label": "New survey", "page": "survey-new", "icon": "FilePlus2", "roles": "OWNER"},
+          {"label": "Closed", "page": "archive", "icon": "Archive"}
+        ]},
+        {"label": "Results", "items": [
+          {"label": "Completion funnel", "page": "reports", "icon": "Filter"},
+          {"label": "All responses", "page": "responses", "icon": "MessagesSquare"},
+          {"label": "Answers", "page": "answers", "icon": "ListChecks"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ]}
+      ],
+      "respond": [
+        {"label": "Respond", "items": [
+          {"label": "Open a survey", "page": "respondent-home", "icon": "Link"},
+          {"label": "Privacy", "page": "privacy", "icon": "ShieldCheck"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Survey": {"name": "Survey", "plural": "Surveys", "icon": "ClipboardList"}, "Response": {"name": "Response", "plural": "Responses", "icon": "MessageSquareText"}, "ResponseItem": {"name": "Answer", "plural": "Answers", "icon": "ListChecks"}},
+      "states": {
+        "surveyFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "LIVE": {"text": "Live", "tone": "success", "icon": "Radio"}, "CLOSED": {"text": "Closed", "tone": "neutral", "icon": "Lock"}},
+        "responseFlow": {"OPENED": {"text": "Opened only", "tone": "warning", "icon": "DoorOpen"}, "STARTED": {"text": "In progress", "tone": "info", "icon": "Loader"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CheckCheck"}}
+      },
+      "enums": {"ResponseItem.kind": {
+        "CHOICE": {"text": "Multiple choice", "icon": "ListChecks"},
+        "RATING": {"text": "Rating", "icon": "Star"},
+        "TEXT": {"text": "Text", "icon": "Type"}
+      }},
+      "fields": {"Survey.closesOn": "Closes on", "Survey.slug": "Short link", "Survey.scoreBands": "Score bands", "Response.lastPage": "Last page reached", "Response.startedAt": "Opened at"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "My Own Survey", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "py-10 md:py-16 space-y-10", "children": [
+            {"el": "use", "view": "answerSlip"},
+            {"el": "h1", "class": "text-display @tightHeadline leading-[1.05] max-w-5xl", "text": "Write the questions, hand out one short link, and find out who answered to the end and who left on page three."},
+            {"el": "div", "class": "flex flex-wrap items-baseline gap-x-10 gap-y-4 border-t border-border pt-6", "children": [
+              {"el": "a", "to": "register", "class": "@actionLink text-lede inline-flex items-center gap-2", "children": ["Start your first survey", {"el": "icon", "icon": "ArrowRight"}]},
+              {"el": "span", "class": "@quietText text-sm", "text": "Multiple choice, rating and text questions."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "label": "How it works", "children": [
+          {"el": "dl", "class": "divide-y divide-border border-y border-border", "children": [
+            {"el": "div", "class": "grid md:grid-cols-[1fr_2fr] gap-2 py-6", "children": [
+              {"el": "dt", "class": "text-lede font-semibold", "text": "Build by dragging"},
+              {"el": "dd", "class": "@quietText", "text": "Pull questions onto the page and drag them into the order you want."}
+            ]},
+            {"el": "div", "class": "grid md:grid-cols-[1fr_2fr] gap-2 py-6", "children": [
+              {"el": "dt", "class": "text-lede font-semibold", "text": "Share a link or a QR code"},
+              {"el": "dd", "class": "@quietText", "text": "Every survey gets a short link like /s/customer-feedback and a QR code to print on a poster."}
+            ]},
+            {"el": "div", "class": "grid md:grid-cols-[1fr_2fr] gap-2 py-6", "children": [
+              {"el": "dt", "class": "text-lede font-semibold", "text": "Collect anonymous answers"},
+              {"el": "dd", "class": "@quietText", "text": "No names or emails are asked. Each device can finish a survey once."}
+            ]},
+            {"el": "div", "class": "grid md:grid-cols-[1fr_2fr] gap-2 py-6", "children": [
+              {"el": "dt", "class": "text-lede font-semibold", "text": "See who finishes"},
+              {"el": "dd", "class": "@quietText", "text": "Opened, started and finished are counted apart, and unfinished answers keep the last page reached."}
+            ]}
+          ]},
+          {"el": "a", "to": "how-it-works", "class": "@actionLink text-sm inline-block mt-6", "text": "Read how it works in full"}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "md", "width": "narrow", "children": [
+          {"el": "p", "class": "text-lede", "text": "Turn a survey into a scored quiz with points on each option and your own message per score band, give it your client's colour, and set a date for it to close by itself."},
+          {"el": "p", "class": "@quietText text-sm mt-6", "children": [
+            "Already have surveys running? ",
+            {"el": "a", "to": "login", "class": "@actionLink", "text": "Sign in to read them"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "w-full max-w-sm mx-auto px-6 py-16 space-y-8", "children": [
+          {"el": "brand", "variant": "inline"},
+          {"el": "p", "class": "@quietText", "text": "Sign in to build your surveys and read who answered."},
+          {"el": "form", "action": {"auth": "signIn"}, "children": [
+            {"el": "field", "name": "email", "label": "Email"},
+            {"el": "field", "name": "password", "label": "Password"},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "w-full", "text": "Sign in", "pendingText": "Signing in…"}
+          ]},
+          {"el": "p", "class": "@quietText text-sm", "children": [
+            "New here? ",
+            {"el": "a", "to": "register", "class": "@actionLink", "text": "Create an account"}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "max-w-sm mx-auto px-6 py-16 flex flex-col gap-6", "children": [
+          {"el": "brand"},
+          {"el": "use", "view": "answerSlip"},
+          {"el": "h1", "class": "text-title @tightHeadline", "text": "Start your first survey"},
+          {"el": "p", "class": "@quietText", "text": "An account is where your surveys, short links and results live."},
+          {"el": "form", "action": {"auth": "signIn"}, "onDone": {"to": "dashboard"}},
+          {"el": "p", "class": "text-sm @quietText", "children": [
+            "New accounts are set up for you. Already have one? ",
+            {"el": "a", "to": "login", "class": "@actionLink", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "public-survey", "surface": "site", "path": "/s/[slug]", "title": "{$page.survey.title}", "layout": "narrow", "load": {"survey": {"entity": "Survey", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "h1", "class": "text-title @tightHeadline", "text": "{$page.survey.title}"},
+        {"el": "p", "class": "@quietText mb-8", "text": "{$page.survey.description}", "when": {"$page.survey.description": {"isNull": false}}},
+        {
+          "el": "wizard",
+          "create": "Response",
+          "initial": {"survey": "$page.survey"},
+          "header": [{"el": "steps", "variant": "bar"}],
+          "steps": [
+            {"id": "answers", "title": "Your answers", "fields": ["survey", "answers"]},
+            {"id": "finish", "title": "Finish", "fields": ["lastPage"]}
+          ],
+          "onDone": {"to": {"page": "survey-thanks", "params": {"slug": "$page.survey.slug"}}}
+        },
+        {"el": "p", "class": "text-sm @quietText mt-8", "text": "No name or email is asked. Your answers are anonymous."}
+      ]},
+      {"id": "survey-thanks", "surface": "site", "path": "/s/[slug]/thanks", "title": "Thank you", "layout": "narrow", "load": {"survey": {"entity": "Survey", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "use", "view": "answerSlip"},
+        {"el": "h1", "class": "@tightHeadline text-display mt-8", "text": "Thank you — your answers are in."},
+        {"el": "p", "class": "@quietText text-lede mt-4", "text": "You answered “{$page.survey.title}”. Nothing else is needed from you, and no name or email was kept with your answers."},
+        {"el": "hr", "class": "@whisperRule my-10"},
+        {"el": "p", "class": "@quietText text-sm", "text": "This device can answer each survey once, so opening the link again brings you back here."},
+        {"el": "a", "class": "@actionLink mt-6 inline-block", "to": "privacy", "text": "How your answers are kept"}
+      ]},
+      {"id": "score-result", "surface": "site", "path": "/s/[slug]/score", "title": "Your score", "layout": "narrow", "load": {"survey": {"entity": "Survey", "by": {"slug": "$params.slug"}, "source": "public"}}, "view": [
+        {"el": "use", "view": "answerSlip"},
+        {"el": "div", "class": "space-y-2 mb-8", "children": [
+          {"el": "p", "class": "@quietText text-sm", "text": "{$page.survey.title}"},
+          {"el": "h1", "class": "text-title @tightHeadline", "text": "Your score"},
+          {"el": "p", "class": "@quietText", "text": "Send your answers and your total appears here, out of the most you could score, with the note written for your score."}
+        ]},
+        {"el": "formRenderer", "mode": "quiz", "form": "$page.survey.questions", "record": "$page.survey", "create": "Response", "answers": "answers", "link": "survey", "score": "totalScore", "submit": "Send and see my score", "thanks": "Your answers are in. Here is how you did."},
+        {"el": "p", "class": "@quietText text-sm mt-10 border-t border-border pt-6", "children": [
+          "Your answers are anonymous. ",
+          {"el": "a", "to": "privacy", "class": "@actionLink", "text": "What we keep"}
+        ]}
+      ]},
+      {"id": "survey-unavailable", "surface": "site", "path": "/s/[slug]/unavailable", "title": "Survey not taking answers", "layout": "narrow", "load": {"s": {"entity": "Survey", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "use", "view": "answerSlip"},
+        {"el": "h1", "class": "@tightHeadline text-display mt-8", "text": "This survey isn't taking answers."},
+        {"el": "p", "class": "@quietText text-lede mt-4", "text": "“{$page.s.title}” is either closed or hasn't gone live yet, so new answers can't be sent."},
+        {"el": "div", "class": "@whisperRule my-10"},
+        {"el": "p", "class": "@quietText", "text": "If someone shared this link with you, ask them whether the survey has a new closing date or a fresh link."},
+        {"el": "a", "class": "@actionLink mt-6 inline-block", "to": "home", "text": "About My Own Survey"}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How it works", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "narrow", "children": [
+          {"el": "h1", "class": "text-display @tightHeadline", "text": "Four steps from a blank page to answers you can read."}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "timeline", "variant": "steps", "items": [
+            {"title": "Build", "text": "Drag multiple choice, rating and text questions onto the canvas and put them in order."},
+            {"title": "Share", "text": "Publish and hand out the short link or its QR code."},
+            {"title": "Collect", "text": "People answer one page at a time, anonymously, once per device."},
+            {"title": "Read", "text": "See how many opened, started and finished, and every answer as it arrives."}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "md", "width": "narrow", "children": [
+          {"el": "a", "to": "register", "class": "@actionLink text-lede", "text": "Create your account and build a survey"}
+        ]}
+      ]},
+      {"id": "help", "surface": "site", "path": "/help", "title": "Help", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Help", "lead": "Short answers about building, sharing and closing surveys."},
+        {"el": "accordion", "variant": "separated", "items": [
+          {"title": "What kinds of question can I ask?", "icon": "ListChecks", "children": [
+            {"el": "p", "class": "@quietText", "text": "Three: multiple choice, rating and text. Drag them from the side list onto the canvas in the builder, and drag them again to change their order."}
+          ]},
+          {"title": "How does the short link work?", "icon": "Link", "children": [
+            {"el": "p", "class": "@quietText", "text": "Each survey has its own address, /s/your-link. You can change it while the survey is a draft; once it is live it is locked, so printed QR codes keep working."}
+          ]},
+          {"title": "What happens on the closing date?", "icon": "CalendarX", "children": [
+            {"el": "p", "class": "@quietText", "text": "A live survey closes by itself when its closing date arrives. You can also close it by hand. Closed surveys take no new answers, but their results stay."}
+          ]},
+          {"title": "What is a scored survey?", "icon": "Award", "children": [
+            {"el": "p", "class": "@quietText", "text": "Turn on scoring and each multiple choice option carries points. When someone finishes, they see their total out of the maximum and the message you wrote for that score band."}
+          ]},
+          {"title": "Can I see who stopped partway?", "icon": "Filter", "children": [
+            {"el": "p", "class": "@quietText", "text": "Yes. Every opened link is counted, answers are saved page by page, and unfinished responses show the last page reached."}
+          ]},
+          {"title": "Do respondents give their name?", "icon": "ShieldCheck", "children": [
+            {"el": "p", "class": "@quietText", "text": "No. Only an anonymous device token is kept, so each device answers once."}
+          ]}
+        ]},
+        {"el": "p", "class": "@quietText mt-10", "children": [
+          "Ready to try it? ",
+          {"el": "a", "class": "@actionLink", "to": "register", "text": "Create your account"}
+        ]}
+      ]},
+      {"id": "privacy", "surface": "site", "path": "/privacy", "title": "Privacy", "layout": "narrow", "view": [
+        {"el": "h1", "class": "@tightHeadline text-display", "text": "We never ask who you are."},
+        {"el": "p", "class": "@quietText text-lede mt-4", "text": "Answering a survey here is anonymous. No name, no email, no account."},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title", "text": "What we keep"},
+          {"el": "p", "class": "mt-3", "text": "One anonymous device token, so each device can finish a survey once. It holds nothing about you."},
+          {"el": "p", "class": "mt-3", "text": "Your answers, page by page, so the survey owner can read results — including answers left unfinished, with the last page you reached."}
+        ]},
+        {"el": "h2", "class": "@tightHeadline text-title mt-10", "text": "What the survey owner sees"},
+        {"el": "p", "class": "@quietText mt-3", "text": "Your answers, when you opened the survey and whether you finished. On a scored survey, your total. Never your identity."}
+      ]},
+      {"id": "respondent-home", "surface": "respond", "path": "/respond", "title": "Respondent home", "roles": "RESPONDENT", "layout": "narrow", "query": {"link": "string"}, "view": [
+        {"el": "use", "view": "answerSlip"},
+        {"el": "h1", "class": "@tightHeadline text-display mt-6", "text": "Hello {$user.firstName}. Surveys open from the link you were sent."},
+        {"el": "p", "class": "@quietText text-lede mt-4", "text": "Whoever made the survey shares a short link, like /s/customer-feedback, or a QR code on a poster. Type the part after /s/ below and we will take you there."},
+        {"el": "form", "class": "mt-10 space-y-4", "action": {"query": "respondent-home"}, "initial": {"link": "$query.link"}, "children": [
+          {"el": "field", "name": "link", "label": "Short link", "placeholder": "customer-feedback", "hint": "Only live surveys take answers. Closed ones will say so."},
+          {"el": "button", "action": "submit", "class": "bg-primary text-primary-foreground rounded-md px-5 py-2.5 font-medium", "text": "Find the survey"}
+        ]},
+        {"el": "div", "when": {"$query.link": {"isNull": false}}, "class": "@ruledRow mt-8 py-4 border-t", "children": [
+          {"el": "p", "class": "text-sm", "children": [
+            {"el": "span", "class": "@quietText", "text": "Ready: "},
+            {"el": "strong", "text": "/s/{$query.link}"}
+          ]},
+          {"el": "a", "class": "@actionLink", "to": {"page": "public-survey", "params": {"slug": "$query.link"}}, "text": "Open survey →"}
+        ]},
+        {"el": "section", "class": "mt-14 space-y-0", "children": [
+          {"el": "h2", "class": "@tightHeadline text-title mb-4", "text": "Good to know"},
+          {"el": "div", "class": "@whisperRule py-4", "children": [
+            {"el": "p", "class": "font-medium", "text": "You stay anonymous"},
+            {"el": "p", "class": "@quietText text-sm mt-1", "text": "Nobody asks for your name or email. Only an anonymous device token is kept, so each device answers once."}
+          ]},
+          {"el": "div", "class": "@whisperRule py-4", "children": [
+            {"el": "p", "class": "font-medium", "text": "Your place is kept page by page"},
+            {"el": "p", "class": "@quietText text-sm mt-1", "text": "Each page you finish is saved. Open the same link on this device to carry on."}
+          ]},
+          {"el": "div", "class": "py-4", "children": [
+            {"el": "p", "class": "font-medium", "text": "Some surveys are scored"},
+            {"el": "p", "class": "@quietText text-sm mt-1", "text": "If the owner turned scoring on, you see your total and their message when you finish."}
+          ]},
+          {"el": "a", "class": "@actionLink text-sm", "to": "privacy", "text": "Read the privacy note"}
+        ]}
+      ]},
+      {"id": "dashboard", "surface": "studio", "path": "/studio", "title": "My surveys", "roles": "OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-6", "children": [
+          {"el": "use", "view": "answerSlip"},
+          {"el": "pageHeader", "title": "My surveys", "lead": "Where your surveys stand this week, in plain words.", "actions": [
+            {"label": "New survey", "to": "survey-new", "icon": "FilePlus2"},
+            {"label": "Completion funnel", "to": "reports", "variant": "outline", "icon": "Filter"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10 max-w-4xl text-title @tightHeadline leading-snug", "children": [
+          "You have ",
+          {"el": "stat", "source": {"entity": "Survey", "filter": {"state": ["LIVE"]}}},
+          " surveys live and ",
+          {"el": "stat", "source": {"entity": "Survey", "filter": {"state": ["DRAFT"]}}},
+          " still in draft. In the last seven days ",
+          {"el": "stat", "source": {"entity": "Response", "period": "7d"}},
+          " people opened a link and ",
+          {"el": "stat", "source": {"entity": "Response", "filter": {"state": ["COMPLETED"]}, "period": "7d"}},
+          " of them finished."
+        ]},
+        {"el": "p", "class": "mt-4 @quietText", "text": "Opened-only and unfinished answers are kept, so you can see where people stop."},
+        {"el": "hr", "class": "my-12 border-border"},
+        {"el": "section", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-4", "children": [
+            {"el": "h2", "class": "text-2xl @tightHeadline", "text": "Taking answers now"},
+            {"el": "a", "to": "surveys", "class": "@actionLink text-sm", "text": "All surveys"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Survey", "filter": {"state": ["LIVE"]}, "sort": "closesOn:asc", "limit": 50},
+            "live": 30,
+            "as": "s",
+            "empty": [
+              {"el": "emptyState", "icon": "Radio", "title": "No survey is live yet", "text": "Publish a draft from its page and its short link starts taking answers.", "action": {"label": "Start a survey", "to": "survey-new"}, "variant": "plain"}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow py-5", "children": [
+                {"el": "div", "class": "min-w-0 flex-1", "children": [
+                  {"el": "a", "to": {"page": "survey-detail", "params": {"id": "$s.id"}}, "class": "text-lg font-semibold text-foreground hover:underline", "text": "{$s.title}"},
+                  {"el": "p", "class": "text-sm @quietText", "text": "/s/{$s.slug} · {$s.responseCount} opened · {$s.completedCount} finished"},
+                  {"el": "div", "class": "mt-2 flex gap-4 text-sm", "children": [
+                    {"el": "a", "to": {"page": "results", "params": {"id": "$s.id"}}, "class": "@actionLink", "text": "Results"},
+                    {"el": "a", "to": {"page": "survey-builder", "params": {"id": "$s.id"}}, "class": "@actionLink", "text": "Build"}
+                  ]}
+                ]},
+                {"el": "div", "class": "text-sm font-medium text-primary", "children": [{"el": "status", "value": "$s.state", "variant": "text"}]},
+                {"el": "qrCode", "variant": "badge", "size": "sm", "to": {"page": "public-survey", "params": {"slug": "$s.slug"}}, "label": "Poster code", "caption": "Opens /s/{$s.slug}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "hr", "class": "my-12 border-border"},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-2xl @tightHeadline mb-4", "text": "Still in draft"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Survey", "filter": {"state": ["DRAFT"]}, "sort": "title:asc", "limit": 50},
+            "as": "d",
+            "empty": [
+              {"el": "p", "class": "@quietText py-4", "text": "No drafts waiting. A new survey starts here until you publish it."}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow py-4", "children": [
+                {"el": "div", "class": "min-w-0 flex-1", "children": [
+                  {"el": "a", "to": {"page": "survey-detail", "params": {"id": "$d.id"}}, "class": "font-semibold text-foreground hover:underline", "text": "{$d.title}"},
+                  {"el": "p", "class": "text-sm @quietText", "text": "/s/{$d.slug}"}
+                ]},
+                {"el": "a", "to": {"page": "survey-builder", "params": {"id": "$d.id"}}, "class": "@actionLink text-sm", "text": "Keep building"},
+                {"el": "qrCode", "variant": "badge", "size": "sm", "to": {"page": "public-survey", "params": {"slug": "$d.slug"}}, "label": "Poster code", "caption": "Works once published"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "hr", "class": "my-12 border-border"},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-2xl @tightHeadline mb-2", "text": "Recently closed"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Closed by hand or on their closing date; their results stay readable."},
+          {"el": "each", "tag": "div", "source": {"entity": "Survey", "filter": {"state": ["CLOSED"]}, "sort": "closesOn:desc", "limit": 5}, "as": "c", "empty": [{"el": "p", "class": "@quietText py-4", "text": "Nothing has closed yet."}], "children": [
+            {"el": "div", "class": "@ruledRow py-3", "children": [
+              {"el": "a", "to": {"page": "results", "params": {"id": "$c.id"}}, "class": "font-medium text-foreground hover:underline", "text": "{$c.title}"},
+              {"el": "span", "class": "text-sm @quietText", "text": "{$c.completedCount} finished · closed"}
+            ]}
+          ]},
+          {"el": "a", "to": "archive", "class": "@actionLink text-sm mt-4 inline-block", "text": "Every closed survey"}
+        ]}
+      ]},
+      {"id": "surveys", "surface": "studio", "path": "/studio/surveys", "title": "Surveys", "roles": "OWNER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every survey you have built, draft, live or closed", "actions": [{"label": "New survey", "to": "survey-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "surveys"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search surveys", "placeholder": "Search surveys"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Survey", "sort": "closesOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Short link", "value": "{$r.slug}"},
+              {"label": "Closes on", "value": "{date:$r.closesOn}", "hide": "sm"},
+              {"label": "Scored", "value": "{$r.scored}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "survey-detail", "params": {"id": "$r.id"}},
+            "caption": "Surveys",
+            "empty": "No surveys yet. Create your first one and share its link."
+          }
+        ]}
+      ]},
+      {"id": "survey-new", "surface": "studio", "path": "/studio/surveys/new", "title": "New survey", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "surveys", "label": "Surveys"}, "lead": "Give it a title and a short link; add questions next"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Survey",
+          "mode": "create",
+          "fields": ["title", "slug", "description", "questions", "scored", "scoreBands", "brandColor", "closesOn"],
+          "onSuccess": {"page": "surveys"}
+        }}
+      ]},
+      {"id": "survey-detail", "surface": "studio", "path": "/studio/surveys/[id]", "title": "Survey", "roles": "OWNER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Survey", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "surveys", "label": "Surveys"},
+          "title": "{$page.r.title}",
+          "lead": "Status, link and latest answers for this survey",
+          "actions": [
+            {"label": "Edit", "to": {"page": "survey-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "surveyFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "responses",
+            "columns": ["deviceId", "state", "lastPage", "submittedAt", "totalScore"],
+            "title": "Responses"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "surveyFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "survey-builder", "surface": "studio", "path": "/studio/surveys/[id]/build", "title": "Build {$page.survey.title}", "roles": "OWNER", "layout": "wide", "load": {"survey": {"entity": "Survey", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "survey-detail", "params": {"id": "$page.survey.id"}}, "label": "Back to the survey"},
+          "title": "{$page.survey.title}",
+          "lead": "Drag multiple choice, rating and text questions from the list onto the canvas, then drag them into the order you want.",
+          "actions": [
+            {"label": "Share", "to": {"page": "survey-share", "params": {"id": "$page.survey.id"}}, "icon": "Share2", "variant": "outline"},
+            {"label": "Scoring", "to": {"page": "survey-scoring", "params": {"id": "$page.survey.id"}}, "icon": "Calculator", "variant": "ghost"}
+          ],
+          "children": [{"el": "div", "children": [{"el": "status", "value": "$page.survey.state"}]}]
+        },
+        {"el": "div", "class": "mt-8 grid gap-10 lg:grid-cols-[1fr_18rem]", "children": [
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "formBuilder", "record": "$page.survey", "field": "questions", "quiz": true, "label": "Questions and points", "when": {"$page.survey.scored": true}},
+            {"el": "formBuilder", "record": "$page.survey", "field": "questions", "label": "Questions", "when": {"not": {"$page.survey.scored": true}}},
+            {"el": "p", "class": "mt-3 text-sm @quietText", "text": "Changes save a moment after you make them. Turn on Scoring to give each option points."}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "section", "class": "@whisperRule pb-6", "children": [
+              {"el": "h2", "class": "text-lg @tightHeadline mb-1", "text": "Brand colour"},
+              {"el": "p", "class": "text-sm @quietText mb-3", "text": "The public survey pages take this colour, so they match your client."},
+              {"el": "colorPicker", "record": "$page.survey", "field": "brandColor", "label": "Survey colour"}
+            ]},
+            {"el": "section", "class": "@whisperRule pb-6", "children": [
+              {"el": "h2", "class": "text-lg @tightHeadline mb-3", "text": "Your surveys, in order"},
+              {"el": "sortableList", "source": {"entity": "Survey", "sort": "title:asc"}, "as": "o", "title": "{$o.title}", "text": "/s/{$o.slug}", "label": "Drag to arrange", "empty": "No other surveys yet."}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-lg @tightHeadline mb-2", "text": "Ready to share?"},
+              {"el": "p", "class": "text-sm @quietText mb-4", "text": "Publishing locks the short link /s/{$page.survey.slug} and starts taking answers."},
+              {"el": "button", "action": {"transition": "surveyFlow.publish", "record": "$page.survey"}, "text": "Publish", "pendingText": "Publishing…", "class": "w-full"},
+              {"el": "a", "to": {"page": "results", "params": {"id": "$page.survey.id"}}, "class": "@actionLink text-sm mt-3 inline-block", "text": "Open results", "when": {"$page.survey.state": ["LIVE", "CLOSED"]}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "survey-edit", "surface": "studio", "path": "/studio/surveys/[id]/edit", "title": "Survey settings", "roles": "OWNER", "layout": "narrow", "load": {"r": {"entity": "Survey", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "surveys", "label": "Surveys"}, "lead": "Change the basics of this survey"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Survey",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["title", "slug", "description", "questions", "scored", "scoreBands", "brandColor", "closesOn"],
+          "onSuccess": {"page": "surveys"}
+        }}
+      ]},
+      {"id": "survey-scoring", "surface": "studio", "path": "/studio/surveys/[id]/scoring", "title": "Scoring", "roles": "OWNER", "layout": "narrow", "load": {"s": {"entity": "Survey", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "answerSlip"},
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "survey-detail", "params": {"id": "$page.s.id"}}, "label": "Back to {$page.s.title}"},
+          "title": "Scoring for {$page.s.title}",
+          "lead": "Turn the survey into a scored assessment and say what each score band means."
+        },
+        {
+          "el": "form",
+          "edit": "$page.s",
+          "fields": [
+            {"name": "scored", "hint": "Each multiple choice option then carries points, set in the builder."},
+            {"name": "scoreBands", "when": {"$form.scored": true}, "hint": "One message per band, for example 0–5 Keep practising, 6–10 Well done."}
+          ],
+          "submit": "Save scoring",
+          "onDone": {"to": {"page": "survey-detail", "params": {"id": "$result.id"}}, "toast": "Scoring saved"}
+        },
+        {"el": "p", "class": "@quietText text-sm mt-4", "text": "Respondents who finish see their total out of the maximum and the message of the band it falls in."}
+      ]},
+      {"id": "survey-share", "surface": "studio", "path": "/studio/surveys/[id]/share", "title": "Share", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Survey", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "surveys", "label": "Surveys"},
+          "title": "{$page.r.title}",
+          "lead": "The link people open to answer",
+          "actions": [
+            {"label": "Edit", "to": {"page": "survey-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "surveyFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "responses",
+            "columns": ["deviceId", "state", "lastPage", "submittedAt", "totalScore"],
+            "title": "Responses"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "surveyFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "results", "surface": "studio", "path": "/studio/surveys/[id]/results", "title": "Results · {$page.s.title}", "roles": "OWNER|ADMIN", "layout": "wide", "load": {"s": {"entity": "Survey", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": {"page": "survey-detail", "params": {"id": "$page.s.id"}}, "label": "Back to the survey"}, "title": "Results for {$page.s.title}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.s.state"}]}
+        ]},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3 items-center @whisperRule pb-8", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "chart", "type": "funnel", "source": {"entity": "Response", "filter": {"where": {"survey": "$page.s"}}, "limit": 100}, "group": "state", "title": "Opened, started, finished"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "use", "view": "dropOffFunnel"},
+            {"el": "p", "class": "@quietText mt-2", "text": "Opened only means the link was opened but no question answered."}
+          ]}
+        ]},
+        {"el": "section", "class": "py-8 @whisperRule", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline", "text": "Answers by question"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Counts read again every few seconds as new answers arrive."},
+          {"el": "chart", "type": "bars", "source": {"entity": "ResponseItem", "limit": 100}, "group": "questionLabel", "title": "Answers per question"}
+        ]},
+        {"el": "section", "class": "py-8", "children": [
+          {"el": "h2", "class": "text-title @tightHeadline mb-4", "text": "Every response"},
+          {
+            "el": "dataTable",
+            "variant": "grid",
+            "source": {"entity": "Response", "filter": {"where": {"survey": "$page.s"}}, "sort": "startedAt:desc", "limit": 100},
+            "as": "r",
+            "columns": [
+              {"label": "Opened at", "value": "{datetime:$r.startedAt}", "sort": "startedAt"},
+              {"label": "Device", "value": "{$r.deviceId}", "hide": "md"},
+              {"label": "Last page reached", "value": "{$r.lastPage}", "sort": "lastPage"},
+              {"label": "Submitted", "value": "{datetime:$r.submittedAt}", "sort": "submittedAt"},
+              {"label": "Score", "value": "{$r.totalScore}", "align": "end", "sort": "totalScore"},
+              {"label": "State", "status": "$r.state"}
+            ],
+            "to": {"page": "response-detail", "params": {"id": "$r.id"}},
+            "filters": ["state"],
+            "export": true,
+            "pageSize": 25,
+            "empty": "No one has opened this survey yet. Share its link from the Share page.",
+            "caption": "Responses"
+          }
+        ]}
+      ]},
+      {"id": "responses", "surface": "studio", "path": "/studio/responses", "title": "All responses", "roles": "OWNER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every attempt at any of your surveys"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "responses"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search responses", "placeholder": "Search responses"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Response", "sort": "startedAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Survey", "value": "{$r.survey}"},
+              {"label": "Opened at", "value": "{date:$r.startedAt}"},
+              {"label": "Last page reached", "value": "{$r.lastPage}", "hide": "sm"},
+              {"label": "Submitted at", "value": "{date:$r.submittedAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "response-detail", "params": {"id": "$r.id"}},
+            "caption": "All responses",
+            "empty": "Nothing has been answered yet."
+          }
+        ]}
+      ]},
+      {"id": "response-detail", "surface": "studio", "path": "/studio/responses/[id]", "title": "Response", "roles": "OWNER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Response", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "responses", "label": "All responses"}, "title": "{$page.r.deviceId}", "lead": "One anonymous device's answers", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "responseFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "items",
+            "columns": ["questionId", "questionLabel", "choice", "ratingValue", "textValue", "points"],
+            "title": "Items"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "responseFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "answers", "surface": "studio", "path": "/studio/answers", "title": "Answers", "roles": "OWNER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Each answer given to each question"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "answers"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search answers", "placeholder": "Search answers"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "ResponseItem", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Response", "value": "{$r.response}"},
+              {"label": "Question label", "value": "{$r.questionLabel}"},
+              {"label": "Kind", "value": "{$r.kind}", "hide": "sm"},
+              {"label": "Choice", "value": "{$r.choice}", "hide": "sm"},
+              {"label": "Rating value", "value": "{$r.ratingValue}", "hide": "sm"}
+            ],
+            "caption": "Answers",
+            "empty": "No answers recorded yet."
+          }
+        ]}
+      ]},
+      {"id": "archive", "surface": "studio", "path": "/studio/archive", "title": "Closed surveys", "roles": "OWNER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Surveys no longer taking answers", "actions": [{"label": "New survey", "to": "survey-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "archive"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search surveys", "placeholder": "Search surveys"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Survey", "sort": "closesOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Short link", "value": "{$r.slug}"},
+              {"label": "Closes on", "value": "{date:$r.closesOn}", "hide": "sm"},
+              {"label": "Scored", "value": "{$r.scored}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "survey-detail", "params": {"id": "$r.id"}},
+            "caption": "Closed surveys",
+            "empty": "No closed surveys yet."
+          }
+        ]}
+      ]},
+      {"id": "reports", "surface": "studio", "path": "/studio/reports", "title": "Completion funnel", "roles": "OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-8", "children": [
+          {"el": "pageHeader", "title": "Completion funnel", "lead": "Every survey together: who opened a link, who answered the first page, who reached the end."},
+          {"el": "use", "view": "dropOffFunnel"}
+        ]},
+        {"el": "div", "class": "mt-10 max-w-4xl text-title @tightHeadline leading-snug", "children": [
+          "Across all surveys ",
+          {"el": "stat", "source": {"entity": "Response"}},
+          " links were opened, ",
+          {"el": "stat", "source": {"entity": "Response", "filter": {"state": ["STARTED", "COMPLETED"]}}},
+          " people answered at least one page and ",
+          {"el": "stat", "source": {"entity": "Response", "filter": {"state": ["COMPLETED"]}}},
+          " finished."
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "chart", "source": {"entity": "Response", "limit": 100}, "type": "funnel", "group": "state", "field": "count", "title": "Opened, started, finished", "variant": "bare"},
+          {"el": "chart", "source": {"entity": "Response", "filter": {"state": ["OPENED", "STARTED"]}, "limit": 100}, "type": "bars", "group": "lastPage", "field": "count", "title": "Where unfinished answers stopped (last page reached)", "variant": "bare"}
+        ]},
+        {"el": "hr", "class": "my-12 border-border"},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-2xl @tightHeadline mb-1", "text": "Completion by survey"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Opened against finished for each survey. Open one to read its answers."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Survey", "sort": "title:asc"},
+            "as": "s",
+            "columns": [
+              {"label": "Survey", "value": "{$s.title}", "sort": "title"},
+              {"label": "Short link", "value": "/s/{$s.slug}", "hide": "md"},
+              {"label": "Opened", "value": "{$s.responseCount}", "align": "end"},
+              {"label": "Finished", "value": "{$s.completedCount}", "align": "end"},
+              {"label": "State", "status": "$s.state"}
+            ],
+            "to": {"page": "results", "params": {"id": "$s.id"}},
+            "filters": ["state"],
+            "search": true,
+            "empty": "No surveys yet. Start one and share its link to fill this funnel.",
+            "caption": "Completion by survey"
+          }
+        ]},
+        {"el": "hr", "class": "my-12 border-border"},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-2xl @tightHeadline mb-1", "text": "Left partway"},
+          {"el": "p", "class": "@quietText mb-4", "text": "Unfinished answers are kept. The last page reached shows where each person stopped."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Response", "filter": {"state": ["OPENED", "STARTED"]}, "sort": "startedAt:desc"},
+            "as": "r",
+            "columns": [
+              {"label": "Survey", "value": "{$r.survey}"},
+              {"label": "Opened at", "value": "{datetime:$r.startedAt}", "sort": "startedAt"},
+              {"label": "Last page", "value": "{$r.lastPage}", "align": "end", "sort": "lastPage"},
+              {"label": "State", "status": "$r.state"}
+            ],
+            "to": {"page": "response-detail", "params": {"id": "$r.id"}},
+            "pageSize": 25,
+            "empty": "Everyone who started has finished.",
+            "caption": "Unfinished responses"
+          }
+        ]}
+      ]},
+      {"id": "notifications", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "roles": "OWNER|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "studio", "path": "/studio/settings", "title": "Settings", "roles": "OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your name, password and how the studio looks, light or dark."},
+        {"el": "section", "class": "@whisperRule flex items-center justify-between gap-4 py-6", "children": [
+          {"el": "p", "class": "@quietText", "text": "Appearance: switch the studio between light and dark."},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "answerSlip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 18, "y": 12, "width": 60, "height": 72, "rx": 8, "fill": "surface", "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 34, "cy": 36, "r": 7, "fill": "none", "stroke": "border", "strokeWidth": 3},
+          {"kind": "polyline", "points": "30,36 33,40 39,31", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 48, "y1": 36, "x2": 66, "y2": 36, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 34, "cy": 58, "r": 7, "fill": "none", "stroke": "border", "strokeWidth": 3},
+          {"kind": "line", "x1": 48, "y1": 58, "x2": 60, "y2": 58, "stroke": "muted", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "dropOffFunnel": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 16, "width": 80, "height": 16, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 18, "y": 40, "width": 60, "height": 16, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 30, "y": 64, "width": 36, "height": 16, "rx": 4, "fill": "primary", "stroke": "primary", "strokeWidth": 2}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24 space-y-6", "children": [
+        {"el": "use", "view": "answerSlip"},
+        {"el": "h1", "class": "text-title @tightHeadline", "text": "This page isn't on the slip."},
+        {"el": "p", "class": "@quietText", "text": "The address may be mistyped, or the survey link was changed while it was a draft. Ask whoever shared it for the current link."},
+        {"el": "a", "to": "home", "class": "@actionLink", "text": "Back to the start"}
+      ]}
+    ]
+  }
+}

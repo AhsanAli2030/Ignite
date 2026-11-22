@@ -1,0 +1,132 @@
+{
+  "v": 1,
+  "id": "big-windows-off-centre-9cb9",
+  "status": "proven",
+  "origin": "c65c47cf5ee1",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "A single pale canvas of off-centre text broken only by a few full-screen dimmed photographs with words at their foot, and one long passage of very large stepping lines.",
+    "suits": "Service organisations, practices and clinics, family-run businesses and community groups whose visitors may be anxious and need calm, human, uncluttered guidance towards one action.",
+    "avoid": "Organisations with a lot to show at once, such as catalogues, marketplaces, news or data-heavy sites, and brands that need loud, dense or playful presentation.",
+    "mood": "calm, unhurried, reassuring, human",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "clinic",
+      "practice",
+      "health services",
+      "family business",
+      "local services",
+      "care provider",
+      "community organisation",
+      "consultancy",
+      "studio",
+      "professional services"
+    ]
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "continuous",
+    "lists": "big-type",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "picture-scene",
+    "header": "utility-strip",
+    "footer": "colophon",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Big Windows Off-Centre",
+    "idea": "One unbroken pale page of plain words set off-centre, opening onto huge full-width photographic windows of real people, naming one thing at a time so nobody feels overwhelmed.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "Words live on one unbroken page: every text section is `<Section tone=\"canvas\" pad=\"lg\">` with `<Container width=\"wide\" className=\"grid gap-8 md:grid-cols-12\">`. Never `tone=\"surface\"`, never `tone=\"accent\"`, no cards, panels, borders between sections or shadows.",
+      "Blocks always sit off the page's middle and no two share a width: a heading is `md:col-span-5`, its text `md:col-start-7 md:col-span-5`; the next section reverses the weight, with a heading at `md:col-start-4 md:col-span-8`.",
+      "A window is a full-width picture with words over it: `<Section tone=\"ink\" pad=\"none\" className=\"relative flex min-h-[80svh] items-end overflow-hidden\">` holding `Photo fill` with `className=\"absolute inset-0\"` and `imgClassName=\"opacity-55\"`, then a `relative` `Container width=\"wide\"` with `py-12 md:py-20`. No gap or margin around it.",
+      "Words in a window sit in a block `md:w-7/12`, at the foot, either at the left or pushed by `md:ml-auto`. At most one heading and one `text-lede` sentence.",
+      "Windows come singly, separated by at least one canvas section, and a page has two or three including its ending. Never put two pictures in a row or side by side.",
+      "Density is low: one idea to a section, reading text capped at `max-w-[58ch]`, one action in view. At 390 px every grid is one column, the offsets disappear, and windows stay `min-h-[80svh]`."
+    ],
+    "headings": "Section headings are `text-title font-heading font-medium` in sentence case with `max-w-[18ch]`, and read as a whole reassuring sentence. Any small label above a heading or item is quiet sentence case, `text-sm text-muted`, never uppercase or tracked and never in a pill.",
+    "lists": "Items, team members and opening hours are stacked as very large lines with no cards, dividers or icons: each item is `font-heading text-[clamp(2.5rem,8vw,7rem)] leading-[1.02]` with one plain `text-lede text-muted max-w-[44ch] mt-3` sentence below, spaced `space-y-16 md:space-y-24`. Items step across the page in turn using `md:ml-[8%]`, `md:ml-[33%]` and `md:ml-0`, so no column forms; words in the large line stay under 12 letters each. Questions use `Accordion` with `text-title` titles.",
+    "pictures": "Pictures are always full-width windows with words over them, never small, framed, rounded or in a grid. Choose photographs of people and everyday moments that are easy to picture, such as relaxed smiles and laughter, and never tools or close-ups of objects. Each is dimmed by `imgClassName=\"opacity-55\"` on `tone=\"ink\"`, with useful `position` and `sizes=\"100vw\"`, and the first has `priority`.",
+    "tones": [
+      "canvas",
+      "ink"
+    ],
+    "toneRule": "Text sections stay on `canvas`, so the page never becomes coloured bands; `ink` appears only as the Section behind a photograph, and accent appears only on the header strip, buttons and link hovers.",
+    "scales": [
+      "display",
+      "editorial"
+    ],
+    "radius": [
+      0,
+      6
+    ],
+    "buttons": [
+      "pill"
+    ],
+    "buttonRule": "The main action is a solid `LinkButton size=\"lg\"` with no arrow, once per section at most, placed under its words and never stretched full width. Secondary links are `underline underline-offset-4`, and a large item line that links shows `hover:text-accent transition-colors` only if it stays large and legible.",
+    "moves": [
+      "reveal",
+      "split-text",
+      "parallax",
+      "stagger"
+    ],
+    "fonts": [
+      [
+        "fraunces",
+        "figtree"
+      ],
+      [
+        "newsreader",
+        "albert-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet pale field for every text section, ink appears only behind a dimmed photograph, and the accent marks the header strip, the one action and link hovers."
+    ],
+    "heroes": [
+      "A window `min-h-[85svh]` with a photograph of people, `SplitText as=\"h1\" by=\"line\"` at `text-display` in a block `md:w-7/12` at the lower left, one `text-lede` sentence, and the `Book an appointment` button. The words stay at the foot and wrap inside the screen at 390 px."
+    ],
+    "innerOpenings": [
+      "No window: a canvas `Section pad=\"lg\"` with the `h1` at `text-display` in `md:col-span-8` and a `text-lede` sentence at `md:col-start-7 md:col-span-5` below it. Content follows directly, and the page's picture waits until later."
+    ],
+    "closings": [
+      "Every page ends on a final window `min-h-[80svh]` with a warm photograph, a short `text-title` invitation at the lower right with `md:ml-auto md:w-6/12`, and the booking button. On Book an Appointment, the `SiteForm` sits above it on canvas and the window carries the phone number and address instead of a button."
+    ],
+    "headers": [
+      "`ScrollHeader className=\"bg-canvas\"` holds a `bg-accent text-accent-ink text-sm` strip `h-10` led by \"Need help? Call\" with `site.contact.phone`, falling back to a link to the booking page, then a row `h-16` below with `Logo` left and links right, or `MobileMenu` below `md`. The strip stays one short line at 390 px, and the header sits above the opening window, never over it."
+    ],
+    "footers": [
+      "A small colophon block on canvas, `<Section as=\"footer\" pad=\"sm\">` with a `Container width=\"wide\"` holding `md:ml-[33%] max-w-md space-y-2 text-sm text-muted`: `Logo`, the address, phone and email, a short wrapped row of `site.footer.columns` links, then the note. No columns or large type."
+    ],
+    "rhythms": [
+      "Slow alternation: generous off-centre words, then one huge quiet window, then words again. The big-type list is the page's single long passage, and only the first heading uses `SplitText`."
+    ],
+    "pageShape": "Home leads with a window, reassurance and the booking action. Then come a short welcome for every age, a big-type list of 4 to 6 items in plain names, a window with one sentence taken only from the brief, how to get help, a short team or location section, and a final picture invitation. Headings are short sentences, item text is one sentence, and there is no `eyebrow` unless it is truly useful.",
+    "example": "On a canvas `Section pad=\"lg\"`, a `md:col-span-5` `text-title` heading sits at the left with a `text-lede` sentence at `md:col-start-7 md:col-span-5`. Below, `Stagger` brings in items as `text-[clamp(2.5rem,8vw,7rem)]` lines stepping through `md:ml-[8%]`, `md:ml-[33%]` and `md:ml-0`, each followed by one `text-lede text-muted` sentence. At 390 px the offsets vanish and the lines wrap between words in one left-aligned column."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every picture on the site is a `IdeaWindow` from `@/components/idea-window`, which already places the horizon mark above its words, so use `kind=\"opening\"` for the home hero, `left` or `right` mid-page and `ending` for the last section; the mark may also appear alone at `size={40}` above one heading per page, or very large once as a page's memorable moment. Section headings are `text-title font-heading font-medium max-w-[18ch]`, sentence case, written as one whole reassuring sentence, set off-centre on the 12-column grid with no two neighbouring blocks at the same width or start; small text is quiet sentence case in `text-sm text-muted`, never uppercase, tracked or in a pill. Repeated things (items, team members, opening hours) always use `StepLines` from `@/components/step-lines`, the site's single long passage of very large stepping lines, with no cards, icons or dividers. Buttons are a solid pill `LinkButton size=\"lg\"` without an arrow, at most one per section, which softens on hover through its own colours and never moves; secondary links are `underline underline-offset-4` and turn `hover:text-accent transition-colors`. Numerals such as phone numbers and times are set plainly in the words around them, in `font-body` with `tabular-nums` for times and at heading size only when a phone number is the point of the section, and nothing counts up. Every text section is `Section tone=\"canvas\" pad=\"lg\"` so the page stays one unbroken pale sheet, and `ink` appears only behind a photograph inside a window, with `accent` kept to the header strip, buttons and link hovers. The site speaks quietly in one `text-lede text-muted` sentence off-centre with wide empty space around it, and at its strongest in a full-screen window or a very large `StepLines` line; a composer may break any one of these rules for a page's single memorable moment, so long as it still feels unhurried."
+  },
+  "chrome": {
+    "header": "`ScrollHeader className=\"bg-canvas\"` stays in normal flow above the opening window, never over it, and does not hide on scroll, so help is always in reach. On top is a `bg-accent text-accent-ink text-sm` strip `h-10` with one short line, \"Need help? Call\" and `site.contact.phone` as a `tel:` link (falling back to a link to /book if the phone is empty), left-aligned in a `Container width=\"wide\"` and kept to one line at 390 px. Below it is a row `h-16` with `Logo` on the left beside nothing else, and `ActiveLink`s on the right in `text-muted hover:text-accent` with `text-ink` for the open page, swapping to `MobileMenu` with `site.nav.links` and `site.nav.cta` below `md`; on scroll the row gains only `bg-canvas/95 backdrop-blur-md`, with no border or shadow.",
+    "footer": "A small colophon on the unbroken page: `<Section as=\"footer\" pad=\"sm\">` with a `Container width=\"wide\"` holding one block, `md:ml-[33%] max-w-md space-y-2 text-sm text-muted`, on phones simply left-aligned at the gutter. In order it holds `IdeaMark size={40}` above `Logo`, then the address, phone and email from `site.contact`, each only if set and with no invented details, then a short wrapped row of `site.footer.columns` links with `underline underline-offset-4 hover:text-accent`, and last `site.footer.note`. No columns, column titles, large type or borders."
+  },
+  "pieces": [
+    {
+      "file": "idea-window.tsx",
+      "role": "device"
+    },
+    {
+      "file": "step-lines.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

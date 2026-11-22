@@ -1,0 +1,401 @@
+{
+  "gaps": [
+    {
+      "need": "Tailors see only their assigned orders, and the assigned tailor is notified",
+      "why": "TAILOR signs up by invitation. A role that is invited can't have a profile entity, so a tailor's account can't be reliably linked to their TailorProfile.",
+      "closest": "TailorProfile has an optional user link, and Order.tailor points at TailorProfile. The owner assigns tailors. Tailors can list and read all orders, because no ownership scope is possible."
+    },
+    {
+      "need": "Test C17: Customer cannot change measurements",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Non-positive measurement is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Removing a payment recalculates the balance",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Tailor takes an assigned order to ready",
+      "why": "no route \"me/tailor-profile\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C9: Tailor cannot move someone else's order",
+      "why": "no route \"me/tailor-profile\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: Tailor cannot hand over or cancel",
+      "why": "no route \"me/tailor-profile\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C20: Assigning a tailor notifies them",
+      "why": "no route \"me/tailor-profile\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C19: Tailor sees measurements and only his jobs",
+      "why": "no route \"me/tailor-profile\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 22,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1981,
+        "error": "CUSTOMER GET tailor-profiles: expected 403, got 401"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 0,
+        "error": "list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 188
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 93
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C26",
+        "name": "Finished orders cannot move",
+        "ok": false,
+        "ms": 7,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C1",
+        "name": "Owner records Ayesha's wedding dress order",
+        "ok": false,
+        "ms": 4,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C2",
+        "name": "Promised date before order date is refused",
+        "ok": false,
+        "ms": 4,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C3",
+        "name": "Advance payment recorded",
+        "ok": false,
+        "ms": 4,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Balance paid in full",
+        "ok": false,
+        "ms": 5,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Hand over when fully paid",
+        "ok": false,
+        "ms": 16,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Payment larger than balance is refused",
+        "ok": false,
+        "ms": 3,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Cancelling needs a note",
+        "ok": false,
+        "ms": 11,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "Zero payment is refused",
+        "ok": false,
+        "ms": 4,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "A ready order cannot be cancelled",
+        "ok": false,
+        "ms": 9,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C7",
+        "name": "Payment on a cancelled order is refused",
+        "ok": false,
+        "ms": 4,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C16",
+        "name": "Customer sees only her own orders",
+        "ok": false,
+        "ms": 10,
+        "error": "bad target \"seed-order-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C18",
+        "name": "Tailor cannot record orders or payments",
+        "ok": false,
+        "ms": 24,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Another customer's measurements cannot be used",
+        "ok": false,
+        "ms": 4,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Zero price is refused",
+        "ok": false,
+        "ms": 15,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Stages cannot be skipped",
+        "ok": false,
+        "ms": 3,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C23",
+        "name": "Outstanding balances per order",
+        "ok": false,
+        "ms": 8,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C24",
+        "name": "A customer signs herself up",
+        "ok": false,
+        "ms": 103,
+        "error": "step 1 (GET me/customer-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C12",
+        "name": "Hand over with balance due is allowed",
+        "ok": false,
+        "ms": 2,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-17T17:01:10.090Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: CUSTOMER GET tailor-profiles: expected 403, got 401"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Finished orders cannot move\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Owner records Ayesha's wedding dress order\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Promised date before order date is refused\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Advance payment recorded\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Balance paid in full\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Hand over when fully paid\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Payment larger than balance is refused\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Cancelling needs a note\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Zero payment is refused\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"A ready order cannot be cancelled\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Payment on a cancelled order is refused\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Customer sees only her own orders\" failed: bad target \"seed-order-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Tailor cannot record orders or payments\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Another customer's measurements cannot be used\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Zero price is refused\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Stages cannot be skipped\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Outstanding balances per order\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"A customer signs herself up\" failed: step 1 (GET me/customer-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Hand over with balance due is allowed\" failed: find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "stitchtrack",
+    "database": "stitchtrack_proof_mwkxy8dl4x",
+    "passed": 0,
+    "failed": 7,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Owner records Ayesha's wedding dress order",
+        "ok": false,
+        "ms": 196,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C3",
+        "name": "Advance payment recorded",
+        "ok": false,
+        "ms": 8,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Balance paid in full",
+        "ok": false,
+        "ms": 7,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Hand over when fully paid",
+        "ok": false,
+        "ms": 24,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C16",
+        "name": "Customer sees only her own orders",
+        "ok": false,
+        "ms": 147,
+        "error": "bad target \"seed-order-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C23",
+        "name": "Outstanding balances per order",
+        "ok": false,
+        "ms": 11,
+        "error": "find CustomerProfile:fullName=Ayesha Khan: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C24",
+        "name": "A customer signs herself up",
+        "ok": false,
+        "ms": 140,
+        "error": "step 1 (GET me/customer-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "kind": "registration",
+  "name": "walkerSignup",
+  "role": "WALKER",
+  "principal": "WalkerProfile",
+  "userField": "user",
+  "email": "email",
+  "password": {"minLength": 8},
+  "fields": {"displayName": {"required": true, "max": 120}, "bio": {"required": true}, "neighbourhood": {"required": true}, "ratePerHour": {"required": true}, "maxDogs": {"required": true}, "phone": {}},
+  "after": [
+    {"assert": {"$principal.ratePerHour": {"gt": 0}}, "message": "Your rate per hour must be more than zero.", "status": 400},
+    {"assert": {"$principal.maxDogs": {"gte": 1}}, "message": "You must take at least one dog per walk.", "status": 400},
+    {"notify": {
+      "to": "$user.id",
+      "title": "Thanks for applying, {$principal.displayName}. We'll review your profile soon."
+    }},
+    {"notify": {
+      "to": {"roles": ["ADMIN"]},
+      "title": "{$principal.displayName} applied to join as a walker",
+      "kind": "approvals"
+    }}
+  ]
+}

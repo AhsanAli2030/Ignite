@@ -1,0 +1,418 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C27", "title": "Counting can't start with no lines", "rules": ["R20"], "actors": {"sc": {"role": "STOCK_CONTROLLER"}}, "steps": [
+    {"as": "sc", "do": "stocktakeFlow.startCount", "on": "ref:Stocktake:title=November aisle A cycle count", "expect": "refused"},
+    {"read": "Stocktake", "on": "ref:Stocktake:title=November aisle A cycle count", "as": "sc", "save": "row", "check": [{"path": "$row.state", "equals": "DRAFT"}]}
+  ]},
+  {
+    "id": "C1",
+    "title": "Priya receives a box onto a shelf",
+    "rules": ["R5", "R1"],
+    "actors": {"f": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {"as": "f", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1004",
+        "quantity": 40,
+        "location": "ref:Location:code=LOC-1004",
+        "confirm": true
+      }},
+      {"as": "f", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1004",
+        "scannedBarcode": "PRO-1004",
+        "quantity": 24,
+        "location": "ref:Location:code=LOC-1004",
+        "confirm": true
+      }},
+      {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1004", "location": "ref:Location:code=LOC-1004"}, "as": "f", "save": "lv", "check": [
+        {"path": "$lv.total", "equals": 1},
+        {"path": "$lv.data.0.quantity", "equals": 64}
+      ]},
+      {"list": "StockMovement", "query": {"product": "ref:Product:sku=PRO-1004", "toLocation": "ref:Location:code=LOC-1004"}, "as": "f", "save": "mv", "check": [
+        {"path": "$mv.total", "equals": 2}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C2",
+    "title": "Receiving onto a new shelf starts one stock level",
+    "rules": ["R5", "R11"],
+    "actors": {"f": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {"as": "f", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1004",
+        "quantity": 10,
+        "location": "ref:Location:code=LOC-1001",
+        "confirm": true
+      }},
+      {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1004", "location": "ref:Location:code=LOC-1001"}, "as": "f", "save": "a", "check": [
+        {"path": "$a.total", "equals": 1},
+        {"path": "$a.data.0.quantity", "equals": 10}
+      ]},
+      {"as": "f", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1004",
+        "quantity": 5,
+        "location": "ref:Location:code=LOC-1001",
+        "confirm": true
+      }},
+      {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1004", "location": "ref:Location:code=LOC-1001"}, "as": "f", "save": "b", "check": [
+        {"path": "$b.total", "equals": 1},
+        {"path": "$b.data.0.quantity", "equals": 15}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C3", "title": "Unknown barcode warns and records nothing", "rules": ["R6"], "actors": {"f": {"role": "FLOOR_STAFF"}}, "steps": [
+    {
+      "as": "f",
+      "do": "receiveStock",
+      "with": {"product": "ref:Product:sku=PRO-1002", "scannedBarcode": "UNKNOWN-{uid}", "quantity": 5, "location": "ref:Location:code=LOC-1004"},
+      "expect": "refused"
+    },
+    {"list": "StockMovement", "query": {"product": "ref:Product:sku=PRO-1002", "toLocation": "ref:Location:code=LOC-1004"}, "as": "f", "save": "mv", "check": [
+      {"path": "$mv.total", "equals": 0}
+    ]},
+    {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1002", "location": "ref:Location:code=LOC-1004"}, "as": "f", "save": "lv", "check": [
+      {"path": "$lv.total", "equals": 0}
+    ]}
+  ]},
+  {
+    "id": "C37",
+    "title": "Sent back for recount keeps the counts",
+    "rules": ["R26", "R27", "R22"],
+    "actors": {"m": {"role": "STOCK_CONTROLLER"}, "e": {"role": "MANAGER"}},
+    "steps": [
+      {"as": "m", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1001",
+        "quantity": 100,
+        "location": "ref:Location:code=LOC-1001",
+        "confirm": true
+      }},
+      {"as": "m", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1003",
+        "quantity": 250,
+        "location": "ref:Location:code=LOC-1002",
+        "confirm": true
+      }},
+      {"read": "Stocktake", "on": "ref:Stocktake:title=November aisle A cycle count", "as": "m", "save": "st"},
+      {"as": "m", "do": "stocktakeFlow.startCount", "on": "$st"},
+      {
+        "as": "m",
+        "do": "addLine",
+        "on": "$st",
+        "with": {"product": "ref:Product:sku=PRO-1001", "location": "ref:Location:code=LOC-1001"},
+        "save": "l1"
+      },
+      {
+        "as": "m",
+        "do": "addLine",
+        "on": "$st",
+        "with": {"product": "ref:Product:sku=PRO-1003", "location": "ref:Location:code=LOC-1002"},
+        "save": "l2"
+      },
+      {"as": "m", "do": "setCount", "on": "$l1", "with": {"count": 97}},
+      {"as": "m", "do": "setCount", "on": "$l2", "with": {"count": 255}},
+      {"as": "m", "do": "stocktakeFlow.submit", "on": "$st"},
+      {"as": "e", "do": "stocktakeFlow.sendBack", "on": "$st", "with": {"note": "Recount A-01-03"}},
+      {"read": "Stocktake", "on": "$st", "as": "m", "save": "s2", "check": [{"path": "$s2.state", "equals": "COUNTING"}]},
+      {"read": "StocktakeLine", "on": "$l1", "as": "m", "save": "a1", "check": [
+        {"path": "$a1.previousCountedQty", "equals": 97},
+        {"path": "$a1.countedQty", "equals": 97},
+        {"path": "$a1.overLimit", "equals": true}
+      ]},
+      {"read": "StocktakeLine", "on": "$l2", "as": "m", "save": "a2", "check": [
+        {"path": "$a2.previousCountedQty", "equals": 255},
+        {"path": "$a2.countedQty", "equals": 255},
+        {"path": "$a2.overLimit", "equals": false}
+      ]},
+      {"as": "m", "do": "setCount", "on": "$l1", "with": {"count": 99}},
+      {"read": "StocktakeLine", "on": "$l1", "as": "m", "save": "b1", "check": [
+        {"path": "$b1.overLimit", "equals": false},
+        {"path": "$b1.previousCountedQty", "equals": 97}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C4", "title": "Confirming past an unknown barcode means picking the product", "rules": ["R6"], "actors": {"f": {"role": "FLOOR_STAFF"}}, "steps": [
+    {
+      "as": "f",
+      "do": "receiveStock",
+      "with": {"product": "ref:Product:sku=PRO-1002", "scannedBarcode": "UNKNOWN-{uid}", "quantity": 6, "location": "ref:Location:code=LOC-1003"},
+      "expect": "refused"
+    },
+    {"as": "f", "do": "receiveStock", "with": {
+      "product": "ref:Product:sku=PRO-1002",
+      "scannedBarcode": "UNKNOWN-{uid}",
+      "quantity": 6,
+      "location": "ref:Location:code=LOC-1003",
+      "confirm": true
+    }},
+    {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1002", "location": "ref:Location:code=LOC-1003"}, "as": "f", "save": "lv", "check": [
+      {"path": "$lv.data.0.quantity", "equals": 6}
+    ]}
+  ]},
+  {"id": "C6", "title": "Large quantity warning above 10 times reorder level", "rules": ["R6", "R32"], "actors": {"f": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "f", "do": "receiveStock", "with": {
+      "product": "ref:Product:sku=PRO-1001",
+      "quantity": 20,
+      "location": "ref:Location:code=LOC-1003"
+    }},
+    {
+      "as": "f",
+      "do": "receiveStock",
+      "with": {"product": "ref:Product:sku=PRO-1001", "quantity": 21, "location": "ref:Location:code=LOC-1003"},
+      "expect": "refused"
+    },
+    {"as": "f", "do": "receiveStock", "with": {
+      "product": "ref:Product:sku=PRO-1004",
+      "quantity": 5000,
+      "location": "ref:Location:code=LOC-1004",
+      "confirm": false
+    }}
+  ]},
+  {"id": "C38", "title": "Cancelling changes no stock", "rules": ["R19", "R33"], "actors": {"m": {"role": "STOCK_CONTROLLER"}}, "steps": [
+    {"read": "Stocktake", "on": "ref:Stocktake:title=October full warehouse count", "as": "m", "save": "st"},
+    {"read": "Stocktake", "on": "ref:Stocktake:title=Goods-in bay spot check", "as": "m", "save": "sub"},
+    {"list": "StockMovement", "query": {"limit": 1}, "as": "m", "save": "mv0"},
+    {"as": "m", "do": "stocktakeFlow.cancel", "on": "$st", "expect": 400},
+    {"as": "m", "do": "stocktakeFlow.cancel", "on": "$sub", "with": {"note": "Not needed"}, "expect": "refused"},
+    {"as": "m", "do": "stocktakeFlow.cancel", "on": "$st", "with": {"note": "Cancelled by mistake count"}},
+    {"read": "Stocktake", "on": "$st", "as": "m", "save": "after", "check": [{"path": "$after.state", "equals": "CANCELLED"}]},
+    {"list": "StockMovement", "query": {"limit": 1}, "as": "m", "save": "mv1", "check": [{"path": "$mv1.total", "equals": "$mv0.total"}]}
+  ]},
+  {"id": "C39", "title": "Approved is final", "rules": ["R19"], "actors": {"m": {"role": "STOCK_CONTROLLER"}, "e": {"role": "MANAGER"}}, "steps": [
+    {"read": "Stocktake", "on": "ref:Stocktake:title=Mezzanine quarterly count", "as": "m", "save": "st"},
+    {"as": "m", "do": "stocktakeFlow.startCount", "on": "$st"},
+    {
+      "as": "m",
+      "do": "addLine",
+      "on": "$st",
+      "with": {"product": "ref:Product:sku=PRO-1004", "location": "ref:Location:code=LOC-1004"},
+      "save": "l"
+    },
+    {"as": "m", "do": "stocktakeFlow.submitAndApply", "on": "$st"},
+    {"as": "e", "do": "stocktakeFlow.sendBack", "on": "$st", "with": {"note": "Again"}, "expect": "refused"},
+    {"as": "e", "do": "stocktakeFlow.cancel", "on": "$st", "with": {"note": "Cancel it"}, "expect": "refused"},
+    {"as": "m", "do": "setCount", "on": "$l", "with": {"count": 1}, "expect": "refused"},
+    {"read": "Stocktake", "on": "$st", "as": "m", "save": "after", "check": [{"path": "$after.state", "equals": "APPROVED"}]}
+  ]},
+  {"id": "C8", "title": "Zero, minus or part quantities are refused", "rules": ["R3"], "actors": {"f": {"role": "FLOOR_STAFF"}}, "steps": [
+    {
+      "as": "f",
+      "do": "receiveStock",
+      "with": {"product": "ref:Product:sku=PRO-1003", "quantity": 0, "location": "ref:Location:code=LOC-1002", "confirm": true},
+      "expect": "refused"
+    },
+    {
+      "as": "f",
+      "do": "receiveStock",
+      "with": {"product": "ref:Product:sku=PRO-1003", "quantity": -4, "location": "ref:Location:code=LOC-1002", "confirm": true},
+      "expect": "refused"
+    },
+    {
+      "as": "f",
+      "do": "receiveStock",
+      "with": {"product": "ref:Product:sku=PRO-1003", "quantity": 2.5, "location": "ref:Location:code=LOC-1002", "confirm": true},
+      "expect": "refused"
+    },
+    {
+      "as": "f",
+      "do": "moveStock",
+      "with": {"product": "ref:Product:sku=PRO-1003", "from": "ref:Location:code=LOC-1002", "to": "ref:Location:code=LOC-1001", "quantity": 0, "confirm": true},
+      "expect": "refused"
+    },
+    {
+      "as": "f",
+      "do": "moveStock",
+      "with": {"product": "ref:Product:sku=PRO-1003", "from": "ref:Location:code=LOC-1002", "to": "ref:Location:code=LOC-1001", "quantity": -4, "confirm": true},
+      "expect": "refused"
+    },
+    {
+      "as": "f",
+      "do": "moveStock",
+      "with": {"product": "ref:Product:sku=PRO-1003", "from": "ref:Location:code=LOC-1002", "to": "ref:Location:code=LOC-1001", "quantity": 2.5, "confirm": true},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C40", "title": "Floor staff don't see the audit and stocktake screens", "rules": ["R28"], "actors": {"p": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"list": "StockMovement", "query": {"limit": 5}, "as": "p", "expect": 403},
+    {"list": "Stocktake", "query": {"limit": 5}, "as": "p", "expect": 403},
+    {"list": "StocktakeLine", "query": {"limit": 5}, "as": "p", "expect": 403}
+  ]},
+  {"id": "C46", "title": "A negative count is refused", "rules": ["R21", "R2"], "actors": {"m": {"role": "STOCK_CONTROLLER"}}, "steps": [
+    {"read": "Stocktake", "on": "ref:Stocktake:title=November aisle A cycle count", "as": "m", "save": "st"},
+    {
+      "as": "m",
+      "do": "addLine",
+      "on": "$st",
+      "with": {"product": "ref:Product:sku=PRO-1002", "location": "ref:Location:code=LOC-1003"},
+      "save": "l"
+    },
+    {"as": "m", "do": "setCount", "on": "$l", "with": {"count": 5}},
+    {"as": "m", "do": "setCount", "on": "$l", "with": {"count": -2}, "expect": "refused"},
+    {"as": "m", "do": "setCount", "on": "$l", "with": {"count": 3.5}, "expect": "refused"},
+    {"read": "StocktakeLine", "on": "$l", "as": "m", "save": "row", "check": [{"path": "$row.countedQty", "equals": 5}]}
+  ]},
+  {
+    "id": "C9",
+    "title": "Move part of a shelf to another shelf",
+    "rules": ["R1", "R4"],
+    "actors": {"f": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {"as": "f", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1003",
+        "quantity": 30,
+        "location": "ref:Location:code=LOC-1003",
+        "confirm": true
+      }},
+      {"as": "f", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1003",
+        "quantity": 5,
+        "location": "ref:Location:code=LOC-1004",
+        "confirm": true
+      }},
+      {"as": "f", "do": "moveStock", "with": {
+        "product": "ref:Product:sku=PRO-1003",
+        "from": "ref:Location:code=LOC-1003",
+        "to": "ref:Location:code=LOC-1004",
+        "quantity": 12,
+        "confirm": true
+      }},
+      {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1003", "location": "ref:Location:code=LOC-1003"}, "as": "f", "save": "a", "check": [
+        {"path": "$a.data.0.quantity", "equals": 18}
+      ]},
+      {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1003", "location": "ref:Location:code=LOC-1004"}, "as": "f", "save": "b", "check": [
+        {"path": "$b.data.0.quantity", "equals": 17}
+      ]},
+      {"list": "StockMovement", "query": {"product": "ref:Product:sku=PRO-1003", "type": "MOVE", "fromLocation": "ref:Location:code=LOC-1003"}, "as": "f", "save": "m", "check": [
+        {"path": "$m.total", "equals": 1},
+        {"path": "$m.data.0.quantity", "equals": 12}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C10", "title": "Moving more than the shelf holds is refused", "rules": ["R2"], "actors": {"f": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "f", "do": "receiveStock", "with": {
+      "product": "ref:Product:sku=PRO-1004",
+      "quantity": 30,
+      "location": "ref:Location:code=LOC-1002",
+      "confirm": true
+    }},
+    {
+      "as": "f",
+      "do": "moveStock",
+      "with": {"product": "ref:Product:sku=PRO-1004", "from": "ref:Location:code=LOC-1002", "to": "ref:Location:code=LOC-1003", "quantity": 31, "confirm": true},
+      "expect": "refused"
+    },
+    {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1004", "location": "ref:Location:code=LOC-1002"}, "as": "f", "save": "a", "check": [
+      {"path": "$a.data.0.quantity", "equals": 30}
+    ]},
+    {"as": "f", "do": "moveStock", "with": {
+      "product": "ref:Product:sku=PRO-1004",
+      "from": "ref:Location:code=LOC-1002",
+      "to": "ref:Location:code=LOC-1003",
+      "quantity": 30,
+      "confirm": true
+    }},
+    {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1004", "location": "ref:Location:code=LOC-1002"}, "as": "f", "save": "b", "check": [
+      {"path": "$b.data.0.quantity", "equals": 0}
+    ]}
+  ]},
+  {"id": "C11", "title": "Moving to the same location is refused", "rules": ["R4"], "actors": {"f": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"as": "f", "do": "receiveStock", "with": {
+      "product": "ref:Product:sku=PRO-1002",
+      "quantity": 5,
+      "location": "ref:Location:code=LOC-1002",
+      "confirm": true
+    }},
+    {
+      "as": "f",
+      "do": "moveStock",
+      "with": {"product": "ref:Product:sku=PRO-1002", "from": "ref:Location:code=LOC-1002", "to": "ref:Location:code=LOC-1002", "quantity": 1, "confirm": true},
+      "expect": "refused"
+    },
+    {"list": "StockMovement", "query": {"product": "ref:Product:sku=PRO-1002", "type": "MOVE", "fromLocation": "ref:Location:code=LOC-1002"}, "as": "f", "save": "m", "check": [
+      {"path": "$m.total", "equals": 0}
+    ]}
+  ]},
+  {
+    "id": "C12",
+    "title": "Bulk move three products to one shelf",
+    "rules": ["R7", "R1"],
+    "actors": {"f": {"role": "FLOOR_STAFF"}},
+    "steps": [
+      {"as": "f", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1001",
+        "quantity": 10,
+        "location": "ref:Location:code=LOC-1002",
+        "confirm": true
+      }},
+      {"as": "f", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1002",
+        "quantity": 4,
+        "location": "ref:Location:code=LOC-1002",
+        "confirm": true
+      }},
+      {"as": "f", "do": "receiveStock", "with": {
+        "product": "ref:Product:sku=PRO-1003",
+        "quantity": 8,
+        "location": "ref:Location:code=LOC-1002",
+        "confirm": true
+      }},
+      {"as": "f", "do": "moveStock", "with": {
+        "product": "ref:Product:sku=PRO-1001",
+        "from": "ref:Location:code=LOC-1002",
+        "to": "ref:Location:code=LOC-1001",
+        "quantity": 10,
+        "confirm": true
+      }},
+      {"as": "f", "do": "moveStock", "with": {
+        "product": "ref:Product:sku=PRO-1002",
+        "from": "ref:Location:code=LOC-1002",
+        "to": "ref:Location:code=LOC-1001",
+        "quantity": 4,
+        "confirm": true
+      }},
+      {"as": "f", "do": "moveStock", "with": {
+        "product": "ref:Product:sku=PRO-1003",
+        "from": "ref:Location:code=LOC-1002",
+        "to": "ref:Location:code=LOC-1001",
+        "quantity": 6,
+        "confirm": true
+      }},
+      {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1001", "location": "ref:Location:code=LOC-1001"}, "as": "f", "save": "d1", "check": [
+        {"path": "$d1.data.0.quantity", "equals": 10}
+      ]},
+      {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1002", "location": "ref:Location:code=LOC-1001"}, "as": "f", "save": "d2", "check": [
+        {"path": "$d2.data.0.quantity", "equals": 4}
+      ]},
+      {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1003", "location": "ref:Location:code=LOC-1001"}, "as": "f", "save": "d3", "check": [
+        {"path": "$d3.data.0.quantity", "equals": 6}
+      ]},
+      {"list": "StockLevel", "query": {"product": "ref:Product:sku=PRO-1003", "location": "ref:Location:code=LOC-1002"}, "as": "f", "save": "s3", "check": [
+        {"path": "$s3.data.0.quantity", "equals": 2}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C7", "title": "Shelf already holding a different product warns", "rules": ["R6"], "actors": {"p": {"role": "FLOOR_STAFF"}}, "steps": [
+    {"list": "StockLevel", "query": {"location": "ref:Location:code=LOC-1003"}, "as": "p", "save": "before"},
+    {
+      "as": "p",
+      "do": "receiveStock",
+      "with": {"product": "ref:Product:sku=PRO-1003", "quantity": 10, "location": "ref:Location:code=LOC-1003"},
+      "expect": "refused"
+    },
+    {"list": "StockLevel", "query": {"location": "ref:Location:code=LOC-1003"}, "as": "p", "save": "after", "check": [{"path": "$after.total", "equals": "$before.total"}]}
+  ]},
+  {"id": "C36", "title": "Sending back needs a note", "rules": ["R26"], "actors": {"elena": {"role": "MANAGER"}}, "steps": [
+    {"as": "elena", "do": "stocktakeFlow.sendBack", "on": "ref:Stocktake:title=Goods-in bay spot check", "with": {}, "expect": "refused"},
+    {"read": "Stocktake", "on": "ref:Stocktake:title=Goods-in bay spot check", "as": "elena", "save": "row", "check": [{"path": "$row.state", "equals": "SUBMITTED"}]}
+  ]},
+  {"id": "C35", "title": "A stock controller can't approve or send back", "rules": ["R19"], "actors": {"m": {"role": "STOCK_CONTROLLER"}}, "steps": [
+    {"read": "StockLevel", "on": "seed-stock-level-4", "as": "m", "save": "before"},
+    {"as": "m", "do": "stocktakeFlow.approve", "on": "ref:Stocktake:title=Goods-in bay spot check", "expect": 403},
+    {"as": "m", "do": "stocktakeFlow.sendBack", "on": "ref:Stocktake:title=Goods-in bay spot check", "with": {"note": "Recount please"}, "expect": 403},
+    {"read": "Stocktake", "on": "ref:Stocktake:title=Goods-in bay spot check", "as": "m", "save": "st", "check": [{"path": "$st.state", "equals": "SUBMITTED"}]},
+    {"read": "StockLevel", "on": "seed-stock-level-4", "as": "m", "save": "after", "check": [{"path": "$after.quantity", "equals": "$before.quantity"}]}
+  ]}
+]}

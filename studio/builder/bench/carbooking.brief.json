@@ -1,0 +1,620 @@
+{
+  "app": {
+    "name": "Fleetdesk",
+    "slug": "fleetdesk",
+    "oneLiner": "Car booking management: customers reserve a car and driver for the hours they need, and the office sees every booking and every driver's free time on one calendar.",
+    "audience": "Customers who need a car with a driver for set hours, the drivers, and the dispatcher who runs the desk",
+    "locale": "en-GB",
+    "currency": "GBP",
+    "timezone": "Europe/London"
+  },
+  "context": {
+    "persona": "owner",
+    "industry": "Car hire with a driver",
+    "scale": "One office, 12 cars, 12 drivers",
+    "today": "Bookings come in by phone and email and sit in a spreadsheet, and drivers get double-booked",
+    "goals": "Customers reserve online and see the price first; I see every booking and every driver's free time on one calendar and never double-book a driver",
+    "depth": "standard",
+    "depthLocked": true
+  },
+  "roles": [
+    {
+      "key": "customer",
+      "label": "Customer",
+      "description": "Reserves cars and follows their bookings",
+      "staff": false,
+      "landsOn": "bookCar"
+    },
+    {
+      "key": "driver",
+      "label": "Driver",
+      "description": "Sees their schedule, drives the bookings and asks for time off",
+      "staff": false,
+      "landsOn": "mySchedule"
+    },
+    {
+      "key": "admin",
+      "label": "Dispatcher",
+      "description": "Sees every booking and every driver's availability, assigns drivers and sets prices",
+      "staff": true,
+      "landsOn": "calendar"
+    }
+  ],
+  "records": [
+    {
+      "key": "vehicleClass",
+      "label": "Vehicle class",
+      "description": "A kind of car with its own prices",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "seats",
+          "label": "Seats",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "hourlyRate",
+          "label": "Hourly rate",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "bookingFee",
+          "label": "Booking fee",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "active",
+          "label": "On sale",
+          "type": "boolean",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "driver",
+      "label": "Driver",
+      "description": "A driver and their car",
+      "ownedBy": "driver",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "type": "phone",
+          "required": true
+        },
+        {
+          "key": "car",
+          "label": "Car",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "plate",
+          "label": "Plate",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "vehicleClass",
+          "label": "Vehicle class",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "vehicleClass",
+            "many": false
+          }
+        },
+        {
+          "key": "active",
+          "label": "Taking bookings",
+          "type": "boolean",
+          "required": false
+        },
+        {
+          "key": "tripsDone",
+          "label": "Trips done",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "earned",
+          "label": "Earned",
+          "type": "money",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "customer",
+      "label": "Customer",
+      "description": "Someone who reserves cars",
+      "ownedBy": "customer",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "type": "phone",
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "booking",
+      "label": "Booking",
+      "description": "A car with a driver reserved for a start time and a number of hours",
+      "fields": [
+        {
+          "key": "customer",
+          "label": "Customer",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "customer",
+            "many": false
+          }
+        },
+        {
+          "key": "vehicleClass",
+          "label": "Vehicle class",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "vehicleClass",
+            "many": false
+          }
+        },
+        {
+          "key": "driver",
+          "label": "Driver",
+          "type": "relation",
+          "required": false,
+          "relation": {
+            "to": "driver",
+            "many": false
+          }
+        },
+        {
+          "key": "pickup",
+          "label": "Pickup",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "pickupLat",
+          "label": "Pickup latitude",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "pickupLng",
+          "label": "Pickup longitude",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "dropoff",
+          "label": "Drop-off",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "dropoffLat",
+          "label": "Drop-off latitude",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "dropoffLng",
+          "label": "Drop-off longitude",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "startsAt",
+          "label": "Starts",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "hours",
+          "label": "Hours",
+          "type": "number",
+          "required": true
+        },
+        {
+          "key": "endsAt",
+          "label": "Ends",
+          "type": "datetime",
+          "required": false
+        },
+        {
+          "key": "passengers",
+          "label": "Passengers",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "notes",
+          "label": "Notes",
+          "type": "longText",
+          "required": false
+        },
+        {
+          "key": "price",
+          "label": "Price",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "cancelFee",
+          "label": "Cancellation fee",
+          "type": "money",
+          "required": false
+        },
+        {
+          "key": "driverShare",
+          "label": "Driver's share",
+          "type": "money",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "timeOff",
+      "label": "Time off",
+      "description": "Time a driver is away and can't be given bookings",
+      "fields": [
+        {
+          "key": "driver",
+          "label": "Driver",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "driver",
+            "many": false
+          }
+        },
+        {
+          "key": "startsAt",
+          "label": "From",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "endsAt",
+          "label": "Until",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "reason",
+          "label": "Reason",
+          "type": "text",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "lifecycles": [
+    {
+      "record": "booking",
+      "states": [
+        {
+          "key": "REQUESTED",
+          "label": "Needs a driver"
+        },
+        {
+          "key": "ASSIGNED",
+          "label": "Driver assigned"
+        },
+        {
+          "key": "ON_TRIP",
+          "label": "On the trip"
+        },
+        {
+          "key": "COMPLETED",
+          "label": "Completed",
+          "final": true
+        },
+        {
+          "key": "CANCELLED",
+          "label": "Cancelled",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "assign",
+          "label": "Assign driver",
+          "from": [
+            "REQUESTED",
+            "ASSIGNED"
+          ],
+          "to": "ASSIGNED",
+          "roles": [
+            "admin"
+          ],
+          "guard": "the driver is free for the whole booking and not on time off"
+        },
+        {
+          "key": "unassign",
+          "label": "Take the driver off",
+          "from": [
+            "ASSIGNED"
+          ],
+          "to": "REQUESTED",
+          "roles": [
+            "admin"
+          ]
+        },
+        {
+          "key": "start",
+          "label": "Start trip",
+          "from": [
+            "ASSIGNED"
+          ],
+          "to": "ON_TRIP",
+          "roles": [
+            "driver"
+          ],
+          "guard": "no earlier than 30 minutes before the start time"
+        },
+        {
+          "key": "complete",
+          "label": "Complete trip",
+          "from": [
+            "ON_TRIP"
+          ],
+          "to": "COMPLETED",
+          "roles": [
+            "driver"
+          ]
+        },
+        {
+          "key": "cancel",
+          "label": "Cancel booking",
+          "from": [
+            "REQUESTED",
+            "ASSIGNED"
+          ],
+          "to": "CANCELLED",
+          "roles": [
+            "customer",
+            "admin"
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "text": "A booking needs a pickup and a drop-off chosen on the map, a start at least 2 hours from now, and between 2 and 12 hours.",
+      "kind": "validation"
+    },
+    {
+      "text": "The price is the vehicle class's hourly rate times the hours booked, plus the class's booking fee. It is shown before booking and fixed when booked.",
+      "kind": "computation"
+    },
+    {
+      "text": "A booking ends when its hours run out: the end is the start plus the hours booked.",
+      "kind": "computation"
+    },
+    {
+      "text": "Only the dispatcher assigns a driver, and only a driver of the booking's vehicle class who is taking bookings.",
+      "kind": "permission"
+    },
+    {
+      "text": "A driver can't be given two bookings that overlap in time.",
+      "kind": "validation"
+    },
+    {
+      "text": "A driver can't be given a booking that overlaps their time off.",
+      "kind": "validation"
+    },
+    {
+      "text": "A customer sees only their own bookings and a driver sees only the bookings assigned to them. The dispatcher sees everything.",
+      "kind": "permission"
+    },
+    {
+      "text": "Cancelling less than 24 hours before the start costs half the price, recorded on the booking; nothing is charged. Cancelling earlier is free.",
+      "kind": "computation"
+    },
+    {
+      "text": "A driver can start a trip no earlier than 30 minutes before its start time, and can only complete a trip they have started.",
+      "kind": "validation"
+    },
+    {
+      "text": "When a trip completes, the driver's share is 80% of the price, added to the driver's earnings and trip count.",
+      "kind": "computation"
+    },
+    {
+      "text": "The customer and the driver are told when a driver is assigned.",
+      "kind": "automation"
+    }
+  ],
+  "screens": [
+    {
+      "key": "home",
+      "title": "Fleetdesk",
+      "roles": [],
+      "purpose": "Public front door: what the service is, the vehicle classes with their hourly prices, and a way to reserve",
+      "kind": "public"
+    },
+    {
+      "key": "bookCar",
+      "title": "Reserve a car",
+      "roles": [
+        "customer"
+      ],
+      "purpose": "Pick the pickup and drop-off on maps and see the route between them, choose the day, start time, hours and vehicle class, see the price, and book",
+      "kind": "form"
+    },
+    {
+      "key": "myBookings",
+      "title": "My bookings",
+      "roles": [
+        "customer"
+      ],
+      "purpose": "Every booking with its status, driver and price",
+      "kind": "list"
+    },
+    {
+      "key": "bookingDetail",
+      "title": "Booking",
+      "roles": [
+        "customer",
+        "driver",
+        "admin"
+      ],
+      "purpose": "One booking with a map of its route from pickup to drop-off, its time, price and driver; the customer can cancel, the driver can start and complete it, the dispatcher can assign or change the driver",
+      "kind": "record"
+    },
+    {
+      "key": "mySchedule",
+      "title": "My schedule",
+      "roles": [
+        "driver"
+      ],
+      "purpose": "A full-page calendar of my bookings and my free time, by day, week and month",
+      "kind": "calendar"
+    },
+    {
+      "key": "timeOff",
+      "title": "Time off",
+      "roles": [
+        "driver"
+      ],
+      "purpose": "Add time I am away and see what I have already added",
+      "kind": "form"
+    },
+    {
+      "key": "calendar",
+      "title": "Calendar",
+      "roles": [
+        "admin"
+      ],
+      "purpose": "A full-page calendar of every booking and every driver's availability: a row per driver with their bookings and free time, bookings with no driver yet on top, overlaps flagged, with day, week and month views; a booking opens its page",
+      "kind": "calendar"
+    },
+    {
+      "key": "bookings",
+      "title": "Bookings",
+      "roles": [
+        "admin"
+      ],
+      "purpose": "All bookings, filterable by status, with the ones that still need a driver first",
+      "kind": "list"
+    },
+    {
+      "key": "drivers",
+      "title": "Drivers",
+      "roles": [
+        "admin"
+      ],
+      "purpose": "The drivers with their car, vehicle class, trips and earnings, and whether they take bookings",
+      "kind": "list"
+    },
+    {
+      "key": "vehicleClasses",
+      "title": "Vehicle classes",
+      "roles": [
+        "admin"
+      ],
+      "purpose": "The vehicle classes with hourly rate and booking fee, which can be changed",
+      "kind": "list"
+    },
+    {
+      "key": "reports",
+      "title": "Reports",
+      "roles": [
+        "admin"
+      ],
+      "purpose": "Bookings and revenue by day, and the hours booked for each driver this week",
+      "kind": "dashboard"
+    }
+  ],
+  "notifications": [
+    {
+      "when": "A driver is assigned to a booking",
+      "to": "The customer and the driver"
+    },
+    {
+      "when": "A booking is cancelled",
+      "to": "The dispatcher and the driver"
+    }
+  ],
+  "reports": [
+    {
+      "title": "Bookings and revenue by day",
+      "measures": "Bookings made and the price of completed bookings, day by day",
+      "roles": [
+        "admin"
+      ]
+    },
+    {
+      "title": "Driver hours",
+      "measures": "Hours booked for each driver this week",
+      "roles": [
+        "admin"
+      ]
+    }
+  ],
+  "design": {
+    "direction": "Studio designs an original look",
+    "palette": {
+      "canvas": "",
+      "ink": "",
+      "accent": ""
+    },
+    "typeface": {
+      "heading": "",
+      "body": ""
+    },
+    "density": "comfortable",
+    "corners": "rounded",
+    "darkMode": true,
+    "fromPerson": false,
+    "avoid": ""
+  },
+  "demo": {
+    "personas": [
+      {
+        "name": "Maya",
+        "role": "customer",
+        "story": "Reserves a car for an airport transfer"
+      },
+      {
+        "name": "Daniel",
+        "role": "driver",
+        "story": "Drives the airport transfers"
+      },
+      {
+        "name": "Priya",
+        "role": "admin",
+        "story": "Runs the dispatch desk"
+      }
+    ],
+    "volume": "medium"
+  },
+  "openQuestions": []
+}

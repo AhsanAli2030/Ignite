@@ -17,12 +17,13 @@
  */
 import type { Diagnostics } from '../diagnostics';
 import { suggest } from '../diagnostics';
-import { humanize, kebab, type AppModel, type EntityModel, type FieldModel } from '../model';
+import { calculationInputs } from '../behaviour-lint';
+import { expandRoles, humanize, kebab, rolesOf, serverMade, type AppModel, type EntityModel, type FieldModel } from '../model';
 import { ViewChildrenSchema, type BlockSpec, type InputField, type PageSpec } from '../schema';
 import { textFor } from '../text';
 import type { ChromeSpec, ClassIf, FieldOverride, FormAction, Initial, OnDone, ParamFragment, RunAction, ViewChild, ViewCond, ViewNode, ViewSource, ViewTo, WizardStep } from './types';
 import { twJoin } from './tw';
-import { CHROME_BLOCKS, handRolledRail, offsetMain, presetLayout } from './chrome-lint';
+import { CHROME_BLOCKS, FRAMES, HEADER_LINKS_MAX, SIDE_MENU_ADVICE, TABS_LINKS_MAX, handRolledRail, offsetMain, presetLayout, type FrameSpec } from './chrome-lint';
 import { WIDGETS, type Prop as WidgetProp, type WidgetEl, type WidgetSpec } from './widgets';
 
 type Json = any;
@@ -73,10 +74,22 @@ interface InputInfo {
   max?: number;
   /** a query form's list input (an entity enum with `multiple`): the value is a list */
   multiple?: boolean;
+  /** V2: an entity field of a richer type (or a many-to-many list): what the shared control needs, as JS (KindInfo) */
+  rich?: string;
+  /** what `$form.<input>` reads as, when the kind alone doesn't say (a decimal, a list) */
+  scalar?: string;
 }
 
 interface FormCtx {
   handle: 'f' | 'w';
+  /** where `$form.<input>` reads from when not the form's own values (`x` inside its submit and required checks) */
+  values?: string;
+  /** V15/V20: a field's conditions, as JS reading the values at FORM_VALUES */
+  conds?: Map<string, { when?: string; requiredWhen?: string }>;
+  /** V2: the record an edit form changes (its files are checked against it), as JS */
+  record?: string;
+  /** V2: fields the form names that were refused already (no second "not an input" for them) */
+  refused?: Set<string>;
   /** every input any of the form's actions takes, by name */
   inputs: Map<string, InputInfo>;
   /** inputs bound so far, in order, with the wizard step they sit in */
@@ -100,6 +113,8 @@ interface Scope {
   interactive: boolean;
   /** inside a table row group / row (content model) */
   table?: 'group' | 'row';
+  /** the direct children of a node with `motion: "stagger"`: each is one of its items */
+  staggerItem?: boolean;
   page?: PageSpec;
   /** fragments being expanded (cycle check) */
   using: string[];
@@ -118,7 +133,14 @@ const PAGE_SHELL = {
  */
 const ACCENT_TOKEN = /^((?:[a-z0-9-]+:)*)(bg|text|border|ring|outline|fill|stroke|from|via|to|decoration|divide|caret|placeholder|shadow)-accent(\/\d+)?$/;
 const ACCENT_COLOR = new Set(['bg', 'fill', 'stroke', 'from', 'via', 'to']); // utilities whose value is only ever a colour
+/** `text-display`, `text-title` and `text-lede`: the type that follows the screen (design.css), by name in a view. */
+const TYPE_SIZE = /(?:^|\s|:)text-(?:display|title|lede)(?:\s|$)/;
+const TYPE_FEEL: Record<'display' | 'title' | 'lede', [string, string]> = { display: ['1.02', '-0.025em'], title: ['1.12', '-0.015em'], lede: ['1.45', ''] };
 function brandAccent(classes: string): string {
+  if (TYPE_SIZE.test(classes)) classes = classes.replace(/(^|\s)((?:[a-z0-9-]+:)*)text-(display|title|lede)(?=\s|$)/g, (_m, gap: string, v: string, size: 'display' | 'title' | 'lede') => {
+    const [lead, track] = TYPE_FEEL[size];
+    return `${gap}${v}text-[length:var(--type-${size})] ${v}leading-[${lead}]${track ? ` ${v}tracking-[${track}]` : ''}`;
+  });
   if (!classes.includes('accent')) return classes;
   return classes
     .split(/(\s+)/)
@@ -158,17 +180,26 @@ export function paletteCase(classes: string): string {
 }
 
 /** Path roots a view may not rebind (each `as`, fragment params). */
+/** Roots a spec's own names (fragment params, `as`, `let`) may not take. `state` isn't one: a local `state` (a board column's workflow state) simply hides the page's `$state` inside it. */
 const RESERVED_ROOTS = ['page', 'params', 'query', 'user', 'form', 'wizard', 'auth', 'now', 'result'];
 const PHRASING = new Set(['span', 'strong', 'em', 'small', 's', 'time', 'code', 'br', 'label']);
 const INLINE_PARENT = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'label', 'strong', 'em', 'small', 's', 'time', 'code', 'summary']);
 const VOID = new Set(['hr', 'br']);
+/** What can move as a whole: blocks, never a table's parts, inline text or a form's controls. */
+const MOTION_TAGS = new Set(['section', 'div', 'article', 'aside', 'header', 'footer', 'nav', 'main', 'figure', 'ul', 'ol', 'li', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'dl']);
+/** For public and customer pages only: a working screen doesn't perform. */
+const PUBLIC_ONLY = new Set(['splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'imageCompare', 'shaderField', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline']);
 const SCALAR_KINDS: Record<string, InputInfo['kind']> = { string: 'string', text: 'text', int: 'int', money: 'money', boolean: 'boolean', date: 'date', datetime: 'datetime', enum: 'enum' };
 
+/** Stands for a form's values in a compiled condition, until it is known whether render (f.values) or submit (x) reads it. */
+const FORM_VALUES = '__FORM_VALUES__';
 const q = (s: string) => JSON.stringify(s);
 const pascal = (s: string) => s.replace(/(^|[-_ ])([a-z0-9])/g, (_, __, c: string) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, '');
 const indent = (lines: string[], n = 1) => lines.map((l) => (l ? `${'  '.repeat(n)}${l}` : l));
 const identOk = (s: string) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(s);
 const prop = (k: string) => (identOk(k) ? k : q(k));
+/** A JS object literal from its keys and values, each key once (a Map can't hold one twice); undefined when empty. */
+const objectOf = (parts: Map<string, string>) => (parts.size ? `{ ${[...parts].map(([k, js]) => `${prop(k)}: ${js}`).join(', ')} }` : undefined);
 
 /** What compiling one widget learns along the way (for its cross-prop checks). */
 interface WidgetCtx {
@@ -189,6 +220,20 @@ interface WidgetCtx {
 
 const prop_ = (k: string) => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? k : JSON.stringify(k));
 
+/** The fastest `live` of any list over each table in these nodes. */
+function liveByEntity(nodes: unknown): Map<string, number> {
+  const out = new Map<string, number>();
+  const walk = (n: unknown): void => {
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (!n || typeof n !== 'object') return;
+    const { source, live } = n as { source?: { entity?: string }; live?: number };
+    if (typeof live === 'number' && source?.entity) out.set(source.entity, Math.min(out.get(source.entity) ?? live, live));
+    Object.values(n).forEach(walk);
+  };
+  walk(nodes);
+  return out;
+}
+
 /** One generated file: its imports, module constants and components. */
 class ViewFile {
   readonly kit = new Set<string>();
@@ -199,6 +244,8 @@ class ViewFile {
   readonly consts: string[] = [];
   readonly components: string[] = [];
   readonly blocks: Json[] = [];
+  /** How often this page's lists refresh, by table: a count beside a live list keeps up with it. */
+  liveFor = new Map<string, number>();
   private n = 0;
   constructor(
     readonly c: Compiler,
@@ -223,6 +270,13 @@ class ViewFile {
   }
 }
 
+
+/** What the browser proof calls an action: a procedure's name, or "workflow.action". */
+function actionKey(a: unknown): string | undefined {
+  if (!a || typeof a !== 'object') return undefined;
+  const x = a as { procedure?: string; transition?: string };
+  return x.procedure ?? x.transition;
+}
 class Compiler {
   readonly W: string;
   constructor(
@@ -291,7 +345,7 @@ class Compiler {
    * A header's (or footer's) chrome blocks as one group: a `mobileNav` with no links of its own takes the group's
    * `navLinks` (so they are written once), and links hidden on phones need a way in there. Mutates the styled tree.
    */
-  headerGroup(tree: unknown, where: string): void {
+  headerGroup(tree: unknown, where: string, surface?: string): void {
     const navs: { node: Json; at: string; inSide: boolean }[] = [];
     const mobiles: Json[] = [];
     let drawer = false;
@@ -301,7 +355,8 @@ class Compiler {
       const o = n as Json;
       if (o.el === 'navLinks' && !inMobile) navs.push({ node: o, at, inSide });
       if (o.el === 'mobileNav') mobiles.push(o);
-      if (o.el === 'siteHeader' || (o.el === 'menu' && o.kind === 'drawer')) drawer = true;
+      // a tabBar is on phones too (along the bottom): it carries the area's sections there
+      if (o.el === 'siteHeader' || (o.el === 'menu' && o.kind === 'drawer') || o.el === 'tabBar') drawer = true;
       for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') walk(v, `${at}/${k}`, inMobile || o.el === 'mobileNav', inSide || o.el === 'sideBar');
     };
     walk(tree, where, false, false);
@@ -334,10 +389,47 @@ class Compiler {
             : 'on phones these links are hidden (phone: "hide", the default for a row): put a `mobileNav` in this header (it takes these links), or set phone: "scroll" | "show"',
         );
       }
+      if (surface && !x.inSide && x.e.variant !== 'list') this.headerFits(x.e, x.at, surface);
       const label = typeof x.e.label === 'string' ? x.e.label : x.e.menu ? '#section' : '#main';
       if (labels.has(label)) this.d.warn(x.at, `two navLinks here have the same name (also ${labels.get(label)!.split('#')[1]}): give each its own \`label\``);
       else labels.set(label, x.at);
     }
+  }
+
+  /**
+   * A row of links in a header holds a handful. How many does each person who can see this area get? Staff and customer areas
+   * with more than HEADER_LINKS_MAX for anyone are side menus; a public area's header just warns (the row folds the rest into
+   * a "More" menu, and a side menu isn't how a public site is laid out).
+   */
+  private headerFits(nav: Json, at: string, surfaceId: string): void {
+    const surface = this.model.frontend.surfaces[surfaceId];
+    if (!surface) return;
+    const open = surface.access === 'public';
+    const roles = open ? [''] : rolesOf(this.model, surface.access);
+    const can = (expr: unknown, role: string): boolean => {
+      if (typeof expr === 'string' ? !expr : !Array.isArray(expr) || !expr.length) return true;
+      return role !== '' && (typeof expr === 'string' ? expandRoles(expr, this.model.groups) : (expr as string[])).includes(role);
+    };
+    const count = (role: string): number => {
+      if (typeof nav.menu === 'string') {
+        const sections = (this.model.frontend.menus ?? {})[nav.menu] ?? [];
+        return sections.filter((s) => can(s.roles, role)).reduce((n, s) => n + s.items.filter((i) => can(i.roles, role)).length, 0);
+      }
+      return (Array.isArray(nav.links) ? (nav.links as Json[]) : []).filter((l) => can(l.roles, role)).length;
+    };
+    let worst = { role: '', n: 0 };
+    for (const r of roles) {
+      const n = count(r);
+      if (n > worst.n) worst = { role: r, n };
+    }
+    // a frame that holds fewer (a narrow column) says so; a row of tabs holds a few more
+    const frameMost = (FRAMES as Record<string, FrameSpec>)[(surface.chrome as { frame?: string } | undefined)?.frame ?? '']?.links ?? Infinity;
+    const most = Math.min(nav.variant === 'tabs' ? TABS_LINKS_MAX : HEADER_LINKS_MAX, frameMost);
+    if (worst.n <= most) return;
+    const who = open ? 'a visitor' : worst.role;
+    const msg = `${surfaceId}: ${who} sees ${worst.n} links in this ${nav.variant === 'tabs' ? 'row of tabs' : 'header row'}, and it holds at most ${most}`;
+    if (open) this.d.warn(at, `${msg}: the rest go into a "More" menu; fewer links read better`);
+    else this.d.error(at, `${msg}: ${SIDE_MENU_ADVICE}`);
   }
 
   /** Each outermost `header` / `headerBar` of a page's view is a header group (a gallery of headers, a page's own bar). */
@@ -407,7 +499,10 @@ class Compiler {
           (n.el === 'mobileNav' && n.account !== false) ||
           (n.el === 'button' && n.action === 'signOut'),
       );
-      if (s.access !== 'public' && !account) this.d.warn(at, "people signed in here can't reach their account or sign out: add an `accountMenu` (navbar.account) or a `mobileNav`");
+      if (s.access !== 'public' && !account && !all.some((n) => n.el === 'tabBar' && n.account !== false)) this.d.warn(at, "people signed in here can't reach their account or sign out: add an `accountMenu` (navbar.account) or a `mobileNav`");
+      // a dualSide is hidden on phones, like a sideBar: its sections need a way in there
+      if (all.some((n) => n.el === 'dualSide') && !all.some((n) => n.el === 'mobileNav' || n.el === 'tabBar')) this.d.error(at, 'a dualSide is hidden on phones: put a `mobileNav` (menu: its menu) in a bar shown below md, or a `tabBar`');
+      this.frameChecks(id, s.chrome!, header, at);
       if (s.access === 'public' && gated && signIn && !account) {
         const toSignIn = (to: unknown) => to === signIn || (to && typeof to === 'object' && (to as Json).page === signIn);
         const link = all.some((n) => (n.el === 'a' && toSignIn(n.to)) || (n.el === 'siteHeader' && JSON.stringify(n.actions ?? []).includes(`"${signIn}"`)));
@@ -418,6 +513,37 @@ class Compiler {
       const at = `${this.W}#/frontend/footer`;
       if (fe.footer?.social?.length && !used.has('socialLinks')) this.d.warn(`${at}/social`, 'footer.social is set but no footer draws it: add a `socialLinks`');
       if (fe.footer?.columns?.length && !used.has('footerLinks')) this.d.warn(`${at}/columns`, 'footer.columns is set but no footer draws them: add a `footerLinks`');
+    }
+  }
+
+  /**
+   * An area that names its frame (`chrome.frame`) is drawn as that frame: the blocks the frame is made of are there (at
+   * the top level of the header for the side and bottom bars, with the variant the frame means), and none it never has.
+   * A launcher frame's home is the page of tiles people start from.
+   */
+  private frameChecks(surfaceId: string, ch: ChromeSpec, header: Json[], at: string): void {
+    if (!ch.frame) return;
+    const f = (FRAMES as Record<string, FrameSpec>)[ch.frame];
+    if (!f) return;
+    const top = ((ch.header ?? []) as unknown[]).filter((n): n is Json => !!n && typeof n === 'object');
+    const TOP = new Set(['sideBar', 'dualSide', 'tabBar']);
+    const variantOf = (n: Json): string => {
+      const v = this.withPreset(n).variant;
+      return typeof v === 'string' ? v : ((WIDGETS as Record<string, WidgetSpec>)[n.el]?.variants[0] ?? '');
+    };
+    for (const need of f.needs) {
+      const pool = TOP.has(need.el) ? top : header;
+      const hits = pool.filter((n) => n.el === need.el);
+      const ok = hits.some((n) => (!need.variant || need.variant.includes(variantOf(n))) && (!need.show || this.withPreset(n).show === need.show));
+      if (ok) continue;
+      const how = [need.variant ? `variant ${need.variant.map((v) => `"${v}"`).join(' or ')}` : '', need.show ? `show "${need.show}"` : ''].filter(Boolean).join(', ');
+      this.d.error(`${at}/frame`, `a "${ch.frame}" frame (${f.about}) has a \`${need.el}\`${how ? ` (${how})` : ''}${TOP.has(need.el) ? ' at the top level of its header' : ' in its header'}${hits.length ? `: this one is "${variantOf(hits[0])}"` : ''}`);
+    }
+    for (const el of f.never) if (header.some((n) => n.el === el)) this.d.error(`${at}/frame`, `a "${ch.frame}" frame (${f.about}) has no \`${el}\`: that is another frame`);
+    if (ch.frame === 'launcher') {
+      const s = this.model.frontend.surfaces[surfaceId];
+      const home = this.model.frontend.pages.find((p) => p.id === s?.home);
+      if (home && !JSON.stringify(home.view ?? home.blocks ?? []).includes('"launcher"')) this.d.error(`${at}/frame`, `a "launcher" frame starts from a page of its sections: put a \`launcher\` on its home page "${home.id}"`);
     }
   }
 
@@ -529,6 +655,7 @@ class Compiler {
       using: [],
     };
     const view = this.styled(p.view ?? [], `${where}/view`);
+    f.liveFor = liveByEntity(view);
     this.pageHeaders(view, `${where}/view`);
     let body = this.children(f, view, scope, `${where}/view`);
     // `layout: wide | narrow`: the design's page container (design.page), with the page's own `class`
@@ -574,7 +701,7 @@ class Compiler {
   chrome(surfaceId: string, spec: ChromeSpec): { file: string; layout: string; name: string } {
     const where = `${this.W}#/frontend/surfaces/${surfaceId}/chrome`;
     const ch = this.styled(spec, where);
-    if (ch.header?.length) this.headerGroup(ch.header, `${where}/header`);
+    if (ch.header?.length) this.headerGroup(ch.header, `${where}/header`, surfaceId);
     if (ch.footer?.length) this.headerGroup(ch.footer, `${where}/footer`);
     const surface = this.model.frontend.surfaces[surfaceId];
     const access = surface.access !== 'public' ? this.deps.roles(surface.access, `${this.W}#/frontend/surfaces/${surfaceId}/access`) : undefined;
@@ -588,31 +715,39 @@ class Compiler {
       f.components.push([`function ${fn}() {`, `  const v = useChrome(${q(surfaceId)});`, '  return (', ...indent(fragment(body), 2), '  );', '}'].join('\n'));
       return fn;
     };
-    // a top-level sideBar sits beside the rest of the frame, in its flow: the page and the footer are never under it,
-    // and nothing has to be offset to make room for it
+    // a top-level sideBar, dualSide or tabBar sits beside the rest of the frame, in its flow: the page and the footer are
+    // never under it, and nothing has to be offset to make room for it (a tabBar along the bottom is fixed, and the page
+    // is padded by the room it says it takes, --frame-bottom)
     const headerNodes = (ch.header ?? []) as ViewChild[];
-    const isSide = (n: ViewChild) => !!n && typeof n === 'object' && (n as { el?: string }).el === 'sideBar';
-    const sideAt = headerNodes.findIndex(isSide);
-    // each node keeps its place in the manifest's header (the side bar is taken out of it), so its mark is right
-    const side = sideAt >= 0 ? part('side', [headerNodes[sideAt]], `${where}/header`, [sideAt]) : undefined;
-    const header = part('header', side ? headerNodes.filter((n) => !isSide(n)) : headerNodes, `${where}/header`, side ? headerNodes.flatMap((n, i) => (isSide(n) ? [] : [i])) : undefined);
-    const footer = part('footer', (ch.footer ?? []) as ViewChild[], `${where}/footer`);
+    const SIDE = new Set(['sideBar', 'dualSide', 'tabBar']);
+    const isSide = (n: ViewChild) => !!n && typeof n === 'object' && SIDE.has((n as { el?: string }).el ?? '');
+    const sideNodes = headerNodes.filter(isSide);
+    // each node keeps its place in the manifest's header (the side nodes are taken out of it), so its mark is right
+    const placed = (sides: boolean) => headerNodes.flatMap((n, i) => (isSide(n) === sides ? [i] : []));
+    const side = sideNodes.length ? part('side', sideNodes, `${where}/header`, placed(true)) : undefined;
+    const bottom = sideNodes.some((n) => (n as { el?: string }).el === 'tabBar');
+    const header = part('header', side ? headerNodes.filter((n) => !isSide(n)) : headerNodes, `${where}/header`, side ? placed(false) : undefined);
+    const frameSpec = ch.frame ? (FRAMES as Record<string, FrameSpec>)[ch.frame] : undefined;
+    const mainCls = twJoin(ch.main, frameSpec?.main, bottom ? 'pb-[var(--frame-bottom,0px)]' : undefined);
+    const frameAttr = ch.frame ? ` data-frame=${q(ch.frame)}` : '';
+    const dock = this.dockChat(surface.access, access, ch);
+    const footer = part('footer', [...((ch.footer ?? []) as ViewChild[]), ...(dock ? [dock] : [])], `${where}/footer`);
     for (const k of ['useChrome', 'useBare', 'SurfaceGuard']) f.kit.add(k);
     const frame = side
       ? [
-          `<div${cls(twJoin(ch.class, 'md:flex md:flex-row'))}>`,
+          `<div${cls(twJoin(ch.class, 'md:flex md:flex-row'))}${frameAttr}>`,
           `  <${side} />`,
           '  <div className="flex min-w-0 flex-1 flex-col">',
           ...(header ? [`    <${header} />`] : []),
-          `    <main${cls(twJoin(ch.main, 'flex-1'))}>{children}</main>`,
+          `    <main${cls(twJoin(mainCls, 'flex-1'))}>{children}</main>`,
           ...(footer ? [`    <${footer} />`] : []),
           '  </div>',
           '</div>',
         ]
       : [
-          `<div${cls(ch.class)}>`,
+          `<div${cls(ch.class)}${frameAttr}>`,
           ...(header ? [`  <${header} />`] : []),
-          `  <main${cls(ch.main)}>{children}</main>`,
+          `  <main${cls(mainCls)}>{children}</main>`,
           ...(footer ? [`  <${footer} />`] : []),
           '</div>',
         ];
@@ -639,6 +774,21 @@ class Compiler {
       '',
     ].join('\n');
     return { file: f.source([root]), layout, name };
+  }
+
+  /**
+   * An app whose look chose the docked chat (`design.elements.chat.variant: "dock"`) has it in the corner of every
+   * signed-in area its people can talk in, the unread count on its button, unless the area's chrome places a chat
+   * itself: the dock is a launcher on every page, and a messages page alone left it on one.
+   */
+  private dockChat(surfaceAccess: string, access: string[] | undefined, ch: ChromeSpec): ViewChild | undefined {
+    const c = this.model.chat;
+    const preset = (this.model.frontend.design?.elements as Record<string, { variant?: unknown } | undefined> | undefined)?.chat;
+    if (!c || preset?.variant !== 'dock' || surfaceAccess === 'public') return undefined;
+    if (JSON.stringify([ch.header ?? [], ch.footer ?? []]).includes('"el":"chat"')) return undefined;
+    // anyone can be in a record's conversation; otherwise only the roles the chat lets talk
+    const talk = new Set([...c.direct.flatMap((d) => [...d.a, ...d.b]), ...c.groups, ...c.records.flatMap((r) => r.staff)]);
+    return c.records.length || !access || access.some((r) => talk.has(r)) ? ({ el: 'chat', variant: 'dock' } as ViewChild) : undefined;
   }
 
   /** The 404 page: the manifest's own markup if it has one, inside the public surface's chrome. */
@@ -703,9 +853,9 @@ class Compiler {
     return `data-studio=${q(this.mark(where))}`;
   }
 
-  /** The mark of a kit element or runtime component, as the `mark` prop it puts on its root element. */
+  /** The mark of a kit element or runtime component, as the `studio` prop it puts on its root element (`mark` is a prop of the chart). */
   markProp(where: string): string {
-    return `mark=${q(this.mark(where))}`;
+    return `studio=${q(this.mark(where))}`;
   }
 
   /** text + children of a node, as JSX child lines */
@@ -716,8 +866,187 @@ class Compiler {
   }
 
   node(f: ViewFile, n: ViewNode, scope: Scope, where: string): string[] {
-    if (n.el === 'use') return this.guard(f, n, scope, where, (s) => this.use(f, n, s, where));
-    return this.guard(f, n, scope, where, (s) => this.element(f, n, s, where));
+    // V9: values worked out here, read by the node itself (its `when` too) and everything inside it
+    const lets = (n as { let?: Record<string, unknown> }).let;
+    const at = lets ? this.letScope(f, lets, scope, `${where}/let`) : scope;
+    if (n.el === 'use') return this.guard(f, n, at, where, (s) => this.use(f, n, s, where));
+    return this.guard(f, n, at, where, (s) => this.element(f, n, s, where));
+  }
+
+  /** V9: `let`: each name a value of the expression language, in order (a later one may read an earlier one). */
+  letScope(f: ViewFile, lets: Record<string, unknown>, scope: Scope, where: string): Scope {
+    const vars = new Map(scope.vars);
+    for (const [name, e] of Object.entries(lets)) {
+      if (RESERVED_ROOTS.includes(name)) {
+        this.d.error(`${where}/${name}`, `"${name}" is a reserved name ($${name}); pick another`);
+        continue;
+      }
+      vars.set(name, this.vexpr(f, e, { ...scope, vars }, `${where}/${name}`));
+    }
+    return { ...scope, vars };
+  }
+
+  /**
+   * V9: an expression worked out in the browser, with the server's names and meanings (vx in the views runtime). What
+   * only the server can know (rows it hasn't sent, a new code, the app's code functions) is refused with where it belongs.
+   */
+  vexpr(f: ViewFile, e: unknown, scope: Scope, where: string): Bound {
+    const S = (t: string): Ty => ({ k: 'scalar', t });
+    const none: Bound = { js: 'undefined', ty: { k: 'any' } };
+    if (e === null) return { js: 'null', ty: { k: 'any' } };
+    if (typeof e === 'number') return { js: String(e), ty: S(Number.isInteger(e) ? 'int' : 'decimal') };
+    if (typeof e === 'boolean') return { js: String(e), ty: S('boolean') };
+    if (typeof e === 'string') {
+      if (e === '$now') return { js: 'v.now', ty: S('datetime') };
+      if (e.startsWith('$settings.')) {
+        this.d.error(where, '$settings is read on the server: show it from a procedure answer or the public settings');
+        return none;
+      }
+      if (e.startsWith('$')) return this.path(f, e, scope, where) ?? none;
+      return { js: q(e), ty: S('string') };
+    }
+    if (!e || typeof e !== 'object' || Array.isArray(e)) {
+      this.d.error(where, 'a value: a number, text, true/false, null, a $path or an operation ({ "add": [...] })');
+      return none;
+    }
+    const o = e as Record<string, unknown>;
+    const op = Object.keys(o)[0];
+    const w = `${where}/${op}`;
+    const one = (x: unknown, i?: number) => this.vexpr(f, x, scope, i === undefined ? w : `${w}/${i}`);
+    const many = (x: unknown) => (Array.isArray(x) ? x : [x]).map((y, i) => one(y, i));
+    const tyOf = (bs: Bound[]): Ty => {
+      const ts = bs.map((b) => (b.ty.k === 'scalar' ? b.ty.t : 'any'));
+      if (ts.every((t) => t === 'money')) return S('money');
+      if (ts.some((t) => t === 'decimal' || t === 'money')) return S('decimal');
+      return ts.every((t) => t === 'int') ? S('int') : S('decimal');
+    };
+    const call = (fn: string, args: string[], ty: Ty): Bound => {
+      f.kit.add('vx');
+      return { js: `vx.${fn}(${args.join(', ')})`, ty };
+    };
+    const server = (why: string): Bound => {
+      this.d.error(w, why);
+      return none;
+    };
+    // the aggregates over a list the page holds ($page.order.lines): { count: list } / { sum: list, field }
+    const listAgg = (list: unknown, field?: unknown): Bound | undefined => {
+      if (typeof list !== 'string' || !list.startsWith('$')) return undefined;
+      if (o.where !== undefined) return server('a condition on the rows is worked out on the server: give the page a read (L16) or a procedure answer');
+      const b = this.path(f, list, scope, w);
+      if (!b) return none;
+      if (b.ty.k !== 'list' && b.ty.k !== 'any') return server(`${list} is not a list the page holds`);
+      return { js: b.js, ty: b.ty };
+    };
+    switch (op) {
+      case 'lit':
+        return { js: JSON.stringify(o.lit), ty: { k: 'any' } };
+      case 'fmt':
+        return { js: this.attrText(f, String(o.fmt), scope, w), ty: S('string') };
+      case 'add': {
+        const bs = many(o.add);
+        return call('add', bs.map((b) => b.js), tyOf(bs));
+      }
+      case 'sub':
+      case 'mul': {
+        const bs = many(o[op]);
+        if (bs.length !== 2) return server(`"${op}" takes two values`);
+        return call(op, bs.map((b) => b.js), op === 'mul' ? (tyOf(bs).k === 'scalar' && (tyOf(bs) as { t: string }).t === 'int' ? S('int') : S('decimal')) : tyOf(bs));
+      }
+      case 'div':
+      case 'mod': {
+        const bs = many(o[op]);
+        if (bs.length !== 2) return server(`"${op}" takes two values`);
+        return call(op, bs.map((b) => b.js), op === 'div' ? S('decimal') : tyOf(bs));
+      }
+      case 'neg':
+      case 'abs': {
+        const b = one(o[op]);
+        return call(op, [b.js], tyOf([b]));
+      }
+      case 'floor':
+      case 'ceil':
+        return call(op, [one(o[op]).js], S('int'));
+      case 'round': {
+        const bs = many(o.round);
+        const places = Array.isArray(o.round) && o.round.length > 1 ? o.round[1] : 0;
+        return call('round', bs.map((b) => b.js), places === 0 ? S('int') : S('decimal'));
+      }
+      case 'min':
+      case 'max': {
+        if ('field' in o) {
+          const l = listAgg(o[op], o.field);
+          return l ? call(op === 'min' ? 'least' : 'most', [l.js, q(String(o.field))], { k: 'any' }) : server(`"${op}" over rows names a list the page holds`);
+        }
+        const bs = many(o[op]);
+        return call(op, bs.map((b) => b.js), tyOf(bs));
+      }
+      case 'coalesce': {
+        const bs = many(o.coalesce);
+        return call('coalesce', bs.map((b) => b.js), bs[0]?.ty ?? { k: 'any' });
+      }
+      case 'mulDiv': {
+        const bs = many(o.mulDiv);
+        if (bs.length !== 3) return server('"mulDiv" takes three values: a × b ÷ c');
+        return call('mulDiv', [...bs.map((b) => b.js), q(String(o.round ?? 'halfUp'))], bs[0].ty.k === 'scalar' && bs[0].ty.t === 'money' ? S('money') : S('int'));
+      }
+      case 'if': {
+        const then = one(o.then);
+        const otherwise = one(o.else);
+        return { js: `(${this.pred(f, o.if as Record<string, unknown>, scope, `${w}`)} ? ${then.js} : ${otherwise.js})`, ty: then.ty };
+      }
+      case 'upper':
+      case 'lower':
+      case 'trim':
+      case 'slugify':
+        return call(op, [one(o[op]).js], S('string'));
+      case 'len':
+        return call('len', [one(o.len).js], S('int'));
+      case 'concat':
+        return call('concat', many(o.concat).map((b) => b.js), S('string'));
+      case 'slice':
+      case 'replace':
+      case 'pad':
+        return call(op, many(o[op]).map((b) => b.js), S('string'));
+      case 'days': {
+        const bs = many(o.days);
+        if (bs.length !== 2) return server('"days" counts between two dates');
+        return call('days', bs.map((b) => b.js), S('int'));
+      }
+      case 'startOf':
+      case 'endOf':
+      case 'part':
+      case 'diff': {
+        const args = Array.isArray(o[op]) ? (o[op] as unknown[]) : [];
+        const unit = args[args.length - 1];
+        if (typeof unit !== 'string') return server(`"${op}" ends with its unit`);
+        const bs = args.slice(0, -1).map((x, i) => one(x, i));
+        return call(op, [...bs.map((b) => b.js), q(unit)], op === 'part' || op === 'diff' ? S('int') : S('datetime'));
+      }
+      case 'shift': {
+        const args = Array.isArray(o.shift) ? (o.shift as unknown[]) : [];
+        if (typeof args[1] !== 'string' || !/^-?P/.test(args[1])) return server('"shift" in a view moves by an ISO duration ("P1D", "-PT2H")');
+        return call('shift', [one(args[0], 0).js, q(args[1])], S('datetime'));
+      }
+      case 'count':
+      case 'exists': {
+        const l = listAgg(o[op]);
+        return l ? call(op, [l.js], S(op === 'count' ? 'int' : 'boolean')) : server(`"${op}" names a list the page holds ($page.order.lines)`);
+      }
+      case 'sum':
+      case 'avg': {
+        const l = listAgg(o[op], o.field);
+        if (!l) return server(`"${op}" names a list the page holds and its field`);
+        return call(op, [l.js, q(String(o.field ?? ''))], op === 'avg' ? S('decimal') : { k: 'any' });
+      }
+      case 'random':
+      case 'uuid':
+      case 'code':
+        return server(`"${op}" is made by the server (a value shown on a page would change on every render): make it in a workflow step`);
+      case 'call':
+        return server("an app's code functions run on the server: return the value from a procedure");
+      default:
+        return server(`unknown operation "${op}"`);
+    }
   }
 
   /** `roles` and `when` around a node (a conditional render), with the narrower audience inside. */
@@ -733,8 +1062,10 @@ class Compiler {
     const lines = build(inner);
     if (!tests.length) return lines;
     const test = tests.join(' && ');
+    // nothing to show comes from a node the compiler has already reported
+    if (!lines.length) return [];
     if (lines.length === 1) return [`{${test} ? ${unbrace(lines[0])} : null}`];
-    return [`{${test} ? (`, ...indent(lines), ') : null}'];
+    return [`{${test} ? (`, ...indent(oneNode(lines)), ') : null}'];
   }
 
   use(f: ViewFile, n: Extract<ViewNode, { el: 'use' }>, scope: Scope, where: string): string[] {
@@ -828,11 +1159,18 @@ class Compiler {
   html(f: ViewFile, n: Extract<ViewNode, { el: string }> & { el: string; id?: string; label?: string; for?: string }, scope: Scope, where: string): string[] {
     const tag = n.el;
     this.contentModel(tag, scope, where);
+    const motion = (n as { motion?: 'reveal' | 'stagger' }).motion;
     const inner: Scope = {
       ...scope,
       inline: scope.inline || INLINE_PARENT.has(tag),
       table: tag === 'thead' || tag === 'tbody' ? 'group' : tag === 'tr' ? 'row' : tag === 'td' || tag === 'th' ? undefined : scope.table,
+      staggerItem: motion === 'stagger',
     };
+    if (motion) {
+      if (!MOTION_TAGS.has(tag)) this.d.error(`${where}/motion`, `\`motion\` goes on a block (a section, a div, a list, a heading), not a <${tag}>`);
+      if (scope.inline) this.d.error(`${where}/motion`, '`motion` can\'t be used inside text or a link');
+      if (this.inConsole(scope)) this.d.error(`${where}/motion`, '`motion` is for public and customer pages: a working screen doesn\'t perform');
+    }
     const attrs: string[] = [];
     // markup drawn from a shared fragment says which fragment drew it
     if (scope.using.length) attrs.push(`data-view=${q(scope.using.at(-1)!)}`);
@@ -848,7 +1186,20 @@ class Compiler {
       if (n.text !== undefined || n.children?.length) this.d.error(where, `<${tag}> takes no content`);
       return [`<${tag}${spaced(attrs)} />`];
     }
+    // the node itself becomes the moving one: no wrapper, so the layout around it stays as written
+    const mover = motion === 'reveal' ? 'ElReveal' : motion === 'stagger' ? 'ElStagger' : scope.staggerItem ? 'ElStaggerItem' : null;
+    if (mover) {
+      if (!f.els.has('motion')) f.els.set('motion', new Set());
+      f.els.get('motion')!.add(mover);
+      return wrap(mover, [`as=${q(tag)}`, ...attrs], this.content(f, n, inner, where));
+    }
     return wrap(tag, attrs, this.content(f, n, inner, where));
+  }
+
+  /** Is this node on a page of a staff area? */
+  inConsole(scope: Scope): boolean {
+    const surface = scope.page ? this.model.frontend.surfaces[scope.page.surface] : undefined;
+    return surface?.layout === 'console';
   }
 
   contentModel(tag: string, scope: Scope, where: string): void {
@@ -978,7 +1329,10 @@ class Compiler {
     const at = `${this.W}#/frontend/design/elements/${String(n.el)}`;
     const { parts: presetParts, class: presetClass, ...defaults } = preset;
     const join = (...xs: unknown[]) => twJoin(...xs.filter((x): x is string => typeof x === 'string')) || undefined;
-    const out: Record<string, unknown> = { ...defaults, ...n };
+    // a look's settings (a zoom, a density) go with the variant it chose: a use that picks another variant keeps the
+    // look's colours and shapes (parts, class) but not those settings
+    const otherVariant = typeof n.variant === 'string' && typeof defaults.variant === 'string' && n.variant !== defaults.variant;
+    const out: Record<string, unknown> = otherVariant ? { ...n } : { ...defaults, ...n };
     if (typeof presetClass === 'string') out.class = join(this.styleClass(presetClass, `${at}/class`), n.class);
     if (presetParts && typeof presetParts === 'object') {
       const merged: Record<string, string> = {};
@@ -1001,9 +1355,24 @@ class Compiler {
    * What a field shows for one of its form's inputs, as a JS object: the action's kind, label, bounds and options for
    * it, under what the manifest says (label, hint, control type …).
    */
-  fieldInfo(f: ViewFile, info: InputInfo, o: FieldOverride, scope: Scope, where: string): string {
-    const parts = [`name: ${q(info.name)}`, `kind: ${q(info.kind)}`, `label: ${o.label !== undefined ? this.attrText(f, o.label, scope, `${where}/label`) : q(info.label)}`];
-    if (info.required) parts.push('required: true');
+  fieldInfo(f: ViewFile, info: InputInfo, o: FieldOverride, scope: Scope, where: string, record?: string): string {
+    const label = o.label !== undefined ? this.attrText(f, o.label, scope, `${where}/label`) : q(info.label);
+    const parts = [`name: ${q(info.name)}`, `kind: ${q(info.kind)}`, `label: ${label}`];
+    // V15/V20: shown and required while their conditions hold (compiled once, read here from the form's values)
+    const c = scope.form?.conds?.get(info.name);
+    const here = (js: string) => js.split(FORM_VALUES).join(`${scope.form?.handle ?? 'f'}.values`);
+    if (c?.requiredWhen) parts.push(`required: ${here(c.requiredWhen)}`);
+    else if (info.required) parts.push('required: true');
+    if (c?.when) parts.push(`hidden: !(${here(c.when)})`);
+    // V6: a record to pick (searchable; narrowed by the picker's own condition); V4: a richer kind's shared control
+    if (o.where !== undefined && info.kind !== 'ref') this.d.error(`${where}/where`, `"where" narrows the rows a record picker offers; "${info.name}" is not one`);
+    if (info.kind === 'ref') {
+      const target = info.entity ? this.model.entity.get(info.entity) : undefined;
+      if (o.where !== undefined && target) {
+        for (const k of Object.keys(o.where)) if (!target.field.has(k) && k !== 'state' && k !== 'id') this.d.error(`${where}/where/${k}`, `${target.name} has no field "${k}"${suggest(k, target.field.keys())}`);
+      }
+      parts.push(`field: { name: ${q(info.name)}, label: ${label}, type: "relation", target: ${q(info.entity ?? '')}${o.where !== undefined ? `, where: ${JSON.stringify(o.where)}` : ''}${o.placeholder !== undefined ? `, placeholder: ${this.attrText(f, o.placeholder, scope, `${where}/placeholder`)}` : ''} }`);
+    } else if (info.rich) parts.push(`field: ${info.rich.slice(0, -1)}, label: ${label}${record ? `, recordId: ${record}?.id` : ''}${o.placeholder !== undefined ? `, placeholder: ${this.attrText(f, o.placeholder, scope, `${where}/placeholder`)}` : ''} }`);
     if (info.min !== undefined) parts.push(`min: ${info.min}`);
     if (info.max !== undefined) parts.push(`max: ${info.max}`);
     if (info.kind === 'enum') parts.push(`options: ${this.enumOptions(f, info, info.name)}`);
@@ -1033,12 +1402,8 @@ class Compiler {
       this.d.error(`${where}/name`, `"${name}" is not an input of this form${suggest(name, form.inputs.keys())} (inputs: ${[...form.inputs.keys()].join(', ') || 'none'})`);
       return [];
     }
-    if (info.kind === 'ref') {
-      this.d.error(`${where}/name`, `"${name}" picks a ${info.entity ?? 'record'}: use a choice over it`);
-      return [];
-    }
     form.bound.push({ name, step: form.step });
-    const attrs = ['v={v}', `form={${form.handle}}`, `info={${this.fieldInfo(f, info, node as unknown as FieldOverride, scope, where)}}`];
+    const attrs = ['v={v}', `form={${form.handle}}`, `info={${this.fieldInfo(f, info, node as unknown as FieldOverride, scope, where, form.record)}}`];
     if (node.variant !== undefined) attrs.push(`variant=${q(String(node.variant))}`);
     if (node.parts !== undefined) attrs.push(`parts={${JSON.stringify(node.parts)}}`);
     attrs.push(this.markProp(where), ...this.className(f, node.class as string | undefined, (node as { classIf?: ClassIf }).classIf, scope, where));
@@ -1051,7 +1416,18 @@ class Compiler {
    * A form with no markup: a field for each input of its action (or of `fields`, in order), its error line and its
    * submit button, drawn by the kit in the app's look for fields (design.elements.field).
    */
-  autoFields(f: ViewFile, n: Extract<ViewNode, { el: 'form' }>, inputs: Map<string, InputInfo>, recordInput: string | undefined, submitDefault: string, form: FormCtx, scope: Scope, where: string): string[] {
+  autoFields(
+    f: ViewFile,
+    n: { initial?: Initial; fields?: (string | FieldOverride)[]; submit?: string; columns?: 1 | 2 },
+    inputs: Map<string, InputInfo>,
+    recordInput: string | undefined,
+    submitDefault: string,
+    form: FormCtx,
+    scope: Scope,
+    where: string,
+    record?: string,
+    extra?: string[],
+  ): string[] {
     const given = new Set(Object.keys(n.initial ?? {}));
     // a record the form is about (an initial ref, the row it acts on) is context, not something to ask for
     const names: (string | FieldOverride)[] = n.fields ?? [...inputs.values()].filter((i) => i.name !== recordInput && !(i.kind === 'ref' && given.has(i.name))).map((i) => i.name);
@@ -1061,19 +1437,17 @@ class Compiler {
       const w = n.fields ? `${where}/fields/${i}` : where;
       const info = inputs.get(o.name);
       if (!info) {
-        this.d.error(w, `"${o.name}" is not an input of this form${suggest(o.name, inputs.keys())} (inputs: ${[...inputs.keys()].join(', ') || 'none'})`);
-        continue;
-      }
-      if (info.kind === 'ref') {
-        this.d.error(w, `"${o.name}" picks a ${info.entity ?? 'record'}: give the form children with a choice over it`);
+        if (!form.refused?.has(o.name)) this.d.error(w, `"${o.name}" is not an input of this form${suggest(o.name, inputs.keys())} (inputs: ${[...inputs.keys()].join(', ') || 'none'})`);
         continue;
       }
       form.bound.push({ name: o.name, step: form.step });
-      infos.push(this.fieldInfo(f, info, o, scope, w));
+      this.fieldConds(f, o, form, scope, w);
+      infos.push(this.fieldInfo(f, info, o, scope, w, record));
     }
     const preset = this.withPreset({ el: 'field' });
     const attrs = ['v={v}', `form={${form.handle}}`, `fields={[${infos.join(', ')}]}`, `submit={${n.submit !== undefined ? this.attrText(f, n.submit, scope, `${where}/submit`) : q(submitDefault)}}`];
     if (n.columns === 2) attrs.push('columns={2}');
+    if (extra) attrs.push(...extra);
     if (preset.variant !== undefined) attrs.push(`variant=${q(String(preset.variant))}`);
     if (preset.parts !== undefined) attrs.push(`parts={${JSON.stringify(preset.parts)}}`);
     if (!f.els.has('field')) f.els.set('field', new Set());
@@ -1105,13 +1479,25 @@ class Compiler {
     const rec = this.recordOf(f, node.record, scope, `${where}/record`);
     if (!rec) return { ...node, fields: undefined, record: undefined };
     const fromFields = (node.fields as string[]).flatMap((name, i) => {
-      if (!rec.entity.field.get(name) && name !== 'state') {
+      const fm = rec.entity.field.get(name);
+      if (!fm && name !== 'state') {
         this.d.error(`${where}/fields/${i}`, `${rec.entity.name} has no field "${name}"${suggest(name, rec.entity.field.keys())}`);
         return [];
       }
+      if (fm?.type === 'secret') {
+        this.d.error(`${where}/fields/${i}`, `${rec.entity.name}.${name} is a secret: it is never read back`);
+        return [];
+      }
+      // a file, a list, a point, rich text, a link …: drawn by its kind (a thumbnail, chips, a link), not as plain text
+      const rich = !!fm && (['file', 'list', 'geo', 'json'].includes(fm.type) || (fm.type === 'relation' && !!fm.many) || ['richtext', 'markdown', 'color', 'url', 'email', 'phone'].includes(fm.kind ?? ''));
+      if (rich) return [{ label: this.deps.fieldLabel(rec.entity, name), value: '', raw: `${rec.path}.${name}`, field: `${rec.entity.name}.${name}`, row: rec.path }];
+      // facts.edit: a plain value the person may change goes in place (never what the server keeps or works out)
+      const editable = node.edit === true && !!fm && !fm.system && !fm.derived && ['string', 'text', 'int', 'money', 'decimal', 'boolean', 'date', 'enum'].includes(fm.type) && !fm.kind;
+      if (editable) return [{ label: this.deps.fieldLabel(rec.entity, name), value: `{${rec.path}.${name}}`, edit: `${rec.entity.name}.${name}`, row: rec.path }];
       return [{ label: this.deps.fieldLabel(rec.entity, name), value: `{${rec.path}.${name}}` }];
     });
-    const { fields: _fields, record: _record, ...rest } = node;
+    if (node.edit === true && !rec.entity.api.update.length) this.d.error(`${where}/edit`, `${rec.entity.name} can't be changed through its API (api.update): nothing could be edited in place`);
+    const { fields: _fields, record: _record, edit: _edit, ...rest } = node;
     return { ...rest, items: [...fromFields, ...((node.items as unknown[]) ?? [])] };
   }
 
@@ -1155,10 +1541,20 @@ class Compiler {
 
   widget(f: ViewFile, n: Extract<ViewNode, { el: WidgetEl }>, scope: Scope, where: string): string[] {
     const spec: WidgetSpec = WIDGETS[n.el];
-    let node = this.withPreset(n as Record<string, unknown>);
+    // an old variant that meant a setting (the calendar's `popover`) is that setting, under the look the app chose
+    const unalias = (x: Record<string, unknown>) => {
+      const a = typeof x.variant === 'string' ? spec.aliases?.[x.variant] : undefined;
+      if (!a) return x;
+      const { variant: _old, ...rest } = x;
+      return { ...a, ...rest };
+    };
+    let node = unalias(this.withPreset(unalias(n as Record<string, unknown>)));
     if (n.el === 'field') return this.fieldWidget(f, node, scope, where);
     if (n.el === 'featureList') return this.featureListWidget(f, node, scope, where);
     if (n.el === 'facts') node = this.factsItems(f, node, scope, where);
+    // a docked chat floats in the corner from an area's chrome (on every page); written in a page it is that page's own
+    // panel: a messages page whose app drew the dock showed nothing but a button in the corner
+    if (n.el === 'chat' && node.place === undefined) node = { ...node, place: scope.chrome ? 'corner' : 'inline' };
     // a page's heading is the page's title unless it says otherwise
     if (n.el === 'pageHeader' && node.title === undefined) {
       if (scope.page) node = { ...node, title: scope.page.title };
@@ -1175,9 +1571,10 @@ class Compiler {
         }),
       };
     }
-    const inlineOk = ['avatar', 'avatars', 'rating', 'countdown', 'brand', 'themeToggle', 'bell', 'accountMenu'].includes(n.el);
+    // a drawing is one <svg>: inline content, as at home in a line of text, a link or a button as an icon is
+    const inlineOk = ['avatar', 'avatars', 'rating', 'countdown', 'brand', 'themeToggle', 'bell', 'accountMenu', 'countUp', 'drawing'].includes(n.el) || !!spec.inline;
     if (scope.inline && !inlineOk) this.d.error(where, `a ${n.el} can't sit inside text`);
-    if (scope.interactive && !['avatar', 'avatars', 'rating', 'countdown', 'meter'].includes(n.el)) this.d.error(where, `a ${n.el} inside a link or a button`);
+    if (scope.interactive && !['avatar', 'avatars', 'rating', 'countdown', 'meter', 'drawing'].includes(n.el) && !spec.inline) this.d.error(where, `a ${n.el} inside a link or a button`);
     if (spec.form === 'required' && !scope.form) this.d.error(where, `a ${n.el} sits in a form or wizard (its values are the form's inputs)`);
     const ctx: WidgetCtx = { f, scope, where, el: n.el, formUsed: false };
     // a row alias for per-row templates: the rows come from `source`, or a list / row in scope
@@ -1185,8 +1582,9 @@ class Compiler {
     if (Object.values(spec.props).some((p) => ['rowText', 'rowValue', 'rowTo'].includes(p.kind.k))) {
       let item: Ty | undefined;
       if (node.source && typeof node.source === 'object') {
-        const e = this.model.entity.get((node.source as ViewSource).entity);
-        if (e) item = { k: 'row', entity: e, public: !!(node.source as ViewSource).public, detail: false };
+        const src = node.source as ViewSource;
+        const e = 'read' in src ? this.model.reads.get(src.read)?.rows : this.model.entity.get(src.entity);
+        if (e) item = { k: 'row', entity: e, public: 'read' in src ? false : !!src.public, detail: false };
       } else {
         const listPath = (node.items ?? node.points) as unknown;
         if (typeof listPath === 'string' && listPath.startsWith('$')) {
@@ -1237,18 +1635,233 @@ class Compiler {
       if (b && !e) this.d.error(`${where}/${stateProp}`, `${raw} is not a workflow state (a status shows a record's "state")`);
       if (e?.workflow) attrs.push(`workflow=${q(e.workflow)}`);
     }
+    // U4–U9, A9, A1: the account and workspace elements stand on their backends
+    if ((n.el === 'accountSettings' || n.el === 'sessions' || n.el === 'userAdmin') && !this.model.auth) this.d.error(where, `${n.el} needs accounts: add \`backend.auth\` (true is enough)`);
+    if ((n.el === 'workspaceSwitcher' || n.el === 'members') && !this.model.tenancy) this.d.error(where, `${n.el} needs workspaces: add \`backend.tenancy\``);
+    if (n.el === 'chat') {
+      const c = this.model.chat;
+      if (!c) this.d.error(where, 'this app has no chat: add `backend.chat` (who may talk to whom)');
+      const e = ctx.rows?.record;
+      if (e) {
+        if (c && !c.records.some((r) => r.entity === e.name)) this.d.error(`${where}/record`, `${e.name} has no chat: add { "entity": "${e.name}", "members": [...] } to backend.chat.records`);
+        attrs.push(`entity=${q(e.name)}`);
+      }
+      if (node.place !== undefined && node.variant !== 'dock') this.d.warn(`${where}/place`, '`place` is for the dock variant');
+    }
+    if (n.el === 'board') {
+      const e = ctx.sources?.source?.entity;
+      if (e) {
+        const enumField = (name: unknown) => typeof name === 'string' && e.field.get(name)?.type === 'enum';
+        if (node.by !== undefined && !enumField(node.by)) this.d.error(`${where}/by`, `${e.name}.${String(node.by)} is not an enum field: its values are the columns`);
+        if (node.by === undefined && !e.workflow) this.d.error(where, `${e.name} has no workflow: say which enum field the columns are (\`by\`)`);
+        const keys = node.by !== undefined ? (e.field.get(String(node.by))?.values ?? []) : (e.states ?? []);
+        for (const [i, c] of ((node.columns as string[] | undefined) ?? []).entries()) if (!keys.includes(c)) this.d.error(`${where}/columns/${i}`, `"${c}" is not one of ${keys.join(', ')}`);
+        if (node.tag !== undefined && !enumField(node.tag)) this.d.error(`${where}/tag`, `${e.name}.${String(node.tag)} is not an enum field`);
+        if (node.lanes !== undefined && !e.field.get(String(node.lanes))) this.d.error(`${where}/lanes`, `${e.name} has no field "${String(node.lanes)}"`);
+        if (node.variant === 'swimlanes' && node.lanes === undefined) this.d.error(where, 'swimlanes need `lanes`: the field that groups the cards');
+        for (const k of Object.keys((node.wip as Record<string, unknown> | undefined) ?? {})) if (!keys.includes(k)) this.d.error(`${where}/wip/${k}`, `"${k}" is not a column`);
+        if (!e.ui.rank) this.d.warn(where, `${e.name} keeps no hand-made order, so cards can move between columns but not up or down: add "ui": { "rank": true }`);
+      }
+    }
+    if (n.el === 'gantt') {
+      const e = ctx.sources?.source?.entity;
+      if (e) {
+        const dateField = (name: unknown, key: string) => {
+          if (name === undefined) return;
+          const f = e.field.get(String(name));
+          if (!f || !['date', 'datetime'].includes(f.type)) this.d.error(`${where}/${key}`, `${e.name}.${String(name)} is not a date field`);
+        };
+        dateField(node.start, 'start');
+        dateField(node.end, 'end');
+        if (node.group !== undefined && !e.field.get(String(node.group))) this.d.error(`${where}/group`, `${e.name} has no field "${String(node.group)}"`);
+        if (node.variant === 'lanes' && node.group === undefined) this.d.error(where, 'lanes need `group`: the field that names each lane');
+        if (node.color !== undefined && e.field.get(String(node.color))?.type !== 'enum') this.d.error(`${where}/color`, `${e.name}.${String(node.color)} is not an enum field`);
+        const l = node.links as { entity?: string; from?: string; to?: string } | undefined;
+        if (l?.entity) {
+          const le = this.model.entity.get(l.entity);
+          if (!le) this.d.error(`${where}/links/entity`, `unknown entity "${l.entity}"`);
+          else
+            for (const k of ['from', 'to'] as const) {
+              const f = le.field.get(String(l[k]));
+              if (!f || f.type !== 'relation' || f.target !== e.name) this.d.error(`${where}/links/${k}`, `${le.name}.${String(l[k])} must be a relation to ${e.name}`);
+            }
+          if (le && !le.acyclic.length) this.d.warn(`${where}/links`, `${le.name} doesn't refuse loops: add { "acyclic": { "from": "${l.from}", "to": "${l.to}" } } to its invariants`);
+        }
+      }
+    }
+    if (n.el === 'attachments') {
+      // the record's entity, so the element knows its rules and the API what the files belong to
+      const fromRow = ctx.rows?.record;
+      const named = typeof node.entity === 'string' ? this.model.entity.get(node.entity) : undefined;
+      if (typeof node.entity === 'string' && !named) this.d.error(`${where}/entity`, `unknown entity "${node.entity}"`);
+      const e = named ?? fromRow;
+      if (!node.record && !node.name) this.d.error(where, 'attachments show a `record`\'s files, or carry a create form\'s files in `name`');
+      if (node.name && !node.record && !node.entity) this.d.error(where, 'in a create form, say which entity the new record is (`entity`)');
+      if (e && !e.attachments) this.d.error(where, `${e.name} takes no files: give it "attachments" (FORMAT.md, entities)`);
+      if (e && !named) attrs.push(`entity=${q(e.name)}`);
+    }
+    if (n.el === 'importWizard') {
+      const e = typeof node.entity === 'string' ? this.model.entity.get(node.entity) : undefined;
+      if (!e) this.d.error(`${where}/entity`, `unknown entity "${String(node.entity)}"`);
+      else if (!e.import) this.d.error(`${where}/entity`, `${e.name} can't be imported: give it "import": true (or a key)`);
+    }
+    if (n.el === 'timeTracker') {
+      // the entry's date, its minutes, what it is for, whose it is and its note, from the entity's fields
+      const e = typeof node.entity === 'string' ? this.model.entity.get(node.entity) : undefined;
+      if (!e) this.d.error(`${where}/entity`, `unknown entity "${String(node.entity)}"`);
+      else {
+        const rec = ctx.rows?.record;
+        const date = e.fields.find((x) => x.type === 'date' && !x.system);
+        const minutes = e.fields.find((x) => x.type === 'int' && /^(minutes|mins|duration)$/i.test(x.name)) ?? e.fields.find((x) => x.kind === 'duration');
+        const tenant = this.model.tenancy?.entity;
+        const rels = e.fields.filter((x) => x.type === 'relation' && !x.many && !x.system && x.target !== tenant);
+        const forField = rec ? rels.find((x) => x.target === rec.name) : rels.find((x) => !x.external && x.target !== 'User');
+        const person = rels.find((x) => x.external || x.target === 'User');
+        const note = e.fields.find((x) => (x.type === 'string' || x.type === 'text') && /^(note|notes|description|what)$/.test(x.name));
+        if (!date) this.d.error(`${where}/entity`, `${e.name} has no date field: an entry needs the day it was on`);
+        if (!minutes) this.d.error(`${where}/entity`, `${e.name} has no "minutes" (int) or duration field: an entry needs how long it took`);
+        if (rec && !forField) this.d.error(`${where}/record`, `${e.name} has no relation to ${rec.name}: an entry can't say what it was for`);
+        if (!rec && node.variant !== 'timesheet') this.d.error(where, 'a bar or card times a `record` (a task); the timesheet needs none');
+        if (!e.api.create.length) this.d.error(`${where}/entity`, `nobody may create ${e.name}: give it "create" in its api`);
+        if (date && minutes) {
+          const spec = { date: date.name, minutes: minutes.name, unit: minutes.kind === 'duration' ? 'seconds' : 'minutes', ...(forField ? { for: forField.name, forKey: forField.fk } : {}), ...(person ? { person: person.name, personKey: person.fk } : {}), ...(note ? { note: note.name } : {}) };
+          attrs.push(`fields={${JSON.stringify(spec)}}`);
+        }
+      }
+    }
+    if (n.el === 'rowActions') {
+      const e = ctx.rows?.record;
+      if (e) attrs.push(`entity=${q(e.name)}`);
+      if (e && node.edit === true && !e.api.update.length) this.d.error(`${where}/edit`, `nobody may update ${e.name}`);
+      if (e && node.delete === true && !e.api.delete.length) this.d.error(`${where}/delete`, `nobody may delete ${e.name}`);
+    }
+    if (n.el === 'jobProgress') {
+      const jm = typeof node.job === 'string' ? this.model.jobs.get(node.job) : undefined;
+      if (!jm) this.d.error(`${where}/job`, `no job "${String(node.job)}"${suggest(String(node.job), this.model.jobs.keys())} (a workflow of kind "job")`);
+      else {
+        attrs.push(`jobLabel=${q(jm.label)}`);
+        const given = node.input && typeof node.input === 'object' ? Object.keys(node.input as object) : [];
+        for (const [k, inp] of Object.entries(jm.input)) if ((inp as { required?: boolean }).required && !given.includes(k)) this.d.error(`${where}/input`, `the job ${jm.name} needs "${k}": give it in "input"`);
+        for (const k of given) if (!(k in jm.input)) this.d.error(`${where}/input/${k}`, `the job ${jm.name} takes no "${k}"${suggest(k, Object.keys(jm.input))}`);
+      }
+    }
+    if (n.el === 'splitView') {
+      const kids = Array.isArray(n.children) ? n.children.length : 0;
+      if (kids !== 2) this.d.error(where, `a splitView has two children, the list then the chosen record (it has ${kids})`);
+      // the chosen record is a page load read from the address
+      const m = typeof node.record === 'string' ? /^\$page\.(\w+)$/.exec(node.record) : null;
+      const load = m && scope.page ? (scope.page as { load?: Record<string, { by?: Record<string, unknown> }> }).load?.[m[1]] : undefined;
+      if (m && scope.page && Object.values(load?.by ?? {})[0] !== `$query.${String(node.param)}`) this.d.error(`${where}/record`, `the page loads "${m[1]}" by { "id": "$query.${String(node.param)}" } so the choice in the address opens it`);
+    }
+    if (n.el === 'activityLog') {
+      const e = ctx.rows?.record;
+      if (e && !e.auditLog && !e.workflow && !e.comments) this.d.error(where, `${e.name} keeps no story: give it "audit": "log" (changes), a workflow, or comments`);
+      if (e) attrs.push(`entity=${q(e.name)}`);
+    }
+    if (n.el === 'comments') {
+      // the record's entity: the API's path and its rules
+      const e = ctx.rows?.record;
+      if (e && !e.comments) this.d.error(where, `${e.name} has no comments: give it "comments": true`);
+      if (e) attrs.push(`entity=${q(e.name)}`);
+    }
+    if (n.el === 'schedule') {
+      const e = ctx.sources?.source?.entity;
+      if (e?.workflow) attrs.push(`workflow=${q(e.workflow)}`);
+    }
+    // a record's field, read (prose, keyValue) or changed in place (fileInput, richText): the field's kind decides
+    if (n.el === 'fileInput' || n.el === 'richText' || n.el === 'prose' || n.el === 'keyValue' || spec.binds) {
+      const e = ctx.rows?.record;
+      const fieldName = typeof node.field === 'string' ? node.field : undefined;
+      const want: Record<string, { ok: (fm: FieldModel) => boolean; what: string }> = {
+        fileInput: { ok: (fm) => fm.type === 'file' || (fm.type === 'list' && fm.of === 'file'), what: 'a file field ("image", "file", "signature", "image[]")' },
+        richText: { ok: (fm) => fm.kind === 'richtext', what: 'a richtext field' },
+        prose: { ok: (fm) => fm.type === 'text' || fm.type === 'string', what: 'a text field (richtext, markdown or plain text)' },
+        keyValue: { ok: (fm) => fm.type === 'json', what: 'a json field' },
+      };
+      // a family element says what it binds in its spec (widgets-kit.ts `binds`)
+      if (spec.binds && !want[n.el]) {
+        const b = spec.binds;
+        want[n.el] = {
+          ok: (fm) => !!(b.types?.includes(fm.type) || (fm.kind && b.kinds?.includes(fm.kind)) || (fm.type === 'list' && fm.of && b.lists?.includes(fm.kind ?? fm.of))),
+          what: b.what,
+        };
+      }
+      const edits = n.el === 'fileInput' || n.el === 'richText' || !!spec.binds?.edits;
+      if (fieldName === undefined && (n.el === 'fileInput' || n.el === 'richText' || (spec.binds && spec.props.field?.required))) {
+        /* `field` is required: the generic check said so */
+      } else if (fieldName !== undefined && node.value !== undefined) this.d.error(where, `a ${n.el} shows a record's \`field\` or a \`value\`, not both`);
+      else if (fieldName !== undefined && !e) this.d.error(`${where}/record`, `a ${n.el}'s field is on a record: say which ("record": "$page.x")`);
+      else if (fieldName !== undefined && node.input !== undefined) this.d.error(where, `a ${n.el} keeps a record's \`field\` or fills a form \`input\`, not both`);
+      else if (fieldName === undefined && node.value === undefined && !(spec.props.input && node.input !== undefined)) this.d.error(where, `a ${n.el} shows a record's \`field\` (with \`record\`) or a \`value\``);
+      else if (e && fieldName !== undefined) {
+        const fm = e.field.get(fieldName);
+        if (!fm) this.d.error(`${where}/field`, `${e.name} has no field "${fieldName}"${suggest(fieldName, e.field.keys())}`);
+        else if (!want[n.el].ok(fm)) this.d.error(`${where}/field`, `${e.name}.${fieldName} is ${fm.kind ?? fm.type}; a ${n.el} takes ${want[n.el].what}`);
+        else {
+          const info = { name: fm.name, label: this.deps.fieldLabel(e, fm.name), type: fm.type, ...(fm.kind ? { kind: fm.kind } : {}), ...(fm.of ? { of: fm.of } : {}), entity: e.name };
+          attrs.push(`entity=${q(e.name)}`, `info={${JSON.stringify(info)}}`);
+          // a change in place needs a way to save it
+          if (edits && node.readOnly !== true && !e.api.update.length) this.d.error(where, `nobody may update ${e.name}, so a ${n.el} can't save: add "update" to its api, or set "readOnly": true`);
+        }
+      }
+    }
+    // the record's entity, so the element needn't be told it (reactions on a post, the zone a map draws)
+    if ((n.el === 'reactions' && node.entity === undefined) || (n.el === 'map' && node.draw === 'area')) {
+      const e = ctx.rows?.record;
+      if (e) attrs.push(`entity=${q(e.name)}`);
+      else if (n.el === 'reactions') this.d.error(where, 'a reactions element names its `record` (a row in scope) or its `entity`');
+    }
     if (n.el === 'dataTable') {
       const e = ctx.sources?.source?.entity;
       if (e?.workflow) attrs.push(`workflow=${q(e.workflow)}`);
       for (const [i, c] of ((node.columns as Record<string, unknown>[] | undefined) ?? []).entries()) {
         if ((c.value === undefined) === (c.status === undefined)) this.d.error(`${where}/columns/${i}`, 'a column shows a `value` (a template) or a `status` (a state field), one of the two');
         if (typeof c.status === 'string' && e && c.status !== `$${ctx.rowAs ?? 'p'}.state`) this.d.error(`${where}/columns/${i}/status`, `a status column shows the row's state: "$${ctx.rowAs ?? 'p'}.state"`);
+        // the professional tier names fields of the rows' entity
+        if (e && typeof c.sort === 'string' && !['createdAt', 'updatedAt', 'state'].includes(c.sort) && !e.field.get(c.sort)) this.d.error(`${where}/columns/${i}/sort`, `${e.name} has no field "${c.sort}" to sort by${suggest(c.sort, e.field.keys())}`);
+        if (e && typeof c.total === 'string' && c.total !== 'count') {
+          const [kind, fname] = c.total.split(':');
+          const tf = e.field.get(fname ?? '');
+          if (kind !== 'sum' || !tf || !['int', 'money', 'decimal'].includes(tf.type)) this.d.error(`${where}/columns/${i}/total`, `"count", or "sum:<a number field of ${e.name}>"`);
+        }
+        if (e && typeof c.edit === 'string') {
+          const ef = e.field.get(c.edit);
+          if (!ef || !['enum', 'boolean', 'string', 'text', 'int', 'money', 'decimal', 'date', 'percent'].includes(ef.type) || ef.many) this.d.error(`${where}/columns/${i}/edit`, `${e.name}.${c.edit} can't be changed in a cell (a choice, yes/no, text, a number or a day can)`);
+          else if (ef.system || !e.api.update.length) this.d.error(`${where}/columns/${i}/edit`, `${e.name}.${c.edit} is not changed by people (${ef.system ? 'the server keeps it' : `nobody may update ${e.name}`})`);
+        }
+      }
+      if (e) {
+        for (const [i, name] of ((node.filters as string[] | undefined) ?? []).entries()) {
+          const ff = e.field.get(name);
+          if (!(name === 'state' && e.workflow) && (!ff || !['enum', 'boolean'].includes(ff.type) || ff.many)) this.d.error(`${where}/filters/${i}`, `${e.name}.${name} is not a choice or yes/no field to filter by`);
+        }
+        for (const [i, b] of ((node.bulk as Record<string, unknown>[] | undefined) ?? []).entries()) {
+          const ways = ['field', 'transition', 'delete'].filter((k) => b[k] !== undefined && b[k] !== false);
+          if (ways.length !== 1) this.d.error(`${where}/bulk/${i}`, 'a bulk action sets a `field` (to `value`), makes a `transition`, or `delete`s: one of them');
+          if (typeof b.transition === 'string' && !this.model.workflows.some((w) => w.subject === e.name && w.transition.has(b.transition as string))) this.d.error(`${where}/bulk/${i}/transition`, `${e.name} has no move "${b.transition}"`);
+          if (typeof b.field === 'string') {
+            const bf = e.field.get(b.field);
+            if (!bf || bf.system) this.d.error(`${where}/bulk/${i}/field`, `${e.name}.${b.field} is not a field people set`);
+            else if (bf.type === 'enum' && !bf.values?.includes(String(b.value))) this.d.error(`${where}/bulk/${i}/value`, `"${b.value}" is not one of ${bf.values?.join(', ')}`);
+          }
+          if (b.delete && !e.api.delete.length) this.d.error(`${where}/bulk/${i}`, `nobody may delete ${e.name}`);
+        }
+        if (node.bulk && !node.select) this.d.error(`${where}/bulk`, 'bulk actions work on chosen rows: add "select": true');
+        const ra = node.rowActions as string[] | undefined;
+        if (ra?.includes('edit') && !e.api.update.length) this.d.error(`${where}/rowActions`, `nobody may update ${e.name}`);
+        if (ra?.includes('delete') && !e.api.delete.length) this.d.error(`${where}/rowActions`, `nobody may delete ${e.name}`);
+        if (node.views && !this.model.auth) this.d.error(`${where}/views`, 'saved views keep what each person saved: they need accounts (backend.auth)');
       }
     }
     this.widgetChecks(ctx, node);
     attrs.push(this.markProp(where), ...this.className(f, node.class as string | undefined, n.classIf, scope, where));
     if (!f.els.has(spec.module)) f.els.set(spec.module, new Set());
     f.els.get(spec.module)!.add(spec.component);
+    if (scope.staggerItem) {
+      if (!f.els.has('motion')) f.els.set('motion', new Set());
+      f.els.get('motion')!.add('ElStaggerItem');
+      return wrap('ElStaggerItem', ['as="div"'], wrap(spec.component, attrs, children));
+    }
     return wrap(spec.component, attrs, children);
   }
 
@@ -1268,6 +1881,22 @@ class Compiler {
         return `${String(raw)}Icon`;
       case 'roles':
         return arr(this.deps.roles(String(raw), w) ?? []);
+      case 'field': {
+        // a field of the element's rows (the `source` prop compiled before it) or of its record
+        const name = String(raw);
+        const e = k.of === 'record' ? ctx.rows?.record : ctx.sources?.[k.of ?? 'source']?.entity;
+        if (!e) {
+          this.d.error(w, `"${name}" names a field of the ${ctx.el}'s ${k.of === 'record' ? 'record' : 'rows'}: give it its ${k.of === 'record' ? '`record`' : `\`${k.of ?? 'source'}\``} first`);
+          return q(name);
+        }
+        const fm = e.field.get(name);
+        const builtIn = ['id', 'createdAt', 'updatedAt', ...(e.workflow ? ['state'] : [])].includes(name);
+        if (!fm && !builtIn) this.d.error(w, `${e.name} has no field "${name}"${suggest(name, e.field.keys())}`);
+        else if (fm && (k.types || k.kinds) && !(k.types?.includes(fm.type) || (fm.kind && k.kinds?.includes(fm.kind)))) {
+          this.d.error(w, `${e.name}.${name} is ${fm.kind ?? fm.type}; this takes ${[...(k.types ?? []), ...(k.kinds ?? [])].join(', ')}`);
+        }
+        return q(name);
+      }
       case 'value':
         return this.widgetValue(ctx, raw, k.ty, scope, w);
       case 'input': {
@@ -1319,6 +1948,8 @@ class Compiler {
         f.kitTypes.add('ViewRow');
         return `($${a}: ViewRow) => ${body}`;
       }
+      case 'table':
+        return JSON.stringify(raw);
       case 'items': {
         if (!Array.isArray(raw)) return '[]';
         const rows = raw.map((item, i) => this.widgetObject(ctx, k.of, item as Record<string, unknown>, `${w}/${i}`));
@@ -1375,6 +2006,7 @@ class Compiler {
   /** What a widget's generic props can't say: the rows and fields it binds must exist and fit. */
   widgetChecks(ctx: WidgetCtx, node: Record<string, unknown>): void {
     const { where } = ctx;
+    if ((PUBLIC_ONLY.has(ctx.el) || WIDGETS[ctx.el as WidgetEl]?.publicOnly) && this.inConsole(ctx.scope)) this.d.error(where, `a ${ctx.el} is for public and customer pages: a working screen doesn't perform`);
     const entityOf = (name: unknown, w: string) => {
       const e = this.model.entity.get(String(name));
       if (!e) this.d.error(w, `unknown entity "${String(name)}"${suggest(String(name), this.model.entity.keys())}`);
@@ -1491,12 +2123,32 @@ class Compiler {
         const e = srcEntity('source') ?? ctx.rows?.points ?? (ctx.rowScope?.vars.get(ctx.rowAs ?? '')?.ty as { entity?: EntityModel } | undefined)?.entity;
         if (ctx.el === 'map') {
           // a map of places names their lat / lng fields; a map that picks a spot needs no places
-          if (node.source || node.points || !node.pick) {
-            if (node.lat === undefined || node.lng === undefined) this.d.error(where, 'a map of places names their `lat` and `lng` fields');
-            fieldOf(e, node.lat, `${where}/lat`, ['int']);
-            fieldOf(e, node.lng, `${where}/lng`, ['int']);
+          const ends = node.ends as { pickup?: string[]; dropoff?: string[] } | undefined;
+          if (ends) {
+            if (node.lat !== undefined || node.lng !== undefined) this.d.error(`${where}/ends`, 'a map of trips has `ends`, not `lat` and `lng`');
+            for (const k of ['pickup', 'dropoff'] as const) {
+              const pair = ends[k] ?? [];
+              if (pair.length !== 2) this.d.error(`${where}/ends/${k}`, `${k} is two fields: [latitude, longitude]`);
+              pair.forEach((fieldName, i) => fieldOf(e, fieldName, `${where}/ends/${k}/${i}`, ['int']));
+            }
+          } else if (node.geo !== undefined) {
+            // a place whose position is one geo field ({ lat, lng }): `geo`, never lat / lng over it
+            if (node.lat !== undefined || node.lng !== undefined) this.d.error(`${where}/geo`, 'a map names its places\' `geo` field, or their `lat` and `lng` fields, not both');
+            if (node.bounds !== undefined) this.d.error(`${where}/bounds`, '"search as I move the map" (`bounds`) filters by int `lat` and `lng` fields; a map over a `geo` field has no `bounds`');
+            fieldOf(e, node.geo, `${where}/geo`, ['geo']);
+          } else if ((node.source || node.points || !node.pick) && !((node.areas !== undefined || node.draw === 'area') && node.lat === undefined && node.lng === undefined)) {
+            // a geo field named (or reached into) as lat / lng: say the one way that works
+            const geoOf = (v: unknown) => (e && typeof v === 'string' ? [...e.field.values()].find((f) => f.type === 'geo' && (v === f.name || v.replace(/^\$\w+\./, '').split('.')[0] === f.name)) : undefined);
+            const geo = geoOf(node.lat) ?? geoOf(node.lng) ?? (node.lat === undefined && node.lng === undefined && e ? [...e.field.values()].find((f) => f.type === 'geo') : undefined);
+            if (geo) this.d.error(`${where}/${node.lat !== undefined ? 'lat' : 'geo'}`, `${e!.name}.${geo.name} is a geo field: show it with \`geo: "${geo.name}"\` (no \`lat\` / \`lng\`)`);
+            else {
+              if (node.lat === undefined || node.lng === undefined) this.d.error(where, 'a map of places names their `lat` and `lng` fields (or one `geo` field)');
+              fieldOf(e, node.lat, `${where}/lat`, ['int']);
+              fieldOf(e, node.lng, `${where}/lng`, ['int']);
+            }
           }
-          if (!node.source && !node.points && !node.pick) this.d.error(where, 'a map shows a `source` or `points`, or picks a spot (`pick`)');
+          if (!node.source && !node.points && !node.pick && node.draw !== 'area') this.d.error(where, 'a map shows a `source` or `points`, picks a spot (`pick`) or draws a zone (`draw: "area"`)');
+          if (node.draw === 'area' && !((node.record !== undefined && node.field !== undefined) || node.input !== undefined)) this.d.error(where, 'a drawing map keeps the zone in a record\'s `field` (with `record`) or a form `input`');
           const starts = (node.pick as { starts?: { lat?: number; lng?: number }[] } | undefined)?.starts ?? [];
           starts.forEach((st, i) => {
             if (typeof st.lat === 'number' && Math.abs(st.lat) > 85) this.d.error(`${where}/pick/starts/${i}/lat`, 'a latitude is between -85 and 85');
@@ -1505,10 +2157,80 @@ class Compiler {
         } else if (!node.source && !node.items) this.d.error(where, 'an avatars group shows a `source` or `items`');
         break;
       }
+      case 'schedule': {
+        const e = srcEntity('source');
+        const lanes = srcEntity('laneSource');
+        const off = srcEntity('away');
+        fieldOf(e, node.start, `${where}/start`, ['datetime']);
+        fieldOf(e, node.end, `${where}/end`, ['datetime']);
+        if (node.resource !== undefined) {
+          const link = fieldOf(e, node.resource, `${where}/resource`, ['relation']);
+          if (!node.laneSource) this.d.error(`${where}/resource`, 'a schedule with `resource` also names the `laneSource` (who or what can be booked)');
+          else if (link && lanes && link.target !== lanes.name) this.d.error(`${where}/resource`, `${e?.name}.${link.name} links to ${link.target}, but the laneSource is ${lanes.name}`);
+        } else if (node.laneSource) this.d.error(`${where}/laneSource`, 'a schedule with a `laneSource` names the `resource` link that puts each booking in a row');
+        fieldOf(lanes, node.laneTitle ?? 'name', `${where}/laneTitle`, ['string']);
+        fieldOf(lanes, node.laneNote, `${where}/laneNote`, ['string', 'enum']);
+        if (node.away !== undefined) {
+          if (!node.awayStart || !node.awayEnd) this.d.error(`${where}/away`, 'time `away` says its `awayStart` and `awayEnd` fields');
+          fieldOf(off, node.awayStart, `${where}/awayStart`, ['datetime']);
+          fieldOf(off, node.awayEnd, `${where}/awayEnd`, ['datetime']);
+          if (node.awayLane !== undefined) {
+            const link = fieldOf(off, node.awayLane, `${where}/awayLane`, ['relation']);
+            if (link && lanes && link.target !== lanes.name) this.d.error(`${where}/awayLane`, `${off?.name}.${link.name} links to ${link.target}, but the laneSource is ${lanes.name}`);
+          }
+        }
+        const open = Number(node.open ?? 7);
+        const close = Number(node.close ?? 21);
+        if (!(open >= 0 && close <= 24 && open < close)) this.d.error(`${where}/open`, '`open` and `close` are hours of the day, open before close (0 to 24)');
+        break;
+      }
       case 'chart': {
         const e = srcEntity('source');
-        if (node.field !== 'count') fieldOf(e, node.field, `${where}/field`, ['int', 'money']);
-        fieldOf(e, node.date, `${where}/date`, ['date', 'datetime']);
+        if (node.type === undefined) {
+          for (const need of ['source', 'field', 'date']) if (node[need] === undefined) this.d.error(where, `a chart with no \`type\` needs "${need}"`);
+          if (node.group !== undefined || node.rows !== undefined) this.d.error(where, '`group` and `rows` go with a `type`');
+        } else if (node.rows === undefined) {
+          if (node.source === undefined) this.d.error(where, 'a chart with a `type` draws `rows`, or a `source` with a `group` or a `date`');
+          else if (node.group === undefined && node.date === undefined) this.d.error(where, 'a chart with a `type` over a `source` names the `group` that makes its categories or the `date` that places its rows');
+        }
+        if (node.field !== undefined && node.field !== 'count') fieldOf(e, node.field, `${where}/field`, ['int', 'money']);
+        if (node.date !== undefined) fieldOf(e, node.date, `${where}/date`, ['date', 'datetime']);
+        if (node.group !== undefined && node.group !== 'state') fieldOf(e, node.group, `${where}/group`);
+        break;
+      }
+      case 'featureGrid':
+      case 'priceTable':
+      case 'testimonials':
+      case 'teamGrid':
+      case 'timeline': {
+        if ((node.items === undefined) === (node.source === undefined)) this.d.error(where, `a ${ctx.el} lists its \`items\` or draws them from a \`source\`, not both`);
+        if (node.source !== undefined && node.item === undefined) this.d.error(where, 'with a `source`, `item` says what each record shows');
+        break;
+      }
+      case 'figures': {
+        for (const [i, it] of ((node.items as Record<string, unknown>[] | undefined) ?? []).entries()) {
+          const w = `${where}/items/${i}`;
+          if ((it.entity === undefined) === (it.value === undefined)) this.d.error(w, 'a figure reads an `entity` or shows a `value`');
+          if (it.entity === undefined) continue;
+          const e = entityOf(it.entity, `${w}/entity`);
+          const metric = String(it.metric ?? 'total');
+          const m = /^(?:total|(sum|avg)\.(\w+)|by\.(\w+)(?:\.(\w+))?)$/.exec(metric);
+          if (!m) this.d.error(`${w}/metric`, `"${metric}" isn't a metric: total, sum.<field>, avg.<field>, by.<field> or by.<field>.<VALUE>`);
+          else if (m[2]) fieldOf(e, m[2], `${w}/metric`, ['int', 'money']);
+          else if (m[3] && m[3] !== 'state') fieldOf(e, m[3], `${w}/metric`);
+          if (it.compare && (it.period === undefined || it.period === 'all')) this.d.error(`${w}/compare`, 'comparing needs a `period` other than all');
+        }
+        break;
+      }
+      case 'drawing': {
+        if (typeof node.viewBox === 'string' && !/^-?[\d.]+[ ,]+-?[\d.]+[ ,]+[\d.]+[ ,]+[\d.]+$/.test(node.viewBox)) this.d.error(`${where}/viewBox`, 'a viewBox is four numbers: "0 0 width height"');
+        const NEEDS: Record<string, string[]> = { rect: ['x', 'y', 'width', 'height'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x1', 'y1', 'x2', 'y2'], path: ['d'], polyline: ['points'], polygon: ['points'], text: ['x', 'y', 'text'] };
+        for (const [i, it] of ((node.shapes as Record<string, unknown>[] | undefined) ?? []).entries()) {
+          const w = `${where}/shapes/${i}`;
+          for (const need of NEEDS[String(it.kind)] ?? []) if (it[need] === undefined) this.d.error(w, `a ${String(it.kind)} needs "${need}"`);
+          if (typeof it.d === 'string' && !/^[MmLlHhVvCcSsQqTtAaZz\d\s,.\-]+$/.test(it.d)) this.d.error(`${w}/d`, 'a path holds only path commands and numbers');
+          if (typeof it.points === 'string' && !/^[\d\s,.\-]+$/.test(it.points)) this.d.error(`${w}/points`, 'points are numbers');
+        }
         break;
       }
       case 'combobox': {
@@ -1549,6 +2271,22 @@ class Compiler {
             else if (params.length !== 1) this.d.error(`${where}/bookingPage`, `page "${target.id}" (${target.path}) must take one param: the booking's id`);
           }
         } else if (node.block || node.open || node.price || node.bookingPage) this.d.error(where, 'block / open / price / bookingPage belong to the host calendar (mode "host")');
+        break;
+      }
+      case 'locationReporter':
+        // where a driver is goes to the dispatch capability's position endpoint: without it every report is a 404
+        // (a demo stand-in, `demoLat` + `demoLng`, as the gallery shows it, only says what it would send)
+        if (!this.model.dispatch && (node.demoLat === undefined || node.demoLng === undefined)) this.d.error(where, 'a locationReporter sends where a driver is to the dispatch capability: give the app `backend.capabilities.dispatch`, or leave the live map to the drivers\' saved positions');
+        break;
+      case 'formRenderer': {
+        // the answers are kept on a record of `create`: its json field, its link to the form's record, its score
+        const e = node.create !== undefined ? entityOf(node.create, `${where}/create`) : undefined;
+        if (e) {
+          fieldOf(e, node.answers ?? 'answers', `${where}/answers`, ['json']);
+          if (node.link !== undefined) fieldOf(e, node.link, `${where}/link`, ['relation']);
+          if (node.score !== undefined) fieldOf(e, node.score, `${where}/score`, ['int']);
+          if (!e.api.create.length) this.d.error(`${where}/create`, `nobody may create ${e.name}, so answers can't be kept: add "create" to its api`);
+        }
         break;
       }
       case 'priceSummary':
@@ -1675,13 +2413,15 @@ class Compiler {
     f.kit.add('useViewList');
     const hooks = [`const list = useViewList(${src.obj});`];
     const early: string[] = [];
+    // in a table, a message about the rows has to be a row: a <div> can't stand there
+    const message = (el: string) => (group ? `<${tag}><tr><td colSpan={99}>${el}</td></tr></${tag}>` : scope.table === 'group' ? `<tr><td colSpan={99}>${el}</td></tr>` : scope.table === 'row' ? `<td>${el}</td>` : el);
     if (n.loading?.length) early.push('if (list.loading) return (', ...indent(fragment(slot(n.loading, `${where}/loading`))), ');');
     else {
       f.kit.add('ListLoading');
-      early.push('if (list.loading) return <ListLoading />;');
+      early.push(`if (list.loading) return ${message('<ListLoading />')};`);
     }
     f.kit.add('ListProblem');
-    early.push('if (list.error) return <ListProblem error={list.error} />;');
+    early.push(`if (list.error) return ${message('<ListProblem error={list.error} />')};`);
     if (n.empty?.length) early.push('if (list.rows.length === 0) return (', ...indent(fragment(slot(n.empty, `${where}/empty`))), ');');
     else early.push('if (list.rows.length === 0) return null;');
     return [this.component(f, n.name ?? `${n.as}List`, scope, hooks, early, body)];
@@ -1707,7 +2447,8 @@ class Compiler {
         money = fm?.type === 'money';
       }
       f.kit.add('useStat');
-      hook = `const n = useStat(${src.obj}, ${q(metric)});`;
+      const live = f.liveFor.get(src.entity.name);
+      hook = `const n = useStat(${live ? `${src.obj.slice(0, -2)}, live: ${live} }` : src.obj}, ${q(metric)});`;
     }
     f.kit.add('fmt');
     const early = [n.hideZero ? 'if (!n) return null;' : 'if (n === undefined) return null;'];
@@ -1717,6 +2458,7 @@ class Compiler {
 
   /** A query source, validated against what the API can list and filter. */
   source(f: ViewFile, s: ViewSource, scope: Scope, where: string, stat = false): { obj: string; entity: EntityModel; public: boolean } | undefined {
+    if ('read' in s) return this.readSource(f, s, scope, where, stat);
     const e = this.model.entity.get(s.entity);
     if (!e) {
       this.d.error(`${where}/entity`, `unknown entity "${s.entity}"${suggest(s.entity, this.model.entity.keys())}`);
@@ -1806,6 +2548,40 @@ class Compiler {
     return { obj: `{ ${parts.join(', ')} }`, entity: e, public: pub };
   }
 
+  /** A named read: its rows come typed as a read-only entity, so the same field checks apply to them. */
+  readSource(f: ViewFile, s: Extract<ViewSource, { read: string }>, scope: Scope, where: string, stat: boolean): { obj: string; entity: EntityModel; public: boolean } | undefined {
+    const r = this.model.reads.get(s.read);
+    if (!r) {
+      this.d.error(`${where}/read`, `unknown read "${s.read}"${suggest(s.read, this.model.reads.keys())}${this.model.reads.size ? '' : ' (this app has no capability that adds reads)'}`);
+      return undefined;
+    }
+    if (stat) this.d.error(where, 'a stat counts rows of a table; a read works out its own rows');
+    if (!r.public) {
+      if (scope.roles === undefined) this.d.error(where, `anyone can see this, but ${r.name} needs a signed-in viewer: limit the node with \`roles\``);
+      else {
+        const blocked = scope.roles.filter((x) => !r.roles.includes(x));
+        if (blocked.length) this.d.error(where, `${blocked.join(', ')} can see this but may not run ${r.name} (${r.roles.join(', ') || 'nobody'})`);
+      }
+    }
+    const given = s.input ?? {};
+    const inputs: string[] = [];
+    for (const [k, raw] of Object.entries(given)) {
+      if (!r.input[k]) {
+        this.d.error(`${where}/input/${k}`, `${r.name} takes no "${k}"${suggest(k, Object.keys(r.input))} (it takes: ${Object.keys(r.input).join(', ')})`);
+        continue;
+      }
+      let js: string;
+      if (typeof raw === 'string' && raw.startsWith('$')) {
+        const b = this.path(f, raw, scope, `${where}/input/${k}`);
+        js = b ? (b.ty.k === 'row' || b.ty.k === 'rel' ? `${b.js}?.id` : b.js) : 'undefined';
+      } else js = JSON.stringify(raw);
+      inputs.push(`${prop(k)}: ${js}`);
+    }
+    const required = Object.entries(r.input).filter(([, i]) => i.required).map(([k]) => k);
+    for (const k of required) if (given[k] === undefined) this.d.error(`${where}/input`, `${r.name} needs "${k}"`);
+    return { obj: `{ entity: ${q(r.name)}, read: { name: ${q(r.name)}, public: ${r.public}, input: { ${inputs.join(', ')} }, required: ${arr(required)} } }`, entity: r.rows, public: false };
+  }
+
   /** The params an entity's list (or public list) takes from a view: declared filters, facets, search, paging. */
   listParams(e: EntityModel, pub: boolean): Map<string, string> {
     const out = new Map<string, string>([['page', 'int'], ['sort', 'string']]);
@@ -1880,6 +2656,32 @@ class Compiler {
       const text = this.attrText(f, a.text, scope, `${where}/action/text`);
       return wrap('button', ['type="button"', `onClick={() => ${form.handle}.set(${q(a.fill)}, ${text})}`, ...label, ...classes], kids);
     }
+    if ('toggle' in a || 'set' in a) {
+      // V1: the page's own state, nothing sent anywhere
+      const decl = scope.page?.state;
+      if (!decl) {
+        this.d.error(`${where}/action`, 'this page remembers nothing: give it "state" (its values and their starts)');
+        return [];
+      }
+      if ('toggle' in a) {
+        if (!(a.toggle in decl)) this.d.error(`${where}/action/toggle`, `the page's state has no "${a.toggle}"${suggest(a.toggle, Object.keys(decl))}`);
+        else if (typeof decl[a.toggle] !== 'boolean') this.d.error(`${where}/action/toggle`, `"${a.toggle}" starts as ${JSON.stringify(decl[a.toggle])}: only a yes/no value toggles`);
+        const pressed = [`aria-pressed={!!v.state?.${a.toggle}}`];
+        return wrap('button', ['type="button"', `onClick={() => v.setState?.({ ${a.toggle}: !v.state?.${a.toggle} })}`, ...pressed, ...label, ...classes], kids);
+      }
+      const parts: string[] = [];
+      for (const [k, val] of Object.entries(a.set)) {
+        if (!(k in decl)) {
+          this.d.error(`${where}/action/set/${k}`, `the page's state has no "${k}"${suggest(k, Object.keys(decl))}`);
+          continue;
+        }
+        if (typeof val === 'string' && val.startsWith('$')) {
+          const b = this.path(f, val, scope, `${where}/action/set/${k}`);
+          parts.push(`${prop(k)}: ${b?.js ?? 'undefined'}`);
+        } else parts.push(`${prop(k)}: ${JSON.stringify(val)}`);
+      }
+      return wrap('button', ['type="button"', `onClick={() => v.setState?.({ ${parts.join(', ')} })}`, ...label, ...classes], kids);
+    }
     if ('signInAs' in a) {
       const acct = this.path(f, a.signInAs, scope, `${where}/action/signInAs`);
       if (acct && !(acct.ty.k === 'obj' && acct.ty.key === 'email')) this.d.error(`${where}/action/signInAs`, `${a.signInAs} is not a demo account (each over "$auth.demoAccounts")`);
@@ -1894,6 +2696,7 @@ class Compiler {
     // a procedure or transition on a record
     const run = this.runAction(f, a, scope, `${where}/action`);
     if (!run) return [];
+    this.offer(a, 'button', scope);
     if (run.inputs.size && !run.dialogOk) this.d.error(`${where}/action`, `${run.title} needs input (${[...run.inputs.keys()].join(', ')}): use a form`);
     const done = this.onDone(f, n.onDone, scope, `${where}/onDone`, this.resultKeys(a));
     f.kit.add('useRun');
@@ -1903,7 +2706,7 @@ class Compiler {
     const early = disable ? [] : [`if (!run.allowed(${rec})) return null;`];
     const btn = wrap(
       'button',
-      ['type="button"', `onClick={() => run.start(${rec})}`, `disabled={run.pending${disable ? ` || !run.allowed(${rec})` : ''}}`, 'aria-busy={run.pending}', ...label, ...classes],
+      ['type="button"', `data-cc-action=${q(actionKey(a)!)}`, `data-cc-record={${rec === 'null' ? 'undefined' : `${rec}?.id`}}`, `onClick={() => run.start(${rec})}`, `disabled={run.pending${disable ? ` || !run.allowed(${rec})` : ''}}`, 'aria-busy={run.pending}', ...label, ...classes],
       pendingKids('run.pending'),
     );
     return [this.component(f, n.name ?? run.name, scope, hooks, early, ['<>', ...indent(btn), '  {run.dialog}', '</>'])];
@@ -1981,6 +2784,27 @@ class Compiler {
       dialogOk: true,
       note: t.note,
     };
+  }
+
+  /** A number the action's calculation reads, which this form never asks for: the sum works with nothing and shows the same answer every time. */
+  warnUnasked(a: FormAction | undefined, bound: { name: string }[], where: string): void {
+    if (!a || 'auth' in a || 'query' in a) return;
+    const [wfName, action] = 'transition' in a ? a.transition.split('.') : [];
+    const act = 'procedure' in a ? this.model.procedure.get(a.procedure) : this.model.workflow.get(wfName)?.transition.get(action);
+    if (!act) return;
+    const steps = 'steps' in act ? act.steps : act.effects;
+    for (const name of calculationInputs(act.input as Record<string, { type: string; required?: boolean }>, steps)) {
+      if (!bound.some((b) => b.name === name)) this.d.behaviour(where, 'unasked-input', `no form asks for "${name}", which this action's calculation reads: it will always work it out with nothing`);
+    }
+  }
+
+  /** Which page offers which action, for the browser proof: a test can't use what no screen offers. */
+  readonly offers: { action: string; page: string; path: string; kind: 'form' | 'wizard' | 'button'; roles?: string[] }[] = [];
+
+  offer(a: FormAction | undefined, kind: 'form' | 'wizard' | 'button', scope: Scope): void {
+    const action = actionKey(a);
+    if (!action || !scope.page) return;
+    if (!this.offers.some((o) => o.action === action && o.page === scope.page!.id && o.kind === kind)) this.offers.push({ action, page: scope.page.id, path: scope.page.path, kind, roles: scope.roles });
   }
 
   /** Warn when nobody who can see an action may run it. */
@@ -2088,19 +2912,230 @@ class Compiler {
     if (run.note !== 'none') inputs.set('note', { name: 'note', label: humanize('note'), kind: 'text', required: run.note === 'required' });
     // the chosen record is sent as the action's row, not in its input
     const keys = [...inputs.keys()].filter((k) => k !== 'note' && k !== run.recordInput);
-    const value = (x: string, k: string) => (inputs.get(k)?.kind === 'ref' ? `${x}.${k}?.id ?? ${x}.${k}` : `${x}.${k}`);
     f.kit.add('useRun');
     return {
       inputs,
       run,
-      call: (x: string, hook: string) =>
-        `${hook}.run(${run.record ?? 'null'}, { ${keys.map((k) => `${prop(k)}: ${value(x, k)}`).join(', ')} }${run.note !== 'none' ? `, ${x}.note ?? null` : ''})`,
+      call: (x: string, hook: string, form?: FormCtx) =>
+        `${hook}.run(${run.record ?? 'null'}, { ${keys.map((k) => `${prop(k)}: ${this.sent(x, k, inputs, form)}`).join(', ')} }${run.note !== 'none' ? `, ${x}.note ?? null` : ''})`,
     };
+  }
+
+  /** An input's value as sent: a picked row by its id; nothing while its field is hidden (V15). */
+  sent(x: string, k: string, inputs: Map<string, InputInfo>, form?: FormCtx): string {
+    const v = inputs.get(k)?.kind === 'ref' ? `${x}.${k}?.id ?? ${x}.${k}` : `${x}.${k}`;
+    const when = form?.conds?.get(k)?.when;
+    return when ? `(${when.split(FORM_VALUES).join(x)}) ? ${v} : undefined` : v;
+  }
+
+  /** V2: the entity a record form or wizard makes (`create`), or the record it changes (`edit`, a $path to one). */
+  recordTarget(f: ViewFile, create: string | undefined, edit: string | undefined, scope: Scope, where: string): { e: EntityModel; mode: 'create' | 'edit'; rec?: string } | undefined {
+    if (create !== undefined) {
+      const e = this.model.entity.get(create);
+      if (!e) {
+        this.d.error(`${where}/create`, `unknown entity "${create}"${suggest(create, this.model.entity.keys())}`);
+        return undefined;
+      }
+      if (e.expose === 'none') {
+        this.d.error(`${where}/create`, `${e.name} has no API of its own (expose: "none"): its rows are made by workflows`);
+        return undefined;
+      }
+      return { e, mode: 'create' };
+    }
+    const b = this.path(f, edit!, scope, `${where}/edit`);
+    if (!b) return undefined;
+    if (b.ty.k !== 'row') {
+      this.d.error(`${where}/edit`, `${edit} is not a record the page holds (load one: "$page.task")`);
+      return undefined;
+    }
+    if (b.ty.public) {
+      this.d.error(`${where}/edit`, `${edit} is read from the public API: a visitor can't change it`);
+      return undefined;
+    }
+    if (b.ty.entity.expose === 'none') {
+      this.d.error(`${where}/edit`, `${b.ty.entity.name} has no API of its own (expose: "none")`);
+      return undefined;
+    }
+    return { e: b.ty.entity, mode: 'edit', rec: b.js };
+  }
+
+  /**
+   * V2: the fields of a record the people on this page may set, as a form's inputs — `names` when the form lists
+   * them (each must be settable), else the entity's form fields (those they can't set are left out). The server fills
+   * an owner (a patient booking for themselves) and works out slugs, codes and kept values.
+   */
+  recordInputs(e: EntityModel, mode: 'create' | 'edit', scope: Scope, where: string, names?: { name: string; where: string }[], refused?: Set<string>): Map<string, InputInfo> {
+    const out = new Map<string, InputInfo>();
+    const allowed = e.api[mode === 'create' ? 'create' : 'update'];
+    if (scope.roles && !scope.roles.some((r) => allowed.includes(r))) {
+      this.d.warn(where, `none of the roles that see this (${scope.roles.join(', ')}) may ${mode === 'create' ? 'create' : 'change'} a ${e.name} (${allowed.join(', ') || 'nobody'})`);
+    }
+    const writers = scope.roles ? scope.roles.filter((r) => allowed.includes(r)) : allowed;
+    // a relation every writer here owns through: the server fills it with their own record
+    const owned = (fm: FieldModel) => fm.type === 'relation' && writers.length > 0 && writers.every((r) => e.scopes.get(r)?.via === fm.name);
+    for (const { name, where: w } of names ?? e.ui.form.map((x) => ({ name: x, where }))) {
+      const fm = e.field.get(name);
+      if (!fm) {
+        this.d.error(w, `${e.name} has no field "${name}"${suggest(name, e.field.keys())}`);
+        continue;
+      }
+      const refuse = (why: string) => {
+        refused?.add(name);
+        if (names) this.d.error(w, `${e.name}.${name} ${why}`);
+      };
+      if (fm.derived) refuse('is worked out by the server: it can be shown, not typed');
+      else if (fm.system) refuse('is set by the server');
+      else if (owned(fm)) refuse(`is filled by the server: whoever ${mode === 'create' ? 'makes' : 'changes'} it here is its own ${fm.target}`);
+      else if (fm.edit && writers.length && !writers.some((r) => fm.edit!.includes(r))) refuse(`may be set only by ${fm.edit.join(', ')}`);
+      else out.set(name, this.recordInput(e, fm, mode));
+    }
+    return out;
+  }
+
+  /**
+   * V5: a child list as one input of its parent's form: the child's own fields as the columns of a repeater (never the
+   * relation back to the parent, nor what the server keeps), and, when a kept amount is one field times another, its
+   * preview per row and the total under them.
+   */
+  rowsInput(parent: EntityModel, c: { key: string; entity: string; field: string }): InputInfo {
+    const child = this.model.entity.get(c.entity)!;
+    const cols = child.fields.filter((f) => f.name !== c.field && !f.system && !f.derived && !(f.type === 'relation' && f.many) && !['json', 'file', 'geo', 'secret', 'list'].includes(f.type));
+    const fields = cols.map((f) => {
+      const info = this.recordInput(child, f, 'create');
+      return {
+        name: f.type === 'relation' ? f.fk! : f.name,
+        label: info.label,
+        type: f.type,
+        ...(f.kind ? { kind: f.kind } : {}),
+        ...(f.values ? { values: f.values } : {}),
+        ...(f.target ? { target: f.target } : {}),
+        ...(f.scale !== undefined ? { scale: f.scale } : {}),
+        ...(info.required ? { required: true } : {}),
+        entity: child.name,
+      };
+    });
+    // a kept amount that is one field times another (quantity × unit price): shown as it is typed
+    let preview: { label: string; a: string; b: string; money: boolean } | undefined;
+    for (const f of child.fields) {
+      const expr = f.derived?.kind === 'computed' ? (f.derived.expr as unknown) : undefined;
+      const mul = (x: unknown): string[] | undefined => {
+        const o = x as Record<string, unknown> | undefined;
+        if (o && Array.isArray(o.mul) && o.mul.length === 2 && o.mul.every((v) => typeof v === 'string' && /^\$row\.\w+$/.test(v))) return (o.mul as string[]).map((v) => v.slice(5));
+        if (o && Array.isArray(o.round)) return mul(o.round[0]);
+        return undefined;
+      };
+      const m = mul(expr);
+      if (m && m.every((n) => cols.some((x) => x.name === n))) preview = { label: this.deps.fieldLabel(child, f.name), a: m[0], b: m[1], money: f.type === 'money' || cols.some((x) => m.includes(x.name) && x.type === 'money') };
+    }
+    const label = this.model.frontend.labels?.entities?.[child.name]?.plural ?? humanize(c.key);
+    // (the field's label is added where the control is drawn)
+    // what one row is called: the child's name without its parent's ("InvoiceLine" of an Invoice is a line)
+    const single = this.model.frontend.labels?.entities?.[child.name]?.name ?? humanize(child.name.startsWith(parent.name) && child.name !== parent.name ? child.name.slice(parent.name.length) : child.name);
+    const noun = single.toLowerCase();
+    const rich = { name: c.key, type: 'json', entity: parent.name, rows: { entity: child.name, noun, fields, ...(preview ? { preview } : {}) } };
+    return { name: c.key, label, kind: 'string', required: false, rich: JSON.stringify(rich), scalar: 'any' };
+  }
+
+  /** One field of a record as a form input: the kind of control, its label, and whether it must be filled. */
+  recordInput(e: EntityModel, fm: FieldModel, mode: 'create' | 'edit'): InputInfo {
+    const label = this.deps.fieldLabel(e, fm.name);
+    const must = fm.type !== 'boolean' && !fm.optional && !serverMade(fm) && !(mode === 'edit' && fm.type === 'secret');
+    const base = { name: fm.name, label, required: must && (mode === 'edit' || fm.default === undefined) };
+    if (fm.type === 'relation' && !fm.many) return { ...base, kind: 'ref', entity: fm.target };
+    if (fm.type === 'enum') return { ...base, kind: 'enum', values: fm.values, enumLabels: this.deps.enumLabels(e.name, fm.name, fm.values ?? []) };
+    const plain: Record<string, InputInfo['kind']> = { int: 'int', money: 'money', boolean: 'boolean', date: 'date', datetime: 'datetime', string: 'string', text: 'text' };
+    if (!fm.kind && plain[fm.type]) return { ...base, kind: plain[fm.type] };
+    if (fm.type === 'string' && fm.kind === 'email') return { ...base, kind: 'email' };
+    // the richer types: drawn by the shared controls (V4), typed for conditions by what they hold
+    const k = {
+      name: fm.name,
+      type: fm.type,
+      ...(fm.kind ? { kind: fm.kind } : {}),
+      ...(fm.of ? { of: fm.of } : {}),
+      ...(fm.many ? { many: true } : {}),
+      ...(fm.scale !== undefined ? { scale: fm.scale } : {}),
+      ...(fm.values ? { values: fm.values } : {}),
+      ...(fm.target ? { target: fm.target } : {}),
+      entity: e.name,
+    };
+    const scalar = fm.type === 'decimal' ? 'decimal' : fm.type === 'int' ? 'int' : ['list', 'json', 'file', 'geo', 'relation'].includes(fm.type) ? 'any' : fm.type;
+    return { ...base, kind: 'string', rich: JSON.stringify(k), scalar };
+  }
+
+  /**
+   * A record form's starting values: an edit starts from the record's own, a new record from its fields' defaults
+   * (a priority that starts at Medium); the form's `initial` (`given`, from initialParts) sets others and wins over
+   * both. Written as one object with each key once: `{ ...own, ...initial }` wrote a key twice whenever `initial`
+   * set a field with a default (or any field of an edit), which TypeScript refuses (TS2783).
+   */
+  recordStart(e: EntityModel, inputs: Map<string, InputInfo>, rec: string | undefined, given: Map<string, string>): string | undefined {
+    const start = new Map<string, string>();
+    for (const k of inputs.keys()) {
+      if (rec) start.set(k, `${rec}?.${k}`);
+      else {
+        const d = e.field.get(k)?.default;
+        if (d !== undefined) start.set(k, JSON.stringify(d));
+      }
+    }
+    for (const [k, js] of given) start.set(k, js);
+    return objectOf(start);
+  }
+
+  /** V2: a form that makes a record (`create: "Task"`) or changes one (`edit: "$page.task"`), drawn by the kit. */
+  recordForm(f: ViewFile, n: Extract<ViewNode, { el: 'form' }>, scope: Scope, where: string): string[] {
+    const target = this.recordTarget(f, n.create, n.edit, scope, where);
+    if (!target) return [];
+    const { e, mode, rec } = target;
+    const auto = n.text === undefined && !n.children?.length;
+    if (!auto && (n.fields || n.submit !== undefined || n.columns)) this.d.error(where, '`fields`, `submit` and `columns` are for a form with no children (it draws its own fields)');
+    const listedAll = auto ? n.fields?.map((x, i) => ({ name: typeof x === 'string' ? x : x.name, where: `${where}/fields/${i}` })) : undefined;
+    // V5: a child list written with the record (an invoice's lines) is a field of its own: rows to add, change, remove
+    const childKeys = new Set((e.children ?? []).map((c) => c.key));
+    const listed = listedAll?.filter((x) => !childKeys.has(x.name));
+    const refused = new Set<string>();
+    const inputs = this.recordInputs(e, mode, scope, where, listed, refused);
+    if (auto) {
+      for (const c of e.children ?? []) {
+        if (listedAll && !listedAll.some((x) => x.name === c.key)) continue;
+        inputs.set(c.key, this.rowsInput(e, c));
+      }
+    }
+    const form: FormCtx = { handle: 'f', inputs, bound: [], step: 0, record: rec, refused };
+    const inner: Scope = { ...scope, form, props: [...scope.props.filter((p) => p.name !== 'f'), { name: 'f', type: 'ViewForm' }] };
+    const text = this.model.frontend.text ?? {};
+    const brand = this.model.frontend.brand.name;
+    const entityLabel = this.model.frontend.labels?.entities?.[e.name]?.name ?? humanize(e.name);
+    const submitDefault = mode === 'create' ? textFor('form.create', text, { entity: entityLabel, brand }, this.model.locale) : textFor('form.saveChanges', text, { brand }, this.model.locale);
+    const kids = auto ? this.autoFields(f, n, inputs, undefined, submitDefault, form, inner, where, rec) : this.content(f, n, inner, where);
+    const given = this.initialParts(f, n.initial, inputs, scope, `${where}/initial`, form);
+    const start = this.recordStart(e, inputs, rec, given);
+    if (mode === 'create') {
+      for (const m of [...inputs.values()].filter((i) => i.required && !form.bound.some((b) => b.name === i.name))) this.d.error(where, `the form never asks for "${m.name}" (${m.label}), which a new ${e.name} needs`);
+    }
+    const required = this.requiredMap(form.bound.map((b) => b.name), inputs, f, form);
+    // after saving, `$result` is the record (its id, to open it)
+    const done = this.onDone(f, n.onDone, scope, `${where}/onDone`, ['id', ...e.fields.map((x) => x.name)]);
+    const body = `{ ${[...new Set(form.bound.map((b) => b.name))].map((k) => `${prop(k)}: ${this.sent('x', k, inputs, form)}`).join(', ')} }`;
+    f.kit.add('useSave');
+    f.kit.add('useViewForm');
+    f.kitTypes.add('ViewForm');
+    const hooks = [
+      `const save = useSave(${q(e.name)}${mode === 'edit' ? `, { edit: true${e.version ? ', versioned: true' : ''} }` : ''});`,
+      `const f = useViewForm({ required: ${required}, submit: (x) => save.save(${rec ?? 'null'}, ${body}), say: save.wording${done ? `, done: ${done.obj}` : ''}${start ? `, initial: ${start}` : ''}${rec ? `, resetKey: ${rec}?.id` : ''} });`,
+    ];
+    const markup = wrap('form', ['onSubmit={f.submit}', 'noValidate', `data-cc-${mode}=${q(e.name)}`, this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)], kids);
+    return [this.component(f, n.name ?? (mode === 'create' ? `new${e.name}` : `edit${e.name}`), scope, hooks, [], markup)];
   }
 
   form(f: ViewFile, n: Extract<ViewNode, { el: 'form' }>, scope: Scope, where: string): string[] {
     if (scope.form) this.d.error(where, 'a form inside a form or wizard');
     if (scope.inline) this.d.error(where, "a form can't sit inside text");
+    const does = [n.action !== undefined, n.create !== undefined, n.edit !== undefined].filter(Boolean).length;
+    if (does !== 1) {
+      this.d.error(where, does ? 'a form does one thing: an `action`, `create` (a new record) or `edit` (a record)' : 'a form says what it does: an `action`, `create: "<Entity>"` or `edit: "$page.<record>"`');
+      if (!does) return [];
+    }
+    if (n.action === undefined) return this.recordForm(f, n, scope, where);
     const act = this.formInputs(f, n.action, scope, `${where}/action`);
     const form: FormCtx = { handle: 'f', inputs: act.inputs, bound: [], step: 0 };
     const inner: Scope = { ...scope, form, props: [...scope.props.filter((p) => p.name !== 'f'), { name: 'f', type: 'ViewForm' }] };
@@ -2114,7 +3149,8 @@ class Compiler {
     const initial = this.initialObj(f, n.initial, act.inputs, scope, `${where}/initial`, form, 'query' in act && act.query?.id === scope.page?.id ? act.query : undefined);
     const missing = [...act.inputs.values()].filter((i) => i.required && !form.bound.some((b) => b.name === i.name));
     for (const m of missing) this.d.error(where, `the form never asks for "${m.name}" (${m.label}), which ${'auth' in n.action ? (n.action.auth === 'register' ? 'registration' : 'sign-in') : 'this action'} requires`);
-    const required = this.requiredMap(form.bound.map((b) => b.name), act.inputs);
+    this.warnUnasked(n.action, form.bound, where);
+    const required = this.requiredMap(form.bound.map((b) => b.name), act.inputs, f, form);
     const done = this.onDone(f, n.onDone, scope, `${where}/onDone`, this.resultKeys(n.action));
     const hooks: string[] = [];
     let submit: string;
@@ -2146,31 +3182,67 @@ class Compiler {
       submit = `(x) => ${act.call('x', '')}`;
     } else {
       hooks.push(`const run = useRun(${act.run?.spec ?? '{ procedure: "" }'});`);
-      submit = `(x) => ${act.call('x', 'run')}`;
+      submit = `(x) => ${act.call('x', 'run', form)}`;
     }
     f.kit.add('useViewForm');
     f.kitTypes.add('ViewForm');
     const say = 'auth' in n.action ? '' : ', say: run.wording';
     hooks.push(`const f = useViewForm({ required: ${required}, submit: ${submit}${say}${done && !('auth' in n.action) ? `, done: ${done.obj}` : ''}${initial ? `, initial: ${initial}` : ''} });`);
-    const body = wrap('form', ['onSubmit={f.submit}', 'noValidate', this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)], kids);
+    if (!('auth' in n.action)) this.offer(n.action, 'form', scope);
+    // the record a form acts on may be one of its own inputs (`x.plan` inside submit): outside submit that is the form's value
+    const marked = act.run?.record?.replace(/^x\b/, 'f.values');
+    const hook = actionKey(n.action) ? [`data-cc-action=${q(actionKey(n.action)!)}`, ...(marked ? [`data-cc-record={${marked}?.id}`] : [])] : [];
+    const body = wrap('form', ['onSubmit={f.submit}', 'noValidate', ...hook, this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)], kids);
     return [this.component(f, n.name ?? ('auth' in n.action ? n.action.auth : 'form'), scope, hooks, [], body)];
   }
 
   wizard(f: ViewFile, n: Extract<ViewNode, { el: 'wizard' }>, scope: Scope, where: string): string[] {
     if (scope.form) this.d.error(where, 'a wizard inside a form or wizard');
+    if (n.create !== undefined && n.edit !== undefined) this.d.error(where, 'a wizard makes a record (`create`) or changes one (`edit`), not both');
+    // V14: a wizard that makes or changes a record saves it when its last step is done
+    const target = n.create !== undefined || n.edit !== undefined ? this.recordTarget(f, n.create, n.edit, scope, where) : undefined;
     // every input any step's action takes
     const inputs = new Map<string, InputInfo>();
+    const refused = new Set<string>();
     const acts = n.steps.map((st, i) => (st.run ? this.formInputs(f, st.run, scope, `${where}/steps/${i}/run`) : undefined));
     for (const a of acts) for (const [k, v] of a?.inputs ?? []) if (!inputs.has(k)) inputs.set(k, v);
-    const form: FormCtx = { handle: 'w', inputs, bound: [], step: 0 };
+    if (target) {
+      // the fields the steps list, and the entity's form fields for a step that holds its own `field`s
+      const listed = n.steps.flatMap((st, i) => (st.fields ?? []).map((x, j) => ({ name: typeof x === 'string' ? x : x.name, where: `${where}/steps/${i}/fields/${j}` })));
+      if (n.steps.some((st) => st.children?.length)) for (const [k, v] of this.recordInputs(target.e, target.mode, scope, where)) if (!inputs.has(k)) inputs.set(k, v);
+      for (const [k, v] of this.recordInputs(target.e, target.mode, scope, where, listed, refused)) if (!inputs.has(k)) inputs.set(k, v);
+      const last = n.steps[n.steps.length - 1];
+      if (last.run) this.d.error(`${where}/steps/${n.steps.length - 1}/run`, `the last step saves the ${target.e.name}; it can't also run an action`);
+    }
+    const form: FormCtx = { handle: 'w', inputs, bound: [], step: 0, record: target?.rec, refused };
     const inner: Scope = { ...scope, form, wizard: true, props: [...scope.props.filter((p) => p.name !== 'w'), { name: 'w', type: 'ViewWizard' }] };
     const header = n.header ? this.children(f, n.header, inner, `${where}/header`) : [];
+    const text = this.model.frontend.text ?? {};
+    const brand = this.model.frontend.brand.name;
+    const say = (key: 'common.continue' | 'form.saveChanges') => textFor(key, text, { brand }, this.model.locale);
+    const finishWords = target
+      ? target.mode === 'create'
+        ? textFor('form.create', text, { entity: this.model.frontend.labels?.entities?.[target.e.name]?.name ?? humanize(target.e.name), brand }, this.model.locale)
+        : say('form.saveChanges')
+      : say('common.continue');
     const stepBodies = n.steps.map((st, i) => {
       form.step = i;
-      if (st.run && 'query' in st.run) this.d.error(`${where}/steps/${i}/run`, 'a wizard step runs an action or signs in; a search is a form');
-      return this.children(f, st.children, inner, `${where}/steps/${i}/children`);
+      const w = `${where}/steps/${i}`;
+      if (st.run && 'query' in st.run) this.d.error(`${w}/run`, 'a wizard step runs an action or signs in; a search is a form');
+      if (st.fields) {
+        if (!target) this.d.error(`${w}/fields`, 'a step lists `fields` in a wizard that makes or changes a record (`create` / `edit`); otherwise it holds its own fields');
+        if (st.children?.length) this.d.error(w, 'a step lists `fields` (drawn by the kit) or holds its own children, not both');
+        const extra = [...(i > 0 ? ['back={w.back}'] : []), ...(n.draft ? ['draft={w}'] : [])];
+        return this.autoFields(f, { fields: st.fields }, inputs, undefined, i === n.steps.length - 1 ? finishWords : say('common.continue'), form, inner, w, target?.rec, extra);
+      }
+      if (!st.children) {
+        this.d.error(w, target ? 'a step lists its `fields` (or holds its own children)' : 'a step holds its children');
+        return [];
+      }
+      return this.children(f, st.children, inner, `${w}/children`);
     });
-    const initial = this.initialObj(f, n.initial, inputs, scope, `${where}/initial`, form);
+    const given = this.initialParts(f, n.initial, inputs, scope, `${where}/initial`, form);
+    const start = target ? this.recordStart(target.e, inputs, target.rec, given) : objectOf(given);
     // coverage: each run's required inputs are asked for at or before its step
     n.steps.forEach((st, i) => {
       const a = acts[i];
@@ -2181,8 +3253,16 @@ class Compiler {
         }
       }
     });
-    // each step requires the inputs it holds that its own or any later step's action needs
+    if (target?.mode === 'create') {
+      for (const inp of inputs.values()) if (inp.required && !form.bound.some((b) => b.name === inp.name)) this.d.error(where, `no step asks for "${inp.name}" (${inp.label}), which a new ${target.e.name} needs`);
+    }
+    n.steps.forEach((st, i) => this.warnUnasked(st.run, form.bound, `${where}/steps/${i}/run`));
+    // each step requires the inputs it holds that its own or any later step's action needs (a record: all it needs)
     const hooks: string[] = [];
+    if (target) {
+      f.kit.add('useSave');
+      hooks.push(`const save = useSave(${q(target.e.name)}${target.mode === 'edit' ? `, { edit: true${target.e.version ? ', versioned: true' : ''} }` : ''});`);
+    }
     acts.forEach((a, i) => {
       if (!a || !n.steps[i].run) return;
       const run = n.steps[i].run!;
@@ -2192,39 +3272,98 @@ class Compiler {
       }
       else hooks.push(`const run${i} = useRun(${a.run?.spec ?? '{ procedure: "" }'});`);
     });
+    // a field asked only on branches is sent only while one of them is taken (the answers changed since)
+    const branchJs = n.steps.map((st, i) => (st.when !== undefined ? this.cond(f, st.when, { ...inner, form: { ...form, values: FORM_VALUES } }, `${where}/steps/${i}/when`) : undefined));
+    for (const name of new Set(form.bound.map((b) => b.name))) {
+      const at = [...new Set(form.bound.filter((b) => b.name === name).map((b) => b.step))];
+      if (!at.every((i) => branchJs[i])) continue;
+      const taken = at.map((i) => `(${branchJs[i]})`).join(' || ');
+      const c = (form.conds ??= new Map()).get(name);
+      form.conds.set(name, { ...c, when: c?.when ? `(${c.when}) && (${taken})` : taken });
+    }
+    const body = `{ ${[...new Set(form.bound.map((b) => b.name))].filter((k) => inputs.has(k)).map((k) => `${prop(k)}: ${this.sent('x', k, inputs, form)}`).join(', ')} }`;
     const steps = n.steps.map((st, i) => {
       const mine = form.bound.filter((b) => b.step === i).map((b) => b.name);
-      const need = new Map<string, InputInfo>();
+      const need = new Map<string, InputInfo>(target ? inputs : []);
       acts.forEach((a, j) => {
         if (j < i || !a || !n.steps[j].run) return;
         for (const [k, v] of a.inputs) if (!need.has(k) || (v.required && !need.get(k)!.required)) need.set(k, v);
       });
-      const required = this.requiredMap(mine, need);
+      const required = this.requiredMap(mine, need, f, form);
       const auth = !!st.run && 'auth' in st.run;
-      const run = st.run ? (auth ? `(x) => ${acts[i]!.call('x', '')}` : `(x) => ${acts[i]!.call('x', `run${i}`)}`) : undefined;
-      const say = st.run && !auth ? `, say: run${i}.wording` : '';
-      return `      { id: ${q(st.id)}, title: ${q(st.title)}${st.skip ? `, skip: "signedIn"` : ''}, required: ${required}${run ? `, run: ${run}` : ''}${say} },`;
+      const saves = !!target && i === n.steps.length - 1 && !st.run;
+      const run = st.run ? (auth ? `(x) => ${acts[i]!.call('x', '')}` : `(x) => ${acts[i]!.call('x', `run${i}`, form)}`) : saves ? `(x) => save.save(${target!.rec ?? 'null'}, ${body})` : undefined;
+      const said = st.run && !auth ? `, say: run${i}.wording` : saves ? ', say: save.wording' : '';
+      // V14: a branch: taken only while its condition holds of the answers so far
+      let when = '';
+      if (branchJs[i]) {
+        f.kitTypes.add('ViewRow');
+        when = `, when: (x: ViewRow) => ${branchJs[i]!.split(FORM_VALUES).join('x')}`;
+        if (i === 0 && !n.initial) this.d.warn(`${where}/steps/${i}/when`, 'the first step has no answers to branch on yet');
+      }
+      return `      { id: ${q(st.id)}, title: ${q(st.title)}${st.skip ? `, skip: "signedIn"` : ''}, required: ${required}${run ? `, run: ${run}` : ''}${said}${when} },`;
     });
-    // `$result` after the wizard: the response of its last step that runs a procedure
+    // `$result` after the wizard: the response of its last step that runs a procedure (or the record it saved)
     const lastRun = [...n.steps].reverse().find((st) => st.run && 'procedure' in st.run)?.run;
-    const done = this.onDone(f, n.onDone, scope, `${where}/onDone`, this.resultKeys(lastRun));
+    const done = this.onDone(f, n.onDone, scope, `${where}/onDone`, target ? ['id', ...target.e.fields.map((x) => x.name)] : this.resultKeys(lastRun));
     f.kit.add('useWizard');
     f.kit.add('PageLoading');
     f.kitTypes.add('ViewWizard');
-    hooks.push(
-      [`const w = useWizard(v, {`, '    steps: [', ...steps, '    ],', ...(done ? [`    onDone: ${done.obj},`] : []), ...(initial ? [`    initial: ${initial},`] : []), '  });'].join('\n'),
-    );
+    const opts = [
+      ...(done ? [`    onDone: ${done.obj},`] : []),
+      ...(start ? [`    initial: ${start},`] : []),
+      // V14: the answers kept in this browser, by page and wizard; the step in the URL
+      ...(n.draft ? [`    draft: ${q(`${scope.page?.id ?? 'page'}:${n.name ?? 'wizard'}`)},`] : []),
+      ...(n.param ? [`    param: ${q(n.param)},`] : []),
+      ...(target?.rec ? [`    resetKey: ${target.rec}?.id,`] : []),
+    ];
+    if (n.param && scope.page?.query?.[n.param] !== undefined) this.d.error(`${where}/param`, `the page already reads "${n.param}" from its URL (its query): pick another name for the step`);
+    hooks.push([`const w = useWizard(v, {`, '    steps: [', ...steps, '    ],', ...opts, '  });'].join('\n'));
     const stepLines: string[] = [];
     n.steps.forEach((st, i) => {
       stepLines.push(`{w.step === ${i + 1} ? (`, ...indent(wrap('form', ['onSubmit={w.submit}', 'noValidate', ...(st.class ? [`className=${q(st.class)}`] : [])], stepBodies[i])), ') : null}');
     });
-    const body = wrap('div', [this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)], [...header, ...stepLines]);
-    return [this.component(f, n.name ?? 'wizard', scope, hooks, ['if (!w.ready) return <PageLoading />;'], body)];
+    // the action a wizard ends in is the last step that runs one
+    const ends = [...n.steps].reverse().find((st) => st.run && !('auth' in st.run) && !('query' in st.run))?.run;
+    if (ends) this.offer(ends as FormAction, 'wizard', scope);
+    const marks = [...(ends ? [`data-cc-action=${q(actionKey(ends)!)}`] : []), ...(target ? [`data-cc-${target.mode}=${q(target.e.name)}`] : [])];
+    const markup = wrap('div', [...marks, this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)], [...header, ...stepLines]);
+    return [this.component(f, n.name ?? 'wizard', scope, hooks, ['if (!w.ready) return <PageLoading />;'], markup)];
   }
 
-  requiredMap(names: string[], inputs: Map<string, InputInfo>): string {
-    const parts = [...new Set(names)].filter((k) => inputs.get(k)?.required).map((k) => `${prop(k)}: ${q(inputs.get(k)!.label)}`);
-    return `{ ${parts.join(', ')} }`.replace('{  }', '{}');
+  /**
+   * What must be filled before a form (or a wizard step) goes on, with each field's label. A field shown only while a
+   * condition holds (V15), or required only while one does (V20), makes it a function of the answers (`x`).
+   */
+  requiredMap(names: string[], inputs: Map<string, InputInfo>, f?: ViewFile, form?: FormCtx): string {
+    const parts: string[] = [];
+    let dynamic = false;
+    for (const k of [...new Set(names)]) {
+      const info = inputs.get(k);
+      if (!info) continue;
+      const c = form?.conds?.get(k);
+      const req = c?.requiredWhen ?? (info.required ? 'true' : undefined);
+      if (!req) continue;
+      const test = [c?.when, req === 'true' ? undefined : req].filter(Boolean).map((js) => `(${js!.split(FORM_VALUES).join('x')})`);
+      if (test.length) {
+        dynamic = true;
+        parts.push(`...(${test.join(' && ')} ? { ${prop(k)}: ${q(info.label)} } : {})`);
+      } else parts.push(`${prop(k)}: ${q(info.label)}`);
+    }
+    const obj = `{ ${parts.join(', ')} }`.replace('{  }', '{}');
+    if (!dynamic) return obj;
+    f?.kitTypes.add('ViewRow');
+    return `(x: ViewRow) => (${obj})`;
+  }
+
+  /** V15/V20: a drawn field's `when` and `requiredWhen`, compiled once against the form's values (read later as f.values or x). */
+  fieldConds(f: ViewFile, o: FieldOverride, form: FormCtx, scope: Scope, where: string): void {
+    if (o.when === undefined && o.requiredWhen === undefined) return;
+    const inner: Scope = { ...scope, form: { ...form, values: FORM_VALUES } };
+    const c = { when: o.when !== undefined ? this.cond(f, o.when, inner, `${where}/when`) : undefined, requiredWhen: o.requiredWhen !== undefined ? this.cond(f, o.requiredWhen, inner, `${where}/requiredWhen`) : undefined };
+    if (o.requiredWhen !== undefined && form.inputs.get(o.name)?.required) this.d.warn(`${where}/requiredWhen`, `"${o.name}" is always required here; requiredWhen changes nothing`);
+    for (const [k, js] of Object.entries(c)) if (js && !js.includes(FORM_VALUES)) this.d.warn(`${where}/${k}`, `this condition never reads the form ($form.<input>), so it never changes while the form is filled in`);
+    (form.conds ??= new Map()).set(o.name, c);
   }
 
   /** The keys of a procedure action's response (`ok`, `message` and its `returns`), for `$result` in its onDone. */
@@ -2236,21 +3375,24 @@ class Compiler {
 
   onDone(f: ViewFile, d: OnDone | undefined, scope: Scope, where: string, result?: string[]): { obj: string; href?: string } | undefined {
     if (!d) return undefined;
-    // `$result.<key>` in the link: the href is computed from the action's response
+    // `$result.<key>` in the link or the toast: worked out from the action's response (a new record's slug, its name)
     const usesResult = d.to !== undefined && JSON.stringify(d.to).includes('$result');
-    if (usesResult && !result) this.d.error(`${where}/to`, '$result is the response of a procedure: only its onDone reads it');
-    const inner: Scope =
-      usesResult && result
-        ? { ...scope, vars: new Map([...scope.vars, ['result', { js: 'r', ty: { k: 'obj', fields: Object.fromEntries(result.map((k) => [k, { k: 'any' } as Ty])) } }]]) }
-        : scope;
-    let href = d.to !== undefined ? this.to(f, d.to, inner, `${where}/to`).href : undefined;
+    const toastUses = d.toast !== undefined && d.toast.includes('$result');
+    if (usesResult && !result) this.d.error(`${where}/to`, '$result is the response of a procedure or a saved record: only its onDone reads it');
+    if (toastUses && !result) this.d.error(`${where}/toast`, '$result is the response of a procedure or a saved record: only its onDone reads it');
+    const inner: Scope = result ? { ...scope, vars: new Map([...scope.vars, ['result', { js: 'r', ty: { k: 'obj', fields: Object.fromEntries(result.map((k) => [k, { k: 'any' } as Ty])) } }]]) } : scope;
+    let href = d.to !== undefined ? this.to(f, d.to, usesResult ? inner : scope, `${where}/to`).href : undefined;
     if (href && usesResult && result) {
       f.kitTypes.add('ViewRow');
       href = `(r: ViewRow) => ${href}`;
     }
     const parts: string[] = [];
     if (href) parts.push(`href: ${href}`);
-    if (d.toast !== undefined) parts.push(`toast: ${this.attrText(f, d.toast, scope, `${where}/toast`)}`);
+    if (d.toast !== undefined) {
+      const text = this.attrText(f, d.toast, toastUses ? inner : scope, `${where}/toast`);
+      if (toastUses && result) f.kitTypes.add('ViewRow');
+      parts.push(`toast: ${toastUses && result ? `(r: ViewRow) => ${text}` : text}`);
+    }
     return { obj: `{ ${parts.join(', ')} }`, href };
   }
 
@@ -2259,6 +3401,11 @@ class Compiler {
    * its own page, the page's current query. Each counts as bound (asked for). Returns a JS object, or undefined.
    */
   initialObj(f: ViewFile, initial: Initial | undefined, inputs: Map<string, InputInfo>, scope: Scope, where: string, form: FormCtx, ownQuery?: PageSpec): string | undefined {
+    return objectOf(this.initialParts(f, initial, inputs, scope, where, form, ownQuery));
+  }
+
+  /** The starting values themselves, by input (see initialObj): a record form merges them with its own (recordStart). */
+  initialParts(f: ViewFile, initial: Initial | undefined, inputs: Map<string, InputInfo>, scope: Scope, where: string, form: FormCtx, ownQuery?: PageSpec): Map<string, string> {
     const parts = new Map<string, string>();
     if (ownQuery) {
       for (const name of inputs.keys()) {
@@ -2282,7 +3429,7 @@ class Compiler {
       parts.set(k, js);
     }
     for (const k of parts.keys()) form.bound.push({ name: k, step: -1 });
-    return parts.size ? `{ ${[...parts].map(([k, js]) => `${prop(k)}: ${js}`).join(', ')} }` : undefined;
+    return parts;
   }
 
   input(f: ViewFile, n: Extract<ViewNode, { el: 'input' }>, scope: Scope, where: string): string[] {
@@ -2365,7 +3512,7 @@ class Compiler {
     const group = [many ? 'role="group"' : 'role="radiogroup"', ...(n.label !== undefined ? [`aria-label={${this.attrText(f, n.label, scope, `${where}/label`)}}`] : []), this.studio(where), ...this.className(f, n.class, n.classIf, scope, where)];
     const option = (alias: string, valueJs: string, keyJs: string, inner: Scope) => {
       const kids = this.children(f, n.option.children, { ...inner, interactive: true }, `${where}/option/children`);
-      return wrap('div', [`key={${keyJs}}`, `{...${h}.${many ? 'toggle' : 'option'}(${q(n.name)}, ${valueJs})}`, ...this.className(f, n.option.class, n.option.classIf, inner, `${where}/option`)], kids);
+      return wrap('div', [`key={${keyJs}}`, `data-cc-input=${q(n.name)}`, `data-cc-value={${keyJs}}`, `{...${h}.${many ? 'toggle' : 'option'}(${q(n.name)}, ${valueJs})}`, ...this.className(f, n.option.class, n.option.classIf, inner, `${where}/option`)], kids);
     };
     if (n.source === undefined) {
       if (info.kind !== 'enum') {
@@ -2390,8 +3537,10 @@ class Compiler {
     }
     const src = this.source(f, n.source, scope, `${where}/source`);
     if (!src) return [];
-    if (info.entity && info.entity !== src.entity.name) this.d.error(`${where}/source`, `"${n.name}" picks a ${info.entity}, not a ${src.entity.name}`);
-    info.entity ??= src.entity.name;
+    // a read's rows can stand for a real entity: each ride type, with its price for this trip
+    const picks = ('read' in n.source ? this.model.reads.get(n.source.read)?.identifies : undefined) ?? src.entity.name;
+    if (info.entity && info.entity !== picks) this.d.error(`${where}/source`, `"${n.name}" picks a ${info.entity}, not a ${picks}`);
+    info.entity ??= picks;
     const inner = this.bind(scope, n.as, { js: `$${n.as}`, ty: { k: 'row', entity: src.entity, public: src.public, detail: false } }, where, '');
     f.kit.add('useViewList');
     f.kit.add('ListLoading');
@@ -2528,8 +3677,9 @@ class Compiler {
           return undefined;
         }
         const e = info.entity ? this.model.entity.get(info.entity) : undefined;
-        const ty: Ty = info.kind === 'ref' ? (e ? { k: 'row', entity: e, public: true, detail: false } : { k: 'any' }) : { k: 'scalar', t: info.kind === 'email' || info.kind === 'password' ? 'string' : info.kind };
-        cur = { js: `${form.handle}.values.${seg}`, ty };
+        const ty: Ty =
+          info.kind === 'ref' ? (e ? { k: 'row', entity: e, public: true, detail: false } : { k: 'any' }) : info.scalar === 'any' ? { k: 'any' } : { k: 'scalar', t: info.scalar ?? (info.kind === 'email' || info.kind === 'password' ? 'string' : info.kind) };
+        cur = { js: `${form.values ?? `${form.handle}.values`}.${seg}`, ty };
         break;
       }
       case 'wizard': {
@@ -2538,7 +3688,8 @@ class Compiler {
           return undefined;
         }
         const seg = segs.shift() ?? '';
-        if (seg === 'step' || seg === 'count') cur = { js: `w.${seg}`, ty: { k: 'scalar', t: 'int' } };
+        // where the visitor is among the steps taken (a branch passed over isn't counted)
+        if (seg === 'step' || seg === 'count') cur = { js: seg === 'step' ? 'w.position' : 'w.count', ty: { k: 'scalar', t: 'int' } };
         else if (seg === 'steps') {
           const step: Ty = { k: 'obj', fields: { id: { k: 'scalar', t: 'string' }, title: { k: 'scalar', t: 'string' }, index: { k: 'scalar', t: 'int' }, state: { k: 'scalar', t: 'string' } }, key: 'id' };
           cur = { js: 'w.steps', ty: { k: 'list', item: step, key: 'id' } };
@@ -2551,6 +3702,25 @@ class Compiler {
       case 'now':
         cur = { js: 'v.now', ty: { k: 'scalar', t: 'datetime' } };
         break;
+      case 'state': {
+        // a name the spec gave here (a fragment's `state` param, an `each` over states) hides the page's state
+        const local = scope.vars.get('state');
+        if (local) {
+          cur = local;
+          break;
+        }
+        // V1: what the page remembers while open (`state` on the page), typed by each value's start
+        const seg = segs.shift() ?? '';
+        const decl = scope.page?.state;
+        if (!decl || !(seg in decl)) {
+          this.d.error(where, decl ? `the page's state has no "${seg}"${suggest(seg, Object.keys(decl))}` : '$state needs the page to say what it remembers: "state": { "open": false }');
+          return undefined;
+        }
+        const init = decl[seg];
+        const t = typeof init === 'boolean' ? 'boolean' : typeof init === 'number' ? (Number.isInteger(init) ? 'int' : 'decimal') : typeof init === 'string' ? 'string' : undefined;
+        cur = { js: `v.state?.${seg}`, ty: t ? { k: 'scalar', t } : { k: 'any' } };
+        break;
+      }
       case 'auth': {
         const seg = segs.shift() ?? '';
         if (seg !== 'demoAccounts') {
@@ -2645,13 +3815,36 @@ class Compiler {
     if (pub && !e.ui.public.includes(seg)) this.d.error(where, `${e.name}.${seg} is not public (ui.public) — a public list or page can't show it`);
     if (fm.type === 'relation') {
       const target = this.model.entity.get(fm.target!);
+      // a person's account: their name, never more (and never on a public page)
+      if (fm.external && !pub) return { k: 'obj', fields: { id: { k: 'scalar', t: 'string' }, firstName: { k: 'scalar', t: 'string' }, lastName: { k: 'scalar', t: 'string' } }, key: 'id' };
       if (!target || fm.external) {
-        this.d.error(where, `${e.name}.${seg} links to a user account, which views can't read`);
+        this.d.error(where, `${e.name}.${seg} links to a user account, which ${pub ? 'a public page' : 'views'} can't read`);
         return undefined;
       }
+      // D11: a many-to-many field is a list of the other rows (each carries its name)
+      if (fm.many) return { k: 'list', item: { k: 'rel', entity: target, public: pub }, key: 'id' };
       return { k: 'rel', entity: target, public: pub };
     }
-    return this.scalarTy(e, seg, fm);
+    if (fm.type === 'secret') {
+      this.d.error(where, `${e.name}.${seg} is a secret: it is never read back`);
+      return undefined;
+    }
+    return this.richTy(e, seg, fm) ?? this.scalarTy(e, seg, fm);
+  }
+
+  /** The richer types as views read them: a file, a point or an address is an object of parts; a list, its items. */
+  richTy(e: EntityModel, seg: string, fm: FieldModel): Ty | undefined {
+    const s = (t: string): Ty => ({ k: 'scalar', t });
+    const file: Ty = { k: 'obj', fields: { url: s('string'), name: s('string'), size: s('int'), mime: s('string'), width: s('int'), height: s('int') }, key: 'url' };
+    if (fm.type === 'file') return file;
+    if (fm.type === 'geo') return { k: 'obj', fields: { lat: s('decimal'), lng: s('decimal') } };
+    if (fm.kind === 'address') return { k: 'obj', fields: { line1: s('string'), line2: s('string'), city: s('string'), region: s('string'), postcode: s('string'), country: s('string') } };
+    if (fm.type === 'json') return { k: 'any' };
+    if (fm.type === 'list') {
+      if (fm.of === 'file') return { k: 'list', item: file, key: 'url' };
+      return { k: 'list', item: fm.of === 'enum' ? { k: 'scalar', t: 'enum', entity: e, field: seg } : s(fm.of === 'int' ? 'int' : 'string'), key: '' };
+    }
+    return undefined;
   }
 
   scalarTy(e: EntityModel, seg: string, fm: FieldModel | undefined = e.field.get(seg)): Ty {
@@ -2712,7 +3905,23 @@ class Compiler {
   format(f: ViewFile, b: Bound, fmtName: string | undefined, where: string): string {
     f.kit.add('fmt');
     const ty = b.ty;
-    const explicit: Record<string, string> = { money: 'money', date: 'date', datetime: 'datetime', time: 'time', weekday: 'weekday', day: 'day', month: 'month', number: 'number', relative: 'relative', raw: 'text' };
+    // the server's template formats (L13) read the same here: decimal, percent, duration (seconds), clock ("14:30")
+    const explicit: Record<string, string> = {
+      money: 'money',
+      date: 'date',
+      datetime: 'datetime',
+      time: 'time',
+      weekday: 'weekday',
+      day: 'day',
+      month: 'month',
+      number: 'number',
+      relative: 'relative',
+      raw: 'text',
+      decimal: 'decimal',
+      percent: 'percent',
+      duration: 'duration',
+      clock: 'clock',
+    };
     if (fmtName) {
       if (!explicit[fmtName]) {
         this.d.error(where, `unknown formatter "${fmtName}:"${suggest(fmtName, Object.keys(explicit))}`);
@@ -2725,16 +3934,30 @@ class Compiler {
       return `fmt.${explicit[fmtName]}(${b.js})`;
     }
     if (ty.k === 'rel' || ty.k === 'row') return `fmt.label(${b.js}, ${q(ty.entity.name)})`;
+    // a list of plain values (labels, weekdays) reads as a list ("Mon, Wed and Fri")
+    if (ty.k === 'list' && ty.item.k === 'scalar') {
+      const it = ty.item;
+      return it.t === 'enum' && it.entity ? `fmt.list(${b.js}, (x) => fmt.enum(${q(it.entity.name)}, ${q(it.field!)}, x))` : `fmt.list(${b.js})`;
+    }
+    if (ty.k === 'list' && ty.item.k === 'rel') return `fmt.list(${b.js}, (x) => fmt.label(x, ${q(ty.item.entity.name)}))`;
     if (ty.k === 'list' || ty.k === 'obj' || ty.k === 'day') {
       this.d.error(where, "a list or a group can't be shown as text — pick one of its fields");
       return '""';
     }
     if (ty.k === 'any') return `fmt.text(${b.js})`;
+    // what a field means decides how it reads (a percent, a duration, a time of day)
+    const fm = ty.entity && ty.field ? ty.entity.field.get(ty.field) : undefined;
+    if (fm?.kind === 'percent') return `fmt.percent(${b.js})`;
+    if (fm?.kind === 'duration') return `fmt.duration(${b.js})`;
+    if (fm?.kind === 'time') return `fmt.clock(${b.js})`;
+    if (fm?.kind === 'richtext' || fm?.kind === 'markdown') return `fmt.plain(${b.js})`;
     switch (ty.t) {
       case 'money':
         return `fmt.money(${b.js})`;
       case 'int':
         return `fmt.number(${b.js})`;
+      case 'decimal':
+        return `fmt.decimal(${b.js}${fm?.scale !== undefined ? `, ${fm.scale}` : ''})`;
       case 'date':
         return `fmt.dateOnly(${b.js})`;
       case 'datetime':
@@ -2808,7 +4031,7 @@ class Compiler {
       const test = `[${vals.join(', ')}].includes(${lhs} as never)`;
       return op === 'in' ? test : `!${test}`;
     }
-    const numeric = ty.k === 'scalar' && (ty.t === 'int' || ty.t === 'money');
+    const numeric = ty.k === 'scalar' && (ty.t === 'int' || ty.t === 'money' || ty.t === 'decimal');
     const dated = ty.k === 'scalar' && (ty.t === 'date' || ty.t === 'datetime');
     const rhs = this.value(f, ty, raw, scope, where);
     const sym: Record<string, string> = { eq: '===', ne: '!==', gt: '>', gte: '>=', lt: '<', lte: '<=' };
@@ -2856,6 +4079,15 @@ function spaced(attrs: string[]): string {
 }
 
 /** `<tag …>` with its child lines (one line when the content is a single short line). */
+/** Lines that are one JSX element stay as they are; an expression (a list with an empty state) or several siblings need a fragment to sit in a conditional. */
+function oneNode(lines: string[]): string[] {
+  const depth = (l: string) => l.length - l.trimStart().length;
+  const opens = /^<([A-Za-z][\w.]*)/.exec(lines[0].trimStart());
+  const closes = opens && lines.at(-1)!.trimStart() === `</${opens[1]}>`;
+  const siblings = lines.slice(1, -1).some((l) => depth(l) === depth(lines[0]));
+  return closes && !siblings ? lines : ['<>', ...indent(lines), '</>'];
+}
+
 function wrap(tag: string, attrs: string[], kids: string[]): string[] {
   const open = `<${tag}${spaced(attrs)}`;
   if (!kids.length) return [`${open} />`];
@@ -2921,6 +4153,7 @@ export function compileViews(model: AppModel, d: Diagnostics, deps: ViewDeps): V
     blocks.set(p.id, out.blocks);
     files.push({ path: route(p.surface, p.path), contents: out.route }, { path: `web/src/app-gen/views/pages/${p.id}.tsx`, contents: out.file });
   }
+  files.push({ path: 'web/src/app-gen/proof-map.json', contents: `${JSON.stringify(c.offers, null, 1)}\n` });
   let publicChrome: { surface: string; name: string } | undefined;
   for (const [id, s] of Object.entries(fe.surfaces)) {
     if (!s.chrome) continue;

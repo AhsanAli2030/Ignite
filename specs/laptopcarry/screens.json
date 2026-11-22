@@ -1,0 +1,1141 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "LaptopCarry",
+      "kind": "home",
+      "about": "Landing page: hero with the tan-leather accent, category tiles (Backpack, Briefcase, Messenger, Sleeve, Tote), featured bags, shipping promise (flat $5, free over $75) and a sign-in link",
+      "custom": true
+    },
+    {
+      "id": "shop",
+      "surface": "site",
+      "path": "/shop",
+      "title": "Shop",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Browse bags by category and by laptop screen size, search by name, open one to choose size and colour",
+      "lead": "Bags and sleeves for every screen from 13 to 17 inch",
+      "empty": "No bags match those filters. Clear the filters to see everything.",
+      "custom": true
+    },
+    {
+      "id": "product",
+      "surface": "site",
+      "path": "/shop/[slug]",
+      "title": "Product",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One bag: photo, price, description, pick a screen size and colour with live stock, add to cart",
+      "lead": "Pick your size and colour",
+      "custom": true
+    },
+    {
+      "id": "cart",
+      "surface": "site",
+      "path": "/cart",
+      "title": "Your cart",
+      "kind": "content",
+      "about": "Cart lines with quantity changes, subtotal, flat $5 shipping (free over $75) and a checkout button",
+      "custom": true
+    },
+    {
+      "id": "checkout",
+      "surface": "site",
+      "path": "/checkout",
+      "title": "Checkout",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step checkout: domestic shipping address, contact details, order summary and card payment; creates a Paid order",
+      "lead": "Pay by card; we ship within the country only",
+      "custom": true
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "Help",
+      "kind": "content",
+      "about": "Sizing guide for 13 to 17 inch laptops, how ordering works and contact details"
+    },
+    {
+      "id": "shipping-returns",
+      "surface": "site",
+      "path": "/shipping-returns",
+      "title": "Shipping and returns",
+      "kind": "content",
+      "about": "Flat $5 shipping, free over $75, domestic only; 30-day returns for unused items and who pays postage"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; demo account cards for owner and customer"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Customers create an account with name, email and password to order and track parcels"
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "Your account",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "Customer overview: latest order and its tracking, orders in transit, open returns, quick links to shop and request a return"
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order of mine with state, total and tracking; open one or cancel while still Paid",
+      "lead": "Everything you have bought, newest first",
+      "empty": "You have not ordered yet. Browse the shop to find your bag."
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Items, address, carrier and tracking, progress timeline, cancel button while Paid and request a return once Delivered",
+      "lead": "Where your order is now"
+    },
+    {
+      "id": "my-returns",
+      "surface": "account",
+      "path": "/account/returns",
+      "title": "My returns",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "ReturnRequest",
+      "about": "My return requests with reason, status and refund amount",
+      "lead": "Items you have asked to send back",
+      "empty": "No returns. If a delivered bag does not suit you, request a return from the order."
+    },
+    {
+      "id": "my-return",
+      "surface": "account",
+      "path": "/account/returns/[id]",
+      "title": "Return",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "ReturnRequest",
+      "about": "Return reason, details, status timeline, decision note and refund",
+      "lead": "Progress of your return"
+    },
+    {
+      "id": "request-return",
+      "surface": "account",
+      "path": "/account/returns/new",
+      "title": "Request a return",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "ReturnRequest",
+      "about": "Pick a delivered order, a reason and details; refused outside 30 days",
+      "lead": "Unused items within 30 days of delivery"
+    },
+    {
+      "id": "profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "My name, email, phone and default delivery address",
+      "lead": "Your details for faster checkout"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Shipping and return updates sent to me"
+    },
+    {
+      "id": "dashboard",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Dashboard",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Orders to pack, orders to ship, open returns, low stock variants and this week's sales with a revenue chart",
+      "custom": true
+    },
+    {
+      "id": "orders",
+      "surface": "admin",
+      "path": "/admin/orders",
+      "title": "Orders",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Board of orders by stage: Paid, Packed, Shipped, Delivered; move them on, search by number or customer",
+      "lead": "Every order, by stage",
+      "empty": "No orders yet. They appear here as soon as a customer pays.",
+      "custom": true
+    },
+    {
+      "id": "order",
+      "surface": "admin",
+      "path": "/admin/orders/[id]",
+      "title": "Order",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Items, address, carrier and tracking number, with buttons to pack, ship, deliver or cancel",
+      "lead": "Pack, ship and track this order"
+    },
+    {
+      "id": "order-edit",
+      "surface": "admin",
+      "path": "/admin/orders/[id]/edit",
+      "title": "Edit order",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Fill in carrier and tracking number and correct contact details",
+      "lead": "Carrier and tracking are needed before shipping"
+    },
+    {
+      "id": "products",
+      "surface": "admin",
+      "path": "/admin/products",
+      "title": "Products",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Bags with photo, category, price and visibility; filter by category and visibility",
+      "lead": "Everything you sell",
+      "empty": "No products yet. Add your first bag."
+    },
+    {
+      "id": "product-new",
+      "surface": "admin",
+      "path": "/admin/products/new",
+      "title": "New product",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Add a bag: name, category, description, photo, price, visibility",
+      "lead": "A new bag or sleeve for the shop"
+    },
+    {
+      "id": "product-admin",
+      "surface": "admin",
+      "path": "/admin/products/[id]",
+      "title": "Product",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One product with its variants and stock, edit or hide it",
+      "lead": "Details and variants of this bag"
+    },
+    {
+      "id": "product-edit",
+      "surface": "admin",
+      "path": "/admin/products/[id]/edit",
+      "title": "Edit product",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Change name, photo, price and visibility",
+      "lead": "Changes show in the shop at once"
+    },
+    {
+      "id": "variants",
+      "surface": "admin",
+      "path": "/admin/stock",
+      "title": "Stock",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Variant",
+      "about": "Size and colour variants with stock counts, low stock flagged; filter by size and product",
+      "lead": "What is on the shelf",
+      "empty": "No variants yet. Add sizes and colours to a product."
+    },
+    {
+      "id": "variant-new",
+      "surface": "admin",
+      "path": "/admin/stock/new",
+      "title": "New variant",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Variant",
+      "about": "Add a size and colour with SKU, stock and low stock warning level",
+      "lead": "One size and colour of a bag"
+    },
+    {
+      "id": "variant",
+      "surface": "admin",
+      "path": "/admin/stock/[id]",
+      "title": "Variant",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Variant",
+      "about": "One variant: stock, warning level, SKU and orders it appears in",
+      "lead": "Stock for this size and colour"
+    },
+    {
+      "id": "variant-edit",
+      "surface": "admin",
+      "path": "/admin/stock/[id]/edit",
+      "title": "Edit variant",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Variant",
+      "about": "Update stock count and low stock level",
+      "lead": "Adjust stock after a delivery or recount"
+    },
+    {
+      "id": "order-items",
+      "surface": "admin",
+      "path": "/admin/order-items",
+      "title": "Order items",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "OrderItem",
+      "about": "Lines within orders for picking and packing: variant, quantity, order",
+      "lead": "What to pick from the shelf",
+      "empty": "No items to pick. Paid orders show their lines here."
+    },
+    {
+      "id": "order-item",
+      "surface": "admin",
+      "path": "/admin/order-items/[id]",
+      "title": "Order item",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "OrderItem",
+      "about": "One line: variant, quantity, unit price and the order it belongs to",
+      "lead": "One line of an order"
+    },
+    {
+      "id": "returns",
+      "surface": "admin",
+      "path": "/admin/returns",
+      "title": "Returns",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "ReturnRequest",
+      "about": "Return requests to approve, receive and refund; filter by status and reason",
+      "lead": "Customers asking to send bags back",
+      "empty": "No returns waiting. Requests land here when a customer files one."
+    },
+    {
+      "id": "return",
+      "surface": "admin",
+      "path": "/admin/returns/[id]",
+      "title": "Return",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "ReturnRequest",
+      "about": "Reason, details, order, who pays postage and buttons to approve, reject, receive and refund",
+      "lead": "Decide and refund this return"
+    },
+    {
+      "id": "return-edit",
+      "surface": "admin",
+      "path": "/admin/returns/[id]/edit",
+      "title": "Edit return",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "ReturnRequest",
+      "about": "Set refund amount and decision note",
+      "lead": "Refund cannot exceed the order total"
+    },
+    {
+      "id": "customers",
+      "surface": "admin",
+      "path": "/admin/customers",
+      "title": "Customers",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "People who have registered, with email and phone; search by name or email",
+      "lead": "Everyone who has bought from you",
+      "empty": "No customers yet."
+    },
+    {
+      "id": "customer",
+      "surface": "admin",
+      "path": "/admin/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER|ADMIN",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "Contact details, default address, their orders and returns",
+      "lead": "Their history with the shop"
+    },
+    {
+      "id": "reports",
+      "surface": "admin",
+      "path": "/admin/reports",
+      "title": "Reports",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly sales (revenue, orders, average order value, best sellers), low stock variants, returns by reason and refunded amount",
+      "custom": true
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Notifications",
+      "roles": "OWNER|ADMIN",
+      "kind": "inbox",
+      "about": "New orders, low stock summaries, weekly sales and return requests"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "OWNER|ADMIN",
+      "basePath": "/admin",
+      "home": "dashboard",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Shop all",
+        "page": "shop"
+      },
+      {
+        "label": "Sizing help",
+        "page": "help"
+      },
+      {
+        "label": "Shipping and returns",
+        "page": "shipping-returns"
+      }
+    ],
+    "search": {
+      "page": "shop",
+      "param": "q",
+      "placeholder": "Search bags"
+    },
+    "cart": {
+      "page": "cart"
+    },
+    "notifications": {
+      "roles": "CUSTOMER|OWNER|ADMIN",
+      "page": "account-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Briefcase"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "My returns",
+            "page": "my-returns",
+            "icon": "Undo2"
+          },
+          {
+            "label": "Delivery details",
+            "page": "profile",
+            "icon": "MapPin"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Shop floor",
+            "page": "dashboard",
+            "icon": "Store"
+          },
+          {
+            "label": "Orders to pack",
+            "page": "orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Stock room",
+            "page": "variants",
+            "icon": "Warehouse"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Shop floor",
+            "page": "dashboard",
+            "icon": "Store"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartLine"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© LaptopCarry",
+    "about": "Laptop bags and sleeves, shipped from our own stock.",
+    "columns": [
+      {
+        "title": "Shop",
+        "links": [
+          {
+            "label": "All bags",
+            "page": "shop"
+          },
+          {
+            "label": "Cart",
+            "page": "cart"
+          }
+        ]
+      },
+      {
+        "title": "Help",
+        "links": [
+          {
+            "label": "Sizing guide",
+            "page": "help"
+          },
+          {
+            "label": "Shipping and returns",
+            "page": "shipping-returns"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ],
+    "payments": [
+      "visa",
+      "mastercard",
+      "amex"
+    ],
+    "trust": [
+      {
+        "icon": "Truck",
+        "title": "Free shipping over $75",
+        "text": "Flat $5 below that"
+      },
+      {
+        "icon": "Undo2",
+        "title": "30-day returns",
+        "text": "For unused items"
+      }
+    ]
+  },
+  "menus": {
+    "admin": [
+      {
+        "label": "Fulfilment",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Package",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PAID",
+                "PACKED"
+              ]
+            }
+          },
+          {
+            "label": "Pick list",
+            "page": "order-items",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Returns",
+            "page": "returns",
+            "icon": "Undo2",
+            "badge": {
+              "entity": "ReturnRequest",
+              "states": [
+                "REQUESTED",
+                "APPROVED",
+                "RECEIVED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Catalogue",
+        "items": [
+          {
+            "label": "Products",
+            "page": "products",
+            "icon": "ShoppingBag"
+          },
+          {
+            "label": "Stock",
+            "page": "variants",
+            "icon": "Warehouse"
+          }
+        ]
+      },
+      {
+        "label": "Business",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartLine"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "account": [
+      {
+        "label": "Your shop account",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "account-home",
+            "icon": "House"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "My returns",
+            "page": "my-returns",
+            "icon": "Undo2"
+          },
+          {
+            "label": "Request a return",
+            "page": "request-return",
+            "icon": "PackageX"
+          },
+          {
+            "label": "Delivery details",
+            "page": "profile",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Updates",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "User"
+      },
+      "Product": {
+        "name": "Product",
+        "plural": "Products",
+        "icon": "ShoppingBag"
+      },
+      "Variant": {
+        "name": "Variant",
+        "plural": "Stock",
+        "icon": "Warehouse"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Package"
+      },
+      "OrderItem": {
+        "name": "Order item",
+        "plural": "Order items",
+        "icon": "ClipboardList"
+      },
+      "ReturnRequest": {
+        "name": "Return",
+        "plural": "Returns",
+        "icon": "Undo2"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PAID": {
+          "text": "Paid",
+          "tone": "info",
+          "customerText": "Payment received",
+          "icon": "BadgeCheck"
+        },
+        "PACKED": {
+          "text": "Packed",
+          "tone": "primary",
+          "customerText": "Being packed",
+          "icon": "Package"
+        },
+        "SHIPPED": {
+          "text": "Shipped",
+          "tone": "warning",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled and refunded",
+          "icon": "Ban"
+        }
+      },
+      "returnRequestFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "info",
+          "customerText": "Waiting for approval",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "primary",
+          "customerText": "Approved: send it back",
+          "icon": "ThumbsUp"
+        },
+        "RECEIVED": {
+          "text": "Item received",
+          "tone": "warning",
+          "customerText": "We have your item",
+          "icon": "Inbox"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "success",
+          "customerText": "Refunded to your card",
+          "icon": "BadgeDollarSign"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "customerText": "Not accepted",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Variant.size": {
+        "INCH_13": {
+          "text": "13 inch"
+        },
+        "INCH_14": {
+          "text": "14 inch"
+        },
+        "INCH_15": {
+          "text": "15 inch"
+        },
+        "INCH_16": {
+          "text": "16 inch"
+        },
+        "INCH_17": {
+          "text": "17 inch"
+        }
+      },
+      "Product.category": {
+        "BACKPACK": {
+          "text": "Backpack",
+          "icon": "Backpack"
+        },
+        "BRIEFCASE": {
+          "text": "Briefcase",
+          "icon": "Briefcase"
+        },
+        "MESSENGER": {
+          "text": "Messenger",
+          "icon": "Mail"
+        },
+        "SLEEVE": {
+          "text": "Sleeve",
+          "icon": "Laptop"
+        },
+        "TOTE": {
+          "text": "Tote",
+          "icon": "ShoppingBag"
+        }
+      },
+      "ReturnRequest.reason": {
+        "WRONG_SIZE": {
+          "text": "Wrong size"
+        },
+        "DAMAGED": {
+          "text": "Damaged"
+        },
+        "NOT_AS_DESCRIBED": {
+          "text": "Not as described"
+        },
+        "CHANGED_MIND": {
+          "text": "Changed my mind"
+        }
+      }
+    },
+    "bands": {
+      "Variant.stock": [
+        {
+          "lt": 1,
+          "text": "Out of stock",
+          "tone": "danger"
+        },
+        {
+          "lt": 6,
+          "text": "Low stock",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Variant.lowStockAt": "Low stock warning at",
+      "Variant.stock": "In stock",
+      "Variant.size": "Fits screen size",
+      "Product.active": "Visible in shop",
+      "OrderItem.unitPrice": "Unit price"
+    },
+    "formats": {
+      "Product.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Order.customerName": {
+        "avatar": true
+      },
+      "Customer.fullName": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "CUSTOMER": "account-home",
+      "OWNER": "dashboard",
+      "ADMIN": "dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "OWNER|ADMIN",
+        "detail": "OWNER|ADMIN|CUSTOMER",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "defaultAddress"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "number",
+            "placedAt",
+            "total"
+          ]
+        }
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "OWNER|ADMIN|CUSTOMER",
+        "detail": "OWNER|ADMIN|CUSTOMER",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "category",
+          "price",
+          "active"
+        ],
+        "form": [
+          "slug",
+          "name",
+          "category",
+          "description",
+          "photo",
+          "price",
+          "active"
+        ],
+        "search": [
+          "name",
+          "description"
+        ],
+        "public": [
+          "slug",
+          "name",
+          "category",
+          "description",
+          "photo",
+          "price"
+        ],
+        "publicKey": "slug",
+        "filters": {
+          "minPrice": {
+            "field": "price",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          }
+        }
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "variants": [
+            "size",
+            "colour",
+            "sku",
+            "stock",
+            "lowStockAt"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "OWNER|ADMIN|CUSTOMER",
+        "detail": "OWNER|ADMIN|CUSTOMER",
+        "create": "OWNER|ADMIN|CUSTOMER",
+        "update": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "customerName",
+          "placedAt",
+          "total",
+          "carrier",
+          "trackingNumber"
+        ],
+        "form": [
+          "customerName",
+          "email",
+          "phone",
+          "shippingAddress",
+          "carrier",
+          "trackingNumber",
+          "cancelReason"
+        ],
+        "search": [
+          "number",
+          "customerName",
+          "email"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "variant",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "Variant": {
+      "api": {
+        "list": "OWNER|ADMIN|CUSTOMER",
+        "detail": "OWNER|ADMIN|CUSTOMER",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "product",
+          "size",
+          "colour",
+          "sku",
+          "stock",
+          "lowStockAt"
+        ],
+        "form": [
+          "product",
+          "size",
+          "colour",
+          "sku",
+          "stock",
+          "lowStockAt"
+        ],
+        "search": [
+          "sku",
+          "colour"
+        ],
+        "public": [
+          "product",
+          "size",
+          "colour",
+          "stock"
+        ],
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "orderItems": [
+            "order",
+            "quantity",
+            "unitPrice"
+          ]
+        }
+      }
+    },
+    "OrderItem": {
+      "api": {
+        "list": "OWNER|ADMIN|CUSTOMER",
+        "detail": "OWNER|ADMIN|CUSTOMER",
+        "create": "OWNER|ADMIN|CUSTOMER",
+        "update": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "variant",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "order",
+          "variant",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": []
+      }
+    },
+    "ReturnRequest": {
+      "api": {
+        "list": "OWNER|ADMIN|CUSTOMER",
+        "detail": "OWNER|ADMIN|CUSTOMER",
+        "create": "OWNER|ADMIN|CUSTOMER",
+        "update": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "number",
+          "order",
+          "reason",
+          "requestedAt",
+          "refundAmount"
+        ],
+        "form": [
+          "order",
+          "reason",
+          "details",
+          "refundAmount",
+          "decisionNote"
+        ],
+        "search": [
+          "number"
+        ],
+        "dateField": "requestedAt"
+      }
+    }
+  }
+}

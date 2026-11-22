@@ -1,0 +1,13 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "procedures", "procedures": [
+  {
+    "name": "newTask",
+    "label": "Add a task",
+    "roles": "@TEAM",
+    "input": {"title": {"type": "string", "required": true, "max": 120, "label": "What needs doing"}, "project": {"type": "ref", "entity": "Project", "required": true, "label": "Project"}, "files": {"type": "string", "label": "Files"}},
+    "steps": [
+      {"create": "Task", "as": "task", "data": {"title": "$input.title", "project": "$input.project"}},
+      {"attach": {"stage": "$input.files", "to": "$task"}}
+    ],
+    "returns": {"message": "On the board, with its files."}
+  }
+]}

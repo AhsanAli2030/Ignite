@@ -1,0 +1,86 @@
+{
+  "kind": "stateMachine",
+  "name": "invoiceFlow",
+  "label": "Invoice",
+  "subject": "Invoice",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "SENT", "OVERDUE", "PAID", "VOID"],
+  "final": ["PAID", "VOID"],
+  "transitions": [
+    {"action": "send", "label": "Send to client", "from": ["DRAFT"], "to": "SENT", "roles": "FREELANCER", "pre": {"where": [{"test": {"$row.subtotal": {"gt": 0}}, "message": "An invoice with no billed time can't be sent."}]}, "effects": [
+      {"notify": {"to": {"roles": ["FREELANCER"]}, "title": "Invoice {number} sent", "kind": "invoices"}}
+    ]},
+    {"action": "markOverdue", "label": "Mark overdue", "from": ["SENT"], "to": "OVERDUE", "roles": "FREELANCER", "effects": [
+      {"notify": {"to": {"roles": ["FREELANCER"]}, "title": "Invoice {number} is overdue", "kind": "overdue"}}
+    ]},
+    {"action": "markOverdueAuto", "label": "Becomes overdue", "from": ["SENT"], "to": "OVERDUE", "roles": "system", "effects": [{"notify": {"to": {"roles": ["FREELANCER"]}, "title": "Invoice {number} is overdue", "kind": "overdue"}}], "timeout": {
+      "after": "P1D",
+      "since": "dueDate"
+    }},
+    {
+      "action": "markPaid",
+      "label": "Mark paid",
+      "from": ["SENT", "OVERDUE"],
+      "to": "PAID",
+      "roles": "FREELANCER",
+      "input": {"paidOn": {"type": "date", "label": "Paid on"}, "paymentMethod": {
+        "type": "enumOf",
+        "of": "Invoice.paymentMethod",
+        "required": true,
+        "label": "Payment method"
+      }},
+      "effects": [{"set": {"paidOn": {"coalesce": ["$input.paidOn", "$now"]}, "paymentMethod": "$input.paymentMethod"}}]
+    },
+    {"action": "void", "label": "Void", "from": ["DRAFT", "SENT", "OVERDUE"], "to": "VOID", "roles": "FREELANCER", "pre": {"requireNote": "Why are you voiding this invoice?"}, "effects": [{"update": "TimeEntry", "where": {"invoice": "$row.id"}, "set": {"invoice": null}}], "ui": {
+      "confirm": "Void this invoice? Its time will be free to bill again.",
+      "danger": true
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "logTime",
+      "label": "Log time",
+      "roles": "FREELANCER",
+      "input": {"project": {"type": "ref", "entity": "Project", "required": true, "label": "Project"}, "workDate": {"type": "date", "required": true, "label": "Date"}, "hours": {"type": "int", "required": true, "min": 1, "max": 24, "label": "Hours"}, "description": {"type": "string", "required": true, "label": "What you did"}, "billable": {"type": "boolean", "label": "Billable", "default": true}},
+      "steps": [
+        {"find": "Project", "id": "$input.project", "as": "p"},
+        {"find": "Client", "id": "$p.client", "as": "c"},
+        {
+          "create": "TimeEntry",
+          "data": {"project": "$input.project", "workDate": "$input.workDate", "hours": "$input.hours", "description": "$input.description", "billable": "$input.billable", "rate": {"coalesce": ["$p.rateOverride", "$c.hourlyRate"]}},
+          "as": "t"
+        }
+      ],
+      "returns": {"id": "$t.id", "message": "Time logged."}
+    },
+    {
+      "name": "createInvoice",
+      "label": "Create invoice from unbilled time",
+      "roles": "FREELANCER",
+      "input": {"client": {"type": "ref", "entity": "Client", "required": true, "label": "Client"}, "issueDate": {"type": "date", "label": "Issue date"}, "notes": {"type": "text", "label": "Notes to client"}},
+      "steps": [
+        {"find": "Client", "id": "$input.client", "as": "c"},
+        {
+          "create": "Invoice",
+          "data": {
+            "client": "$input.client",
+            "issueDate": {"coalesce": ["$input.issueDate", "$now"]},
+            "dueDate": {"shift": [{"coalesce": ["$input.issueDate", "$now"]}, {"days": "$c.paymentTermsDays"}]},
+            "notes": "$input.notes"
+          },
+          "as": "inv"
+        },
+        {
+          "forEach": {"entity": "TimeEntry", "where": {
+            "project.client": "$input.client",
+            "billable": true,
+            "invoice": {"isNull": true}
+          }},
+          "as": "te",
+          "do": [{"set": {"invoice": "$inv.id"}, "on": "$te"}]
+        }
+      ],
+      "returns": {"id": "$inv.id", "message": "Draft invoice created from unbilled time."}
+    }
+  ]
+}

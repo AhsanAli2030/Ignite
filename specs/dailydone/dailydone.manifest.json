@@ -1,0 +1,397 @@
+{
+  "version": 2,
+  "app": {"name": "dailydone", "title": "DailyDone", "description": "A personal to-do list for planning and ticking off your tasks each day.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5620, "apiPort": 5621}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "The one person who plans and completes their own daily tasks."}
+    ],
+    "entities": [
+      {
+        "model": "Category",
+        "label": ["name"],
+        "fields": {
+          "owner": {"relation": "User", "onDelete": "Cascade", "inverse": "categories", "default": "$actor"},
+          "name": "string",
+          "color": "color?"
+        },
+        "unique": [["owner", "name"]],
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "color"], "form": ["name", "color"], "search": ["name"]}
+      },
+      {
+        "model": "Task",
+        "label": ["title"],
+        "fields": {
+          "owner": {"relation": "User", "onDelete": "Cascade", "inverse": "tasks", "default": "$actor"},
+          "title": "string",
+          "notes": "text?",
+          "category": {"relation": "Category", "onDelete": "SetNull", "optional": true, "inverse": "tasks"},
+          "dueDate": "date?",
+          "priority": {"values": ["LOW", "NORMAL", "HIGH"], "default": "NORMAL"},
+          "repeat": "recurrence?",
+          "completedAt": "datetime?"
+        },
+        "system": ["completedAt"],
+        "indexes": [["owner", "state", "dueDate"]],
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["title", "dueDate", "priority", "category", "state"], "form": ["title", "notes", "category", "dueDate", "priority", "repeat"], "search": ["title", "notes"], "dateField": "dueDate", "filters": {
+          "dueFrom": {"field": "dueDate", "op": "gte"},
+          "dueTo": {"field": "dueDate", "op": "lte"}
+        }}
+      }
+    ],
+    "auth": {"reset": true, "invite": false, "twoFactor": true, "magicLink": false, "deleteAccount": true}
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "albert-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "DailyDone", "tagline": "Plan the day. Tick it off.", "logoIcon": "ListChecks"},
+    "design": {
+      "colors": {"background": "#FDF6F6", "foreground": "#2B1822", "primary": "#A3197F", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#F5E9EA", "mutedForeground": "#67555B", "accent": "#B01D8A", "border": "#E8D5D8", "dark": {
+        "background": "#1E1519",
+        "foreground": "#F6ECEF",
+        "primary": "#F08AB8",
+        "primaryForeground": "#2A0F1C",
+        "card": "#2A1D23",
+        "muted": "#35252C",
+        "mutedForeground": "#CDB9C1",
+        "accent": "#F08AB8",
+        "border": "#4A3640"
+      }},
+      "typography": {"heading": "bodoni", "body": "albert-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"whisperBox": "bg-card border border-border rounded-xl shadow-sm", "whisperRule": "border-b border-border", "tightHeadline": "font-bold tracking-tight text-foreground", "warmBand": "bg-muted text-foreground", "quietText": "text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border", "statusPill": "inline-flex items-center rounded-full bg-primary-soft text-primary text-xs font-semibold", "figureLine": "text-title font-bold tracking-tight text-foreground", "pageSheet": "bg-card border border-border rounded-xl", "actionLink": "text-primary font-medium hover:underline", "softButton": "bg-muted text-foreground rounded-md font-medium", "metricCard": "bg-card border border-border rounded-xl shadow-sm", "dayStrip": "flex items-baseline justify-between gap-4 border-b border-border pb-3 text-muted-foreground", "tickRow": "flex items-center gap-4 border-b border-border py-4 hover:bg-primary-soft", "doneInk": "text-muted-foreground line-through decoration-primary/60", "dueToday": "bg-primary-soft text-primary font-semibold rounded-full px-3 py-1 text-sm", "overdueNote": "text-primary font-semibold", "dayHeadline": "font-heading text-display tracking-tight text-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-heading tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "border border-border bg-background rounded-md",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-sm",
+          "title": "font-heading text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary-soft text-primary font-semibold text-xs"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "root": "border border-border rounded-xl bg-card",
+          "row": "border-b border-border hover:bg-primary-soft"
+        }},
+        "tabs": {"variant": "segmented", "parts": {"tab": "font-medium"}},
+        "calendar": {"variant": "year", "parts": {
+          "day": "text-foreground hover:bg-primary-soft",
+          "header": "font-heading text-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-primary-soft text-primary",
+          "laneHead": "font-heading text-foreground"
+        }},
+        "filters": {"variant": "rail", "parts": {"title": "font-heading text-foreground", "chip": "bg-muted text-foreground"}},
+        "chart": {"variant": "split", "parts": {"title": "font-heading text-foreground", "bar": "fill-primary"}},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-bold tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-heading font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "tabs", "parts": {"link": "font-medium text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "icon", "face": "circle", "panel": "dropdown", "signedOut": "menu"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/60 rounded-xl",
+          "card": "bg-card border border-border shadow-sm"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary", "group": "font-heading text-foreground"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border rounded-xl shadow-sm",
+          "groupLabel": "font-heading text-foreground"
+        }},
+        "footerLinks": {"variant": "columns", "parts": {
+          "title": "font-semibold text-foreground",
+          "line": "text-muted-foreground hover:text-foreground"
+        }},
+        "recurrence": {"variant": "sentence", "parts": {"summary": "text-foreground", "edit": "text-primary font-medium"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 py-12", "narrow": "max-w-xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "today"}},
+    "surfaces": {"entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in"}, "app": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/app",
+      "home": "today",
+      "menu": "app"
+    }},
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "ListChecks"}],
+      "byRole": {"OWNER": [{"label": "Your account", "page": "profile", "icon": "KeyRound"}]}
+    }},
+    "footer": {"note": "DailyDone · your day, ticked off"},
+    "menus": {"app": [
+      {"label": "Plan", "items": [
+        {"label": "Today", "page": "today", "icon": "Sun"},
+        {"label": "This week", "page": "week", "icon": "CalendarRange"},
+        {"label": "Calendar", "page": "calendar", "icon": "CalendarDays"},
+        {"label": "All tasks", "page": "tasks", "icon": "ListTodo"},
+        {"label": "Overdue", "page": "overdue", "icon": "AlarmClock", "badge": {"entity": "Task", "states": ["OPEN"]}},
+        {"label": "Categories", "page": "categories", "icon": "Tags"},
+        {"label": "Done", "page": "done", "icon": "CheckCheck"},
+        {"label": "Notifications", "page": "inbox", "icon": "Bell", "badge": "unread"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Task": {"name": "Task", "plural": "Tasks", "icon": "ListTodo"}, "Category": {"name": "Category", "plural": "Categories", "icon": "Tags"}},
+      "states": {"taskFlow": {
+        "OPEN": {"text": "To do", "tone": "info", "icon": "Circle"},
+        "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}
+      }},
+      "enums": {"Task.priority": {
+        "LOW": {"text": "Low", "icon": "ArrowDown"},
+        "NORMAL": {"text": "Normal", "icon": "Minus"},
+        "HIGH": {"text": "High", "icon": "ArrowUp"}
+      }},
+      "fields": {"Task.dueDate": "Due date", "Task.repeat": "Repeats", "Task.completedAt": "Completed at", "Task.title": "Task"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [{"el": "h1", "text": "Sign in"}, {"el": "form", "action": {"auth": "signIn"}}]},
+      {"id": "today", "surface": "app", "path": "/app/today", "title": "Today", "content": [
+        {"type": "welcome", "heading": "Today", "text": "The day plan: overdue tasks first, then tasks due today, each with a one-tap Mark done and a quick-add box; done tasks tick off and can be reopened."},
+        {"type": "kpi", "entity": "Task", "metric": "total"},
+        {"type": "kpi", "entity": "Category", "metric": "total"}
+      ]},
+      {"id": "tomorrow", "surface": "app", "path": "/app/tomorrow", "title": "Tomorrow", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What is already lined up for tomorrow", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "task-detail"},
+          "empty": "Nothing is due tomorrow. Add a task to get ahead.",
+          "facets": ["priority"]
+        }}
+      ]},
+      {"id": "week", "surface": "app", "path": "/app/week", "title": "This week", "content": [
+        {"type": "welcome", "heading": "This week", "text": "The next seven days laid out day by day with the open tasks due on each, so the owner can balance the week."},
+        {"type": "kpi", "entity": "Task", "metric": "total"},
+        {"type": "kpi", "entity": "Category", "metric": "total"}
+      ]},
+      {"id": "calendar", "surface": "app", "path": "/app/calendar", "title": "Calendar", "content": [
+        {"type": "welcome", "heading": "Calendar", "text": "A month calendar of tasks by due date; pick a day to see and add its tasks."},
+        {"type": "kpi", "entity": "Task", "metric": "total"},
+        {"type": "kpi", "entity": "Category", "metric": "total"}
+      ]},
+      {"id": "tasks", "surface": "app", "path": "/app/tasks", "title": "All tasks", "content": [
+        {"type": "table", "entity": "Task", "search": true, "rowLink": {"page": "task-detail"}}
+      ]},
+      {"id": "overdue", "surface": "app", "path": "/app/overdue", "title": "Overdue", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tasks that slipped past their day", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "task-detail"},
+          "empty": "Nothing overdue. You are on top of it.",
+          "facets": ["priority"]
+        }}
+      ]},
+      {"id": "upcoming", "surface": "app", "path": "/app/upcoming", "title": "Upcoming", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What is coming up", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "task-detail"},
+          "empty": "Nothing coming up. Plan something ahead.",
+          "facets": ["priority"]
+        }}
+      ]},
+      {"id": "no-date", "surface": "app", "path": "/app/someday", "title": "Someday", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tasks waiting for a day", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "task-detail"},
+          "empty": "No undated tasks.",
+          "facets": ["priority"]
+        }}
+      ]},
+      {"id": "high-priority", "surface": "app", "path": "/app/high-priority", "title": "High priority", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The tasks that matter most", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "task-detail"},
+          "empty": "No high-priority tasks open.",
+          "facets": ["priority"]
+        }}
+      ]},
+      {"id": "priority-board", "surface": "app", "path": "/app/board", "title": "Priority board", "content": [
+        {"type": "welcome", "heading": "Priority board", "text": "Open tasks in three columns, High, Normal and Low; change a task's priority and mark it done from its card."},
+        {"type": "kpi", "entity": "Task", "metric": "total"},
+        {"type": "kpi", "entity": "Category", "metric": "total"}
+      ]},
+      {"id": "repeating", "surface": "app", "path": "/app/repeating", "title": "Repeating tasks", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Routines that come back on their own", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "task-detail"},
+          "empty": "No repeating tasks. Set a repeat on a task to see it here.",
+          "facets": ["priority"]
+        }}
+      ]},
+      {"id": "recent", "surface": "app", "path": "/app/recent", "title": "Recently added", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Latest additions", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "task-detail"},
+          "empty": "Nothing added yet.",
+          "facets": ["priority"]
+        }}
+      ]},
+      {"id": "done", "surface": "app", "path": "/app/done", "title": "Done", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything you have ticked off", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "task-detail"},
+          "empty": "Nothing done yet. Finish a task and it lands here.",
+          "facets": ["priority"]
+        }}
+      ]},
+      {"id": "by-category", "surface": "app", "path": "/app/by-category", "title": "By category", "content": [
+        {"type": "welcome", "heading": "By category", "text": "Open tasks grouped under each category, with counts and uncategorised tasks last."},
+        {"type": "kpi", "entity": "Task", "metric": "total"},
+        {"type": "kpi", "entity": "Category", "metric": "total"}
+      ]},
+      {"id": "task-new", "surface": "app", "path": "/app/tasks/new", "title": "New task", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "tomorrow", "label": "Tomorrow"}, "lead": "Add something to do"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Task",
+            "mode": "create",
+            "fields": ["title", "notes", "category", "dueDate", "priority", "repeat"],
+            "onSuccess": {"page": "tomorrow"}
+          }}
+        ]}
+      ]},
+      {"id": "task-detail", "surface": "app", "path": "/app/tasks/[id]", "title": "Task", "layout": "wide", "load": {"r": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "tomorrow", "label": "Tomorrow"},
+          "title": "{$page.r.title}",
+          "lead": "Everything about this task",
+          "actions": [
+            {"label": "Edit", "to": {"page": "task-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "taskFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "taskFlow", "title": "History"}}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "task-edit", "surface": "app", "path": "/app/tasks/[id]/edit", "title": "Edit task", "layout": "narrow", "load": {"r": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "tomorrow", "label": "Tomorrow"}, "lead": "Update this task"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Task",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["title", "notes", "category", "dueDate", "priority", "repeat"],
+            "onSuccess": {"page": "tomorrow"}
+          }}
+        ]}
+      ]},
+      {"id": "categories", "surface": "app", "path": "/app/categories", "title": "Categories", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Groups for your tasks", "actions": [{"label": "New category", "to": "category-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Category",
+          "search": true,
+          "rowLink": {"page": "category-detail"},
+          "empty": "No categories yet. Add one such as Home or Work."
+        }}
+      ]},
+      {"id": "category-new", "surface": "app", "path": "/app/categories/new", "title": "New category", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "lead": "Add a group for tasks"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Category",
+            "mode": "create",
+            "fields": ["name", "color"],
+            "onSuccess": {"page": "categories"}
+          }}
+        ]}
+      ]},
+      {"id": "category-detail", "surface": "app", "path": "/app/categories/[id]", "title": "Category", "layout": "wide", "load": {"r": {"entity": "Category", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "title": "{$page.r.name}", "lead": "A group of tasks", "actions": [
+          {"label": "Edit", "to": {"page": "category-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "category-edit", "surface": "app", "path": "/app/categories/[id]/edit", "title": "Edit category", "layout": "narrow", "load": {"r": {"entity": "Category", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "categories", "label": "Categories"}, "lead": "Update this category"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Category",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["name", "color"],
+            "onSuccess": {"page": "categories"}
+          }}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "app", "path": "/app/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "profile", "surface": "app", "path": "/app/profile", "title": "Your account", "content": [
+        {"type": "richText", "markdown": "## Your account\n\nAccount settings: password, email, two-step sign-in, closing the account, and signed-in sessions."}
+      ]}
+    ],
+    "views": {
+      "dayTick": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 34, "fill": "surface", "stroke": "border", "strokeWidth": 3},
+          {"kind": "path", "d": "M32 50 L44 62 L66 34", "fill": "none", "stroke": "primary", "strokeWidth": 6, "round": true}
+        ]}
+      ],
+      "penStroke": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M8 52 C28 44 44 58 62 48 S84 46 90 50", "fill": "none", "stroke": "primary", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 8, "y1": 70, "x2": 88, "y2": 70, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "2 6", "round": true}
+        ]}
+      ]
+    }
+  }
+}

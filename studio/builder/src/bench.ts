@@ -5,10 +5,10 @@
  * the jobs' stored events) and what the job logs say about the prompt cache, refused attempts, the checker and the
  * fixes.
  *
- *   bun studio/builder/src/bench.ts <brief.json> [--changes <file>] [--keep] [--api <url>]
+ *   bun studio/builder/src/bench.ts <brief.json> [--changes <file>] [--spec-only] [--keep] [--api <url>]
  *
  * <brief.json>: a whole Brief (studio/builder/bench/*.brief.json). --changes: Preview messages, one per line
- * (# starts a comment). The result goes to studio-data/bench/<date>-<slug>.json, and a table to stdout; progress
+ * (# starts a comment). --spec-only: stop after the Spec stage (its data model, demo data and look), no Build. The result goes to studio-data/bench/<date>-<slug>.json, and a table to stdout; progress
  * to stderr. The test project is archived and its preview stopped at the end (--keep leaves both).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,7 +24,7 @@ const flag = (k: string) => {
 const positional = argv.filter((a, i) => !a.startsWith('--') && !['--changes', '--api'].includes(argv[i - 1] ?? ''));
 const briefFile = positional[0];
 if (!briefFile) {
-  console.error('usage: bun studio/builder/src/bench.ts <brief.json> [--changes <file>] [--keep] [--api <url>]');
+  console.error('usage: bun studio/builder/src/bench.ts <brief.json> [--changes <file>] [--spec-only] [--keep] [--api <url>]');
   process.exit(1);
 }
 const API = flag('api') ?? 'http://localhost:3201/apis/v1';
@@ -200,11 +200,12 @@ async function main() {
   const changes = flag('changes') ? readFileSync(flag('changes')!, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : [];
   const t0 = Date.now();
 
-  const project = await api<{ slug: string; name: string }>('/studio/projects', { method: 'POST', body: { line: `${brief.app?.oneLiner ?? brief.app?.name} (Studio benchmark)`, depth: brief.context?.depth } });
+  // the brief is supplied whole: no interview is run (an app's interview would read the description and write its own)
+  const project = await api<{ slug: string; name: string }>('/studio/projects', { method: 'POST', body: { line: `${brief.app?.oneLiner ?? brief.app?.name} (Studio benchmark)`, interview: false } });
   const slug = project.slug;
   progress(`project ${slug}`);
   await api(`/studio/projects/${slug}`, { method: 'PATCH', body: { name: `${brief.app?.name ?? slug} · bench` } });
-  // the opening question is written as the project is made: the brief is put in place after it
+  // an older API still opens an interview as the project is made: the brief is put in place after it
   for (let i = 0; i < 60; i++) {
     const p = await api<{ thinking?: boolean }>(`/studio/projects/${slug}`);
     if (!p.thinking) break;
@@ -216,7 +217,7 @@ async function main() {
   let qa: Qa | null = null;
   const specJob = await until((await api<{ job: Job }>(`/studio/projects/${slug}/brief/approve`, { method: 'POST' })).job.id, 'spec');
   stages.push(await report(specJob, 'Spec'));
-  if (specJob.status === 'PASSED') {
+  if (specJob.status === 'PASSED' && !argv.includes('--spec-only')) {
     const buildJob = await until((await api<{ job: Job }>(`/studio/projects/${slug}/spec/approve`, { method: 'POST' })).job.id, 'build');
     stages.push(await report(buildJob, 'Build'));
     if (buildJob.status === 'PASSED') {

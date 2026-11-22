@@ -1,0 +1,13 @@
+{"kind": "stateMachine", "name": "trainingAssignmentFlow", "subject": "TrainingAssignment", "initial": "ASSIGNED", "states": ["ASSIGNED", "COMPLETED"], "final": ["COMPLETED"], "transitions": [
+  {
+    "action": "complete",
+    "label": "Mark completed",
+    "from": ["ASSIGNED"],
+    "to": "COMPLETED",
+    "roles": "EMPLOYEE|HR",
+    "pre": {"where": [
+      {"test": {"any": [{"$actor.role": "HR"}, {"$row.employee.user": "$actor.id"}]}, "message": "Only the employee or HR can complete this training"}
+    ]},
+    "implements": ["R13"]
+  }
+]}

@@ -1,0 +1,588 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in for the single private account; no sign-up, no links elsewhere. The device stays signed in."
+    },
+    {
+      "id": "today",
+      "surface": "me",
+      "path": "/me",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "JournalEntry",
+      "about": "Opens today's entry via openToday (reopens the device-local day's entry, else creates it). Calm notebook-page column: a row of mood chips (Calm, Happy, Tired, Low) at top, tap to pick, tap again to change; title, rich-text body, tags. Autosaves as you type, no Save button.",
+      "lead": "Today's page, ready for whatever you want to write.",
+      "custom": true,
+      "components": [
+        "other"
+      ]
+    },
+    {
+      "id": "journal",
+      "surface": "me",
+      "path": "/me/journal",
+      "title": "Journal",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "JournalEntry",
+      "about": "Past entries newest first in a soft single column: date, title, mood chip and first line of the entry as preview; search and filter by mood or tag; open one to read it.",
+      "lead": "Every page you have written, newest first.",
+      "empty": "No entries yet. Open Today and write your first page."
+    },
+    {
+      "id": "entry",
+      "surface": "me",
+      "path": "/me/journal/[id]",
+      "title": "Entry",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "JournalEntry",
+      "about": "One entry read-only like a finished notebook page: date, title, mood, entry text, tags. An Edit button opens the edit view.",
+      "lead": "A finished page, read-only."
+    },
+    {
+      "id": "entry-edit",
+      "surface": "me",
+      "path": "/me/journal/[id]/edit",
+      "title": "Edit entry",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "JournalEntry",
+      "about": "Edit a past entry: date, title, mood, rich text, tags, autosaving as you type. A small Delete button asks 'Are you sure?' before deleting.",
+      "lead": "Change an earlier page; it saves as you type."
+    },
+    {
+      "id": "books",
+      "surface": "me",
+      "path": "/me/books",
+      "title": "Books",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Soft single column: Reading books at top, Finished below newest finish first; each row shows title, author, status and notes. A small quiet count of books finished this year sits at the top (no streaks, charts or ratings). Add book button.",
+      "lead": "What you are reading and what you have finished.",
+      "empty": "No books yet. Add the one you are reading now.",
+      "custom": true,
+      "components": [
+        "other"
+      ]
+    },
+    {
+      "id": "book",
+      "surface": "me",
+      "path": "/me/books/[id]",
+      "title": "Book",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Book",
+      "about": "One book: title, author, started and finished dates, status, notes. Moves Mark finished and Back to reading; Edit button.",
+      "lead": "Title, dates and your running notes."
+    },
+    {
+      "id": "book-new",
+      "surface": "me",
+      "path": "/me/books/new",
+      "title": "Add a book",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Create a book: title, author, started date, optional notes. Starts as Reading.",
+      "lead": "Log a book you have picked up."
+    },
+    {
+      "id": "book-edit",
+      "surface": "me",
+      "path": "/me/books/[id]/edit",
+      "title": "Edit book",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Edit title, author, dates and notes. A soft message appears if the finished date comes before the started date. Small Delete button with an 'Are you sure?' confirmation.",
+      "lead": "Fix details or add to your notes."
+    },
+    {
+      "id": "goals",
+      "surface": "me",
+      "path": "/me/goals",
+      "title": "Goals",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Goal",
+      "about": "Active goals on top, each with a quiet progress bar (meter), target date and a gentle slider to drag progress 0-100 (100 does not close it); Mark achieved and Drop goal moves. Below, a muted section of achieved and dropped goals with small bars. Add goal opens a short step-by-step flow.",
+      "lead": "What you are working towards.",
+      "empty": "No goals yet. Add one to start tracking.",
+      "custom": true,
+      "components": [
+        "progressRing",
+        "wizard",
+        "other"
+      ]
+    },
+    {
+      "id": "goal",
+      "surface": "me",
+      "path": "/me/goals/[id]",
+      "title": "Goal",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Goal",
+      "about": "One goal: title, details, target date, progress bar, status; moves Mark achieved (sets progress to 100) and Drop goal; Edit.",
+      "lead": "Details and progress of one goal."
+    },
+    {
+      "id": "goal-new",
+      "surface": "me",
+      "path": "/me/goals/new",
+      "title": "Add a goal",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Goal",
+      "about": "Create a goal: title, details, target date (a soft nudge if already past), progress slider. Starts Active.",
+      "lead": "Set something you want to work towards."
+    },
+    {
+      "id": "goal-edit",
+      "surface": "me",
+      "path": "/me/goals/[id]/edit",
+      "title": "Edit goal",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Goal",
+      "about": "Edit title, details, target date and progress via slider. Small Delete button with an 'Are you sure?' confirmation.",
+      "lead": "Reword it, move the date or set progress."
+    },
+    {
+      "id": "profile",
+      "surface": "me",
+      "path": "/me/profile",
+      "title": "Your details",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "The single account's name and email.",
+      "lead": "Your name and email for signing in."
+    },
+    {
+      "id": "security",
+      "surface": "me",
+      "path": "/me/password",
+      "title": "Change password",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Change password form; shown first on initial sign-in.",
+      "lead": "Swap the throwaway password for your own."
+    },
+    {
+      "id": "admin-home",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Keeper's desk",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Counts of entries, books reading and finished, active goals, and the latest entries, books and goals to open.",
+      "lead": "A look over the journal's records.",
+      "custom": true
+    },
+    {
+      "id": "admin-entries",
+      "surface": "admin",
+      "path": "/admin/entries",
+      "title": "Journal entries",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "JournalEntry",
+      "about": "Every journal entry newest first with search and mood filter; New entry button.",
+      "lead": "All entries by date.",
+      "empty": "No entries have been written yet."
+    },
+    {
+      "id": "admin-entry",
+      "surface": "admin",
+      "path": "/admin/entries/[id]",
+      "title": "Entry",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "JournalEntry",
+      "about": "Entry date, title, mood, text and tags; edit and delete.",
+      "lead": "One entry in full."
+    },
+    {
+      "id": "admin-entry-new",
+      "surface": "admin",
+      "path": "/admin/entries/new",
+      "title": "New entry",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "JournalEntry",
+      "about": "Create an entry: date (one per day), title, mood, body, tags.",
+      "lead": "Add an entry for a given date."
+    },
+    {
+      "id": "admin-books",
+      "surface": "admin",
+      "path": "/admin/books",
+      "title": "Books",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Every book with state filter and search by title or author.",
+      "lead": "All books logged.",
+      "empty": "No books logged yet."
+    },
+    {
+      "id": "admin-book",
+      "surface": "admin",
+      "path": "/admin/books/[id]",
+      "title": "Book",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Book",
+      "about": "Book details, notes and state moves.",
+      "lead": "One book and its notes."
+    },
+    {
+      "id": "admin-goals",
+      "surface": "admin",
+      "path": "/admin/goals",
+      "title": "Goals",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Goal",
+      "about": "Every goal with state filter, target date and progress.",
+      "lead": "All goals, open and closed.",
+      "empty": "No goals set yet."
+    },
+    {
+      "id": "admin-goal",
+      "surface": "admin",
+      "path": "/admin/goals/[id]",
+      "title": "Goal",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Goal",
+      "about": "Goal details, progress, status and moves.",
+      "lead": "One goal in detail."
+    },
+    {
+      "id": "admin-profile",
+      "surface": "admin",
+      "path": "/admin/profile",
+      "title": "Your details",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Admin's own name and email.",
+      "lead": "Your name and email."
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/admin/settings",
+      "title": "Password",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Change the admin password.",
+      "lead": "Keep your sign-in safe."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "me": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/me",
+      "home": "today",
+      "menu": "me"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-home",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "Feather"
+          },
+          {
+            "label": "Change password",
+            "page": "security",
+            "icon": "Lock"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Your details",
+            "page": "admin-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Password",
+            "page": "admin-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "Pagewise Journal · private"
+  },
+  "menus": {
+    "me": [
+      {
+        "label": "Notebook",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Journal",
+            "page": "journal",
+            "icon": "NotebookText"
+          },
+          {
+            "label": "Books",
+            "page": "books",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Goals",
+            "page": "goals",
+            "icon": "Target"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Desk",
+            "page": "admin-home",
+            "icon": "LayoutPanelTop"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Journal entries",
+            "page": "admin-entries",
+            "icon": "NotebookText"
+          },
+          {
+            "label": "Books",
+            "page": "admin-books",
+            "icon": "Library"
+          },
+          {
+            "label": "Goals",
+            "page": "admin-goals",
+            "icon": "Flag"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "JournalEntry": {
+        "name": "Entry",
+        "plural": "Entries",
+        "icon": "NotebookText"
+      },
+      "Book": {
+        "name": "Book",
+        "plural": "Books",
+        "icon": "BookOpen"
+      },
+      "Goal": {
+        "name": "Goal",
+        "plural": "Goals",
+        "icon": "Target"
+      }
+    },
+    "states": {
+      "bookFlow": {
+        "READING": {
+          "text": "Reading",
+          "tone": "info",
+          "icon": "BookOpen"
+        },
+        "FINISHED": {
+          "text": "Finished",
+          "tone": "success",
+          "icon": "BookCheck"
+        }
+      },
+      "goalFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "primary",
+          "icon": "Target"
+        },
+        "ACHIEVED": {
+          "text": "Achieved",
+          "tone": "success",
+          "icon": "Trophy"
+        },
+        "DROPPED": {
+          "text": "Dropped",
+          "tone": "muted",
+          "icon": "CircleSlash"
+        }
+      }
+    },
+    "enums": {
+      "JournalEntry.mood": {
+        "CALM": {
+          "text": "Calm",
+          "icon": "Waves"
+        },
+        "HAPPY": {
+          "text": "Happy",
+          "icon": "Smile"
+        },
+        "TIRED": {
+          "text": "Tired",
+          "icon": "Moon"
+        },
+        "LOW": {
+          "text": "Low",
+          "icon": "CloudRain"
+        }
+      }
+    },
+    "fields": {
+      "JournalEntry.entryDate": "Date",
+      "JournalEntry.body": "Entry",
+      "Book.startedOn": "Started",
+      "Book.finishedOn": "Finished",
+      "Goal.targetDate": "Target date",
+      "Goal.progress": "Progress %",
+      "Goal.description": "Details"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "today",
+      "ADMIN": "admin-home"
+    }
+  },
+  "entities": {
+    "JournalEntry": {
+      "api": {
+        "list": "OWNER|ADMIN",
+        "detail": "OWNER|ADMIN",
+        "create": "ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "entryDate",
+          "title",
+          "mood",
+          "tags"
+        ],
+        "form": [
+          "entryDate",
+          "title",
+          "mood",
+          "body",
+          "tags"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "entryDate"
+      }
+    },
+    "Book": {
+      "api": {
+        "list": "OWNER|ADMIN",
+        "detail": "OWNER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "author",
+          "startedOn",
+          "finishedOn",
+          "state"
+        ],
+        "form": [
+          "title",
+          "author",
+          "startedOn",
+          "finishedOn",
+          "notes"
+        ],
+        "search": [
+          "title",
+          "author"
+        ],
+        "dateField": "finishedOn"
+      }
+    },
+    "Goal": {
+      "api": {
+        "list": "OWNER|ADMIN",
+        "detail": "OWNER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "targetDate",
+          "progress",
+          "state"
+        ],
+        "form": [
+          "title",
+          "description",
+          "targetDate",
+          "progress"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "targetDate"
+      }
+    }
+  }
+}

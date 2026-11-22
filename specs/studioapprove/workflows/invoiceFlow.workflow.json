@@ -1,0 +1,22 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "subject": "Invoice", "initial": "DRAFT", "states": ["DRAFT", "SENT", "OVERDUE", "PAID"], "final": ["PAID"], "transitions": [
+  {"action": "sendInvoice", "label": "Send invoice", "from": ["DRAFT"], "to": "SENT", "roles": "STUDIO_MANAGER", "effects": [
+    {"set": {"sentAt": "$now"}},
+    {"notify": {
+      "to": "$row.project.client.user",
+      "title": "Invoice {number} has been sent",
+      "link": "invoiceDetail",
+      "kind": "invoices",
+      "channels": ["app", "email"]
+    }}
+  ]},
+  {"action": "markOverdue", "label": "Mark overdue", "from": ["SENT"], "to": "OVERDUE", "roles": "STUDIO_MANAGER", "effects": [
+    {"notify": {
+      "to": "$row.project.client.user",
+      "title": "Invoice {number} is overdue",
+      "link": "invoiceDetail",
+      "kind": "invoices",
+      "channels": ["app", "email"]
+    }}
+  ]},
+  {"action": "markPaid", "label": "Mark paid", "from": ["SENT", "OVERDUE"], "to": "PAID", "roles": "STUDIO_MANAGER", "effects": [{"set": {"paidAt": "$now"}}]}
+]}

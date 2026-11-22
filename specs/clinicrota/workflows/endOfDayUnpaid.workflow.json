@@ -1,0 +1,10 @@
+{"kind": "schedule", "name": "endOfDayUnpaid", "every": "day at 18:00", "steps": [
+  {"forEach": {"entity": "Payment", "where": {"state": ["UNPAID"]}}, "as": "p", "do": [
+    {"notify": {
+      "to": {"roles": ["RECEPTION"]},
+      "title": "A completed session is still unpaid",
+      "link": "billing",
+      "kind": "billing"
+    }}
+  ]}
+]}

@@ -1,0 +1,139 @@
+{
+  "v": 1,
+  "id": "drawing-sheet-frame-bbbf",
+  "status": "proven",
+  "origin": "3efd3f925562",
+  "createdAt": "2026-11-15",
+  "card": {
+    "summary": "A framed, off-centre, ruled-table layout where every section is a view on a technical sheet, with numbered balloons pointing at details and pinned dark depth pieces between calm table sections.",
+    "suits": "Makers, workshops, studios and product businesses with a physical or technical object to show, explain and itemise, such as manufacturers, craft producers, hardware and engineering firms.",
+    "avoid": "Organisations whose offer is emotional, people-led or service-based with nothing to itemise, such as clinics, charities, hospitality and personal brands; also anything wanting a loud, centred, card-based look.",
+    "mood": "Precise, quiet and technical, like drafting paper with a lit stage for the moments of depth.",
+    "surface": "mixed",
+    "density": "moderate",
+    "aliases": [
+      "manufacturer",
+      "maker",
+      "workshop",
+      "studio",
+      "product company",
+      "hardware",
+      "engineering",
+      "craft producer",
+      "designer-maker",
+      "electronics",
+      "furniture maker",
+      "tool maker"
+    ],
+    "experience": "depth"
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "framed-page",
+    "lists": "tables",
+    "pictures": "framed-shapes",
+    "opening": "split",
+    "ending": "inset-panel",
+    "header": "utility-strip",
+    "footer": "giant-type",
+    "labels": "none"
+  },
+  "family": {
+    "name": "Drawing Sheet Frame",
+    "idea": "Every page is a sheet from a drawing set: a thin border, views placed off-centre, numbered parts and a ruled table, with depth pieces sitting like orthographic drawings come to life.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "The whole main sits inside one sheet frame: a wrapper `mx-2 md:mx-6 border border-ink rounded-site` with sections inside it, split by `border-t border-ink`. Pinned depth pieces sit between two frame segments, never inside an `overflow-hidden` wrapper.",
+      "Layouts are off-centre on `grid md:grid-cols-12 gap-8`: words go in `md:col-span-5` and the view in `md:col-start-7 md:col-span-6`, or the other way round, swapping side from section to section. Nothing is centred.",
+      "Each view has a `text-sm text-muted` caption under it naming what it shows, e.g. 'Detail view', written from the plan's words.",
+      "Tables do the listing: specs, parts and process steps go in `<table className=\"w-full text-sm tabular-nums\">` with `border-t border-ink` on the header row and `divide-y divide-rule` rows at `py-3`. On a phone the third column gets `hidden md:table-cell`.",
+      "Leave calm sections between deep ones: a depth piece, then a short table or text section at `pad=\"sm\"`."
+    ],
+    "headings": "h1 is `text-display font-semibold tracking-tight` and h2 is `text-title font-semibold`, both left-aligned, `max-w-[18ch]`, in sentence case. There are no eyebrows, labels or pills above headings.",
+    "lists": "A real bill of materials: a `tabular-nums w-12` part-number column, then the part name, the material and the unit price if the brief gives one. FAQ uses the kit `Accordion` with `border-t border-ink`. No cards.",
+    "pictures": "Process and product photos sit inside thin `border border-ink rounded-site` viewports at `aspect=\\\"4/5\\\"` or `\\\"1/1\\\"`, each with a caption. Use PhotoDepth and ShutterReveal (blinds) as the views. No stock-style people shots and no glossy renders.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink"
+    ],
+    "toneRule": "Mostly canvas, like drafting paper. Surface is for one table section at a time and for the closing panel. Ink is kept for the pinned depth pieces, like a spotlit stage. No accent bands.",
+    "scales": [
+      "editorial"
+    ],
+    "radius": [
+      0,
+      4
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One square solid LinkButton for 'Main action' and one outline button for the second action. Text links are `underline underline-offset-4 hover:text-mark-text`. No arrows anywhere.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "image-reveal",
+      "parallax",
+      "count-up"
+    ],
+    "fonts": [
+      [
+        "space-grotesk",
+        "ibm-plex-sans"
+      ],
+      [
+        "familjen-grotesk",
+        "karla"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet drafting-paper field, the surface holds one table section at a time and the closing panel, the ink is kept for the pinned depth pieces and every thin rule, and the accent marks the one action, the balloon leader dots and real measurements."
+    ],
+    "heroes": [
+      "The first segment of the frame is a split. On the left, `md:col-span-5` holds the h1, one `text-lede` sentence and the two buttons. On the right, `md:col-start-7 md:col-span-6` holds a PhotoDepth of the product in a viewport. It fits in one screen and stacks with the words first at 390 px."
+    ],
+    "innerOpenings": [
+      "A sheet header at `pad=\"sm\"`: the h1 and a lede in `md:col-span-7`, and a small spec table of three or four rows from the plan in `md:col-start-9 md:col-span-4`."
+    ],
+    "closings": [
+      "One inset panel inside the last frame segment: `bg-surface border border-ink rounded-site p-6 md:p-10`, placed in `md:col-start-5 md:col-span-8`, with a heading, a short table of what is in the box and the two buttons."
+    ],
+    "headers": [
+      "A utility strip above the frame. A `text-sm tabular-nums` row with opening hours, phone and 'an origin note' sits above a row holding the Logo wordmark and links, and the square 'Main action' button on the right. It uses ScrollHeader hideOnScroll, and MobileMenu on a phone."
+    ],
+    "footers": [
+      "Under the frame, the name set giant across the width (`text-[clamp(3rem,18vw,14rem)] font-semibold leading-none tracking-tight`, which wraps safely), with a single `text-sm text-muted` line of contact details and the note above it."
+    ],
+    "rhythms": [
+      "View, table, depth, table: a picture section, then a calm ruled table at `pad=\"sm\"`, then one pinned ink depth piece, then a calm section again."
+    ],
+    "pageShape": "Home leads with the product itself: the split hero with PhotoDepth, a short spec table, PartsBreakdown of the product (the exploded diagram, on ink), the service promise as a table of steps, one feature as one off-centre view, faq, then the closing panel. Inner pages: The product (spec sheet, parts list, ScrollTurn) and Process (photos in viewports, how it is made). No `eyebrow`.",
+    "example": "In the frame, `grid md:grid-cols-12 gap-8`. A ShutterReveal (blinds) of a detail goes in `md:col-span-6` with the caption 'Detail view'. In `md:col-start-8 md:col-span-5`, the h2 'A short heading about the view' sits above a parts table with number, part and material columns, whose rows arrive with Stagger."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every page is one drawing sheet: sections sit inside the `border border-ink rounded-site` frame, split by `border-t border-ink`, on an off-centre `grid md:grid-cols-12 gap-8` that swaps words and view from side to side; nothing is centred and there are no eyebrows, labels or pills above headings. h1 is `text-display font-semibold tracking-tight max-w-[18ch]`, h2 `text-title font-semibold max-w-[18ch]`, sentence case; the only small text is the `text-sm text-muted` caption under each SheetView, naming the view ('Detail view'). Repeated things are tables, never cards: PartsList is the bill of materials with its rows arriving by Stagger; numerals are always `tabular-nums`, and a figure that is the point is `font-semibold text-mark` (CountUp on key figures), with DimensionLine in accent marking a real measurement such as a key part. Links are `underline underline-offset-4 hover:text-mark-text`; one square solid LinkButton 'Main action' (accent, ink text) and one outline button, no arrows anywhere. Depth meets type like a spotlit stage: pinned pieces (PartsBreakdown, ScrollTurn) sit on the ink tone between frame segments with a short heavy heading in front, photos are cropped as flat orthographic planes inside viewports (PhotoDepth, ShutterReveal blinds), and after each deep moment comes a calm canvas or surface table at `pad=\"sm\"`, sections spaced `pad=\"md\"` otherwise. The site speaks quietly in a ruled table and a caption, and at its strongest when the product comes apart in the dark with every balloon lit in the accent; a page's one memorable moment may break the grid or let a IdeaMark grow huge."
+  },
+  "chrome": {
+    "header": "A ScrollHeader with hideOnScroll sits above the sheet frame, with two rows. The utility strip is a `text-sm tabular-nums text-muted` row, `border-b border-rule`: the opening hours on the left (\"opening hours\"), then the phone as a tel: link and 'an origin note' on the right. On a phone only the phone shows. Under it, the Logo wordmark sits on the left, the site.nav links run beside it as ActiveLinks (`text-ink` when active, underline-offset-4 on hover) and the square solid 'Main action' LinkButton from site.nav.cta sits on the right. When scrolled it turns `bg-canvas/95 backdrop-blur-sm border-b border-ink`. On a phone the strip shrinks to the phone number and MobileMenu replaces the links and button.",
+    "footer": "Under the frame, inside the gutter: first one `text-sm text-muted` line holding site.footer.note, then the address, email and phone and a social link, separated by thin spacing and wrapping freely, with the footer columns' links as a plain `text-sm` row under it. Below that, site.name is set giant across the full width (`text-[clamp(3rem,18vw,14rem)] font-semibold leading-none tracking-tight`, wrapping safely), with a small accent DimensionLine spanning its width just above it, as if the name were measured on the sheet."
+  },
+  "pieces": [
+    {
+      "file": "dimension-line.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "sheet-view.tsx",
+      "role": "device"
+    },
+    {
+      "file": "parts-list.tsx",
+      "role": "device"
+    }
+  ]
+}

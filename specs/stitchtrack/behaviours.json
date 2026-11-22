@@ -1,0 +1,104 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Customers can only see their own orders, status, measurements and payments, never another customer's.", "kind": "permission", "mechanism": "capability", "why": "Brief rule; customer privacy."},
+    {"id": "R2", "text": "Customers can never create, edit or delete measurements; they can only read their own.", "kind": "permission", "mechanism": "capability", "why": "Brief rule; measurements are taken in the shop."},
+    {"id": "R3", "text": "Only the owner records customers, measurements, orders and payments.", "kind": "permission", "mechanism": "capability", "why": "Brief rule."},
+    {"id": "R4", "text": "Tailors can view customers and measurements, but see only the orders assigned to them.", "kind": "permission", "mechanism": "capability", "why": "Brief rule."},
+    {"id": "R5", "text": "Paid so far on an order is the sum of all its payments, and updates whenever a payment is added, changed or removed.", "kind": "computation", "mechanism": "capability", "why": "Brief rule; staff must never type it by hand."},
+    {"id": "R6", "text": "Balance due on an order is its price minus paid so far.", "kind": "computation", "mechanism": "capability", "why": "Brief rule."},
+    {"id": "R7", "text": "A payment cannot be more than the order's balance due at the time it is recorded.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; stops overpayment."},
+    {"id": "R8", "text": "A payment amount must be more than zero.", "kind": "validation", "mechanism": "capability", "why": "A zero or negative payment is meaningless."},
+    {"id": "R9", "text": "Handing over an order that still has a balance due shows a warning with the amount owed, but the owner may go ahead.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule on the hand-over move."},
+    {"id": "R10", "text": "The promised date cannot be before the order date.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R11", "text": "An order moves only Placed → Cutting → Stitching → Ready → Handed over, or to Cancelled from Placed, Cutting or Stitching; Handed over and Cancelled are final.", "kind": "validation", "mechanism": "workflow", "why": "Order lifecycle in the brief."},
+    {"id": "R12", "text": "Owner and tailors may start cutting, start stitching and mark ready; only the owner may hand over or cancel an order.", "kind": "permission", "mechanism": "workflow", "why": "Lifecycle move roles."},
+    {"id": "R13", "text": "Cancelling an order needs a note saying why.", "kind": "validation", "mechanism": "workflow", "why": "Cancel move needs a note."},
+    {"id": "R14", "text": "A tailor can only move orders that are assigned to them.", "kind": "permission", "mechanism": "workflow", "why": "Tailors work only on their assigned jobs."},
+    {"id": "R15", "text": "When an order is marked ready, its customer gets an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R16", "text": "When an order is assigned to a tailor, that tailor gets an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R17", "text": "The measurements used on an order must belong to the same customer as the order.", "kind": "validation", "mechanism": "workflow", "why": "Using another person's measurements ruins the garment."},
+    {"id": "R18", "text": "An order's price must be more than zero.", "kind": "validation", "mechanism": "capability", "why": "Every job, even an alteration, is charged."},
+    {"id": "R19", "text": "Payments cannot be recorded against a cancelled order.", "kind": "validation", "mechanism": "workflow", "why": "A cancelled order takes no more money."},
+    {"id": "R20", "text": "The outstanding balances report shows, for each customer, the total balance due and the number of orders with a balance above zero, leaving out cancelled orders.", "kind": "computation", "mechanism": "capability", "why": "Brief report."},
+    {"id": "R21", "text": "Customers sign themselves up; tailors join only by the owner's invite; the owner account is created for the shop.", "kind": "permission", "mechanism": "capability", "why": "Brief access settings."},
+    {"id": "R22", "text": "Each customer record is linked to at most one customer account, and that account sees only that customer's orders, measurements and payments.", "kind": "permission", "mechanism": "capability", "why": "Records are owned by the customer."},
+    {"id": "R23", "text": "Any measurement entered must be more than zero inches.", "kind": "validation", "mechanism": "capability", "why": "A zero or negative body measurement is a typing mistake."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Paid so far (running total of payments)", "formula": "previousPaid + paymentAmount", "examples": [
+      {"given": {"previousPaid": 0, "paymentAmount": 1500000}, "expect": 1500000},
+      {"given": {"previousPaid": 1500000, "paymentAmount": 3000000}, "expect": 4500000}
+    ]},
+    {"id": "K2", "name": "Balance due", "formula": "price - amountPaid", "examples": [
+      {"given": {"price": 4500000, "amountPaid": 1500000}, "expect": 3000000},
+      {"given": {"price": 4500000, "amountPaid": 4500000}, "expect": 0},
+      {"given": {"price": 4500000, "amountPaid": 0}, "expect": 4500000}
+    ]},
+    {"id": "K3", "name": "Customer outstanding balance (running total over non-cancelled orders)", "formula": "runningTotal + orderBalance", "examples": [
+      {"given": {"runningTotal": 0, "orderBalance": 3000000}, "expect": 3000000},
+      {"given": {"runningTotal": 3000000, "orderBalance": 0}, "expect": 3000000}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "OWNER",
+      "title": "Take a new order with an advance",
+      "steps": ["Add or find the customer", "Record a measurement set", "Create the order with garment, price, order date and promised date, using that measurement", "Assign a tailor", "Record the advance payment"],
+      "cases": ["C1", "C2", "C3", "C5", "C6", "C20", "C21", "C22", "C25"]
+    },
+    {"id": "J2", "role": "TAILOR", "title": "Work through my assigned jobs", "steps": ["Open My jobs", "Open an order and view its measurements", "Start cutting", "Start stitching", "Mark ready"], "cases": [
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C18",
+      "C19"
+    ]},
+    {"id": "J3", "role": "OWNER", "title": "Collect the balance and hand over", "steps": ["Open a ready order from the Orders board", "Record the balance payment", "Hand over the order"], "cases": [
+      "C4",
+      "C12",
+      "C13",
+      "C26",
+      "C27"
+    ]},
+    {"id": "J4", "role": "OWNER", "title": "Cancel an order", "steps": ["Open the order", "Choose Cancel order", "Write the reason"], "cases": ["C14", "C15", "C7"]},
+    {"id": "J5", "role": "CUSTOMER", "title": "Follow my order", "steps": ["Sign up", "Open My orders", "See status, paid so far and balance due", "View my measurements"], "cases": [
+      "C16",
+      "C17",
+      "C24"
+    ]},
+    {"id": "J6", "role": "OWNER", "title": "Review outstanding balances", "steps": ["Open the Outstanding balances report", "See each customer's total due and unpaid orders"], "cases": [
+      "C23"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Owner records Ayesha's wedding dress order", "rules": ["R3", "R5", "R6", "R10"], "kind": "happy", "expect": "Order for Ayesha Khan, garment Dress, price Rs 45,000, ordered 2026-11-01, promised 2026-11-20, is saved in Placed; paid so far Rs 0, balance due Rs 45,000. A promised date equal to the order date is also accepted."},
+    {"id": "C2", "title": "Promised date before order date is refused", "rules": ["R10"], "kind": "edge", "expect": "An order with ordered on 2026-11-10 and promised date 2026-11-05 is refused with a message that the promised date cannot be before the order date; no order is saved."},
+    {"id": "C3", "title": "Advance payment recorded", "rules": ["R3", "R5", "R6"], "kind": "happy", "expect": "Owner records an Advance of Rs 15,000 by Cash on the Rs 45,000 order; paid so far becomes Rs 15,000 and balance due Rs 30,000."},
+    {"id": "C4", "title": "Balance paid in full", "rules": ["R5", "R6", "R7"], "kind": "happy", "expect": "With balance due Rs 30,000, a Balance payment of exactly Rs 30,000 is accepted; paid so far Rs 45,000, balance due Rs 0."},
+    {"id": "C5", "title": "Payment larger than balance is refused", "rules": ["R7"], "kind": "edge", "expect": "With balance due Rs 30,000, a payment of Rs 35,000 is refused with a message showing Rs 30,000 is the most allowed; paid so far stays Rs 15,000 and balance due Rs 30,000."},
+    {"id": "C6", "title": "Zero payment is refused", "rules": ["R8"], "kind": "edge", "expect": "A payment of Rs 0 is refused; paid so far and balance due are unchanged."},
+    {"id": "C7", "title": "Payment on a cancelled order is refused", "rules": ["R19"], "kind": "edge", "expect": "On a Cancelled order with balance due Rs 10,000, recording a payment of Rs 5,000 is refused; paid so far is unchanged."},
+    {"id": "C8", "title": "Tailor takes an assigned order to ready", "rules": ["R11", "R12", "R15"], "kind": "happy", "expect": "Imran Qureshi, assigned to Ayesha's order, moves it Placed → Cutting → Stitching → Ready; the order is Ready and Ayesha Khan has one in-app notification that her order is ready."},
+    {"id": "C9", "title": "Tailor cannot move someone else's order", "rules": ["R14", "R4"], "kind": "edge", "expect": "Imran tries to start cutting an order assigned to another tailor; it is refused and the order stays Placed. The order does not appear in his My jobs or Orders list."},
+    {"id": "C10", "title": "Tailor cannot hand over or cancel", "rules": ["R12"], "kind": "edge", "expect": "Imran tries to hand over a Ready order and to cancel a Cutting order; both are refused and the orders stay Ready and Cutting."},
+    {"id": "C11", "title": "Stages cannot be skipped", "rules": ["R11"], "kind": "edge", "expect": "Moving a Placed order straight to Ready is refused; the order stays Placed."},
+    {"id": "C12", "title": "Hand over with balance due warns but is allowed", "rules": ["R9", "R6"], "kind": "edge", "expect": "Owner hands over a Ready order with price Rs 45,000 and paid Rs 15,000; a warning says Rs 30,000 is still due; after confirming, the order is Handed over and balance due stays Rs 30,000."},
+    {"id": "C13", "title": "Hand over when fully paid shows no warning", "rules": ["R9"], "kind": "happy", "expect": "Owner hands over a Ready order with balance due Rs 0; no warning is shown and the order is Handed over."},
+    {"id": "C14", "title": "Cancelling needs a note", "rules": ["R13", "R12"], "kind": "edge", "expect": "Owner cancels a Stitching order with no note: refused, order stays Stitching. With the note 'Customer changed her mind', the order becomes Cancelled and the note is kept."},
+    {"id": "C15", "title": "A ready order cannot be cancelled", "rules": ["R11"], "kind": "edge", "expect": "Cancelling a Ready order is refused; the order stays Ready."},
+    {"id": "C16", "title": "Customer sees only her own orders", "rules": ["R1", "R22"], "kind": "happy", "expect": "Ayesha's My orders lists only her orders with status and balance due (e.g. Ready, Rs 30,000 due); opening another customer's order or payment is refused."},
+    {"id": "C17", "title": "Customer cannot change measurements", "rules": ["R2"], "kind": "edge", "expect": "Ayesha can view her measurement set; attempts to create a new set or edit her chest measurement are refused and the stored values are unchanged."},
+    {"id": "C18", "title": "Tailor cannot record orders, measurements or payments", "rules": ["R3"], "kind": "edge", "expect": "Imran tries to create an order, a measurement set and a payment; all three are refused and nothing is saved."},
+    {"id": "C19", "title": "Tailor sees measurements and only his jobs", "rules": ["R4"], "kind": "happy", "expect": "Imran's My jobs shows his 3 assigned orders sorted by promised date, earliest first; he can open the measurement set of any customer."},
+    {"id": "C20", "title": "Assigning a tailor notifies them", "rules": ["R16"], "kind": "happy", "expect": "Owner assigns Ayesha's order to Imran; Imran has one in-app notification about the new assignment."},
+    {"id": "C21", "title": "Another customer's measurements cannot be used", "rules": ["R17"], "kind": "edge", "expect": "Creating an order for Ayesha Khan using a measurement set belonging to a different customer is refused; no order is saved."},
+    {"id": "C22", "title": "Zero price is refused", "rules": ["R18"], "kind": "edge", "expect": "An order with price Rs 0 is refused; an Alteration order priced Rs 500 is accepted."},
+    {"id": "C23", "title": "Outstanding balances report", "rules": ["R20", "R6"], "kind": "happy", "expect": "Ayesha has a Handed over order with balance Rs 30,000, a fully paid order with balance Rs 0, and a Cancelled order of Rs 10,000 with no payments; the report shows her total balance due Rs 30,000 and 1 unpaid order."},
+    {"id": "C24", "title": "Who can join and how", "rules": ["R21", "R22"], "kind": "happy", "expect": "A customer signs herself up and lands on My orders; a tailor can only join through an owner's invite and lands on My jobs; signing up as a tailor or owner without an invite is refused."},
+    {"id": "C25", "title": "Non-positive measurement is refused", "rules": ["R23"], "kind": "edge", "expect": "Saving a measurement set with waist 0 or chest -2 is refused; chest 38.5 is accepted. Blank optional measurements are allowed."},
+    {"id": "C26", "title": "Finished orders cannot move", "rules": ["R11"], "kind": "edge", "expect": "A Handed over order and a Cancelled order offer no further moves; any attempt to move them is refused and their state is unchanged."},
+    {"id": "C27", "title": "Removing a payment recalculates the balance", "rules": ["R5", "R6"], "kind": "happy", "expect": "An order priced Rs 45,000 has payments Rs 15,000 and Rs 5,000 (paid Rs 20,000, balance Rs 25,000); after the owner deletes the Rs 5,000 payment, paid so far is Rs 15,000 and balance due Rs 30,000."}
+  ]
+}

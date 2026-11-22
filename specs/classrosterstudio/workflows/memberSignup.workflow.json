@@ -1,0 +1,32 @@
+{
+  "kind": "registration",
+  "name": "memberSignup",
+  "role": "MEMBER",
+  "principal": "Member",
+  "userField": "user",
+  "email": "email",
+  "password": {
+    "minLength": 8
+  },
+  "fields": {
+    "name": {
+      "required": true,
+      "max": 120
+    },
+    "phone": {}
+  },
+  "after": [
+    {
+      "set": {
+        "joinedOn": "$now"
+      },
+      "on": "$principal"
+    },
+    {
+      "notify": {
+        "to": "$user.id",
+        "title": "Welcome, {$principal.name}! Browse the timetable to book a class."
+      }
+    }
+  ]
+}

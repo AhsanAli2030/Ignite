@@ -4,6 +4,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 
 export type Running = { child: ChildProcess; done: Promise<number> };
@@ -97,14 +98,28 @@ export function listening(port: number): Promise<boolean> {
   });
 }
 
+/**
+ * The status a URL answers with. Not `fetch`: on Node 24 its socket setup can throw `setTypeOfService EINVAL` from a
+ * callback no caller can catch, when a server goes away at the wrong moment, and that takes down the API and every build.
+ */
+function statusOf(url: string, timeoutMs: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = http.get(url, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+    });
+    req.setTimeout(timeoutMs, () => req.destroy(new Error('timed out')));
+    req.on('error', reject);
+  });
+}
+
 /** Polls a URL until it answers below 500, or the time runs out. */
 export async function waitHttp(url: string, timeoutMs: number, stop?: () => boolean): Promise<boolean> {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     if (stop?.()) return false;
     try {
-      const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
-      if (r.status < 500) return true;
+      if ((await statusOf(url, 5000)) < 500) return true;
     } catch {
       /* not up yet */
     }

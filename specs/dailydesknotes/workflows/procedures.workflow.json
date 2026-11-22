@@ -1,0 +1,21 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "rollbackVersion",
+    "label": "Roll back to this version",
+    "subject": "NoteVersion",
+    "roles": "AUTHOR",
+    "steps": [
+      {"find": "Note", "id": "$row.note", "as": "n", "require": true},
+      {"assert": {"$n.state": "ACTIVE"}, "message": "Restore the note from Trash before rolling back."},
+      {"create": "NoteVersion", "data": {
+        "note": "$n.id",
+        "versionNumber": {"add": ["$n.versionCount", 1]},
+        "title": "$n.title",
+        "body": "$n.body",
+        "savedAt": "$now"
+      }},
+      {"set": {"title": "$row.title", "body": "$row.body", "versionCount": {"add": ["$n.versionCount", 1]}}, "on": "$n"}
+    ],
+    "returns": {"message": "Rolled back. The previous text was saved as a new version."}
+  }
+]}

@@ -1,0 +1,81 @@
+{
+  "kind": "stateMachine",
+  "name": "gymClassFlow",
+  "label": "Class",
+  "subject": "GymClass",
+  "initial": "SCHEDULED",
+  "states": [
+    "SCHEDULED",
+    "COMPLETED",
+    "CANCELLED"
+  ],
+  "final": [
+    "COMPLETED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "completeClass",
+      "label": "Mark completed",
+      "from": [
+        "SCHEDULED"
+      ],
+      "to": "COMPLETED",
+      "roles": "TRAINER|OWNER",
+      "ui": {
+        "successToast": "Class completed."
+      }
+    },
+    {
+      "action": "cancelClass",
+      "label": "Cancel class",
+      "from": [
+        "SCHEDULED"
+      ],
+      "to": "CANCELLED",
+      "roles": "OWNER",
+      "pre": {
+        "requireNote": "Why is the class cancelled? Members will see this"
+      },
+      "effects": [
+        {
+          "forEach": {
+            "entity": "Booking",
+            "where": {
+              "gymClass": "$row.id",
+              "state": [
+                "BOOKED"
+              ]
+            }
+          },
+          "as": "b",
+          "do": [
+            {
+              "transition": {
+                "workflow": "bookingFlow",
+                "action": "cancelBooking",
+                "target": "$b.id",
+                "note": "Class cancelled"
+              }
+            },
+            {
+              "notify": {
+                "to": "$b.member.user",
+                "title": "{title} on {datetime:startsAt} was cancelled",
+                "body": "{$note}",
+                "kind": "bookings"
+              }
+            }
+          ]
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this class and all its bookings?",
+        "danger": true
+      },
+      "implements": [
+        "R5"
+      ]
+    }
+  ]
+}

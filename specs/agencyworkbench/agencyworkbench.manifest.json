@@ -1,0 +1,1135 @@
+{
+  "version": 2,
+  "app": {"name": "agencyworkbench", "title": "Shipyard", "description": "A small software agency plans the features of each client's app in order, keeps specs and screenshots on the work, and talks to clients by message and video", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5396, "apiPort": 5397}},
+  "backend": {
+    "roles": [
+      {"name": "LEAD", "label": "Tech lead", "staff": true},
+      {"name": "DEVELOPER", "label": "Developer", "staff": true},
+      {"name": "CLIENT", "label": "Client", "staff": false}
+    ],
+    "scopes": [
+      {"role": "CLIENT", "principal": "Client", "userField": "user", "entities": [
+        {"entity": "Product", "via": "client"},
+        {"entity": "Ticket", "through": "product"},
+        {"entity": "TicketDependency", "through": "ticket"},
+        {"entity": "TicketNote", "through": "ticket"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Client",
+        "label": ["company"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "company": "string", "contactName": "string", "email": "string!unique"},
+        "api": {"list": "ADMIN|LEAD|DEVELOPER", "detail": "ADMIN|LEAD|DEVELOPER|CLIENT", "create": "ADMIN|LEAD", "update": "ADMIN|LEAD", "delete": "ADMIN"},
+        "ui": {"list": ["company", "contactName", "email"], "form": ["company", "contactName", "email", "user"], "search": ["company", "contactName", "email"]},
+        "detail": {"include": {"products": ["code", "name", "kickoff", "launch"]}}
+      },
+      {
+        "model": "Product",
+        "label": ["name"],
+        "fields": {"code": "string!unique", "name": "string", "client": {"relation": "Client", "onDelete": "Restrict", "inverse": "products"}, "description": "text?", "kickoff": "date", "launch": "date"},
+        "attachments": {"accept": ["image", "pdf", "office"], "maxMb": 25},
+        "invariants": [
+          {"test": {"$row.launch": {"gte": "$row.kickoff"}}, "message": "Launch can't be before kick-off"}
+        ],
+        "api": {"list": "ADMIN|LEAD|DEVELOPER|CLIENT", "detail": "ADMIN|LEAD|DEVELOPER|CLIENT", "create": "ADMIN|LEAD", "update": "ADMIN|LEAD", "delete": "ADMIN"},
+        "ui": {"list": ["code", "name", "client", "kickoff", "launch"], "form": ["code", "name", "client", "description", "kickoff", "launch"], "search": ["code", "name"]},
+        "detail": {"include": {"tickets": ["ref", "title", "kind", "assignee", "dueDate", "progress"]}}
+      },
+      {
+        "model": "Ticket",
+        "audit": true,
+        "label": ["ref", "title"],
+        "fields": {
+          "ref": "string!unique?",
+          "title": "string",
+          "description": "text?",
+          "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "tickets"},
+          "kind": {"values": ["FEATURE", "BUG", "CHORE"], "default": "FEATURE"},
+          "assignee": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "assignedTickets"},
+          "startDate": "date",
+          "dueDate": "date",
+          "estimate": "int?",
+          "progress": "int=0",
+          "reviewedAt": "datetime?",
+          "sentToClientAt": "datetime?",
+          "shippedAt": "datetime?",
+          "sendBackNote": "text?"
+        },
+        "system": ["ref", "reviewedAt", "sentToClientAt", "shippedAt", "sendBackNote"],
+        "numbering": {"field": "ref", "prefix": "TKT-", "pad": 4, "start": 1},
+        "ui": {
+          "list": ["ref", "title", "product", "kind", "assignee", "dueDate", "progress"],
+          "form": ["title", "product", "kind", "assignee", "startDate", "dueDate", "estimate", "progress", "description"],
+          "search": ["ref", "title"],
+          "dateField": "dueDate"
+        },
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.dueDate": {"gte": "$row.startDate"}}, "message": "A ticket can't be due before it starts"},
+          {
+            "test": {"any": [{"$row.progress": {"isNull": true}}, {"$row.progress": {"gte": 0, "lte": 100}}]},
+            "message": "Progress is between 0 and 100"
+          }
+        ],
+        "api": {"list": "ADMIN|LEAD|DEVELOPER|CLIENT", "detail": "ADMIN|LEAD|DEVELOPER|CLIENT", "create": "ADMIN|LEAD", "update": "ADMIN|LEAD|DEVELOPER", "delete": "ADMIN|LEAD"},
+        "detail": {"include": {"notes": ["author", "body", "postedAt"]}}
+      },
+      {
+        "model": "TicketDependency",
+        "label": ["ticket", "blocker"],
+        "fields": {"ticket": {"relation": "Ticket", "onDelete": "Cascade", "inverse": "waitsOn"}, "blocker": {"relation": "Ticket", "onDelete": "Cascade", "inverse": "blocks"}},
+        "unique": [["ticket", "blocker"]],
+        "invariants": [{"acyclic": {"from": "ticket", "to": "blocker"}}],
+        "api": {"list": "ADMIN|LEAD|DEVELOPER|CLIENT", "detail": "ADMIN|LEAD|DEVELOPER|CLIENT", "create": "ADMIN|LEAD", "update": "ADMIN|LEAD", "delete": "ADMIN|LEAD"},
+        "ui": {"list": ["ticket", "blocker"], "form": ["ticket", "blocker"]}
+      },
+      {
+        "model": "TicketNote",
+        "label": ["body"],
+        "fields": {
+          "ticket": {"relation": "Ticket", "onDelete": "Cascade", "inverse": "notes"},
+          "author": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "ticketNotes"},
+          "body": "text",
+          "postedAt": "datetime=now"
+        },
+        "system": ["postedAt"],
+        "api": {"list": "ADMIN|LEAD|DEVELOPER|CLIENT", "detail": "ADMIN|LEAD|DEVELOPER|CLIENT", "create": "ADMIN|LEAD|DEVELOPER|CLIENT", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["ticket", "author", "body", "postedAt"], "form": ["ticket", "body"]}
+      }
+    ],
+    "chat": {
+      "direct": ["LEAD|DEVELOPER|ADMIN"],
+      "groups": "LEAD|DEVELOPER|ADMIN",
+      "records": [{"entity": "Product", "members": ["$row.client.user"], "staff": "LEAD|DEVELOPER|ADMIN"}],
+      "calls": true,
+      "files": true
+    }
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "instrument-sans", "mode": "dark", "radius": "md"},
+    "brand": {"name": "Shipyard", "tagline": "Every feature laid down frame by frame, then launched", "logoIcon": "Anchor"},
+    "design": {
+      "colors": {"background": "#F6FAFD", "foreground": "#0B2535", "primary": "#005F99", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E4EEF8", "mutedForeground": "#476072", "accent": "#0A7FC0", "border": "#CBDCE8", "dark": {
+        "background": "#04161F",
+        "foreground": "#E2F0F6",
+        "primary": "#3DBDF0",
+        "primaryForeground": "#03141C",
+        "card": "#09222E",
+        "muted": "#0F2F3E",
+        "mutedForeground": "#9AB9C8",
+        "accent": "#3DBDF0",
+        "border": "#1B4356"
+      }},
+      "typography": {"heading": "schibsted-grotesk", "body": "instrument-sans", "headingWeight": 600, "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"monoLabel": "font-mono text-xs uppercase tracking-wider text-muted-foreground", "tightDisplay": "text-display tracking-tight leading-none text-foreground", "litLink": "text-muted-foreground hover:text-primary transition-colors", "hairlinePanel": "bg-card border border-border rounded-md p-6", "raisedPanel": "bg-muted border border-border rounded-lg p-8", "ruledRow": "flex items-center justify-between gap-4 py-3 border-b border-border", "figureLine": "font-mono text-3xl tracking-tight text-foreground", "signalPill": "bg-primary text-primary-foreground rounded-full px-4 py-2 hover:opacity-90", "ghostPill": "bg-card text-muted-foreground border border-border rounded-full px-3 py-2 hover:text-primary hover:border-primary", "sectionRule": "border-t border-border pt-12 mt-16", "statusTag": "font-mono text-xs uppercase rounded-full border border-border px-2 py-1 text-muted-foreground", "stageBand": "bg-background border-b border-border py-24"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-foreground tracking-tight",
+          "eyebrow": "font-mono text-xs uppercase text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-mono text-xs uppercase text-muted-foreground",
+          "control": "bg-background border border-border text-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-md",
+          "title": "text-foreground",
+          "body": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "font-mono text-xs uppercase"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "font-mono text-xs uppercase text-muted-foreground",
+          "row": "border-b border-border hover:bg-muted"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "text-foreground tracking-tight",
+          "label": "font-mono text-xs uppercase text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-muted-foreground hover:text-primary text-sm"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground hover:text-primary"}},
+        "headerBar": {"variant": "sticky", "parts": {"root": "border-b border-border"}},
+        "sideBar": {"variant": "rail", "parts": {"root": "bg-card text-muted-foreground border-border"}},
+        "chat": {"variant": "dock"},
+        "board": {"variant": "list"},
+        "gantt": {"variant": "lanes"},
+        "notificationCenter": {"variant": "split"},
+        "attachments": {"variant": "dropzone"}
+      },
+      "page": {"wide": "max-w-[1440px] mx-auto px-4 sm:px-8 py-12", "narrow": "max-w-3xl mx-auto px-4 sm:px-8 py-12"}
+    },
+    "auth": {"signInPage": "login", "landing": {"CLIENT": "my-product", "LEAD": "sprint-board", "DEVELOPER": "sprint-board", "ADMIN": "dashboard", "*": "home"}, "demoAccounts": [
+      {"label": "Lena Yilmaz · Admin", "email": "lenayilmaz@agencyworkbench.dev", "password": "demo1234"},
+      {"label": "Dana Ibrahim · Tech lead", "email": "danaibrahim@agencyworkbench.dev", "password": "demo1234"},
+      {"label": "Kofi Yilmaz · Developer", "email": "kofiyilmaz@agencyworkbench.dev", "password": "demo1234"},
+      {"label": "Lena Khan · Client", "email": "lenakhan@agencyworkbench.dev", "password": "demo1234"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "min-h-screen flex flex-col bg-background text-foreground",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-4 sm:px-8 h-12 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-baseline gap-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "span", "class": "@monoLabel hidden sm:inline", "text": "Agency workbench"}
+              ]},
+              {"el": "navLinks", "variant": "underline", "label": "Shipyard", "class": "font-mono text-xs uppercase tracking-wider", "links": [
+                {"label": "Slipway", "to": "home", "exact": true},
+                {"label": "Sprint board", "to": "sprint-board", "roles": "ADMIN|LEAD|DEVELOPER"},
+                {"label": "Roadmap", "to": "roadmap", "roles": "ADMIN|LEAD|DEVELOPER"},
+                {"label": "My product", "to": "my-product", "roles": "CLIENT"},
+                {"label": "Ready to test", "to": "my-testing", "roles": "CLIENT"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-2", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "parts": {"face": "bg-primary text-primary-foreground"}},
+                {"el": "mobileNav", "variant": "full", "side": "top", "icon": "AlignJustify", "account": false}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-24", "children": [
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-4 sm:px-8 py-10 grid gap-8 md:grid-cols-[14rem_1fr]", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "@monoLabel", "text": "Index of the yard"}
+              ]},
+              {"el": "div", "class": "space-y-6", "children": [
+                {"el": "footerLinks", "variant": "inline", "class": "text-sm", "columns": [
+                  {"title": "Start", "lines": [
+                    {"label": "The slipway", "to": "home"},
+                    {"label": "Sign in", "to": "login", "when": "signedOut"}
+                  ]},
+                  {"title": "Build", "lines": [
+                    {"label": "Sprint board", "to": "sprint-board", "roles": "ADMIN|LEAD|DEVELOPER"},
+                    {"label": "Roadmap", "to": "roadmap", "roles": "ADMIN|LEAD|DEVELOPER"},
+                    {"label": "My work", "to": "my-work", "roles": "ADMIN|LEAD|DEVELOPER"},
+                    {"label": "Code review", "to": "review-queue", "roles": "ADMIN|LEAD"},
+                    {"label": "All tickets", "to": "tickets", "roles": "ADMIN|LEAD|DEVELOPER"}
+                  ]},
+                  {"title": "Clients", "lines": [
+                    {"label": "Products", "to": "products", "roles": "ADMIN|LEAD|DEVELOPER"},
+                    {"label": "Clients", "to": "clients", "roles": "ADMIN|LEAD|DEVELOPER"},
+                    {"label": "My product", "to": "my-product", "roles": "CLIENT"},
+                    {"label": "Ready to test", "to": "my-testing", "roles": "CLIENT"},
+                    {"label": "All my tickets", "to": "my-tickets", "roles": "CLIENT"}
+                  ]},
+                  {"title": "Talk", "lines": [
+                    {"label": "Messages", "to": "messages", "roles": "ADMIN|LEAD|DEVELOPER"},
+                    {"label": "Messages", "to": "my-messages", "roles": "CLIENT"},
+                    {"label": "Notifications", "to": "inbox", "roles": "ADMIN|LEAD|DEVELOPER"},
+                    {"label": "Notifications", "to": "my-inbox", "roles": "CLIENT"}
+                  ]}
+                ]},
+                {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4", "children": [
+                  {"el": "smallPrint", "class": "font-mono text-xs text-muted-foreground"},
+                  {"el": "themeToggle", "variant": "text", "class": "font-mono text-xs"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "client": {"layout": "account", "access": "CLIENT", "basePath": "/my", "home": "my-product", "menu": "client", "chrome": {
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "menu": "client", "label": "Menu"},
+                {"el": "brand", "variant": "inline", "label": "Client"}
+              ]},
+              {"el": "navLinks", "menu": "client", "variant": "plain", "label": "Your product", "class": "text-xs"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-4 sm:px-8 py-10 grid gap-8 sm:grid-cols-[1fr_3fr]", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "@monoLabel", "text": "Index of your product"}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "class": "text-xs", "columns": [
+                {"title": "Follow the work", "lines": [
+                  {"label": "My product", "to": "my-product"},
+                  {"label": "Overview", "to": "my-dashboard"},
+                  {"label": "All tickets", "to": "my-tickets"},
+                  {"label": "Ready to test", "to": "my-testing"}
+                ]},
+                {"title": "Talk to the team", "lines": [
+                  {"label": "Messages", "to": "my-messages"},
+                  {"label": "Notifications", "to": "my-inbox"}
+                ]},
+                {"title": "Your account", "lines": [{"label": "My details", "to": "my-profile"}]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-4 sm:px-8 py-4 border-t border-border", "children": [{"el": "smallPrint", "variant": "inline", "class": "@monoLabel"}]}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "ADMIN|LEAD|DEVELOPER", "basePath": "/studio", "home": "sprint-board", "menu": "studio", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Studio", "children": [
+            {"el": "brand", "variant": "inline", "label": "Studio"},
+            {"el": "navLinks", "variant": "list", "menu": "studio", "label": "Studio"},
+            {"el": "div", "class": "flex flex-col gap-2 border-t border-border pt-3", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border px-4 py-2", "children": [
+            {"el": "mobileNav", "menu": "studio", "label": "Studio"},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-4 sm:px-8 py-2 flex items-center justify-between gap-4", "children": [
+            {"el": "span", "class": "@monoLabel", "text": "Shipyard · studio slipway"},
+            {"el": "smallPrint", "variant": "inline", "class": "@monoLabel"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "Anchor"}],
+      "byRole": {
+        "CLIENT": [
+          {"label": "My product", "page": "my-product", "icon": "Rocket"},
+          {"label": "Ready to test", "page": "my-testing", "icon": "FlaskConical"},
+          {"label": "Team chat", "page": "my-messages", "icon": "MessagesSquare"},
+          {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+        ],
+        "DEVELOPER": [
+          {"label": "Sprint board", "page": "sprint-board", "icon": "KanbanSquare"},
+          {"label": "My work", "page": "my-work", "icon": "Hammer"},
+          {"label": "Messages", "page": "messages", "icon": "MessageSquare"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "LEAD": [
+          {"label": "Sprint board", "page": "sprint-board", "icon": "KanbanSquare"},
+          {"label": "Code review", "page": "review-queue", "icon": "GitPullRequest"},
+          {"label": "Roadmap", "page": "roadmap", "icon": "GanttChart"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "ADMIN": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "Gauge"},
+          {"label": "Clients", "page": "clients", "icon": "Building2"},
+          {"label": "Products", "page": "products", "icon": "Boxes"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Shipyard", "about": "Plans, tickets and demos for every client app we build."},
+    "menus": {
+      "studio": [
+        {"label": "Work", "items": [
+          {"label": "Sprint board", "page": "sprint-board", "icon": "KanbanSquare"},
+          {"label": "Roadmap", "page": "roadmap", "icon": "GanttChart"},
+          {"label": "My work", "page": "my-work", "icon": "Hammer"},
+          {"label": "Code review", "page": "review-queue", "icon": "GitPullRequest", "roles": "ADMIN|LEAD", "badge": {"entity": "Ticket", "states": ["CODE_REVIEW"]}},
+          {"label": "All tickets", "page": "tickets", "icon": "Ticket"},
+          {"label": "Dashboard", "page": "dashboard", "icon": "Gauge"}
+        ]},
+        {"label": "Clients", "items": [
+          {"label": "Products", "page": "products", "icon": "Boxes"},
+          {"label": "Clients", "page": "clients", "icon": "Building2"}
+        ]},
+        {"label": "Talk", "items": [
+          {"label": "Messages", "page": "messages", "icon": "MessageSquare"},
+          {"label": "Notifications", "page": "inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ]}
+      ],
+      "client": [
+        {"label": "Your product", "items": [
+          {"label": "My product", "page": "my-product", "icon": "Rocket"},
+          {"label": "Overview", "page": "my-dashboard", "icon": "Gauge"},
+          {"label": "All tickets", "page": "my-tickets", "icon": "ListChecks"},
+          {"label": "Ready to test", "page": "my-testing", "icon": "FlaskConical", "badge": {"entity": "Ticket", "states": ["CLIENT_TESTING"]}}
+        ]},
+        {"label": "Talk to us", "items": [
+          {"label": "Messages", "page": "my-messages", "icon": "MessagesSquare"},
+          {"label": "Notifications", "page": "my-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Client": {"name": "Client", "plural": "Clients", "icon": "Building2"}, "Product": {"name": "Product", "plural": "Products", "icon": "Boxes"}, "Ticket": {"name": "Ticket", "plural": "Tickets", "icon": "Ticket"}, "TicketDependency": {"name": "Dependency", "plural": "Dependencies", "icon": "Link"}, "TicketNote": {"name": "Note", "plural": "Notes", "icon": "StickyNote"}},
+      "states": {"ticketFlow": {
+        "BACKLOG": {"text": "Backlog", "tone": "muted", "icon": "Inbox"},
+        "BUILDING": {"text": "Building", "tone": "info", "icon": "Hammer"},
+        "CODE_REVIEW": {"text": "Code review", "tone": "warning", "icon": "GitPullRequest"},
+        "CLIENT_TESTING": {"text": "Client testing", "tone": "primary", "customerText": "Ready for you to test", "icon": "FlaskConical"},
+        "SHIPPED": {"text": "Shipped", "tone": "success", "customerText": "Shipped", "icon": "PackageCheck"}
+      }},
+      "enums": {"Ticket.kind": {
+        "FEATURE": {"text": "Feature", "icon": "Sparkles"},
+        "BUG": {"text": "Bug", "icon": "Bug"},
+        "CHORE": {"text": "Chore", "icon": "Wrench"}
+      }},
+      "fields": {"Ticket.startDate": "Starts", "Ticket.dueDate": "Due", "Ticket.estimate": "Estimate (points)", "Ticket.progress": "Progress (%)", "Ticket.assignee": "Developer", "Product.kickoff": "Kick-off", "Product.launch": "Launch"},
+      "formats": {"Ticket.assignee": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Shipyard", "layout": "wide", "view": [
+        {"el": "section", "class": "pt-4 pb-16 space-y-10", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "F-000 / the yard today"},
+            {"el": "p", "class": "@monoLabel hidden sm:block", "text": "Shipyard"}
+          ]},
+          {"el": "figures", "roles": "ADMIN|LEAD|DEVELOPER", "class": "[&_[data-part=value]]:text-display [&_[data-part=value]]:font-mono", "items": [
+            {"label": "Frames on the slipway", "entity": "Ticket", "state": ["BACKLOG", "BUILDING", "CODE_REVIEW", "CLIENT_TESTING"], "to": "sprint-board"},
+            {"label": "Waiting for code review", "entity": "Ticket", "state": ["CODE_REVIEW"], "to": "review-queue"},
+            {"label": "With clients to test", "entity": "Ticket", "state": ["CLIENT_TESTING"], "to": "tickets"},
+            {"label": "Shipped", "entity": "Ticket", "state": ["SHIPPED"], "to": "dashboard"}
+          ]},
+          {"el": "figures", "roles": "CLIENT", "class": "[&_[data-part=value]]:text-display [&_[data-part=value]]:font-mono", "items": [
+            {"label": "Ready for you to test", "entity": "Ticket", "state": ["CLIENT_TESTING"], "to": "my-testing"},
+            {"label": "Being built", "entity": "Ticket", "state": ["BUILDING", "CODE_REVIEW"], "to": "my-tickets"},
+            {"label": "Still in the backlog", "entity": "Ticket", "state": ["BACKLOG"], "to": "my-tickets"},
+            {"label": "Shipped", "entity": "Ticket", "state": ["SHIPPED"], "to": "my-product"}
+          ]},
+          {"el": "div", "when": "signedOut", "class": "grid grid-cols-2 md:grid-cols-5 border-t border-border", "children": [
+            {"el": "div", "class": "py-6 pr-4 border-b md:border-b-0 border-border space-y-2", "children": [
+              {"el": "p", "class": "@figureLine text-display", "text": "01"},
+              {"el": "p", "class": "@monoLabel", "text": "Backlog"}
+            ]},
+            {"el": "div", "class": "py-6 pr-4 border-b md:border-b-0 border-border space-y-2", "children": [
+              {"el": "p", "class": "font-mono text-display tracking-tight text-primary", "text": "02"},
+              {"el": "p", "class": "@monoLabel", "text": "Building"}
+            ]},
+            {"el": "div", "class": "py-6 pr-4 border-b md:border-b-0 border-border space-y-2", "children": [
+              {"el": "p", "class": "@figureLine text-display", "text": "03"},
+              {"el": "p", "class": "@monoLabel", "text": "Code review"}
+            ]},
+            {"el": "div", "class": "py-6 pr-4 border-b md:border-b-0 border-border space-y-2", "children": [
+              {"el": "p", "class": "@figureLine text-display", "text": "04"},
+              {"el": "p", "class": "@monoLabel", "text": "Client testing"}
+            ]},
+            {"el": "div", "class": "py-6 pr-4 space-y-2", "children": [
+              {"el": "p", "class": "@figureLine text-display", "text": "05"},
+              {"el": "p", "class": "@monoLabel", "text": "Shipped"}
+            ]}
+          ]},
+          {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "text": "Shipyard is where our agency lays down each client's app one ticket at a time, in the order the work waits on itself, until launch day."},
+          {"el": "use", "view": "keelLine"}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-12 md:grid-cols-2", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "F-001 / the team"},
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Developers and the tech lead"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Plan every product's tickets on a roadmap with what waits on what, pick work up from the sprint board, keep specs and screenshots on the ticket, and send reviewed work on to the client."},
+            {"el": "a", "when": "signedOut", "to": {"page": "login", "next": true}, "class": "@litLink font-mono text-sm uppercase tracking-wider", "text": "Sign in to the studio"},
+            {"el": "a", "roles": "ADMIN|LEAD|DEVELOPER", "to": "sprint-board", "class": "@litLink font-mono text-sm uppercase tracking-wider", "text": "Open the sprint board"}
+          ]},
+          {"el": "div", "class": "space-y-4 md:border-l md:border-border md:pl-12", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "F-002 / our clients"},
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "The people whose app it is"},
+            {"el": "p", "class": "text-muted-foreground", "text": "See where each ticket of your product stands, test what is ready, ship it or send it back with a note, and talk to the team by message or on a video call for a demo."},
+            {"el": "a", "when": "signedOut", "to": {"page": "login", "next": true}, "class": "@litLink font-mono text-sm uppercase tracking-wider", "text": "Sign in to follow your product"},
+            {"el": "a", "roles": "CLIENT", "to": "my-product", "class": "@litLink font-mono text-sm uppercase tracking-wider", "text": "Go to my product"}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-6", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "How a ticket moves"},
+            {"el": "p", "class": "@monoLabel", "text": "Five frames to launch"}
+          ]},
+          {"el": "ol", "class": "border-t border-border", "children": [
+            {"el": "li", "class": "@ruledRow border-l-2 border-l-border pl-4", "children": [
+              {"el": "span", "class": "font-mono text-sm w-16 text-muted-foreground", "text": "F-01"},
+              {"el": "span", "class": "flex-1 font-medium", "text": "Backlog"},
+              {"el": "span", "class": "flex-[2] text-sm text-muted-foreground", "text": "The tech lead plans it with its dates, estimate and the tickets it waits on."}
+            ]},
+            {"el": "li", "class": "@ruledRow border-l-2 border-l-primary pl-4", "children": [
+              {"el": "span", "class": "font-mono text-sm w-16 text-primary", "text": "F-02"},
+              {"el": "span", "class": "flex-1 font-medium", "text": "Building"},
+              {"el": "span", "class": "flex-[2] text-sm text-muted-foreground", "text": "A developer picks it up and keeps progress and screenshots on it."}
+            ]},
+            {"el": "li", "class": "@ruledRow border-l-2 border-l-border pl-4", "children": [
+              {"el": "span", "class": "font-mono text-sm w-16 text-muted-foreground", "text": "F-03"},
+              {"el": "span", "class": "flex-1 font-medium", "text": "Code review"},
+              {"el": "span", "class": "flex-[2] text-sm text-muted-foreground", "text": "The tech lead reviews it and sends it back with a note if it needs work."}
+            ]},
+            {"el": "li", "class": "@ruledRow border-l-2 border-l-border pl-4", "children": [
+              {"el": "span", "class": "font-mono text-sm w-16 text-muted-foreground", "text": "F-04"},
+              {"el": "span", "class": "flex-1 font-medium", "text": "Client testing"},
+              {"el": "span", "class": "flex-[2] text-sm text-muted-foreground", "text": "Only the tech lead sends it to the client, who is told it is ready to test."}
+            ]},
+            {"el": "li", "class": "@ruledRow border-l-2 border-l-border pl-4", "children": [
+              {"el": "span", "class": "font-mono text-sm w-16 text-muted-foreground", "text": "F-05"},
+              {"el": "span", "class": "flex-1 font-medium", "text": "Shipped"},
+              {"el": "span", "class": "flex-[2] text-sm text-muted-foreground", "text": "The client ships it, or marks it not right yet with a note and it goes back to building."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "text-lede max-w-2xl", "text": "Clients see only their own products: the tickets, the files and the conversation with us."}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background text-foreground", "children": [
+          {"el": "div", "class": "max-w-2xl mx-auto px-4 sm:px-8 py-16 space-y-10", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+              {"el": "brand"},
+              {"el": "a", "to": "home", "class": "@litLink font-mono text-xs uppercase tracking-wider", "text": "Back to the slipway"}
+            ]},
+            {"el": "div", "class": "space-y-4 border-t border-border pt-10", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "F-000 / sign in"},
+              {"el": "h1", "class": "@tightDisplay font-semibold", "text": "Every frame you left is where you left it."},
+              {"el": "p", "class": "text-lede text-muted-foreground", "text": "The team goes to the work; clients go straight to their own product."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+              {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@signalPill w-full sm:w-auto", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "section", "class": "border-t border-border pt-8 space-y-4", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "font-semibold", "text": "Try it as someone in the yard"},
+                {"el": "p", "class": "@monoLabel", "text": "Demo accounts"}
+              ]},
+              {"el": "each", "source": "$auth.demoAccounts", "as": "d", "tag": "div", "class": "border-t border-border", "children": [
+                {"el": "button", "action": {"signInAs": "$d"}, "class": "w-full flex items-center justify-between gap-4 py-3 border-b border-border text-left hover:text-primary", "children": [
+                  {"el": "span", "class": "font-medium", "text": "{$d.label}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$d.description}"}
+                ]}
+              ]}
+            ]},
+            {"el": "use", "view": "launchWays"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-product", "surface": "client", "path": "/my", "title": "My product", "roles": "CLIENT", "layout": "wide", "view": [
+        {
+          "el": "each",
+          "source": {"entity": "Product", "sort": "kickoff:desc", "limit": 5},
+          "as": "p",
+          "tag": "div",
+          "class": "space-y-16",
+          "empty": [
+            {"el": "use", "view": "launchWays"},
+            {"el": "emptyState", "icon": "Boxes", "title": "No product on your account yet", "text": "Once the team sets up your product it appears here. Ask them in Messages if you expected to see it.", "action": {"label": "Message the team", "to": "my-messages"}}
+          ],
+          "children": [
+            {"el": "section", "class": "space-y-10", "children": [
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "{$p.code} · {$p.client}"},
+                {"el": "h1", "class": "@tightDisplay font-semibold", "text": "{$p.name}"},
+                {"el": "use", "view": "keelLine"},
+                {"el": "facts", "variant": "inline", "items": [
+                  {"label": "Kick-off", "value": "{date:$p.kickoff}", "icon": "Flag"},
+                  {"label": "Launch", "value": "{date:$p.launch}", "icon": "Rocket"},
+                  {"label": "Launch is", "value": "{relative:$p.launch}", "icon": "CalendarClock"}
+                ]}
+              ]},
+              {"el": "div", "class": "@sectionRule grid gap-10 lg:grid-cols-[1fr_2fr]", "children": [
+                {"el": "div", "class": "space-y-2", "children": [
+                  {"el": "h2", "class": "text-title font-semibold", "text": "Waiting for you"},
+                  {"el": "p", "class": "text-muted-foreground text-sm", "text": "These are built, reviewed and on the test build. Ship one when it works as you expect, or send it back with a note saying what isn't right."}
+                ]},
+                {
+                  "el": "each",
+                  "source": {"entity": "Ticket", "filter": {"state": ["CLIENT_TESTING"], "where": {"product": "$p"}}, "sort": "dueDate:asc", "limit": 50},
+                  "as": "t",
+                  "tag": "div",
+                  "live": 30,
+                  "empty": [
+                    {"el": "p", "class": "@monoLabel py-3", "text": "Nothing to test right now. We'll notify you when the next one is ready."}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "@ruledRow flex-wrap", "children": [
+                      {"el": "a", "to": {"page": "my-ticket", "params": {"id": "$t.id"}}, "class": "min-w-0 flex-1", "children": [
+                        {"el": "span", "class": "@monoLabel mr-3", "text": "{$t.ref}"},
+                        {"el": "strong", "class": "font-medium text-foreground", "text": "{$t.title}"},
+                        {"el": "span", "class": "block text-xs text-muted-foreground", "text": "{$t.kind} · due {date:$t.dueDate}"}
+                      ]},
+                      {"el": "div", "class": "flex items-center gap-2", "children": [
+                        {"el": "button", "class": "@ghostPill text-sm", "action": {"transition": "ticketFlow.reject", "record": "$t"}, "text": "Not right yet", "pendingText": "Sending back…"},
+                        {"el": "button", "class": "@signalPill text-sm", "action": {"transition": "ticketFlow.ship", "record": "$t"}, "text": "Ship it", "pendingText": "Shipping…"}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]},
+              {"el": "div", "class": "@sectionRule space-y-4", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                  {"el": "h2", "class": "text-title font-semibold", "text": "Every ticket, by stage"},
+                  {"el": "a", "to": "my-tickets", "class": "@litLink text-sm", "text": "Search all tickets"}
+                ]},
+                {"el": "board", "variant": "list", "source": {"entity": "Ticket", "filter": {"where": {"product": "$p"}}}, "as": "b", "title": "{$b.title}", "subtitle": "{$b.ref} · {$b.kind}", "due": "$b.dueDate", "progress": "$b.progress", "tag": "kind", "to": {"page": "my-ticket", "params": {"id": "$b.id"}}, "density": "compact", "live": 30}
+              ]},
+              {"el": "div", "class": "@sectionRule space-y-4", "children": [
+                {"el": "h2", "class": "text-title font-semibold", "text": "Specs and designs"},
+                {"el": "attachments", "record": "$p", "title": "Files on {$p.name}", "readOnly": true}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-dashboard", "surface": "client", "path": "/my/overview", "title": "Overview", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "F-000 · Overview", "title": "How your build is going", "lead": "Live from the team's board: what is on the slipway, what waits for you, and what has shipped."},
+        {"el": "figures", "variant": "inline", "class": "mt-6", "items": [
+          {"label": "Backlog", "entity": "Ticket", "state": ["BACKLOG"], "to": {"page": "my-tickets"}},
+          {"label": "Building", "entity": "Ticket", "state": ["BUILDING"]},
+          {"label": "In code review", "entity": "Ticket", "state": ["CODE_REVIEW"]},
+          {"label": "Ready for you to test", "entity": "Ticket", "state": ["CLIENT_TESTING"], "to": {"page": "my-testing"}},
+          {"label": "Shipped, due in the last 30 days", "entity": "Ticket", "state": ["SHIPPED"], "period": "30d"}
+        ]},
+        {"el": "div", "class": "@sectionRule grid gap-12 lg:grid-cols-[3fr_1fr]", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "chart", "variant": "column", "source": {"entity": "Ticket", "filter": {"state": ["SHIPPED"]}, "limit": 100}, "field": "count", "date": "shippedAt", "by": "week", "periods": 12, "title": "Tickets shipped each week", "compare": true, "class": "min-h-[22rem]"},
+            {"el": "chart", "type": "bars", "source": {"entity": "Ticket", "limit": 100}, "group": "state", "field": "count", "title": "Where every ticket stands"}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "each", "source": {"entity": "Product", "sort": "launch:asc", "limit": 3}, "as": "p", "tag": "div", "class": "space-y-4", "children": [
+              {"el": "div", "class": "border-b border-border pb-4", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "{$p.code} · launch"},
+                {"el": "p", "class": "@figureLine", "text": "{date:$p.launch}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$p.name} launches {relative:$p.launch}"}
+              ]}
+            ]},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "h2", "class": "@monoLabel", "text": "Waiting on you, oldest first"},
+              {
+                "el": "each",
+                "source": {"entity": "Ticket", "filter": {"state": ["CLIENT_TESTING"]}, "sort": "dueDate:asc", "limit": 10},
+                "as": "t",
+                "tag": "div",
+                "live": 30,
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "Nothing to test. The team will notify you when work is ready."}
+                ],
+                "children": [
+                  {"el": "a", "to": {"page": "my-ticket", "params": {"id": "$t.id"}}, "class": "@ruledRow text-sm hover:text-primary", "children": [
+                    {"el": "span", "class": "min-w-0 truncate", "text": "{$t.title}"},
+                    {"el": "span", "class": "@monoLabel shrink-0", "text": "{date:$t.dueDate}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "to": "my-testing", "class": "@litLink text-sm inline-block pt-2", "text": "Open the testing list"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-tickets", "surface": "client", "path": "/my/tickets", "title": "Tickets", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "F-ALL", "title": "Every ticket on your product", "lead": "Search by title or reference; the tabs follow each ticket's stage."},
+        {"el": "use", "view": "keelLine"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ticket",
+          "columns": ["ref", "title", "kind", "dueDate", "progress", "state"],
+          "search": true,
+          "facets": ["kind"],
+          "tabs": [
+            {"label": "All"},
+            {"label": "Building", "state": ["BACKLOG", "BUILDING", "CODE_REVIEW"]},
+            {"label": "Ready to test", "state": ["CLIENT_TESTING"]},
+            {"label": "Shipped", "state": ["SHIPPED"]}
+          ],
+          "sort": "dueDate:asc",
+          "rowLink": {"page": "my-ticket"},
+          "empty": "No tickets match. Clear the search or pick another stage."
+        }}
+      ]},
+      {"id": "my-ticket", "surface": "client", "path": "/my/tickets/[id]", "title": "{$page.t.title}", "roles": "CLIENT", "layout": "wide", "load": {"t": {"entity": "Ticket", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-tickets", "label": "All tickets"}, "eyebrow": "{$page.t.ref} · {$page.t.product}", "title": "{$page.t.title}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.t.state", "audience": "customer"}]}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[1fr_2fr_1fr] mt-8", "children": [
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "facts", "variant": "list", "items": [
+              {"label": "Kind", "value": "{$page.t.kind}", "icon": "Tag"},
+              {"label": "Starts", "value": "{date:$page.t.startDate}", "icon": "Flag"},
+              {"label": "Due", "value": "{date:$page.t.dueDate}", "icon": "CalendarClock"}
+            ]},
+            {"el": "meter", "value": "$page.t.progress", "max": 100, "label": "Progress", "format": "percent", "tone": "primary"}
+          ]},
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "div", "class": "@raisedPanel space-y-4", "when": {"$page.t.state": "CLIENT_TESTING"}, "children": [
+              {"el": "p", "class": "@monoLabel", "text": "Your step"},
+              {"el": "h2", "class": "text-title font-semibold", "text": "This is on the test build for you"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Try it out. Ship it when it works as agreed; otherwise send it back and tell the team what isn't right."},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "button", "class": "@signalPill", "action": {"transition": "ticketFlow.ship", "record": "$page.t"}, "text": "Ship it", "pendingText": "Shipping…"},
+                {"el": "button", "class": "@ghostPill", "action": {"transition": "ticketFlow.reject", "record": "$page.t"}, "text": "Not right yet", "pendingText": "Sending back…"}
+              ]}
+            ]},
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "@monoLabel", "text": "Frames laid down"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "t",
+                "workflow": "ticketFlow",
+                "audience": "customer"
+              }}
+            ]},
+            {"el": "div", "class": "@sectionRule space-y-4", "when": {"$page.t.description": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "@monoLabel", "text": "What it should do"},
+              {"el": "p", "class": "text-sm whitespace-pre-line", "text": "{$page.t.description}"}
+            ]},
+            {"el": "div", "class": "@sectionRule space-y-4", "children": [
+              {"el": "h2", "class": "@monoLabel", "text": "Notes from the team"},
+              {
+                "el": "each",
+                "source": {"entity": "TicketNote", "filter": {"where": {"ticket": "$page.t"}}, "sort": "postedAt:asc", "limit": 50},
+                "as": "n",
+                "tag": "div",
+                "live": 30,
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No notes on this ticket yet. Questions go to the team in Messages."}
+                ],
+                "children": [
+                  {"el": "div", "class": "border-b border-border py-3 space-y-1", "children": [
+                    {"el": "p", "class": "@monoLabel", "text": "{datetime:$n.postedAt}"},
+                    {"el": "p", "class": "text-sm whitespace-pre-line", "text": "{$n.body}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "@monoLabel", "text": "Screenshots and notes"},
+            {"el": "attachments", "record": "$page.t", "title": "Files", "readOnly": true},
+            {"el": "a", "to": "my-messages", "class": "@litLink text-sm inline-block", "text": "Ask the team about this ticket"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-testing", "surface": "client", "path": "/my/testing", "title": "Ready to test", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "F-TEST", "title": "Waiting for you to test", "lead": "Open a ticket to ship it, or send it back with a note on what isn't right."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Ticket", "filter": {"state": ["CLIENT_TESTING"]}, "sort": "dueDate:asc", "limit": 50},
+          "as": "t",
+          "columns": [
+            {"label": "Ref", "value": "{$t.ref}"},
+            {"label": "Ticket", "value": "{$t.title}"},
+            {"label": "Kind", "value": "{$t.kind}", "hide": "sm"},
+            {"label": "Due", "value": "{date:$t.dueDate}", "hide": "md"},
+            {"label": "Stage", "status": "$t.state"}
+          ],
+          "to": {"page": "my-ticket", "params": {"id": "$t.id"}},
+          "empty": "Nothing to test right now. We'll notify you when the team sends work over.",
+          "caption": "Tickets ready to test"
+        }
+      ]},
+      {"id": "my-messages", "surface": "client", "path": "/my/messages", "title": "Messages", "roles": "CLIENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "my-inbox", "surface": "client", "path": "/my/notifications", "title": "Notifications", "roles": "CLIENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-profile", "surface": "client", "path": "/my/profile", "title": "Profile", "roles": "CLIENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "F-YOU", "title": "Your details", "lead": "The name and email the team sees on your product."},
+        {"el": "facts", "items": [
+          {"label": "Name", "value": "{$user.fullName}", "icon": "IdCard"},
+          {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+        ]},
+        {"el": "div", "class": "@sectionRule flex items-center justify-between gap-4", "children": [
+          {"el": "p", "class": "@monoLabel", "text": "Need a detail changed? Ask the team in Messages."},
+          {"el": "a", "to": "my-messages", "class": "@ghostPill", "text": "Open messages"}
+        ]},
+        {"el": "div", "class": "mt-8", "children": [{"el": "button", "action": "signOut", "class": "@litLink", "text": "Sign out"}]}
+      ]},
+      {"id": "sprint-board", "surface": "studio", "path": "/studio", "title": "Sprint board", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "F-001 · The slipway", "title": "Sprint board", "lead": "Every ticket by stage. Move one along when its work moves; sending back asks for a note.", "actions": [
+          {"label": "New ticket", "to": "ticket-new", "icon": "Plus"},
+          {"label": "Roadmap", "to": "roadmap", "icon": "GanttChart", "variant": "outline"}
+        ]},
+        {"el": "board", "class": "mt-8", "source": {"entity": "Ticket"}, "as": "t", "columns": ["BACKLOG", "BUILDING", "CODE_REVIEW", "CLIENT_TESTING", "SHIPPED"], "title": "{$t.ref} · {$t.title}", "subtitle": "{$t.product}", "due": "$t.dueDate", "progress": "$t.progress", "tag": "kind", "lanes": "product", "add": "ticket-new", "to": {"page": "ticket", "params": {"id": "$t.id"}}, "density": "compact", "live": 20}
+      ]},
+      {"id": "roadmap", "surface": "studio", "path": "/studio/roadmap", "title": "Roadmap", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "F-002 · Keel by keel", "title": "Roadmap", "lead": "Each product's tickets from start to due date. Arrows run from what a ticket waits on; red ones start before their blocker ends."},
+        {"el": "gantt", "class": "mt-8", "source": {"entity": "Ticket"}, "as": "t", "start": "startDate", "end": "dueDate", "title": "{$t.ref} · {$t.title}", "group": "product", "progress": "$t.progress", "links": {"entity": "TicketDependency", "from": "ticket", "to": "blocker"}, "to": {"page": "ticket", "params": {"id": "$t.id"}}, "live": 30},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "What blocks what"},
+          {"el": "p", "class": "@monoLabel mt-2", "text": "Each line: the frame that must be laid first, then the one waiting on it"},
+          {
+            "el": "dataTable",
+            "class": "mt-6",
+            "variant": "lined",
+            "source": {"entity": "TicketDependency", "limit": 100},
+            "as": "d",
+            "columns": [
+              {"label": "Must finish first", "value": "{$d.blocker}"},
+              {"label": "Waiting on it", "value": "{$d.ticket}"}
+            ],
+            "to": {"page": "ticket", "params": {"id": "$d.blocker.id"}},
+            "empty": "No ticket waits on another yet. Add a dependency on a ticket's page.",
+            "caption": "Dependencies"
+          }
+        ]}
+      ]},
+      {"id": "dashboard", "surface": "studio", "path": "/studio/dashboard", "title": "Dashboard", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "F-000 · All products", "title": "Where the frames stand", "lead": "Every ticket across every keel, counted by stage."},
+        {"el": "use", "view": "keelLine"},
+        {"el": "figures", "variant": "inline", "class": "mt-6", "items": [
+          {"label": "Open tickets", "entity": "Ticket", "state": ["BACKLOG", "BUILDING", "CODE_REVIEW", "CLIENT_TESTING"], "to": "tickets"},
+          {"label": "In code review", "entity": "Ticket", "state": ["CODE_REVIEW"], "to": "review-queue"},
+          {"label": "With clients to test", "entity": "Ticket", "state": ["CLIENT_TESTING"]},
+          {"label": "Shipped, last 30 days", "entity": "Ticket", "state": ["SHIPPED"], "period": "30d", "compare": true}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "section", "class": "min-w-0", "children": [
+            {"el": "chart", "type": "bars", "group": "state", "source": {"entity": "Ticket", "limit": 100}, "field": "count", "title": "Tickets per stage", "class": "min-h-[24rem]"},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "chart", "variant": "column", "source": {"entity": "Ticket", "filter": {"state": ["SHIPPED"]}, "limit": 100}, "field": "count", "date": "shippedAt", "by": "week", "periods": 12, "title": "Shipped per week", "compare": true}
+            ]}
+          ]},
+          {"el": "aside", "class": "min-w-0 lg:border-l lg:border-border lg:pl-8", "children": [
+            {"el": "h2", "class": "@monoLabel", "text": "Waiting on review"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-2",
+              "live": 30,
+              "source": {"entity": "Ticket", "filter": {"state": ["CODE_REVIEW"]}, "sort": "dueDate:asc", "limit": 8},
+              "as": "t",
+              "empty": [
+                {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "Nothing in review. Builders are still on their frames."}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "a", "class": "min-w-0 hover:text-primary", "to": {"page": "ticket", "params": {"id": "$t.id"}}, "children": [
+                    {"el": "span", "class": "@monoLabel block", "text": "{$t.ref} · due {date:$t.dueDate}"},
+                    {"el": "span", "class": "block truncate text-sm", "text": "{$t.title}"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "h2", "class": "@monoLabel mt-10", "text": "Waiting on the client"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-2",
+              "live": 30,
+              "source": {"entity": "Ticket", "filter": {"state": ["CLIENT_TESTING"]}, "sort": "dueDate:asc", "limit": 8},
+              "as": "t",
+              "empty": [
+                {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "No ticket is with a client. Send reviewed work on from Code review."}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "a", "class": "min-w-0 hover:text-primary", "to": {"page": "ticket", "params": {"id": "$t.id"}}, "children": [
+                    {"el": "span", "class": "@monoLabel block", "text": "{$t.ref} · {$t.product}"},
+                    {"el": "span", "class": "block truncate text-sm", "text": "{$t.title}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-work", "surface": "studio", "path": "/studio/my-work", "title": "My work", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tickets assigned to you", "actions": [{"label": "New ticket", "to": "ticket-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ticket",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "ticket"},
+          "empty": "Nothing assigned to you. Pick something up from the sprint board.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Backlog", "state": ["BACKLOG"]},
+            {"label": "Building", "state": ["BUILDING"]},
+            {"label": "Code review", "state": ["CODE_REVIEW"]},
+            {"label": "Client testing", "state": ["CLIENT_TESTING"]},
+            {"label": "Shipped", "state": ["SHIPPED"]}
+          ],
+          "facets": ["kind"]
+        }}
+      ]},
+      {"id": "review-queue", "surface": "studio", "path": "/studio/review", "title": "Code review", "roles": "ADMIN|LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Work waiting for the tech lead's review", "actions": [{"label": "New ticket", "to": "ticket-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ticket",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "ticket"},
+          "empty": "No tickets waiting for review.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Backlog", "state": ["BACKLOG"]},
+            {"label": "Building", "state": ["BUILDING"]},
+            {"label": "Code review", "state": ["CODE_REVIEW"]},
+            {"label": "Client testing", "state": ["CLIENT_TESTING"]},
+            {"label": "Shipped", "state": ["SHIPPED"]}
+          ],
+          "facets": ["kind"]
+        }}
+      ]},
+      {"id": "tickets", "surface": "studio", "path": "/studio/tickets", "title": "Tickets", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every ticket across all products", "actions": [{"label": "New ticket", "to": "ticket-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ticket",
+          "search": true,
+          "sort": "dueDate:desc",
+          "rowLink": {"page": "ticket"},
+          "empty": "No tickets yet. Add the first ticket of a product.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Backlog", "state": ["BACKLOG"]},
+            {"label": "Building", "state": ["BUILDING"]},
+            {"label": "Code review", "state": ["CODE_REVIEW"]},
+            {"label": "Client testing", "state": ["CLIENT_TESTING"]},
+            {"label": "Shipped", "state": ["SHIPPED"]}
+          ],
+          "facets": ["kind"]
+        }}
+      ]},
+      {"id": "ticket", "surface": "studio", "path": "/studio/tickets/[id]", "title": "Ticket", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "load": {"r": {"entity": "Ticket", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "sprint-board", "label": "Sprint board"},
+          "title": "{$page.r.ref}",
+          "lead": "One piece of work, its notes and what it waits on",
+          "actions": [
+            {"label": "Edit", "to": {"page": "ticket-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "ticketFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "ticketFlow",
+                "title": "History"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "notes",
+                "columns": ["author", "body", "postedAt"],
+                "title": "Notes"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+              {"el": "block", "block": {"type": "record", "record": "r"}},
+              {"el": "attachments", "record": "$page.r"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "ticket-new", "surface": "studio", "path": "/studio/tickets/new", "title": "New ticket", "roles": "ADMIN|LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "sprint-board", "label": "Sprint board"}, "lead": "Plan a feature, bug or chore"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Plan a feature, bug or chore"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Ticket",
+              "mode": "create",
+              "fields": ["title", "product", "kind", "assignee", "startDate", "dueDate", "estimate", "progress", "description"],
+              "onSuccess": {"page": "sprint-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "ticket-edit", "surface": "studio", "path": "/studio/tickets/[id]/edit", "title": "Edit ticket", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "load": {"r": {"entity": "Ticket", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "sprint-board", "label": "Sprint board"}, "lead": "Change dates, estimate, progress or assignee"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change dates, estimate, progress or assignee"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Ticket",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "product", "kind", "assignee", "startDate", "dueDate", "estimate", "progress", "description"],
+              "onSuccess": {"page": "sprint-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "products", "surface": "studio", "path": "/studio/products", "title": "Products", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The apps we are building for clients", "actions": [{"label": "New product", "to": "product-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Product",
+          "search": true,
+          "rowLink": {"page": "product"},
+          "empty": "No products yet. Add a client's first product."
+        }}
+      ]},
+      {"id": "product", "surface": "studio", "path": "/studio/products/[id]", "title": "Product", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "title": "{$page.r.name}", "lead": "One product and its tickets", "actions": [
+          {"label": "Edit", "to": {"page": "product-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "tickets",
+            "columns": ["ref", "title", "kind", "assignee", "dueDate", "progress"],
+            "title": "Tickets"
+          }},
+          {"el": "chat", "record": "$page.r", "height": "h-[28rem]"}
+        ]}
+      ]},
+      {"id": "product-new", "surface": "studio", "path": "/studio/products/new", "title": "New product", "roles": "ADMIN|LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "lead": "Start a new product for a client"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Start a new product for a client"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Product",
+              "mode": "create",
+              "fields": ["code", "name", "client", "description", "kickoff", "launch"],
+              "onSuccess": {"page": "products"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "product-edit", "surface": "studio", "path": "/studio/products/[id]/edit", "title": "Edit product", "roles": "ADMIN|LEAD", "layout": "wide", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "lead": "Change a product's details or dates"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change a product's details or dates"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Product",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["code", "name", "client", "description", "kickoff", "launch"],
+              "onSuccess": {"page": "products"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "clients", "surface": "studio", "path": "/studio/clients", "title": "Clients", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The companies we build for", "actions": [{"label": "New client", "to": "client-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Client",
+          "search": true,
+          "rowLink": {"page": "client"},
+          "empty": "No clients yet. Add the first client company."
+        }}
+      ]},
+      {"id": "client", "surface": "studio", "path": "/studio/clients/[id]", "title": "Client", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "title": "{$page.r.company}", "lead": "A client and their products", "actions": [
+          {"label": "Edit", "to": {"page": "client-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "products",
+            "columns": ["code", "name", "kickoff", "launch"],
+            "title": "Products"
+          }}
+        ]}
+      ]},
+      {"id": "client-new", "surface": "studio", "path": "/studio/clients/new", "title": "New client", "roles": "ADMIN|LEAD", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Add a company we build for"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a company we build for"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "create",
+              "fields": ["company", "contactName", "email", "user"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "client-edit", "surface": "studio", "path": "/studio/clients/[id]/edit", "title": "Edit client", "roles": "ADMIN|LEAD", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Change contact details"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change contact details"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["company", "contactName", "email", "user"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "messages", "surface": "studio", "path": "/studio/messages", "title": "Messages", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "inbox", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "studio", "path": "/studio/settings", "title": "Settings", "roles": "ADMIN|LEAD|DEVELOPER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "F-ME", "title": "Settings", "lead": "The name and email your team and clients see on your work."},
+        {"el": "facts", "class": "mt-6", "items": [
+          {"label": "Name", "value": "{$user.fullName}", "icon": "IdCard"},
+          {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-6 sm:grid-cols-[12rem_minmax(0,1fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-semibold tracking-tight", "text": "Appearance"},
+            {"el": "p", "class": "@monoLabel mt-1", "text": "Dark by default, like the drawing office"}
+          ]},
+          {"el": "div", "children": [{"el": "themeToggle", "variant": "segmented"}]}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-6 sm:grid-cols-[12rem_minmax(0,1fr)]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-semibold tracking-tight", "text": "Changing details"},
+            {"el": "p", "class": "@monoLabel mt-1", "text": "Name, email and password"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Ask the admin to change your name, email or password."},
+            {"el": "button", "action": "signOut", "class": "@ghostPill", "text": "Sign out"}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "keelLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 60, "x2": 88, "y2": 60, "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 18, "y1": 60, "x2": 18, "y2": 40, "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 34, "y1": 60, "x2": 34, "y2": 34, "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 50, "y1": 60, "x2": 50, "y2": 30, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 66, "y1": 60, "x2": 66, "y2": 34, "stroke": "border", "strokeWidth": 2},
+          {"kind": "circle", "cx": 50, "cy": 24, "r": 5, "fill": "mark", "stroke": "none"}
+        ]}
+      ],
+      "launchWays": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M12 52 H84 L72 68 H24 Z", "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 8, "y1": 76, "x2": 88, "y2": 84, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 48, "y1": 52, "x2": 48, "y2": 28, "stroke": "muted", "strokeWidth": 2},
+          {"kind": "circle", "cx": 48, "cy": 22, "r": 5, "fill": "mark", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-4 sm:px-8 py-24 space-y-8", "children": [
+        {"el": "p", "class": "@monoLabel", "text": "F-404"},
+        {"el": "h1", "class": "@tightDisplay font-semibold", "text": "No frame stands at this address."},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page may have been moved or never laid down. The slipway is the place to start again."},
+        {"el": "use", "view": "launchWays"},
+        {"el": "a", "to": "home", "class": "@signalPill inline-flex", "text": "Back to the slipway"}
+      ]}
+    ]
+  }
+}

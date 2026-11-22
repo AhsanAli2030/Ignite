@@ -1,0 +1,1231 @@
+{
+  "version": 2,
+  "app": {"name": "shiftboardpantry", "title": "ShiftBoard Pantry", "description": "We're a food bank charity. Volunteers should sign up for shifts, and I need to see who's coming and track volunteer hours.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5484, "apiPort": 5485}},
+  "backend": {
+    "roles": [
+      {"name": "COORDINATOR", "label": "Coordinator", "staff": true, "description": "Creates shifts, sees who is coming and how many spots are open, confirms hours worked"},
+      {"name": "VOLUNTEER", "label": "Volunteer", "staff": false, "description": "Browses open shifts, signs up or cancels, sees own upcoming shifts and logged hours"}
+    ],
+    "scopes": [
+      {"role": "VOLUNTEER", "principal": "Volunteer", "userField": "user", "entities": [{"entity": "Signup", "via": "volunteer"}]}
+    ],
+    "entities": [
+      {
+        "model": "Volunteer",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "code": "string!unique", "name": "string", "email": "string!unique", "phone": "string?", "preferredRoles": "string?", "licenceVerified": "boolean=false", "licenceVerifiedOn": "date?", "totalHours": "int=0"},
+        "system": ["code", "totalHours"],
+        "numbering": {"field": "code", "prefix": "VOL-", "pad": 4, "start": 1},
+        "api": {"list": "ADMIN|COORDINATOR|VOLUNTEER", "detail": "ADMIN|COORDINATOR|VOLUNTEER", "create": "ADMIN|COORDINATOR", "update": "ADMIN|COORDINATOR|VOLUNTEER", "delete": "ADMIN"},
+        "ui": {"list": ["name", "email", "phone", "preferredRoles", "licenceVerified", "totalHours"], "form": ["name", "email", "phone", "preferredRoles"], "search": ["name", "email", "code"]},
+        "detail": {"include": {"signups": ["shift", "state", "hoursWorked"]}}
+      },
+      {
+        "model": "Shift",
+        "label": ["title"],
+        "fields": {"code": "string!unique", "title": "string", "site": {"values": ["WAREHOUSE", "DISTRIBUTION_CENTRE"]}, "volunteerRole": {"values": ["DRIVER", "PACKER", "FRONT_DESK"]}, "startsAt": "datetime", "endsAt": "datetime", "spotsNeeded": "int", "spotsTaken": "int=0", "notes": "text?", "repeats": {"values": ["DOES_NOT_REPEAT", "WEEKLY"], "default": "DOES_NOT_REPEAT"}, "repeatsUntil": "date?", "repeatSource": {
+          "relation": "Shift",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "repeatCopies"
+        }},
+        "system": ["code", "repeatSource", "spotsTaken"],
+        "numbering": {"field": "code", "prefix": "SH-", "pad": 4, "start": 1},
+        "invariants": [
+          {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "A shift must end after it starts"},
+          {"test": {"$row.spotsNeeded": {"gte": 1}}, "message": "A shift needs at least one spot"}
+        ],
+        "api": {"list": "ADMIN|COORDINATOR|VOLUNTEER", "detail": "ADMIN|COORDINATOR|VOLUNTEER", "create": "ADMIN|COORDINATOR", "update": "ADMIN|COORDINATOR", "delete": "ADMIN"},
+        "ui": {
+          "list": ["code", "title", "site", "volunteerRole", "startsAt", "endsAt", "spotsNeeded", "spotsTaken"],
+          "form": ["title", "site", "volunteerRole", "startsAt", "endsAt", "spotsNeeded", "notes", "repeats", "repeatsUntil"],
+          "search": ["title", "code"],
+          "dateField": "startsAt"
+        },
+        "detail": {"include": {"signups": ["volunteer", "state", "signedUpAt", "hoursWorked"]}}
+      },
+      {
+        "model": "Signup",
+        "label": ["code"],
+        "fields": {"code": "string!unique", "shift": {"relation": "Shift", "onDelete": "Restrict", "inverse": "signups"}, "volunteer": {"relation": "Volunteer", "onDelete": "Restrict", "inverse": "signups"}, "signedUpAt": "datetime=now", "hoursWorked": "int?", "notes": "text?", "attendedAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?", "lateCancel": "boolean=false"},
+        "system": ["code", "signedUpAt", "attendedAt", "cancelledAt", "lateCancel"],
+        "numbering": {"field": "code", "prefix": "SU-", "pad": 5, "start": 1},
+        "unique": [["shift", "volunteer"]],
+        "api": {"list": "ADMIN|COORDINATOR|VOLUNTEER", "detail": "ADMIN|COORDINATOR|VOLUNTEER", "create": "ADMIN|COORDINATOR", "update": "ADMIN|COORDINATOR", "delete": "ADMIN"},
+        "ui": {"list": ["code", "shift", "volunteer", "signedUpAt", "hoursWorked"], "form": ["shift", "volunteer", "hoursWorked", "notes"], "search": ["code"], "dateField": "signedUpAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "albert-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "ShiftBoard Pantry", "tagline": "Many hands, full shelves", "logoIcon": "HandHeart"},
+    "design": {
+      "colors": {"background": "#FAF5E4", "foreground": "#1B2A1F", "primary": "#1F4D2E", "primaryForeground": "#FFFFFF", "card": "#FFFDF5", "muted": "#EFE8CF", "mutedForeground": "#4F5B4C", "accent": "#A87C00", "border": "#DDD3B0", "dark": {
+        "background": "#10211A",
+        "foreground": "#F5EFD8",
+        "primary": "#F2B705",
+        "primaryForeground": "#10211A",
+        "card": "#183226",
+        "muted": "#21402F",
+        "mutedForeground": "#BCC7B5",
+        "accent": "#F2B705",
+        "border": "#2F5340"
+      }},
+      "typography": {"heading": "oswald", "body": "albert-sans", "headingWeight": 600, "headingCase": "upper", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "none", "radius": "xl"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"pillAction": "rounded-full bg-primary text-primary-foreground px-6 py-3 font-medium hover:opacity-90", "pillOutline": "rounded-full border border-primary text-primary bg-transparent px-6 py-3 font-medium", "darkBand": "bg-foreground text-background", "paleBand": "bg-background text-foreground", "mutedBand": "bg-muted text-foreground", "hairlineCard": "rounded-2xl border border-border bg-card p-6", "figureLine": "text-4xl font-semibold tracking-tight leading-none text-foreground", "labelPlate": "text-xs font-medium text-muted-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-4", "tightHeadline": "text-display font-semibold tracking-tight leading-none", "statusWords": "text-sm font-medium text-muted-foreground", "sideNote": "rounded-2xl bg-muted p-5 text-sm text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold tracking-tight leading-none text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "border border-border bg-card rounded-2xl",
+          "title": "font-semibold text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "text-xs font-medium"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs font-medium text-muted-foreground",
+          "row": "border-b border-border"
+        }},
+        "tabs": {"variant": "pills", "parts": {
+          "tab": "rounded-full data-[state=active]:bg-foreground data-[state=active]:text-background"
+        }},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "rounded-xl border border-border bg-card",
+          "header": "font-semibold text-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "rounded-full bg-primary text-primary-foreground",
+          "laneHead": "font-semibold text-foreground"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "text-sm text-muted-foreground",
+          "total": "font-semibold text-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "text-sm text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"},
+        "board": {"variant": "list", "parts": {
+          "column": "rounded-2xl border border-border bg-muted",
+          "card": "rounded-xl border border-border bg-card"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "rounded-full bg-primary text-primary-foreground",
+          "lane": "border-b border-border"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "border-b border-border",
+          "groupLabel": "text-xs font-semibold text-mutedForeground"
+        }},
+        "filters": {"variant": "bar"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 sm:px-8 py-12", "narrow": "max-w-2xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "VOLUNTEER": "open-shifts",
+      "COORDINATOR": "coordinator-dashboard",
+      "ADMIN": "coordinator-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 sm:px-8 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "label": "Menu", "notes": [{"label": "Warehouse and distribution centre, run by volunteers"}]},
+                {"el": "brand"}
+              ]},
+              {"el": "navLinks", "variant": "plain", "class": "text-sm", "label": "Site", "links": [
+                {"label": "How volunteering works", "to": "about"},
+                {"label": "Become a volunteer", "to": "join"}
+              ]},
+              {"el": "div", "class": "flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button", "label": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 sm:px-8 py-12 grid gap-10 md:grid-cols-[1.4fr_2fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "A volunteer-run food bank with a warehouse and a distribution centre. Shifts are booked here, one place at a time."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Volunteering", "lines": [
+                  {"label": "How it works", "to": "about"},
+                  {"label": "Become a volunteer", "to": "join"},
+                  {"label": "Sign in", "to": "login"}
+                ]},
+                {"title": "Our sites", "lines": [
+                  {"label": "Warehouse: sorting and packing"},
+                  {"label": "Distribution centre: front desk and collections"}
+                ]},
+                {"title": "Shifts", "lines": [
+                  {"label": "Open shifts", "to": "open-shifts", "roles": "VOLUNTEER"},
+                  {"label": "Shift calendar", "to": "shift-calendar", "when": "signedIn"},
+                  {"label": "Leaderboard", "to": "leaderboard", "when": "signedIn"},
+                  {"label": "Who's coming", "to": "coordinator-dashboard", "roles": "ADMIN|COORDINATOR"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 sm:px-8 py-5 border-t border-border flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground", "children": [
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "community": {"layout": "account", "access": "ADMIN|COORDINATOR|VOLUNTEER", "basePath": "/community", "home": "leaderboard", "menu": "community", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 sm:px-8 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "mobileNav", "label": "Menu"}, {"el": "brand", "variant": "name"}]},
+              {"el": "navLinks", "variant": "plain", "class": "text-sm", "label": "Community", "links": [
+                {"label": "Leaderboard", "to": "leaderboard", "icon": "Trophy"},
+                {"label": "Shift calendar", "to": "shift-calendar", "icon": "CalendarDays"},
+                {"label": "Your volunteering", "to": "volunteer-home", "roles": "VOLUNTEER"},
+                {"label": "Who's coming", "to": "coordinator-dashboard", "roles": "ADMIN|COORDINATOR"}
+              ]},
+              {"el": "div", "class": "flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button", "theme": true}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-muted text-foreground mt-16", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 sm:px-8 py-12 grid gap-10 md:grid-cols-[2fr_3fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "Volunteers packing, driving and welcoming people at our warehouse and distribution centre, one shift at a time."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Volunteering", "lines": [
+                  {"label": "Your volunteering", "to": "volunteer-home", "roles": "VOLUNTEER"},
+                  {"label": "Open shifts", "to": "open-shifts", "roles": "VOLUNTEER"},
+                  {"label": "My shifts", "to": "my-shifts", "roles": "VOLUNTEER"},
+                  {"label": "How volunteering works", "to": "about"}
+                ]},
+                {"title": "Together", "lines": [
+                  {"label": "Leaderboard", "to": "leaderboard"},
+                  {"label": "Shift calendar", "to": "shift-calendar"}
+                ]},
+                {"title": "Coordinators", "lines": [
+                  {"label": "Who's coming", "to": "coordinator-dashboard", "roles": "ADMIN|COORDINATOR"},
+                  {"label": "Shifts", "to": "shifts", "roles": "ADMIN|COORDINATOR"},
+                  {"label": "Volunteers", "to": "volunteers", "roles": "ADMIN|COORDINATOR"},
+                  {"label": "Sign-ups and hours", "to": "signups", "roles": "ADMIN|COORDINATOR"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 sm:px-8 py-5 border-t border-border", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }},
+      "volunteer": {"layout": "account", "access": "VOLUNTEER", "basePath": "/volunteer", "home": "volunteer-home", "menu": "volunteer", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-4 px-6 py-3 sm:px-8", "children": [
+              {"el": "mobileNav", "label": "Menu", "side": "left", "theme": true, "notes": [{"label": "Can't make a shift within 12 hours? Message your coordinator."}]},
+              {"el": "brand", "variant": "inline", "home": "volunteer-home"},
+              {"el": "div", "class": "flex flex-1 justify-center", "children": [
+                {"el": "navLinks", "menu": "volunteer", "label": "Volunteering", "class": "text-sm"}
+              ]},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-20 border-t border-border bg-muted text-foreground", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-7xl gap-10 px-6 py-12 sm:px-8 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+              {"el": "div", "class": "grid content-start gap-3", "children": [
+                {"el": "brand", "variant": "name", "home": "volunteer-home"},
+                {"el": "p", "class": "max-w-xs text-sm text-muted-foreground", "text": "Volunteers packing, driving and welcoming people at our warehouse and distribution centre, one shift at a time."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "class": "text-sm", "columns": [
+                {"title": "Shifts", "lines": [
+                  {"label": "Open shifts", "to": "open-shifts"},
+                  {"label": "My shifts", "to": "my-shifts"},
+                  {"label": "Shift calendar", "to": "shift-calendar"}
+                ]},
+                {"title": "You", "lines": [
+                  {"label": "Your volunteering", "to": "volunteer-home"},
+                  {"label": "My details", "to": "profile"},
+                  {"label": "Notifications", "to": "volunteer-inbox"}
+                ]},
+                {"title": "Good to know", "lines": [
+                  {"label": "How volunteering works", "to": "about"},
+                  {"label": "Leaderboard", "to": "leaderboard"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto max-w-7xl border-t border-border px-6 py-5 sm:px-8", "children": [
+              {"el": "smallPrint", "variant": "inline", "class": "text-xs text-muted-foreground"}
+            ]}
+          ]}
+        ]
+      }},
+      "console": {"layout": "console", "access": "ADMIN|COORDINATOR", "basePath": "/console", "home": "coordinator-dashboard", "menu": "console", "chrome": {
+        "main": "min-h-screen bg-background",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Coordinator console", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "inline", "label": "Rota desk"}]},
+            {"el": "navLinks", "variant": "list", "menu": "console", "label": "Console", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-3 py-3", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between border-b border-border bg-background px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "console", "label": "Menu", "theme": true},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Warehouse and distribution centre rota · times shown in UK time"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "How it works", "page": "about"}], "account": {
+      "signedOut": [{"label": "Volunteer sign in", "page": "login", "icon": "HandHeart"}],
+      "byRole": {
+        "VOLUNTEER": [
+          {"label": "Open shifts", "page": "open-shifts", "icon": "CalendarPlus"},
+          {"label": "My shifts", "page": "my-shifts", "icon": "ClipboardCheck"},
+          {"label": "Leaderboard", "page": "leaderboard", "icon": "Trophy"},
+          {"label": "My details", "page": "profile", "icon": "Contact"}
+        ],
+        "COORDINATOR": [
+          {"label": "Who's coming", "page": "coordinator-dashboard", "icon": "Users"},
+          {"label": "Rota", "page": "shifts", "icon": "CalendarDays"},
+          {"label": "Hours to confirm", "page": "signups", "icon": "Timer"}
+        ],
+        "ADMIN": [
+          {"label": "Who's coming", "page": "coordinator-dashboard", "icon": "Users"},
+          {"label": "Rota", "page": "shifts", "icon": "CalendarDays"},
+          {"label": "Volunteers", "page": "volunteers", "icon": "HeartHandshake"}
+        ]
+      }
+    }},
+    "footer": {"note": "© ShiftBoard Pantry — run by volunteers, for our neighbours", "about": "Sign up for shifts at the warehouse and distribution centre and see the hours you give.", "columns": [
+      {"title": "Volunteering", "links": [
+        {"label": "How it works", "page": "about"},
+        {"label": "Become a volunteer", "page": "join"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {
+      "volunteer": [
+        {"label": "Volunteering", "items": [
+          {"label": "Your volunteering", "page": "volunteer-home", "icon": "Sprout"},
+          {"label": "Open shifts", "page": "open-shifts", "icon": "CalendarPlus"},
+          {"label": "My shifts", "page": "my-shifts", "icon": "ClipboardCheck"},
+          {"label": "Shift calendar", "page": "shift-calendar", "icon": "CalendarDays"}
+        ]},
+        {"label": "Community", "items": [
+          {"label": "Leaderboard", "page": "leaderboard", "icon": "Trophy"},
+          {"label": "Notifications", "page": "volunteer-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "My details", "page": "profile", "icon": "Contact"}
+        ]}
+      ],
+      "community": [
+        {"label": "Together", "items": [
+          {"label": "Leaderboard", "page": "leaderboard", "icon": "Trophy"},
+          {"label": "Shift calendar", "page": "shift-calendar", "icon": "CalendarDays"}
+        ]}
+      ],
+      "console": [
+        {"label": "Today", "items": [
+          {"label": "Who's coming", "page": "coordinator-dashboard", "icon": "Users"},
+          {"label": "Alerts", "page": "console-inbox", "icon": "BellRing", "badge": "unread"},
+          {"label": "Shift calendar", "page": "shift-calendar", "icon": "CalendarDays"}
+        ]},
+        {"label": "Rota", "items": [
+          {"label": "Shifts", "page": "shifts", "icon": "CalendarClock"},
+          {"label": "New shift", "page": "shift-new", "icon": "CalendarPlus"},
+          {"label": "Sign-ups and hours", "page": "signups", "icon": "Timer", "badge": {"entity": "Signup", "states": ["BOOKED"]}}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Volunteers", "page": "volunteers", "icon": "HeartHandshake"},
+          {"label": "Hours report", "page": "hours-report", "icon": "ChartColumn"},
+          {"label": "Leaderboard", "page": "leaderboard", "icon": "Trophy"},
+          {"label": "Settings", "page": "console-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Shift": {"name": "Shift", "plural": "Shifts", "icon": "CalendarClock"}, "Signup": {"name": "Sign-up", "plural": "Sign-ups", "icon": "ClipboardCheck"}, "Volunteer": {"name": "Volunteer", "plural": "Volunteers", "icon": "HeartHandshake"}},
+      "states": {"signupFlow": {
+        "BOOKED": {"text": "Booked", "tone": "info", "customerText": "You're booked in", "icon": "CalendarCheck"},
+        "ATTENDED": {"text": "Attended", "tone": "success", "customerText": "Thank you for coming", "icon": "BadgeCheck"},
+        "NO_SHOW": {"text": "No-show", "tone": "danger", "customerText": "Missed", "icon": "UserX"},
+        "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "CircleX"}
+      }},
+      "enums": {
+        "Shift.site": {"WAREHOUSE": {"text": "Warehouse", "icon": "Warehouse"}, "DISTRIBUTION_CENTRE": {"text": "Distribution centre", "icon": "Store"}},
+        "Shift.volunteerRole": {"DRIVER": {"text": "Driver", "icon": "Truck"}, "PACKER": {"text": "Packer", "icon": "Package"}, "FRONT_DESK": {"text": "Front desk", "icon": "Smile"}},
+        "Shift.repeats": {"DOES_NOT_REPEAT": {"text": "Does not repeat"}, "WEEKLY": {"text": "Weekly", "icon": "Repeat"}}
+      },
+      "fields": {"Volunteer.totalHours": "Total hours", "Signup.hoursWorked": "Hours worked", "Shift.spotsNeeded": "Spots needed", "Shift.spotsTaken": "Spots filled", "Volunteer.licenceVerified": "Driving licence verified"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "ShiftBoard Pantry", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "label": "The food bank in numbers", "children": [
+          {"el": "figures", "variant": "ruled", "class": "[&_[data-part=value]]:text-display", "items": [
+            {"label": "Volunteers on the rota", "entity": "Volunteer"},
+            {"label": "Shifts on the board", "entity": "Shift"},
+            {"label": "Places taken", "entity": "Shift", "metric": "sum.spotsTaken"},
+            {"label": "Hours given so far", "entity": "Volunteer", "metric": "sum.totalHours"}
+          ]},
+          {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-x-8 gap-y-4", "children": [
+            {"el": "small", "class": "text-sm text-muted-foreground", "text": "Two sites, about ten shifts a week, and every one of these numbers is somebody who booked a place here."},
+            {"el": "a", "to": "join", "class": "@pillAction", "text": "Become a volunteer", "when": "signedOut"},
+            {"el": "a", "to": "open-shifts", "class": "@pillAction", "text": "See open shifts", "roles": "VOLUNTEER"},
+            {"el": "a", "to": "coordinator-dashboard", "class": "@pillAction", "text": "Who's coming", "roles": "ADMIN|COORDINATOR"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-12 md:grid-cols-[1.4fr_1fr] items-center", "children": [
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "drawing", "viewBox": "0 0 200 40", "label": "Five places on a shift: three taken, two still open", "height": 72, "shapes": [
+                {"kind": "circle", "cx": 20, "cy": 20, "r": 14, "fill": "primary"},
+                {"kind": "circle", "cx": 60, "cy": 20, "r": 14, "fill": "primary"},
+                {"kind": "circle", "cx": 100, "cy": 20, "r": 14, "fill": "primary"},
+                {"kind": "circle", "cx": 140, "cy": 20, "r": 13, "fill": "none", "stroke": "mark", "strokeWidth": 3},
+                {"kind": "circle", "cx": 180, "cy": 20, "r": 13, "fill": "none", "stroke": "mark", "strokeWidth": 3}
+              ]},
+              {"el": "h1", "class": "ds-display text-display text-foreground", "text": "Two rings still open"}
+            ]},
+            {"el": "ol", "class": "text-sm", "children": [
+              {"el": "li", "class": "@ruledRow gap-4", "children": [
+                {"el": "strong", "text": "Join"},
+                {"el": "span", "class": "text-right text-muted-foreground", "text": "Name, email and the jobs you'd like"}
+              ]},
+              {"el": "li", "class": "@ruledRow gap-4", "children": [
+                {"el": "strong", "text": "Sign up"},
+                {"el": "span", "class": "text-right text-muted-foreground", "text": "On any shift with a ring open; email confirms it"}
+              ]},
+              {"el": "li", "class": "@ruledRow gap-4", "children": [
+                {"el": "strong", "text": "Turn up"},
+                {"el": "span", "class": "text-right text-muted-foreground", "text": "Reminder the day before; cancel until 12 h ahead"}
+              ]},
+              {"el": "li", "class": "@ruledRow gap-4", "children": [
+                {"el": "strong", "text": "Hours"},
+                {"el": "span", "class": "text-right text-muted-foreground", "text": "Confirmed by the coordinator, added to your total"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "label": "Where the shifts are", "children": [
+          {"el": "table", "class": "w-full text-left", "children": [
+            {"el": "thead", "children": [
+              {"el": "tr", "class": "border-b border-border text-sm text-muted-foreground", "children": [
+                {"el": "th", "class": "py-3 pr-6 font-medium", "text": "Site"},
+                {"el": "th", "class": "py-3 pr-6 font-medium", "text": "What happens there"},
+                {"el": "th", "class": "py-3 font-medium", "text": "Jobs"}
+              ]}
+            ]},
+            {"el": "tbody", "children": [
+              {"el": "tr", "class": "border-b border-border align-top", "children": [
+                {"el": "td", "class": "py-5 pr-6 font-semibold", "text": "Warehouse"},
+                {"el": "td", "class": "py-5 pr-6 text-muted-foreground", "text": "Donations arrive, get checked and sorted, and leave as packed parcels. Drivers bring stock in from supermarkets and take it across to the centre."},
+                {"el": "td", "class": "py-5", "text": "Packer, Driver"}
+              ]},
+              {"el": "tr", "class": "border-b border-border align-top", "children": [
+                {"el": "td", "class": "py-5 pr-6 font-semibold", "text": "Distribution centre"},
+                {"el": "td", "class": "py-5 pr-6 text-muted-foreground", "text": "Where people collect their parcels. The front desk welcomes them, takes referrals and hands over what they came for."},
+                {"el": "td", "class": "py-5", "text": "Front desk, Packer"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-4 text-sm text-muted-foreground", "children": [
+            {"el": "span", "text": "Driver shifts need a licence check by a coordinator first."},
+            {"el": "a", "to": "about", "class": "underline text-foreground", "text": "How volunteering works"},
+            {"el": "a", "to": "login", "class": "underline text-foreground", "text": "Sign in to your shifts", "when": "signedOut"}
+          ]}
+        ]}
+      ]},
+      {"id": "about", "surface": "site", "path": "/how-it-works", "title": "How volunteering works", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "max-w-3xl space-y-4", "children": [
+            {"el": "h1", "class": "ds-display text-title text-foreground", "text": "How volunteering works"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Three jobs, two sites, and a handful of rules that keep the rota fair for everyone."}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "h2", "class": "ds-display text-title text-foreground", "text": "The jobs"},
+            {"el": "dl", "children": [
+              {"el": "div", "class": "grid gap-2 sm:grid-cols-[10rem_1fr] border-t border-border py-6", "children": [
+                {"el": "dt", "class": "flex items-center gap-2 font-semibold text-foreground", "children": [{"el": "icon", "icon": "Package"}, "Packer"]},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Sort donations, check dates and pack parcels, mostly at the warehouse. You'll be shown what goes where on your first shift."}
+              ]},
+              {"el": "div", "class": "grid gap-2 sm:grid-cols-[10rem_1fr] border-t border-border py-6", "children": [
+                {"el": "dt", "class": "flex items-center gap-2 font-semibold text-foreground", "children": [{"el": "icon", "icon": "Smile"}, "Front desk"]},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Welcome people at the distribution centre, take referrals and hand over parcels. Patience matters more than speed."}
+              ]},
+              {"el": "div", "class": "grid gap-2 sm:grid-cols-[10rem_1fr] border-t border-b border-border py-6", "children": [
+                {"el": "dt", "class": "flex items-center gap-2 font-semibold text-foreground", "children": [{"el": "icon", "icon": "Truck"}, "Driver"]},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Collect from supermarkets and move stock between the sites in the food bank's van. Before you can book a driver shift, a coordinator checks your driving licence and marks it verified on your record."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-[2fr_1fr] items-start", "children": [
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "h2", "class": "ds-display text-title text-foreground", "text": "Booking and cancelling"},
+              {"el": "ul", "class": "text-foreground", "children": [
+                {"el": "li", "class": "border-t border-border py-4", "text": "A shift takes only as many people as it has places. Once the last one is taken, Sign up disappears."},
+                {"el": "li", "class": "border-t border-border py-4", "text": "You can't hold two shifts that overlap in time."},
+                {"el": "li", "class": "border-t border-border py-4", "text": "Weekly shifts are added to the rota four weeks ahead. You book each week yourself: nobody is put on a repeat shift automatically."},
+                {"el": "li", "class": "border-t border-b border-border py-4", "text": "After the shift, the coordinator marks you as attended and confirms your hours. They count towards your total and the leaderboard."}
+              ]}
+            ]},
+            {"el": "aside", "class": "rounded-2xl bg-primary text-primary-foreground p-6 space-y-3", "children": [
+              {"el": "p", "class": "@figureLine text-primary-foreground", "text": "12 h"},
+              {"el": "p", "class": "font-semibold", "text": "The cancellation line"},
+              {"el": "p", "class": "text-sm", "text": "You can cancel your own place until 12 hours before the shift starts. Closer than that, contact the coordinator, who can cancel it for you."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "h2", "class": "ds-display text-title text-foreground", "text": "Questions people ask"},
+            {"el": "accordion", "variant": "plain", "items": [
+              {"title": "Do I need to commit to every week?", "children": [
+                {"el": "p", "class": "text-muted-foreground", "text": "No. Book whichever shifts suit you. Regulars often take the same slot each week, but that's their choice."}
+              ]},
+              {"title": "What will I hear from you?", "children": [
+                {"el": "p", "class": "text-muted-foreground", "text": "An email when you sign up for a shift, and a reminder 24 hours before it starts."}
+              ]},
+              {"title": "Where can I see my hours?", "children": [
+                {"el": "p", "class": "text-muted-foreground", "text": "Under My shifts once you're signed in. Past shifts show the hours the coordinator confirmed."}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3 pt-2", "children": [
+              {"el": "a", "to": "join", "class": "@pillAction", "text": "Become a volunteer", "when": "signedOut"},
+              {"el": "a", "to": "open-shifts", "class": "@pillAction", "text": "See open shifts", "roles": "VOLUNTEER"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2", "children": [
+          {"el": "section", "class": "bg-primary text-primary-foreground p-8 sm:p-12 flex flex-col justify-between gap-12", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "use", "view": "firstLight"},
+              {"el": "p", "class": "ds-display text-display leading-none", "text": "Many hands, full shelves"},
+              {"el": "p", "class": "text-lede max-w-md", "text": "Your shifts, your hours and this week's rota at the warehouse and distribution centre."}
+            ]},
+            {"el": "p", "class": "text-sm", "text": "Coordinators sign in here too."}
+          ]},
+          {"el": "section", "class": "bg-background flex items-center justify-center p-8 sm:p-12", "children": [
+            {"el": "div", "class": "w-full max-w-sm space-y-8", "children": [
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "ds-display text-title text-foreground", "text": "Sign in"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Use the email you volunteer with."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@pillAction w-full", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "New to the food bank? ",
+                {"el": "a", "to": "join", "class": "underline text-foreground", "text": "Become a volunteer"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Become a volunteer", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-[1fr_1.2fr]", "children": [
+          {"el": "section", "class": "bg-muted text-foreground p-8 sm:p-12 flex flex-col justify-between gap-10", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "h1", "class": "ds-display text-title", "text": "Become a volunteer"},
+              {"el": "ul", "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Book shifts that suit you"},
+                  {"el": "icon", "icon": "CalendarPlus"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Email confirmation and a day-before reminder"},
+                  {"el": "icon", "icon": "Mail"}
+                ]},
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "span", "text": "Your hours, confirmed after each shift"},
+                  {"el": "icon", "icon": "Timer"}
+                ]}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Want to drive? Book packing or front desk shifts first; a coordinator checks your licence before driver shifts open to you."}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+              "Already volunteering? ",
+              {"el": "a", "to": "login", "class": "underline text-foreground", "text": "Sign in"}
+            ]}
+          ]},
+          {"el": "section", "class": "bg-background flex items-center justify-center p-8 sm:p-12", "children": [
+            {"el": "div", "class": "w-full max-w-md space-y-6", "children": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Tell us who you are and which jobs you'd like. Preferred roles can be anything: \"packing, weekends\" is fine."},
+              {"el": "form", "action": {"auth": "register"}, "submit": "Join the rota"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "leaderboard", "surface": "community", "path": "/community/leaderboard", "title": "Leaderboard", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "LEADERBOARD", "lead": "Every hour on the rota counts. Here is who has given the most so far."},
+        {"el": "figures", "variant": "ruled", "class": "mb-12", "items": [
+          {"label": "Hours given by everyone", "entity": "Volunteer", "metric": "sum.totalHours"},
+          {"label": "Volunteers on the rota", "entity": "Volunteer"},
+          {"label": "Shifts attended", "entity": "Signup", "state": ["ATTENDED"]}
+        ]},
+        {"el": "section", "class": "mb-14", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight mb-6", "text": "The top three"},
+          {
+            "el": "each",
+            "tag": "ol",
+            "class": "grid gap-6 md:grid-cols-3",
+            "source": {"entity": "Volunteer", "sort": "totalHours:desc", "limit": 3},
+            "as": "v",
+            "empty": [
+              {"el": "emptyState", "icon": "Sprout", "title": "No hours logged yet", "text": "Hours appear here once a coordinator confirms attendance after a shift.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "li", "class": "@hairlineCard flex flex-col gap-6", "children": [
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "avatar", "name": "{$v.name}", "size": "lg"},
+                  {"el": "p", "class": "font-semibold text-lg", "text": "{$v.name}"}
+                ]},
+                {"el": "p", "class": "text-display font-semibold tracking-tight leading-none text-primary", "text": "{number:$v.totalHours}h"},
+                {"el": "p", "class": "@labelPlate", "text": "Total hours volunteered"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[3fr_2fr]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight mb-4", "text": "Everyone, by hours"},
+              {
+                "el": "dataTable",
+                "variant": "lined",
+                "source": {"entity": "Volunteer", "sort": "totalHours:desc", "limit": 100},
+                "as": "v",
+                "caption": "Volunteers ranked by total hours",
+                "columns": [
+                  {"label": "Volunteer", "value": "{$v.name}"},
+                  {"label": "Preferred roles", "value": "{$v.preferredRoles}", "hide": "md"},
+                  {"label": "Hours", "value": "{number:$v.totalHours}h", "align": "end"}
+                ],
+                "empty": "No volunteers yet. Once people join and work a shift, they show up here."
+              }
+            ]},
+            {"el": "div", "children": [
+              {"el": "chart", "type": "bars", "variant": "bare", "title": "Hours, top ten", "source": {"entity": "Volunteer", "sort": "totalHours:desc", "limit": 10}, "group": "name", "field": "totalHours", "format": "number"},
+              {"el": "p", "class": "@sideNote mt-6", "text": "Hours are added when a coordinator marks you attended, worked out from the shift's start and end times."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shift-calendar", "surface": "community", "path": "/community/calendar", "title": "Shift calendar", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "SHIFT CALENDAR", "lead": "Every upcoming shift at the warehouse and the distribution centre. Open one to see who is needed."},
+        {"el": "schedule", "variant": "grid", "view": "month", "source": {"entity": "Shift"}, "start": "startsAt", "end": "endsAt", "open": 7, "close": 21, "as": "s", "title": "{$s.title} · {$s.spotsTaken}/{$s.spotsNeeded}", "subtitle": "{$s.site} · {$s.volunteerRole}", "to": {"page": "shift-detail", "params": {"id": "$s.id"}}, "live": 60, "height": "70vh"},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-4 mb-6", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "The next fortnight"},
+            {"el": "div", "class": "flex flex-wrap gap-4 text-sm text-muted-foreground", "children": [
+              {"el": "span", "class": "inline-flex items-center gap-2", "children": [
+                {"el": "span", "class": "inline-block size-3 rounded-full bg-accent"},
+                "Needs people"
+              ]},
+              {"el": "span", "class": "inline-flex items-center gap-2", "children": [{"el": "span", "class": "inline-block size-3 rounded-full bg-primary"}, "Full"]}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "border-t border-border",
+            "source": {"entity": "Shift", "range": {"days": 14}, "sort": "startsAt:asc", "limit": 60},
+            "as": "s",
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarDays", "title": "Nothing on the rota for the next two weeks", "text": "Coordinators add shifts as they plan them, so check back soon.", "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "li", "class": "@ruledRow gap-6", "children": [
+                {"el": "div", "class": "flex items-center gap-4 min-w-0", "children": [
+                  {"el": "span", "class": "inline-block size-3 shrink-0 rounded-full bg-accent", "classIf": [{"when": {"$s.spotsTaken": {"gte": "$s.spotsNeeded"}}, "class": "bg-primary"}]},
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "p", "class": "font-medium truncate", "text": "{$s.title}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{weekday:$s.startsAt} {date:$s.startsAt}, {time:$s.startsAt}–{time:$s.endsAt} · {$s.site} · {$s.volunteerRole}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "flex items-center gap-5 shrink-0", "children": [
+                  {"el": "div", "class": "w-28 hidden sm:block", "children": [
+                    {"el": "meter", "value": "$s.spotsTaken", "max": "$s.spotsNeeded", "format": "hidden", "size": "sm", "tone": "primary"}
+                  ]},
+                  {"el": "p", "class": "@statusWords w-20 text-right", "text": "{$s.spotsTaken} of {$s.spotsNeeded}"},
+                  {"el": "a", "roles": "VOLUNTEER", "class": "@pillOutline px-4 py-1.5 text-sm", "to": {"page": "shift-detail", "params": {"id": "$s.id"}}, "text": "Open"},
+                  {"el": "a", "roles": "ADMIN|COORDINATOR", "class": "@pillOutline px-4 py-1.5 text-sm", "to": {"page": "shift", "params": {"id": "$s.id"}}, "text": "Open"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "volunteer-home", "surface": "volunteer", "path": "/volunteer", "title": "Your volunteering", "roles": "VOLUNTEER", "layout": "wide", "load": {"me": {"principal": "Volunteer"}}, "view": [
+        {"el": "pageHeader", "title": "Hello, {$page.me.name}", "lead": "Your hours, your next shifts, and where a pair of hands would help this week.", "actions": [{"label": "Find a shift", "to": "open-shifts", "icon": "CalendarPlus"}]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Hours given so far", "value": "{$page.me.totalHours} h", "hint": "Counted once a coordinator confirms attendance"},
+          {"label": "Shifts booked", "entity": "Signup", "state": ["BOOKED"], "to": "my-shifts"},
+          {"label": "Shifts attended", "entity": "Signup", "state": ["ATTENDED"], "to": "my-shifts"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem]", "children": [
+          {"el": "section", "class": "min-w-0", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "You're booked in"},
+            {"el": "p", "class": "@statusWords mt-1", "text": "You can cancel your own place up to 12 hours before a shift starts."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4 border-t border-border",
+              "source": {"entity": "Signup", "filter": {"state": ["BOOKED"]}, "sort": "signedUpAt:desc", "limit": 6},
+              "as": "b",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarPlus", "title": "Nothing booked yet", "text": "Pick a packing, driving or front desk shift that suits your week.", "action": {"label": "See open shifts", "to": "open-shifts"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "a", "class": "@ruledRow gap-4 hover:bg-muted", "to": {"page": "my-signup", "params": {"id": "$b.id"}}, "children": [
+                  {"el": "span", "class": "grid", "children": [
+                    {"el": "strong", "class": "font-medium", "text": "{$b.shift}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "Signed up {date:$b.signedUpAt}"}
+                  ]},
+                  {"el": "span", "class": "text-sm font-medium text-primary", "text": "Open"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "min-w-0", "children": [
+            {"el": "div", "class": "@hairlineCard", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Still needs people"},
+              {"el": "p", "class": "@statusWords mt-1", "text": "Shifts in the next two weeks."},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-3",
+                "source": {"entity": "Shift", "range": {"days": 14}, "sort": "startsAt:asc", "limit": 5},
+                "as": "s",
+                "live": 60,
+                "empty": [
+                  {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "Every shift in the next fortnight is full. Check the calendar for later weeks."}
+                ],
+                "children": [
+                  {"el": "a", "class": "grid gap-1 border-b border-border py-3 last:border-0", "to": {"page": "shift-detail", "params": {"id": "$s.id"}}, "children": [
+                    {"el": "strong", "class": "font-medium", "text": "{$s.title}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{weekday:$s.startsAt} {date:$s.startsAt}, {time:$s.startsAt}–{time:$s.endsAt} · {$s.site}"},
+                    {"el": "use", "view": "spotRow"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "@pillOutline mt-5 inline-flex text-sm", "to": "open-shifts", "text": "All open shifts"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "open-shifts", "surface": "volunteer", "path": "/volunteer/shifts", "title": "Open shifts", "roles": "VOLUNTEER", "layout": "wide", "query": {"site": {"of": "Shift.site"}, "role": {"of": "Shift.volunteerRole"}}, "view": [
+        {"el": "pageHeader", "title": "Open shifts", "lead": "Pick a shift that still needs hands. You can cancel up to 12 hours before it starts."},
+        {"el": "filters", "page": "open-shifts", "variant": "bar", "sections": [
+          {"kind": "choice", "title": "Site", "param": "site"},
+          {"kind": "choice", "title": "Role", "param": "role"}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "mt-6 border-t border-border",
+          "live": 30,
+          "as": "s",
+          "source": {"entity": "Shift", "filter": {"where": {"site": "$query.site", "volunteerRole": "$query.role"}}, "range": {"days": 60}, "sort": "startsAt:asc", "limit": 100},
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarSearch", "title": "No shifts match right now", "text": "Clear a filter, or check the calendar for later weeks.", "action": {"label": "Open the calendar", "to": "shift-calendar"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@ruledRow gap-4 flex-wrap", "children": [
+              {"el": "div", "class": "min-w-0", "children": [
+                {"el": "a", "to": {"page": "shift-detail", "params": {"id": "$s.id"}}, "class": "font-semibold text-foreground hover:underline", "text": "{$s.title}"},
+                {"el": "p", "class": "@statusWords", "text": "{weekday:$s.startsAt} {date:$s.startsAt}, {time:$s.startsAt}–{time:$s.endsAt} · {$s.site} · {$s.volunteerRole}"},
+                {"el": "p", "when": {"$s.volunteerRole": "DRIVER"}, "class": "text-xs text-muted-foreground", "children": [{"el": "icon", "icon": "IdCard"}, " Needs a verified driving licence"]}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "span", "class": "@statusWords", "text": "{$s.spotsTaken} of {$s.spotsNeeded} filled"},
+                {"el": "form", "action": {"procedure": "signUp"}, "initial": {"shift": "$s.id"}, "children": [
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@pillAction", "text": "Sign up", "pendingText": "Signing you up…"}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "shift-detail", "surface": "volunteer", "path": "/volunteer/shifts/[id]", "title": "{$page.s.title}", "roles": "VOLUNTEER", "layout": "wide", "load": {"s": {"entity": "Shift", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "pageHeader", "back": {"to": "open-shifts", "label": "Open shifts"}, "title": "{$page.s.title}", "lead": "{weekday:$page.s.startsAt} {date:$page.s.startsAt}, {time:$page.s.startsAt}–{time:$page.s.endsAt} at the {$page.s.site}"},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_21rem]", "children": [
+          {"el": "section", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "facts", "variant": "list", "record": "$page.s", "fields": ["site", "volunteerRole", "startsAt", "endsAt", "repeats"]},
+            {"el": "div", "class": "grid gap-2", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "What to know before you come"},
+              {"el": "p", "class": "max-w-prose whitespace-pre-line text-foreground", "when": {"$page.s.notes": {"isNull": false}}, "text": "{$page.s.notes}"},
+              {"el": "p", "class": "text-muted-foreground", "when": {"$page.s.notes": {"isNull": true}}, "text": "No special instructions for this shift. Arrive ten minutes early and ask at the front for the shift lead."}
+            ]},
+            {"el": "div", "class": "@sideNote", "when": {"$page.s.volunteerRole": "DRIVER"}, "children": [
+              {"el": "p", "text": "Driver shifts need a driving licence a coordinator has verified. If yours isn't verified yet, bring it to your next shift and ask the coordinator to check it."}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid min-w-0 content-start gap-6", "children": [
+            {"el": "div", "class": "@hairlineCard grid gap-5", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Places on this shift"},
+              {"el": "use", "view": "spotRow"},
+              {"el": "p", "class": "@figureLine", "text": "{$page.s.spotsTaken} of {$page.s.spotsNeeded}"},
+              {"el": "meter", "value": "$page.s.spotsTaken", "max": "$page.s.spotsNeeded", "label": "Places filled", "format": "hidden", "tone": "primary"},
+              {"el": "form", "action": {"procedure": "signUp"}, "initial": {"shift": "$page.s.id"}, "onDone": {"to": "my-shifts"}, "when": {"$page.s.spotsTaken": {"lt": "$page.s.spotsNeeded"}}, "children": [
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@pillAction w-full", "text": "Sign up for this shift", "pendingText": "Signing you up…"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.s.spotsTaken": {"gte": "$page.s.spotsNeeded"}}, "text": "This shift is full. Have a look at other shifts that still need people."}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Changed your mind? You can cancel your own place from My shifts until 12 hours before the start."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-shifts", "surface": "volunteer", "path": "/volunteer/my-shifts", "title": "My shifts", "roles": "VOLUNTEER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My shifts", "lead": "Your places on the rota, and the hours you've given."},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "upcoming", "label": "Coming up", "count": {"entity": "Signup", "filter": {"state": ["BOOKED"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "border-t border-border",
+              "live": 30,
+              "as": "g",
+              "source": {"entity": "Signup", "filter": {"state": ["BOOKED"]}, "sort": "signedUpAt:desc", "limit": 50},
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarPlus", "title": "You're not booked on anything yet", "text": "Find a shift that still needs hands and sign up.", "action": {"label": "See open shifts", "to": "open-shifts"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow gap-4 flex-wrap", "children": [
+                  {"el": "div", "children": [
+                    {"el": "a", "to": {"page": "my-signup", "params": {"id": "$g.id"}}, "class": "font-semibold hover:underline", "text": "{$g.shift}"},
+                    {"el": "p", "class": "@statusWords", "text": "Signed up {date:$g.signedUpAt}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-3", "children": [
+                    {"el": "div", "children": [{"el": "status", "value": "$g.state", "audience": "customer"}]},
+                    {"el": "button", "action": {"transition": "signupFlow.cancel", "record": "$g"}, "class": "@pillOutline", "text": "Cancel my place", "pendingText": "Cancelling…"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "p", "class": "@sideNote mt-6", "text": "Within 12 hours of a shift, cancelling here stops working — message your coordinator instead."}
+          ]},
+          {"id": "past", "label": "Past and hours", "children": [
+            {
+              "el": "dataTable",
+              "as": "g",
+              "source": {"entity": "Signup", "filter": {"state": ["ATTENDED", "NO_SHOW", "CANCELLED"]}, "sort": "signedUpAt:desc", "limit": 100},
+              "columns": [
+                {"label": "Shift", "value": "{$g.shift}"},
+                {"label": "Status", "status": "$g.state"},
+                {"label": "Hours", "value": "{$g.hoursWorked} h", "align": "end"}
+              ],
+              "to": {"page": "my-signup", "params": {"id": "$g.id"}},
+              "empty": "No past shifts yet — your hours will show here after your first one.",
+              "caption": "Past shifts"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-signup", "surface": "volunteer", "path": "/volunteer/my-shifts/[id]", "title": "{$page.b.shift}", "roles": "VOLUNTEER", "layout": "wide", "load": {"b": {"entity": "Signup", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-shifts", "label": "My shifts"}, "title": "{$page.b.shift}", "lead": "Your place on this shift, signed up {date:$page.b.signedUpAt}."},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "section", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "div", "class": "grid gap-2", "when": {"$page.b.state": "ATTENDED"}, "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Hours you gave"},
+              {"el": "p", "class": "@tightHeadline text-primary", "text": "{$page.b.hoursWorked} h"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Thank you. These hours are added to your total."}
+            ]},
+            {"el": "div", "class": "grid gap-2", "when": {"$page.b.state": "BOOKED"}, "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "You're on the rota"},
+              {"el": "p", "class": "max-w-prose text-muted-foreground", "text": "We'll email you a reminder 24 hours before. Your hours are logged once a coordinator confirms you came."}
+            ]},
+            {"el": "div", "class": "grid gap-2", "when": {"$page.b.state": ["CANCELLED", "NO_SHOW"]}, "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "This place is closed"},
+              {"el": "p", "class": "max-w-prose text-muted-foreground", "text": "There's always another shift that needs hands."},
+              {"el": "a", "class": "@pillOutline mt-2 inline-flex w-fit", "to": "open-shifts", "text": "See open shifts"}
+            ]},
+            {"el": "facts", "variant": "list", "record": "$page.b", "fields": ["shift", "signedUpAt", "hoursWorked", "notes"]},
+            {"el": "div", "class": "grid gap-3", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "What happened so far"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "b",
+                "workflow": "signupFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid min-w-0 content-start gap-6", "children": [
+            {"el": "div", "class": "@hairlineCard grid gap-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Status"},
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.b.state", "audience": "customer", "size": "lg"}
+              ]},
+              {"el": "button", "class": "@pillOutline w-full", "action": {"transition": "signupFlow.cancel", "record": "$page.b"}, "text": "Cancel my place", "pendingText": "Cancelling…"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.b.state": "BOOKED"}, "text": "You can cancel until 12 hours before the start. After that, message your coordinator and they'll take you off the rota."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "profile", "surface": "volunteer", "path": "/volunteer/profile", "title": "Profile", "roles": "VOLUNTEER", "layout": "narrow", "load": {"me": {"principal": "Volunteer"}}, "view": [
+        {"el": "pageHeader", "lead": "Your contact details and preferred roles"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Volunteer",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["name", "email", "phone", "preferredRoles"]
+        }}
+      ]},
+      {"id": "volunteer-inbox", "surface": "volunteer", "path": "/volunteer/notifications", "title": "Notifications", "roles": "VOLUNTEER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "coordinator-dashboard", "surface": "console", "path": "/console", "title": "Who's coming", "roles": "ADMIN|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "WHO'S COMING", "lead": "The next two weeks of shifts, and the ones still short of hands.", "actions": [{"label": "New shift", "to": "shift-new", "icon": "CalendarPlus"}]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Shifts in the last 7 days", "entity": "Shift", "period": "7d"},
+          {"label": "New bookings this week", "entity": "Signup", "period": "7d", "compare": true, "to": "signups"},
+          {"label": "Places waiting to be confirmed", "entity": "Signup", "state": ["BOOKED"], "to": "signups"},
+          {"label": "Hours confirmed, last 30 days", "entity": "Signup", "metric": "sum.hoursWorked", "state": ["ATTENDED"], "period": "30d", "compare": true}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Coming up"},
+            {"el": "p", "class": "@labelPlate mt-1", "text": "Each shift with places filled against places needed."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4",
+              "live": 30,
+              "source": {"entity": "Shift", "range": {"days": 14}, "sort": "startsAt:asc", "limit": 40},
+              "as": "s",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarClock", "title": "No shifts in the next fortnight", "text": "Add one and volunteers can start signing up.", "action": {"label": "New shift", "to": "shift-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "shift", "params": {"id": "$s.id"}}, "class": "@ruledRow gap-4 hover:bg-muted px-2", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "font-medium", "text": "{$s.title}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "{weekday:$s.startsAt} {date:$s.startsAt}, {time:$s.startsAt}–{time:$s.endsAt} · {$s.site} · {$s.volunteerRole}"}
+                  ]},
+                  {"el": "span", "class": "text-right", "children": [
+                    {"el": "strong", "class": "text-lg font-semibold", "text": "{$s.spotsTaken} of {$s.spotsNeeded}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "places filled"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 flex flex-col gap-8", "children": [
+            {"el": "div", "class": "rounded-2xl bg-accent/15 border border-accent p-5", "children": [
+              {"el": "h2", "class": "font-semibold", "text": "Short of hands in the next 48 hours"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-3",
+                "live": 30,
+                "source": {"entity": "Shift", "range": {"days": 2}, "sort": "startsAt:asc", "limit": 20},
+                "as": "u",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Nothing starts in the next two days. Check the rota for later in the week."}
+                ],
+                "children": [
+                  {"el": "li", "when": {"$u.spotsTaken": {"lt": "$u.spotsNeeded"}}, "class": "border-b border-border py-3", "children": [
+                    {"el": "a", "to": {"page": "shift", "params": {"id": "$u.id"}}, "class": "flex justify-between gap-3", "children": [
+                      {"el": "span", "children": [
+                        {"el": "strong", "class": "font-medium", "text": "{$u.title}"},
+                        {"el": "br"},
+                        {"el": "small", "class": "text-muted-foreground", "text": "{weekday:$u.startsAt} {time:$u.startsAt} · {$u.site}"}
+                      ]},
+                      {"el": "span", "class": "font-semibold", "text": "{$u.spotsTaken}/{$u.spotsNeeded}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "chart", "type": "bars", "source": {"entity": "Shift", "range": {"days": 30}, "limit": 100}, "group": "site", "field": "spotsTaken", "title": "Places filled by site, next 30 days", "format": "number", "variant": "bare"},
+            {"el": "div", "class": "@sideNote", "children": [
+              {"el": "p", "text": "After a shift, confirm who came on Sign-ups and hours. Hours fill in from the shift times and you can adjust them."},
+              {"el": "a", "to": "signups", "class": "mt-2 inline-block font-medium text-foreground underline", "text": "Confirm hours"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shifts", "surface": "console", "path": "/console/shifts", "title": "Shifts", "roles": "ADMIN|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every shift with sign-ups and spots open", "actions": [{"label": "New shift", "to": "shift-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Shift",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "shift"},
+          "empty": "No shifts yet. Create the first one, or set it to repeat weekly.",
+          "facets": ["site", "volunteerRole"]
+        }}
+      ]},
+      {"id": "shift-new", "surface": "console", "path": "/console/shifts/new", "title": "New shift", "roles": "ADMIN|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "shifts", "label": "Shifts"}, "lead": "Set up a shift, once or weekly"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up a shift, once or weekly"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Shift",
+              "mode": "create",
+              "fields": ["title", "site", "volunteerRole", "startsAt", "endsAt", "spotsNeeded", "notes", "repeats", "repeatsUntil"],
+              "onSuccess": {"page": "shifts"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "shift", "surface": "console", "path": "/console/shifts/[id]", "title": "Shift", "roles": "ADMIN|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Shift", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shifts", "label": "Shifts"}, "title": "{$page.r.title}", "lead": "Who is booked and what is still open", "actions": [
+          {"label": "Edit", "to": {"page": "shift-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "signups",
+              "columns": ["volunteer", "state", "signedUpAt", "hoursWorked"],
+              "title": "Signups"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "shift-edit", "surface": "console", "path": "/console/shifts/[id]/edit", "title": "Edit shift", "roles": "ADMIN|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Shift", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "shifts", "label": "Shifts"}, "lead": "Change times, spots or notes"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change times, spots or notes"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Shift",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "site", "volunteerRole", "startsAt", "endsAt", "spotsNeeded", "notes", "repeats", "repeatsUntil"],
+              "onSuccess": {"page": "shifts"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "signups", "surface": "console", "path": "/console/signups", "title": "Sign-ups and hours", "roles": "ADMIN|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Mark who turned up and confirm hours worked"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Signup",
+          "search": true,
+          "sort": "signedUpAt:desc",
+          "rowLink": {"page": "signup"},
+          "empty": "No sign-ups yet. They appear here as volunteers book shifts.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Booked", "state": ["BOOKED"]},
+            {"label": "Attended", "state": ["ATTENDED"]},
+            {"label": "No-show", "state": ["NO_SHOW"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "signup", "surface": "console", "path": "/console/signups/[id]", "title": "Sign-up", "roles": "ADMIN|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Signup", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "signups", "label": "Sign-ups and hours"}, "title": "{$page.r.code}", "lead": "One volunteer's place on one shift", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "signupFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "signupFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "volunteers", "surface": "console", "path": "/console/volunteers", "title": "Volunteers", "roles": "ADMIN|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who gives their time", "actions": [{"label": "New volunteer", "to": "volunteer-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Volunteer",
+          "search": true,
+          "rowLink": {"page": "volunteer"},
+          "empty": "No volunteers yet. They appear when people join."
+        }}
+      ]},
+      {"id": "volunteer", "surface": "console", "path": "/console/volunteers/[id]", "title": "Volunteer", "roles": "ADMIN|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Volunteer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "volunteers", "label": "Volunteers"}, "title": "{$page.r.name}", "lead": "Contact details, licence and history", "actions": [
+          {"label": "Edit", "to": {"page": "volunteer-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "signups",
+              "columns": ["shift", "state", "hoursWorked"],
+              "title": "Signups"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "volunteer-edit", "surface": "console", "path": "/console/volunteers/[id]/edit", "title": "Edit volunteer", "roles": "ADMIN|COORDINATOR", "layout": "wide", "load": {"r": {"entity": "Volunteer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "volunteers", "label": "Volunteers"}, "lead": "Correct contact details"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Correct contact details"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Volunteer",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "email", "phone", "preferredRoles"],
+              "onSuccess": {"page": "volunteers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "volunteer-new", "surface": "console", "path": "/console/volunteers/new", "title": "Add volunteer", "roles": "ADMIN|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "volunteers", "label": "Volunteers"}, "lead": "Add someone who signed up on paper or by phone"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add someone who signed up on paper or by phone"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Volunteer",
+              "mode": "create",
+              "fields": ["name", "email", "phone", "preferredRoles"],
+              "onSuccess": {"page": "volunteers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "hours-report", "surface": "console", "path": "/console/hours", "title": "Hours report", "roles": "ADMIN|COORDINATOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "HOURS REPORT", "lead": "Confirmed volunteer hours, who turned up, and who has given the most time."},
+        {"el": "figures", "variant": "lead", "class": "mt-8", "items": [
+          {"label": "Hours confirmed, last 90 days", "entity": "Signup", "metric": "sum.hoursWorked", "state": ["ATTENDED"], "period": "90d", "compare": true},
+          {"label": "Shifts attended", "entity": "Signup", "state": ["ATTENDED"], "period": "90d"},
+          {"label": "No-shows", "entity": "Signup", "state": ["NO_SHOW"], "period": "90d"},
+          {"label": "Volunteers on the books", "entity": "Volunteer", "to": "volunteers"}
+        ]},
+        {"el": "div", "class": "mt-12", "children": [
+          {"el": "chart", "source": {"entity": "Signup", "filter": {"state": ["ATTENDED"]}, "limit": 100}, "field": "hoursWorked", "date": "attendedAt", "by": "month", "periods": 12, "mark": "column", "format": "number", "title": "Hours worked by month", "compare": true, "variant": "card"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-7", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Most hours given"},
+            {"el": "p", "class": "@labelPlate mt-1", "text": "Total confirmed hours per volunteer."},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "Volunteer", "sort": "totalHours:desc", "limit": 15},
+              "as": "v",
+              "columns": [
+                {"label": "Volunteer", "value": "{$v.name}"},
+                {"label": "Preferred roles", "value": "{$v.preferredRoles}", "hide": "md"},
+                {"label": "Hours", "value": "{$v.totalHours} h", "align": "end"}
+              ],
+              "to": {"page": "volunteer", "params": {"id": "$v.id"}},
+              "empty": "No volunteers yet. Add one from the Volunteers page.",
+              "caption": "Volunteers by hours"
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-5", "children": [
+            {"el": "chart", "type": "donut", "source": {"entity": "Signup", "filter": {"state": ["ATTENDED", "NO_SHOW"]}, "limit": 100}, "group": "state", "field": "count", "title": "Attended against no-show", "variant": "bare"},
+            {"el": "p", "class": "@sideNote mt-6", "text": "Only sign-ups you've marked attended count towards hours. Booked places still waiting are on Sign-ups and hours."}
+          ]}
+        ]}
+      ]},
+      {"id": "console-inbox", "surface": "console", "path": "/console/notifications", "title": "Alerts", "roles": "ADMIN|COORDINATOR", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "console-settings", "surface": "console", "path": "/console/settings", "title": "Settings", "roles": "ADMIN|COORDINATOR", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "SETTINGS", "lead": "Your coordinator account and how the console looks."},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "font-semibold", "text": "Your account"},
+          {"el": "facts", "class": "mt-3", "items": [
+            {"label": "Name", "value": "{$user.fullName}", "icon": "Contact"},
+            {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 @ruledRow", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-semibold", "text": "Appearance"},
+            {"el": "p", "class": "@labelPlate", "text": "Light or dark, saved on this device."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "section", "class": "mt-10 @sideNote", "children": [
+          {"el": "p", "text": "Alerts about shifts short of hands and late cancellations arrive in Alerts."},
+          {"el": "a", "to": "console-inbox", "class": "mt-2 inline-block font-medium text-foreground underline", "text": "Open alerts"}
+        ]},
+        {"el": "button", "action": "signOut", "class": "@pillOutline mt-10", "text": "Sign out"}
+      ]}
+    ],
+    "views": {
+      "spotRow": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 18, "cy": 48, "r": 12, "fill": "primary", "stroke": "none"},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 12, "fill": "primary", "stroke": "none"},
+          {"kind": "circle", "cx": 78, "cy": 48, "r": 11, "fill": "none", "stroke": "mark", "strokeWidth": 3}
+        ]}
+      ],
+      "firstLight": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M12 68 A36 36 0 0 1 84 68", "fill": "none", "stroke": "mark", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 48, "y1": 14, "x2": 48, "y2": 24, "stroke": "mark", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 8, "y1": 78, "x2": 88, "y2": 78, "stroke": "primary", "strokeWidth": 4, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-24 space-y-5", "children": [
+        {"el": "use", "view": "firstLight"},
+        {"el": "h1", "class": "ds-display text-title text-foreground", "text": "No shift on this shelf"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page you were after has moved or never existed. The rota and the how-to are still where they were."},
+        {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "home", "class": "@pillAction", "text": "Back to the start"},
+          {"el": "a", "to": "about", "class": "@pillOutline", "text": "How volunteering works"}
+        ]}
+      ]}
+    ]
+  }
+}

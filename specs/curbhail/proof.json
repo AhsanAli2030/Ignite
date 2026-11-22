@@ -1,0 +1,167 @@
+{
+  "gaps": [
+    {
+      "need": "Test C6: Booking without drop-off is refused",
+      "why": "rideFlow has no action \"requestRide\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C5: Second booking refused while one is active",
+      "why": "rideFlow has no action \"requestRide\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: Cannot approve driver without licence",
+      "why": "rideFlow has no action \"requestRide\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C11: Drivers cannot approve themselves or each other",
+      "why": "rideFlow has no action \"requestRide\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 11,
+    "failed": 10,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1392
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 20
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 53
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 60
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 806
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 433
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 49
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 38
+      },
+      {
+        "id": "DP1",
+        "name": "dispatch: the nearest free provider is offered first, and one far away is not",
+        "ok": false,
+        "ms": 203,
+        "error": "approve: expected 2xx, got 400 {\"message\":\"licencePhoto: Invalid input: expected string, received undefined\",\"statusCode\":400}"
+      },
+      {
+        "id": "DP2",
+        "name": "dispatch: an offer runs out, and taking it then is refused",
+        "ok": false,
+        "ms": 207,
+        "error": "approve: expected 2xx, got 400 {\"message\":\"licencePhoto: Invalid input: expected string, received undefined\",\"statusCode\":400}"
+      },
+      {
+        "id": "DP3",
+        "name": "dispatch: a provider cannot take an offer made to someone else",
+        "ok": false,
+        "ms": 194,
+        "error": "approve: expected 2xx, got 400 {\"message\":\"licencePhoto: Invalid input: expected string, received undefined\",\"statusCode\":400}"
+      },
+      {
+        "id": "DP4",
+        "name": "dispatch: pressing accept twice at once takes the request once",
+        "ok": false,
+        "ms": 216,
+        "error": "approve: expected 2xx, got 400 {\"message\":\"licencePhoto: Invalid input: expected string, received undefined\",\"statusCode\":400}"
+      },
+      {
+        "id": "DP5",
+        "name": "dispatch: only the people on a request can see where the provider is",
+        "ok": false,
+        "ms": 209,
+        "error": "approve: expected 2xx, got 400 {\"message\":\"licencePhoto: Invalid input: expected string, received undefined\",\"statusCode\":400}"
+      },
+      {
+        "id": "DP6",
+        "name": "dispatch: a request nobody takes ends by itself",
+        "ok": true,
+        "ms": 295
+      },
+      {
+        "id": "C1",
+        "name": "Quote for Standard 5km 10min is 1050p and no ride created",
+        "ok": false,
+        "ms": 183,
+        "error": "step 1 (GET reads/dispatch.quote): expected 2xx, got 400 {\"message\":\"\\\"pickupLat\\\" is required\",\"statusCode\":400}"
+      },
+      {
+        "id": "C38",
+        "name": "Rider and driver cannot open the earnings report",
+        "ok": false,
+        "ms": 402,
+        "error": "step 1 (GET reads/rides.report): expected 403, got 404 {\"message\":\"No read \\\"rides.report\\\"\",\"statusCode\":404}"
+      },
+      {
+        "id": "C2",
+        "name": "Minimum fare applies",
+        "ok": false,
+        "ms": 193,
+        "error": "this step needs \"on\""
+      },
+      {
+        "id": "C9",
+        "name": "Unapproved driver cannot go online",
+        "ok": false,
+        "ms": 196,
+        "error": "this step needs \"on\""
+      },
+      {
+        "id": "C12",
+        "name": "Owner approves driver with ride type, driver goes online",
+        "ok": false,
+        "ms": 189,
+        "error": "this step needs \"on\""
+      }
+    ]
+  },
+  "at": "2026-11-09T22:11:52.736Z"
+}

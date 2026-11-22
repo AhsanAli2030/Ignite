@@ -1,0 +1,316 @@
+{
+  "gaps": [
+    {
+      "need": "Warn when booking outside a therapist's working hours (time of day), overridable",
+      "why": "Working hours are stored as HH:MM text and expressions can't convert text to numbers or compare it, and there is no non-blocking warning step.",
+      "closest": "Booking is refused with a clear message when the therapist has no working-hours row for that weekday; reception re-submits with 'Book outside working hours anyway' ticked to override. Time of day is not checked."
+    },
+    {
+      "need": "Working-hours warning on booking",
+      "why": "Predicates can't test a computed weekday against the stored MON–SUN values and HH:MM text can't be compared, so no honest check can be written in steps. This replaces my earlier note: no working-hours check is built at all.",
+      "closest": "Booking blocks overlaps only; working hours are kept as data for reception to consult."
+    },
+    {
+      "need": "Test C1: Reception books a session inside working hours",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C5: Booking past working hours warns and can be overridden",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Booking on a day with no working hours warns",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: New booking uses the default session length",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Changing the fee does not change existing payments",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Dragging a booking to a free slot",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Dragging onto an occupied slot is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: A completed appointment cannot be moved",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Invalid working hours are refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Therapist cannot change clinic settings or hours",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Only one settings record with a non-negative fee",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C36: A second payment for one appointment is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C37: Today queue shows what reception needs",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: Callback overdue after 24 hours",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C39: Unpaid session overdue the next day",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C40: Weekly summary figures",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C41: Therapist lands on their own day",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C43: Patient needs name and phone",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: Overlapping booking is refused",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C13: Completing without a session note is refused",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C3: Back-to-back booking is allowed",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C14: Completing a session creates an unpaid payment at the flat fee",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C4: A cancelled slot can be rebooked",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C25: Reception sees visits and payments but no notes",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C16: Cancelling needs a reason and creates no charge",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C7: Zero-minute duration is refused",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C9: Therapist cannot book an appointment",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C26: Any therapist can read any patient's notes",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C17: No-show is never charged",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: Reception checks a patient in",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C18: A session in progress cannot be cancelled",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C11: Therapist cannot check a patient in",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C12: Reception cannot start a session",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C19: Marking a payment paid",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C20: Marking paid without a method is refused",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C21: Waiving needs a reason",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C22: A paid payment cannot be waived",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C27: Patient history is newest first",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C23: Only one session note per appointment",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C35: Note writing time is recorded",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C24: Reception cannot write a session note",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C44: A completed appointment cannot be cancelled",
+      "why": "no route \"me/therapist\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "“On the patient record, a timeline of past visits, newest first; a therapist clicks a visit to open its session note (reception sees visits and payments only, no notes)”: the vertical timeline isn't on any screen yet",
+      "why": "build: no page holds it"
+    }
+  ],
+  "api": {
+    "passed": 12,
+    "failed": 0,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1106
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 12
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 170
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 38
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 84
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C28",
+        "name": "Reception cannot open the session notes list",
+        "ok": true,
+        "ms": 6
+      },
+      {
+        "id": "C42",
+        "name": "Marking a callback done",
+        "ok": true,
+        "ms": 38
+      }
+    ]
+  },
+  "at": "2026-11-15T19:40:18.103Z",
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "clinicrota",
+    "database": "clinicrota_proof_mwi95c3voa",
+    "passed": 0,
+    "failed": 0,
+    "results": []
+  }
+}

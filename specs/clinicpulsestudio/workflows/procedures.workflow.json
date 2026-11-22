@@ -1,0 +1,17 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "setPatientLocation",
+    "label": "Set home location",
+    "subject": "Patient",
+    "roles": "RECEPTIONIST",
+    "input": {"latitudeE6": {"type": "int", "required": true, "min": -90000000, "max": 90000000, "label": "Latitude (degrees x 1,000,000)"}, "longitudeE6": {
+      "type": "int",
+      "required": true,
+      "min": -180000000,
+      "max": 180000000,
+      "label": "Longitude (degrees x 1,000,000)"
+    }},
+    "steps": [{"set": {"latitudeE6": "$input.latitudeE6", "longitudeE6": "$input.longitudeE6"}}],
+    "ui": {"successToast": "Location saved."}
+  }
+]}

@@ -1,0 +1,134 @@
+{"actors": {}, "cases": [
+  {"id": "C25", "title": "Cancel without reason or too late is refused", "rules": ["R16"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"read": "Job", "on": "seed-job-1", "as": "o", "save": "j1"},
+    {"as": "o", "do": "jobFlow.cancel", "on": "$j1", "with": {}, "expect": "refused"},
+    {"read": "Job", "on": "seed-job-1", "as": "o", "save": "j1b", "check": [{"path": "$j1b.state", "equals": "NEW"}]},
+    {"read": "Job", "on": "seed-job-3", "as": "o", "save": "j3"},
+    {"as": "o", "do": "jobFlow.cancel", "on": "$j3", "with": {"note": "Customer changed their mind"}, "expect": "refused"},
+    {"read": "Job", "on": "seed-job-3", "as": "o", "save": "j3b", "check": [{"path": "$j3b.state", "equals": "ON_SITE"}]}
+  ]},
+  {"id": "C13", "title": "Completing with no hours is refused", "rules": ["R8"], "actors": {"d": {"role": "PLUMBER"}}, "steps": [
+    {"read": "Job", "on": "seed-job-3", "as": "d", "save": "j"},
+    {"as": "d", "do": "jobFlow.complete", "on": "$j", "expect": "refused"},
+    {"read": "Job", "on": "$j", "as": "d", "save": "after", "check": [{"path": "$after.state", "equals": "ON_SITE"}]}
+  ]},
+  {
+    "id": "C14",
+    "title": "Dave completes the job",
+    "rules": ["R8", "R10", "R18", "R3"],
+    "actors": {"d": {"role": "PLUMBER"}},
+    "steps": [
+      {"read": "Job", "on": "seed-job-3", "as": "d", "save": "j"},
+      {"as": "d", "do": "recordWork", "on": "$j", "with": {"hoursWorked": 2}},
+      {"as": "d", "do": "jobFlow.complete", "on": "$j"},
+      {"read": "Job", "on": "$j", "as": "d", "save": "after", "check": [
+        {"path": "$after.state", "equals": "COMPLETED"},
+        {"path": "$after.completedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C15",
+    "title": "Part charge adds 20%",
+    "rules": ["R11"],
+    "actors": {"o": {"role": "OFFICE"}},
+    "steps": [
+      {"read": "Job", "on": "seed-job-1", "as": "o", "save": "j"},
+      {"as": "o", "do": "addPart", "on": "$j", "with": {"description": "Tap cartridge {uid}", "quantity": 2, "unitCost": 1250}},
+      {"list": "PartUsed", "query": {"description": "Tap cartridge {uid}"}, "as": "o", "save": "rows", "check": [
+        {"path": "$rows.total", "equals": 1},
+        {"path": "$rows.data.0.chargeToCustomer", "equals": 3000}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C16", "title": "Part charge rounds to the penny", "rules": ["R11"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"read": "Job", "on": "seed-job-1", "as": "o", "save": "j"},
+    {"as": "o", "do": "addPart", "on": "$j", "with": {"description": "Part {uid}", "quantity": 1, "unitCost": 999}},
+    {"list": "PartUsed", "query": {"description": "Part {uid}"}, "as": "o", "save": "rows", "check": [
+      {"path": "$rows.total", "equals": 1},
+      {"path": "$rows.data.0.chargeToCustomer", "equals": 1199}
+    ]}
+  ]},
+  {"id": "C17", "title": "Part with zero quantity is refused", "rules": ["R28"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"read": "Job", "on": "seed-job-1", "as": "o", "save": "j"},
+    {"as": "o", "do": "addPart", "on": "$j", "with": {"description": "Bad part {uid}", "quantity": 0, "unitCost": 500}, "expect": "refused"},
+    {"as": "o", "do": "addPart", "on": "$j", "with": {"description": "Bad part {uid}", "quantity": 1, "unitCost": -100}, "expect": "refused"},
+    {"list": "PartUsed", "query": {"description": "Bad part {uid}"}, "as": "o", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {
+    "id": "C18",
+    "title": "Office invoices a completed job",
+    "rules": ["R12", "R13", "R2", "R17"],
+    "actors": {"o": {"role": "OFFICE"}},
+    "steps": [
+      {"read": "Job", "on": "seed-job-3", "as": "o", "save": "j"},
+      {"as": "o", "do": "addPart", "on": "$j", "with": {"description": "Tap cartridge {uid}", "quantity": 2, "unitCost": 1250}},
+      {"as": "o", "do": "jobFlow.invoice", "on": "$j"},
+      {"read": "Job", "on": "$j", "as": "o", "save": "after", "check": [{"path": "$after.state", "equals": "INVOICED"}]},
+      {"list": "Invoice", "query": {"job": "seed-job-3"}, "as": "o", "save": "inv", "check": [
+        {"path": "$inv.total", "equals": 1},
+        {"path": "$inv.data.0.labour", "equals": 13000},
+        {"path": "$inv.data.0.parts", "equals": 3000},
+        {"path": "$inv.data.0.subtotal", "equals": 16000},
+        {"path": "$inv.data.0.vat", "equals": 3200},
+        {"path": "$inv.data.0.total", "equals": 19200},
+        {"path": "$inv.data.0.number", "isNull": false},
+        {"path": "$inv.data.0.issuedOn", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C19", "title": "Invoice only for completed jobs, once", "rules": ["R13"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"read": "Job", "on": "seed-job-1", "as": "o", "save": "newJob"},
+    {"as": "o", "do": "jobFlow.invoice", "on": "$newJob", "expect": "refused"},
+    {"read": "Job", "on": "seed-job-3", "as": "o", "save": "inv"},
+    {"as": "o", "do": "jobFlow.invoice", "on": "$inv", "expect": "refused"},
+    {"list": "Invoice", "query": {"job": "seed-job-3"}, "as": "o", "save": "rows", "check": [{"path": "$rows.total", "equals": 1}]}
+  ]},
+  {"id": "C20", "title": "Plumber can't invoice", "rules": ["R2"], "actors": {"d": {"role": "PLUMBER"}}, "steps": [
+    {"read": "Job", "on": "seed-job-4", "as": "d", "save": "j"},
+    {"as": "d", "do": "jobFlow.invoice", "on": "$j", "expect": 403},
+    {"as": "d", "do": "jobFlow.markPaid", "on": "$j", "with": {"paymentMethod": "CASH", "paidOn": "now"}, "expect": 403},
+    {"read": "Job", "on": "$j", "as": "d", "save": "after", "check": [{"path": "$after.state", "equals": "COMPLETED"}]}
+  ]},
+  {
+    "id": "C22",
+    "title": "Office records payment",
+    "rules": ["R15", "R2", "R14"],
+    "actors": {"o": {"role": "OFFICE"}},
+    "steps": [
+      {"read": "Job", "on": "seed-job-3", "as": "o", "save": "j"},
+      {"as": "o", "do": "jobFlow.markPaid", "on": "$j", "with": {"paymentMethod": "BANK_TRANSFER", "paidOn": "now+7d"}},
+      {"read": "Job", "on": "$j", "as": "o", "save": "after", "check": [{"path": "$after.state", "equals": "PAID"}]},
+      {"list": "Invoice", "query": {"job": "seed-job-3"}, "as": "o", "save": "inv", "check": [
+        {"path": "$inv.data.0.total", "equals": 19200},
+        {"path": "$inv.data.0.paymentMethod", "equals": "BANK_TRANSFER"},
+        {"path": "$inv.data.0.paidOn", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C23", "title": "Payment without a method is refused", "rules": ["R15"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"read": "Job", "on": "seed-job-4", "as": "o", "save": "j"},
+    {"as": "o", "do": "jobFlow.invoice", "on": "$j"},
+    {"as": "o", "do": "jobFlow.markPaid", "on": "$j", "with": {"paidOn": "now"}, "expect": "refused"},
+    {"read": "Job", "on": "$j", "as": "o", "save": "after", "check": [{"path": "$after.state", "equals": "INVOICED"}]}
+  ]},
+  {
+    "id": "C24",
+    "title": "Office cancels an assigned job",
+    "rules": ["R16"],
+    "actors": {"o": {"role": "OFFICE"}},
+    "steps": [
+      {"read": "Job", "on": "seed-job-2", "as": "o", "save": "j"},
+      {"as": "o", "do": "jobFlow.cancel", "on": "$j", "with": {"note": "Customer fixed it themselves"}},
+      {"read": "Job", "on": "$j", "as": "o", "save": "after", "check": [
+        {"path": "$after.state", "equals": "CANCELLED"},
+        {"path": "$after.cancelReason", "equals": "Customer fixed it themselves"}
+      ]}
+    ],
+    "browser": true
+  }
+]}

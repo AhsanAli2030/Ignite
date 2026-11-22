@@ -1,0 +1,54 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C25", "title": "Past deliver-by is refused", "rules": ["R17", "R28"], "actors": {"d": {"role": "DISPATCHER"}}, "steps": [
+    {
+      "as": "d",
+      "do": "createJob",
+      "with": {"customerName": "Past Test {uid}", "pickupAddress": "1 Test Street", "deliveryAddress": "9 Test Road", "receiverName": "Test Receiver", "deliverBy": "now-1h"},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C1",
+    "title": "Dispatcher creates a job",
+    "rules": ["R5", "R13", "R16"],
+    "actors": {"disp": {"role": "DISPATCHER"}},
+    "steps": [
+      {
+        "as": "disp",
+        "do": "createJob",
+        "with": {"customerName": "Test Co {uid}", "pickupAddress": "1 Pickup St", "deliveryAddress": "9 Delivery Rd", "receiverName": "J Smith", "deliverBy": "now+4h"},
+        "save": "job"
+      },
+      {"read": "Job", "on": "$job", "as": "disp", "save": "row", "check": [
+        {"path": "$row.state", "equals": "NEW"},
+        {"path": "$row.attempts", "equals": 0},
+        {"path": "$row.barcode", "isNull": false},
+        {"path": "$row.reference", "isNull": false},
+        {"path": "$row.trackingCode", "isNull": false},
+        {"path": "$row.deliveryAddress", "equals": "9 Delivery Rd"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C16", "title": "Skipping steps is refused", "rules": ["R11"], "actors": {"d": {"role": "DISPATCHER"}}, "steps": [
+    {
+      "as": "d",
+      "do": "createJob",
+      "with": {"customerName": "Cust {uid}", "pickupAddress": "1 Test Street", "deliveryAddress": "9 Test Road", "receiverName": "Rec {uid}", "receiverPhone": "+447700900016", "deliverBy": "now+5h"},
+      "save": "job"
+    },
+    {"as": "d", "do": "jobFlow.startDelivery", "on": "$job", "expect": "refused"},
+    {"read": "Job", "on": "$job", "as": "d", "save": "r", "check": [{"path": "$r.state", "equals": "NEW"}]}
+  ]},
+  {"id": "C22", "title": "A driver can't move another driver's job", "rules": ["R18"], "actors": {"d": {"role": "DISPATCHER"}, "v": {"role": "DRIVER"}}, "steps": [
+    {
+      "as": "d",
+      "do": "createJob",
+      "with": {"customerName": "Cust {uid}", "pickupAddress": "1 Test Street", "deliveryAddress": "9 Test Road", "receiverName": "Rec {uid}", "receiverPhone": "+447700900022", "deliverBy": "now+5h"},
+      "save": "job"
+    },
+    {"as": "d", "do": "jobFlow.assign", "on": "$job", "with": {"driver": "ref:Driver:name=Kenji Lindqvist", "stopOrder": 22}},
+    {"as": "v", "do": "jobFlow.pickUp", "on": "$job", "with": {"barcode": "BC22{uid}"}, "expect": 403},
+    {"read": "Job", "on": "$job", "as": "d", "save": "r", "check": [{"path": "$r.state", "equals": "ASSIGNED"}]}
+  ]}
+]}

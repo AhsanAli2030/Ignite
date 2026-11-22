@@ -32,11 +32,15 @@ enum JobStatus {
 
 /// SPEC: the data model and workflows, written in parallel and checked (the Spec stage);
 /// BUILD: the rest of the app from an approved spec, generated and started;
-/// CHANGE: a change the person asked for in the Preview, applied to the running app.
+/// CHANGE: a change the person asked for in the Preview, applied to the running app;
+/// EXPLORE: a website started from a URL, read into its brief (its ports are 0: it serves nothing).
 enum JobKind {
   SPEC
   BUILD
   CHANGE
+  EXPLORE
+  /// the app's look, designed when its interview finishes and kept in the Brief
+  LOOK
 }
 
 enum ArtifactKind {
@@ -75,6 +79,7 @@ enum UsageStage {
   SPEC
   BUILD
   CHANGE
+  EXPLORE
 }
 
 /// What the AI spent on a project: one row per model per finished call (an interview turn, a spec
@@ -123,6 +128,8 @@ model Message {
   control     Json?
   /// The words of the question it is about (1 to 4 words that occur in it); null for none.
   focus       String?
+  /// The App interview's form on this message: { kind: questions | answers | done, … } (studio-shared interview.ts).
+  form        Json?
   createdAt   DateTime    @default(now())
 
   @@index([projectId, createdAt])

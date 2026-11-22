@@ -33,6 +33,7 @@ export const SITE_SPECS = path.join(REPO, 'site-specs');
 export const GEN_SITES = path.join(REPO, 'gen-sites');
 const SITE_BUILDER = path.join(BUILDER_DIR, 'src', 'site');
 export const SITE_INTERVIEWER_ENTRY = path.join(SITE_BUILDER, 'interviewer.ts');
+export const SITE_EXPLORE_ENTRY = path.join(SITE_BUILDER, 'explore-run.ts');
 export const SITE_PLAN_ENTRY = path.join(SITE_BUILDER, 'plan-run.ts');
 export const SITE_BUILD_ENTRY = path.join(SITE_BUILDER, 'build-run.ts');
 export const SITE_CHANGE_ENTRY = path.join(SITE_BUILDER, 'change-run.ts');
@@ -108,6 +109,25 @@ export const withKey = (forInterview: boolean) => claudeAuth() === 'api-key' || 
 export function claudeProblem(forInterview = false): string | null {
   if (withKey(forInterview) && !anthropicKey()) return `STUDIO_CLAUDE_AUTH is ${claudeAuth()} but ANTHROPIC_API_KEY is missing from studio/api/.env.`;
   return null;
+}
+
+/** The design library's and the kit blocks' settings, read from studio/api/.env: runners only inherit the shell basics, so they are passed on. */
+const DESIGN_LIBRARY_SETTINGS = ['STUDIO_DESIGN_LIBRARY', 'STUDIO_DESIGN_MATCH_AT', 'STUDIO_DESIGN_REUSE_CAP', 'STUDIO_DESIGN_BUILTINS', 'STUDIO_KIT_BLOCKS', 'STUDIO_QUALITY'] as const;
+export function designLibraryEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const k of DESIGN_LIBRARY_SETTINGS) if (process.env[k]) env[k] = process.env[k];
+  return env;
+}
+
+/**
+ * The two Build switches studio/api/.env can set: STUDIO_LIVE=off (no live app and page photographs while the pages are
+ * written) and STUDIO_QUALITY=off (no rendered checks and polish round). The pages builder runs with a bare environment, so
+ * they are passed on by name; nothing else of the design library's settings reaches it.
+ */
+export function buildSkipEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const k of ['STUDIO_LIVE', 'STUDIO_QUALITY'] as const) if (process.env[k]) env[k] = process.env[k];
+  return env;
 }
 
 /**

@@ -1,0 +1,1105 @@
+{
+  "version": 2,
+  "app": {"name": "replyhub", "title": "Replyhub", "description": "I need a helpdesk where agents answer tickets fast, with good tools for replying and collaborating.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5530, "apiPort": 5531}},
+  "backend": {
+    "roles": [
+      {"name": "AGENT", "label": "Agent", "staff": true, "description": "Answers tickets, uses saved replies, leaves internal notes"},
+      {"name": "TEAM_LEAD", "label": "Team lead", "staff": true, "description": "Assigns tickets, watches waiting times, manages saved replies"}
+    ],
+    "entities": [
+      {
+        "model": "Ticket",
+        "label": ["code", "subject"],
+        "fields": {"code": "string!unique", "subject": "string", "description": "text", "customerName": "string", "customerEmail": "string", "channel": {"values": ["EMAIL", "WEB_FORM"], "default": "EMAIL"}, "priority": {"values": ["LOW", "NORMAL", "HIGH", "URGENT"], "default": "NORMAL"}, "assignee": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "assignedTickets"}, "assignedAt": "datetime?", "receivedAt": "datetime?", "responseDueAt": "datetime=now", "firstResponseAt": "datetime?", "lastCustomerReplyAt": "datetime?", "solvedAt": "datetime?", "closedAt": "datetime?", "previousTicket": {
+          "relation": "Ticket",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "followUps"
+        }},
+        "system": ["code", "assignedAt", "receivedAt", "responseDueAt", "firstResponseAt", "lastCustomerReplyAt", "solvedAt", "closedAt"],
+        "numbering": {"field": "code", "prefix": "TK-", "pad": 5, "start": 1001},
+        "api": {"list": "AGENT|TEAM_LEAD|ADMIN", "detail": "AGENT|TEAM_LEAD|ADMIN", "create": "AGENT|TEAM_LEAD|ADMIN", "update": "AGENT|TEAM_LEAD|ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["code", "subject", "customerName", "priority", "assignee", "responseDueAt"],
+          "form": ["subject", "description", "customerName", "customerEmail", "channel", "priority", "previousTicket"],
+          "search": ["code", "subject", "customerName", "customerEmail"],
+          "dateField": "receivedAt"
+        },
+        "detail": {"include": {"replies": ["body", "isInternal", "fromCustomer", "author", "sentAt"]}}
+      },
+      {
+        "model": "Reply",
+        "label": ["ticket", "sentAt"],
+        "fields": {
+          "ticket": {"relation": "Ticket", "onDelete": "Restrict", "inverse": "replies"},
+          "body": "text",
+          "isInternal": "boolean=false",
+          "fromCustomer": "boolean=false",
+          "author": "string?",
+          "authorUser": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "replies"},
+          "sentAt": "datetime=now",
+          "mentions": "string?"
+        },
+        "system": ["authorUser", "sentAt"],
+        "api": {"list": "AGENT|TEAM_LEAD|ADMIN", "detail": "AGENT|TEAM_LEAD|ADMIN", "create": "AGENT|TEAM_LEAD|ADMIN", "update": "TEAM_LEAD|ADMIN", "delete": "TEAM_LEAD|ADMIN"},
+        "ui": {"list": ["ticket", "author", "isInternal", "fromCustomer", "sentAt"], "form": ["ticket", "body", "isInternal", "mentions"], "search": ["body", "author"], "dateField": "sentAt", "filters": {"internal": {"field": "isInternal", "op": "eq"}}},
+        "detail": {"include": {
+          "attachments": ["fileName", "file", "uploadedAt"],
+          "reactions": ["emoji", "reactedBy", "reactedAt"]
+        }}
+      },
+      {
+        "model": "SavedReply",
+        "label": ["title"],
+        "fields": {"title": "string!unique", "body": "text", "category": "string?"},
+        "api": {"list": "AGENT|TEAM_LEAD|ADMIN", "detail": "AGENT|TEAM_LEAD|ADMIN", "create": "TEAM_LEAD|ADMIN", "update": "TEAM_LEAD|ADMIN", "delete": "TEAM_LEAD|ADMIN"},
+        "ui": {"list": ["title", "category"], "form": ["title", "category", "body"], "search": ["title", "category", "body"]}
+      },
+      {
+        "model": "Attachment",
+        "label": ["fileName"],
+        "fields": {"reply": {"relation": "Reply", "onDelete": "Cascade", "inverse": "attachments"}, "file": "string", "fileName": "string", "uploadedAt": "datetime=now"},
+        "system": ["uploadedAt"],
+        "api": {"list": "AGENT|TEAM_LEAD|ADMIN", "detail": "AGENT|TEAM_LEAD|ADMIN", "create": "AGENT|TEAM_LEAD|ADMIN", "update": "TEAM_LEAD|ADMIN", "delete": "TEAM_LEAD|ADMIN"},
+        "ui": {"list": ["file", "fileName", "reply", "uploadedAt"], "form": ["reply", "file", "fileName"], "search": ["fileName"], "dateField": "uploadedAt"}
+      },
+      {
+        "model": "Mention",
+        "label": ["reply", "user"],
+        "fields": {"reply": {"relation": "Reply", "onDelete": "Cascade", "inverse": "mentionRows"}, "user": {"relation": "User", "onDelete": "Cascade", "inverse": "mentions"}, "notifiedAt": "datetime?"},
+        "system": ["notifiedAt"],
+        "unique": [["reply", "user"]],
+        "api": {"list": "AGENT|TEAM_LEAD|ADMIN", "detail": "AGENT|TEAM_LEAD|ADMIN", "create": "AGENT|TEAM_LEAD|ADMIN", "delete": "TEAM_LEAD|ADMIN"},
+        "ui": {"list": ["reply", "user", "notifiedAt"], "form": ["reply", "user"]}
+      },
+      {
+        "model": "NoteReaction",
+        "label": ["emoji", "reactedBy"],
+        "fields": {"reply": {"relation": "Reply", "onDelete": "Cascade", "inverse": "reactions"}, "emoji": {"values": ["THUMBS_UP", "HEART", "EYES", "CHECK", "CELEBRATE"]}, "reactedBy": {"relation": "User", "onDelete": "Cascade", "inverse": "noteReactions"}, "reactedAt": "datetime=now"},
+        "system": ["reactedAt"],
+        "unique": [["reply", "reactedBy", "emoji"]],
+        "api": {"list": "AGENT|TEAM_LEAD|ADMIN", "detail": "AGENT|TEAM_LEAD|ADMIN", "create": "AGENT|TEAM_LEAD|ADMIN", "delete": "TEAM_LEAD|ADMIN"},
+        "ui": {"list": ["reply", "emoji", "reactedBy", "reactedAt"], "form": ["reply", "emoji", "reactedBy"], "dateField": "reactedAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "geist", "mode": "light", "radius": "md"},
+    "brand": {"name": "Replyhub", "tagline": "Answer fast, before the clock runs out", "logoIcon": "MessageSquareReply"},
+    "design": {
+      "colors": {"background": "#F4EFE6", "foreground": "#1F1D1A", "primary": "#1646A8", "primaryForeground": "#FFFFFF", "card": "#FFFCF7", "muted": "#E9E2D5", "mutedForeground": "#5E5A53", "accent": "#1646A8", "border": "#D9D0C0", "dark": {
+        "background": "#171613",
+        "foreground": "#F0EDE6",
+        "primary": "#6AA0FF",
+        "primaryForeground": "#0B1220",
+        "card": "#201F1B",
+        "muted": "#2B2924",
+        "mutedForeground": "#B5B0A6",
+        "accent": "#7DAAFF",
+        "border": "#3A3731"
+      }},
+      "typography": {"heading": "zilla-slab", "body": "geist", "headingWeight": 600, "headingTracking": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"softCard": "bg-card border border-border rounded-2xl p-6 shadow-sm", "largeCard": "bg-card border border-border rounded-3xl p-8 shadow-sm", "trackedBody": "tracking-wide text-foreground leading-relaxed", "quietNote": "text-sm tracking-wide text-muted-foreground", "figureLine": "border-t border-border pt-4 tracking-wide", "labelPlate": "inline-block rounded-md bg-muted px-2 py-1 text-xs tracking-wide text-muted-foreground", "blueAction": "bg-primary text-primary-foreground rounded-xl px-6 py-4 font-medium tracking-wide", "whiteAction": "bg-background text-primary border border-border rounded-xl px-6 py-4 font-medium tracking-wide", "ruledRow": "border-b border-border py-4 tracking-wide", "tintBand": "bg-muted rounded-3xl p-8 lg:p-12", "fieldGroup": "grid gap-4 rounded-2xl border border-border bg-card p-6", "sectionTitle": "text-foreground text-2xl font-semibold tracking-wide"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-foreground tracking-wide font-semibold",
+          "lead": "text-muted-foreground tracking-wide"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border rounded-2xl shadow-sm",
+          "title": "text-foreground font-semibold tracking-wide"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "tracking-wide"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-muted-foreground text-xs tracking-wide",
+          "row": "border-b border-border"
+        }},
+        "calendar": {"variant": "year", "parts": {
+          "day": "text-foreground hover:bg-muted",
+          "header": "text-foreground font-semibold"
+        }},
+        "gallery": {"variant": "carousel", "parts": {
+          "tile": "border border-border rounded-xl",
+          "caption": "text-muted-foreground text-sm"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "bg-primary text-primary-foreground",
+          "weekday": "text-muted-foreground text-xs"
+        }},
+        "filters": {"variant": "bar", "parts": {
+          "pill": "border border-border bg-card text-foreground",
+          "bar": "border-b border-border"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "total": "text-foreground font-semibold tabular-nums",
+          "title": "text-muted-foreground text-sm",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "text-foreground font-semibold",
+          "label": "text-muted-foreground tracking-wide"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground tracking-wide font-semibold"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm tracking-wide text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "chat": {"variant": "split", "parts": {
+          "bubble": "bg-card border border-border text-foreground",
+          "sender": "text-muted-foreground text-xs",
+          "list": "border-r border-border"
+        }},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted rounded-xl",
+          "card": "bg-card border border-border rounded-lg shadow-sm",
+          "columnTitle": "text-foreground font-semibold",
+          "due": "text-primary tabular-nums"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary", "group": "text-foreground font-semibold"}},
+        "attachments": {"variant": "inline", "parts": {
+          "chip": "bg-muted text-foreground border border-border",
+          "name": "text-foreground text-sm"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-b border-border",
+          "unreadDot": "bg-primary",
+          "itemTitle": "text-foreground font-medium"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background border-b border-border"}},
+        "thread": {"variant": "cards"},
+        "tabs": {"variant": "underline"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 lg:px-8 py-12", "narrow": "max-w-3xl mx-auto px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "landing": {"AGENT": "my-queue", "TEAM_LEAD": "overview", "ADMIN": "overview", "*": "home"}},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto grid h-14 max-w-7xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-6 lg:px-8", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "variant": "sheet", "side": "left"},
+                {"el": "brand", "variant": "inline"}
+              ]},
+              {"el": "navLinks", "variant": "plain", "class": "text-sm", "label": "Support", "links": [
+                {"label": "How we reply", "to": "home", "exact": true},
+                {"label": "Contact support", "to": "contact"}
+              ]},
+              {"el": "div", "class": "flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-24 border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-7xl gap-10 px-6 py-14 lg:grid-cols-[2fr_3fr] lg:px-8", "children": [
+              {"el": "div", "class": "grid content-start gap-3", "children": [
+                {"el": "brand", "variant": "inline"},
+                {"el": "p", "class": "@quietNote max-w-xs", "text": "The shop's support team. Every request is timed from its priority and answered by a person, by email."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Support", "lines": [
+                  {"label": "Contact support", "to": "contact"},
+                  {"label": "After you write", "to": "contact-sent"}
+                ]},
+                {"title": "Reply times", "lines": [
+                  {"label": "Urgent · within 1 hour"},
+                  {"label": "High · within 4 hours"},
+                  {"label": "Normal · within 8 hours"},
+                  {"label": "Low · within 24 hours"}
+                ]},
+                {"title": "For the team", "lines": [
+                  {"label": "Staff sign-in", "to": "login", "when": "signedOut"},
+                  {"label": "Open the desk", "to": "my-queue", "when": "signedIn"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto max-w-7xl border-t border-border px-6 py-6 lg:px-8", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "AGENT|TEAM_LEAD|ADMIN", "basePath": "/desk", "home": "my-queue", "menu": "desk", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Desk", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "inline"}]},
+            {"el": "navLinks", "variant": "list", "menu": "desk", "label": "Desk", "class": "px-2 py-4 flex-1"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-4 py-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "bell"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "mobileNav", "menu": "desk", "label": "Menu"},
+              {"el": "brand", "variant": "inline"}
+            ]},
+            {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "bell"}, {"el": "accountMenu", "variant": "face", "face": "circle"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 flex items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "@quietNote", "text": "Replyhub desk · every clock counts down to a ticket's response deadline"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Contact support", "page": "contact"}], "notifications": {"roles": "AGENT|TEAM_LEAD|ADMIN", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "KeyRound"}],
+      "byRole": {
+        "AGENT": [
+          {"label": "My queue", "page": "my-queue", "icon": "Inbox"},
+          {"label": "Notifications", "page": "inbox", "icon": "BellRing"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "TEAM_LEAD": [
+          {"label": "Overview", "page": "overview", "icon": "Gauge"},
+          {"label": "Weekly report", "page": "weekly-report", "icon": "ChartLine"},
+          {"label": "Notifications", "page": "inbox", "icon": "BellRing"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "ADMIN": [
+          {"label": "Overview", "page": "overview", "icon": "Gauge"},
+          {"label": "All tickets", "page": "tickets", "icon": "Ticket"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Replyhub", "about": "Fast, friendly answers from the support team.", "columns": [
+      {"title": "Support", "links": [
+        {"label": "Contact support", "page": "contact"},
+        {"label": "Staff sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {"desk": [
+      {"label": "Work", "items": [
+        {"label": "My queue", "page": "my-queue", "icon": "Inbox", "roles": "AGENT|TEAM_LEAD|ADMIN", "badge": {"entity": "Ticket", "states": ["NEW"]}},
+        {"label": "My day", "page": "agent-dashboard", "icon": "Sunrise", "roles": "AGENT"},
+        {"label": "Overview", "page": "overview", "icon": "Gauge", "roles": "TEAM_LEAD|ADMIN"},
+        {"label": "Ticket board", "page": "ticket-board", "icon": "Columns3"},
+        {"label": "All tickets", "page": "tickets", "icon": "Ticket"},
+        {"label": "Unassigned", "page": "unassigned", "icon": "UserX", "roles": "TEAM_LEAD|ADMIN", "badge": {"entity": "Ticket", "states": ["NEW"]}},
+        {"label": "Notifications", "page": "inbox", "icon": "BellRing", "badge": "unread"}
+      ]},
+      {"label": "Conversations", "items": [
+        {"label": "All replies", "page": "replies", "icon": "MessagesSquare"},
+        {"label": "Internal notes", "page": "notes", "icon": "StickyNote"}
+      ]},
+      {"label": "Library", "items": [{"label": "Saved replies", "page": "saved-replies", "icon": "BookText"}]},
+      {"label": "Insight", "items": [
+        {"label": "Weekly report", "page": "weekly-report", "icon": "ChartLine", "roles": "TEAM_LEAD|ADMIN"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Ticket": {"name": "Ticket", "plural": "Tickets", "icon": "Ticket"}, "Reply": {"name": "Reply", "plural": "Replies", "icon": "MessageSquare"}, "SavedReply": {"name": "Saved reply", "plural": "Saved replies", "icon": "BookText"}, "Attachment": {"name": "Attachment", "plural": "Attachments", "icon": "Paperclip"}, "Mention": {"name": "Mention", "plural": "Mentions", "icon": "AtSign"}, "NoteReaction": {"name": "Reaction", "plural": "Reactions", "icon": "SmilePlus"}},
+      "states": {"ticketFlow": {
+        "NEW": {"text": "New", "tone": "info", "icon": "Sparkles"},
+        "OPEN": {"text": "Open", "tone": "primary", "icon": "CircleDot"},
+        "WAITING_ON_CUSTOMER": {"text": "Waiting on customer", "tone": "warning", "icon": "Hourglass"},
+        "SOLVED": {"text": "Solved", "tone": "success", "icon": "CircleCheck"},
+        "CLOSED": {"text": "Closed", "tone": "muted", "icon": "Archive"}
+      }},
+      "enums": {"Ticket.channel": {"EMAIL": {"text": "Email", "icon": "Mail"}, "WEB_FORM": {"text": "Web form", "icon": "Globe"}}, "Ticket.priority": {"LOW": {"text": "Low"}, "NORMAL": {"text": "Normal"}, "HIGH": {"text": "High"}, "URGENT": {"text": "Urgent"}}, "NoteReaction.emoji": {
+        "THUMBS_UP": {"text": "Thumbs up"},
+        "HEART": {"text": "Heart"},
+        "EYES": {"text": "Eyes"},
+        "CHECK": {"text": "Check"},
+        "CELEBRATE": {"text": "Celebrate"}
+      }},
+      "fields": {"Ticket.responseDueAt": "Response due", "Ticket.assignee": "Assigned agent", "Ticket.previousTicket": "Follows up on", "Reply.isInternal": "Internal note", "Reply.fromCustomer": "From customer"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Replyhub support", "layout": "wide", "view": [
+        {"el": "section", "class": "grid items-end gap-10 lg:grid-cols-[5fr_7fr] lg:gap-16", "children": [
+          {"el": "div", "class": "grid content-end gap-6 pb-2", "children": [
+            {"el": "h1", "class": "ds-display text-display", "text": "Your request starts a clock the moment it lands"},
+            {"el": "p", "class": "@trackedBody text-lede text-muted-foreground", "text": "Tell us what went wrong with an order and pick how urgent it is. Your ticket gets a reply deadline from that priority, and someone on the team answers you by email before it runs out."},
+            {"el": "div", "class": "flex flex-wrap items-center gap-5", "children": [
+              {"el": "a", "to": "contact", "class": "@blueAction", "text": "Write to support"},
+              {"el": "p", "class": "@quietNote", "text": "No account needed."}
+            ]}
+          ]},
+          {"el": "div", "class": "@largeCard grid gap-6", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+              {"el": "h2", "class": "@sectionTitle", "text": "How long a reply takes"},
+              {"el": "use", "view": "deadlineRing"}
+            ]},
+            {"el": "dl", "class": "grid", "children": [
+              {"el": "div", "class": "@ruledRow flex items-baseline justify-between gap-4", "children": [
+                {"el": "dt", "class": "grid gap-1", "children": [
+                  {"el": "strong", "class": "font-medium", "text": "Urgent"},
+                  {"el": "span", "class": "@quietNote", "text": "You can't use what you bought, or you were charged wrongly"}
+                ]},
+                {"el": "dd", "class": "text-title font-semibold tabular-nums text-primary", "text": "1h"}
+              ]},
+              {"el": "div", "class": "@ruledRow flex items-baseline justify-between gap-4", "children": [
+                {"el": "dt", "class": "grid gap-1", "children": [
+                  {"el": "strong", "class": "font-medium", "text": "High"},
+                  {"el": "span", "class": "@quietNote", "text": "Something is late, missing or broken"}
+                ]},
+                {"el": "dd", "class": "text-title font-semibold tabular-nums", "text": "4h"}
+              ]},
+              {"el": "div", "class": "@ruledRow flex items-baseline justify-between gap-4", "children": [
+                {"el": "dt", "class": "grid gap-1", "children": [
+                  {"el": "strong", "class": "font-medium", "text": "Normal"},
+                  {"el": "span", "class": "@quietNote", "text": "A question about an order, a size or a return"}
+                ]},
+                {"el": "dd", "class": "text-title font-semibold tabular-nums", "text": "8h"}
+              ]},
+              {"el": "div", "class": "flex items-baseline justify-between gap-4 py-4 tracking-wide", "children": [
+                {"el": "dt", "class": "grid gap-1", "children": [
+                  {"el": "strong", "class": "font-medium", "text": "Low"},
+                  {"el": "span", "class": "@quietNote", "text": "Feedback, or anything that can wait a day"}
+                ]},
+                {"el": "dd", "class": "text-title font-semibold tabular-nums", "text": "24h"}
+              ]}
+            ]},
+            {"el": "p", "class": "@quietNote", "text": "Emails sent straight to us count as Normal."}
+          ]}
+        ]},
+        {"el": "section", "class": "@tintBand mt-24 grid gap-8", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "After you've written"},
+          {"el": "div", "class": "grid gap-6 md:grid-cols-[3fr_2fr]", "children": [
+            {"el": "article", "class": "@softCard grid content-start gap-3", "children": [
+              {"el": "icon", "icon": "MailCheck", "class": "size-6 text-muted-foreground"},
+              {"el": "h3", "class": "text-lg font-semibold", "text": "Answer our reply and the ticket picks up again"},
+              {"el": "p", "class": "@trackedBody text-muted-foreground", "text": "If we asked you something, or marked your request solved, just reply to the email. Your ticket opens again and goes back to the agent who had it."}
+            ]},
+            {"el": "article", "class": "@softCard grid content-start gap-3", "children": [
+              {"el": "icon", "icon": "Link2", "class": "size-6 text-muted-foreground"},
+              {"el": "h3", "class": "text-lg font-semibold", "text": "Writing about an old request?"},
+              {"el": "p", "class": "@trackedBody text-muted-foreground", "text": "Closed tickets stay closed. A new message becomes a fresh ticket linked to the old one, so nobody asks you to explain twice."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6", "when": "signedOut", "children": [
+          {"el": "p", "class": "@quietNote", "text": "On the support team? Your queue is behind the staff sign-in."},
+          {"el": "a", "to": "login", "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "text": "Staff sign-in"}
+        ]}
+      ]},
+      {"id": "contact", "surface": "site", "path": "/contact", "title": "Contact support", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[7fr_4fr] lg:gap-16", "children": [
+          {"el": "div", "class": "grid content-start gap-8", "children": [
+            {"el": "div", "class": "grid gap-4", "children": [
+              {"el": "use", "view": "deadlineRing"},
+              {"el": "h1", "class": "ds-display text-title", "text": "Tell us what happened"},
+              {"el": "p", "class": "@trackedBody text-muted-foreground", "text": "An order number, what you expected and what you got is usually enough for us to start."}
+            ]},
+            {"el": "div", "class": "@fieldGroup", "children": [
+              {"el": "block", "block": {
+                "type": "form",
+                "entity": "Ticket",
+                "mode": "create",
+                "fields": ["customerName", "customerEmail", "subject", "description", "priority"],
+                "onSuccess": {"page": "contact-sent"}
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid content-start gap-6", "children": [
+            {"el": "div", "class": "@tintBand grid gap-5 lg:p-8", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "When you'll hear back"},
+              {"el": "dl", "class": "grid", "children": [
+                {"el": "div", "class": "@ruledRow flex justify-between", "children": [
+                  {"el": "dt", "text": "Urgent"},
+                  {"el": "dd", "class": "font-semibold tabular-nums text-primary", "text": "within 1 hour"}
+                ]},
+                {"el": "div", "class": "@ruledRow flex justify-between", "children": [
+                  {"el": "dt", "text": "High"},
+                  {"el": "dd", "class": "font-semibold tabular-nums", "text": "within 4 hours"}
+                ]},
+                {"el": "div", "class": "@ruledRow flex justify-between", "children": [
+                  {"el": "dt", "text": "Normal"},
+                  {"el": "dd", "class": "font-semibold tabular-nums", "text": "within 8 hours"}
+                ]},
+                {"el": "div", "class": "flex justify-between py-4 tracking-wide", "children": [
+                  {"el": "dt", "text": "Low"},
+                  {"el": "dd", "class": "font-semibold tabular-nums", "text": "within 24 hours"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "grid gap-3 px-2", "children": [
+              {"el": "h2", "class": "text-sm font-semibold", "text": "What happens next"},
+              {"el": "p", "class": "@quietNote", "text": "Sending this opens a ticket and its clock starts from the priority you chose. An agent picks it up and replies to the email address you give."},
+              {"el": "p", "class": "@quietNote", "text": "Choose Urgent only when you can't use your order or a payment is wrong, so those reach the front of the queue."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "contact-sent", "surface": "site", "path": "/contact/sent", "title": "Message received", "layout": "narrow", "view": [
+        {"el": "section", "class": "grid gap-5 py-6", "children": [
+          {"el": "use", "view": "deadlineRing"},
+          {"el": "h1", "class": "ds-display text-title", "text": "We have your request"},
+          {"el": "p", "class": "@trackedBody text-lede text-muted-foreground", "text": "It's a ticket on our desk now, and its clock is running. The reply will come by email to the address you gave, so keep an eye on your inbox and spam folder."}
+        ]},
+        {"el": "section", "class": "@tintBand mt-10 grid gap-6", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "When to expect us"},
+          {"el": "div", "class": "grid gap-4 sm:grid-cols-2", "children": [
+            {"el": "div", "class": "@softCard grid gap-1", "children": [
+              {"el": "p", "class": "@quietNote", "text": "Urgent"},
+              {"el": "p", "class": "text-title font-semibold tabular-nums text-primary", "text": "1 hour"}
+            ]},
+            {"el": "div", "class": "@softCard grid gap-1", "children": [
+              {"el": "p", "class": "@quietNote", "text": "High"},
+              {"el": "p", "class": "text-title font-semibold tabular-nums", "text": "4 hours"}
+            ]},
+            {"el": "div", "class": "@softCard grid gap-1", "children": [
+              {"el": "p", "class": "@quietNote", "text": "Normal"},
+              {"el": "p", "class": "text-title font-semibold tabular-nums", "text": "8 hours"}
+            ]},
+            {"el": "div", "class": "@softCard grid gap-1", "children": [
+              {"el": "p", "class": "@quietNote", "text": "Low"},
+              {"el": "p", "class": "text-title font-semibold tabular-nums", "text": "24 hours"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-3", "children": [
+          {"el": "p", "class": "@trackedBody", "text": "Remembered something? Reply to our email when it arrives and it joins the same ticket. There's no need to fill in the form again."},
+          {"el": "a", "to": "home", "class": "text-sm font-medium text-primary underline-offset-4 hover:underline", "text": "Back to support"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen lg:grid-cols-[6fr_5fr]", "children": [
+          {"el": "band", "tone": "accent", "pad": "none", "class": "hidden lg:block", "children": [
+            {"el": "div", "class": "flex h-full min-h-screen flex-col justify-between p-12", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "p", "class": "ds-display text-[clamp(4rem,9vw,8rem)] leading-none tabular-nums", "text": "42m left"},
+              {"el": "p", "class": "max-w-sm tracking-wide opacity-80", "text": "The queue is waiting. Sign in to pick up where the clock is shortest."}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center px-6 py-16", "children": [
+            {"el": "div", "class": "grid w-full max-w-sm gap-8", "children": [
+              {"el": "div", "class": "lg:hidden", "children": [{"el": "brand", "variant": "inline"}]},
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "h1", "class": "ds-display text-title", "text": "Back to the desk"},
+                {"el": "p", "class": "@quietNote", "text": "For agents, team leads and admins on the support team."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "div", "class": "grid gap-4", "children": [
+                  {"el": "field", "name": "email", "label": "Work email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@blueAction w-full", "text": "Open my queue", "pendingText": "Signing in…"}
+                ]}
+              ]},
+              {"el": "p", "class": "@quietNote", "children": [
+                "Need help with an order instead? ",
+                {"el": "a", "to": "contact", "class": "text-primary underline-offset-4 hover:underline", "text": "Contact support"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-queue", "surface": "desk", "path": "/desk/queue", "title": "My queue", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My queue", "lead": "Your tickets and the unassigned ones, longest waiting first.", "actions": [{"label": "New ticket", "to": "ticket-new", "icon": "Plus"}], "children": [{"el": "use", "view": "deadlineRing"}]},
+        {"el": "tabs", "param": "tab", "class": "mt-8", "tabs": [
+          {"id": "pick-up", "label": "To pick up", "count": {"entity": "Ticket", "filter": {"state": ["NEW"]}}, "children": [
+            {"el": "each", "source": {"entity": "Ticket", "filter": {"state": ["NEW"]}, "sort": "receivedAt:asc", "limit": 50}, "as": "t", "live": 20, "children": [{"el": "use", "view": "deskTicketRow", "with": {"t": "$t"}}], "empty": [
+              {"el": "emptyState", "icon": "Inbox", "title": "Nothing waiting to be picked up", "text": "New tickets from email and the web form land here first.", "action": {"label": "See all tickets", "to": "tickets"}, "variant": "dashed"}
+            ]}
+          ]},
+          {"id": "open", "label": "Open", "count": {"entity": "Ticket", "filter": {"state": ["OPEN"]}}, "children": [
+            {"el": "each", "source": {"entity": "Ticket", "filter": {"state": ["OPEN"]}, "sort": "receivedAt:asc", "limit": 50}, "as": "t", "live": 20, "children": [{"el": "use", "view": "deskTicketRow", "with": {"t": "$t"}}], "empty": [
+              {"el": "emptyState", "icon": "CircleCheck", "title": "No open tickets", "text": "Pick up a new ticket to start answering.", "action": {"label": "Open the board", "to": "ticket-board"}, "variant": "dashed"}
+            ]}
+          ]},
+          {"id": "waiting", "label": "Waiting on customer", "count": {"entity": "Ticket", "filter": {"state": ["WAITING_ON_CUSTOMER"]}}, "children": [
+            {"el": "each", "source": {"entity": "Ticket", "filter": {"state": ["WAITING_ON_CUSTOMER"]}, "sort": "receivedAt:asc", "limit": 50}, "as": "t", "live": 30, "children": [{"el": "use", "view": "deskTicketRow", "with": {"t": "$t"}}], "empty": [
+              {"el": "emptyState", "icon": "Hourglass", "title": "No one to wait for", "text": "Tickets you hand back to a customer wait here until they reply.", "variant": "dashed"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "agent-dashboard", "surface": "desk", "path": "/desk/today", "title": "My day", "roles": "AGENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My day", "lead": "What is on the desk right now, and which clocks are running out.", "children": [{"el": "use", "view": "deadlineRing"}]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Open", "entity": "Ticket", "state": ["OPEN"], "to": "my-queue"},
+          {"label": "New, waiting for pick-up", "entity": "Ticket", "state": ["NEW"], "to": "my-queue"},
+          {"label": "Waiting on customer", "entity": "Ticket", "state": ["WAITING_ON_CUSTOMER"]},
+          {"label": "Solved this week", "entity": "Ticket", "state": ["SOLVED", "CLOSED"], "period": "7d", "compare": true}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "@sectionTitle", "text": "Nearest deadlines"},
+              {"el": "a", "to": "my-queue", "class": "text-sm text-primary", "text": "Open my queue"}
+            ]},
+            {"el": "p", "class": "@quietNote mt-1", "text": "Tickets still waiting on us, least time left first."},
+            {"el": "each", "class": "mt-4", "source": {"entity": "Ticket", "filter": {"state": ["NEW", "OPEN"]}, "sort": "responseDueAt:asc", "limit": 8}, "as": "t", "live": 30, "children": [{"el": "use", "view": "deskTicketRow", "with": {"t": "$t"}}], "empty": [
+              {"el": "emptyState", "icon": "CircleCheck", "title": "No clocks running", "text": "Every ticket has an answer. New ones will appear in your queue.", "action": {"label": "Go to my queue", "to": "my-queue"}, "variant": "dashed"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 @tintBand", "children": [
+            {"el": "chart", "type": "bars", "source": {"entity": "Ticket", "limit": 100}, "group": "state", "title": "Tickets by status", "variant": "bare"},
+            {"el": "p", "class": "@quietNote mt-6", "text": "Waiting on customer tickets reopen by themselves when the customer writes back."}
+          ]}
+        ]}
+      ]},
+      {"id": "overview", "surface": "desk", "path": "/desk/overview", "title": "Overview", "roles": "TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "What is about to be late", "lead": "Tickets nearest their response deadline, who has not been picked up, and how the open work is spread across the team.", "children": [{"el": "use", "view": "deadlineRing"}]},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Not picked up", "entity": "Ticket", "state": ["NEW"], "hint": "Waiting for an agent", "to": "unassigned"},
+          {"label": "Open", "entity": "Ticket", "state": ["OPEN"], "to": "tickets"},
+          {"label": "Waiting on customer", "entity": "Ticket", "state": ["WAITING_ON_CUSTOMER"]},
+          {"label": "Received today", "entity": "Ticket", "period": "today", "compare": true}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-7", "children": [
+            {"el": "h2", "class": "@sectionTitle", "text": "Closest to the deadline"},
+            {"el": "p", "class": "@quietNote mt-1", "text": "New and open tickets, least time left first."},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-4",
+              "source": {"entity": "Ticket", "filter": {"state": ["NEW", "OPEN"]}, "sort": "responseDueAt:asc", "limit": 10},
+              "as": "t",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "CircleCheck", "title": "Nothing is close to its deadline", "text": "Every new and open ticket has been answered. Check the board for what is waiting on customers.", "action": {"label": "Open the board", "to": "ticket-board"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow flex items-center justify-between gap-4", "children": [
+                  {"el": "a", "class": "min-w-0 flex-1", "to": {"page": "ticket", "params": {"id": "$t.id"}}, "children": [
+                    {"el": "span", "class": "@labelPlate mr-2 tabular-nums", "text": "{$t.code}"},
+                    {"el": "strong", "class": "font-medium text-foreground", "text": "{$t.subject}"},
+                    {"el": "br"},
+                    {"el": "small", "class": "@quietNote", "text": "{$t.customerName} · {$t.priority}"}
+                  ]},
+                  {"el": "div", "class": "flex shrink-0 items-center gap-3", "children": [
+                    {"el": "countdown", "to": "$t.responseDueAt", "variant": "pill", "warnBelow": 15, "doneText": "Past deadline"},
+                    {"el": "status", "value": "$t.state", "size": "sm"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-5", "children": [
+            {"el": "div", "class": "@softCard", "children": [
+              {
+                "el": "chart",
+                "type": "bars",
+                "group": "assignee",
+                "field": "count",
+                "source": {"entity": "Ticket", "filter": {"state": ["OPEN", "WAITING_ON_CUSTOMER"]}, "limit": 100},
+                "title": "Open work per agent",
+                "variant": "bare"
+              }
+            ]},
+            {"el": "p", "class": "@quietNote mt-4", "text": "Counts open tickets and those waiting on a customer, by assigned agent."}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-12 rounded-3xl", "children": [
+          {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "@sectionTitle", "text": "Waiting for someone to pick them up"},
+            {"el": "a", "class": "text-sm font-medium text-primary", "to": "unassigned", "text": "Assign them to agents"}
+          ]},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Ticket", "filter": {"state": ["NEW"]}, "sort": "receivedAt:asc", "limit": 20},
+            "as": "t",
+            "columns": [
+              {"label": "Ticket", "value": "{$t.code}"},
+              {"label": "Subject", "value": "{$t.subject}"},
+              {"label": "Customer", "value": "{$t.customerName}", "hide": "md"},
+              {"label": "Priority", "value": "{$t.priority}"},
+              {"label": "Received", "value": "{relative:$t.receivedAt}", "align": "end"}
+            ],
+            "to": {"page": "ticket", "params": {"id": "$t.id"}},
+            "empty": "Every ticket has an agent. New ones will appear here as they arrive.",
+            "caption": "Tickets not picked up"
+          }
+        ]}
+      ]},
+      {"id": "ticket-board", "surface": "desk", "path": "/desk/board", "title": "Ticket board", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Ticket board", "lead": "One column per status, one row per agent. Drag a card to another column to make that move; a move the ticket can't make is put back with the reason.", "actions": [{"label": "New ticket", "to": "ticket-new", "icon": "Plus"}]},
+        {"el": "board", "variant": "swimlanes", "lanes": "assignee", "source": {"entity": "Ticket"}, "as": "t", "title": "{$t.subject}", "subtitle": "{$t.code} · {$t.customerName}", "meta": "Reply due {relative:$t.responseDueAt}", "due": "$t.responseDueAt", "tag": "priority", "to": {"page": "ticket", "params": {"id": "$t.id"}}, "add": "ticket-new", "live": 20}
+      ]},
+      {"id": "tickets", "surface": "desk", "path": "/desk/tickets", "title": "All tickets", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every ticket the team has received", "actions": [{"label": "New ticket", "to": "ticket-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ticket",
+          "search": true,
+          "sort": "receivedAt:desc",
+          "rowLink": {"page": "ticket"},
+          "empty": "No tickets yet. They appear here when a customer emails or uses the web form.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "New", "state": ["NEW"]},
+            {"label": "Open", "state": ["OPEN"]},
+            {"label": "Waiting on customer", "state": ["WAITING_ON_CUSTOMER"]},
+            {"label": "Solved", "state": ["SOLVED"]},
+            {"label": "Closed", "state": ["CLOSED"]}
+          ],
+          "facets": ["channel", "priority"]
+        }}
+      ]},
+      {"id": "unassigned", "surface": "desk", "path": "/desk/unassigned", "title": "Unassigned", "roles": "TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tickets nobody owns yet, oldest first", "actions": [{"label": "New ticket", "to": "ticket-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Ticket",
+          "search": true,
+          "sort": "receivedAt:desc",
+          "rowLink": {"page": "ticket"},
+          "empty": "Every ticket has an owner.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "New", "state": ["NEW"]},
+            {"label": "Open", "state": ["OPEN"]},
+            {"label": "Waiting on customer", "state": ["WAITING_ON_CUSTOMER"]},
+            {"label": "Solved", "state": ["SOLVED"]},
+            {"label": "Closed", "state": ["CLOSED"]}
+          ],
+          "facets": ["channel", "priority"]
+        }}
+      ]},
+      {"id": "ticket", "surface": "desk", "path": "/desk/tickets/[id]", "title": "{$page.t.code} · {$page.t.subject}", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "load": {"t": {"entity": "Ticket", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "a", "class": "@quietNote inline-flex items-center gap-1", "to": "tickets", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All tickets"]},
+        {"el": "header", "class": "mt-4 flex flex-wrap items-start justify-between gap-6 border-b border-border pb-6", "children": [
+          {"el": "div", "class": "flex items-start gap-4 min-w-0", "children": [
+            {"el": "use", "view": "deadlineRing"},
+            {"el": "div", "class": "min-w-0", "children": [
+              {"el": "p", "class": "@quietNote tabular-nums", "text": "{$page.t.code} · from {$page.t.customerName} by {$page.t.channel}"},
+              {"el": "h1", "class": "ds-display text-title mt-1", "text": "{$page.t.subject}"},
+              {"el": "div", "class": "mt-3 flex flex-wrap items-center gap-3", "children": [
+                {"el": "status", "value": "$page.t.state"},
+                {"el": "span", "class": "@labelPlate", "text": "{$page.t.priority} priority"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "text-right", "when": {"$page.t.state": ["NEW", "OPEN"]}, "children": [
+            {"el": "countdown", "to": "$page.t.responseDueAt", "prefix": "Reply due in", "variant": "clock", "warnBelow": 15, "doneText": "Past its response deadline"},
+            {"el": "p", "class": "@quietNote mt-1", "text": "Due {datetime:$page.t.responseDueAt}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "main", "class": "lg:col-span-8 min-w-0", "children": [
+            {"el": "section", "class": "@softCard", "children": [
+              {"el": "p", "class": "@quietNote", "text": "{$page.t.customerName} wrote · {datetime:$page.t.receivedAt}"},
+              {"el": "p", "class": "@trackedBody mt-3 whitespace-pre-line", "text": "{$page.t.description}"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "mt-6 grid gap-4",
+              "source": {"entity": "Reply", "filter": {"where": {"ticket": "$page.t.id"}}, "sort": "sentAt:asc", "limit": 100},
+              "as": "r",
+              "live": 10,
+              "empty": [
+                {"el": "div", "class": "@tintBand text-center", "children": [
+                  {"el": "use", "view": "replyThread"},
+                  {"el": "p", "class": "@quietNote mt-3", "text": "No replies yet. Write the first answer below — the clock stops counting once it is sent."}
+                ]}
+              ],
+              "children": [
+                {
+                  "el": "li",
+                  "class": "@softCard",
+                  "classIf": [
+                    {"when": {"$r.isInternal": true}, "class": "bg-muted border-dashed"},
+                    {"when": {"$r.fromCustomer": true}, "class": "mr-12"},
+                    {"when": {"$r.fromCustomer": false}, "class": "ml-12"}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                      {"el": "p", "class": "text-sm font-medium text-foreground", "text": "{$r.author}"},
+                      {"el": "p", "class": "@quietNote", "text": "{relative:$r.sentAt}"}
+                    ]},
+                    {"el": "p", "class": "@labelPlate mt-2", "when": {"$r.isInternal": true}, "text": "Internal note · not seen by the customer"},
+                    {"el": "p", "class": "@trackedBody mt-3 whitespace-pre-line", "text": "{$r.body}"},
+                    {"el": "p", "class": "@quietNote mt-2", "when": {"$r.mentions": {"isNull": false}}, "text": "Mentioned: {$r.mentions}"},
+                    {"el": "div", "when": {"$r.isInternal": true}, "class": "mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3", "children": [
+                      {"el": "each", "class": "flex flex-wrap gap-2", "source": {"entity": "NoteReaction", "filter": {"where": {"reply": "$r.id"}}, "limit": 50}, "as": "x", "children": [{"el": "span", "class": "@labelPlate", "text": "{$x.emoji}"}]},
+                      {"el": "form", "class": "flex flex-wrap items-center gap-2", "action": {"procedure": "react"}, "initial": {"note": "$r.id"}, "children": [
+                        {"el": "choice", "name": "emoji", "as": "e", "option": {
+                          "class": "rounded-md border border-border px-2 py-1 text-xs aria-checked:border-primary aria-checked:text-primary",
+                          "children": ["{$e.label}"]
+                        }},
+                        {"el": "button", "action": "submit", "class": "text-xs font-medium text-primary", "text": "React", "pendingText": "Adding…"}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]
+            },
+            {"el": "section", "class": "mt-8", "children": [
+              {"el": "tabs", "param": "box", "tabs": [
+                {"id": "reply", "label": "Reply to customer", "icon": "Reply", "children": [
+                  {"el": "form", "class": "@fieldGroup mt-4", "action": {"procedure": "reply", "record": "$page.t"}, "children": [
+                    {"el": "field", "name": "body", "label": "Your reply", "hint": "Sent to {$page.t.customerEmail}.", "rows": 7},
+                    {"el": "upload", "name": "files", "accept": "image", "label": "Screenshot", "hint": "Drop an image here or pick one. The customer will see it."},
+                    {"el": "div", "class": "flex flex-wrap items-center justify-between gap-3", "children": [
+                      {"el": "menu", "label": "Saved replies", "trigger": [{"el": "icon", "icon": "BookText"}, "Insert a saved reply"], "panel": {
+                        "class": "max-h-80 w-80 overflow-y-auto p-2",
+                        "children": [
+                          {
+                            "el": "each",
+                            "source": {"entity": "SavedReply", "sort": "title:asc", "limit": 50},
+                            "as": "s",
+                            "empty": [
+                              {"el": "p", "class": "@quietNote p-2", "text": "No saved replies yet. A team lead can add them under Saved replies."}
+                            ],
+                            "children": [
+                              {"el": "button", "class": "block w-full rounded-md px-3 py-2 text-left hover:bg-muted", "action": {"fill": "body", "text": "{$s.body}"}, "children": [
+                                {"el": "strong", "class": "block text-sm font-medium", "text": "{$s.title}"},
+                                {"el": "small", "class": "@quietNote", "text": "{$s.category}"}
+                              ]}
+                            ]
+                          }
+                        ]
+                      }},
+                      {"el": "button", "class": "@blueAction", "action": "submit", "text": "Send reply", "pendingText": "Sending…"}
+                    ]},
+                    {"el": "error"}
+                  ]}
+                ]},
+                {"id": "note", "label": "Internal note", "icon": "StickyNote", "children": [
+                  {"el": "form", "class": "@fieldGroup mt-4 bg-muted", "action": {"procedure": "addNote", "record": "$page.t"}, "children": [
+                    {"el": "field", "name": "body", "label": "Note for the team", "hint": "Only teammates see this.", "rows": 5},
+                    {"el": "error"},
+                    {"el": "button", "class": "@blueAction justify-self-start", "action": "submit", "text": "Add note", "pendingText": "Adding…"}
+                  ]}
+                ]},
+                {"id": "customer", "label": "Customer wrote back", "icon": "Mail", "children": [
+                  {"el": "form", "class": "@fieldGroup mt-4", "action": {"procedure": "logCustomerReply", "record": "$page.t"}, "children": [
+                    {"el": "field", "name": "body", "label": "What the customer said", "hint": "Paste the customer's email. A waiting or solved ticket reopens; a closed one gets a new linked ticket.", "rows": 5},
+                    {"el": "error"},
+                    {"el": "button", "class": "@whiteAction justify-self-start", "action": "submit", "text": "Log customer reply", "pendingText": "Logging…"}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "class": "mt-10", "children": [
+              {"el": "h2", "class": "@sectionTitle", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "t", "workflow": "ticketFlow", "showNotes": true}}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 grid content-start gap-6", "children": [
+            {"el": "div", "class": "@softCard grid gap-3", "children": [
+              {"el": "h2", "class": "text-sm font-semibold", "text": "Next step"},
+              {"el": "button", "class": "@blueAction", "action": {"transition": "ticketFlow.pickUp", "record": "$page.t"}, "text": "Pick up", "pendingText": "Picking up…"},
+              {"el": "button", "class": "@blueAction", "action": {"transition": "ticketFlow.solve", "record": "$page.t"}, "text": "Mark solved", "pendingText": "Solving…"},
+              {"el": "button", "class": "@whiteAction", "action": {"transition": "ticketFlow.waitOnCustomer", "record": "$page.t"}, "text": "Wait on customer", "pendingText": "Saving…"},
+              {"el": "button", "class": "@whiteAction", "action": {"transition": "ticketFlow.reopen", "record": "$page.t"}, "text": "Reopen", "pendingText": "Reopening…"},
+              {"el": "button", "class": "@whiteAction", "action": {"transition": "ticketFlow.close", "record": "$page.t"}, "text": "Close ticket", "pendingText": "Closing…"}
+            ]},
+            {"el": "div", "class": "@softCard", "children": [
+              {"el": "h2", "class": "text-sm font-semibold", "text": "Customer and ticket"},
+              {"el": "facts", "class": "mt-3", "record": "$page.t", "fields": [
+                "customerName",
+                "customerEmail",
+                "channel",
+                "receivedAt",
+                "firstResponseAt",
+                "previousTicket"
+              ]},
+              {"el": "a", "class": "mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary", "to": {"page": "ticket-edit", "params": {"id": "$page.t.id"}}, "children": [{"el": "icon", "icon": "Pencil"}, "Edit details"]}
+            ]},
+            {"el": "form", "class": "@softCard grid gap-3", "action": {"procedure": "changePriority", "record": "$page.t"}, "initial": {"priority": "$page.t.priority"}, "children": [
+              {"el": "field", "name": "priority", "label": "Priority", "hint": "The response deadline is worked out again from the new priority."},
+              {"el": "error"},
+              {"el": "button", "class": "@whiteAction", "action": "submit", "text": "Change priority", "pendingText": "Saving…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "ticket-new", "surface": "desk", "path": "/desk/tickets/new", "title": "New ticket", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "my-queue", "label": "My queue"}, "lead": "Log a request that came in by phone or in person"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Log a request that came in by phone or in person"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Ticket",
+              "mode": "create",
+              "fields": ["subject", "description", "customerName", "customerEmail", "channel", "priority", "previousTicket"],
+              "onSuccess": {"page": "my-queue"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "ticket-edit", "surface": "desk", "path": "/desk/tickets/[id]/edit", "title": "Edit ticket", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "load": {"r": {"entity": "Ticket", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-queue", "label": "My queue"}, "lead": "Correct the details of this ticket"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Correct the details of this ticket"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Ticket",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["subject", "description", "customerName", "customerEmail", "channel", "priority", "previousTicket"],
+              "onSuccess": {"page": "my-queue"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "replies", "surface": "desk", "path": "/desk/replies", "title": "All replies", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every message sent on a ticket, public or internal", "actions": [{"label": "New reply", "to": "reply-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Reply",
+          "search": true,
+          "sort": "sentAt:desc",
+          "rowLink": {"page": "reply"},
+          "empty": "No replies yet. Answer a ticket and it shows here."
+        }}
+      ]},
+      {"id": "reply", "surface": "desk", "path": "/desk/replies/[id]", "title": "Reply", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "load": {"r": {"entity": "Reply", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "replies", "label": "All replies"}, "title": "{$page.r.ticket}", "lead": "One message on a ticket"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "attachments",
+              "columns": ["fileName", "file", "uploadedAt"],
+              "title": "Attachments"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "reactions",
+              "columns": ["emoji", "reactedBy", "reactedAt"],
+              "title": "Reactions"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "notes", "surface": "desk", "path": "/desk/notes", "title": "Internal notes", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Private team notes, never shown to customers", "actions": [{"label": "New reply", "to": "reply-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Reply",
+          "search": true,
+          "sort": "sentAt:desc",
+          "rowLink": {"page": "reply"},
+          "empty": "No internal notes yet. Leave one on a ticket to talk to your teammates."
+        }}
+      ]},
+      {"id": "reply-new", "surface": "desk", "path": "/desk/replies/new", "title": "New reply", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "replies", "label": "All replies"}, "lead": "Write a message on a ticket"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Write a message on a ticket"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Reply",
+              "mode": "create",
+              "fields": ["ticket", "body", "isInternal", "mentions"],
+              "onSuccess": {"page": "replies"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "saved-replies", "surface": "desk", "path": "/desk/saved-replies", "title": "Saved replies", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Ready-made answers for the questions you get most", "actions": [{"label": "New saved reply", "to": "saved-reply-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "SavedReply",
+          "search": true,
+          "rowLink": {"page": "saved-reply"},
+          "empty": "No saved replies yet. Team leads can add the first one."
+        }}
+      ]},
+      {"id": "saved-reply", "surface": "desk", "path": "/desk/saved-replies/[id]", "title": "Saved reply", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "load": {"r": {"entity": "SavedReply", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "saved-replies", "label": "Saved replies"}, "title": "{$page.r.title}", "lead": "A reusable answer", "actions": [
+          {"label": "Edit", "to": {"page": "saved-reply-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "saved-reply-new", "surface": "desk", "path": "/desk/saved-replies/new", "title": "New saved reply", "roles": "TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "saved-replies", "label": "Saved replies"}, "lead": "Write an answer the whole team can reuse"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Write an answer the whole team can reuse"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SavedReply",
+              "mode": "create",
+              "fields": ["title", "category", "body"],
+              "onSuccess": {"page": "saved-replies"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "saved-reply-edit", "surface": "desk", "path": "/desk/saved-replies/[id]/edit", "title": "Edit saved reply", "roles": "TEAM_LEAD|ADMIN", "layout": "wide", "load": {"r": {"entity": "SavedReply", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "saved-replies", "label": "Saved replies"}, "lead": "Update this reusable answer"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update this reusable answer"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SavedReply",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "category", "body"],
+              "onSuccess": {"page": "saved-replies"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "reactions", "surface": "desk", "path": "/desk/reactions", "title": "Note reactions", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Emoji teammates left under internal notes"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "NoteReaction",
+          "search": false,
+          "sort": "reactedAt:desc",
+          "rowLink": {"page": "reaction"},
+          "empty": "No reactions yet. React to a teammate's note on a ticket.",
+          "facets": ["emoji"]
+        }}
+      ]},
+      {"id": "reaction", "surface": "desk", "path": "/desk/reactions/[id]", "title": "Reaction", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "load": {"r": {"entity": "NoteReaction", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "reactions", "label": "Note reactions"}, "title": "{$page.r.emoji}", "lead": "One reaction on a note"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "attachments", "surface": "desk", "path": "/desk/attachments", "title": "Attachments", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Screenshots dropped onto replies"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Attachment",
+          "search": true,
+          "sort": "uploadedAt:desc",
+          "rowLink": {"page": "attachment"},
+          "empty": "No attachments yet. Drag an image onto a reply box to add one."
+        }}
+      ]},
+      {"id": "attachment", "surface": "desk", "path": "/desk/attachments/[id]", "title": "Attachment", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "load": {"r": {"entity": "Attachment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "attachments", "label": "Attachments"}, "title": "{$page.r.fileName}", "lead": "One uploaded image"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "weekly-report", "surface": "desk", "path": "/desk/report", "title": "Weekly report", "roles": "TEAM_LEAD|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Weekly report", "lead": "The last seven days against the seven before, and the weeks behind them.", "children": [{"el": "use", "view": "deadlineRing"}]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Tickets received", "entity": "Ticket", "period": "7d", "compare": true},
+          {"label": "Solved or closed", "entity": "Ticket", "state": ["SOLVED", "CLOSED"], "period": "7d", "compare": true},
+          {"label": "Replies and notes written", "entity": "Reply", "period": "7d", "compare": true},
+          {"label": "Still waiting on us", "entity": "Ticket", "state": ["NEW", "OPEN"], "to": "tickets"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-7", "children": [
+            {"el": "chart", "source": {"entity": "Ticket", "limit": 100}, "field": "count", "date": "receivedAt", "by": "week", "periods": 8, "mark": "area", "title": "Tickets received by week", "compare": true, "variant": "card"}
+          ]},
+          {"el": "section", "class": "lg:col-span-5 @tintBand", "children": [
+            {"el": "chart", "type": "bars", "source": {"entity": "Ticket", "limit": 100}, "group": "assignee", "title": "Tickets per agent", "variant": "bare"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "First replies against the deadline"},
+          {"el": "p", "class": "@quietNote mt-1 mb-4", "text": "Recently solved tickets: when the first reply went out beside when it was due."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Ticket", "filter": {"state": ["SOLVED", "CLOSED"]}, "sort": "solvedAt:desc", "limit": 25},
+            "as": "t",
+            "columns": [
+              {"label": "Ticket", "value": "{$t.code} · {$t.subject}"},
+              {"label": "Priority", "value": "{$t.priority}", "hide": "md"},
+              {"label": "First reply", "value": "{datetime:$t.firstResponseAt}"},
+              {"label": "Due", "value": "{datetime:$t.responseDueAt}"},
+              {"label": "Status", "status": "$t.state"}
+            ],
+            "to": {"page": "ticket", "params": {"id": "$t.id"}},
+            "empty": "No tickets solved yet. They appear here once an agent marks one solved.",
+            "caption": "Solved tickets"
+          }
+        ]}
+      ]},
+      {"id": "inbox", "surface": "desk", "path": "/desk/inbox", "title": "Notifications", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "desk", "path": "/desk/settings", "title": "Settings", "roles": "AGENT|TEAM_LEAD|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your details on the desk, and how Replyhub looks for you."},
+        {"el": "section", "class": "@softCard grid gap-4", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "Profile"},
+          {"el": "facts", "items": [
+            {"label": "Name", "value": "{$user.fullName}", "icon": "IdCard"},
+            {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+          ]},
+          {"el": "p", "class": "@quietNote", "text": "Your name is what customers and teammates see on replies and notes. Ask an admin if it needs changing."}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-3", "children": [
+          {"el": "h2", "class": "@sectionTitle", "text": "Notifications"},
+          {"el": "p", "class": "@trackedBody", "text": "You are told when a teammate @mentions you, when a customer reopens one of your tickets, and when a ticket of yours is 15 minutes from its deadline or past it."},
+          {"el": "a", "class": "text-primary font-medium", "to": "inbox", "text": "Open your notifications"}
+        ]},
+        {"el": "section", "class": "mt-10 @ruledRow flex items-center justify-between", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-medium", "text": "Appearance"},
+            {"el": "p", "class": "@quietNote", "text": "Light or dark, remembered on this device."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "button", "action": "signOut", "class": "@whiteAction", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "deadlineRing": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 30, "fill": "card", "stroke": "border", "strokeWidth": 3},
+          {"kind": "path", "d": "M48 18 A30 30 0 0 1 78 48", "fill": "none", "stroke": "foreground", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 48, "y1": 48, "x2": 48, "y2": 30, "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 4, "fill": "primary"}
+        ]}
+      ],
+      "replyThread": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 18, "width": 52, "height": 22, "rx": 8, "fill": "card", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 30, "y": 50, "width": 52, "height": 22, "rx": 8, "fill": "card", "stroke": "border", "strokeWidth": 2},
+          {"kind": "circle", "cx": 74, "cy": 78, "r": 6, "fill": "primary"}
+        ]}
+      ],
+      "deskTicketRow": {"params": {"t": {}}, "children": [
+        {"el": "div", "class": "@ruledRow grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-center", "children": [
+          {"el": "div", "class": "sm:col-span-6 min-w-0", "children": [
+            {"el": "a", "to": {"page": "ticket", "params": {"id": "$t.id"}}, "class": "block truncate font-medium text-foreground hover:text-primary", "text": "{$t.subject}"},
+            {"el": "p", "class": "@quietNote truncate", "text": "{$t.code} · {$t.customerName} · {$t.priority}"}
+          ]},
+          {"el": "div", "class": "sm:col-span-2", "children": [
+            {"el": "countdown", "to": "$t.responseDueAt", "variant": "pill", "warnBelow": 15, "doneText": "Past due"}
+          ]},
+          {"el": "div", "class": "sm:col-span-2", "children": [{"el": "status", "value": "$t.state", "size": "sm"}]},
+          {"el": "div", "class": "sm:col-span-2 sm:text-right", "children": [
+            {"el": "button", "action": {"transition": "ticketFlow.pickUp", "record": "$t"}, "class": "rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground", "text": "Pick up", "pendingText": "Picking up…"}
+          ]}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto grid max-w-3xl gap-6 px-6 py-24", "children": [
+        {"el": "use", "view": "deadlineRing"},
+        {"el": "h1", "class": "ds-display text-title", "text": "This page ran out of time"},
+        {"el": "p", "class": "@trackedBody text-lede text-muted-foreground", "text": "The link may be old, or the address mistyped. If you were trying to reach us, the contact form still works."},
+        {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "contact", "class": "@blueAction", "text": "Contact support"},
+          {"el": "a", "to": "home", "class": "@whiteAction", "text": "Back to support"}
+        ]}
+      ]}
+    ]
+  }
+}

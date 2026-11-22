@@ -1,0 +1,158 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Any listing manager can publish a listing; no sign-off is needed.", "kind": "permission", "mechanism": "capability", "why": "Small team; publishing is a single listing manager's call."},
+    {"id": "R2", "text": "Only Live and Under offer listings appear to the public; drafts, sold, let and withdrawn listings are hidden from search, from the map and from their listing page.", "kind": "permission", "mechanism": "workflow", "why": "The public must only see homes that are actually on the market."},
+    {"id": "R3", "text": "A listing cannot go under offer without an offers deadline that is in the future.", "kind": "validation", "mechanism": "workflow", "why": "The countdown and the deadline alert both depend on a real future deadline."},
+    {"id": "R4", "text": "While a listing is under offer, its listing page shows a live countdown to the offers deadline in days, hours and minutes, which stops at zero and never goes negative.", "kind": "computation", "mechanism": "workflow", "why": "Buyers need to see how long they have left to make an offer."},
+    {"id": "R5", "text": "On the search map a visitor can draw an area with finger or mouse; the results list and the pins then show only homes whose coordinates fall inside the drawn shape, and clearing the shape shows all matching homes again.", "kind": "computation", "mechanism": "workflow", "why": "Draw-your-area is the main way people narrow the map to where they want to live."},
+    {"id": "R6", "text": "A listing can only be published when it has at least one photo, a price above zero and both coordinates.", "kind": "validation", "mechanism": "workflow", "why": "A live listing without a photo, price or map position cannot be shown properly on the map or in results."},
+    {"id": "R7", "text": "The price range slider has two handles; moving either one updates the map pins and the results list straight away, and a home priced exactly at either handle is included.", "kind": "computation", "mechanism": "workflow", "why": "Price is the main filter and must feel instant and predictable."},
+    {"id": "R8", "text": "A viewing slot can be booked by only one visitor, and only while it is Open, its listing is Live or Under offer and the slot starts in the future.", "kind": "validation", "mechanism": "workflow", "why": "No double bookings and no viewings of homes that are off the market or of times already gone."},
+    {"id": "R9", "text": "When the offers deadline passes and the listing is still Under offer, the listing managers get one in-app alert for that listing.", "kind": "automation", "mechanism": "workflow", "why": "Someone must decide what happens next once offers have closed."},
+    {"id": "R10", "text": "A visitor can cancel their own booking from the private booking link they get when they book, without signing in; the slot goes back to Open and the visitor's name, email and phone are cleared so it can be booked again.", "kind": "permission", "mechanism": "workflow", "why": "Visitors have no accounts, so the private link is the only proof the booking is theirs."},
+    {"id": "R11", "text": "A listing manager can cancel any booking: either release it back to Open (clearing the visitor's details) or cancel the slot entirely with a note.", "kind": "permission", "mechanism": "workflow", "why": "The team must be able to free or scrap a viewing when plans change."},
+    {"id": "R12", "text": "Favourites are saved only on the visitor's own device: the heart on a listing adds it to Saved homes and tapping it again removes it, with no email, no account and no price-change alerts.", "kind": "computation", "mechanism": "workflow", "why": "Saving homes should need no sign-up at all."},
+    {"id": "R13", "text": "Only a listing for sale can be marked sold, and only a listing for rent can be marked let.", "kind": "validation", "mechanism": "workflow", "why": "Sold and Let mean different things and must match what the listing was for."},
+    {"id": "R14", "text": "Putting a listing back on the market, withdrawing a listing and cancelling a viewing slot each need a note saying why.", "kind": "validation", "mechanism": "workflow", "why": "The team needs a record of why a deal fell through, a listing was pulled or a viewing was scrapped."},
+    {"id": "R15", "text": "A visitor must give their name and a valid email address to book a viewing; phone is optional.", "kind": "validation", "mechanism": "workflow", "why": "The team needs to know who is coming and how to reach them."},
+    {"id": "R16", "text": "A viewing slot must end after it starts.", "kind": "validation", "mechanism": "workflow", "why": "A slot with no length or a negative length is meaningless."},
+    {"id": "R17", "text": "Sold, Let and Withdrawn are final: once a listing reaches one of them it cannot be moved again; Completed and Cancelled viewing slots are final too.", "kind": "validation", "mechanism": "workflow", "why": "Closed deals and closed viewings must stay closed."},
+    {"id": "R18", "text": "Only listing managers can create and edit listings, photos, floor plans and viewing slots, move listings through their statuses, mark viewings completed and see the admin screens and report.", "kind": "permission", "mechanism": "capability", "why": "The public only searches and books; the team enters everything."},
+    {"id": "R19", "text": "The public listing page shows only Open viewing slots that start in the future, and never shows who booked a slot.", "kind": "permission", "mechanism": "workflow", "why": "Visitors' contact details are private and only bookable times are useful."},
+    {"id": "R20", "text": "When a visitor books a slot, the listing managers get an in-app alert and the visitor sees a confirmation with the viewing time and their private booking link.", "kind": "automation", "mechanism": "workflow", "why": "The team must know about new viewings and the visitor needs a way back to their booking."},
+    {"id": "R21", "text": "When a visitor cancels their booking and the slot returns to Open, the listing managers get an in-app alert.", "kind": "automation", "mechanism": "workflow", "why": "The team should not turn up for a cancelled viewing."},
+    {"id": "R22", "text": "A drag-to-reveal before and after slider is shown only when a listing has a Before photo and an After photo with the same renovation pair label; one slider per matching pair.", "kind": "computation", "mechanism": "workflow", "why": "A slider needs both halves of the same room."},
+    {"id": "R23", "text": "Listing photos are shown in the gallery in order of their Order number, lowest first.", "kind": "computation", "mechanism": "workflow", "why": "The team chooses which photo leads."},
+    {"id": "R24", "text": "Price must be above zero, and bedrooms and bathrooms must be whole numbers of zero or more.", "kind": "validation", "mechanism": "workflow", "why": "Negative or fractional rooms and free homes are entry mistakes."},
+    {"id": "R25", "text": "Latitude must be between -90 and 90 and longitude between -180 and 180.", "kind": "validation", "mechanism": "workflow", "why": "Anything else cannot be placed on the map."},
+    {"id": "R26", "text": "Each time someone opens a public listing page it counts as one view of that listing.", "kind": "automation", "mechanism": "workflow", "why": "The report ranks the most-viewed homes."},
+    {"id": "R27", "text": "The weekly listings performance report covers Monday 00:00 to Sunday 23:59 UTC and shows the number of Live listings at the end of the week, the average days from publishing to going under offer for listings that went under offer that week, the five most-viewed homes that week, and the number of viewings booked that week.", "kind": "computation", "mechanism": "workflow", "why": "The team tracks how the portal is performing week by week."},
+    {"id": "R28", "text": "Saved homes shows each saved home's price and current status, and homes that are sold, let or withdrawn are marked as no longer available instead of disappearing.", "kind": "computation", "mechanism": "workflow", "why": "Visitors should see that a home they liked has gone rather than wonder where it went."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Seconds left until offers deadline", "formula": "max(0, deadlineSeconds - nowSeconds)", "examples": [
+      {"given": {"deadlineSeconds": 200000, "nowSeconds": 200}, "expect": 199800},
+      {"given": {"deadlineSeconds": 1000, "nowSeconds": 1000}, "expect": 0},
+      {"given": {"deadlineSeconds": 1000, "nowSeconds": 1500}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Countdown days", "formula": "floor(remainingSeconds / 86400)", "examples": [
+      {"given": {"remainingSeconds": 199800}, "expect": 2},
+      {"given": {"remainingSeconds": 86399}, "expect": 0},
+      {"given": {"remainingSeconds": 86400}, "expect": 1}
+    ]},
+    {"id": "K3", "name": "Countdown hours", "formula": "floor((remainingSeconds - floor(remainingSeconds / 86400) * 86400) / 3600)", "examples": [
+      {"given": {"remainingSeconds": 199800}, "expect": 7},
+      {"given": {"remainingSeconds": 86400}, "expect": 0},
+      {"given": {"remainingSeconds": 3599}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Countdown minutes", "formula": "floor((remainingSeconds - floor(remainingSeconds / 3600) * 3600) / 60)", "examples": [
+      {"given": {"remainingSeconds": 199800}, "expect": 30},
+      {"given": {"remainingSeconds": 59}, "expect": 0},
+      {"given": {"remainingSeconds": 0}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Days to offer for one listing", "formula": "floor((underOfferAtSeconds - publishedAtSeconds) / 86400)", "examples": [
+      {"given": {"publishedAtSeconds": 0, "underOfferAtSeconds": 1036800}, "expect": 12},
+      {"given": {"publishedAtSeconds": 0, "underOfferAtSeconds": 86399}, "expect": 0}
+    ]},
+    {"id": "K6", "name": "Average days to offer", "formula": "round(totalDaysToOffer * 10 / max(listingsWentUnderOffer, 1)) / 10", "examples": [
+      {"given": {"totalDaysToOffer": 46, "listingsWentUnderOffer": 4}, "expect": 11.5},
+      {"given": {"totalDaysToOffer": 10, "listingsWentUnderOffer": 3}, "expect": 3.3},
+      {"given": {"totalDaysToOffer": 0, "listingsWentUnderOffer": 0}, "expect": 0}
+    ]},
+    {"id": "K7", "name": "Viewing slot length in minutes", "formula": "(endsAtSeconds - startsAtSeconds) / 60", "examples": [
+      {"given": {"startsAtSeconds": 0, "endsAtSeconds": 1800}, "expect": 30},
+      {"given": {"startsAtSeconds": 0, "endsAtSeconds": 60}, "expect": 1}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "visitor",
+      "title": "Find a home on the map",
+      "steps": ["Open Search homes", "Draw an area on the map", "Drag the two price handles", "Open a listing from a pin or the list", "Swipe the photo gallery, drag the before and after slider, read the floor plan", "Tap the heart to save it"],
+      "cases": ["C4", "C5", "C10", "C11", "C29", "C30", "C34", "C27"]
+    },
+    {
+      "id": "J2",
+      "role": "visitor",
+      "title": "Book a viewing and cancel it",
+      "steps": ["Open a Live or Under offer listing", "Pick a free slot on the calendar", "Enter name, email and optional phone", "Book in one click and keep the private booking link", "Open the link later on Your viewing", "Cancel the booking"],
+      "cases": ["C12", "C13", "C14", "C15", "C16", "C17", "C18", "C36"]
+    },
+    {
+      "id": "J3",
+      "role": "visitor",
+      "title": "Look back at saved homes",
+      "steps": ["Open Saved homes on the same device", "See each saved home's price and status", "Remove a home by tapping its heart"],
+      "cases": ["C27", "C28"]
+    },
+    {
+      "id": "J4",
+      "role": "listingManager",
+      "title": "Enter and publish a listing",
+      "steps": ["Create a draft listing with details, price and coordinates", "Upload and order photos, add before and after pairs", "Attach floor plan PDFs", "Publish"],
+      "cases": ["C1", "C2", "C3", "C31", "C32", "C33", "C26"]
+    },
+    {
+      "id": "J5",
+      "role": "listingManager",
+      "title": "Take a listing through an offer",
+      "steps": ["Set an offers deadline", "Mark under offer", "Watch for the deadline alert", "Mark sold or let, put back on the market, or withdraw"],
+      "cases": ["C6", "C7", "C8", "C9", "C21", "C22", "C23", "C24", "C25"]
+    },
+    {
+      "id": "J6",
+      "role": "listingManager",
+      "title": "Run viewings",
+      "steps": ["Add free viewing slots for a listing", "See booked viewings on the calendar", "Release or cancel a booking", "Mark a viewing completed"],
+      "cases": ["C19", "C20", "C35", "C37"]
+    },
+    {
+      "id": "J7",
+      "role": "listingManager",
+      "title": "Check the weekly report",
+      "steps": ["Open Weekly listings performance", "Read live listings, average days to offer, most-viewed homes and viewings booked"],
+      "cases": ["C34", "C38"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Daniel publishes a complete draft", "rules": ["R1", "R6", "R2"], "kind": "happy", "expect": "A draft with 3 photos, price 45000000 ($450,000.00), latitude 51.5072 and longitude -0.1276 is published by Daniel alone with no sign-off; it is now Live and appears as a pin and in the results on Search homes."},
+    {"id": "C2", "title": "Publishing without a photo is refused", "rules": ["R6"], "kind": "refusal", "expect": "A draft with a price and coordinates but no photos cannot be published; it stays Draft and Daniel is told at least one photo is needed."},
+    {"id": "C3", "title": "Publishing with a zero price is refused", "rules": ["R6", "R24"], "kind": "refusal", "expect": "A draft with price 0 cannot be saved with that price or published; it stays Draft and does not appear in search."},
+    {"id": "C4", "title": "Search shows only Live and Under offer homes", "rules": ["R2"], "kind": "happy", "expect": "Of 30 listings (20 Live, 4 Under offer, 2 Draft, 2 Sold, 1 Let, 1 Withdrawn) the public search shows exactly 24 results and 24 pins."},
+    {"id": "C5", "title": "A withdrawn listing cannot be opened by the public", "rules": ["R2"], "kind": "refusal", "expect": "Maya opening a direct link to a Withdrawn listing sees that it is not available; no details, photos or slots are shown."},
+    {"id": "C6", "title": "Listing goes under offer with a future deadline", "rules": ["R3", "R4"], "kind": "happy", "expect": "At 2026-11-15 10:00 UTC Daniel sets the offers deadline to 2026-11-17 17:30 UTC and marks the listing under offer; it is Under offer and its page shows 2 days 7 hours 30 minutes left."},
+    {"id": "C7", "title": "Under offer without a deadline is refused", "rules": ["R3"], "kind": "refusal", "expect": "Marking a Live listing under offer with no offers deadline is refused; it stays Live."},
+    {"id": "C8", "title": "Under offer with a past deadline is refused", "rules": ["R3"], "kind": "refusal", "expect": "At 2026-11-15 10:00 UTC, marking under offer with a deadline of 2026-11-14 12:00 UTC is refused; the listing stays Live."},
+    {"id": "C9", "title": "Countdown stops at zero", "rules": ["R4"], "kind": "edge", "expect": "At or after the offers deadline the countdown shows 0 days 0 hours 0 minutes and never a negative number."},
+    {"id": "C10", "title": "Drawn area limits results", "rules": ["R5"], "kind": "happy", "expect": "Maya draws a rectangle from latitude 51.49 to 51.52 and longitude -0.15 to -0.10; a Live home at 51.5072, -0.1276 is shown, a Live home at 51.6000, -0.1276 is not; clearing the shape shows both again."},
+    {"id": "C11", "title": "Price handles include their exact prices", "rules": ["R7"], "kind": "edge", "expect": "With handles at 30000000 and 50000000, homes priced 30000000 and 50000000 are shown and a home priced 50000100 is not; pins and list change at once as a handle moves."},
+    {"id": "C12", "title": "Maya books a free slot", "rules": ["R8", "R15", "R20"], "kind": "happy", "expect": "Maya books an Open slot on 2026-11-20 14:00–14:30 UTC for a Live listing with her name and email; the slot is Booked with her details, listing managers get an in-app alert, and Maya sees a confirmation with the time and her private booking link."},
+    {"id": "C13", "title": "A booked slot cannot be booked again", "rules": ["R8"], "kind": "refusal", "expect": "A second visitor trying to book the slot Maya booked is refused; the slot stays Booked with Maya's name."},
+    {"id": "C14", "title": "A past slot cannot be booked", "rules": ["R8"], "kind": "refusal", "expect": "At 2026-11-15 10:00 UTC an Open slot that started 2026-11-15 09:00 UTC cannot be booked and is not offered on the listing page."},
+    {"id": "C15", "title": "No bookings on a sold home", "rules": ["R8", "R2"], "kind": "refusal", "expect": "An Open future slot on a Sold listing cannot be booked; it stays Open with no visitor details."},
+    {"id": "C16", "title": "Booking without an email is refused", "rules": ["R15"], "kind": "refusal", "expect": "Booking with a name but no email, or with an email like 'maya@', is refused; the slot stays Open."},
+    {"id": "C17", "title": "Maya cancels from her booking link", "rules": ["R10", "R21"], "kind": "happy", "expect": "Opening her private link without signing in, Maya cancels; the slot is Open, its name, email and phone are empty, listing managers get an in-app alert, and another visitor can now book it."},
+    {"id": "C18", "title": "No cancelling without the booking link", "rules": ["R10"], "kind": "refusal", "expect": "A visitor without Maya's private link, or with a wrong link, cannot see or cancel her booking; the slot stays Booked."},
+    {"id": "C19", "title": "Daniel releases a booking", "rules": ["R11"], "kind": "happy", "expect": "Daniel releases a Booked slot; it is Open again with name, email and phone cleared."},
+    {"id": "C20", "title": "Daniel cancels a slot with a note", "rules": ["R11", "R14", "R17"], "kind": "happy", "expect": "Cancelling a Booked slot with no note is refused; with the note 'Vendor unavailable' it becomes Cancelled and can no longer be booked or reopened."},
+    {"id": "C21", "title": "Deadline passes while still under offer", "rules": ["R9"], "kind": "happy", "expect": "When 2026-11-17 17:30 UTC passes and the listing is still Under offer, listing managers get exactly one in-app alert for it."},
+    {"id": "C22", "title": "No alert once the deal is done", "rules": ["R9"], "kind": "edge", "expect": "A listing marked Sold before its offers deadline passes produces no deadline alert."},
+    {"id": "C23", "title": "Sold only for sale, let only for rent", "rules": ["R13"], "kind": "refusal", "expect": "Marking a rental listing that is Under offer as sold is refused and it stays Under offer; marking it let makes it Let and it disappears from search."},
+    {"id": "C24", "title": "A sold listing cannot move again", "rules": ["R17"], "kind": "refusal", "expect": "A Sold listing offers no moves; trying to withdraw it or put it back on the market is refused and it stays Sold."},
+    {"id": "C25", "title": "Back on market and withdraw need a note", "rules": ["R14"], "kind": "refusal", "expect": "Back on market with no note is refused and the listing stays Under offer; with the note 'Buyer's mortgage fell through' it becomes Live. Withdrawing with no note is refused."},
+    {"id": "C26", "title": "The public cannot manage listings", "rules": ["R18"], "kind": "refusal", "expect": "A visitor cannot open Listings, Edit listing or Viewings or the report, and cannot create, edit or move any listing or slot."},
+    {"id": "C27", "title": "Hearting saves on this device only", "rules": ["R12"], "kind": "happy", "expect": "Maya hearts 2 homes without signing in; Saved homes on her device lists 2; tapping one heart again leaves 1; another browser shows 0 saved homes; she is never asked for an email."},
+    {"id": "C28", "title": "A saved home that sold is marked", "rules": ["R28"], "kind": "edge", "expect": "A saved home later marked Sold still appears in Saved homes with its price and marked Sold / no longer available."},
+    {"id": "C29", "title": "Before and after slider needs a matching pair", "rules": ["R22"], "kind": "edge", "expect": "With Kitchen Before, Kitchen After and Garden Before photos, the listing page shows exactly one before and after slider, for Kitchen."},
+    {"id": "C30", "title": "Photos follow their order", "rules": ["R23"], "kind": "happy", "expect": "Photos with Order 3, 1 and 2 appear in the gallery as 1, 2, 3."},
+    {"id": "C31", "title": "Slot must end after it starts", "rules": ["R16"], "kind": "refusal", "expect": "A slot from 14:30 to 14:00 is refused; a slot from 14:00 to 14:30 is saved as Open and is 30 minutes long."},
+    {"id": "C32", "title": "Coordinates out of range are refused", "rules": ["R25"], "kind": "refusal", "expect": "Latitude 95 or longitude -181 cannot be saved; latitude 90 and longitude -180 are accepted."},
+    {"id": "C33", "title": "Rooms must be whole and not negative", "rules": ["R24"], "kind": "refusal", "expect": "Bedrooms -1 or 2.5 cannot be saved; bedrooms 0 is accepted."},
+    {"id": "C34", "title": "Page views feed most-viewed", "rules": ["R26", "R27"], "kind": "happy", "expect": "A listing opened 12 times in the week and another opened 5 times are ranked first and second in that week's most-viewed homes."},
+    {"id": "C35", "title": "Booked viewings show on the team calendar", "rules": ["R18", "R19"], "kind": "happy", "expect": "Daniel sees Maya's booked slot with her name and email on the Viewings calendar, while the public listing page no longer shows that slot and never shows her name."},
+    {"id": "C36", "title": "Public page shows only open future slots", "rules": ["R19"], "kind": "edge", "expect": "Of 4 slots on a Live listing (one Open future, one Booked, one Cancelled, one Open in the past) the public calendar shows only the 1 Open future slot."},
+    {"id": "C37", "title": "Daniel marks a viewing completed", "rules": ["R18", "R17"], "kind": "happy", "expect": "A Booked slot marked completed by Daniel becomes Completed and offers no further moves."},
+    {"id": "C38", "title": "Weekly report figures", "rules": ["R27"], "kind": "happy", "expect": "For a week with 20 Live listings at Sunday 23:59 UTC, 4 listings going under offer after 10, 12, 9 and 15 days, and 7 viewings booked, the report shows Live listings 20, average days to offer 11.5 and viewings booked 7."}
+  ]
+}

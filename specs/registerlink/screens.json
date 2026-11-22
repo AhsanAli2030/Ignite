@@ -1,0 +1,988 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; teachers, parents and the school office land on their own home."
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Parents register with the email the school holds for them so their children appear; teachers and office staff use the account the school made."
+    },
+    {
+      "id": "today-classes",
+      "surface": "teach",
+      "path": "/teach",
+      "title": "Today's classes",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "SchoolClass",
+      "about": "Teacher's day plan: each of my classes as a card with year group and the morning and afternoon register status (done or still to take, from today's attendance marks); tap a class to open its register.",
+      "lead": "Your classes today and whether the morning and afternoon registers are done",
+      "empty": "No classes are assigned to you yet. Ask the school office to add them.",
+      "custom": true
+    },
+    {
+      "id": "class-register",
+      "surface": "teach",
+      "path": "/teach/classes/[id]/register",
+      "title": "Register ·",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "SchoolClass",
+      "about": "Phone-friendly register for one class: pick Morning or Afternoon, then a big row per pupil with one-tap Present, Late, Absent or Authorised absence (markAttendance). Tapping a name again the same day corrects the mark; later days are locked.",
+      "lead": "Tap a child to mark them for this session",
+      "custom": true
+    },
+    {
+      "id": "classes",
+      "surface": "teach",
+      "path": "/teach/classes",
+      "title": "Classes",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "SchoolClass",
+      "about": "My classes with year group, academic year and teacher; open one to see its pupils.",
+      "lead": "Your classes with year group and academic year",
+      "empty": "No classes yet. The school office sets classes up."
+    },
+    {
+      "id": "class-detail",
+      "surface": "teach",
+      "path": "/teach/classes/[id]",
+      "title": "Class",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "SchoolClass",
+      "about": "One class: year group, academic year, its pupils list, and links to take the register, post homework and write a message to the class.",
+      "lead": "The children in this class and quick ways to register, set homework or message"
+    },
+    {
+      "id": "pupils",
+      "surface": "teach",
+      "path": "/teach/pupils",
+      "title": "Pupils",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Pupil",
+      "about": "Pupils in my classes: name, class, parent email; search by name, filter by class; open one for attendance history.",
+      "lead": "Children in your classes",
+      "empty": "No pupils on your rolls yet."
+    },
+    {
+      "id": "pupil-detail",
+      "surface": "teach",
+      "path": "/teach/pupils/[id]",
+      "title": "Pupil",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Pupil",
+      "about": "One pupil: name, date of birth, class and parent email, with their recent attendance marks.",
+      "lead": "Who this child is and how often they have been in"
+    },
+    {
+      "id": "attendance-log",
+      "surface": "teach",
+      "path": "/teach/attendance",
+      "title": "Attendance history",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Attendance",
+      "about": "Attendance marks for my classes, newest first; filter by pupil, date and mark; open one to see the note and any same-day correction.",
+      "lead": "Every mark taken for your classes",
+      "empty": "No marks have been taken yet. Open today's register to start."
+    },
+    {
+      "id": "attendance-detail",
+      "surface": "teach",
+      "path": "/teach/attendance/[id]",
+      "title": "Attendance mark",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Attendance",
+      "about": "One mark: pupil, date, session, mark, note, corrected-at time, and whether the parent was alerted. Teacher can change the mark the same day only.",
+      "lead": "One mark, with its note and whether the parent was alerted"
+    },
+    {
+      "id": "weekly-attendance",
+      "surface": "teach",
+      "path": "/teach/weekly",
+      "title": "Weekly attendance",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Attendance",
+      "about": "Per-class list for the week: pupils who missed three or more sessions at the top, then the rest, each with sessions present, late and absent counted from attendance marks. Choose class and week.",
+      "lead": "This week per class, with children missing three or more sessions first",
+      "empty": "No marks this week yet.",
+      "custom": true
+    },
+    {
+      "id": "homework-set",
+      "surface": "teach",
+      "path": "/teach/homework",
+      "title": "Homework",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Homework",
+      "about": "Homework for my classes with class, set-on and due dates and Current or Past state; filter by class and state; New homework button.",
+      "lead": "Homework you have set, current first",
+      "empty": "No homework set yet. Post some and parents see it straight away."
+    },
+    {
+      "id": "homework-new",
+      "surface": "teach",
+      "path": "/teach/homework/new",
+      "title": "Post homework",
+      "roles": "TEACHER",
+      "kind": "form",
+      "entity": "Homework",
+      "about": "Form to post homework through postHomework: title, class, instructions, due date and optional worksheet. No drafts.",
+      "lead": "Parents of the class see it the moment you post"
+    },
+    {
+      "id": "homework-detail",
+      "surface": "teach",
+      "path": "/teach/homework/[id]",
+      "title": "Homework",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Homework",
+      "about": "One homework: instructions, worksheet, class, dates and state, with a Move to past homework action.",
+      "lead": "What was set, for whom and when it is due"
+    },
+    {
+      "id": "messages",
+      "surface": "teach",
+      "path": "/teach/messages",
+      "title": "Messages",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "Message",
+      "about": "Messages to parents of my classes, newest first, with class, pupil or whole class, sent time; New message button.",
+      "lead": "Notes you have sent to parents",
+      "empty": "No messages sent yet. Write one to a class or a single child's parents."
+    },
+    {
+      "id": "message-new",
+      "surface": "teach",
+      "path": "/teach/messages/new",
+      "title": "Write a message",
+      "roles": "TEACHER",
+      "kind": "form",
+      "entity": "Message",
+      "about": "Form using sendMessage: subject, message, class and optionally one pupil (empty means the whole class).",
+      "lead": "One-way note: parents read it and tap Seen, they cannot reply"
+    },
+    {
+      "id": "message-detail",
+      "surface": "teach",
+      "path": "/teach/messages/[id]",
+      "title": "Message",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "Message",
+      "about": "One message: subject, body, class, pupil, sent time, with a link to who has seen it.",
+      "lead": "What you sent and who it went to"
+    },
+    {
+      "id": "message-seen",
+      "surface": "teach",
+      "path": "/teach/seen",
+      "title": "Who has seen it",
+      "roles": "TEACHER",
+      "kind": "list",
+      "entity": "MessageReceipt",
+      "about": "Per message, the pupils' parents who have tapped Seen (with time) and those who have not, from message receipts against the class pupils.",
+      "lead": "For each message, which parents tapped Seen and which have not",
+      "empty": "Nothing has been marked Seen yet.",
+      "custom": true
+    },
+    {
+      "id": "receipt-detail",
+      "surface": "teach",
+      "path": "/teach/seen/[id]",
+      "title": "Seen receipt",
+      "roles": "TEACHER",
+      "kind": "record",
+      "entity": "MessageReceipt",
+      "about": "One receipt: the message, the pupil, the time seen and the email of the parent who tapped it.",
+      "lead": "When a parent saw a message"
+    },
+    {
+      "id": "teacher-notifications",
+      "surface": "teach",
+      "path": "/teach/notifications",
+      "title": "Notifications",
+      "roles": "TEACHER",
+      "kind": "inbox",
+      "about": "Teacher's notifications."
+    },
+    {
+      "id": "teacher-profile",
+      "surface": "teach",
+      "path": "/teach/profile",
+      "title": "Your details",
+      "roles": "TEACHER",
+      "kind": "settings",
+      "about": "Own name, email and password.",
+      "lead": "Your name, email and password"
+    },
+    {
+      "id": "parent-feed",
+      "surface": "family",
+      "path": "/family",
+      "title": "Feed",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "Message",
+      "about": "Phone-first timeline, newest first, of homework, due-tomorrow reminders, absence/late alerts, corrections and teacher messages. A child switch at the top flips between children. Each message has a Seen button (markSeen).",
+      "lead": "What is new for your children, newest first",
+      "empty": "Nothing yet. Homework, alerts and messages will appear here.",
+      "custom": true,
+      "components": [
+        "timeline",
+        "other"
+      ]
+    },
+    {
+      "id": "my-children",
+      "surface": "family",
+      "path": "/family/children",
+      "title": "My children",
+      "roles": "PARENT",
+      "kind": "dashboard",
+      "entity": "Pupil",
+      "about": "One card per child: class, attendance this term (present, late, absent counts) and current homework with due dates. Tap through to the child.",
+      "lead": "Each child's attendance this term and current homework",
+      "empty": "No children are linked to your email yet. Contact the school office.",
+      "custom": true
+    },
+    {
+      "id": "child-detail",
+      "surface": "family",
+      "path": "/family/children/[id]",
+      "title": "Child",
+      "roles": "PARENT",
+      "kind": "record",
+      "entity": "Pupil",
+      "about": "One child: name, class, and their attendance marks for recent sessions.",
+      "lead": "Class and attendance for this child"
+    },
+    {
+      "id": "current-homework",
+      "surface": "family",
+      "path": "/family/homework",
+      "title": "Homework",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "Homework",
+      "about": "Current homework for my children's classes with due date, newest first; open one for instructions and worksheet.",
+      "lead": "Homework due now for your children",
+      "empty": "No homework is due. Enjoy the break."
+    },
+    {
+      "id": "past-homework",
+      "surface": "family",
+      "path": "/family/homework/past",
+      "title": "Past homework",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "Homework",
+      "about": "Past homework for my children's classes, newest first.",
+      "lead": "Homework whose due date has passed",
+      "empty": "No past homework yet."
+    },
+    {
+      "id": "homework-view",
+      "surface": "family",
+      "path": "/family/homework/[id]",
+      "title": "Homework",
+      "roles": "PARENT",
+      "kind": "record",
+      "entity": "Homework",
+      "about": "One homework: title, instructions, due date and the worksheet to download.",
+      "lead": "What was set and when it is due"
+    },
+    {
+      "id": "parent-messages",
+      "surface": "family",
+      "path": "/family/messages",
+      "title": "Messages",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "Message",
+      "about": "Messages for my children's classes or for them directly, newest first, with Seen status.",
+      "lead": "Notes from your children's teachers",
+      "empty": "No messages from teachers yet."
+    },
+    {
+      "id": "parent-message",
+      "surface": "family",
+      "path": "/family/messages/[id]",
+      "title": "Message",
+      "roles": "PARENT",
+      "kind": "record",
+      "entity": "Message",
+      "about": "One message in full with a Seen button; no replies.",
+      "lead": "A note from the teacher"
+    },
+    {
+      "id": "parent-notifications",
+      "surface": "family",
+      "path": "/family/notifications",
+      "title": "Notifications",
+      "roles": "PARENT",
+      "kind": "inbox",
+      "about": "Parent's alerts."
+    },
+    {
+      "id": "parent-profile",
+      "surface": "family",
+      "path": "/family/profile",
+      "title": "Your details",
+      "roles": "PARENT",
+      "kind": "settings",
+      "about": "Own name, phone, email and password.",
+      "lead": "Your name, phone and password"
+    },
+    {
+      "id": "admin-home",
+      "surface": "office",
+      "path": "/office",
+      "title": "School office",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Office day view: classes whose registers are not yet taken today, pupils with no linked parent account, and shortcuts to add a class or pupil.",
+      "custom": true
+    },
+    {
+      "id": "admin-classes",
+      "surface": "office",
+      "path": "/office/classes",
+      "title": "Classes",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "SchoolClass",
+      "about": "All classes with year group, academic year and teacher; New class button.",
+      "lead": "Every class and its teacher",
+      "empty": "No classes yet. Add the first one."
+    },
+    {
+      "id": "admin-class-new",
+      "surface": "office",
+      "path": "/office/classes/new",
+      "title": "New class",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "SchoolClass",
+      "about": "Create a class: name, year group, academic year, teacher.",
+      "lead": "Set up a class and give it a teacher"
+    },
+    {
+      "id": "admin-class-edit",
+      "surface": "office",
+      "path": "/office/classes/[id]",
+      "title": "Edit",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "SchoolClass",
+      "about": "Edit a class.",
+      "lead": "Change the class details or its teacher"
+    },
+    {
+      "id": "admin-pupils",
+      "surface": "office",
+      "path": "/office/pupils",
+      "title": "Pupils",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Pupil",
+      "about": "All pupils with class and parent email; search, filter by class; New pupil.",
+      "lead": "The whole school roll",
+      "empty": "No pupils yet. Add the first one."
+    },
+    {
+      "id": "admin-pupil-new",
+      "surface": "office",
+      "path": "/office/pupils/new",
+      "title": "New pupil",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Pupil",
+      "about": "Create a pupil: name, date of birth, class, parent email.",
+      "lead": "Add a child and the parent email that links them"
+    },
+    {
+      "id": "admin-pupil-edit",
+      "surface": "office",
+      "path": "/office/pupils/[id]",
+      "title": "Edit",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Pupil",
+      "about": "Edit a pupil.",
+      "lead": "Change class or parent email"
+    },
+    {
+      "id": "admin-teachers",
+      "surface": "office",
+      "path": "/office/teachers",
+      "title": "Teachers",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Teacher",
+      "about": "Teachers with name and email.",
+      "lead": "Everyone who takes registers",
+      "empty": "No teachers yet."
+    },
+    {
+      "id": "admin-parents",
+      "surface": "office",
+      "path": "/office/parents",
+      "title": "Parents",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Parent",
+      "about": "Parents with name, email and phone.",
+      "lead": "Parents with an account",
+      "empty": "No parents have signed up yet."
+    },
+    {
+      "id": "admin-profile",
+      "surface": "office",
+      "path": "/office/profile",
+      "title": "Your details",
+      "roles": "ADMIN",
+      "kind": "settings",
+      "about": "Own details and password.",
+      "lead": "Your name, email and password"
+    },
+    {
+      "id": "admin-notifications",
+      "surface": "office",
+      "path": "/office/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "Office notifications."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "teach": {
+      "layout": "account",
+      "access": "TEACHER",
+      "basePath": "/teach",
+      "home": "today-classes",
+      "menu": "teach"
+    },
+    "family": {
+      "layout": "account",
+      "access": "PARENT",
+      "basePath": "/family",
+      "home": "parent-feed",
+      "menu": "family"
+    },
+    "office": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/office",
+      "home": "admin-home",
+      "menu": "office"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Backpack"
+        },
+        {
+          "label": "Join as a parent",
+          "page": "sign-up",
+          "icon": "Pencil"
+        }
+      ],
+      "byRole": {
+        "TEACHER": [
+          {
+            "label": "Notifications",
+            "page": "teacher-notifications",
+            "icon": "Bell"
+          }
+        ],
+        "PARENT": [
+          {
+            "label": "Notifications",
+            "page": "parent-notifications",
+            "icon": "Bell"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Notifications",
+            "page": "admin-notifications",
+            "icon": "Bell"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© RegisterLink"
+  },
+  "menus": {
+    "teach": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today-classes",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Homework",
+            "page": "homework-set",
+            "icon": "BookOpenCheck"
+          },
+          {
+            "label": "Messages",
+            "page": "messages",
+            "icon": "MessageSquare"
+          },
+          {
+            "label": "Pupils",
+            "page": "pupils",
+            "icon": "Users"
+          },
+          {
+            "label": "Attendance",
+            "page": "attendance-log",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "You",
+            "page": "teacher-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "family": [
+      {
+        "label": "My children",
+        "items": [
+          {
+            "label": "Feed",
+            "page": "parent-feed",
+            "icon": "Rss"
+          },
+          {
+            "label": "Children",
+            "page": "my-children",
+            "icon": "Baby"
+          },
+          {
+            "label": "Homework",
+            "page": "current-homework",
+            "icon": "BookOpenCheck"
+          },
+          {
+            "label": "Messages",
+            "page": "parent-messages",
+            "icon": "MessageSquare"
+          },
+          {
+            "label": "You",
+            "page": "parent-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "office": [
+      {
+        "label": "School office",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "admin-home",
+            "icon": "School"
+          },
+          {
+            "label": "Classes",
+            "page": "admin-classes",
+            "icon": "LibraryBig"
+          },
+          {
+            "label": "Pupils",
+            "page": "admin-pupils",
+            "icon": "Users"
+          },
+          {
+            "label": "Teachers",
+            "page": "admin-teachers",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Parents",
+            "page": "admin-parents",
+            "icon": "HeartHandshake"
+          },
+          {
+            "label": "You",
+            "page": "admin-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "SchoolClass": {
+        "name": "Class",
+        "plural": "Classes",
+        "icon": "LibraryBig"
+      },
+      "Pupil": {
+        "name": "Pupil",
+        "plural": "Pupils",
+        "icon": "Backpack"
+      },
+      "Attendance": {
+        "name": "Attendance mark",
+        "plural": "Attendance marks",
+        "icon": "ClipboardCheck"
+      },
+      "Homework": {
+        "name": "Homework",
+        "plural": "Homework",
+        "icon": "BookOpenCheck"
+      },
+      "Message": {
+        "name": "Message",
+        "plural": "Messages",
+        "icon": "MessageSquare"
+      },
+      "MessageReceipt": {
+        "name": "Message seen",
+        "plural": "Messages seen",
+        "icon": "CheckCheck"
+      },
+      "Teacher": {
+        "name": "Teacher",
+        "plural": "Teachers",
+        "icon": "GraduationCap"
+      },
+      "Parent": {
+        "name": "Parent",
+        "plural": "Parents",
+        "icon": "HeartHandshake"
+      }
+    },
+    "states": {
+      "homeworkFlow": {
+        "CURRENT": {
+          "text": "Current",
+          "tone": "info",
+          "icon": "BookOpen"
+        },
+        "PAST": {
+          "text": "Past homework",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      }
+    },
+    "enums": {
+      "Attendance.mark": {
+        "PRESENT": {
+          "text": "Present",
+          "icon": "Check"
+        },
+        "LATE": {
+          "text": "Late",
+          "icon": "Clock"
+        },
+        "ABSENT": {
+          "text": "Absent",
+          "icon": "X"
+        },
+        "AUTHORISED_ABSENCE": {
+          "text": "Authorised absence",
+          "icon": "FileCheck"
+        }
+      },
+      "Attendance.session": {
+        "MORNING": {
+          "text": "Morning",
+          "icon": "Sunrise"
+        },
+        "AFTERNOON": {
+          "text": "Afternoon",
+          "icon": "Sunset"
+        }
+      },
+      "SchoolClass.yearGroup": {
+        "RECEPTION": {
+          "text": "Reception"
+        },
+        "YEAR_1": {
+          "text": "Year 1"
+        },
+        "YEAR_2": {
+          "text": "Year 2"
+        },
+        "YEAR_3": {
+          "text": "Year 3"
+        },
+        "YEAR_4": {
+          "text": "Year 4"
+        },
+        "YEAR_5": {
+          "text": "Year 5"
+        },
+        "YEAR_6": {
+          "text": "Year 6"
+        }
+      }
+    },
+    "fields": {
+      "Attendance.mark": "Mark",
+      "Homework.dueDate": "Due date",
+      "Homework.attachment": "Worksheet",
+      "Pupil.parentEmail": "Parent email"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "registerPage": "sign-up",
+    "landing": {
+      "TEACHER": "today-classes",
+      "PARENT": "parent-feed",
+      "ADMIN": "admin-home"
+    }
+  },
+  "entities": {
+    "Teacher": {
+      "api": {
+        "list": "TEACHER|ADMIN",
+        "detail": "TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Parent": {
+      "api": {
+        "list": "TEACHER|ADMIN",
+        "detail": "TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "SchoolClass": {
+      "api": {
+        "list": "TEACHER|PARENT|ADMIN",
+        "detail": "TEACHER|PARENT|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "yearGroup",
+          "academicYear",
+          "teacher"
+        ],
+        "form": [
+          "name",
+          "yearGroup",
+          "academicYear",
+          "teacher"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "pupils": [
+            "fullName"
+          ]
+        }
+      }
+    },
+    "Pupil": {
+      "api": {
+        "list": "TEACHER|PARENT|ADMIN",
+        "detail": "TEACHER|PARENT|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "class",
+          "parentEmail"
+        ],
+        "form": [
+          "fullName",
+          "dateOfBirth",
+          "class",
+          "parentEmail"
+        ],
+        "search": [
+          "fullName",
+          "parentEmail"
+        ]
+      }
+    },
+    "Attendance": {
+      "api": {
+        "list": "TEACHER|PARENT|ADMIN",
+        "detail": "TEACHER|PARENT|ADMIN",
+        "create": "ADMIN",
+        "update": "TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "pupil",
+          "date",
+          "session",
+          "mark",
+          "note"
+        ],
+        "form": [
+          "pupil",
+          "date",
+          "session",
+          "mark",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "date",
+        "filters": {
+          "dateFrom": {
+            "field": "date",
+            "op": "gte"
+          },
+          "dateTo": {
+            "field": "date",
+            "op": "lte"
+          }
+        }
+      }
+    },
+    "Homework": {
+      "api": {
+        "list": "TEACHER|PARENT|ADMIN",
+        "detail": "TEACHER|PARENT|ADMIN",
+        "create": "TEACHER|ADMIN",
+        "update": "TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "class",
+          "setOn",
+          "dueDate",
+          "state"
+        ],
+        "form": [
+          "title",
+          "class",
+          "instructions",
+          "dueDate",
+          "attachment"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "dueDate",
+        "filters": {}
+      }
+    },
+    "Message": {
+      "api": {
+        "list": "TEACHER|PARENT|ADMIN",
+        "detail": "TEACHER|PARENT|ADMIN",
+        "create": "TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "subject",
+          "class",
+          "pupil",
+          "sentAt"
+        ],
+        "form": [
+          "subject",
+          "body",
+          "class",
+          "pupil"
+        ],
+        "search": [
+          "subject",
+          "body"
+        ],
+        "dateField": "sentAt"
+      }
+    },
+    "MessageReceipt": {
+      "api": {
+        "list": "TEACHER|PARENT|ADMIN",
+        "detail": "TEACHER|PARENT|ADMIN",
+        "create": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "message",
+          "pupil",
+          "seenAt",
+          "seenByEmail"
+        ],
+        "search": [
+          "seenByEmail"
+        ],
+        "dateField": "seenAt"
+      }
+    }
+  }
+}

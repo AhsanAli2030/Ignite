@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "taskFlow", "label": "Task", "subject": "Task", "initial": "OPEN", "states": ["OPEN", "DONE"], "final": ["DONE"], "transitions": [
+  {"action": "complete", "label": "Mark done", "from": ["OPEN"], "to": "DONE", "roles": "MEMBER", "effects": [{"set": {"completedAt": "$now"}}], "ui": {"successToast": "Task done."}},
+  {"action": "reopen", "label": "Reopen", "from": ["DONE"], "to": "OPEN", "roles": "MEMBER", "effects": [{"set": {"completedAt": null}}], "ui": {"successToast": "Task reopened."}}
+]}

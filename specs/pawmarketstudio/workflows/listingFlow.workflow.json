@@ -1,0 +1,33 @@
+{"kind": "stateMachine", "name": "listingFlow", "label": "Listing lifecycle", "subject": "Listing", "initial": "PENDING_REVIEW", "states": ["PENDING_REVIEW", "LIVE", "RESERVED", "SOLD", "REMOVED"], "final": ["SOLD", "REMOVED"], "transitions": [
+  {"action": "approve", "label": "Approve", "from": ["PENDING_REVIEW"], "to": "LIVE", "roles": "ADMIN", "effects": [
+    {"set": {"publishedAt": "$now"}},
+    {"notify": {"to": "$row.seller.user", "title": "Your listing {title} is live", "kind": "listings"}}
+  ]},
+  {
+    "action": "reject",
+    "label": "Reject",
+    "from": ["PENDING_REVIEW"],
+    "to": "REMOVED",
+    "roles": "ADMIN",
+    "pre": {"requireNote": true},
+    "effects": [
+      {"set": {"removedAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": "$row.seller.user", "title": "Your listing {title} was not approved", "kind": "listings"}}
+    ],
+    "ui": {"danger": true}
+  },
+  {"action": "reserve", "label": "Buy this pet", "from": ["LIVE"], "to": "RESERVED", "roles": "MEMBER", "effects": [
+    {"set": {"reservedAt": "$now"}},
+    {
+      "create": "Order",
+      "data": {"buyer": "$actor.memberProfile.id", "price": "$row.price", "seller": "$row.seller", "listing": "$row.id"},
+      "as": "made"
+    },
+    {"notify": {"to": "$row.seller.user", "title": "Someone wants to buy {title}", "kind": "listings"}}
+  ]},
+  {"action": "relist", "label": "Put back on sale", "from": ["RESERVED"], "to": "LIVE", "roles": "ADMIN|system", "effects": [{"set": {"liveAt": "$now"}}]},
+  {"action": "markSold", "label": "Mark sold", "from": ["RESERVED"], "to": "SOLD", "roles": "ADMIN|system", "effects": [{"set": {"soldAt": "$now"}}]},
+  {"action": "withdraw", "label": "Withdraw", "from": ["PENDING_REVIEW", "LIVE"], "to": "REMOVED", "roles": "MEMBER", "pre": {"where": [{"test": {"$row.seller.user": "$actor.id"}, "message": "Only the seller on this listing can do this."}]}, "effects": [{"set": {"removedAt": "$now"}}], "ui": {
+    "confirm": "Withdraw this listing?"
+  }}
+]}

@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { PlanPage, PlanSection, SiteAsset, SiteBrief, SiteLook, SitePalette, SitePlan } from 'studio-shared';
-import { siteAssetsSource } from 'studio-shared';
+import { markTokens, siteAssetsSource } from 'studio-shared';
 import { FONTS, type FontDef } from '../../../../tools/modctl/src/app/fonts.ts';
 
 const SCALE = {
@@ -17,13 +17,29 @@ const SCALE = {
 const colours = (p: SitePalette) => [
   `--canvas: ${p.canvas};`, `--surface: ${p.surface};`, `--ink: ${p.ink};`, `--muted: ${p.muted};`,
   `--accent: ${p.accent};`, `--accent-ink: ${p.accentInk};`, `--rule: ${p.rule};`,
+  ...Object.entries(markTokens(p)).map(([k, v]) => `${k}: ${v};`),
 ].map((l) => `  ${l}`).join('\n');
+
+/** Relative luminance of a #rgb or #rrggbb colour (0 black to 1 white); 0.5 for anything else. */
+function luminance(hex: string): number {
+  const h = hex.trim().replace(/^#/, '');
+  const full = h.length === 3 ? [...h].map((c) => c + c).join('') : h.slice(0, 6);
+  if (!/^[0-9a-f]{6}$/i.test(full)) return 0.5;
+  const [r, g, b] = [0, 2, 4].map((i) => { const v = parseInt(full.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The cinema tone's pair: the darker of canvas and ink behind a clip, the lighter on it, whichever way the palette runs. */
+const cinema = (p: SitePalette) => {
+  const [dark, light] = luminance(p.canvas) <= luminance(p.ink) ? [p.canvas, p.ink] : [p.ink, p.canvas];
+  return `  --cine-dark: ${dark};\n  --cine-light: ${light};`;
+};
 
 export function tokensCss(look: SiteLook): string {
   const s = SCALE[look.type.scale];
   const button = look.shape.buttons === 'pill' ? '999px' : look.shape.buttons === 'square' ? '0px' : `${Math.max(6, look.shape.radius)}px`;
-  const root = `:root {\n${colours(look.palette.light)}\n  --radius-site-value: ${look.shape.radius}px;\n  --radius-button-value: ${button};\n  --type-display: ${s.display};\n  --type-title: ${s.title};\n  --type-lede: ${s.lede};\n}\n`;
-  const dark = look.palette.dark ? `\n@media (prefers-color-scheme: dark) {\n  :root {\n${colours(look.palette.dark).replace(/^/gm, '  ')}\n  }\n}\n` : '';
+  const root = `:root {\n${colours(look.palette.light)}\n${cinema(look.palette.light)}\n  --radius-site-value: ${look.shape.radius}px;\n  --radius-button-value: ${button};\n  --type-display: ${s.display};\n  --type-title: ${s.title};\n  --type-lede: ${s.lede};\n}\n`;
+  const dark = look.palette.dark ? `\n@media (prefers-color-scheme: dark) {\n  :root {\n${`${colours(look.palette.dark)}\n${cinema(look.palette.dark)}`.replace(/^/gm, '  ')}\n  }\n}\n` : '';
   return `/* Written by Studio from the site's look. */\n${root}${dark}`;
 }
 
@@ -52,6 +68,7 @@ export function configSource(plan: SitePlan, look: SiteLook, brief: SiteBrief): 
     pages: plan.pages.map((p) => ({ path: p.path, title: p.title })),
     motion: { smoothScroll: look.motion.smoothScroll, personality: look.motion.personality },
     darkMode: !!look.palette.dark,
+    shape: { radius: look.shape.radius },
   };
   return `// Written by Studio from the site's plan.\nimport type { SiteConfig } from '@/kit/types';\n\nexport const site: SiteConfig = ${JSON.stringify(site, null, 2)};\n`;
 }
@@ -102,8 +119,13 @@ export function pageRouteSource(page: PlanPage): string {
   return `// Written by Studio from the plan: this page's sections, in order.\nimport type { Metadata } from 'next';\n${imports}\n\n${meta}\n\nexport default function Page() {\n  return (\n    <>\n${body}\n    </>\n  );\n}\n`;
 }
 
+/** A page whose words aren't planned yet (the one run): its title over a placeholder, until its sections arrive. */
+export function pagePlaceholderSource(page: Pick<PlanPage, 'title'>): string {
+  return `// ${STUB_MARK}: this page's words are being planned.\nimport type { Metadata } from 'next';\nimport { SectionPlaceholder } from '@/kit/internal/placeholder';\n\nexport const metadata: Metadata = { title: ${JSON.stringify(page.title)} };\n\nexport default function Page() {\n  return <SectionPlaceholder kind="hero" heading={${JSON.stringify(page.title)}} />;\n}\n`;
+}
+
 export function sectionStubSource(s: PlanSection): string {
-  return `// ${STUB_MARK}: a skeleton until this section's writer finishes.\nimport { SectionPlaceholder } from '@/kit/internal/placeholder';\n\nexport function ${componentName(s.id)}() {\n  return <SectionPlaceholder kind=${JSON.stringify(s.kind)} heading=${JSON.stringify(s.heading)} tone=${JSON.stringify(s.tone)} />;\n}\n`;
+  return `// ${STUB_MARK}: a skeleton until this section's writer finishes.\nimport { SectionPlaceholder } from '@/kit/internal/placeholder';\n\nexport function ${componentName(s.id)}() {\n  return <SectionPlaceholder kind={${JSON.stringify(s.kind)}} heading={${JSON.stringify(s.heading)}} tone={${JSON.stringify(s.tone)}} />;\n}\n`;
 }
 
 export function headerStubSource(): string {

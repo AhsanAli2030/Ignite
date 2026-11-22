@@ -13,6 +13,7 @@ export const VIEWS: readonly View[] = ['brief', 'plan', 'build', 'app'];
 export const viewLabel = (p: Pick<Project, 'kind'>, v: View) => (v === 'app' && p.kind === 'SITE' ? 'Site' : v[0].toUpperCase() + v.slice(1));
 
 const DEFAULT: Record<Exclude<ProjectStatus, 'ARCHIVED'>, View> = {
+  EXPLORING: 'brief', EXPLORE_FAILED: 'brief',   // a website from a URL: the brief is where Studio's reading of the site lands, and where a failed one is mended
   DRAFTING: 'brief', READY: 'plan', SPECCING: 'plan', SPEC_READY: 'plan', SPEC_FAILED: 'plan',
   BUILDING: 'build', FAILED: 'build', LIVE: 'app', STOPPED: 'app',
 };
@@ -35,6 +36,7 @@ export function viewLocks(p: Project): Partial<Record<View, string>> {
 /** The view that carries the ember dot: where Studio is working right now, if it is. */
 export function liveView(p: Project): View | null {
   if (p.status === 'SPECCING' || p.status === 'READY') return 'plan';
+  if (p.status === 'EXPLORING') return 'brief';
   if (p.status === 'BUILDING') return 'build';
   return p.changing ? 'app' : null;
 }
@@ -64,6 +66,8 @@ export type StatusWords = { label: string; icon: string; tone: Tone };
 
 /** Kiln StatusBadge: a word, a glyph (`ring` and `live` are drawn, not Phosphor) and a tone per API status. */
 const WORDS: Record<ProjectStatus, StatusWords> = {
+  EXPLORING: { label: 'Reading the site', icon: 'ring', tone: 'heat' },
+  EXPLORE_FAILED: { label: 'Couldn’t read the site', icon: 'warning', tone: 'danger' },
   DRAFTING: { label: 'Drafting', icon: 'note-pencil', tone: 'muted' },
   READY: { label: 'Ready to plan', icon: 'circle-half', tone: 'muted' },
   SPECCING: { label: 'Planning', icon: 'ring', tone: 'heat' },

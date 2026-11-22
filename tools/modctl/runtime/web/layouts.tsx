@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,15 +14,18 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { authService } from '@/lib/services/auth.service';
+import { transformUser } from '@/lib/services/auth.types';
 import { useAuthStore } from '@/lib/stores';
 import { cn } from '@/lib/utils';
 import { ICONS } from '@/app-gen/icons';
 import { api } from './api';
+import { pollEvery } from './live';
 import { imageUrl } from './image';
 import { PaymentBadge, SOCIAL } from './brand-icons';
 import { useCartCount } from './cart';
+import { useWorkspaceReady } from './workspace-state';
 import { timeAgo } from './format';
-import { entity as entityOf, hasAny, landingFor, pageForPath, pathFor, roleLabel, SPEC } from './spec';
+import { afterSignIn, entity as entityOf, hasAny, landingFor, pageForPath, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuSection, NavLink } from './types';
 import { Avatar, Icon, ImageBox, Spinner, useRoles } from './ui';
 import { t, tn } from './text';
@@ -29,6 +33,25 @@ import { t, tn } from './text';
 const navHref = (l: NavLink) => pathFor(l.page, {}, l.query);
 /** The tinted app canvas (account, console): white cards read clearly on it. */
 const CANVAS = 'bg-[color-mix(in_oklab,var(--muted)_55%,var(--background))]';
+
+/** An app without sign-in (frontend.auth.auto) has nobody to sign out: it opens signed in as its one person. */
+export const CAN_SIGN_OUT = !SPEC.auth.auto;
+
+/**
+ * No sign-in: signs the app's one person in without a password (one call at a time, shared by every caller on the
+ * page). Resolves false when it couldn't — the app then shows its sign-in page.
+ */
+let autoInFlight: Promise<boolean> | null = null;
+export function useAutoSignIn() {
+  const login = useAuthStore((s) => s.login);
+  return React.useCallback(() => {
+    autoInFlight ??= api.autoSignIn()
+      .then((res) => { login(transformUser(res.user)); return true; })
+      .catch(() => false)
+      .finally(() => { setTimeout(() => { autoInFlight = null; }, 0); });
+    return autoInFlight;
+  }, [login]);
+}
 
 export function useSignOut() {
   const router = useRouter();
@@ -82,7 +105,7 @@ export function NotificationBell({ page, triggerClassName }: { page: string; tri
   const router = useRouter();
   const qc = useQueryClient();
   const [open, setOpen] = React.useState(false);
-  const count = useQuery({ queryKey: ['unread'], queryFn: () => api.unreadCount(), refetchInterval: 30_000, enabled: roles.length > 0 });
+  const count = useQuery({ queryKey: ['unread'], queryFn: () => api.unreadCount(), refetchInterval: pollEvery(30), enabled: roles.length > 0 });
   const latest = useQuery({ queryKey: ['notifications', 'bell'], queryFn: () => api.notifications({ limit: 6 }), enabled: open });
   if (roles.length === 0) return null;
   const n = count.data?.count ?? 0;
@@ -206,9 +229,11 @@ function AccountMenu() {
           </DropdownMenuItem>
         ))}
         {links.length > 0 && <DropdownMenuSeparator />}
-        <DropdownMenuItem onSelect={signOut} className="text-danger">
-          <LogOut className="mr-2 h-4 w-4" /> {t('shell.signOut')}
-        </DropdownMenuItem>
+        {CAN_SIGN_OUT && (
+          <DropdownMenuItem onSelect={signOut} className="text-danger">
+            <LogOut className="mr-2 h-4 w-4" /> {t('shell.signOut')}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -558,21 +583,65 @@ function StorefrontFooter() {
   );
 }
 
+/**
+ * Someone already signed in who opens the sign-in page (or an area whose home is its sign-in page, like an app that
+ * opens on sign-in at "/") goes on to where they work. The sign-up page is left alone: a sign-up wizard keeps its
+ * page after the account is made.
+ */
+export function SignedInAway() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { isAuthenticated, isLoading, hasHydrated, user } = useAuthStore();
+  const { page } = pageForPath(pathname);
+  const away = !!page && (page.id === SPEC.auth.signInPage || (page.layout === 'auth' && SPEC.surfaces[page.surface]?.home === page.id)) && page.id !== SPEC.auth.registerPage;
+  // an app without sign-in: the sign-in page signs its one person in, and the effect below then forwards them
+  const autoSignIn = useAutoSignIn();
+  const [autoFailed, setAutoFailed] = React.useState(false);
+  React.useEffect(() => {
+    if (SPEC.auth.auto && away && hasHydrated && !isLoading && !isAuthenticated && !autoFailed) void autoSignIn().then((ok) => { if (!ok) setAutoFailed(true); });
+  }, [away, hasHydrated, isLoading, isAuthenticated, autoSignIn, autoFailed]);
+  React.useEffect(() => {
+    if (!away || !hasHydrated || isLoading || !isAuthenticated) return;
+    const next = typeof window === 'undefined' ? undefined : new URLSearchParams(window.location.search).get('next') ?? undefined;
+    const to = afterSignIn(next, user?.roles ?? []);
+    if (to.split('?')[0] !== pathname) router.replace(to);
+  }, [away, hasHydrated, isLoading, isAuthenticated, user, pathname, router]);
+  // the sign-in form stays hidden while the app opens as its one person (it shows only if that fails)
+  if (SPEC.auth.auto && away && !autoFailed) {
+    return (
+      <div className="fixed inset-0 z-50 grid place-items-center bg-background" role="status">
+        <p className="text-sm text-muted-foreground">{t('auth.auto.opening')}</p>
+      </div>
+    );
+  }
+  return null;
+}
+
 /** Client gate: signed-out → sign-in (with ?next), wrong role → the role's landing page. */
 export function Gate({ roles, children }: { roles: string[]; children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { isAuthenticated, isLoading, hasHydrated, user } = useAuthStore();
-  const ready = hasHydrated && !isLoading;
+  // A1: in a workspace app the session's role there arrives a moment after the session itself
+  const workspaceReady = useWorkspaceReady();
+  const ready = hasHydrated && !isLoading && workspaceReady;
   const ok = isAuthenticated && hasAny(user?.roles ?? [], roles);
   // someone whose own landing page is this one would be sent back here forever: they are told instead
   const home = isAuthenticated ? landingFor(user?.roles ?? []) : '';
   const stuck = ready && isAuthenticated && !ok && home.split('?')[0] === pathname;
+  // an app without sign-in opens signed in as its one person: sign them in here instead of sending them away
+  const autoSignIn = useAutoSignIn();
+  const autoFailed = React.useRef(false);
   React.useEffect(() => {
     if (!ready) return;
-    if (!isAuthenticated) router.replace(`${pathFor(SPEC.auth.signInPage)}?next=${encodeURIComponent(pathname)}`);
+    const toSignIn = () => router.replace(`${pathFor(SPEC.auth.signInPage)}?next=${encodeURIComponent(pathname)}`);
+    if (!isAuthenticated && SPEC.auth.auto && !autoFailed.current) {
+      void autoSignIn().then((signedIn) => { if (!signedIn) { autoFailed.current = true; toSignIn(); } });
+      return;
+    }
+    if (!isAuthenticated) toSignIn();
     else if (!ok && !stuck) router.replace(home);
-  }, [ready, isAuthenticated, ok, stuck, home, router, pathname]);
+  }, [ready, isAuthenticated, ok, stuck, home, router, pathname, autoSignIn]);
   if (stuck) {
     return (
       <div className="mx-auto grid max-w-md place-items-center gap-2 px-4 py-24 text-center">
@@ -593,8 +662,8 @@ export function Gate({ roles, children }: { roles: string[]; children: React.Rea
 
 type MenuBadge = { entity: string; states: string[] };
 
-/** "unread": the signed-in user's unread notifications; else the rows of an entity in some states. */
-type AnyBadge = MenuBadge | 'unread';
+/** "unread": the signed-in user's unread notifications; "chat": their unread messages; else the rows of an entity in some states. */
+type AnyBadge = MenuBadge | 'unread' | 'chat';
 
 const badgeQuery = (badge: MenuBadge | undefined, roles: string[]) => ({
   queryKey: ['summary', badge?.entity, { badge: true }],
@@ -605,21 +674,29 @@ const badgeQuery = (badge: MenuBadge | undefined, roles: string[]) => ({
 const badgeCount = (badge: MenuBadge | undefined, data: Awaited<ReturnType<typeof api.summary>> | undefined) =>
   badge && data ? badge.states.reduce((s, st) => s + (data.by?.state?.[st] ?? 0), 0) : 0;
 
-const unreadQuery = (on: boolean, roles: string[]) => ({ queryKey: ['unread'], queryFn: () => api.unreadCount(), enabled: on && roles.length > 0, refetchInterval: 30_000 });
+const unreadQuery = (on: boolean, roles: string[]) => ({ queryKey: ['unread'], queryFn: () => api.unreadCount(), enabled: on && roles.length > 0, refetchInterval: pollEvery(30) });
+const chatQuery = (on: boolean, roles: string[]) => ({ queryKey: ['chat-unread'], queryFn: () => api.chatUnread(), enabled: on && roles.length > 0, refetchInterval: pollEvery(30) });
+const isEntityBadge = (b: AnyBadge | undefined): b is MenuBadge => !!b && b !== 'unread' && b !== 'chat';
 
 export function useMenuBadge(badge: AnyBadge | undefined, roles: string[]) {
-  const entity = badge === 'unread' ? undefined : badge;
+  const entity = isEntityBadge(badge) ? badge : undefined;
   const q = useQuery(badgeQuery(entity, roles));
   const u = useQuery(unreadQuery(badge === 'unread', roles));
-  return badge === 'unread' ? (u.data?.count ?? 0) : badgeCount(entity, q.data);
+  const c = useQuery(chatQuery(badge === 'chat', roles));
+  return badge === 'unread' ? (u.data?.count ?? 0) : badge === 'chat' ? (c.data?.total ?? 0) : badgeCount(entity, q.data);
 }
 
 /** The sum of a menu section's badges (the same cached queries as its entries). */
 function useSectionBadge(items: MenuSection['items'], roles: string[]) {
-  const badges = items.flatMap((i) => (i.badge && i.badge !== 'unread' ? [i.badge] : []));
+  const badges = items.flatMap((i) => (isEntityBadge(i.badge) ? [i.badge] : []));
   const results = useQueries({ queries: badges.map((b) => badgeQuery(b, roles)) });
   const u = useQuery(unreadQuery(items.some((i) => i.badge === 'unread'), roles));
-  return badges.reduce((n, b, i) => n + badgeCount(b, results[i]?.data), 0) + (items.some((i) => i.badge === 'unread') ? (u.data?.count ?? 0) : 0);
+  const c = useQuery(chatQuery(items.some((i) => i.badge === 'chat'), roles));
+  return (
+    badges.reduce((n, b, i) => n + badgeCount(b, results[i]?.data), 0) +
+    (items.some((i) => i.badge === 'unread') ? (u.data?.count ?? 0) : 0) +
+    (items.some((i) => i.badge === 'chat') ? (c.data?.total ?? 0) : 0)
+  );
 }
 
 function MenuEntry({ item, roles, active, onNavigate }: { item: MenuSection['items'][number]; roles: string[]; active: boolean; onNavigate?: () => void }) {
@@ -658,14 +735,14 @@ export function useMenu(sections: MenuSection[]) {
 }
 
 /** One scrollable row of menu entries, the active one scrolled into view: pills (phones) or underlined tabs. */
-function PillMenu({ sections, variant = 'pills', mark }: { sections: MenuSection[]; variant?: 'pills' | 'tabs'; mark?: string }) {
+function PillMenu({ sections, variant = 'pills', studio }: { sections: MenuSection[]; variant?: 'pills' | 'tabs'; studio?: string }) {
   const { visible, activeHref } = useMenu(sections);
   const ref = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
     ref.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }, [activeHref]);
   return (
-    <nav ref={ref} data-studio={mark} aria-label={t('shell.sectionNav')} className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <nav ref={ref} data-studio={studio} aria-label={t('shell.sectionNav')} className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <ul className={cn('flex w-max', variant === 'tabs' ? 'gap-8' : 'gap-2')}>
         {visible
           .flatMap((s) => s.items)
@@ -696,10 +773,10 @@ function PillMenu({ sections, variant = 'pills', mark }: { sections: MenuSection
   );
 }
 
-function SideMenu({ sections, onNavigate, mark }: { sections: MenuSection[]; onNavigate?: () => void; mark?: string }) {
+function SideMenu({ sections, onNavigate, studio }: { sections: MenuSection[]; onNavigate?: () => void; studio?: string }) {
   const { roles, visible, activeHref } = useMenu(sections);
   return (
-    <nav data-studio={mark} className="grid gap-6" aria-label={t('shell.sectionNav')}>
+    <nav data-studio={studio} className="grid gap-6" aria-label={t('shell.sectionNav')}>
       {visible.map((s) => (
         <div key={s.label}>
           <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80">{s.label}</p>
@@ -725,11 +802,13 @@ function UserCard({ compact }: { compact?: boolean }) {
       <Avatar name={user.fullName || user.email} size="sm" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold">{user.fullName}</span>
-        <span className="block truncate text-xs text-muted-foreground">{compact ? user.email : roles.map(roleLabel).join(', ')}</span>
+        <span className="block truncate text-xs text-muted-foreground">{compact ? user.email : (SPEC.tenancy && SPEC.roles.some((r) => r.workspace && r.name === roles[0]) ? [roles[0]] : roles).map(roleLabel).join(', ')}</span>
       </span>
-      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground" onClick={signOut} aria-label={t('shell.signOut')}>
-        <LogOut className="h-4 w-4" />
-      </Button>
+      {CAN_SIGN_OUT && (
+        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground" onClick={signOut} aria-label={t('shell.signOut')}>
+          <LogOut className="h-4 w-4" />
+        </Button>
+      )}
     </div>
   );
 }
@@ -801,10 +880,12 @@ function UserMenu() {
           <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
           <span className="mt-1 block truncate text-xs text-muted-foreground">{roles.map(roleLabel).join(', ')}</span>
         </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={signOut}>
-          <LogOut className="mr-2 h-4 w-4" /> {t('shell.signOut')}
-        </DropdownMenuItem>
+        {CAN_SIGN_OUT && <DropdownMenuSeparator />}
+        {CAN_SIGN_OUT && (
+          <DropdownMenuItem onSelect={signOut}>
+            <LogOut className="mr-2 h-4 w-4" /> {t('shell.signOut')}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -834,9 +915,22 @@ function ConsoleSheet({ open, setOpen, menu, dark }: { open: boolean; setOpen: (
   );
 }
 
-function ConsoleShell({ surface, menu, mark, children }: { surface: string; menu: MenuSection[]; mark?: string; children: React.ReactNode }) {
+/** A1: the workspace switcher, loaded only in a workspace app. */
+const WorkspaceSwitcher = dynamic(() => import('./el-workspace').then((m) => m.WorkspaceSwitcher), { ssr: false, loading: () => <span className="block h-[46px] animate-pulse rounded-xl bg-muted" /> });
+/** The page holding the workspace's members (its settings), if the app has one. */
+const workspacePage = SPEC.tenancy?.settingsPage ? pathFor(SPEC.tenancy.settingsPage) : undefined;
+
+export function ConsoleShell({ surface, menu: own, studio, children, workspace }: { surface: string; menu: MenuSection[]; studio?: string; children: React.ReactNode; workspace?: boolean }) {
   const [open, setOpen] = React.useState(false);
+  // A1: the switcher belongs where people work in a workspace (a surface for workspace roles), not the platform's own
+  const access = SPEC.surfaces[surface]?.access;
+  const inWorkspace = workspace ?? (!!SPEC.tenancy && Array.isArray(access) && access.some((r) => SPEC.roles.some((x) => x.workspace && x.name === r)));
   const roles = useRoles();
+  // V16: the automatic console, for its people, from every other side-menu layout
+  const menu = React.useMemo(
+    () => (SPEC.console && surface !== 'console' ? [...own, { label: t('console.title'), roles: SPEC.console.roles, items: [{ label: t('console.open'), href: '/console', icon: 'LayoutGrid', roles: SPEC.console.roles }] }] : own),
+    [own, surface],
+  );
   const { visible, activeHref } = useMenu(menu);
   const bell = Object.values(SPEC.pages).find((p) => p.surface === surface && p.blocks.some((b) => b.type === 'notifications'));
   const storefront = Object.values(SPEC.surfaces).find((s) => s.layout === 'storefront');
@@ -865,7 +959,12 @@ function ConsoleShell({ surface, menu, mark, children }: { surface: string; menu
               <Menu className="h-5 w-5" />
             </Button>
             <Brand href={landingFor(roles)} />
-            <nav data-studio={mark} aria-label={t('shell.sectionNav')} className="ml-6 hidden items-center gap-1 lg:flex">
+            {inWorkspace && (
+              <div className="ml-3 hidden w-56 md:block">
+                <WorkspaceSwitcher settings={workspacePage} />
+              </div>
+            )}
+            <nav data-studio={studio} aria-label={t('shell.sectionNav')} className="ml-6 hidden items-center gap-1 lg:flex">
               {visible.map((s) => (
                 <TopMenuSection key={s.label} section={s} roles={roles} activeHref={activeHref} />
               ))}
@@ -887,8 +986,13 @@ function ConsoleShell({ surface, menu, mark, children }: { surface: string; menu
         <div className="flex h-16 items-center px-5">
           <Brand href={landingFor(roles)} />
         </div>
+        {inWorkspace && (
+          <div className="px-3 pt-1">
+            <WorkspaceSwitcher settings={workspacePage} />
+          </div>
+        )}
         <div className="flex-1 overflow-y-auto px-3 pb-6 pt-3">
-          <SideMenu sections={menu} mark={mark} />
+          <SideMenu sections={menu} studio={studio} />
         </div>
         <div className="border-t border-border/70 p-3">
           <UserCard />
@@ -911,14 +1015,14 @@ function ConsoleShell({ surface, menu, mark, children }: { surface: string; menu
   );
 }
 
-function AccountShell({ menu, mark, children }: { menu: MenuSection[]; mark?: string; children: React.ReactNode }) {
+function AccountShell({ menu, studio, children }: { menu: MenuSection[]; studio?: string; children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   if (SPEC.design.account.nav === 'tabs') {
     return (
       <div className="min-h-[calc(100vh-4rem)]">
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-10">
           <div className="mb-8 border-b border-border/70">
-            <PillMenu sections={menu} variant="tabs" mark={mark} />
+            <PillMenu sections={menu} variant="tabs" studio={studio} />
           </div>
           {children}
         </div>
@@ -939,12 +1043,12 @@ function AccountShell({ menu, mark, children }: { menu: MenuSection[]; mark?: st
                 </span>
               </div>
             )}
-            <SideMenu sections={menu} mark={mark} />
+            <SideMenu sections={menu} studio={studio} />
           </div>
         </aside>
         <div className="min-w-0">
           <div className="mb-6 lg:hidden">
-            <PillMenu sections={menu} mark={mark} />
+            <PillMenu sections={menu} studio={studio} />
           </div>
           {children}
         </div>
@@ -961,12 +1065,12 @@ export function SurfaceLayout({ surface, children }: { surface: string; children
   const menu = s?.menu ? (SPEC.menus[s.menu] ?? []) : [];
   const menuMark = s?.menu ? `menus/${s.menu}` : undefined;
   // Split-screen auth pages render their own full-height layout (no store chrome).
-  if (page?.layout === 'auth') return <AuthProvider>{children}</AuthProvider>;
+  if (page?.layout === 'auth') return <AuthProvider><SignedInAway />{children}</AuthProvider>;
   if (s?.layout === 'console') {
     return (
       <AuthProvider>
         <Gate roles={s.access === 'public' ? [] : s.access}>
-          <ConsoleShell surface={surface} menu={menu} mark={menuMark}>
+          <ConsoleShell surface={surface} menu={menu} studio={menuMark}>
             {children}
           </ConsoleShell>
         </Gate>
@@ -976,7 +1080,7 @@ export function SurfaceLayout({ surface, children }: { surface: string; children
   const body =
     s?.layout === 'account' ? (
       <Gate roles={s.access === 'public' ? [] : s.access}>
-        <AccountShell menu={menu} mark={menuMark}>{children}</AccountShell>
+        <AccountShell menu={menu} studio={menuMark}>{children}</AccountShell>
       </Gate>
     ) : (
       children

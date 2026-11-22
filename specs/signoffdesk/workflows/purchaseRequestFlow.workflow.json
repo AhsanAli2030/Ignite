@@ -1,0 +1,295 @@
+{
+  "kind": "stateMachine",
+  "name": "purchaseRequestFlow",
+  "label": "Purchase request",
+  "subject": "PurchaseRequest",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PENDING_MANAGER", "PENDING_FINANCE", "APPROVED", "SENT_BACK", "REJECTED", "PO_RAISED", "CANCELLED"],
+  "final": ["REJECTED", "PO_RAISED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "submit",
+      "label": "Submit for approval",
+      "from": ["DRAFT", "SENT_BACK"],
+      "to": "PENDING_MANAGER",
+      "roles": "EMPLOYEE|MANAGER|FINANCE",
+      "pre": {
+        "where": [
+          {"test": {"$row.requester.manager": {"isNull": false}}, "message": "You have no named manager to approve this. Ask finance to set one."},
+          {"test": {"$row.requester.user": "$actor.id"}, "message": "Only the requester can submit this request.", "status": 403}
+        ],
+        "exists": [
+          {"entity": "RequestItem", "where": {"request": "$row.id"}, "message": "Add at least one item before submitting."}
+        ]
+      },
+      "effects": [
+        {"set": {"approver": "$row.requester.manager", "submittedAt": "$now"}},
+        {"notify": {
+          "to": "$row.requester.manager.user",
+          "title": "{title} awaits your approval",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R4", "R6", "R13", "R14"]
+    },
+    {
+      "action": "managerApproveSmall",
+      "label": "Approve",
+      "from": "PENDING_MANAGER",
+      "to": "APPROVED",
+      "roles": "MANAGER",
+      "pre": {"where": [
+        {"test": {"$row.totalAmount": {"lte": 500000}}, "message": "Requests over £5,000 must go to finance."},
+        {"test": {"$row.approver.user": "$actor.id"}, "message": "Only the requester's named manager can decide this.", "status": 403},
+        {"test": {"$row.requester.user": {"ne": "$actor.id"}}, "message": "You can't approve your own request.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"decisionNote": "$note", "decidedAt": "$now"}},
+        {"notify": {
+          "to": "$row.requester.user",
+          "title": "{title} was approved",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }},
+        {"notify": {
+          "to": {"roles": ["FINANCE"]},
+          "title": "{title} is approved and ready for a PO",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R2", "R3", "R23"]
+    },
+    {
+      "action": "managerApproveLarge",
+      "label": "Approve and pass to finance",
+      "from": "PENDING_MANAGER",
+      "to": "PENDING_FINANCE",
+      "roles": "MANAGER",
+      "pre": {"where": [
+        {"test": {"$row.totalAmount": {"gt": 500000}}, "message": "Requests of £5,000 or less don't need finance."},
+        {"test": {"$row.approver.user": "$actor.id"}, "message": "Only the requester's named manager can decide this.", "status": 403},
+        {"test": {"$row.requester.user": {"ne": "$actor.id"}}, "message": "You can't approve your own request.", "status": 403}
+      ]},
+      "effects": [
+        {"notify": {
+          "to": {"roles": ["FINANCE"]},
+          "title": "{title} needs finance approval",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R2", "R3", "R23"]
+    },
+    {
+      "action": "managerSendBack",
+      "label": "Send back",
+      "from": "PENDING_MANAGER",
+      "to": "SENT_BACK",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Why is it being sent back?", "where": [
+        {"test": {"$row.approver.user": "$actor.id"}, "message": "Only the requester's named manager can decide this.", "status": 403},
+        {"test": {"$row.requester.user": {"ne": "$actor.id"}}, "message": "You can't decide your own request.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"decisionNote": "$note"}},
+        {"notify": {
+          "to": "$row.requester.user",
+          "title": "{title} was sent back",
+          "body": "{$note}",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R3", "R5", "R22", "R23"]
+    },
+    {
+      "action": "managerReject",
+      "label": "Reject",
+      "from": "PENDING_MANAGER",
+      "to": "REJECTED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Why is it rejected?", "where": [
+        {"test": {"$row.approver.user": "$actor.id"}, "message": "Only the requester's named manager can decide this.", "status": 403},
+        {"test": {"$row.requester.user": {"ne": "$actor.id"}}, "message": "You can't decide your own request.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"decisionNote": "$note", "decidedAt": "$now"}},
+        {"notify": {
+          "to": "$row.requester.user",
+          "title": "{title} was rejected",
+          "body": "{$note}",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R3", "R5", "R22", "R23"]
+    },
+    {
+      "action": "financeApprove",
+      "label": "Approve",
+      "from": "PENDING_FINANCE",
+      "to": "APPROVED",
+      "roles": "FINANCE",
+      "pre": {"where": [
+        {"test": {"$row.requester.user": {"ne": "$actor.id"}}, "message": "You can't approve your own request.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"decidedAt": "$now"}},
+        {"notify": {
+          "to": "$row.requester.user",
+          "title": "{title} was approved",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }},
+        {"notify": {
+          "to": {"roles": ["FINANCE"]},
+          "title": "{title} is fully approved: raise a PO",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R3", "R23"]
+    },
+    {
+      "action": "financeSendBack",
+      "label": "Send back",
+      "from": "PENDING_FINANCE",
+      "to": "SENT_BACK",
+      "roles": "FINANCE",
+      "pre": {"requireNote": "Why is it being sent back?", "where": [
+        {"test": {"$row.requester.user": {"ne": "$actor.id"}}, "message": "You can't decide your own request.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"decisionNote": "$note"}},
+        {"notify": {
+          "to": "$row.requester.user",
+          "title": "{title} was sent back",
+          "body": "{$note}",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R3", "R5", "R22", "R23"]
+    },
+    {
+      "action": "financeReject",
+      "label": "Reject",
+      "from": "PENDING_FINANCE",
+      "to": "REJECTED",
+      "roles": "FINANCE",
+      "pre": {"requireNote": "Why is it rejected?", "where": [
+        {"test": {"$row.requester.user": {"ne": "$actor.id"}}, "message": "You can't decide your own request.", "status": 403}
+      ]},
+      "effects": [
+        {"set": {"decisionNote": "$note", "decidedAt": "$now"}},
+        {"notify": {
+          "to": "$row.requester.user",
+          "title": "{title} was rejected",
+          "body": "{$note}",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R3", "R5", "R22", "R23"]
+    },
+    {
+      "action": "raisePO",
+      "label": "Raise purchase order",
+      "from": "APPROVED",
+      "to": "PO_RAISED",
+      "roles": "FINANCE",
+      "pre": {"notExists": [
+        {"entity": "PurchaseOrder", "where": {"request": "$row.id"}, "message": "This request already has a purchase order."}
+      ]},
+      "effects": [
+        {"find": "StaffMember", "where": {"user": "$actor.id"}, "as": "me", "message": "Your account has no staff record."},
+        {
+          "create": "PurchaseOrder",
+          "data": {"request": "$row.id", "amount": "$row.totalAmount", "issuedOn": "$now", "issuedBy": "$me.id"},
+          "as": "po"
+        },
+        {"notify": {
+          "to": "$row.requester.user",
+          "title": "PO {$po.poNumber} raised for {title}",
+          "link": "purchaseRequestDetail",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R9", "R10", "R15", "R23"]
+    },
+    {
+      "action": "withdraw",
+      "label": "Withdraw",
+      "from": ["DRAFT", "SENT_BACK", "PENDING_MANAGER"],
+      "to": "CANCELLED",
+      "roles": "EMPLOYEE|MANAGER",
+      "pre": {"where": [
+        {"test": {"$row.requester.user": "$actor.id"}, "message": "Only the requester can withdraw this request.", "status": 403}
+      ]},
+      "ui": {"confirm": "Withdraw this request?", "danger": true},
+      "implements": ["R17"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createRequest",
+      "label": "New request",
+      "roles": "EMPLOYEE|MANAGER|FINANCE",
+      "input": {"title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "supplier": {"type": "string", "label": "Supplier"}, "justification": {"type": "text", "required": true, "label": "Justification"}, "neededBy": {"type": "date", "label": "Needed by"}},
+      "steps": [
+        {"find": "StaffMember", "where": {"user": "$actor.id"}, "as": "me", "message": "Your account has no staff record."},
+        {
+          "create": "PurchaseRequest",
+          "data": {"title": "$input.title", "supplier": "$input.supplier", "justification": "$input.justification", "neededBy": "$input.neededBy", "requester": "$me.id", "approver": {"coalesce": ["$me.manager", "$me.id"]}},
+          "as": "r"
+        }
+      ],
+      "returns": {"id": "$r.id", "message": "Draft created. Add your items."},
+      "implements": ["R25"]
+    },
+    {
+      "name": "addItem",
+      "label": "Add item",
+      "subject": "PurchaseRequest",
+      "roles": "EMPLOYEE|MANAGER|FINANCE",
+      "when": ["DRAFT", "SENT_BACK"],
+      "input": {"description": {"type": "string", "required": true, "max": 300, "label": "Description"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity"}, "unitPrice": {"type": "money", "required": true, "min": 0, "label": "Unit price"}},
+      "pre": {"where": [
+        {"test": {"$row.requester.user": "$actor.id"}, "message": "Only the requester can change items.", "status": 403}
+      ]},
+      "steps": [
+        {
+          "create": "RequestItem",
+          "data": {"request": "$row.id", "description": "$input.description", "quantity": "$input.quantity", "unitPrice": "$input.unitPrice"},
+          "as": "i"
+        }
+      ],
+      "returns": {"id": "$i.id", "message": "Item added."},
+      "implements": ["R1", "R12", "R16"]
+    },
+    {
+      "name": "removeItem",
+      "label": "Remove item",
+      "subject": "PurchaseRequest",
+      "roles": "EMPLOYEE|MANAGER|FINANCE",
+      "when": ["DRAFT", "SENT_BACK"],
+      "input": {"item": {
+        "type": "ref",
+        "entity": "RequestItem",
+        "where": {"request": "$row.id"},
+        "required": true,
+        "label": "Item"
+      }},
+      "pre": {"where": [
+        {"test": {"$row.requester.user": "$actor.id"}, "message": "Only the requester can change items.", "status": 403}
+      ]},
+      "steps": [{"delete": "RequestItem", "id": "$input.item"}],
+      "returns": {"message": "Item removed."},
+      "implements": ["R1", "R12"]
+    }
+  ]
+}

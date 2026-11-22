@@ -35,10 +35,11 @@ export function RangeSlider({
   onChange,
   format = 'number',
   histogram,
-  mark,
+  studio,
   parts,
   label,
   showInputs = true,
+  look = 'inputs',
 }: {
   bounds: [number, number];
   step?: number;
@@ -47,10 +48,12 @@ export function RangeSlider({
   onChange(low: number | undefined, high: number | undefined): void;
   format?: 'number' | 'money';
   histogram?: number[];
-  mark?: string;
+  studio?: string;
   parts?: Record<string, string>;
   label?: string;
   showInputs?: boolean;
+  /** inputs: typed boxes under the slider; slider: the values ride on the handles */
+  look?: 'inputs' | 'slider';
 }) {
   const [lo, hi] = bounds;
   const a = low ?? lo;
@@ -120,7 +123,7 @@ export function RangeSlider({
     );
   };
   return (
-    <div {...part('range', 'root', parts, 'grid gap-4')} data-studio={mark} aria-label={label}>
+    <div {...part('range', 'root', parts, cn('grid gap-4', look === 'slider' && 'pt-9'))} data-studio={studio} data-variant={look} aria-label={label}>
       {histogram ? (
         <div aria-hidden {...part('range', 'histogram', parts, 'flex h-16 items-end gap-px px-3.5')}>
           {histogram.map((c, i) => {
@@ -133,9 +136,24 @@ export function RangeSlider({
       <div className="px-3.5">
         <div ref={track} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => (drag.current = null)} className="relative h-7 touch-none select-none">
           <span {...part('range', 'track', parts, 'absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-border')} />
-          <span {...part('range', 'range', parts, 'absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-foreground')} style={{ insetInlineStart: `${pct(a)}%`, insetInlineEnd: `${100 - pct(b)}%` }} />
+          <span {...part('range', 'range', parts, 'absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-[var(--sel,var(--foreground))]')} style={{ insetInlineStart: `${pct(a)}%`, insetInlineEnd: `${100 - pct(b)}%` }} />
           {thumb('a')}
           {thumb('b')}
+          {look === 'slider'
+            ? (['a', 'b'] as const).map((which) => {
+                const val = which === 'a' ? a : b;
+                return (
+                  <span
+                    key={which}
+                    aria-hidden
+                    {...part('range', 'value', parts, 'pointer-events-none absolute -top-9 -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--sel,var(--foreground))] px-2.5 py-1 text-xs font-semibold tabular-nums text-[var(--sel-fg,var(--background))] shadow-sm rtl:translate-x-1/2')}
+                    style={{ insetInlineStart: `${pct(val)}%` }}
+                  >
+                    {which === 'b' && val >= hi ? `${fmt(hi)}+` : fmt(val)}
+                  </span>
+                );
+              })
+            : null}
         </div>
       </div>
       {showInputs ? (
@@ -175,8 +193,8 @@ export function ElRange({
   histogram,
   field,
   label,
-  variant = 'default',
-  mark,
+  variant = 'inputs',
+  studio,
   parts,
   className,
 }: ElBase & ElForm & { min: string; max: string; bounds: number[]; step?: number; format?: 'number' | 'money'; histogram?: ViewQuery; field?: string; label?: string }) {
@@ -193,10 +211,11 @@ export function ElRange({
         high={high}
         format={format}
         histogram={histogram ? hist : undefined}
-        mark={mark}
+        studio={studio}
         parts={parts}
         label={label}
-        showInputs={variant !== 'default' || true}
+        look={variant === 'slider' ? 'slider' : 'inputs'}
+        showInputs={variant !== 'slider'}
         onChange={(a, b) => {
           form?.set(min, a);
           form?.set(max, b);

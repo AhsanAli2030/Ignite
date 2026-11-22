@@ -1,0 +1,1467 @@
+{
+  "version": 2,
+  "app": {"name": "boilerround", "title": "BoilerRound", "description": "We service boilers at people's homes. I need scheduling of engineers, job sheets on their phones and customer sign-off.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5538, "apiPort": 5539}},
+  "backend": {
+    "roles": [
+      {"name": "SCHEDULER", "label": "Scheduler", "staff": true, "description": "Books every job by phone and assigns engineers"},
+      {"name": "ENGINEER", "label": "Engineer", "staff": true, "description": "Visits homes, scans boiler QR stickers, completes job sheets on phone, gets the customer to sign on the phone"}
+    ],
+    "entities": [
+      {
+        "model": "Engineer",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "name": "string", "phone": "string", "gasSafeNumber": "string!unique", "active": "boolean=true", "onShift": "boolean=false"},
+        "api": {"list": "SCHEDULER|ADMIN|ENGINEER", "detail": "SCHEDULER|ADMIN|ENGINEER", "create": "SCHEDULER|ADMIN", "update": "SCHEDULER|ADMIN|ENGINEER", "delete": "ADMIN"},
+        "ui": {"list": ["name", "phone", "gasSafeNumber", "active", "onShift"], "form": ["user", "name", "phone", "gasSafeNumber", "active"], "search": ["name", "gasSafeNumber"]}
+      },
+      {
+        "model": "Customer",
+        "label": ["name"],
+        "fields": {"name": "string", "email": "string?", "phone": "string", "addressLine": "string", "postcode": "string", "accessNotes": "text?"},
+        "api": {"list": "SCHEDULER|ADMIN|ENGINEER", "detail": "SCHEDULER|ADMIN|ENGINEER", "create": "SCHEDULER|ADMIN", "update": "SCHEDULER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "phone", "addressLine", "postcode"], "form": ["name", "phone", "email", "addressLine", "postcode", "accessNotes"], "search": ["name", "phone", "postcode"]}
+      },
+      {
+        "model": "Boiler",
+        "label": ["qrCode"],
+        "fields": {"customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "boilers"}, "make": "string", "model": "string?", "fuelType": {"values": ["GAS", "OIL", "LPG"]}, "installDate": "date?", "lastServiceDate": "date?", "qrCode": "string!unique", "condemnedAt": "datetime?", "condemnReason": "text?", "clearanceNote": "text?", "clearanceProposedAt": "datetime?", "decommissionReason": "text?"},
+        "system": ["condemnedAt", "condemnReason", "clearanceNote", "clearanceProposedAt", "decommissionReason"],
+        "api": {"list": "SCHEDULER|ADMIN|ENGINEER", "detail": "SCHEDULER|ADMIN|ENGINEER", "create": "SCHEDULER|ADMIN", "update": "SCHEDULER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["customer", "make", "model", "fuelType", "lastServiceDate", "qrCode", "state"], "form": ["customer", "make", "model", "fuelType", "installDate", "lastServiceDate", "qrCode"], "search": [
+          "qrCode",
+          "make",
+          "model"
+        ]}
+      },
+      {
+        "model": "Job",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "jobs"},
+          "boiler": {"relation": "Boiler", "onDelete": "SetNull", "optional": true, "inverse": "jobs"},
+          "jobType": {"values": ["ANNUAL_SERVICE", "REPAIR", "BREAKDOWN", "RE_INSPECTION"]},
+          "engineer": {"relation": "Engineer", "onDelete": "SetNull", "optional": true, "inverse": "jobs"},
+          "scheduledStart": "datetime?",
+          "durationMins": "int=60",
+          "problem": "text?",
+          "followUpOf": {"relation": "Job", "onDelete": "SetNull", "optional": true, "inverse": "followUps"},
+          "startedAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelReason": "text?",
+          "noAccessNote": "text?"
+        },
+        "system": ["reference", "startedAt", "completedAt", "cancelReason", "noAccessNote"],
+        "numbering": {"field": "reference", "prefix": "JOB-", "pad": 5, "start": 1},
+        "api": {"list": "SCHEDULER|ADMIN|ENGINEER", "detail": "SCHEDULER|ADMIN|ENGINEER", "create": "SCHEDULER|ADMIN", "update": "SCHEDULER|ADMIN|ENGINEER", "delete": "ADMIN"},
+        "ui": {
+          "list": ["reference", "customer", "jobType", "engineer", "scheduledStart", "state"],
+          "form": ["customer", "boiler", "jobType", "engineer", "scheduledStart", "durationMins", "problem", "followUpOf"],
+          "search": ["reference", "problem"],
+          "dateField": "scheduledStart"
+        }
+      },
+      {
+        "model": "JobSheet",
+        "label": ["job"],
+        "fields": {"job": {"relation": "Job", "onDelete": "Restrict", "unique": true, "inverse": "sheet"}, "workDone": "text", "partsUsed": "text?", "partsCost": "money?", "outcome": {"values": ["FIXED", "SERVICED", "PARTS_NEEDED", "UNSAFE_CONDEMNED"]}, "signedByName": "string?", "signature": "text?", "signedAt": "datetime?"},
+        "api": {"list": "SCHEDULER|ADMIN|ENGINEER", "detail": "SCHEDULER|ADMIN|ENGINEER", "create": "ENGINEER|ADMIN", "update": "ENGINEER|ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["job", "outcome", "partsCost", "signedByName", "signedAt"],
+          "form": ["job", "workDone", "partsUsed", "partsCost", "outcome", "signedByName", "signature"],
+          "search": ["workDone", "signedByName"],
+          "dateField": "signedAt"
+        }
+      },
+      {
+        "model": "JobPhoto",
+        "label": ["stage", "caption"],
+        "fields": {"job": {"relation": "Job", "onDelete": "Cascade", "inverse": "photos"}, "stage": {"values": ["BEFORE", "AFTER"]}, "caption": "string?", "takenAt": "datetime=now"},
+        "attachments": {"accept": ["image"], "maxMb": 10},
+        "api": {"list": "SCHEDULER|ADMIN|ENGINEER", "detail": "SCHEDULER|ADMIN|ENGINEER", "create": "ENGINEER|ADMIN|SCHEDULER", "update": "ENGINEER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["job", "stage", "caption", "takenAt"], "form": ["job", "stage", "caption", "takenAt"], "search": ["caption"], "dateField": "takenAt"}
+      },
+      {
+        "model": "EngineerLocation",
+        "label": ["recordedAt"],
+        "fields": {"engineer": {"relation": "Engineer", "onDelete": "Cascade", "inverse": "locations"}, "latitudeE6": "int", "longitudeE6": "int", "recordedAt": "datetime=now", "job": {
+          "relation": "Job",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "locations"
+        }},
+        "api": {"list": "SCHEDULER|ADMIN", "detail": "SCHEDULER|ADMIN", "create": "ENGINEER|ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["engineer", "recordedAt", "job", "latitudeE6", "longitudeE6"], "form": ["engineer", "latitudeE6", "longitudeE6", "recordedAt", "job"], "dateField": "recordedAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "figtree", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "BoilerRound", "tagline": "Every boiler seen, signed and safe", "logoIcon": "Flame"},
+    "design": {
+      "colors": {"background": "#052A2E", "foreground": "#EAF8F5", "primary": "#FFC247", "primaryForeground": "#052A2E", "card": "#0A3A3F", "muted": "#0F4449", "mutedForeground": "#A9D0CC", "accent": "#3FD9C4", "border": "#1F5A5F", "dark": {
+        "background": "#031D20",
+        "foreground": "#E8F6F3",
+        "primary": "#FFC247",
+        "primaryForeground": "#031D20",
+        "card": "#082C30",
+        "muted": "#0D383C",
+        "mutedForeground": "#A8CBC7",
+        "accent": "#3FD9C4",
+        "border": "#1A484C"
+      }},
+      "typography": {"heading": "urbanist", "body": "figtree", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "outlinedBox": "bg-card border border-border p-5", "labelPlate": "text-xs uppercase tracking-[0.5px] text-muted-foreground", "tightHeadline": "text-display font-medium leading-[0.92] tracking-tight text-foreground", "figureLine": "text-4xl font-medium text-foreground", "mutedNote": "text-sm text-muted-foreground", "tabUnderline": "px-4 py-3 font-medium text-foreground shadow-[inset_0_-4px_0_0_var(--border)]", "tabActive": "shadow-[inset_0_-4px_0_0_var(--ds-accent)]", "bigAction": "bg-primary text-primary-foreground border border-primary px-6 py-5 font-medium", "quietAction": "bg-card text-foreground border border-border px-6 py-5 font-medium hover:bg-muted", "tagPill": "inline-flex items-center border border-border rounded-full px-3 text-sm text-foreground", "stepBand": "border-t border-border py-10 grid gap-6 md:grid-cols-[96px_1fr]", "sectionRule": "border-t border-border pt-8 mt-12", "serviceTag": "relative bg-card border border-border rounded-2xl px-5 py-5 border-l-8 border-l-accent", "gloveButton": "inline-flex items-center justify-center gap-2 min-h-16 px-8 text-lg font-bold bg-primary text-primary-foreground rounded-2xl", "gloveButtonQuiet": "inline-flex items-center justify-center gap-2 min-h-16 px-8 text-lg font-bold bg-card text-foreground border-2 border-foreground rounded-2xl hover:bg-muted", "doorstepRow": "flex items-center justify-between gap-4 border-b border-border py-4 min-h-16", "pilotLabel": "text-sm font-semibold text-accent", "doNotUseBanner": "bg-foreground text-background rounded-2xl px-6 py-5 text-xl font-bold border-4 border-accent", "engineerLane": "flex items-center gap-3 border-b border-border py-3 text-foreground", "pickedChip": "inline-flex items-center rounded-full px-4 py-2 font-semibold bg-foreground text-background", "signaturePad": "bg-card border-2 border-dashed border-foreground rounded-2xl min-h-48"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border shadow-none",
+          "title": "font-bold text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-card text-foreground"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs uppercase tracking-wide text-muted-foreground border-b border-border",
+          "row": "border-b border-border hover:bg-muted"
+        }},
+        "tabs": {"variant": "underline", "parts": {
+          "tab": "text-foreground font-medium data-[state=selected]:shadow-[inset_0_-4px_0_0_var(--ds-accent)] hover:shadow-[inset_0_-4px_0_0_var(--border)]"
+        }},
+        "calendar": {"variant": "year", "parts": {
+          "day": "data-[state=selected]:bg-foreground data-[state=selected]:text-background rounded-md",
+          "header": "font-bold text-foreground"
+        }},
+        "gallery": {"variant": "single", "parts": {
+          "tile": "rounded-2xl border border-border",
+          "counter": "bg-foreground text-background font-semibold"
+        }},
+        "map": {"variant": "full", "parts": {
+          "pin": "bg-foreground text-background border-2 border-accent",
+          "item": "border-b border-border py-3 hover:bg-muted"
+        }},
+        "filters": {"variant": "bar", "parts": {
+          "pill": "data-[state=on]:bg-foreground data-[state=on]:text-background font-semibold"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "font-semibold text-muted-foreground",
+          "total": "font-bold text-foreground",
+          "bar": "fill-accent"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium hover:text-muted-foreground"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "mobileNav": {"parts": {"link": "text-lg font-semibold text-foreground"}},
+        "board": {"variant": "list", "parts": {
+          "column": "border-b border-border",
+          "card": "bg-card border border-border rounded-xl py-3",
+          "columnTitle": "font-bold text-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-accent", "row": "border-b border-border", "today": "bg-foreground"}},
+        "attachments": {"variant": "dropzone", "parts": {
+          "zone": "border-2 border-dashed border-foreground rounded-2xl",
+          "chip": "bg-muted text-foreground rounded-full"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-b border-border hover:bg-muted",
+          "unreadDot": "bg-accent",
+          "itemTitle": "font-semibold text-foreground"
+        }},
+        "headerBar": {"parts": {"root": "border-b border-border text-foreground"}},
+        "sideBar": {"parts": {"root": "text-foreground"}},
+        "schedule": {"variant": "agenda"}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "SCHEDULER": "schedule",
+      "ENGINEER": "my-day",
+      "ADMIN": "schedule",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto max-w-[1200px] px-5 sm:px-8 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "label": "Menu", "notes": [
+                  {"label": "Phone the office: 0161 496 0732"},
+                  {"label": "Mon–Fri 8am–6pm, Sat 9am–1pm"}
+                ]},
+                {"el": "brand"}
+              ]},
+              {"el": "navLinks", "class": "text-sm", "label": "Main", "links": [
+                {"label": "How it works", "to": "home", "exact": true},
+                {"label": "Book a visit", "to": "book-a-visit"}
+              ]},
+              {"el": "div", "class": "justify-self-end", "children": [
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "children": [
+            {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "label": "About BoilerRound", "children": [
+              {"el": "div", "class": "grid gap-12 md:grid-cols-2 min-h-[18rem]", "children": [
+                {"el": "div", "class": "space-y-5", "children": [
+                  {"el": "brand", "variant": "name"},
+                  {"el": "p", "class": "text-lede max-w-md", "text": "Gas, oil and LPG boilers serviced and repaired in your home by Gas Safe registered engineers. Every visit ends with a job sheet you sign."},
+                  {"el": "a", "href": "tel:01614960732", "class": "inline-block text-3xl font-bold", "text": "0161 496 0732"}
+                ]},
+                {"el": "div", "class": "space-y-8", "children": [
+                  {"el": "footerLinks", "variant": "list", "columns": [
+                    {"title": "Customers", "lines": [
+                      {"label": "How a visit works", "to": "home"},
+                      {"label": "Book a visit by phone", "to": "book-a-visit"},
+                      {"label": "Call the office", "href": "tel:01614960732"}
+                    ]},
+                    {"title": "Staff", "lines": [
+                      {"label": "Staff sign in", "to": "login", "when": "signedOut"},
+                      {"label": "Day schedule", "to": "schedule", "roles": "SCHEDULER|ADMIN"},
+                      {"label": "My day", "to": "my-day", "roles": "ENGINEER|SCHEDULER|ADMIN"}
+                    ]}
+                  ]},
+                  {"el": "p", "class": "text-sm", "text": "Office open Mon–Fri 8am–6pm, Sat 9am–1pm."}
+                ]}
+              ]},
+              {"el": "div", "class": "mt-10 pt-6 border-t border-border", "children": [{"el": "smallPrint"}]}
+            ]}
+          ]}
+        ]
+      }},
+      "office": {"layout": "console", "access": "SCHEDULER|ADMIN", "basePath": "/office", "home": "schedule", "menu": "office", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Office", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "inline", "label": "Office"}]},
+            {"el": "navLinks", "variant": "list", "menu": "office", "label": "Office sections", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto flex items-center justify-between gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "align": "start"},
+              {"el": "div", "class": "flex items-center gap-1", "children": [{"el": "bell"}, {"el": "themeToggle"}]}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "office", "label": "Menu", "theme": true},
+              {"el": "brand", "variant": "name"},
+              {"el": "bell"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 sm:px-8 py-3", "children": [
+            {"el": "p", "class": "@mutedNote", "text": "BoilerRound office · bookings are taken by phone and placed here"}
+          ]}
+        ]
+      }},
+      "field": {"layout": "console", "access": "ENGINEER|SCHEDULER|ADMIN", "basePath": "/field", "home": "my-day", "menu": "field", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-4 sm:px-8 flex items-center justify-between gap-3 min-h-16", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "menu": "field", "label": "Menu", "theme": true, "notes": [{"label": "Office line: ask the scheduler to rebook or move a visit"}]},
+                {"el": "brand", "variant": "inline", "label": "Field"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]},
+            {"el": "div", "class": "hidden md:block border-t border-border", "children": [
+              {"el": "div", "class": "max-w-[1200px] mx-auto px-8", "children": [
+                {"el": "navLinks", "menu": "field", "variant": "underline", "label": "On the road"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-4 sm:px-8 py-4 flex items-center justify-between gap-4", "children": [
+              {"el": "smallPrint", "note": "Every boiler seen, signed and safe"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "SCHEDULER|ENGINEER|ADMIN", "page": "office-inbox"}, "account": {
+      "signedOut": [
+        {"label": "Staff sign in", "page": "login", "icon": "KeyRound"},
+        {"label": "Book a visit", "page": "book-a-visit", "icon": "PhoneCall"}
+      ],
+      "byRole": {
+        "SCHEDULER": [
+          {"label": "Day schedule", "page": "schedule", "icon": "CalendarClock"},
+          {"label": "Live map", "page": "live-map", "icon": "MapPinned"},
+          {"label": "My settings", "page": "office-settings", "icon": "SlidersHorizontal"}
+        ],
+        "ENGINEER": [
+          {"label": "My day", "page": "my-day", "icon": "Wrench"},
+          {"label": "Scan boiler", "page": "scan-boiler", "icon": "ScanLine"},
+          {"label": "Profile", "page": "field-settings", "icon": "IdCard"}
+        ],
+        "ADMIN": [
+          {"label": "Day schedule", "page": "schedule", "icon": "CalendarClock"},
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"},
+          {"label": "Engineers", "page": "engineers", "icon": "HardHat"}
+        ]
+      }
+    }},
+    "footer": {"note": "© BoilerRound", "about": "Boiler servicing and repairs at your home, by Gas Safe engineers.", "columns": [
+      {"title": "Customers", "links": [{"label": "Book a visit", "page": "book-a-visit"}]},
+      {"title": "Staff", "links": [{"label": "Sign in", "page": "login"}]}
+    ]},
+    "menus": {
+      "office": [
+        {"label": "Planning", "items": [
+          {"label": "Day schedule", "page": "schedule", "icon": "CalendarClock", "badge": {"entity": "Boiler", "states": ["CLEARANCE_PROPOSED"]}},
+          {"label": "Live map", "page": "live-map", "icon": "MapPinned"},
+          {"label": "To rebook", "page": "rebook-queue", "icon": "RotateCcw", "badge": {"entity": "Job", "states": ["REQUESTED"]}},
+          {"label": "Jobs", "page": "jobs", "icon": "ClipboardList"}
+        ]},
+        {"label": "Records", "items": [
+          {"label": "Customers", "page": "customers", "icon": "Home"},
+          {"label": "Boilers", "page": "boilers", "icon": "Flame"},
+          {"label": "Do not use", "page": "do-not-use", "icon": "OctagonAlert", "badge": {"entity": "Boiler", "states": ["DO_NOT_USE"]}},
+          {"label": "Engineers", "page": "engineers", "icon": "HardHat"},
+          {"label": "Job sheets", "page": "job-sheets", "icon": "FileSignature"}
+        ]},
+        {"label": "Insight", "items": [
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"},
+          {"label": "Alerts", "page": "office-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "field": [
+        {"label": "On the road", "items": [
+          {"label": "My day", "page": "my-day", "icon": "Wrench"},
+          {"label": "Scan boiler", "page": "scan-boiler", "icon": "ScanLine"},
+          {"label": "My jobs", "page": "field-jobs", "icon": "ClipboardList"},
+          {"label": "Alerts", "page": "field-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "field-settings", "icon": "IdCard"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Customer": {"name": "Customer", "plural": "Customers", "icon": "Home"}, "Boiler": {"name": "Boiler", "plural": "Boilers", "icon": "Flame"}, "Engineer": {"name": "Engineer", "plural": "Engineers", "icon": "HardHat"}, "Job": {"name": "Job", "plural": "Jobs", "icon": "ClipboardList"}, "JobSheet": {"name": "Job sheet", "plural": "Job sheets", "icon": "FileSignature"}, "JobPhoto": {"name": "Job photo", "plural": "Job photos", "icon": "Camera"}, "EngineerLocation": {"name": "Position", "plural": "Positions", "icon": "MapPin"}},
+      "states": {
+        "jobFlow": {"REQUESTED": {"text": "Requested", "tone": "warning", "icon": "PhoneIncoming"}, "SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarCheck"}, "EN_ROUTE": {"text": "En route", "tone": "primary", "icon": "Truck"}, "IN_PROGRESS": {"text": "In progress", "tone": "primary", "icon": "Wrench"}, "AWAITING_SIGNOFF": {"text": "Awaiting sign-off", "tone": "warning", "icon": "PenLine"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CircleX"}, "NO_ACCESS": {"text": "No access", "tone": "danger", "icon": "DoorClosed"}},
+        "boilerFlow": {"IN_SERVICE": {"text": "In service", "tone": "success", "icon": "Flame"}, "DO_NOT_USE": {"text": "Do not use", "tone": "danger", "icon": "OctagonAlert"}, "CLEARANCE_PROPOSED": {"text": "Clearance proposed", "tone": "warning", "icon": "ShieldQuestion"}, "DECOMMISSIONED": {"text": "Decommissioned", "tone": "muted", "icon": "Archive"}}
+      },
+      "enums": {
+        "Job.jobType": {"ANNUAL_SERVICE": {"text": "Annual service", "icon": "CalendarDays"}, "REPAIR": {"text": "Repair", "icon": "Wrench"}, "BREAKDOWN": {"text": "Breakdown call-out", "icon": "Siren"}, "RE_INSPECTION": {"text": "Re-inspection", "icon": "SearchCheck"}},
+        "JobSheet.outcome": {"FIXED": {"text": "Fixed"}, "SERVICED": {"text": "Serviced"}, "PARTS_NEEDED": {"text": "Parts needed"}, "UNSAFE_CONDEMNED": {"text": "Unsafe / condemned"}},
+        "Boiler.fuelType": {"GAS": {"text": "Gas"}, "OIL": {"text": "Oil"}, "LPG": {"text": "LPG"}},
+        "JobPhoto.stage": {"BEFORE": {"text": "Before"}, "AFTER": {"text": "After"}}
+      },
+      "fields": {"Job.durationMins": "Duration (mins)", "Boiler.qrCode": "QR sticker code", "Engineer.gasSafeNumber": "Gas Safe number", "JobSheet.partsCost": "Parts cost"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "BoilerRound", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-8 md:grid-cols-[96px_1fr] pb-14", "children": [
+          {"el": "p", "class": "text-6xl font-bold text-accent", "text": "01"},
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "use", "view": "serviceTag"},
+            {"el": "h1", "class": "@tightHeadline max-w-4xl", "text": "You ring the office. We send an engineer to your boiler."},
+            {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "text": "BoilerRound looks after gas, oil and LPG boilers in people's homes. There's nothing to fill in online: tell Priya or one of the team what's wrong and they'll find you a slot."},
+            {"el": "div", "class": "flex flex-wrap items-center gap-6", "children": [
+              {"el": "a", "href": "tel:01614960732", "class": "@gloveButton", "children": [{"el": "icon", "icon": "PhoneCall"}, "0161 496 0732"]},
+              {"el": "a", "to": "book-a-visit", "class": "font-semibold underline underline-offset-4", "text": "What to have ready when you call"}
+            ]},
+            {"el": "div", "class": "max-w-2xl pt-4", "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "strong", "class": "text-lg", "text": "Annual service"},
+                {"el": "span", "class": "@mutedNote", "text": "Checked, cleaned and tested once a year"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "strong", "class": "text-lg", "text": "Repair"},
+                {"el": "span", "class": "@mutedNote", "text": "A fault you've noticed: noises, leaks, low pressure"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "strong", "class": "text-lg", "text": "Breakdown call-out"},
+                {"el": "span", "class": "@mutedNote", "text": "No heating or no hot water"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "p", "class": "text-6xl font-bold text-accent", "text": "02"},
+          {"el": "div", "class": "space-y-4 max-w-3xl", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "We book a time and an engineer"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "The scheduler puts your visit on one engineer's day and tells you when to expect them. Mention a key safe, a dog or a parking problem and it goes on the job, so the engineer reads it before they knock."}
+          ]}
+        ]},
+        {"el": "div", "class": "py-2", "children": [{"el": "use", "view": "flueRoute"}]},
+        {"el": "band", "tone": "surface", "pad": "lg", "label": "Step three: the visit", "children": [
+          {"el": "div", "class": "grid gap-6 md:grid-cols-[96px_1fr]", "children": [
+            {"el": "p", "class": "text-6xl font-bold text-accent", "text": "03"},
+            {"el": "div", "class": "space-y-6 max-w-3xl", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "The engineer scans your boiler and gets to work"},
+              {"el": "p", "class": "text-lede", "text": "Every boiler we look after carries a small QR sticker. Scanning it brings up its past visits on the engineer's phone, so they know what was done last time before they open the case."},
+              {"el": "p", "class": "text-lede", "text": "On repairs and call-outs they photograph the boiler before and after. If it isn't safe to use, they'll tell you straight away and it's marked Do not use until a re-inspection clears it."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@stepBand", "children": [
+          {"el": "p", "class": "text-6xl font-bold text-accent", "text": "04"},
+          {"el": "div", "class": "space-y-6 max-w-3xl", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "You sign the job sheet on their phone"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Before they leave, the engineer hands you their phone: you read what was done and which parts were used, type your name and sign with a finger. The office can print or email you the report afterwards."},
+            {"el": "p", "class": "@mutedNote", "text": "If a part has to be ordered, the office rings you to book the return visit, and it's kept with the first one."}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule flex flex-wrap items-center justify-between gap-6", "children": [
+          {"el": "p", "class": "text-title font-bold", "text": "Ready when you are: 0161 496 0732"},
+          {"el": "a", "to": "login", "when": "signedOut", "class": "@mutedNote underline underline-offset-4", "text": "BoilerRound staff sign in here"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid place-items-center px-5 py-12 bg-background bg-[radial-gradient(var(--border)_1.5px,transparent_1.5px)] [background-size:22px_22px]", "children": [
+          {"el": "div", "class": "w-full max-w-md bg-card border border-border rounded-2xl p-8 space-y-6", "children": [
+            {"el": "use", "view": "serviceTag"},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "h1", "class": "text-title font-bold", "text": "Staff sign in"},
+              {"el": "p", "class": "@mutedNote", "text": "For the office and our engineers. Customers don't need an account: call 0161 496 0732 to book."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+              {"el": "field", "name": "email", "label": "Work email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@gloveButton w-full", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "a", "to": "home", "class": "@mutedNote underline underline-offset-4", "text": "Back to BoilerRound"}
+          ]}
+        ]}
+      ]},
+      {"id": "book-a-visit", "surface": "site", "path": "/book-a-visit", "title": "Book a visit", "layout": "narrow", "view": [
+        {"el": "section", "class": "space-y-6", "children": [
+          {"el": "use", "view": "serviceTag"},
+          {"el": "h1", "class": "@tightHeadline", "text": "Book a visit by phone"},
+          {"el": "p", "class": "text-lede text-muted-foreground", "text": "We take every booking over the phone, so someone can ask the right questions and give you a time that works."},
+          {"el": "a", "href": "tel:01614960732", "class": "block text-5xl font-bold text-foreground", "text": "0161 496 0732"},
+          {"el": "dl", "class": "max-w-sm", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "font-semibold", "text": "Monday to Friday"},
+              {"el": "dd", "text": "8am – 6pm"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "font-semibold", "text": "Saturday"},
+              {"el": "dd", "text": "9am – 1pm"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "font-semibold", "text": "Sunday"},
+              {"el": "dd", "class": "text-muted-foreground", "text": "Closed"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-5", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Have these to hand"},
+          {"el": "ol", "class": "space-y-0", "children": [
+            {"el": "li", "class": "@doorstepRow", "children": [
+              {"el": "strong", "text": "Your address and postcode"},
+              {"el": "span", "class": "@mutedNote text-right", "text": "and a phone number we can reach you on"}
+            ]},
+            {"el": "li", "class": "@doorstepRow", "children": [
+              {"el": "strong", "text": "The boiler's make"},
+              {"el": "span", "class": "@mutedNote text-right", "text": "printed on the front panel; the model too if you can see it"}
+            ]},
+            {"el": "li", "class": "@doorstepRow", "children": [
+              {"el": "strong", "text": "What's wrong"},
+              {"el": "span", "class": "@mutedNote text-right", "text": "or that it's due its annual service"}
+            ]},
+            {"el": "li", "class": "@doorstepRow", "children": [
+              {"el": "strong", "text": "How to get in"},
+              {"el": "span", "class": "@mutedNote text-right", "text": "key safe, parking, pets, a side gate"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "On the day"},
+          {"el": "p", "class": "text-lede", "text": "Your engineer arrives in the slot the office gave you and scans the sticker on your boiler to see its history. If they can't get in, they note it and the office calls you to rebook."},
+          {"el": "p", "class": "text-lede", "text": "When the work is done they hand you their phone. You check the job sheet, type your name and sign with your finger. That's your visit signed off."}
+        ]},
+        {"el": "section", "class": "@sectionRule flex flex-wrap items-center gap-4", "children": [
+          {"el": "a", "href": "tel:01614960732", "class": "@gloveButton", "children": [{"el": "icon", "icon": "PhoneCall"}, "Call the office"]},
+          {"el": "a", "to": "home", "class": "@gloveButtonQuiet", "text": "How a visit works"}
+        ]}
+      ]},
+      {"id": "schedule", "surface": "office", "path": "/office", "title": "Day schedule", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "serviceTag"},
+        {"el": "pageHeader", "title": "Today's round", "lead": "One row per engineer. Open a visit to move it, cancel it or see its sheet.", "actions": [{"label": "Book a job", "to": "job-new", "icon": "PhoneCall"}], "children": [
+          {"el": "each", "source": {"entity": "Boiler", "filter": {"state": ["DO_NOT_USE"]}, "sort": "condemnedAt:desc", "limit": 1}, "as": "c", "live": 20, "children": [
+            {"el": "a", "to": {"page": "boiler-history", "params": {"id": "$c.id"}}, "class": "@doNotUseBanner inline-flex items-center gap-3 text-lg", "children": [
+              {"el": "icon", "icon": "OctagonAlert"},
+              "Do not use: {$c.make} {$c.model} at {$c.customer}"
+            ]}
+          ]}
+        ]},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Visits today", "entity": "Job", "period": "today", "state": ["SCHEDULED", "EN_ROUTE", "IN_PROGRESS", "AWAITING_SIGNOFF", "COMPLETED"], "to": "jobs"},
+          {"label": "Awaiting sign-off", "entity": "Job", "state": ["AWAITING_SIGNOFF"]},
+          {"label": "To rebook", "entity": "Job", "state": ["REQUESTED"], "to": "rebook-queue"},
+          {"label": "Do not use", "entity": "Boiler", "state": ["DO_NOT_USE"], "to": "do-not-use"}
+        ]},
+        {
+          "el": "schedule",
+          "variant": "timeline",
+          "view": "day",
+          "source": {"entity": "Job", "filter": {
+            "state": ["SCHEDULED", "EN_ROUTE", "IN_PROGRESS", "AWAITING_SIGNOFF", "COMPLETED", "NO_ACCESS"]
+          }},
+          "start": "scheduledStart",
+          "minutes": 60,
+          "resource": "engineer",
+          "laneSource": {"entity": "Engineer", "filter": {"where": {"active": true}}},
+          "laneTitle": "name",
+          "laneNote": "phone",
+          "open": 7,
+          "close": 19,
+          "skip": ["CANCELLED"],
+          "as": "j",
+          "title": "{$j.reference} · {$j.customer}",
+          "subtitle": "{$j.jobType}",
+          "to": {"page": "job-detail", "params": {"id": "$j.id"}},
+          "live": 30,
+          "height": "60vh"
+        },
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_380px] @sectionRule", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Waiting for a slot"},
+            {"el": "p", "class": "@mutedNote mb-4", "text": "Phoned-in visits and jobs sent back after no access. Open one to give it an engineer and a time."},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Job", "filter": {"state": ["REQUESTED"]}, "sort": "createdAt:asc", "limit": 30},
+              "as": "r",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarCheck", "title": "Every request has a slot", "text": "When a customer phones, book the visit and it lands here until it has an engineer.", "action": {"label": "Book a job", "to": "job-new"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@doorstepRow", "children": [
+                  {"el": "a", "to": {"page": "job-detail", "params": {"id": "$r.id"}}, "class": "min-w-0", "children": [
+                    {"el": "strong", "class": "block", "text": "{$r.reference} · {$r.customer}"},
+                    {"el": "span", "class": "@mutedNote", "text": "{$r.jobType}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$r.state"}]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Clearance to confirm"},
+            {"el": "p", "class": "@mutedNote mb-4", "text": "An engineer has re-inspected these boilers. Read the note, then confirm or keep them as Do not use."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-4",
+              "source": {"entity": "Boiler", "filter": {"state": ["CLEARANCE_PROPOSED"]}, "sort": "clearanceProposedAt:asc", "limit": 20},
+              "as": "b",
+              "live": 20,
+              "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "No boilers waiting for clearance. Proposals from engineers appear here."}
+              ],
+              "children": [
+                {"el": "div", "class": "@serviceTag", "children": [
+                  {"el": "a", "to": {"page": "boiler-history", "params": {"id": "$b.id"}}, "class": "font-bold text-lg", "text": "{$b.make} {$b.model}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{$b.customer} · proposed {relative:$b.clearanceProposedAt}"},
+                  {"el": "p", "class": "mt-2", "text": "“{$b.clearanceNote}”"},
+                  {"el": "div", "class": "mt-4 grid gap-3", "children": [
+                    {"el": "button", "class": "@gloveButton", "action": {"transition": "boilerFlow.confirmClearance", "record": "$b"}, "text": "Confirm safe to use", "pendingText": "Confirming…"},
+                    {"el": "button", "class": "@gloveButtonQuiet", "action": {"transition": "boilerFlow.rejectClearance", "record": "$b"}, "text": "Keep as do not use", "pendingText": "Saving…"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "jobs", "surface": "office", "path": "/office/jobs", "title": "Jobs", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every visit, from the phone call to sign-off", "actions": [{"label": "New job", "to": "job-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Job",
+          "search": true,
+          "sort": "scheduledStart:desc",
+          "rowLink": {"page": "job-detail"},
+          "empty": "No jobs yet. Book the first one when a customer phones.",
+          "facets": ["jobType"]
+        }}
+      ]},
+      {"id": "job-new", "surface": "office", "path": "/office/jobs/new", "title": "Book a job", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "jobs", "label": "Jobs"}, "lead": "Take the details from the call and book the visit"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Take the details from the call and book the visit"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Job",
+              "mode": "create",
+              "fields": ["customer", "boiler", "jobType", "engineer", "scheduledStart", "durationMins", "problem", "followUpOf"],
+              "onSuccess": {"page": "jobs"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "rebook-queue", "surface": "office", "path": "/office/rebook", "title": "To rebook", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Visits that need a new slot", "actions": [{"label": "New job", "to": "job-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Job",
+          "search": true,
+          "sort": "scheduledStart:desc",
+          "rowLink": {"page": "job-detail"},
+          "empty": "Nothing waiting to be rebooked.",
+          "facets": ["jobType"]
+        }}
+      ]},
+      {"id": "job-detail", "surface": "office", "path": "/office/jobs/[id]", "title": "Job", "roles": "SCHEDULER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Job", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "jobs", "label": "Jobs"}, "title": "{$page.r.reference}", "lead": "Everything about this visit in one place", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "jobFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "jobFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "customers", "surface": "office", "path": "/office/customers", "title": "Customers", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone we service", "actions": [{"label": "New customer", "to": "customer-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Customer",
+          "search": true,
+          "rowLink": {"page": "customer-detail"},
+          "empty": "No customers yet. Add one when the first call comes in."
+        }}
+      ]},
+      {"id": "customer-new", "surface": "office", "path": "/office/customers/new", "title": "New customer", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "lead": "Add a homeowner who has phoned in"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a homeowner who has phoned in"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Customer",
+              "mode": "create",
+              "fields": ["name", "phone", "email", "addressLine", "postcode", "accessNotes"],
+              "onSuccess": {"page": "customers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "customer-detail", "surface": "office", "path": "/office/customers/[id]", "title": "Customer", "roles": "SCHEDULER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Customer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "title": "{$page.r.name}", "lead": "Contact details, boilers and visit history"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "boilers", "surface": "office", "path": "/office/boilers", "title": "Boilers", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every boiler we look after", "actions": [{"label": "New boiler", "to": "boiler-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Boiler",
+          "search": true,
+          "rowLink": {"page": "boiler-history"},
+          "empty": "No boilers recorded yet. Add one from a customer.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "In service", "state": ["IN_SERVICE"]},
+            {"label": "Do not use", "state": ["DO_NOT_USE"]},
+            {"label": "Clearance proposed", "state": ["CLEARANCE_PROPOSED"]},
+            {"label": "Decommissioned", "state": ["DECOMMISSIONED"]}
+          ],
+          "facets": ["fuelType"]
+        }}
+      ]},
+      {"id": "boiler-new", "surface": "office", "path": "/office/boilers/new", "title": "Add a boiler", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "boilers", "label": "Boilers"}, "lead": "Register the boiler and its QR sticker"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Register the boiler and its QR sticker"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Boiler",
+              "mode": "create",
+              "fields": ["customer", "make", "model", "fuelType", "installDate", "lastServiceDate", "qrCode"],
+              "onSuccess": {"page": "boilers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "boiler-history", "surface": "office", "path": "/office/boilers/[id]", "title": "Boiler {$page.b.qrCode}", "roles": "SCHEDULER|ADMIN", "layout": "wide", "load": {"b": {"entity": "Boiler", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "use", "view": "serviceTag"},
+        {"el": "pageHeader", "back": {"to": "boilers", "label": "All boilers"}, "title": "{$page.b.make} {$page.b.model}", "lead": "Sticker {$page.b.qrCode} · {$page.b.customer}"},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_360px]", "children": [
+          {"el": "div", "children": [
+            {"el": "div", "class": "@doNotUseBanner mb-8", "when": {"$page.b.state": ["DO_NOT_USE"]}, "children": [
+              {"el": "p", "class": "text-2xl", "text": "Do not use"},
+              {"el": "p", "class": "text-base font-medium mt-2", "text": "Condemned {date:$page.b.condemnedAt}: {$page.b.condemnReason}"},
+              {"el": "p", "class": "text-base font-medium mt-2", "when": {"$page.b.clearanceNote": {"isNull": false}}, "text": "Last clearance note: {$page.b.clearanceNote}"}
+            ]},
+            {"el": "div", "class": "@serviceTag mb-8", "when": {"$page.b.state": ["CLEARANCE_PROPOSED"]}, "children": [
+              {"el": "p", "class": "@pilotLabel", "text": "Clearance proposed {relative:$page.b.clearanceProposedAt}"},
+              {"el": "p", "class": "text-lg mt-2", "text": "“{$page.b.clearanceNote}”"},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Condemned because: {$page.b.condemnReason}"}
+            ]},
+            {"el": "h2", "class": "text-title font-bold mb-4", "text": "Every visit"},
+            {
+              "el": "dataTable",
+              "variant": "lined",
+              "source": {"entity": "Job", "filter": {"where": {"boiler": "$page.b.id"}}, "sort": "scheduledStart:desc", "limit": 50},
+              "as": "j",
+              "caption": "Visits to this boiler",
+              "columns": [
+                {"label": "Reference", "value": "{$j.reference}"},
+                {"label": "Date", "value": "{date:$j.scheduledStart}"},
+                {"label": "Type", "value": "{$j.jobType}"},
+                {"label": "Engineer", "value": "{$j.engineer}", "hide": "sm"},
+                {"label": "State", "status": "$j.state"}
+              ],
+              "to": {"page": "job-detail", "params": {"id": "$j.id"}},
+              "empty": "No visits yet. Book an annual service from the customer's page."
+            },
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-bold mb-4", "text": "Safety history"},
+              {"el": "block", "block": {"type": "timeline", "record": "b", "workflow": "boilerFlow", "showNotes": true}}
+            ]}
+          ]},
+          {"el": "aside", "class": "grid gap-6 content-start", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "size": "lg"}]},
+            {"el": "div", "class": "grid gap-3", "children": [
+              {"el": "button", "class": "@gloveButton", "action": {"transition": "boilerFlow.confirmClearance", "record": "$page.b"}, "text": "Confirm safe to use", "pendingText": "Confirming…"},
+              {"el": "button", "class": "@gloveButtonQuiet", "action": {"transition": "boilerFlow.rejectClearance", "record": "$page.b"}, "text": "Keep as do not use", "pendingText": "Saving…"},
+              {"el": "a", "class": "@gloveButton", "when": {"$page.b.state": ["DO_NOT_USE"]}, "to": "job-new", "children": [{"el": "icon", "icon": "SearchCheck"}, "Book a re-inspection"]},
+              {"el": "button", "class": "@gloveButtonQuiet", "action": {"transition": "boilerFlow.decommission", "record": "$page.b"}, "text": "Decommission", "pendingText": "Saving…"}
+            ]},
+            {"el": "facts", "record": "$page.b", "fields": [
+              "customer",
+              "fuelType",
+              "make",
+              "model",
+              "installDate",
+              "lastServiceDate",
+              "qrCode"
+            ]},
+            {"el": "p", "class": "@mutedNote", "when": {"$page.b.state": ["DECOMMISSIONED"]}, "text": "Decommissioned: {$page.b.decommissionReason}"}
+          ]}
+        ]}
+      ]},
+      {"id": "do-not-use", "surface": "office", "path": "/office/do-not-use", "title": "Do not use", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Boilers that must stay switched off", "actions": [{"label": "New boiler", "to": "boiler-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Boiler",
+          "search": true,
+          "rowLink": {"page": "boiler-history"},
+          "empty": "No condemned boilers. Good news.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "In service", "state": ["IN_SERVICE"]},
+            {"label": "Do not use", "state": ["DO_NOT_USE"]},
+            {"label": "Clearance proposed", "state": ["CLEARANCE_PROPOSED"]},
+            {"label": "Decommissioned", "state": ["DECOMMISSIONED"]}
+          ],
+          "facets": ["fuelType"]
+        }}
+      ]},
+      {"id": "engineers", "surface": "office", "path": "/office/engineers", "title": "Engineers", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The team on the road", "actions": [{"label": "New engineer", "to": "engineer-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Engineer",
+          "search": true,
+          "rowLink": {"page": "engineer-detail"},
+          "empty": "No engineers yet. Add the first one."
+        }}
+      ]},
+      {"id": "engineer-new", "surface": "office", "path": "/office/engineers/new", "title": "Add an engineer", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "engineers", "label": "Engineers"}, "lead": "Add someone to the schedule"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add someone to the schedule"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Engineer",
+              "mode": "create",
+              "fields": ["user", "name", "phone", "gasSafeNumber", "active"],
+              "onSuccess": {"page": "engineers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "engineer-detail", "surface": "office", "path": "/office/engineers/[id]", "title": "Engineer", "roles": "SCHEDULER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Engineer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "engineers", "label": "Engineers"}, "title": "{$page.r.name}", "lead": "Details and today's work"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "live-map", "surface": "office", "path": "/office/live-map", "title": "Live map", "roles": "SCHEDULER|ADMIN", "layout": "wide", "query": {"engineer": "string"}, "view": [
+        {"el": "use", "view": "serviceTag"},
+        {"el": "pageHeader", "title": "Where the engineers are", "lead": "Each pin is an engineer's latest position from their phone. Pick a name to draw the route they have driven today."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Engineers on shift", "entity": "Engineer", "metric": "by.onShift.true"},
+          {"label": "Driving to a job", "entity": "Job", "state": ["EN_ROUTE"]},
+          {"label": "Working at a home", "entity": "Job", "state": ["IN_PROGRESS"]},
+          {"label": "Positions sent today", "entity": "EngineerLocation", "period": "today", "to": "location-pings"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_320px] mt-10", "children": [
+          {"el": "section", "label": "Map", "children": [
+            {
+              "el": "map",
+              "when": {"$query.engineer": {"isNull": true}},
+              "source": {"entity": "EngineerLocation", "sort": "recordedAt:desc", "limit": 100, "range": {"days": 1}},
+              "as": "p",
+              "lat": "latitudeE6",
+              "lng": "longitudeE6",
+              "title": "{$p.engineer}",
+              "subtitle": "{time:$p.recordedAt}",
+              "live": 20
+            },
+            {"el": "div", "when": {"$query.engineer": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "text-title font-bold mb-4", "text": "Today's route"},
+              {
+                "el": "map",
+                "source": {"entity": "EngineerLocation", "filter": {"where": {"engineer": "$query.engineer"}}, "sort": "recordedAt:asc", "limit": 100, "range": {"days": 1}},
+                "as": "p",
+                "lat": "latitudeE6",
+                "lng": "longitudeE6",
+                "route": true,
+                "title": "{time:$p.recordedAt}",
+                "subtitle": "{$p.job}",
+                "live": 20
+              },
+              {"el": "a", "class": "@quietAction inline-flex mt-6 rounded-2xl", "to": "live-map", "text": "Show everyone again"}
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "p", "class": "@pilotLabel", "text": "On shift now"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-3",
+              "source": {"entity": "Engineer", "filter": {"where": {"onShift": true}}, "sort": "name:asc", "limit": 50},
+              "as": "e",
+              "live": 30,
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "class": "@doorstepRow text-lg font-semibold", "classIf": [{"when": {"$query.engineer": {"eq": "$e.id"}}, "class": "border-l-8 border-l-accent pl-4"}], "to": {"page": "live-map", "query": {"engineer": "$e.id"}}, "children": [
+                    {"el": "span", "text": "{$e.name}"},
+                    {"el": "icon", "icon": "Route"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "MapPinOff", "title": "Nobody is on shift yet", "text": "Positions appear here once an engineer turns their shift on in My day.", "action": {"label": "See engineers", "to": "engineers"}}
+              ]
+            },
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "p", "class": "@mutedNote", "text": "Phones only send a position while the engineer is signed in and on shift."},
+              {"el": "a", "class": "text-sm font-semibold underline mt-3 inline-block", "to": "location-pings", "text": "Open the position log"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "location-pings", "surface": "office", "path": "/office/location-pings", "title": "Position log", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every position an engineer's phone has sent"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "EngineerLocation",
+          "search": false,
+          "sort": "recordedAt:desc",
+          "empty": "No positions yet. They arrive once engineers go on shift."
+        }}
+      ]},
+      {"id": "job-sheets", "surface": "office", "path": "/office/job-sheets", "title": "Job sheets", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What engineers did and who signed"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "JobSheet",
+          "search": true,
+          "sort": "signedAt:desc",
+          "rowLink": {"page": "job-report"},
+          "empty": "No job sheets yet.",
+          "facets": ["outcome"]
+        }}
+      ]},
+      {
+        "id": "job-report",
+        "surface": "office",
+        "path": "/office/job-sheets/[id]",
+        "title": "Job report {$page.sheet.job}",
+        "roles": "SCHEDULER|ADMIN",
+        "layout": "wide",
+        "load": {"sheet": {"entity": "JobSheet", "by": {"id": "$param.id"}}, "job": {"entity": "Job", "by": {"id": "$page.sheet.job.id"}}},
+        "view": [
+          {"el": "use", "view": "serviceTag"},
+          {"el": "pageHeader", "back": {"to": "job-sheets", "label": "All job sheets"}, "eyebrow": "Visit report", "title": "{$page.job.reference} · {$page.job.customer}", "lead": "Signed by {$page.sheet.signedByName} on {datetime:$page.sheet.signedAt}"},
+          {"el": "div", "class": "grid gap-12 lg:grid-cols-[1fr_340px]", "children": [
+            {"el": "article", "children": [
+              {"el": "section", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Work done"},
+                {"el": "p", "class": "text-lede mt-3 whitespace-pre-line", "text": "{$page.sheet.workDone}"}
+              ]},
+              {"el": "section", "class": "@sectionRule", "when": {"$page.sheet.partsUsed": {"isNull": false}}, "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Parts used"},
+                {"el": "p", "class": "mt-3 whitespace-pre-line", "text": "{$page.sheet.partsUsed}"},
+                {"el": "p", "class": "@figureLine mt-4", "text": "{money:$page.sheet.partsCost}"}
+              ]},
+              {"el": "section", "class": "@sectionRule", "children": [
+                {"el": "h2", "class": "text-title font-bold", "text": "Before and after"},
+                {
+                  "el": "each",
+                  "class": "mt-4",
+                  "source": {"entity": "JobPhoto", "filter": {"where": {"job": "$page.job"}}, "sort": "takenAt:asc", "limit": 20},
+                  "as": "ph",
+                  "children": [
+                    {"el": "div", "class": "@ruledRow", "children": [
+                      {"el": "strong", "text": "{$ph.stage}"},
+                      {"el": "span", "class": "flex-1", "text": "{$ph.caption}"},
+                      {"el": "time", "class": "@mutedNote", "text": "{datetime:$ph.takenAt}"}
+                    ]},
+                    {"el": "attachments", "record": "$ph", "readOnly": true, "title": "Photo"}
+                  ],
+                  "empty": [
+                    {"el": "emptyState", "icon": "Camera", "title": "No photos on this visit", "text": "The engineer adds before and after photos from the job on their phone."}
+                  ]
+                }
+              ]},
+              {"el": "section", "class": "@sectionRule", "children": [
+                {"el": "h2", "class": "text-title font-bold", "text": "Customer's signature"},
+                {"el": "div", "class": "@signaturePad mt-4 flex items-center justify-center p-4", "when": {"$page.sheet.signature": {"isNull": false}}, "children": [
+                  {"el": "img", "src": "{$page.sheet.signature}", "alt": "Signature of {$page.sheet.signedByName}", "class": "max-h-44"}
+                ]},
+                {"el": "p", "class": "@mutedNote mt-4", "when": {"$page.sheet.signature": {"isNull": true}}, "text": "Not signed yet. The customer signs on the engineer's phone before the job is completed."},
+                {"el": "p", "class": "mt-3 font-semibold", "text": "{$page.sheet.signedByName}"}
+              ]}
+            ]},
+            {"el": "aside", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Outcome"},
+              {"el": "p", "class": "text-title font-bold mt-2", "text": "{$page.sheet.outcome}"},
+              {"el": "div", "class": "@doNotUseBanner mt-4", "when": {"$page.sheet.outcome": "UNSAFE_CONDEMNED"}, "text": "Boiler left as Do not use"},
+              {"el": "div", "class": "mt-6", "children": [{"el": "status", "value": "$page.job.state"}]},
+              {"el": "facts", "class": "mt-6", "items": [
+                {"label": "Customer", "value": "{$page.job.customer}", "icon": "Home"},
+                {"label": "Boiler", "value": "{$page.job.boiler}", "icon": "Flame"},
+                {"label": "Engineer", "value": "{$page.job.engineer}", "icon": "HardHat"},
+                {"label": "Visit", "value": "{$page.job.jobType}", "icon": "ClipboardList"},
+                {"label": "Completed", "value": "{datetime:$page.job.completedAt}", "icon": "CircleCheck"}
+              ]},
+              {"el": "div", "class": "@sectionRule flex flex-col gap-3", "children": [
+                {"el": "a", "class": "@gloveButton", "to": {"page": "job-detail", "params": {"id": "$page.job.id"}}, "text": "Open the job"},
+                {"el": "p", "class": "@mutedNote", "text": "Use your browser's print to print this report or save it as a PDF for the customer."}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "photos", "surface": "office", "path": "/office/photos", "title": "Job photos", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Evidence from every visit"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "JobPhoto",
+          "search": true,
+          "sort": "takenAt:desc",
+          "rowLink": {"page": "photo-detail"},
+          "empty": "No photos yet.",
+          "facets": ["stage"]
+        }}
+      ]},
+      {"id": "photo-detail", "surface": "office", "path": "/office/photos/[id]", "title": "Photo", "roles": "SCHEDULER|ADMIN", "layout": "wide", "load": {"r": {"entity": "JobPhoto", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "photos", "label": "Job photos"}, "title": "{$page.r.stage}", "lead": "A single before or after photo"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "attachments", "record": "$page.r"}]}
+        ]}
+      ]},
+      {"id": "reports", "surface": "office", "path": "/office/reports", "title": "Reports", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "serviceTag"},
+        {"el": "pageHeader", "title": "How the weeks are going", "lead": "Completed visits, parts spend, repeat calls and doors nobody answered."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Jobs completed this week", "entity": "Job", "state": ["COMPLETED"], "period": "7d", "compare": true},
+          {"label": "Parts cost, last 30 days", "entity": "JobSheet", "metric": "sum.partsCost", "period": "30d", "format": "money", "compare": true},
+          {"label": "No access this week", "entity": "Job", "state": ["NO_ACCESS"], "period": "7d", "to": "rebook-queue"},
+          {"label": "Boilers marked Do not use", "entity": "Boiler", "metric": "by.state.DO_NOT_USE", "to": "do-not-use"}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[1fr_360px] mt-12", "children": [
+          {"el": "div", "children": [
+            {"el": "chart", "type": "stackedBars", "source": {"entity": "Job", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "count", "date": "completedAt", "group": "jobType", "by": "week", "periods": 12, "title": "Completed jobs per week, by type"},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "chart", "mark": "column", "source": {"entity": "JobSheet", "limit": 100}, "field": "partsCost", "date": "signedAt", "by": "week", "periods": 12, "format": "money", "title": "Parts cost per week", "compare": true}
+            ]},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "chart", "mark": "line", "source": {"entity": "Job", "filter": {"state": ["NO_ACCESS"]}, "limit": 100}, "field": "count", "date": "scheduledStart", "by": "week", "periods": 12, "title": "No-access visits per week"}
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "chart", "type": "bars", "source": {"entity": "Job", "filter": {"state": ["COMPLETED"]}, "limit": 100}, "field": "count", "group": "engineer", "title": "Completed jobs per engineer"},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "chart", "type": "bars", "source": {"entity": "Job", "limit": 100}, "field": "count", "group": "boiler", "title": "Visits per boiler"},
+              {"el": "p", "class": "@mutedNote mt-3", "text": "A boiler near the top is one we keep going back to."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-bold mb-4", "text": "Repairs and re-inspections"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Job", "filter": {"where": {"jobType": "REPAIR"}}, "sort": "scheduledStart:desc", "limit": 50},
+            "as": "j",
+            "columns": [
+              {"label": "Reference", "value": "{$j.reference}"},
+              {"label": "Boiler", "value": "{$j.boiler}"},
+              {"label": "Customer", "value": "{$j.customer}", "hide": "sm"},
+              {"label": "Engineer", "value": "{$j.engineer}", "hide": "md"},
+              {"label": "Visit", "value": "{date:$j.scheduledStart}", "hide": "sm"},
+              {"label": "Follow-up of", "value": "{$j.followUpOf}", "hide": "md"},
+              {"label": "State", "status": "$j.state"}
+            ],
+            "to": {"page": "job-detail", "params": {"id": "$j.id"}},
+            "empty": "No repair visits yet. They show here once jobs are booked as repairs.",
+            "caption": "Repair visits"
+          }
+        ]}
+      ]},
+      {"id": "office-inbox", "surface": "office", "path": "/office/inbox", "title": "Alerts", "roles": "SCHEDULER|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "office-settings", "surface": "office", "path": "/office/settings", "title": "Settings", "roles": "SCHEDULER|ADMIN", "layout": "narrow", "view": [
+        {"el": "use", "view": "serviceTag"},
+        {"el": "pageHeader", "title": "Your settings", "lead": "Who you're signed in as, how the screen looks and which alerts reach you."},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-title font-bold mb-2", "text": "Signed in as"},
+          {"el": "facts", "items": [
+            {"label": "Name", "value": "{$user.fullName}", "icon": "IdCard"},
+            {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+          ]},
+          {"el": "p", "class": "@mutedNote mt-3", "text": "To change your name or password, ask an admin to update your account."}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "@doorstepRow", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-semibold", "text": "Light or dark screen"},
+              {"el": "p", "class": "@mutedNote", "text": "Kept on this device."}
+            ]},
+            {"el": "themeToggle", "variant": "segmented"}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-bold mb-2", "text": "Alerts you receive"},
+          {"el": "p", "class": "@mutedNote mb-2", "text": "Every scheduler gets these in Alerts, and a condemned boiler also shows at the top of the Day schedule."},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "span", "text": "A job sheet closes with parts needed"},
+            {"el": "icon", "icon": "Package"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "span", "text": "An engineer marks a job no access"},
+            {"el": "icon", "icon": "DoorClosed"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "span", "text": "A boiler is condemned as unsafe"},
+            {"el": "icon", "icon": "OctagonAlert"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "span", "text": "An engineer proposes clearing a boiler"},
+            {"el": "icon", "icon": "ShieldQuestion"}
+          ]},
+          {"el": "a", "class": "@gloveButtonQuiet mt-6", "to": "office-inbox", "children": [{"el": "icon", "icon": "Bell"}, "Open alerts"]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "button", "class": "@gloveButtonQuiet w-full", "action": "signOut", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "my-day", "surface": "field", "path": "/field", "title": "My day", "roles": "ENGINEER|SCHEDULER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "serviceTag"},
+        {"el": "div", "class": "flex flex-col gap-4 md:flex-row md:items-end md:justify-between mt-4", "children": [
+          {"el": "div", "children": [
+            {"el": "h1", "class": "text-display font-bold tracking-tight", "text": "Today's round"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "Visits in the order you'll reach them. Tap a job for the address, access notes and the job sheet."}
+          ]},
+          {"el": "a", "to": "scan-boiler", "class": "@gloveButton w-full md:w-auto", "children": [{"el": "icon", "icon": "ScanLine"}, "Scan boiler"]}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Visits today", "entity": "Job", "period": "today"},
+          {"label": "Waiting for a signature", "entity": "Job", "state": ["AWAITING_SIGNOFF"]},
+          {"label": "Boilers marked Do not use", "entity": "Boiler", "state": ["DO_NOT_USE"]}
+        ]},
+        {"el": "each", "source": {"entity": "Job", "filter": {"state": ["AWAITING_SIGNOFF"]}, "sort": "scheduledStart:asc", "limit": 10}, "as": "s", "live": 20, "tag": "div", "class": "mt-8 grid gap-3", "children": [
+          {"el": "div", "class": "@serviceTag flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@pilotLabel", "text": "Hand the phone over to sign"},
+              {"el": "p", "class": "text-xl font-bold", "text": "{$s.customer} · {$s.reference}"},
+              {"el": "p", "class": "@mutedNote", "text": "{$s.jobType}"}
+            ]},
+            {"el": "a", "to": {"page": "job-sheet-form", "params": {"id": "$s.id"}}, "class": "@gloveButton", "children": [{"el": "icon", "icon": "PenLine"}, "Get sign-off"]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Visits in order"},
+            {
+              "el": "each",
+              "source": {"entity": "Job", "filter": {"state": ["SCHEDULED", "EN_ROUTE", "IN_PROGRESS", "COMPLETED"]}, "range": {"days": 1}, "sort": "scheduledStart:asc", "limit": 30},
+              "as": "j",
+              "live": 30,
+              "tag": "ol",
+              "class": "mt-4 grid gap-4",
+              "empty": [
+                {"el": "emptyState", "icon": "Coffee", "title": "No visits booked for you today", "text": "The office will send new jobs here as they're scheduled. Check My jobs for what's coming up.", "action": {"label": "Open my jobs", "to": "field-jobs"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "li", "class": "@serviceTag", "classIf": [{"when": {"$j.state": "COMPLETED"}, "class": "border-l-border opacity-70"}], "children": [
+                  {"el": "a", "to": {"page": "field-job", "params": {"id": "$j.id"}}, "class": "block", "children": [
+                    {"el": "span", "class": "flex items-baseline justify-between gap-3", "children": [
+                      {"el": "time", "class": "text-3xl font-bold", "text": "{time:$j.scheduledStart}"},
+                      {"el": "small", "class": "@mutedNote", "text": "{plural:$j.durationMins|# min|# mins}"}
+                    ]},
+                    {"el": "strong", "class": "block text-xl mt-2", "text": "{$j.customer}"},
+                    {"el": "span", "class": "block @mutedNote", "text": "{$j.jobType} · {$j.reference}"}
+                  ]},
+                  {"el": "div", "class": "mt-3", "children": [{"el": "status", "value": "$j.state"}]},
+                  {"el": "div", "class": "mt-4 grid gap-3 sm:grid-cols-2", "children": [
+                    {"el": "button", "action": {"transition": "jobFlow.setOff", "record": "$j"}, "class": "@gloveButton", "text": "Set off", "pendingText": "Setting off…"},
+                    {"el": "button", "action": {"transition": "jobFlow.start", "record": "$j"}, "class": "@gloveButton", "text": "Start work", "pendingText": "Starting…"},
+                    {"el": "button", "action": {"transition": "jobFlow.markNoAccess", "record": "$j"}, "class": "@gloveButtonQuiet", "text": "No access", "pendingText": "Saving…"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-10", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-xl font-bold", "text": "Couldn't get in"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "These go back to the office to rebook."},
+              {"el": "each", "source": {"entity": "Job", "filter": {"state": ["NO_ACCESS"]}, "sort": "scheduledStart:desc", "limit": 10}, "as": "n", "tag": "div", "class": "mt-3", "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "Every door opened today."}], "children": [
+                {"el": "a", "to": {"page": "field-job", "params": {"id": "$n.id"}}, "class": "@doorstepRow", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "class": "block", "text": "{$n.customer}"},
+                    {"el": "small", "class": "@mutedNote", "text": "{$n.reference}"}
+                  ]},
+                  {"el": "icon", "icon": "DoorClosed"}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-xl font-bold", "text": "Do not use"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "Condemned boilers waiting on a re-inspection."},
+              {"el": "each", "source": {"entity": "Boiler", "filter": {"state": ["DO_NOT_USE", "CLEARANCE_PROPOSED"]}, "limit": 10}, "as": "b", "live": 60, "tag": "div", "class": "mt-3", "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "No boilers are condemned right now."}], "children": [
+                {"el": "a", "to": {"page": "field-boiler", "params": {"id": "$b.id"}}, "class": "@doorstepRow", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "class": "block", "text": "{$b.make} · {$b.customer}"},
+                    {"el": "small", "class": "@mutedNote", "text": "Sticker {$b.qrCode}"}
+                  ]},
+                  {"el": "icon", "icon": "OctagonAlert"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "scan-boiler", "surface": "field", "path": "/field/scan", "title": "Scan boiler", "roles": "ENGINEER|ADMIN", "layout": "narrow", "view": [
+        {"el": "use", "view": "serviceTag"},
+        {"el": "pageHeader", "title": "Find this boiler", "lead": "Type the code printed on the QR sticker on the boiler casing, then tap the boiler to open its history."},
+        {"el": "div", "class": "@doorstepRow", "children": [
+          {"el": "icon", "icon": "ScanLine"},
+          {"el": "p", "class": "@mutedNote", "text": "The code is usually on the front panel or under the case, next to the Gas Safe label."}
+        ]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Boiler",
+          "columns": ["qrCode", "make", "model", "customer", "state"],
+          "search": true,
+          "pageSize": 10,
+          "rowLink": {"page": "field-boiler"},
+          "empty": "No boiler has that code. Check the sticker again, or phone the office to add the boiler."
+        }},
+        {"el": "div", "class": "@sectionRule", "children": [
+          {"el": "a", "to": "my-day", "class": "@gloveButtonQuiet w-full", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to my day"]}
+        ]}
+      ]},
+      {"id": "field-jobs", "surface": "field", "path": "/field/jobs", "title": "My jobs", "roles": "ENGINEER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your visits"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Job",
+          "search": true,
+          "sort": "scheduledStart:desc",
+          "rowLink": {"page": "field-job"},
+          "empty": "No jobs assigned to you yet.",
+          "facets": ["jobType"]
+        }}
+      ]},
+      {
+        "id": "field-job",
+        "surface": "field",
+        "path": "/field/jobs/[id]",
+        "title": "Job {$page.job.reference}",
+        "roles": "ENGINEER|ADMIN",
+        "layout": "wide",
+        "load": {"job": {"entity": "Job", "by": {"id": "$param.id"}, "live": 10}, "cust": {"entity": "Customer", "by": {"id": "$page.job.customer"}}},
+        "view": [
+          {"el": "use", "view": "serviceTag"},
+          {"el": "pageHeader", "back": {"to": "my-day", "label": "My day"}, "eyebrow": "{$page.job.jobType} · {$page.job.reference}", "title": "{$page.cust.name}", "lead": "{time:$page.job.scheduledStart} · {$page.job.durationMins} mins"},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_340px]", "children": [
+            {"el": "div", "class": "flex flex-col gap-10", "children": [
+              {"el": "section", "class": "flex flex-col gap-4", "children": [
+                {"el": "h2", "class": "text-title font-bold", "text": "Where you're going"},
+                {"el": "p", "class": "text-2xl font-bold leading-snug", "text": "{$page.cust.addressLine}, {$page.cust.postcode}"},
+                {"el": "div", "class": "@serviceTag", "when": {"$page.cust.accessNotes": {"isNull": false}}, "children": [
+                  {"el": "p", "class": "@pilotLabel", "text": "Access notes"},
+                  {"el": "p", "class": "text-lg mt-1", "text": "{$page.cust.accessNotes}"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                  {"el": "a", "href": "tel:{$page.cust.phone}", "class": "@gloveButtonQuiet", "children": [{"el": "icon", "icon": "Phone"}, "Call {$page.cust.name}"]}
+                ]}
+              ]},
+              {"el": "section", "class": "@sectionRule flex flex-col gap-3", "children": [
+                {"el": "h2", "class": "text-title font-bold", "text": "What they told the office"},
+                {"el": "p", "class": "text-lg", "when": {"$page.job.problem": {"isNull": false}}, "text": "{$page.job.problem}"},
+                {"el": "p", "class": "@mutedNote", "when": {"$page.job.problem": {"isNull": true}}, "text": "No problem was reported when this visit was booked."},
+                {"el": "div", "class": "@serviceTag", "when": {"$page.job.noAccessNote": {"isNull": false}}, "children": [
+                  {"el": "p", "class": "@pilotLabel", "text": "No access note"},
+                  {"el": "p", "class": "text-lg mt-1", "text": "{$page.job.noAccessNote}"}
+                ]}
+              ]},
+              {"el": "section", "class": "@sectionRule flex flex-col gap-2", "when": {"$page.job.boiler": {"isNull": false}}, "children": [
+                {"el": "h2", "class": "text-title font-bold", "text": "The boiler"},
+                {"el": "a", "class": "@doorstepRow", "to": {"page": "field-boiler", "params": {"id": "$page.job.boiler"}}, "children": [
+                  {"el": "span", "class": "text-lg font-semibold", "text": "{$page.job.boiler}"},
+                  {"el": "span", "class": "inline-flex items-center gap-2 font-semibold", "children": ["Service history", {"el": "icon", "icon": "ChevronRight"}]}
+                ]}
+              ]},
+              {"el": "section", "class": "@sectionRule flex flex-col gap-3", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                  {"el": "h2", "class": "text-title font-bold", "text": "Before and after photos"},
+                  {"el": "a", "class": "@gloveButtonQuiet", "to": {"page": "job-photo-new", "params": {"id": "$page.job.id"}}, "children": [{"el": "icon", "icon": "Camera"}, "Add photo"]}
+                ]},
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "source": {"entity": "JobPhoto", "filter": {"where": {"job": "$page.job"}}, "sort": "takenAt:asc", "limit": 50},
+                  "as": "ph",
+                  "children": [
+                    {"el": "div", "class": "@doorstepRow", "children": [
+                      {"el": "span", "class": "text-lg font-semibold", "text": "{$ph.stage}"},
+                      {"el": "span", "class": "flex-1", "text": "{$ph.caption}"},
+                      {"el": "time", "class": "@mutedNote", "text": "{time:$ph.takenAt}"}
+                    ]}
+                  ],
+                  "empty": [
+                    {"el": "emptyState", "icon": "Camera", "title": "No photos yet", "text": "Repairs and breakdowns need a before photo and an after photo before the customer can sign.", "variant": "dashed"}
+                  ]
+                }
+              ]},
+              {"el": "section", "class": "@sectionRule flex flex-col gap-3", "children": [
+                {"el": "h2", "class": "text-title font-bold", "text": "Job sheet"},
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "source": {"entity": "JobSheet", "filter": {"where": {"job": "$page.job"}}, "limit": 1},
+                  "as": "s",
+                  "children": [
+                    {"el": "div", "class": "@doorstepRow", "children": [
+                      {"el": "span", "class": "text-lg font-semibold", "text": "{$s.outcome}"},
+                      {"el": "span", "class": "@mutedNote", "text": "Signed by {$s.signedByName}"}
+                    ]},
+                    {"el": "a", "class": "@gloveButtonQuiet mt-4", "to": {"page": "field-report", "params": {"id": "$page.job.id"}}, "children": [{"el": "icon", "icon": "FileText"}, "Show the report"]}
+                  ],
+                  "empty": [
+                    {"el": "p", "class": "@mutedNote", "text": "No job sheet yet. Start work, then fill it in and hand the phone over to sign."}
+                  ]
+                }
+              ]}
+            ]},
+            {"el": "aside", "class": "flex flex-col gap-6 lg:order-none order-first", "children": [
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Status"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.job.state", "size": "lg"}]}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "button", "class": "@gloveButton w-full", "action": {"transition": "jobFlow.setOff", "record": "$page.job"}, "text": "Set off", "pendingText": "Setting off…"},
+                {"el": "button", "class": "@gloveButton w-full", "action": {"transition": "jobFlow.start", "record": "$page.job"}, "text": "Start work", "pendingText": "Starting…"},
+                {"el": "a", "class": "@gloveButton w-full", "when": {"$page.job.state": ["IN_PROGRESS", "AWAITING_SIGNOFF"]}, "to": {"page": "job-sheet-form", "params": {"id": "$page.job.id"}}, "children": [{"el": "icon", "icon": "PenLine"}, "Fill in job sheet"]},
+                {"el": "button", "class": "@gloveButtonQuiet w-full", "action": {"transition": "jobFlow.requestSignoff", "record": "$page.job"}, "text": "Ready for sign-off", "pendingText": "Checking photos…"},
+                {"el": "button", "class": "@gloveButtonQuiet w-full", "action": {"transition": "jobFlow.markNoAccess", "record": "$page.job"}, "text": "No access", "pendingText": "Telling the office…"}
+              ]},
+              {"el": "facts", "items": [
+                {"label": "Visit", "value": "{$page.job.jobType}", "icon": "Wrench"},
+                {"label": "Booked for", "value": "{datetime:$page.job.scheduledStart}", "icon": "CalendarClock"},
+                {"label": "Allow", "value": "{$page.job.durationMins} mins", "icon": "Timer"},
+                {"label": "Phone", "value": "{$page.cust.phone}", "icon": "Phone"}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "job-sheet-form", "surface": "field", "path": "/field/jobs/[id]/sheet", "title": "Job sheet {$page.job.reference}", "roles": "ENGINEER|ADMIN", "layout": "wide", "load": {"job": {"entity": "Job", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "serviceTag"},
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "field-job", "params": {"id": "$page.job.id"}}, "label": "Back to the job"},
+          "title": "Job sheet",
+          "lead": "{$page.job.customer} · {$page.job.jobType}"
+        },
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_320px]", "children": [
+          {"el": "form", "action": {"procedure": "submitJobSheet"}, "initial": {"job": "$page.job.id"}, "onDone": {"to": {"page": "field-report", "params": {"id": "$page.job.id"}}}, "class": "grid gap-6", "children": [
+            {"el": "field", "name": "workDone", "label": "Work done", "rows": 5},
+            {"el": "field", "name": "partsUsed", "label": "Parts used", "rows": 3},
+            {"el": "field", "name": "partsCost", "label": "Parts cost", "hint": "Put 0 if no parts were used."},
+            {"el": "p", "class": "@pilotLabel", "text": "Outcome"},
+            {"el": "choice", "name": "outcome", "as": "o", "class": "flex flex-wrap gap-3", "option": {
+              "class": "@gloveButtonQuiet aria-checked:bg-foreground aria-checked:text-background",
+              "children": ["{$o.label}"]
+            }},
+            {"el": "div", "class": "@sectionRule grid gap-4", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "Hand the phone to the customer"},
+              {"el": "field", "name": "signedByName", "label": "Your name", "autoComplete": "name"},
+              {"el": "field", "name": "signature", "label": "Signature", "hint": "Sign with your finger in the box.", "class": "@signaturePad p-4"}
+            ]},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@gloveButton w-full", "text": "Submit and sign off", "pendingText": "Saving…"}
+          ]},
+          {"el": "aside", "class": "grid gap-4 content-start", "children": [
+            {"el": "p", "class": "@pilotLabel", "text": "What happens next"},
+            {"el": "p", "class": "@mutedNote", "text": "The sheet is saved against this job and the report opens to show the customer."},
+            {"el": "p", "class": "@mutedNote", "text": "Repairs and breakdowns need a before and an after photo before sign-off."},
+            {"el": "a", "to": {"page": "job-photo-new", "params": {"id": "$page.job.id"}}, "class": "@gloveButtonQuiet", "children": [{"el": "icon", "icon": "Camera"}, "Add a photo"]},
+            {"el": "p", "class": "@mutedNote", "text": "Unsafe / condemned marks the boiler Do not use straight away and alerts the office."}
+          ]}
+        ]}
+      ]},
+      {"id": "job-photo-new", "surface": "field", "path": "/field/jobs/[id]/photo", "title": "Add photo", "roles": "ENGINEER|ADMIN", "layout": "narrow", "load": {"job": {"entity": "Job", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "serviceTag"},
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "field-job", "params": {"id": "$page.job.id"}}, "label": "Back to the job"},
+          "title": "Add a photo",
+          "lead": "Job {$page.job.reference}: take one before you start and one when you finish."
+        },
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "JobPhoto",
+          "mode": "create",
+          "fields": ["job", "stage", "caption"],
+          "onSuccess": {"page": "field-job", "toast": "Photo saved"}
+        }}
+      ]},
+      {"id": "field-boiler", "surface": "field", "path": "/field/boilers/[id]", "title": "Boiler {$page.b.qrCode}", "roles": "ENGINEER|ADMIN", "layout": "wide", "load": {"b": {"entity": "Boiler", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "use", "view": "serviceTag"},
+        {"el": "div", "class": "@doNotUseBanner mb-8 flex flex-col gap-2", "when": {"$page.b.state": ["DO_NOT_USE"]}, "children": [
+          {"el": "p", "class": "text-3xl font-bold flex items-center gap-3", "children": [{"el": "icon", "icon": "OctagonAlert"}, "Do not use this boiler"]},
+          {"el": "p", "class": "text-lg font-normal", "text": "Condemned {date:$page.b.condemnedAt}: {$page.b.condemnReason}"}
+        ]},
+        {"el": "div", "class": "@doNotUseBanner mb-8 flex flex-col gap-2", "when": {"$page.b.state": ["CLEARANCE_PROPOSED"]}, "children": [
+          {"el": "p", "class": "text-2xl font-bold flex items-center gap-3", "children": [
+            {"el": "icon", "icon": "ShieldQuestion"},
+            "Still do not use: waiting for the office to confirm"
+          ]},
+          {"el": "p", "class": "text-lg font-normal", "text": "Clearance proposed {date:$page.b.clearanceProposedAt}: {$page.b.clearanceNote}"}
+        ]},
+        {"el": "pageHeader", "back": {"to": "scan-boiler", "label": "Scan another"}, "eyebrow": "Sticker {$page.b.qrCode}", "title": "{$page.b.make} {$page.b.model}", "lead": "{$page.b.customer} · {$page.b.fuelType}"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_340px]", "children": [
+          {"el": "section", "class": "flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "text-title font-bold mb-2", "text": "Every visit to this boiler"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Job", "filter": {"where": {"boiler": "$page.b"}}, "sort": "scheduledStart:desc", "limit": 50},
+              "as": "j",
+              "children": [
+                {"el": "div", "class": "@doorstepRow", "children": [
+                  {"el": "a", "class": "flex flex-col flex-1", "to": {"page": "field-job", "params": {"id": "$j.id"}}, "children": [
+                    {"el": "strong", "class": "text-lg", "text": "{$j.jobType}"},
+                    {"el": "span", "class": "@mutedNote", "text": "{date:$j.scheduledStart} · {$j.reference} · {$j.engineer}"}
+                  ]},
+                  {"el": "status", "value": "$j.state"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Flame", "title": "No visits recorded yet", "text": "This boiler's first visit will show here once the office books it.", "variant": "dashed"}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 order-first lg:order-none", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Safety status"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "size": "lg"}]}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "button", "class": "@gloveButton w-full", "action": {"transition": "boilerFlow.condemn", "record": "$page.b"}, "text": "Condemn: do not use", "pendingText": "Marking do not use…"},
+              {"el": "button", "class": "@gloveButton w-full", "action": {"transition": "boilerFlow.proposeClearance", "record": "$page.b"}, "text": "Propose clearing it", "pendingText": "Sending to the office…"},
+              {"el": "p", "class": "@mutedNote", "when": {"$page.b.state": ["DO_NOT_USE"]}, "text": "After a re-inspection, propose clearing it with a note. It stays Do not use until the office confirms."}
+            ]},
+            {"el": "facts", "record": "$page.b", "fields": ["fuelType", "installDate", "lastServiceDate", "qrCode"]}
+          ]}
+        ]}
+      ]},
+      {"id": "field-report", "surface": "field", "path": "/field/jobs/[id]/report", "title": "Job report", "roles": "ENGINEER|ADMIN", "layout": "wide", "load": {"r": {"entity": "JobSheet", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.r.job}", "lead": "Summary of the visit"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "field-inbox", "surface": "field", "path": "/field/inbox", "title": "Alerts", "roles": "ENGINEER|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "field-settings", "surface": "field", "path": "/field/settings", "title": "Profile", "roles": "ENGINEER|ADMIN", "layout": "narrow", "load": {"me": {"principal": "Engineer"}}, "view": [
+        {"el": "use", "view": "serviceTag"},
+        {"el": "pageHeader", "title": "{$user.fullName}", "lead": "{$user.email}"},
+        {"el": "section", "class": "flex flex-col gap-2", "when": {"$page.me": {"isNull": false}}, "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Gas Safe number"},
+          {"el": "p", "class": "text-4xl font-bold tracking-tight", "text": "{$page.me.gasSafeNumber}"},
+          {"el": "p", "class": "@mutedNote", "text": "Customers can check this number on the Gas Safe Register before you start work."}
+        ]},
+        {"el": "section", "class": "@sectionRule", "when": {"$page.me": {"isNull": false}}, "children": [
+          {"el": "facts", "record": "$page.me", "fields": ["name", "phone", "active", "onShift"]}
+        ]},
+        {"el": "section", "class": "@sectionRule flex flex-col gap-3", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Screen"},
+          {"el": "themeToggle", "variant": "segmented"},
+          {"el": "button", "class": "@gloveButtonQuiet w-full mt-6", "action": "signOut", "text": "Sign out of this phone"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "serviceTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M20 16 H64 L80 32 V80 H20 Z", "fill": "none", "stroke": "foreground", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 34, "cy": 28, "r": 4, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "path", "d": "M50 72 C38 64 44 54 50 46 C52 54 62 58 56 68 C54 71 52 72 50 72 Z", "fill": "mark", "stroke": "none"}
+        ]}
+      ],
+      "flueRoute": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M16 76 H48 V20 H80", "fill": "none", "stroke": "border", "strokeWidth": 3, "strokeDasharray": "6 6", "round": true},
+          {"kind": "circle", "cx": 16, "cy": 76, "r": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 80, "cy": 20, "r": 8, "fill": "mark", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 sm:px-8 py-20 space-y-6", "children": [
+        {"el": "use", "view": "serviceTag"},
+        {"el": "h1", "class": "@tightHeadline", "text": "No tag hung on this page"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The address you followed doesn't lead anywhere. If you need an engineer, the office books every visit by phone."},
+        {"el": "div", "class": "flex flex-wrap gap-4", "children": [
+          {"el": "a", "href": "tel:01614960732", "class": "@gloveButton", "children": [{"el": "icon", "icon": "PhoneCall"}, "Call 0161 496 0732"]},
+          {"el": "a", "to": "home", "class": "@gloveButtonQuiet", "text": "Back to the start"}
+        ]}
+      ]}
+    ]
+  }
+}

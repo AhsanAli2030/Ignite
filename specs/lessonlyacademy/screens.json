@@ -1,0 +1,211 @@
+{
+  "pages": [
+    {"id": "home", "surface": "site", "path": "/", "title": "Lessonly Academy", "kind": "home", "about": "Public front door: a calm hero about learning with teacher-made video courses, a strip of featured published courses, how it works (study, test, certificate) and a sign-in call to action"},
+    {"id": "catalogue", "surface": "site", "path": "/courses", "title": "Course catalogue", "kind": "list", "entity": "Course", "about": "Public catalogue of published courses as cards with cover, teacher and summary; search by title; open one to read more and enrol. Archived courses never appear", "lead": "Every published course you can join today", "empty": "No courses are published yet. Check back soon."},
+    {"id": "course-public", "surface": "site", "path": "/courses/[slug]", "title": "Course", "kind": "record", "entity": "Course", "about": "Public course page: cover, summary, teacher, lesson outline and an Enrol button that sends signed-out visitors to sign in", "lead": "What you will learn and who teaches it"},
+    {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "kind": "auth", "about": "Sign in with email and password, with one-click demo accounts for admin, teacher and student"},
+    {"id": "register", "surface": "site", "path": "/join", "title": "Join the academy", "kind": "auth", "about": "Students create their own account to enrol on courses"},
+    {"id": "student-home", "surface": "learn", "path": "/learn", "title": "My learning", "roles": "STUDENT", "kind": "dashboard", "about": "Course cards for the student's enrolments, each with a progress ring (progress %) and a Continue button to the last lesson opened; beside them points this month, latest certificate and test results", "custom": true, "components": ["progressRing"]},
+    {"id": "my-course", "surface": "learn", "path": "/learn/courses/[id]", "title": "My course", "roles": "STUDENT", "kind": "record", "entity": "Enrolment", "about": "One enrolment: progress, lessons to open, the course test, and the Mark completed and Certify moves when allowed", "lead": "Your place on this course, lesson by lesson"},
+    {"id": "enrol", "surface": "learn", "path": "/learn/enrol", "title": "Enrol on a course", "roles": "STUDENT", "kind": "form", "entity": "Enrolment", "about": "Choose a published course and start studying", "lead": "Pick a published course to start"},
+    {"id": "lesson-page", "surface": "learn", "path": "/learn/lessons/[id]", "title": "Lesson", "roles": "STUDENT", "kind": "record", "entity": "Lesson", "about": "The formatted lesson text, the lesson video playing in the page that resumes where the student stopped, a Mark lesson done button, and a comment discussion where typing @ and a teacher's name mentions them", "lead": "Read, watch and discuss", "custom": true, "components": ["formattedContent", "videoPlayer", "mentions"]},
+    {"id": "take-test", "surface": "learn", "path": "/learn/tests/[id]", "title": "Take test", "roles": "STUDENT", "kind": "record", "entity": "Test", "about": "Answer the multiple choice questions, submit, see the score and pass or fail right away, and retake as often as wanted", "lead": "Multiple choice, marked straight away", "custom": true, "components": ["quiz"]},
+    {"id": "my-attempts", "surface": "learn", "path": "/learn/results", "title": "Test results", "roles": "STUDENT", "kind": "list", "entity": "TestAttempt", "about": "The student's attempts with test, date, score and pass or fail", "lead": "Every go you have had at a test", "empty": "You haven't taken a test yet. Finish a course's lessons, then take its test."},
+    {"id": "my-certificates", "surface": "learn", "path": "/learn/certificates", "title": "Certificates", "roles": "STUDENT", "kind": "list", "entity": "Certificate", "about": "The student's certificates with course, number and date; open one to print or save as PDF", "lead": "Every certificate you have earned", "empty": "No certificates yet. Pass a course test and one is issued automatically."},
+    {"id": "certificate-view", "surface": "learn", "path": "/learn/certificates/[id]", "title": "Certificate", "roles": "STUDENT", "kind": "record", "entity": "Certificate", "about": "A printable certificate page with student name, course, date and number, a Print / Save as PDF button, and the certificate PDF shown in a viewer when one exists", "lead": "Print it or save it as a PDF", "custom": true, "components": ["printable", "pdfViewer"]},
+    {"id": "my-points", "surface": "learn", "path": "/learn/points", "title": "My points", "roles": "STUDENT", "kind": "list", "entity": "PointEntry", "about": "A month calendar showing days on which the student earned points, with a table of points, reason and date and this month's total", "lead": "What you earned and when", "empty": "No points yet. Complete a lesson, pass a test or post a comment.", "custom": true, "components": ["eventCalendar"]},
+    {"id": "leaderboard", "surface": "learn", "path": "/learn/leaderboard", "title": "Leaderboard", "roles": "STUDENT", "kind": "list", "entity": "PointEntry", "about": "Students ranked by points earned in the current calendar month, top student first, with the viewer highlighted", "lead": "Top students this month; resets on the 1st", "empty": "Nobody has points this month yet.", "custom": true, "components": ["leaderboard"]},
+    {"id": "student-inbox", "surface": "learn", "path": "/learn/notifications", "title": "Notifications", "roles": "STUDENT", "kind": "inbox", "about": "Notifications such as a certificate being ready"},
+    {"id": "student-profile", "surface": "learn", "path": "/learn/profile", "title": "Profile", "roles": "STUDENT", "kind": "settings", "about": "Student's name, email, password and notification preferences", "lead": "Your name as printed on certificates, and your sign-in details"},
+    {"id": "teacher-dashboard", "surface": "teach", "path": "/teach", "title": "Teaching today", "roles": "TEACHER", "kind": "dashboard", "about": "Teacher's overview: courses by status, sent-back courses with the reviewer's note, recent comments mentioning them, test pass rate and new enrolments", "custom": true},
+    {"id": "teacher-courses", "surface": "teach", "path": "/teach/courses", "title": "My courses", "roles": "TEACHER", "kind": "list", "entity": "Course", "about": "The teacher's courses with status, reviewer's note and a Submit for review action; open one to edit lessons", "lead": "Your courses and where each stands in review", "empty": "You have no courses yet. Create your first one."},
+    {"id": "course-new", "surface": "teach", "path": "/teach/courses/new", "title": "New course", "roles": "TEACHER", "kind": "form", "entity": "Course", "about": "Create a course as a draft", "lead": "Give the course a title, summary and cover"},
+    {"id": "teacher-course", "surface": "teach", "path": "/teach/courses/[id]", "title": "Course", "roles": "TEACHER", "kind": "record", "entity": "Course", "about": "One course: status, the admin's note when sent back, its lessons and tests, edit, and Submit for review", "lead": "Lessons, tests and review status"},
+    {"id": "course-edit", "surface": "teach", "path": "/teach/courses/[id]/edit", "title": "Edit course", "roles": "TEACHER", "kind": "form", "entity": "Course", "about": "Edit a draft course's title, summary and cover", "lead": "Fix what the reviewer asked for, then resubmit"},
+    {"id": "lesson-new", "surface": "teach", "path": "/teach/courses/[id]/lessons/new", "title": "New lesson", "roles": "TEACHER", "kind": "form", "entity": "Lesson", "about": "Write a lesson in the rich editor (headings, bold, bullet lists, links) and upload its video, setting its order in the course", "lead": "Write the lesson and add its video", "custom": true, "components": ["richText"]},
+    {"id": "lesson-edit", "surface": "teach", "path": "/teach/lessons/[id]/edit", "title": "Edit lesson", "roles": "TEACHER", "kind": "form", "entity": "Lesson", "about": "Edit an existing lesson in the rich editor and replace its video", "lead": "Change the lesson text or video", "custom": true, "components": ["richText"]},
+    {"id": "teacher-lesson", "surface": "teach", "path": "/teach/lessons/[id]", "title": "Lesson", "roles": "TEACHER", "kind": "record", "entity": "Lesson", "about": "The lesson as students read it with its discussion where teachers reply and @mention colleagues", "lead": "How students see it, and what they say", "custom": true, "components": ["mentions"]},
+    {"id": "teacher-tests", "surface": "teach", "path": "/teach/tests", "title": "Tests", "roles": "TEACHER", "kind": "list", "entity": "Test", "about": "Tests with course and pass mark; create or open one", "lead": "The end-of-course tests you have written", "empty": "No tests yet. Add one to a course so students can earn certificates."},
+    {"id": "test-new", "surface": "teach", "path": "/teach/tests/new", "title": "New test", "roles": "TEACHER", "kind": "form", "entity": "Test", "about": "Build a multiple choice test for a course and set the pass mark", "lead": "Multiple choice questions and a pass mark (70% by default)"},
+    {"id": "teacher-test", "surface": "teach", "path": "/teach/tests/[id]", "title": "Test", "roles": "TEACHER", "kind": "record", "entity": "Test", "about": "One test: its questions, pass mark and edit", "lead": "Questions and pass mark"},
+    {"id": "teacher-attempts", "surface": "teach", "path": "/teach/results", "title": "Test results", "roles": "TEACHER", "kind": "list", "entity": "TestAttempt", "about": "Attempts on the teacher's tests with student, score and pass or fail", "lead": "How students are doing on your tests", "empty": "Nobody has taken your tests yet."},
+    {"id": "teacher-progress", "surface": "teach", "path": "/teach/progress", "title": "Student progress", "roles": "TEACHER", "kind": "list", "entity": "Enrolment", "about": "Weekly student progress: each enrolment on the teacher's courses with progress % and status", "lead": "Where each student is on your courses", "empty": "No students are enrolled on your courses yet."},
+    {"id": "teacher-discussions", "surface": "teach", "path": "/teach/discussions", "title": "Discussions", "roles": "TEACHER", "kind": "list", "entity": "Comment", "about": "Recent comments across the teacher's lessons, mentions of the teacher highlighted, opening the lesson to reply", "lead": "Recent lesson comments, with your mentions highlighted", "empty": "No comments on your lessons yet."},
+    {"id": "teacher-leaderboard", "surface": "teach", "path": "/teach/leaderboard", "title": "Leaderboard", "roles": "TEACHER", "kind": "list", "entity": "PointEntry", "about": "Students ranked by points earned this calendar month", "lead": "Top students this month", "empty": "Nobody has points this month yet.", "custom": true, "components": ["leaderboard"]},
+    {"id": "teacher-inbox", "surface": "teach", "path": "/teach/notifications", "title": "Notifications", "roles": "TEACHER", "kind": "inbox", "about": "Course published or sent back, and @mentions in lesson comments"},
+    {"id": "teacher-profile", "surface": "teach", "path": "/teach/profile", "title": "Profile", "roles": "TEACHER", "kind": "settings", "about": "Teacher's name, bio, email and password", "lead": "Your name and bio shown on your courses"},
+    {"id": "admin-dashboard", "surface": "admin", "path": "/admin", "title": "Academy overview", "roles": "ADMIN", "kind": "dashboard", "about": "Admin overview: courses waiting in review, new enrolments, test pass rate per course, certificates issued, as KPIs and charts", "custom": true},
+    {"id": "review-queue", "surface": "admin", "path": "/admin/review", "title": "Course review", "roles": "ADMIN", "kind": "list", "entity": "Course", "about": "Courses in review, oldest first; open one to publish or send back with a note", "lead": "Courses waiting for you to publish or send back", "empty": "Nothing is waiting in review."},
+    {"id": "admin-course", "surface": "admin", "path": "/admin/courses/[id]", "title": "Course", "roles": "ADMIN", "kind": "record", "entity": "Course", "about": "One course with lessons and tests, and the moves Publish, Send back with a note and Archive", "lead": "Read it through, then decide"},
+    {"id": "admin-courses", "surface": "admin", "path": "/admin/courses", "title": "All courses", "roles": "ADMIN", "kind": "list", "entity": "Course", "about": "All courses filterable by status and teacher", "lead": "Every course in every state", "empty": "No courses exist yet."},
+    {"id": "admin-teachers", "surface": "admin", "path": "/admin/teachers", "title": "Teachers", "roles": "ADMIN", "kind": "list", "entity": "Teacher", "about": "Teachers with email; add or edit", "lead": "The people who publish courses", "empty": "No teachers yet."},
+    {"id": "admin-enrolments", "surface": "admin", "path": "/admin/enrolments", "title": "Enrolments", "roles": "ADMIN", "kind": "list", "entity": "Enrolment", "about": "Enrolments with student, course, progress and status", "lead": "Who is on which course, and how far", "empty": "No enrolments yet."},
+    {"id": "admin-enrolment", "surface": "admin", "path": "/admin/enrolments/[id]", "title": "Enrolment", "roles": "ADMIN", "kind": "record", "entity": "Enrolment", "about": "An enrolment with progress and the moves Mark completed and Certify", "lead": "One student's place on a course"},
+    {"id": "admin-attempts", "surface": "admin", "path": "/admin/results", "title": "Test results", "roles": "ADMIN", "kind": "list", "entity": "TestAttempt", "about": "All attempts with student, test, score and pass or fail", "lead": "Every test attempt", "empty": "No attempts yet."},
+    {"id": "admin-certificates", "surface": "admin", "path": "/admin/certificates", "title": "Certificates", "roles": "ADMIN", "kind": "list", "entity": "Certificate", "about": "Issued certificates with student, course, number and date", "lead": "Every certificate issued", "empty": "No certificates issued yet."},
+    {"id": "admin-certificate", "surface": "admin", "path": "/admin/certificates/[id]", "title": "Certificate", "roles": "ADMIN", "kind": "record", "entity": "Certificate", "about": "A printable certificate page with name, course, date and number, a Print button and the PDF in a viewer when present", "lead": "Check, print or save as PDF", "custom": true, "components": ["printable", "pdfViewer"]},
+    {"id": "admin-points", "surface": "admin", "path": "/admin/points", "title": "Points log", "roles": "ADMIN", "kind": "list", "entity": "PointEntry", "about": "Points entries by student, reason and date", "lead": "Every points entry", "empty": "No points earned yet."},
+    {"id": "admin-leaderboard", "surface": "admin", "path": "/admin/leaderboard", "title": "Leaderboard", "roles": "ADMIN", "kind": "list", "entity": "PointEntry", "about": "Students ranked by points earned this calendar month", "lead": "Top students this month", "empty": "Nobody has points this month yet.", "custom": true, "components": ["leaderboard"]},
+    {"id": "admin-discussions", "surface": "admin", "path": "/admin/discussions", "title": "Discussions", "roles": "ADMIN", "kind": "list", "entity": "Comment", "about": "All lesson comments with author, lesson, time and mentions", "lead": "Recent lesson comments across courses", "empty": "No comments yet."},
+    {"id": "admin-inbox", "surface": "admin", "path": "/admin/notifications", "title": "Notifications", "roles": "ADMIN", "kind": "inbox", "about": "Courses submitted for review"},
+    {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Settings", "roles": "ADMIN", "kind": "settings", "about": "Admin's account details and notification preferences", "lead": "Your account and the academy's notification preferences"}
+  ],
+  "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "learn": {"layout": "account", "access": "STUDENT", "basePath": "/learn", "home": "student-home", "menu": "learn"}, "teach": {"layout": "console", "access": "TEACHER", "basePath": "/teach", "home": "teacher-dashboard", "menu": "teach"}, "admin": {
+    "layout": "console",
+    "access": "ADMIN",
+    "basePath": "/admin",
+    "home": "admin-dashboard",
+    "menu": "admin"
+  }},
+  "navbar": {"links": [{"label": "Courses", "page": "catalogue"}], "notifications": {"roles": "ADMIN|TEACHER|STUDENT", "page": "student-inbox"}, "account": {
+    "signedOut": [{"label": "Sign in", "page": "login", "icon": "BookOpen"}],
+    "byRole": {
+      "STUDENT": [
+        {"label": "My learning", "page": "student-home", "icon": "GraduationCap"},
+        {"label": "My certificates", "page": "my-certificates", "icon": "Award"},
+        {"label": "Leaderboard", "page": "leaderboard", "icon": "Trophy"},
+        {"label": "Profile", "page": "student-profile", "icon": "Settings"}
+      ],
+      "TEACHER": [
+        {"label": "Teaching today", "page": "teacher-dashboard", "icon": "PenLine"},
+        {"label": "My courses", "page": "teacher-courses", "icon": "Library"},
+        {"label": "Discussions", "page": "teacher-discussions", "icon": "MessagesSquare"},
+        {"label": "Profile", "page": "teacher-profile", "icon": "Settings"}
+      ],
+      "ADMIN": [
+        {"label": "Academy overview", "page": "admin-dashboard", "icon": "School"},
+        {"label": "Course review", "page": "review-queue", "icon": "ClipboardCheck"},
+        {"label": "Certificates", "page": "admin-certificates", "icon": "Award"},
+        {"label": "Settings", "page": "admin-settings", "icon": "Settings"}
+      ]
+    }
+  }},
+  "footer": {"note": "© Lessonly Academy", "about": "Video courses by our own teachers, with tests and certificates.", "columns": [
+    {"title": "Learn", "links": [
+      {"label": "Course catalogue", "page": "catalogue"},
+      {"label": "Join", "page": "register"},
+      {"label": "Sign in", "page": "login"}
+    ]}
+  ]},
+  "menus": {
+    "learn": [
+      {"label": "Study", "items": [
+        {"label": "My learning", "page": "student-home", "icon": "GraduationCap"},
+        {"label": "Find a course", "page": "enrol", "icon": "Search"},
+        {"label": "Test results", "page": "my-attempts", "icon": "ListChecks"},
+        {"label": "Certificates", "page": "my-certificates", "icon": "Award"}
+      ]},
+      {"label": "Community", "items": [
+        {"label": "My points", "page": "my-points", "icon": "Star"},
+        {"label": "Leaderboard", "page": "leaderboard", "icon": "Trophy"},
+        {"label": "Notifications", "page": "student-inbox", "icon": "Bell", "badge": "unread"},
+        {"label": "Profile", "page": "student-profile", "icon": "Settings"}
+      ]}
+    ],
+    "teach": [
+      {"label": "Teach", "items": [
+        {"label": "Teaching today", "page": "teacher-dashboard", "icon": "PenLine"},
+        {"label": "My courses", "page": "teacher-courses", "icon": "Library", "badge": {"entity": "Course", "states": ["DRAFT"]}},
+        {"label": "Tests", "page": "teacher-tests", "icon": "FileQuestion"}
+      ]},
+      {"label": "Students", "items": [
+        {"label": "Progress", "page": "teacher-progress", "icon": "TrendingUp"},
+        {"label": "Test results", "page": "teacher-attempts", "icon": "ListChecks"},
+        {"label": "Discussions", "page": "teacher-discussions", "icon": "MessagesSquare"},
+        {"label": "Leaderboard", "page": "teacher-leaderboard", "icon": "Trophy"}
+      ]},
+      {"label": "You", "items": [
+        {"label": "Notifications", "page": "teacher-inbox", "icon": "Bell", "badge": "unread"},
+        {"label": "Profile", "page": "teacher-profile", "icon": "Settings"}
+      ]}
+    ],
+    "admin": [
+      {"label": "Review", "items": [
+        {"label": "Academy overview", "page": "admin-dashboard", "icon": "School"},
+        {"label": "Course review", "page": "review-queue", "icon": "ClipboardCheck", "badge": {"entity": "Course", "states": ["IN_REVIEW"]}},
+        {"label": "All courses", "page": "admin-courses", "icon": "Library"},
+        {"label": "Teachers", "page": "admin-teachers", "icon": "UserPen"}
+      ]},
+      {"label": "Students", "items": [
+        {"label": "Enrolments", "page": "admin-enrolments", "icon": "Users"},
+        {"label": "Test results", "page": "admin-attempts", "icon": "ListChecks"},
+        {"label": "Certificates", "page": "admin-certificates", "icon": "Award"},
+        {"label": "Points log", "page": "admin-points", "icon": "Star"},
+        {"label": "Leaderboard", "page": "admin-leaderboard", "icon": "Trophy"},
+        {"label": "Discussions", "page": "admin-discussions", "icon": "MessagesSquare"}
+      ]},
+      {"label": "You", "items": [
+        {"label": "Notifications", "page": "admin-inbox", "icon": "Bell", "badge": "unread"},
+        {"label": "Settings", "page": "admin-settings", "icon": "Settings"}
+      ]}
+    ]
+  },
+  "labels": {
+    "entities": {"Teacher": {"name": "Teacher", "plural": "Teachers", "icon": "UserPen"}, "Course": {"name": "Course", "plural": "Courses", "icon": "Library"}, "Lesson": {"name": "Lesson", "plural": "Lessons", "icon": "BookOpen"}, "Enrolment": {"name": "Enrolment", "plural": "Enrolments", "icon": "Users"}, "LessonCompletion": {"name": "Lesson done", "plural": "Lessons done", "icon": "CheckCheck"}, "Test": {"name": "Test", "plural": "Tests", "icon": "FileQuestion"}, "TestAttempt": {"name": "Test attempt", "plural": "Test attempts", "icon": "ListChecks"}, "Certificate": {"name": "Certificate", "plural": "Certificates", "icon": "Award"}, "Comment": {"name": "Lesson comment", "plural": "Lesson comments", "icon": "MessageSquare"}, "PointEntry": {"name": "Points earned", "plural": "Points earned", "icon": "Star"}},
+    "states": {
+      "courseFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PenLine"}, "IN_REVIEW": {"text": "In review", "tone": "warning", "icon": "ClipboardCheck"}, "PUBLISHED": {"text": "Published", "tone": "success", "icon": "BadgeCheck"}, "ARCHIVED": {"text": "Archived", "tone": "neutral", "icon": "Archive"}},
+      "enrolmentFlow": {"IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "BookOpen"}, "COMPLETED": {"text": "Completed", "tone": "primary", "icon": "CheckCheck"}, "CERTIFIED": {"text": "Certified", "tone": "success", "icon": "Award"}}
+    },
+    "enums": {"PointEntry.reason": {
+      "LESSON_COMPLETED": {"text": "Lesson completed", "icon": "BookCheck"},
+      "TEST_PASSED": {"text": "Test passed", "icon": "Trophy"},
+      "COMMENT_POSTED": {"text": "Comment posted", "icon": "MessageSquare"}
+    }},
+    "fields": {"Enrolment.progressPercent": "Progress %", "Enrolment.lastPositionSeconds": "Video position (seconds)", "Test.passMarkPercent": "Pass mark %", "TestAttempt.scorePercent": "Score %", "Course.reviewNote": "Reviewer's note"}
+  },
+  "auth": {"signInPage": "login", "registerPage": "register", "landing": {
+    "ADMIN": "review-queue",
+    "TEACHER": "teacher-courses",
+    "STUDENT": "student-home",
+    "*": "home"
+  }},
+  "entities": {
+    "Teacher": {
+      "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "ADMIN", "update": "ADMIN|TEACHER", "delete": "ADMIN"},
+      "ui": {"list": ["fullName", "email"], "form": ["user", "fullName", "email", "bio"], "search": ["fullName", "email"], "public": ["fullName", "bio"]}
+    },
+    "Course": {
+      "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "TEACHER|ADMIN", "update": "TEACHER|ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["title", "teacher", "state", "reviewNote"], "form": ["title", "summary", "coverImage", "teacher"], "search": ["title", "summary"], "public": ["title", "slug", "summary", "coverImage", "teacher"], "publicKey": "slug"},
+      "publicWhere": {"state": ["PUBLISHED"]},
+      "detail": {"include": {"lessons": ["title", "position"], "tests": ["title", "passMarkPercent"]}}
+    },
+    "Lesson": {
+      "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "TEACHER|ADMIN", "update": "TEACHER|ADMIN", "delete": "TEACHER|ADMIN"},
+      "ui": {"list": ["title", "course", "position"], "form": ["title", "course", "content", "video", "position"], "search": ["title"]},
+      "detail": {"include": {"comments": ["author", "body", "postedAt"]}}
+    },
+    "Enrolment": {
+      "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "STUDENT|ADMIN", "update": "STUDENT|ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["student", "course", "progressPercent", "state", "startedOn"], "form": ["course"], "search": []}
+    },
+    "LessonCompletion": {"api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "STUDENT|ADMIN"}, "ui": {
+      "list": ["student", "lesson", "completedAt"],
+      "form": ["enrolment", "lesson"]
+    }},
+    "Test": {
+      "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "TEACHER|ADMIN", "update": "TEACHER|ADMIN", "delete": "TEACHER|ADMIN"},
+      "ui": {"list": ["title", "course", "passMarkPercent"], "form": ["title", "course", "questions", "passMarkPercent"], "search": ["title"]}
+    },
+    "TestAttempt": {"api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "STUDENT"}, "ui": {
+      "list": ["student", "test", "takenAt", "scorePercent", "passed"],
+      "form": ["test", "answers"],
+      "search": []
+    }},
+    "Certificate": {"api": {"list": "ADMIN|STUDENT", "detail": "ADMIN|STUDENT", "update": "ADMIN"}, "ui": {
+      "list": ["certificateNumber", "studentName", "course", "issuedOn"],
+      "form": ["document"],
+      "search": ["certificateNumber", "studentName"]
+    }},
+    "Comment": {
+      "api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|TEACHER|STUDENT", "create": "ADMIN|TEACHER|STUDENT", "delete": "ADMIN"},
+      "ui": {"list": ["lesson", "author", "body", "postedAt", "mentioned"], "form": ["lesson", "body"], "search": ["body"], "dateField": "postedAt"}
+    },
+    "PointEntry": {"api": {"list": "ADMIN|TEACHER|STUDENT", "detail": "ADMIN|STUDENT"}, "ui": {
+      "list": ["student", "reason", "points", "course", "earnedOn"],
+      "form": [],
+      "search": [],
+      "dateField": "earnedOn"
+    }}
+  }
+}

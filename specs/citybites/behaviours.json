@@ -1,0 +1,190 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Every order carries a flat delivery fee of 2.50 EUR; the platform takes no commission from restaurants.", "kind": "computation", "mechanism": "workflow", "why": "Set on the server in the place-order procedure; the browser never supplies the fee."},
+    {"id": "R2", "text": "Order total = sum of line prices (unit price × quantity) + delivery fee, worked out on the server when the order is placed.", "kind": "computation", "mechanism": "workflow", "why": "Computed in the place-order procedure from current menu prices; a price sent by the browser is ignored."},
+    {"id": "R3", "text": "Each order line keeps the dish's price at the moment the order was placed; later menu price changes do not change existing orders.", "kind": "computation", "mechanism": "workflow", "why": "The procedure copies menuItem.price into orderItem.unitPrice."},
+    {"id": "R4", "text": "Minimum order value is 10 EUR of dishes (subtotal, before the delivery fee); a smaller order cannot be placed.", "kind": "validation", "mechanism": "workflow", "why": "Precondition in the place-order procedure."},
+    {"id": "R5", "text": "A cart can hold dishes from only one restaurant; adding a dish from another restaurant requires emptying the cart first.", "kind": "validation", "mechanism": "workflow", "why": "The cart is tied to one restaurant and the place-order procedure refuses lines from any other restaurant."},
+    {"id": "R6", "text": "The customer must enter a delivery address and a phone number to place an order.", "kind": "validation", "mechanism": "capability", "why": "Required fields on the order form and record."},
+    {"id": "R7", "text": "Each order line has a whole-number quantity of at least 1.", "kind": "validation", "mechanism": "workflow", "why": "Checked in the place-order procedure."},
+    {"id": "R8", "text": "An order can only be placed with a LIVE restaurant and only for dishes that are marked available.", "kind": "validation", "mechanism": "workflow", "why": "Precondition in the place-order procedure, so a stale cart cannot order from a suspended restaurant or an unavailable dish."},
+    {"id": "R9", "text": "A restaurant and its menu are only visible to customers while the restaurant is LIVE (approved by the admin and not suspended).", "kind": "permission", "mechanism": "capability", "why": "Row visibility filter on restaurant and menu item for the customer role."},
+    {"id": "R10", "text": "Menu items marked unavailable are hidden from customers and cannot be ordered; the restaurant owner switches availability on and off.", "kind": "permission", "mechanism": "capability", "why": "Visibility filter plus owner-only edit of the available flag."},
+    {"id": "R11", "text": "A menu item's price must be more than zero.", "kind": "validation", "mechanism": "capability", "why": "Field validation on a money field."},
+    {"id": "R12", "text": "A new restaurant starts as Pending approval and only the admin can approve, reject, suspend or reinstate it; rejecting and suspending need a reason.", "kind": "permission", "mechanism": "workflow", "why": "Restaurant state machine with admin-only moves and required notes."},
+    {"id": "R13", "text": "A restaurant owner can only see and act on orders and menu items belonging to their own restaurant.", "kind": "permission", "mechanism": "capability", "why": "Ownership scoping on restaurant, menu item and order."},
+    {"id": "R14", "text": "A customer can only see their own orders.", "kind": "permission", "mechanism": "capability", "why": "Ownership scoping on order for the customer role."},
+    {"id": "R15", "text": "Only the restaurant can accept, reject, start preparing and mark an order ready, in that order; rejecting needs a reason.", "kind": "permission", "mechanism": "workflow", "why": "Order state machine moves limited to the restaurant role."},
+    {"id": "R16", "text": "A customer can cancel an order only while it is Placed, i.e. until the restaurant accepts it, and must give a reason.", "kind": "permission", "mechanism": "workflow", "why": "Cancel move only from PLACED, with a required note."},
+    {"id": "R17", "text": "If the restaurant has not accepted an order within 10 minutes of it being placed, the order is cancelled automatically and the customer is told.", "kind": "automation", "mechanism": "workflow", "why": "Scheduled job fires the autoCancel move for PLACED orders older than 10 minutes."},
+    {"id": "R18", "text": "Ready orders are offered to all free on-shift couriers; the first to tap 'Take this delivery' gets it, becomes the order's courier, and no one else can claim it. The admin does not assign couriers.", "kind": "automation", "mechanism": "workflow", "why": "The pickUp procedure claims the courier's delivery slot and the order with update + require, so a second tap is refused; the owner wants first-come, not nearest-first offers."},
+    {"id": "R19", "text": "A courier can take a delivery only while on shift and with no other active delivery.", "kind": "validation", "mechanism": "workflow", "why": "Guard on the pickUp move."},
+    {"id": "R20", "text": "Only the order's own courier can mark it delivered or failed; once it is delivered or failed the courier is free to take another delivery.", "kind": "permission", "mechanism": "workflow", "why": "Guard on the deliver and markFailed moves, which also release the courier's slot."},
+    {"id": "R21", "text": "If no courier has taken a ready order within 20 minutes, the admin is alerted to step in; the order is not cancelled.", "kind": "automation", "mechanism": "workflow", "why": "Scheduled job checks READY_FOR_PICKUP orders and notifies the admin once."},
+    {"id": "R22", "text": "While an order is out for delivery the customer sees the assigned courier's position on a map, from the courier's last known location, until the order is delivered.", "kind": "automation", "mechanism": "capability", "why": "dispatch track read and the courier's location reporter."},
+    {"id": "R23", "text": "The courier's phone reports their position while they are on shift; the admin sees each courier's last known position and when it was updated.", "kind": "automation", "mechanism": "capability", "why": "Location reporter writes latitude, longitude and locationUpdatedAt."},
+    {"id": "R24", "text": "A courier can mark a delivery as failed only while the order is out for delivery, and must give a reason; the admin is told.", "kind": "permission", "mechanism": "workflow", "why": "markFailed move only from OUT_FOR_DELIVERY with a required note, plus a notification."},
+    {"id": "R25", "text": "For a failed delivery the admin decides, with a reason, either to refund the customer (payment status becomes Refunded) or to close the order without a refund (payment status stays Paid).", "kind": "permission", "mechanism": "workflow", "why": "Admin-only refund and closeNoRefund moves from DELIVERY_FAILED."},
+    {"id": "R26", "text": "An order is recorded as Paid when it is placed and a refund is recorded by setting it to Refunded; the app does not charge or refund any card itself.", "kind": "validation", "mechanism": "workflow", "why": "Payment status is a recorded fact set by the place-order procedure and the refund move."},
+    {"id": "R27", "text": "Taking card payments at checkout and sending refunds back to the original card.", "kind": "automation", "mechanism": "unsupported", "why": "The app has no payment processing; it records the amount and the payment status only."},
+    {"id": "R28", "text": "A customer can rate their own order from 1 to 5 whole stars only once, and only after it is Delivered.", "kind": "validation", "mechanism": "workflow", "why": "Rate procedure checks state, owner, range, and claims the rating with update + require."},
+    {"id": "R29", "text": "A restaurant's average rating is the mean of the ratings on its delivered orders, rounded to one decimal, and is shown on its listing; with no ratings it shows no rating.", "kind": "computation", "mechanism": "workflow", "why": "Recomputed by the rate procedure."},
+    {"id": "R30", "text": "Every order gets a unique reference when it is placed.", "kind": "automation", "mechanism": "capability", "why": "Generated reference field."},
+    {"id": "R31", "text": "The restaurant is notified when a customer places an order.", "kind": "automation", "mechanism": "capability", "why": "Notification on order creation."},
+    {"id": "R32", "text": "The customer is notified when their order is delivered, with a prompt to rate it.", "kind": "automation", "mechanism": "capability", "why": "Notification on the deliver move."},
+    {"id": "R33", "text": "The admin is notified when a new restaurant applies and is waiting for approval.", "kind": "automation", "mechanism": "capability", "why": "Notification on restaurant creation."},
+    {"id": "R34", "text": "Suspending a restaurant hides it from customers but orders already placed with it carry on through their normal steps.", "kind": "automation", "mechanism": "workflow", "why": "Suspension changes visibility only; existing order state machines are untouched."},
+    {"id": "R35", "text": "Delivery fees earned count only orders that were delivered or closed without refund; cancelled, rejected and refunded orders earn nothing.", "kind": "computation", "mechanism": "workflow", "why": "Report query over order status."},
+    {"id": "R36", "text": "The weekly platform summary is for the admin only; a restaurant owner sees performance for their own restaurant only.", "kind": "permission", "mechanism": "capability", "why": "Report access by role and ownership."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Line price", "formula": "unitPrice * quantity", "examples": [
+      {"given": {"unitPrice": 850, "quantity": 2}, "expect": 1700},
+      {"given": {"unitPrice": 500, "quantity": 1}, "expect": 500}
+    ]},
+    {"id": "K2", "name": "Order subtotal", "formula": "line1 + line2 + line3", "examples": [
+      {"given": {"line1": 850, "line2": 500, "line3": 0}, "expect": 1350},
+      {"given": {"line1": 1000, "line2": 0, "line3": 0}, "expect": 1000},
+      {"given": {"line1": 1700, "line2": 500, "line3": 350}, "expect": 2550}
+    ]},
+    {"id": "K3", "name": "Order total", "formula": "subtotal + deliveryFee", "examples": [
+      {"given": {"subtotal": 1350, "deliveryFee": 250}, "expect": 1600},
+      {"given": {"subtotal": 1000, "deliveryFee": 250}, "expect": 1250}
+    ]},
+    {"id": "K4", "name": "Amount still needed to reach the 10 EUR minimum", "formula": "max(0, 1000 - subtotal)", "examples": [
+      {"given": {"subtotal": 850}, "expect": 150},
+      {"given": {"subtotal": 1000}, "expect": 0},
+      {"given": {"subtotal": 2550}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Restaurant average rating", "formula": "round(ratingSum * 10 / ratingCount) / 10", "examples": [
+      {"given": {"ratingSum": 9, "ratingCount": 2}, "expect": 4.5},
+      {"given": {"ratingSum": 14, "ratingCount": 3}, "expect": 4.7},
+      {"given": {"ratingSum": 5, "ratingCount": 1}, "expect": 5}
+    ]},
+    {"id": "K6", "name": "Auto-cancel time (seconds)", "formula": "placedAt + 600", "examples": [
+      {"given": {"placedAt": 43200}, "expect": 43800},
+      {"given": {"placedAt": 0}, "expect": 600}
+    ]},
+    {"id": "K7", "name": "Admin alert time for an untaken ready order (seconds)", "formula": "readyAt + 1200", "examples": [
+      {"given": {"readyAt": 45000}, "expect": 46200},
+      {"given": {"readyAt": 0}, "expect": 1200}
+    ]},
+    {"id": "K8", "name": "Delivery fees earned", "formula": "250 * (deliveredOrders + closedWithoutRefundOrders)", "examples": [
+      {"given": {"deliveredOrders": 10, "closedWithoutRefundOrders": 2}, "expect": 3000},
+      {"given": {"deliveredOrders": 0, "closedWithoutRefundOrders": 0}, "expect": 0}
+    ]},
+    {"id": "K9", "name": "Restaurant sales", "formula": "deliveredSubtotal1 + deliveredSubtotal2 + deliveredSubtotal3", "examples": [
+      {"given": {"deliveredSubtotal1": 1350, "deliveredSubtotal2": 2550, "deliveredSubtotal3": 1000}, "expect": 4900},
+      {"given": {"deliveredSubtotal1": 0, "deliveredSubtotal2": 0, "deliveredSubtotal3": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "customer",
+      "title": "Order a meal",
+      "steps": ["Browse live restaurants with photos, cuisine and average rating", "Open a restaurant's menu", "Add available dishes to the cart", "Go to checkout and enter delivery address and phone", "Place the order and see the total with the 2.50 EUR delivery fee"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11", "C51"]
+    },
+    {
+      "id": "J2",
+      "role": "customer",
+      "title": "Track and rate an order",
+      "steps": ["Open My orders", "Open the order on its way and watch the courier on the map", "After delivery, rate it 1 to 5 stars"],
+      "cases": ["C26", "C27", "C30", "C31", "C32", "C33", "C34"]
+    },
+    {"id": "J3", "role": "customer", "title": "Cancel an order", "steps": ["Open the placed order", "Cancel it with a reason before the restaurant accepts"], "cases": [
+      "C12",
+      "C13"
+    ]},
+    {
+      "id": "J4",
+      "role": "restaurant",
+      "title": "Prepare incoming orders",
+      "steps": ["See a new order on the Incoming orders board", "Accept or reject it", "Start preparing", "Mark it ready for pickup"],
+      "cases": ["C14", "C15", "C16", "C17", "C18", "C19"]
+    },
+    {"id": "J5", "role": "restaurant", "title": "Manage my menu", "steps": ["Open My menu", "Add or edit a dish with photo, price and category", "Switch availability on or off"], "cases": [
+      "C20",
+      "C21",
+      "C22",
+      "C23"
+    ]},
+    {
+      "id": "J6",
+      "role": "courier",
+      "title": "Take and deliver an order",
+      "steps": ["Go on shift", "See ready orders waiting for a courier", "Tap 'Take this delivery'", "Go to the customer and mark it delivered"],
+      "cases": ["C24", "C25", "C28", "C29", "C30", "C35"]
+    },
+    {"id": "J7", "role": "courier", "title": "Report a failed delivery", "steps": ["Open the current delivery", "Mark it failed with a reason"], "cases": ["C36", "C37"]},
+    {
+      "id": "J8",
+      "role": "admin",
+      "title": "Approve restaurants",
+      "steps": ["See restaurants awaiting approval on the dashboard", "Approve or reject with a reason", "Suspend or reinstate a live restaurant"],
+      "cases": ["C38", "C39", "C40", "C41", "C42"]
+    },
+    {
+      "id": "J9",
+      "role": "admin",
+      "title": "Step in on problem orders",
+      "steps": ["See ready orders not taken within 20 minutes and failed deliveries on the dashboard", "Refund or close each failed delivery with a reason", "Check couriers' last known positions"],
+      "cases": ["C43", "C44", "C45", "C46", "C47", "C48"]
+    },
+    {"id": "J10", "role": "admin", "title": "Review the week", "steps": ["Open the weekly platform summary"], "cases": ["C49", "C50"]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Customer places an order above the minimum", "rules": ["R1", "R2", "R3", "R26", "R30", "R31"], "kind": "happy", "expect": "With 1 Margherita at 8.50 EUR and 1 Tiramisu at 5.00 EUR, the order is Placed with subtotal 13.50 EUR, delivery fee 2.50 EUR, total 16.00 EUR, payment status Paid, a unique reference, line unit prices 8.50 and 5.00, and Luca's restaurant is notified."},
+    {"id": "C2", "title": "Order exactly at the 10 EUR minimum is accepted", "rules": ["R4"], "kind": "edge", "expect": "2 Bruschetta at 5.00 EUR each give subtotal 10.00 EUR; the order is placed with total 12.50 EUR."},
+    {"id": "C3", "title": "Order below the minimum is refused", "rules": ["R4"], "kind": "refusal", "expect": "1 Margherita at 8.50 EUR alone cannot be placed; the customer is told 1.50 EUR more is needed and no order is created."},
+    {"id": "C4", "title": "Adding a dish from a second restaurant is refused", "rules": ["R5"], "kind": "refusal", "expect": "With a Margherita from Luca's pizzeria in the cart, adding a dish from another restaurant is refused until the cart is emptied; the cart still holds only the Margherita."},
+    {"id": "C5", "title": "Order without a delivery address is refused", "rules": ["R6"], "kind": "refusal", "expect": "Checkout with an empty delivery address does not create an order and asks for the address."},
+    {"id": "C6", "title": "Quantity of zero is refused", "rules": ["R7"], "kind": "refusal", "expect": "A line with quantity 0 is refused and no order is created."},
+    {"id": "C7", "title": "Unavailable dish cannot be ordered", "rules": ["R8", "R10"], "kind": "refusal", "expect": "A dish switched to unavailable is not shown on the menu, and a cart that still contains it cannot be placed."},
+    {"id": "C8", "title": "Pending restaurant is hidden from customers", "rules": ["R9"], "kind": "refusal", "expect": "A restaurant in Pending approval does not appear in Restaurants near you and its menu cannot be opened by a customer."},
+    {"id": "C9", "title": "Price sent by the browser is ignored", "rules": ["R2", "R1"], "kind": "edge", "expect": "If the request claims a total of 1.00 EUR for 1 Margherita and 1 Tiramisu, the order is still recorded at subtotal 13.50 EUR and total 16.00 EUR."},
+    {"id": "C10", "title": "Menu price change does not alter a placed order", "rules": ["R3"], "kind": "edge", "expect": "After the Margherita price changes from 8.50 to 9.50 EUR, the earlier order still shows unit price 8.50 EUR and total 16.00 EUR."},
+    {"id": "C11", "title": "Customer cannot order from a suspended restaurant", "rules": ["R8", "R9", "R34"], "kind": "refusal", "expect": "Once the restaurant is Suspended it disappears from the customer list and placing a cart from it is refused; its orders already placed keep moving through their steps."},
+    {"id": "C12", "title": "Customer cancels a placed order", "rules": ["R16"], "kind": "happy", "expect": "A Placed order cancelled with reason 'Ordered by mistake' becomes Cancelled."},
+    {"id": "C13", "title": "Customer cannot cancel after acceptance", "rules": ["R16"], "kind": "refusal", "expect": "Once the restaurant has accepted, the customer has no Cancel action and a cancel attempt is refused; the order stays Accepted."},
+    {"id": "C14", "title": "Restaurant moves an order through preparation", "rules": ["R15"], "kind": "happy", "expect": "Luca accepts a Placed order, starts preparing, and marks it ready; it ends Ready for pickup."},
+    {"id": "C15", "title": "Restaurant rejects an order with a reason", "rules": ["R15"], "kind": "happy", "expect": "Rejecting with reason 'Out of mozzarella' leaves the order Rejected; rejecting without a reason is refused."},
+    {"id": "C16", "title": "Restaurant cannot skip a step", "rules": ["R15"], "kind": "refusal", "expect": "Marking a Placed order ready for pickup is refused; it stays Placed."},
+    {"id": "C17", "title": "Restaurant cannot see another restaurant's orders", "rules": ["R13"], "kind": "refusal", "expect": "Luca's Incoming orders board shows only his pizzeria's orders, and opening another restaurant's order is refused."},
+    {"id": "C18", "title": "Order not accepted in 10 minutes is auto-cancelled", "rules": ["R17"], "kind": "edge", "expect": "An order placed at 12:00:00 still Placed at 12:10:00 becomes Cancelled and the customer is notified."},
+    {"id": "C19", "title": "Order accepted within 10 minutes is not auto-cancelled", "rules": ["R17"], "kind": "edge", "expect": "An order placed at 12:00:00 and accepted at 12:09:00 stays Accepted after 12:10:00."},
+    {"id": "C20", "title": "Restaurant adds a dish", "rules": ["R11", "R13"], "kind": "happy", "expect": "Luca adds 'Diavola', Main, 10.50 EUR with a photo; it appears on his menu and, while available, to customers."},
+    {"id": "C21", "title": "Dish with zero price is refused", "rules": ["R11"], "kind": "refusal", "expect": "Saving a dish priced 0.00 EUR is refused."},
+    {"id": "C22", "title": "Restaurant switches a dish off and on", "rules": ["R10"], "kind": "happy", "expect": "Switching Tiramisu off hides it from customers; switching it on shows it again."},
+    {"id": "C23", "title": "Restaurant cannot edit another restaurant's menu", "rules": ["R13", "R10"], "kind": "refusal", "expect": "Luca cannot see or change dishes of another restaurant."},
+    {"id": "C24", "title": "First courier to tap gets the order", "rules": ["R18"], "kind": "happy", "expect": "Jonas, on shift and free, taps 'Take this delivery' on a Ready order; it becomes Out for delivery with Jonas as its courier."},
+    {"id": "C25", "title": "Second courier cannot claim a taken order", "rules": ["R18"], "kind": "refusal", "expect": "When two couriers tap the same ready order, only the first gets it; the second is told it's already taken and the courier stays the first one."},
+    {"id": "C26", "title": "Customer sees the courier on the map", "rules": ["R22", "R14"], "kind": "happy", "expect": "While Aisha's order is Out for delivery, Track my order shows Jonas's last known position on a map."},
+    {"id": "C27", "title": "Map stops after delivery", "rules": ["R22"], "kind": "edge", "expect": "Once the order is Delivered, the courier's position is no longer shown to the customer."},
+    {"id": "C28", "title": "Off-shift courier cannot take a delivery", "rules": ["R19"], "kind": "refusal", "expect": "A courier with On shift off cannot take a ready order; it stays Ready for pickup with no courier."},
+    {"id": "C29", "title": "Courier with an active delivery cannot take another", "rules": ["R19"], "kind": "refusal", "expect": "While Jonas has an order Out for delivery, taking a second ready order is refused."},
+    {"id": "C30", "title": "Courier delivers and the customer is notified", "rules": ["R20", "R32"], "kind": "happy", "expect": "Jonas marks the order Delivered; Aisha is notified with a prompt to rate, and Jonas can take another delivery."},
+    {"id": "C31", "title": "Customer rates a delivered order", "rules": ["R28", "R29"], "kind": "happy", "expect": "Aisha gives 4 stars; the order's rating is 4, and with an earlier 5-star rating the pizzeria's average shows 4.5."},
+    {"id": "C32", "title": "Rating twice is refused", "rules": ["R28"], "kind": "refusal", "expect": "A second rating on the same order is refused; the rating stays 4."},
+    {"id": "C33", "title": "Rating before delivery or out of range is refused", "rules": ["R28"], "kind": "refusal", "expect": "Rating an Out for delivery order is refused, and a rating of 6 or 0 is refused."},
+    {"id": "C34", "title": "Customer sees only their own orders", "rules": ["R14"], "kind": "refusal", "expect": "Aisha's My orders lists only her orders and opening another customer's order is refused."},
+    {"id": "C35", "title": "Another courier cannot finish someone else's delivery", "rules": ["R20"], "kind": "refusal", "expect": "A courier who is not the order's courier cannot mark it delivered or failed."},
+    {"id": "C36", "title": "Courier marks a delivery failed with a reason", "rules": ["R24"], "kind": "happy", "expect": "With reason 'Nobody at the door', the order becomes Delivery failed and the admin is notified; without a reason it is refused."},
+    {"id": "C37", "title": "Failed can only be marked while out for delivery", "rules": ["R24"], "kind": "refusal", "expect": "Marking a Ready for pickup order as failed is refused; it stays Ready for pickup."},
+    {"id": "C38", "title": "New restaurant waits for approval", "rules": ["R12", "R33"], "kind": "happy", "expect": "A newly registered restaurant is Pending approval and the admin is notified."},
+    {"id": "C39", "title": "Admin approves a restaurant", "rules": ["R12", "R9"], "kind": "happy", "expect": "Maria approves it; it becomes Live and appears to customers with its available dishes."},
+    {"id": "C40", "title": "Restaurant owner cannot approve themselves", "rules": ["R12"], "kind": "refusal", "expect": "A restaurant owner cannot change their status to Live; it stays Pending approval."},
+    {"id": "C41", "title": "Reject and suspend need a reason", "rules": ["R12"], "kind": "refusal", "expect": "Rejecting or suspending without a reason is refused; with a reason the restaurant becomes Rejected or Suspended."},
+    {"id": "C42", "title": "Admin reinstates a suspended restaurant", "rules": ["R12", "R34"], "kind": "happy", "expect": "A Suspended restaurant reinstated by Maria is Live and visible to customers again."},
+    {"id": "C43", "title": "Admin alerted for an untaken ready order", "rules": ["R21"], "kind": "edge", "expect": "An order Ready for pickup since 12:30:00 with no courier at 12:50:00 alerts the admin and is still Ready for pickup, not cancelled."},
+    {"id": "C44", "title": "No alert when taken in time", "rules": ["R21"], "kind": "edge", "expect": "A ready order taken by a courier at 12:45:00 produces no admin alert."},
+    {"id": "C45", "title": "Admin refunds a failed delivery", "rules": ["R25", "R26"], "kind": "happy", "expect": "Maria refunds with a reason; the order is Refunded and its payment status is Refunded."},
+    {"id": "C46", "title": "Admin closes a failed delivery without refund", "rules": ["R25"], "kind": "happy", "expect": "Maria closes with a reason; the order is Closed without refund and its payment status stays Paid."},
+    {"id": "C47", "title": "Only the admin decides on failed deliveries", "rules": ["R25"], "kind": "refusal", "expect": "A courier, restaurant or customer cannot refund or close a Delivery failed order."},
+    {"id": "C48", "title": "Admin sees couriers' last known positions", "rules": ["R23"], "kind": "happy", "expect": "The Couriers list shows Jonas on shift on a Scooter with his last position and when it was updated."},
+    {"id": "C49", "title": "Weekly summary counts delivery fees correctly", "rules": ["R35", "R36"], "kind": "happy", "expect": "With 10 delivered, 2 closed without refund, 1 refunded and 3 cancelled orders in the week, delivery fees earned are 30.00 EUR, cancellations 3, failed deliveries 3."},
+    {"id": "C50", "title": "Restaurant sees only its own performance", "rules": ["R36", "R13"], "kind": "refusal", "expect": "Luca sees sales of 49.00 EUR from his delivered orders' subtotals 13.50, 25.50 and 10.00 EUR, and cannot open the weekly platform summary."},
+    {"id": "C51", "title": "No card is charged by the app", "rules": ["R27", "R26"], "kind": "edge", "expect": "Placing an order records payment status Paid without any card entry or charge step; refunding only records Refunded."}
+  ]
+}

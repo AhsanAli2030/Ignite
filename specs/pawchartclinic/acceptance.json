@@ -1,0 +1,386 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {
+    "id": "C14",
+    "title": "Front desk reassigns a visit when a vet is off sick",
+    "rules": ["R10", "R13"],
+    "actors": {"o": {"register": "ownerSignup"}, "fd": {"role": "FRONT_DESK"}},
+    "steps": [
+      {"as": "o", "do": "registerPet", "with": {"name": "Bella{uid}", "species": "DOG", "dateOfBirth": "now-700d"}, "save": "pet"},
+      {
+        "as": "o",
+        "do": "bookVisit",
+        "with": {"pet": "$pet.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+5h", "reason": "CHECK_UP"},
+        "save": "appt"
+      },
+      {"clock": "+2h"},
+      {"as": "fd", "do": "appointmentFlow.reschedule", "on": "$appt", "with": {"vet": "ref:VetProfile:fullName=Rosa Baker", "startsAt": "now+3h"}},
+      {"read": "Appointment", "on": "$appt", "as": "fd", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CONFIRMED"},
+        {"path": "$row.vetId", "equals": "ref:VetProfile:fullName=Rosa Baker"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C15",
+    "title": "A no-show is recorded but doesn't block booking",
+    "rules": ["R11", "R27"],
+    "actors": {"o": {"register": "ownerSignup"}, "fd": {"role": "FRONT_DESK"}},
+    "steps": [
+      {"as": "o", "do": "registerPet", "with": {"name": "Bella{uid}", "species": "DOG", "dateOfBirth": "now-700d"}, "save": "pet"},
+      {
+        "as": "o",
+        "do": "bookVisit",
+        "with": {"pet": "$pet.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+5h", "reason": "CHECK_UP"},
+        "save": "appt"
+      },
+      {"clock": "+6h"},
+      {"as": "fd", "do": "appointmentFlow.markNoShow", "on": "$appt"},
+      {"read": "Appointment", "on": "$appt", "as": "fd", "save": "row", "check": [{"path": "$row.state", "equals": "NO_SHOW"}]},
+      {"get": "me/owner", "as": "o", "save": "me", "check": [{"path": "$me.noShowCount", "equals": 1}]},
+      {
+        "as": "o",
+        "do": "bookVisit",
+        "with": {"pet": "$pet.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+{n}d@09:00", "reason": "CHECK_UP"},
+        "save": "next"
+      },
+      {"read": "Appointment", "on": "$next", "as": "o", "save": "nextRow", "check": [{"path": "$nextRow.state", "equals": "CONFIRMED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C2", "title": "An overlapping booking is refused, back-to-back is allowed", "rules": ["R1"], "actors": {"m": {"register": "ownerSignup"}}, "steps": [
+    {"as": "m", "do": "registerPet", "with": {"name": "Bella", "species": "DOG", "dateOfBirth": "now-1000d"}, "save": "bella"},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+6d@11:00", "reason": "CHECK_UP"},
+      "save": "a1"
+    },
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+6d@11:00", "reason": "CHECK_UP"},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+6d@11:20", "reason": "CHECK_UP"},
+      "save": "a2"
+    },
+    {"as": "m", "do": "appointmentFlow.cancel", "on": "$a1", "with": {"note": "Changed plans"}},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+6d@11:00", "reason": "CHECK_UP"},
+      "save": "a3"
+    }
+  ]},
+  {"id": "C16", "title": "No-show can't be marked before the start time", "rules": ["R27", "R22"], "actors": {"o": {"register": "ownerSignup"}, "fd": {"role": "FRONT_DESK"}, "v": {"role": "VET"}}, "steps": [
+    {"as": "o", "do": "registerPet", "with": {"name": "Bella{uid}", "species": "DOG", "dateOfBirth": "now-700d"}, "save": "pet"},
+    {
+      "as": "o",
+      "do": "bookVisit",
+      "with": {"pet": "$pet.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+5h", "reason": "CHECK_UP"},
+      "save": "appt"
+    },
+    {"as": "fd", "do": "appointmentFlow.markNoShow", "on": "$appt", "expect": "refused"},
+    {"as": "o", "do": "appointmentFlow.markNoShow", "on": "$appt", "expect": 403},
+    {"as": "v", "do": "appointmentFlow.markNoShow", "on": "$appt", "expect": 403},
+    {"read": "Appointment", "on": "$appt", "as": "fd", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]}
+  ]},
+  {"id": "C3", "title": "Front desk can't move a visit onto a taken slot", "rules": ["R1", "R10"], "actors": {"m": {"register": "ownerSignup"}, "sam": {"role": "FRONT_DESK"}}, "steps": [
+    {"as": "m", "do": "registerPet", "with": {"name": "Bella", "species": "DOG", "dateOfBirth": "now-1000d"}, "save": "bella"},
+    {"as": "m", "do": "registerPet", "with": {"name": "Luna", "species": "RABBIT", "dateOfBirth": "now-900d"}, "save": "luna"},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+6d@10:00", "reason": "CHECK_UP"},
+      "save": "v"
+    },
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$luna.id", "vet": "ref:VetProfile:fullName=Ravi Tanaka", "startsAt": "now+6d@10:00", "reason": "CHECK_UP"},
+      "save": "lee"
+    },
+    {"as": "sam", "do": "appointmentFlow.reschedule", "on": "$v", "with": {"vet": "ref:VetProfile:fullName=Ravi Tanaka", "startsAt": "now+6d@10:00"}, "expect": "refused"},
+    {"read": "Appointment", "on": "$v", "as": "sam", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]},
+    {"as": "sam", "do": "appointmentFlow.reschedule", "on": "$v", "with": {"vet": "ref:VetProfile:fullName=Ravi Tanaka", "startsAt": "now+6d@10:20"}},
+    {"read": "Appointment", "on": "$v", "as": "sam", "save": "after", "check": [{"path": "$after.state", "equals": "CONFIRMED"}]}
+  ]},
+  {
+    "id": "C31",
+    "title": "Owner registers a pet under their own profile",
+    "rules": ["R28"],
+    "actors": {"m": {"register": "ownerSignup"}, "t": {"register": "ownerSignup"}, "sam": {"role": "FRONT_DESK"}},
+    "steps": [
+      {"get": "me/owner", "as": "m", "save": "mo"},
+      {"get": "me/owner", "as": "t", "save": "to"},
+      {"as": "m", "do": "registerPet", "with": {"name": "Luna", "species": "CAT", "dateOfBirth": "now-1000d"}, "save": "luna"},
+      {"read": "Pet", "on": "$luna", "as": "m", "save": "lr", "check": [{"path": "$lr.ownerId", "equals": "$mo.id"}]},
+      {
+        "as": "m",
+        "do": "registerPet",
+        "with": {"name": "Nibbles", "species": "RABBIT", "dateOfBirth": "now-300d", "owner": "$to.id"},
+        "expect": "refused"
+      },
+      {
+        "as": "sam",
+        "do": "registerPet",
+        "with": {"name": "Nibbles", "species": "RABBIT", "dateOfBirth": "now-300d", "owner": "$to.id"},
+        "save": "rab"
+      },
+      {"read": "Pet", "on": "$rab", "as": "sam", "save": "rr", "check": [{"path": "$rr.ownerId", "equals": "$to.id"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C5", "title": "A slot that doesn't start on a 20-minute mark is refused", "rules": ["R3"], "actors": {"m": {"register": "ownerSignup"}}, "steps": [
+    {"as": "m", "do": "registerPet", "with": {"name": "Bella", "species": "DOG", "dateOfBirth": "now-1000d"}, "save": "bella"},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Ravi Tanaka", "startsAt": "now+6d@14:10", "reason": "CHECK_UP"},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Ravi Tanaka", "startsAt": "now+6d@14:20", "reason": "CHECK_UP"},
+      "save": "a"
+    },
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Ravi Tanaka", "startsAt": "now+6d@14:40", "reason": "CHECK_UP"},
+      "save": "b"
+    },
+    {"read": "Appointment", "on": "$a", "as": "m", "save": "ra", "check": [{"path": "$ra.durationMinutes", "equals": 20}]},
+    {"read": "Appointment", "on": "$b", "as": "m", "save": "rb", "check": [{"path": "$rb.durationMinutes", "equals": 20}]}
+  ]},
+  {"id": "C6", "title": "A visit in the past can't be booked", "rules": ["R5"], "actors": {"m": {"register": "ownerSignup"}}, "steps": [
+    {"as": "m", "do": "registerPet", "with": {"name": "Bella", "species": "DOG", "dateOfBirth": "now-1000d"}, "save": "bella"},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Isla Quinn", "startsAt": "now-1d@09:00", "reason": "CHECK_UP"},
+      "expect": "refused"
+    },
+    {"list": "Appointment", "query": {}, "as": "m", "save": "none", "check": [{"path": "$none.total", "equals": 0}]},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Isla Quinn", "startsAt": "now+6d@11:00", "reason": "CHECK_UP"},
+      "save": "a"
+    },
+    {"as": "m", "do": "appointmentFlow.reschedule", "on": "$a", "with": {"vet": "ref:VetProfile:fullName=Isla Quinn", "startsAt": "now-1d@09:00"}, "expect": "refused"}
+  ]},
+  {"id": "C7", "title": "An owner can't book another owner's pet", "rules": ["R6"], "actors": {"m": {"register": "ownerSignup"}, "tom": {"register": "ownerSignup"}, "sam": {"role": "FRONT_DESK"}}, "steps": [
+    {"as": "tom", "do": "registerPet", "with": {"name": "Milo", "species": "CAT", "dateOfBirth": "now-800d"}, "save": "milo"},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$milo.id", "vet": "ref:VetProfile:fullName=Isla Quinn", "startsAt": "now+6d@09:00", "reason": "CHECK_UP"},
+      "expect": "refused"
+    },
+    {"list": "Appointment", "query": {}, "as": "tom", "save": "none", "check": [{"path": "$none.total", "equals": 0}]},
+    {
+      "as": "sam",
+      "do": "bookVisit",
+      "with": {"pet": "$milo.id", "vet": "ref:VetProfile:fullName=Isla Quinn", "startsAt": "now+6d@09:00", "reason": "CHECK_UP"},
+      "save": "a"
+    },
+    {"read": "Appointment", "on": "$a", "as": "sam", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]}
+  ]},
+  {
+    "id": "C8",
+    "title": "Owners see only their own animals and records",
+    "rules": ["R7"],
+    "actors": {"m": {"register": "ownerSignup"}, "tom": {"register": "ownerSignup"}, "sam": {"role": "FRONT_DESK"}, "vet": {"role": "VET"}},
+    "steps": [
+      {"as": "m", "do": "registerPet", "with": {"name": "Bella", "species": "DOG", "dateOfBirth": "now-1000d"}, "save": "bella"},
+      {"as": "m", "do": "registerPet", "with": {"name": "Luna", "species": "RABBIT", "dateOfBirth": "now-900d"}, "save": "luna"},
+      {"as": "tom", "do": "registerPet", "with": {"name": "Milo", "species": "CAT", "dateOfBirth": "now-800d"}, "save": "milo"},
+      {
+        "as": "sam",
+        "do": "bookVisit",
+        "with": {"pet": "$milo.id", "vet": "ref:VetProfile:fullName=Isla Quinn", "startsAt": "now+6d@09:20", "reason": "CHECK_UP"},
+        "save": "a"
+      },
+      {"list": "Pet", "query": {}, "as": "m", "save": "mp", "check": [{"path": "$mp.total", "equals": 2}]},
+      {"list": "Appointment", "query": {}, "as": "m", "save": "ma", "check": [{"path": "$ma.total", "equals": 0}]},
+      {"list": "MedicalRecord", "query": {}, "as": "m", "save": "mr", "check": [{"path": "$mr.total", "equals": 0}]},
+      {"list": "Vaccination", "query": {}, "as": "m", "save": "mv", "check": [{"path": "$mv.total", "equals": 0}]},
+      {"read": "Pet", "on": "$milo", "as": "m", "expect": 403},
+      {"list": "Pet", "query": {}, "as": "vet", "save": "vp", "check": [{"path": "$vp.total", "gte": 3}]},
+      {"list": "Pet", "query": {}, "as": "sam", "save": "sp", "check": [{"path": "$sp.total", "gte": 3}]}
+    ],
+    "browser": true
+  },
+  {"id": "C12", "title": "A cancellation without a reason is refused", "rules": ["R9"], "actors": {"m": {"register": "ownerSignup"}, "sam": {"role": "FRONT_DESK"}}, "steps": [
+    {"as": "m", "do": "registerPet", "with": {"name": "Bella", "species": "DOG", "dateOfBirth": "now-1000d"}, "save": "bella"},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Isla Quinn", "startsAt": "now+6d@15:00", "reason": "CHECK_UP"},
+      "save": "a"
+    },
+    {"as": "sam", "do": "appointmentFlow.cancel", "on": "$a", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Appointment", "on": "$a", "as": "sam", "save": "row", "check": [{"path": "$row.state", "equals": "CONFIRMED"}]}
+  ]},
+  {
+    "id": "C13",
+    "title": "Owner reschedules only more than 4 hours ahead",
+    "rules": ["R10", "R13"],
+    "actors": {"o": {"register": "ownerSignup"}},
+    "steps": [
+      {"as": "o", "do": "registerPet", "with": {"name": "Bella{uid}", "species": "DOG", "dateOfBirth": "now-700d"}, "save": "pet"},
+      {
+        "as": "o",
+        "do": "bookVisit",
+        "with": {"pet": "$pet.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+{n}d@13:00", "reason": "CHECK_UP"},
+        "save": "far"
+      },
+      {"as": "o", "do": "appointmentFlow.reschedule", "on": "$far", "with": {"vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+{n}d@10:00"}},
+      {"read": "Appointment", "on": "$far", "as": "o", "save": "farRow", "check": [{"path": "$farRow.state", "equals": "CONFIRMED"}]},
+      {
+        "as": "o",
+        "do": "bookVisit",
+        "with": {"pet": "$pet.id", "vet": "ref:VetProfile:fullName=Rosa Baker", "startsAt": "now+5h", "reason": "CHECK_UP"},
+        "save": "near"
+      },
+      {"clock": "+2h"},
+      {"as": "o", "do": "appointmentFlow.reschedule", "on": "$near", "with": {"vet": "ref:VetProfile:fullName=Rosa Baker", "startsAt": "now+{n}d@15:00"}, "expect": "refused"},
+      {"read": "Appointment", "on": "$near", "as": "o", "save": "nearRow", "check": [{"path": "$nearRow.startsAt", "equals": "$near.startsAt"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C1",
+    "title": "Maya books a check-up and it is confirmed straight away",
+    "rules": ["R4", "R3", "R6"],
+    "actors": {"m": {"register": "ownerSignup"}},
+    "steps": [
+      {"as": "m", "do": "registerPet", "with": {"name": "Bella", "species": "DOG", "dateOfBirth": "now-1000d"}, "save": "bella"},
+      {
+        "as": "m",
+        "do": "bookVisit",
+        "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+6d@09:00", "reason": "CHECK_UP"},
+        "save": "a"
+      },
+      {"read": "Appointment", "on": "$a", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CONFIRMED"},
+        {"path": "$row.durationMinutes", "equals": 20}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C17",
+    "title": "Next due date worked out and overridable",
+    "rules": ["R12", "R21"],
+    "actors": {"o": {"register": "ownerSignup"}, "v": {"role": "VET"}},
+    "steps": [
+      {"as": "o", "do": "registerPet", "with": {"name": "Bella{uid}", "species": "DOG", "dateOfBirth": "now-700d"}, "save": "pet"},
+      {
+        "as": "v",
+        "do": "recordVaccination",
+        "with": {"pet": "$pet.id", "vaccine": "Rabies", "givenOn": "now-250d", "intervalMonths": 12},
+        "save": "a"
+      },
+      {"read": "Vaccination", "on": "$a", "as": "v", "save": "aRow", "check": [{"path": "$aRow.nextDueOn", "isNull": false}]},
+      {"as": "v", "do": "recordVaccination", "with": {"pet": "$pet.id", "vaccine": "Booster", "givenOn": "now", "intervalMonths": 3}, "save": "b"},
+      {"read": "Vaccination", "on": "$b", "as": "v", "save": "bRow", "check": [{"path": "$bRow.nextDueOn", "isNull": false}]},
+      {
+        "as": "v",
+        "do": "recordVaccination",
+        "with": {"pet": "$pet.id", "vaccine": "Distemper", "givenOn": "now", "intervalMonths": 12, "nextDueOn": "now+48d"},
+        "save": "c"
+      },
+      {"read": "Vaccination", "on": "$c", "as": "v", "save": "cRow", "check": [{"path": "$cRow.nextDueOn", "isNull": false}]}
+    ],
+    "browser": true
+  },
+  {"id": "C4", "title": "Bookings outside the vet's working hours are refused", "rules": ["R2"], "actors": {"m": {"register": "ownerSignup"}}, "steps": [
+    {"as": "m", "do": "registerPet", "with": {"name": "Bella", "species": "DOG", "dateOfBirth": "now-1000d"}, "save": "bella"},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+7d@10:00", "reason": "CHECK_UP"},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+6d@16:40", "reason": "CHECK_UP"},
+      "save": "a"
+    },
+    {"read": "Appointment", "on": "$a", "as": "m", "save": "row", "check": [
+      {"path": "$row.state", "equals": "CONFIRMED"},
+      {"path": "$row.durationMinutes", "equals": 20}
+    ]},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+6d@17:00", "reason": "CHECK_UP"},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Dr Patel", "startsAt": "now+6d@08:40", "reason": "CHECK_UP"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C18", "title": "Next due date at a month end", "rules": ["R12"], "actors": {"o": {"register": "ownerSignup"}, "v": {"role": "VET"}}, "steps": [
+    {"as": "o", "do": "registerPet", "with": {"name": "Bella{uid}", "species": "DOG", "dateOfBirth": "now-700d"}, "save": "pet"},
+    {"as": "v", "do": "recordVaccination", "with": {"pet": "$pet.id", "vaccine": "Monthly", "givenOn": "now", "intervalMonths": 1}, "save": "a"},
+    {"read": "Vaccination", "on": "$a", "as": "v", "save": "aRow", "check": [{"path": "$aRow.nextDueOn", "isNull": false}]},
+    {"as": "v", "do": "recordVaccination", "with": {"pet": "$pet.id", "vaccine": "OneOff", "givenOn": "now"}, "save": "b"},
+    {"read": "Vaccination", "on": "$b", "as": "v", "save": "bRow", "check": [{"path": "$bRow.nextDueOn", "isNull": true}]}
+  ]},
+  {
+    "id": "C10",
+    "title": "Owner cancels in good time",
+    "rules": ["R9", "R13", "R1"],
+    "actors": {"m": {"register": "ownerSignup"}},
+    "steps": [
+      {"as": "m", "do": "registerPet", "with": {"name": "Bella", "species": "DOG", "dateOfBirth": "now-1000d"}, "save": "bella"},
+      {
+        "as": "m",
+        "do": "bookVisit",
+        "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Isla Quinn", "startsAt": "now+6d@13:00", "reason": "CHECK_UP"},
+        "save": "a"
+      },
+      {"clock": "+152h"},
+      {"as": "m", "do": "appointmentFlow.cancel", "on": "$a", "with": {"note": "Bella is better"}},
+      {"read": "Appointment", "on": "$a", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.cancelReason", "equals": "Bella is better"}
+      ]},
+      {
+        "as": "m",
+        "do": "bookVisit",
+        "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Isla Quinn", "startsAt": "now+6d@13:00", "reason": "CHECK_UP"},
+        "save": "again"
+      }
+    ],
+    "browser": true
+  },
+  {"id": "C11", "title": "Owner can't cancel within 4 hours; front desk can", "rules": ["R9"], "actors": {"m": {"register": "ownerSignup"}, "sam": {"role": "FRONT_DESK"}}, "steps": [
+    {"as": "m", "do": "registerPet", "with": {"name": "Bella", "species": "DOG", "dateOfBirth": "now-1000d"}, "save": "bella"},
+    {
+      "as": "m",
+      "do": "bookVisit",
+      "with": {"pet": "$bella.id", "vet": "ref:VetProfile:fullName=Ravi Tanaka", "startsAt": "now+6d@13:00", "reason": "CHECK_UP"},
+      "save": "a"
+    },
+    {"clock": "+153h"},
+    {"as": "m", "do": "appointmentFlow.cancel", "on": "$a", "with": {"note": "Cannot come"}, "expect": "refused"},
+    {"read": "Appointment", "on": "$a", "as": "m", "save": "r1", "check": [{"path": "$r1.state", "equals": "CONFIRMED"}]},
+    {"clock": "+3h"},
+    {"as": "m", "do": "appointmentFlow.cancel", "on": "$a", "with": {"note": "Cannot come"}, "expect": "refused"},
+    {"as": "sam", "do": "appointmentFlow.cancel", "on": "$a", "with": {"note": "Owner phoned"}},
+    {"read": "Appointment", "on": "$a", "as": "sam", "save": "r2", "check": [{"path": "$r2.state", "equals": "CANCELLED"}]}
+  ]}
+]}

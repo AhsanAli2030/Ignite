@@ -1,0 +1,32 @@
+{"kind": "stateMachine", "name": "sessionFlow", "label": "Session", "subject": "Session", "initial": "SCHEDULED", "states": ["SCHEDULED", "COMPLETED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {"action": "complete", "label": "Mark completed", "from": ["SCHEDULED"], "to": "COMPLETED", "roles": "TUTOR", "ui": {"successToast": "Session completed."}},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["SCHEDULED"],
+    "to": "CANCELLED",
+    "roles": "TUTOR|STUDENT",
+    "pre": {"requireNote": "Why is the session being cancelled?"},
+    "effects": [
+      {
+        "if": {"$actor.role": "STUDENT"},
+        "then": [
+          {"notify": {
+            "to": {"roles": ["TUTOR"]},
+            "title": "A student cancelled their session on {datetime:startsAt}",
+            "body": "{$note}"
+          }}
+        ],
+        "else": [
+          {"notify": {
+            "to": "$row.student.user",
+            "title": "Your session on {datetime:startsAt} was cancelled",
+            "body": "{$note}"
+          }}
+        ]
+      }
+    ],
+    "ui": {"confirm": "Cancel this session?", "successToast": "Session cancelled.", "danger": true, "noteLabel": "Reason"}
+  },
+  {"action": "noShow", "label": "Mark no-show", "from": ["SCHEDULED"], "to": "NO_SHOW", "roles": "TUTOR", "ui": {"successToast": "Marked as no-show."}}
+]}

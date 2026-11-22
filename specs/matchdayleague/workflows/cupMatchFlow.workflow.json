@@ -1,0 +1,54 @@
+{"kind": "stateMachine", "name": "cupMatchFlow", "label": "Cup match", "subject": "CupMatch", "initial": "AWAITING_TEAMS", "states": ["AWAITING_TEAMS", "SCHEDULED", "RESULT_SUBMITTED", "COMPLETED"], "final": ["COMPLETED"], "transitions": [
+  {"action": "schedule", "label": "Schedule", "from": "AWAITING_TEAMS", "to": "SCHEDULED", "roles": "ORGANISER", "pre": {
+    "requireFields": ["homeTeam", "awayTeam", "kickoff"],
+    "where": [{"test": {"$row.homeTeam": {"ne": "$row.awayTeam"}}, "message": "A team cannot play itself."}]
+  }},
+  {
+    "action": "submitResult",
+    "label": "Submit result",
+    "from": "SCHEDULED",
+    "to": "RESULT_SUBMITTED",
+    "roles": "REFEREE",
+    "input": {"homeGoals": {"type": "int", "required": true, "min": 0, "max": 50, "label": "Home goals"}, "awayGoals": {"type": "int", "required": true, "min": 0, "max": 50, "label": "Away goals"}, "homePens": {"type": "int", "min": 0, "max": 50, "label": "Home penalties"}, "awayPens": {"type": "int", "min": 0, "max": 50, "label": "Away penalties"}},
+    "pre": {"where": [
+      {
+        "test": {"any": [
+          {"$input.homeGoals": {"ne": "$input.awayGoals"}},
+          {"$input.homePens": {"ne": "$input.awayPens"}, "$input.awayPens": {"isNull": false}}
+        ]},
+        "message": "A level cup match needs different penalty scores."
+      }
+    ]},
+    "effects": [
+      {"set": {
+        "homeGoals": "$input.homeGoals",
+        "awayGoals": "$input.awayGoals",
+        "homePens": "$input.homePens",
+        "awayPens": "$input.awayPens"
+      }},
+      {"notify": {"to": {"roles": ["ORGANISER"]}, "title": "Cup result submitted", "kind": "approvals"}}
+    ],
+    "implements": ["R3"]
+  },
+  {
+    "action": "approveResult",
+    "label": "Approve result",
+    "from": "RESULT_SUBMITTED",
+    "to": "COMPLETED",
+    "roles": "ORGANISER",
+    "effects": [
+      {"set": {"approvedAt": "$now"}},
+      {"if": {"$row.homeGoals": {"gt": "$row.awayGoals"}}, "then": [{"set": {"winner": "$row.homeTeam"}}], "else": [
+        {"if": {"$row.homeGoals": {"lt": "$row.awayGoals"}}, "then": [{"set": {"winner": "$row.awayTeam"}}], "else": [
+          {"if": {"$row.homePens": {"gt": "$row.awayPens"}}, "then": [{"set": {"winner": "$row.homeTeam"}}], "else": [{"set": {"winner": "$row.awayTeam"}}]}
+        ]}
+      ]},
+      {"if": {"$row.nextMatch": {"isNull": false}}, "then": [
+        {"find": "CupMatch", "id": "$row.nextMatch", "as": "nx"},
+        {"if": {"$row.nextSide": "HOME"}, "then": [{"set": {"homeTeam": "$row.winner"}, "on": "$nx"}], "else": [{"set": {"awayTeam": "$row.winner"}, "on": "$nx"}]}
+      ]}
+    ],
+    "implements": ["R5", "R6"]
+  },
+  {"action": "rejectResult", "label": "Send back to referee", "from": "RESULT_SUBMITTED", "to": "SCHEDULED", "roles": "ORGANISER", "pre": {"requireNote": "Why is the result sent back?"}, "effects": [{"set": {"rejectReason": "$note"}}]}
+]}

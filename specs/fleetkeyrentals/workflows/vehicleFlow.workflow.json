@@ -1,0 +1,17 @@
+{"kind": "stateMachine", "name": "vehicleFlow", "label": "Vehicle", "subject": "Vehicle", "initial": "AVAILABLE", "states": ["AVAILABLE", "RENTED", "MAINTENANCE", "RETIRED"], "final": ["RETIRED"], "transitions": [
+  {"action": "rentOut", "label": "Mark rented out", "from": ["AVAILABLE"], "to": "RENTED", "roles": "AGENT|OWNER|system"},
+  {"action": "backIn", "label": "Mark back in", "from": ["RENTED", "MAINTENANCE"], "to": "AVAILABLE", "roles": "AGENT|OWNER|FLEET_STAFF|system"},
+  {"action": "toWorkshop", "label": "Send to workshop", "from": ["AVAILABLE", "RENTED"], "to": "MAINTENANCE", "roles": "AGENT|OWNER|FLEET_STAFF", "pre": {"requireNote": "What work does the car need?"}, "implements": ["R18"]},
+  {
+    "action": "retire",
+    "label": "Retire car",
+    "from": ["AVAILABLE", "MAINTENANCE"],
+    "to": "RETIRED",
+    "roles": "OWNER",
+    "pre": {"notExists": [
+      {"entity": "Booking", "where": {"vehicle": "$row.id", "state": ["REQUESTED", "CONFIRMED", "PICKED_UP"]}, "message": "This car has an active booking and can't be retired."}
+    ]},
+    "ui": {"confirm": "Retire this car for good?", "danger": true},
+    "implements": ["R13", "R25"]
+  }
+]}

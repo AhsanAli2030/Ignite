@@ -1,0 +1,1524 @@
+{
+  "version": 2,
+  "app": {"name": "fleetbook", "title": "FleetBook", "description": "I run a car rental business with about 30 cars. Customers should book a car for some days online, and my staff handle pickups and returns.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5468, "apiPort": 5469}},
+  "backend": {
+    "roles": [
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses available cars, books for a date range, sees own bookings"},
+      {"name": "COUNTER_STAFF", "label": "Counter staff", "staff": true, "description": "Handles pickups and returns, checks car condition and fuel"},
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Manages fleet, prices and sees all bookings and reports"}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [{"entity": "Booking", "via": "customer"}]}
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string", "licenceNumber": "string", "dateOfBirth": "date"},
+        "api": {"list": "COUNTER_STAFF|OWNER|ADMIN", "detail": "COUNTER_STAFF|OWNER|CUSTOMER|ADMIN", "create": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN", "update": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN"},
+        "detail": {"include": {"bookings": ["reference", "car", "startDate", "endDate", "state", "totalPrice"]}},
+        "ui": {"list": ["fullName", "email", "phone", "licenceNumber", "dateOfBirth"], "form": ["user", "fullName", "email", "phone", "licenceNumber", "dateOfBirth"], "search": ["fullName", "email", "licenceNumber"]}
+      },
+      {
+        "model": "Car",
+        "label": ["registration", "make", "model"],
+        "fields": {"registration": "string!unique", "make": "string", "model": "string", "category": {"values": ["ECONOMY", "SUV", "VAN"]}, "seats": "int", "transmission": {"values": ["MANUAL", "AUTOMATIC"]}, "dailyRate": "money", "currentMileage": "int?", "photo": "string?", "active": "boolean=true", "stateNote": "text?", "retiredAt": "datetime?"},
+        "system": ["stateNote", "retiredAt"],
+        "api": {"list": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN", "detail": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN", "create": "OWNER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "invariants": [
+          {"test": {"$row.dailyRate": {"gt": 0}}, "message": "Daily rate must be above zero"},
+          {"test": {"$row.seats": {"gt": 0}}, "message": "Seats must be at least 1"}
+        ],
+        "ui": {
+          "list": ["photo", "registration", "make", "model", "category", "seats", "transmission", "dailyRate", "currentMileage", "state"],
+          "form": ["registration", "make", "model", "category", "seats", "transmission", "dailyRate", "currentMileage", "photo", "active"],
+          "search": ["registration", "make", "model"],
+          "public": ["registration", "make", "model", "category", "seats", "transmission", "dailyRate", "photo", "state"],
+          "publicKey": "registration",
+          "filters": {"seats": {"field": "seats", "op": "gte"}, "maxRate": {"field": "dailyRate", "op": "lte"}, "minSeats": {"field": "seats", "op": "gte"}}
+        },
+        "publicWhere": {"state": ["AVAILABLE"]}
+      },
+      {
+        "model": "Booking",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "bookings"},
+          "car": {"relation": "Car", "onDelete": "Restrict", "inverse": "bookings"},
+          "startDate": "date",
+          "endDate": "date",
+          "totalPrice": "money?",
+          "pickupMileage": "int?",
+          "pickupFuel": {"values": ["EMPTY", "QUARTER", "HALF", "THREE_QUARTERS", "FULL"], "optional": true},
+          "returnMileage": "int?",
+          "returnFuel": {"values": ["EMPTY", "QUARTER", "HALF", "THREE_QUARTERS", "FULL"], "optional": true},
+          "notes": "text?",
+          "actualReturnDate": "date?",
+          "lateFee": "money?",
+          "pickedUpAt": "datetime?",
+          "returnedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": ["reference", "totalPrice", "lateFee", "pickedUpAt", "returnedAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "BK-", "pad": 5, "start": 1},
+        "api": {"list": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN", "detail": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN", "create": "CUSTOMER|COUNTER_STAFF|OWNER|ADMIN", "update": "COUNTER_STAFF|OWNER|ADMIN"},
+        "attachments": true,
+        "invariants": [
+          {"on": ["create", "update"], "test": {"$row.endDate": {"gt": "$row.startDate"}}, "message": "Return date must be after the pickup date"}
+        ],
+        "ui": {"list": ["reference", "customer", "car", "startDate", "endDate", "state", "totalPrice"], "form": ["customer", "car", "startDate", "endDate", "notes"], "search": ["reference", "notes"], "dateField": "startDate", "filters": {
+          "pickupFrom": {"field": "startDate", "op": "gte"},
+          "returnBy": {"field": "endDate", "op": "lte"}
+        }},
+        "detail": {"include": {}}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "geist", "mode": "light", "radius": "md"},
+    "brand": {"name": "FleetBook", "tagline": "Pick your dates. Take the keys.", "logoIcon": "CarFront"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#0A0A0A", "primary": "#E10600", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#F2F2F2", "mutedForeground": "#555555", "accent": "#E10600", "border": "#DADADA", "dark": {
+        "background": "#0B0B0C",
+        "foreground": "#F5F5F5",
+        "primary": "#FF3B30",
+        "primaryForeground": "#000000",
+        "card": "#161617",
+        "muted": "#232325",
+        "mutedForeground": "#B5B5B8",
+        "accent": "#FF3B30",
+        "border": "#333336"
+      }},
+      "typography": {"heading": "archivo-black", "body": "geist", "headingWeight": 700, "headingCase": "upper", "headingTracking": "tight", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"darkPlate": "bg-foreground text-background p-6 md:p-10 rounded-lg", "lightPlate": "bg-background text-foreground p-6 md:p-10 border border-border rounded-lg", "topFade": "bg-gradient-to-b from-foreground/60 to-transparent", "bigHeadline": "text-display font-bold leading-[0.95] tracking-tight", "labelPlate": "inline-block bg-muted text-foreground text-xs font-mono font-bold uppercase tracking-widest px-2 py-1 rounded-md", "signalButton": "bg-primary text-primary-foreground font-bold px-4 py-2.5 min-h-[46px] min-w-[46px] border border-primary", "solidButton": "bg-foreground text-background font-bold px-4 py-2.5 min-h-[46px] border border-foreground", "ghostButton": "bg-transparent text-current font-bold px-4 py-2.5 min-h-[46px] border border-current", "ruledRow": "flex items-center justify-between py-4 border-b border-border", "figureLine": "flex gap-8 border-y border-border py-4", "chessGrid": "grid grid-cols-1 md:grid-cols-2 gap-4", "pillSearch": "rounded-full border border-border bg-background px-4 py-1.5 text-sm", "stripeTag": "inline-block bg-primary text-primary-foreground text-xs font-mono font-bold uppercase tracking-widest px-2 py-1 rounded-md"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-title uppercase",
+          "eyebrow": "font-mono text-xs font-bold uppercase tracking-widest text-primary"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "border border-border bg-card rounded-lg shadow-sm",
+          "title": "font-bold text-2xl"
+        }},
+        "status": {"variant": "text", "parts": {"text": "text-xs font-bold uppercase tracking-wide"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "head": "font-mono text-xs font-bold uppercase tracking-wide text-muted-foreground",
+          "row": "border-b border-border"
+        }},
+        "tabs": {"variant": "pills", "parts": {"tab": "font-bold uppercase tracking-wide"}},
+        "calendar": {"variant": "grid", "parts": {
+          "header": "font-bold uppercase tracking-wide",
+          "day": "border-border font-mono text-xs"
+        }},
+        "gallery": {"variant": "grid", "parts": {
+          "tile": "rounded-lg overflow-hidden border border-border",
+          "caption": "font-mono text-xs uppercase tracking-wide"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-primary text-primary-foreground rounded-sm",
+          "laneHead": "font-mono text-xs uppercase"
+        }},
+        "chart": {"variant": "kpi", "parts": {"total": "font-bold text-4xl tracking-tight font-mono", "bar": "fill-primary"}},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-mono font-bold text-4xl tracking-tight",
+          "label": "font-mono text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {
+          "link": "text-[13px] font-bold uppercase tracking-wide text-foreground hover:text-primary"
+        }},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted rounded-lg",
+          "card": "bg-card border border-border rounded-md shadow-sm"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-primary text-primary-foreground rounded-sm",
+          "row": "border-b border-border font-mono text-xs"
+        }},
+        "attachments": {"variant": "inline", "parts": {"chip": "rounded-md border border-border font-mono text-xs"}},
+        "notificationCenter": {"variant": "split", "parts": {"item": "border-b border-border", "unreadDot": "bg-primary"}},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}}
+      },
+      "page": {"wide": "max-w-[1440px] mx-auto px-4 md:px-6", "narrow": "max-w-3xl mx-auto px-4 md:px-6"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "CUSTOMER": "account-home",
+      "COUNTER_STAFF": "today",
+      "OWNER": "owner-dashboard",
+      "ADMIN": "owner-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-4 md:px-6 h-14 grid grid-cols-[auto_1fr_auto] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "notes": [{"label": "Pay at the counter when you collect the keys."}]},
+                {"el": "brand"}
+              ]},
+              {"el": "navLinks", "class": "justify-self-center text-xs font-mono uppercase tracking-widest", "links": [
+                {"label": "Find a car", "to": "browse"},
+                {"label": "Fleet today", "to": "availability"},
+                {"label": "How it works", "to": "how-it-works"},
+                {"label": "Rental terms", "to": "rental-terms"}
+              ]},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16 bg-foreground text-background", "children": [
+            {"el": "div", "class": "h-1.5 bg-primary"},
+            {"el": "div", "class": "h-1.5 mt-1 bg-primary"},
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-4 md:px-6 pt-10 pb-6", "children": [
+              {"el": "div", "class": "flex flex-col md:flex-row md:items-end md:justify-between gap-6 pb-8 border-b border-background/20", "children": [
+                {"el": "p", "class": "text-title font-bold uppercase tracking-tight max-w-xl", "text": "Thirty cars, one counter, keys in your hand on the day."},
+                {"el": "brand", "variant": "name"}
+              ]},
+              {"el": "footerLinks", "variant": "inline", "class": "py-6 text-sm", "columns": [
+                {"title": "Rent", "lines": [
+                  {"label": "Find a car", "to": "browse"},
+                  {"label": "Fleet today", "to": "availability"}
+                ]},
+                {"title": "Before you drive", "lines": [
+                  {"label": "How it works", "to": "how-it-works"},
+                  {"label": "Rental terms", "to": "rental-terms"}
+                ]},
+                {"title": "Your rentals", "lines": [
+                  {"label": "Sign in", "to": "login", "when": "signedOut"},
+                  {"label": "Join and drive", "to": "join", "when": "signedOut"},
+                  {"label": "My bookings", "to": "my-bookings", "when": "signedIn"}
+                ]}
+              ]},
+              {"el": "smallPrint", "variant": "inline", "class": "text-xs font-mono uppercase tracking-widest opacity-70", "note": "No online payment. Drivers 21 and over."}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account", "chrome": {
+        "class": "min-h-screen flex flex-col bg-background text-foreground",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-4 md:px-6 h-16 grid grid-cols-[auto_1fr_auto] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "menu": "account", "side": "left"},
+                {"el": "brand", "variant": "inline", "home": "home"}
+              ]},
+              {"el": "navLinks", "menu": "account", "variant": "plain", "label": "My rentals", "class": "justify-self-center text-xs font-mono uppercase tracking-widest"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button", "align": "end"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-4 md:px-6 py-12 grid grid-cols-1 md:grid-cols-[1.2fr_2fr] gap-10", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "inline", "home": "home"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "About thirty cars, one counter. Book your dates online, pay when you collect the keys."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Rent", "lines": [
+                  {"label": "Find a car", "to": "browse"},
+                  {"label": "Fleet today", "to": "availability"}
+                ]},
+                {"title": "Your rentals", "lines": [
+                  {"label": "My trips", "to": "account-home"},
+                  {"label": "My bookings", "to": "my-bookings"},
+                  {"label": "My details", "to": "my-profile"}
+                ]},
+                {"title": "At the counter", "lines": [
+                  {"label": "How it works", "to": "how-it-works"},
+                  {"label": "Rental terms", "to": "rental-terms"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "border-t border-border", "children": [
+              {"el": "div", "class": "max-w-[1440px] mx-auto px-4 md:px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-xs font-mono uppercase tracking-widest text-muted-foreground", "children": [
+                {"el": "smallPrint", "variant": "inline"},
+                {"el": "themeToggle", "variant": "text"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "COUNTER_STAFF|OWNER|ADMIN", "basePath": "/desk", "home": "today", "menu": "desk", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Counter desk", "children": [
+            {"el": "div", "class": "flex items-center gap-2 px-3 py-4 border-b border-border", "children": [{"el": "brand", "label": "Desk"}]},
+            {"el": "navLinks", "variant": "list", "menu": "desk", "label": "Desk menu", "class": "px-2 py-3"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 px-3 py-3 border-t border-border", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-2 px-4 py-2 border-b border-border bg-background", "children": [
+            {"el": "mobileNav", "menu": "desk", "label": "Menu"},
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-1", "children": [{"el": "accountMenu", "variant": "name", "face": "none"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-4 md:px-6 py-2 flex items-center justify-between font-mono text-xs uppercase tracking-widest text-muted-foreground", "children": [
+            {"el": "span", "text": "FleetBook counter desk"},
+            {"el": "span", "text": "Payment taken at the counter at pickup"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Find a car", "page": "browse"},
+        {"label": "How it works", "page": "how-it-works"},
+        {"label": "Rental terms", "page": "rental-terms"}
+      ],
+      "account": {
+        "signedOut": [
+          {"label": "Sign in", "page": "login", "icon": "Key"},
+          {"label": "Join and drive", "page": "join", "icon": "Gauge"}
+        ],
+        "byRole": {
+          "CUSTOMER": [
+            {"label": "My trips", "page": "account-home", "icon": "Route"},
+            {"label": "My bookings", "page": "my-bookings", "icon": "CalendarCheck"},
+            {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+          ],
+          "COUNTER_STAFF": [
+            {"label": "Today's counter", "page": "today", "icon": "KeyRound"},
+            {"label": "Fleet calendar", "page": "fleet-calendar", "icon": "CalendarRange"}
+          ],
+          "OWNER": [
+            {"label": "Business overview", "page": "owner-dashboard", "icon": "ChartNoAxesCombined"},
+            {"label": "Today's counter", "page": "today", "icon": "KeyRound"},
+            {"label": "Fleet", "page": "cars", "icon": "CarFront"}
+          ],
+          "ADMIN": [
+            {"label": "Business overview", "page": "owner-dashboard", "icon": "ChartNoAxesCombined"},
+            {"label": "Bookings", "page": "bookings", "icon": "ClipboardList"}
+          ]
+        }
+      }
+    },
+    "footer": {
+      "note": "© FleetBook",
+      "about": "Small fleet, quick handovers. Book online, pay at the counter.",
+      "columns": [
+        {"title": "Rent", "links": [
+          {"label": "Find a car", "page": "browse"},
+          {"label": "How it works", "page": "how-it-works"},
+          {"label": "Rental terms", "page": "rental-terms"}
+        ]},
+        {"title": "Account", "links": [
+          {"label": "Sign in", "page": "login"},
+          {"label": "Create account", "page": "join"}
+        ]}
+      ],
+      "trust": [
+        {"icon": "Banknote", "title": "Pay at the counter", "text": "No online payment"},
+        {"icon": "Percent", "title": "10% off a week or more", "text": "Applied automatically"}
+      ]
+    },
+    "menus": {
+      "account": [
+        {"label": "My rentals", "items": [
+          {"label": "My trips", "page": "account-home", "icon": "Route"},
+          {"label": "My bookings", "page": "my-bookings", "icon": "CalendarCheck"},
+          {"label": "My details", "page": "my-profile", "icon": "IdCard"},
+          {"label": "Find a car", "page": "browse", "icon": "Search"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Counter", "items": [
+          {"label": "Today", "page": "today", "icon": "KeyRound", "badge": {"entity": "Booking", "states": ["RESERVED"]}},
+          {"label": "Fleet calendar", "page": "fleet-calendar", "icon": "CalendarRange"},
+          {"label": "Bookings", "page": "bookings", "icon": "ClipboardList"},
+          {"label": "New booking", "page": "booking-new", "icon": "CirclePlus"}
+        ]},
+        {"label": "Fleet and people", "items": [
+          {"label": "Fleet", "page": "cars", "icon": "CarFront"},
+          {"label": "Add a car", "page": "car-new", "icon": "CarFront", "roles": "OWNER|ADMIN"},
+          {"label": "Customers", "page": "customers", "icon": "Users"},
+          {"label": "Add a customer", "page": "customer-new", "icon": "UserPlus"}
+        ]},
+        {"label": "Business", "roles": "OWNER|ADMIN", "items": [
+          {"label": "Business overview", "page": "owner-dashboard", "icon": "ChartNoAxesCombined", "roles": "OWNER|ADMIN"},
+          {"label": "Weekly summary", "page": "weekly-report", "icon": "FileBarChart", "roles": "OWNER|ADMIN"}
+        ]},
+        {"label": "Me", "items": [{"label": "My settings", "page": "desk-profile", "icon": "Settings"}]}
+      ]
+    },
+    "labels": {
+      "entities": {"Car": {"name": "Car", "plural": "Cars", "icon": "CarFront"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "CalendarCheck"}, "CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Users"}},
+      "states": {
+        "carFlow": {"AVAILABLE": {"text": "Available", "tone": "success", "icon": "CircleCheck"}, "IN_MAINTENANCE": {"text": "In maintenance", "tone": "warning", "icon": "Wrench"}, "RETIRED": {"text": "Retired", "tone": "muted", "icon": "Archive"}},
+        "bookingFlow": {
+          "RESERVED": {"text": "Reserved", "tone": "info", "customerText": "Reserved: see you at the counter", "icon": "CalendarClock"},
+          "PICKED_UP": {"text": "Picked up", "tone": "primary", "customerText": "You have the car", "icon": "Key"},
+          "RETURNED": {"text": "Returned", "tone": "success", "customerText": "Returned: thanks", "icon": "CircleCheck"},
+          "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "Ban"}
+        }
+      },
+      "enums": {
+        "Car.category": {"ECONOMY": {"text": "Economy", "icon": "Car"}, "SUV": {"text": "SUV", "icon": "Truck"}, "VAN": {"text": "Van", "icon": "Bus"}},
+        "Car.transmission": {"MANUAL": {"text": "Manual"}, "AUTOMATIC": {"text": "Automatic"}},
+        "Booking.pickupFuel": {"EMPTY": {"text": "Empty"}, "QUARTER": {"text": "Quarter"}, "HALF": {"text": "Half"}, "THREE_QUARTERS": {"text": "Three quarters"}, "FULL": {"text": "Full"}},
+        "Booking.returnFuel": {"EMPTY": {"text": "Empty"}, "QUARTER": {"text": "Quarter"}, "HALF": {"text": "Half"}, "THREE_QUARTERS": {"text": "Three quarters"}, "FULL": {"text": "Full"}}
+      },
+      "fields": {"Car.dailyRate": "Daily rate", "Car.registration": "Registration plate", "Car.active": "Open for booking", "Booking.startDate": "Pickup date", "Booking.endDate": "Return date", "Booking.lateFee": "Late charge", "CustomerProfile.licenceNumber": "Driving licence number"},
+      "formats": {"Car.photo": {"image": {"size": "md", "shape": "square"}}, "Booking.customer": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "FleetBook", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-4 md:grid-cols-4 md:grid-rows-[auto_auto] py-6", "children": [
+          {"el": "div", "class": "@darkPlate md:col-span-2 md:row-span-2 flex flex-col justify-between gap-10", "children": [
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "use", "view": "twinStripe"},
+              {"el": "h1", "class": "@bigHeadline uppercase", "text": "Pick a car. Take the keys."},
+              {"el": "p", "class": "text-lede opacity-80 max-w-md", "text": "Thirty cars on one lot. Choose a class and gearbox, then set your pickup and return dates on the car you like."}
+            ]},
+            {"el": "form", "action": {"query": "browse"}, "class": "space-y-4", "children": [
+              {"el": "choice", "name": "category", "as": "o", "option": {
+                "class": "inline-flex px-4 py-2 mr-2 mb-2 rounded-md border border-background/40 text-sm font-mono uppercase tracking-widest cursor-pointer aria-checked:bg-primary aria-checked:border-primary aria-checked:text-primary-foreground",
+                "children": ["{$o.label}"]
+              }},
+              {"el": "choice", "name": "transmission", "as": "t", "option": {
+                "class": "inline-flex px-4 py-2 mr-2 mb-2 rounded-md border border-background/40 text-sm font-mono uppercase tracking-widest cursor-pointer aria-checked:bg-background aria-checked:text-foreground",
+                "children": ["{$t.label}"]
+              }},
+              {"el": "button", "action": "submit", "class": "@signalButton rounded-md", "text": "Show the cars"}
+            ]}
+          ]},
+          {"el": "a", "to": {"page": "browse", "query": {"category": "SUV"}}, "class": "@lightPlate md:col-span-2 flex items-end justify-between gap-6 hover:border-foreground", "children": [
+            {"el": "span", "class": "space-y-2", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "SUV"},
+              {"el": "strong", "class": "block text-title font-bold uppercase tracking-tight", "text": "Room for the week away"},
+              {"el": "span", "class": "block text-sm text-muted-foreground", "children": [
+                {"el": "stat", "source": {"entity": "Car", "public": true, "filter": {"where": {"category": "SUV"}}}},
+                " ready on the lot"
+              ]}
+            ]},
+            {"el": "icon", "icon": "Truck", "class": "size-14 text-primary"}
+          ]},
+          {"el": "a", "to": {"page": "browse", "query": {"category": "ECONOMY"}}, "class": "@lightPlate flex flex-col justify-between gap-6 hover:border-foreground", "children": [
+            {"el": "span", "class": "@labelPlate", "text": "Economy"},
+            {"el": "span", "class": "space-y-1", "children": [
+              {"el": "strong", "class": "block text-xl font-bold uppercase", "text": "City runs, small bills"},
+              {"el": "span", "class": "block text-sm text-muted-foreground", "children": [
+                {"el": "stat", "source": {"entity": "Car", "public": true, "filter": {"where": {"category": "ECONOMY"}}}},
+                " ready"
+              ]}
+            ]}
+          ]},
+          {"el": "a", "to": {"page": "browse", "query": {"category": "VAN"}}, "class": "@lightPlate bg-muted flex flex-col justify-between gap-6 hover:border-foreground", "children": [
+            {"el": "span", "class": "@labelPlate bg-background", "text": "Van"},
+            {"el": "span", "class": "space-y-1", "children": [
+              {"el": "strong", "class": "block text-xl font-bold uppercase", "text": "Moving day, sorted"},
+              {"el": "span", "class": "block text-sm text-muted-foreground", "children": [
+                {"el": "stat", "source": {"entity": "Car", "public": true, "filter": {"where": {"category": "VAN"}}}},
+                " ready"
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4 pb-6", "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Lowest daily rates"},
+            {"el": "a", "to": "browse", "class": "text-sm font-bold underline underline-offset-4", "text": "Every car"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4",
+            "source": {"entity": "Car", "public": true, "sort": "dailyRate:asc", "limit": 4},
+            "as": "c",
+            "empty": [
+              {"el": "emptyState", "icon": "CarFront", "title": "No cars are open for booking right now", "text": "Check the fleet page later today to see what's back.", "action": {"label": "Fleet today", "to": "availability"}}
+            ],
+            "children": [
+              {"el": "card", "image": "$c.photo", "title": "{$c.make} {$c.model}", "subtitle": "{$c.category}, {plural:$c.seats|# seat|# seats}, {$c.transmission}", "meta": "{$c.registration}", "price": "$c.dailyRate", "priceNote": "day", "ratio": "landscape", "to": {"page": "car-detail", "params": {"id": "$c.registration"}}}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "grid gap-8 md:grid-cols-[1fr_1.4fr] items-start py-16", "children": [
+          {"el": "p", "class": "@bigHeadline uppercase", "text": "No card online. You pay at the counter."},
+          {"el": "div", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "font-bold", "text": "Book here with your licence number"},
+              {"el": "span", "class": "@labelPlate", "text": "Online"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "font-bold", "text": "Show the licence, pay, take the keys"},
+              {"el": "span", "class": "@labelPlate", "text": "Pickup"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "font-bold", "text": "Bring it back with the fuel you took"},
+              {"el": "span", "class": "@labelPlate", "text": "Return"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "font-bold", "text": "Seven days or more: 10% off"},
+              {"el": "span", "class": "@stripeTag", "text": "Week"}
+            ]},
+            {"el": "a", "to": "how-it-works", "class": "inline-block pt-4 text-sm underline underline-offset-4", "text": "How a rental runs"}
+          ]}
+        ]}
+      ]},
+      {"id": "browse", "surface": "site", "path": "/cars", "title": "Find a car", "layout": "wide", "query": {"category": {"of": "Car.category"}, "transmission": {"of": "Car.transmission"}, "minSeats": "int"}, "view": [
+        {"el": "div", "class": "flex items-center gap-4 pt-10", "children": [
+          {"el": "use", "view": "twinStripe"},
+          {"el": "h1", "class": "@bigHeadline uppercase", "text": "Find a car"}
+        ]},
+        {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl mt-3", "text": "Pick a car, choose your pickup and return dates on its page, and pay at the counter when you collect the keys."},
+        {"el": "filters", "page": "browse", "variant": "bar", "class": "mt-6", "count": {"entity": "Car", "public": true}, "sections": [
+          {"kind": "choice", "title": "Category", "param": "category"},
+          {"kind": "choice", "title": "Gearbox", "param": "transmission"},
+          {"kind": "counters", "title": "Seats", "params": [{"param": "minSeats", "label": "At least"}]}
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mt-8 pb-16",
+          "source": {
+            "entity": "Car",
+            "public": true,
+            "filter": {"where": {"category": "$query.category", "transmission": "$query.transmission"}},
+            "sort": "dailyRate:asc",
+            "limit": 60
+          },
+          "as": "c",
+          "empty": [
+            {"el": "emptyState", "icon": "CarFront", "title": "No cars match those filters", "text": "Clear a filter or two to see the rest of the fleet.", "action": {"label": "Show every car", "to": "browse"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "card", "image": "$c.photo", "title": "{$c.make} {$c.model}", "subtitle": "{$c.category} · {plural:$c.seats|# seat|# seats} · {$c.transmission}", "meta": "{$c.registration}", "price": "$c.dailyRate", "priceNote": "day", "ratio": "landscape", "to": {"page": "car-detail", "params": {"id": "$c.id"}}}
+          ]
+        }
+      ]},
+      {"id": "car-detail", "surface": "site", "path": "/cars/[id]", "title": "{$page.car.make} {$page.car.model}", "layout": "wide", "query": {"startDate": "date", "endDate": "date"}, "load": {"car": {"entity": "Car", "by": {"registration": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "browse", "class": "inline-flex items-center gap-2 py-4 text-xs font-mono uppercase tracking-widest text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All cars"]},
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "rounded-lg overflow-hidden", "children": [
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-[1.1fr_1fr] items-center", "children": [
+            {"el": "div", "class": "space-y-5", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "twinStripe"},
+                {"el": "span", "class": "@stripeTag", "text": "{$page.car.registration}"}
+              ]},
+              {"el": "h1", "class": "@bigHeadline uppercase", "text": "{$page.car.make} {$page.car.model}"},
+              {"el": "facts", "variant": "inline", "class": "font-mono uppercase text-xs tracking-widest", "items": [
+                {"label": "Class", "value": "{$page.car.category}", "icon": "CarFront"},
+                {"label": "Seats", "value": "{$page.car.seats}", "icon": "Users"},
+                {"label": "Gearbox", "value": "{$page.car.transmission}", "icon": "Cog"}
+              ]},
+              {"el": "p", "class": "flex items-baseline gap-2", "children": [
+                {"el": "span", "class": "text-display font-bold tracking-tight", "text": "{money:$page.car.dailyRate}"},
+                {"el": "span", "class": "text-xs font-mono uppercase tracking-widest opacity-70", "text": "per day"}
+              ]}
+            ]},
+            {"el": "gallery", "variant": "single", "cover": "$page.car.photo", "alt": "{$page.car.make} {$page.car.model}", "class": "rounded-lg overflow-hidden"}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-10 lg:grid-cols-[1fr_1.2fr] py-12", "children": [
+          {"el": "div", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Your dates"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Pick the day you collect and the day you bring it back. You confirm and see the total on the next step, and pay at the counter."},
+            {"el": "form", "action": {"query": "car-detail", "params": {"id": "$params.id"}}, "initial": {"startDate": "$query.startDate", "endDate": "$query.endDate"}, "class": "grid gap-3 sm:grid-cols-[1fr_1fr_auto] items-end", "children": [
+              {"el": "input", "name": "startDate", "type": "date", "label": "Pickup"},
+              {"el": "input", "name": "endDate", "type": "date", "label": "Return"},
+              {"el": "button", "action": "submit", "class": "@solidButton rounded-md", "text": "Set dates"}
+            ]},
+            {
+              "el": "a",
+              "to": {"page": "book-car", "params": {"id": "$page.car.id"}, "query": {"startDate": "$query.startDate", "endDate": "$query.endDate"}},
+              "class": "@signalButton rounded-md w-full inline-flex items-center justify-center gap-2 text-lg",
+              "children": [{"el": "icon", "icon": "KeyRound"}, "Book this car"]
+            },
+            {"el": "p", "class": "text-xs font-mono uppercase tracking-widest text-muted-foreground", "when": "signedOut", "text": "You sign in or join when you confirm. Your dates stay put."}
+          ]},
+          {"el": "div", "class": "space-y-0", "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-tight pb-2", "text": "At the counter"},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Payment"},
+              {"el": "span", "class": "font-mono text-sm", "text": "Taken at pickup, not online"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Bring"},
+              {"el": "span", "class": "font-mono text-sm", "text": "Your driving licence"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Week or longer"},
+              {"el": "span", "class": "font-mono text-sm", "text": "10% off the total"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "text": "Late back"},
+              {"el": "span", "class": "font-mono text-sm", "text": "One extra day at {money:$page.car.dailyRate}"}
+            ]},
+            {"el": "a", "to": "rental-terms", "class": "inline-block pt-4 text-sm underline underline-offset-4", "text": "Read the rental terms"}
+          ]}
+        ]}
+      ]},
+      {"id": "availability", "surface": "site", "path": "/availability", "title": "Fleet today", "layout": "wide", "view": [
+        {"el": "section", "class": "py-10 flex items-start gap-4", "children": [
+          {"el": "use", "view": "twinStripe"},
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "h1", "class": "@bigHeadline uppercase", "text": "Fleet today"},
+            {"el": "p", "class": "text-lede text-muted-foreground max-w-xl", "text": "Cars on the lot and open for booking right now, by class. Dates you pick decide which ones are free for you."}
+          ]}
+        ]},
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "rounded-lg", "children": [
+          {"el": "div", "class": "flex flex-col md:flex-row md:items-end md:justify-between gap-6", "children": [
+            {"el": "p", "class": "flex items-baseline gap-3", "children": [
+              {"el": "span", "class": "text-[clamp(5rem,14vw,11rem)] font-bold leading-none tracking-tight", "children": [{"el": "stat", "source": {"entity": "Car", "public": true}}]},
+              {"el": "span", "class": "text-xs font-mono uppercase tracking-widest opacity-70", "text": "cars bookable"}
+            ]},
+            {"el": "a", "to": "browse", "class": "@signalButton rounded-md inline-flex items-center gap-2", "children": ["Find one for your dates", {"el": "icon", "icon": "ArrowRight"}]}
+          ]}
+        ]},
+        {"el": "section", "class": "py-12 grid gap-10 md:grid-cols-[1.4fr_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "flex items-center gap-3", "children": [
+                {"el": "icon", "icon": "Car"},
+                {"el": "strong", "class": "text-xl uppercase", "text": "Economy"}
+              ]},
+              {"el": "span", "class": "text-title font-bold", "children": [
+                {"el": "stat", "source": {"entity": "Car", "public": true, "filter": {"where": {"category": "ECONOMY"}}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "flex items-center gap-3", "children": [
+                {"el": "icon", "icon": "Truck"},
+                {"el": "strong", "class": "text-xl uppercase", "text": "SUV"}
+              ]},
+              {"el": "span", "class": "text-title font-bold", "children": [
+                {"el": "stat", "source": {"entity": "Car", "public": true, "filter": {"where": {"category": "SUV"}}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "flex items-center gap-3", "children": [
+                {"el": "icon", "icon": "Bus"},
+                {"el": "strong", "class": "text-xl uppercase", "text": "Van"}
+              ]},
+              {"el": "span", "class": "text-title font-bold", "children": [
+                {"el": "stat", "source": {"entity": "Car", "public": true, "filter": {"where": {"category": "VAN"}}}}
+              ]}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "span", "class": "flex items-center gap-3", "children": [
+                {"el": "icon", "icon": "Gauge"},
+                {"el": "strong", "class": "text-xl uppercase", "text": "Automatic"}
+              ]},
+              {"el": "span", "class": "text-title font-bold", "children": [
+                {"el": "stat", "source": {
+                  "entity": "Car",
+                  "public": true,
+                  "filter": {"where": {"transmission": "AUTOMATIC"}}
+                }}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "@lightPlate bg-muted space-y-3 self-start", "children": [
+            {"el": "span", "class": "@labelPlate bg-background", "text": "Why the count moves"},
+            {"el": "p", "class": "text-sm", "text": "Cars in for maintenance drop off this count until they are back in service. A car out on a rental still counts here: whether it is free depends on your dates."},
+            {"el": "a", "to": "rental-terms", "class": "inline-block text-sm font-bold underline underline-offset-4", "text": "Rental terms"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase tracking-tight pb-6", "text": "Cheapest per day"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-4 sm:grid-cols-3",
+            "source": {"entity": "Car", "public": true, "sort": "dailyRate:asc", "limit": 3},
+            "as": "c",
+            "empty": [
+              {"el": "emptyState", "icon": "CarFront", "title": "No cars are open for booking right now", "text": "Check back later today, or browse the fleet for later dates.", "action": {"label": "Find a car", "to": "browse"}}
+            ],
+            "children": [
+              {"el": "card", "variant": "compact", "image": "$c.photo", "title": "{$c.make} {$c.model}", "subtitle": "{$c.category}, {$c.transmission}", "price": "$c.dailyRate", "priceNote": "day", "to": {"page": "car-detail", "params": {"id": "$c.registration"}}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How it works", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "twinStripe"},
+            {"el": "h1", "class": "@bigHeadline uppercase", "text": "From booking to keys"}
+          ]},
+          {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl mt-4", "text": "Book online in a couple of minutes. Everything else happens at our counter, face to face."}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "timeline", "variant": "steps", "items": [
+            {"title": "Book online", "text": "Choose a car and your pickup and return dates. You need an account to confirm."},
+            {"title": "Pay at the counter", "text": "Nothing is charged online. You pay the total when you collect the car."},
+            {"title": "Show your licence", "text": "Bring the driving licence you booked with. Drivers must be 21 or over on the pickup date."},
+            {"title": "Bring it back with the same fuel", "text": "We note the mileage and fuel at pickup and again at return."}
+          ]}
+        ]},
+        {"el": "band", "tone": "ink", "pad": "md", "children": [
+          {"el": "div", "class": "flex flex-col md:flex-row md:items-center gap-6 justify-between", "children": [
+            {"el": "div", "children": [
+              {"el": "span", "class": "@stripeTag", "text": "Late return"},
+              {"el": "p", "class": "text-title font-bold mt-3", "text": "Back after your return date? We add one extra day at the car's daily rate. Nothing more."}
+            ]},
+            {"el": "a", "to": "browse", "class": "@signalButton", "text": "Find a car"}
+          ]}
+        ]}
+      ]},
+      {"id": "rental-terms", "surface": "site", "path": "/rental-terms", "title": "Rental terms", "layout": "wide", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "children": [
+          {"el": "div", "class": "flex items-start gap-4", "children": [
+            {"el": "use", "view": "twinStripe"},
+            {"el": "div", "children": [
+              {"el": "h1", "class": "@bigHeadline uppercase", "text": "Rental terms"},
+              {"el": "p", "class": "text-lede text-muted-foreground mt-4 max-w-2xl", "text": "Five rules, written the way we'd say them at the counter."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "ol", "class": "max-w-4xl", "children": [
+            {"el": "li", "class": "@ruledRow gap-6", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "01 · Age"},
+              {"el": "p", "class": "flex-1", "text": "Every driver must be 21 or over on the pickup date. We check your date of birth when you book and again at the counter."}
+            ]},
+            {"el": "li", "class": "@ruledRow gap-6", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "02 · Licence"},
+              {"el": "p", "class": "flex-1", "text": "Give your driving licence number when you book, and bring the licence itself to pickup. No licence, no keys."}
+            ]},
+            {"el": "li", "class": "@ruledRow gap-6", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "03 · Price"},
+              {"el": "p", "class": "flex-1", "text": "You pay the car's daily rate for each day. Book 7 days or more and the whole rental is 10% off."}
+            ]},
+            {"el": "li", "class": "@ruledRow gap-6", "children": [
+              {"el": "span", "class": "@stripeTag", "text": "04 · Late"},
+              {"el": "p", "class": "flex-1", "text": "Bring the car back after your return date and we charge one extra day at the daily rate. That's it — no further penalty."}
+            ]},
+            {"el": "li", "class": "@ruledRow gap-6", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "05 · Payment"},
+              {"el": "p", "class": "flex-1", "text": "Nothing is paid online. You pay at the counter when you pick the car up."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "ink", "pad": "md", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "text-title font-bold uppercase", "text": "Read them? Pick your dates."},
+            {"el": "a", "to": "browse", "class": "@signalButton", "text": "Find a car"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "div", "class": "bg-foreground text-background p-8 md:p-14 flex flex-col justify-between gap-10", "children": [
+            {"el": "brand"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@bigHeadline uppercase", "text": "Keys are waiting."},
+              {"el": "p", "class": "mt-4 font-mono text-xs uppercase tracking-widest opacity-70", "text": "Sign in · confirm your dates · pay at the counter"}
+            ]},
+            {"el": "use", "view": "fuelNeedle"}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-8", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "h1", "class": "text-title font-bold uppercase", "text": "Sign in"},
+              {"el": "p", "class": "text-muted-foreground mt-2 mb-6", "text": "Picking up where you left off with your car and dates."},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@signalButton w-full mt-4", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "mt-6 text-sm", "children": [
+                "New here? ",
+                {"el": "a", "to": "join", "class": "font-bold underline", "text": "Create an account"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create account", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "div", "class": "bg-primary text-primary-foreground p-8 md:p-14 flex flex-col justify-between gap-10", "children": [
+            {"el": "brand"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@bigHeadline uppercase", "text": "21 or over? Licence in your wallet?"},
+              {"el": "p", "class": "mt-4 font-mono text-xs uppercase tracking-widest", "text": "That's all you need to book"}
+            ]},
+            {"el": "use", "view": "twinStripe"}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-8", "children": [
+            {"el": "div", "class": "w-full max-w-md", "children": [
+              {"el": "h1", "class": "text-title font-bold uppercase", "text": "Create account"},
+              {"el": "p", "class": "text-muted-foreground mt-2 mb-6", "text": "We ask for your licence and date of birth once, so booking takes seconds."},
+              {"el": "form", "action": {"auth": "register"}},
+              {"el": "p", "class": "mt-6 text-sm", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "login", "class": "font-bold underline", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "account-home", "surface": "account", "path": "/account", "title": "My trips", "roles": "CUSTOMER", "layout": "wide", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "div", "class": "flex items-center gap-4 pt-10", "children": [
+          {"el": "use", "view": "twinStripe"},
+          {"el": "h1", "class": "@bigHeadline uppercase", "text": "My trips"}
+        ]},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-3", "text": "Hello {$page.me.fullName}. Here is what is coming up, and what you have already driven."},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Booked and waiting", "entity": "Booking", "state": ["RESERVED"], "to": "my-bookings"},
+          {"label": "Out with you now", "entity": "Booking", "state": ["PICKED_UP"]},
+          {"label": "Past rentals", "entity": "Booking", "state": ["RETURNED"], "to": "my-bookings"}
+        ]},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-6 mt-10 pb-8", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Next pickup"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4",
+              "source": {"entity": "Booking", "filter": {"state": ["RESERVED"]}, "sort": "startDate:asc", "limit": 1},
+              "as": "n",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarClock", "title": "Nothing booked yet", "text": "Choose a car and your dates, and your next pickup shows here.", "action": {"label": "Find a car", "to": "browse"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "my-booking", "params": {"id": "$n.id"}}, "class": "@darkPlate block hover:opacity-95", "children": [
+                  {"el": "span", "class": "block text-xs font-mono uppercase tracking-widest opacity-70", "text": "Booking {$n.reference}"},
+                  {"el": "span", "class": "block text-display font-bold tracking-tight uppercase mt-2 font-mono", "text": "{$n.car}"},
+                  {"el": "span", "class": "flex flex-wrap gap-x-10 gap-y-3 mt-6", "children": [
+                    {"el": "span", "children": [
+                      {"el": "small", "class": "block text-xs font-mono uppercase tracking-widest opacity-70", "text": "Pickup"},
+                      {"el": "strong", "class": "text-title", "text": "{date:$n.startDate}"}
+                    ]},
+                    {"el": "span", "children": [
+                      {"el": "small", "class": "block text-xs font-mono uppercase tracking-widest opacity-70", "text": "Return"},
+                      {"el": "strong", "class": "text-title", "text": "{date:$n.endDate}"}
+                    ]},
+                    {"el": "span", "children": [
+                      {"el": "small", "class": "block text-xs font-mono uppercase tracking-widest opacity-70", "text": "Pay at the counter"},
+                      {"el": "strong", "class": "text-title", "text": "{money:$n.totalPrice}"}
+                    ]}
+                  ]},
+                  {"el": "span", "class": "inline-block mt-6 @stripeTag", "text": "Bring your driving licence"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "@lightPlate flex flex-col justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Another trip?"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Economy runarounds, SUVs and vans. Seven days or more takes 10% off."}
+            ]},
+            {"el": "a", "to": "browse", "class": "@signalButton text-center rounded-md", "text": "Find a car"},
+            {"el": "a", "to": "my-bookings", "class": "text-sm underline underline-offset-4", "text": "See all my bookings"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-bookings", "surface": "account", "path": "/account/bookings", "title": "My bookings", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4 pt-10", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "twinStripe"},
+            {"el": "h1", "class": "@bigHeadline uppercase", "text": "My bookings"}
+          ]},
+          {"el": "a", "to": "browse", "class": "@solidButton rounded-md", "text": "Book another car"}
+        ]},
+        {"el": "tabs", "class": "mt-8 pb-8", "param": "tab", "tabs": [
+          {"id": "upcoming", "label": "Coming up", "count": {"entity": "Booking", "filter": {"state": ["RESERVED", "PICKED_UP"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "border-t border-border",
+              "source": {"entity": "Booking", "filter": {"state": ["RESERVED", "PICKED_UP"]}, "sort": "startDate:asc", "limit": 50},
+              "as": "b",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarClock", "title": "No trips coming up", "text": "Pick a car and your dates; you pay at the counter when you collect it.", "action": {"label": "Find a car", "to": "browse"}, "variant": "dashed", "class": "mt-6"}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow flex-wrap gap-4", "children": [
+                  {"el": "a", "to": {"page": "my-booking", "params": {"id": "$b.id"}}, "class": "flex flex-wrap items-baseline gap-x-8 gap-y-1 min-w-0 hover:opacity-80", "children": [
+                    {"el": "strong", "class": "text-title font-mono uppercase tracking-tight", "text": "{$b.car}"},
+                    {"el": "span", "class": "text-sm", "text": "{date:$b.startDate} → {date:$b.endDate}"},
+                    {"el": "span", "class": "text-xs font-mono uppercase tracking-widest text-muted-foreground", "text": "{$b.reference}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-6", "children": [
+                    {"el": "div", "children": [{"el": "status", "value": "$b.state", "audience": "customer"}]},
+                    {"el": "span", "class": "font-bold", "text": "{money:$b.totalPrice}"},
+                    {"el": "button", "action": {"transition": "bookingFlow.cancel", "record": "$b"}, "class": "@ghostButton rounded-md text-sm", "text": "Cancel", "pendingText": "Cancelling…"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "past", "label": "Driven", "count": {"entity": "Booking", "filter": {"state": ["RETURNED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "variant": "cards",
+              "source": {"entity": "Booking", "filter": {"state": ["RETURNED"]}, "sort": "startDate:desc", "limit": 50},
+              "as": "b",
+              "caption": "Past rentals",
+              "columns": [
+                {"label": "Car", "value": "{$b.car}"},
+                {"label": "Dates", "value": "{date:$b.startDate} – {date:$b.endDate}"},
+                {"label": "Reference", "value": "{$b.reference}", "hide": "md"},
+                {"label": "Paid", "value": "{money:$b.totalPrice}", "align": "end"}
+              ],
+              "to": {"page": "my-booking", "params": {"id": "$b.id"}},
+              "empty": "No finished rentals yet. Once you bring a car back it shows here."
+            }
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "children": [
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Booking", "filter": {"state": ["CANCELLED"]}, "sort": "startDate:desc", "limit": 50},
+              "as": "b",
+              "caption": "Cancelled bookings",
+              "columns": [
+                {"label": "Car", "value": "{$b.car}"},
+                {"label": "Dates", "value": "{date:$b.startDate} – {date:$b.endDate}"},
+                {"label": "Reference", "value": "{$b.reference}"}
+              ],
+              "to": {"page": "my-booking", "params": {"id": "$b.id"}},
+              "empty": "Nothing cancelled. Good."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-booking", "surface": "account", "path": "/account/bookings/[id]", "title": "Booking {$page.b.reference}", "roles": "CUSTOMER", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "a", "to": "my-bookings", "class": "inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-muted-foreground mt-8", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my bookings"]},
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "rounded-lg mt-4", "label": "Booking summary", "children": [
+          {"el": "div", "class": "flex flex-wrap items-start justify-between gap-6 px-2 md:px-6", "children": [
+            {"el": "div", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "use", "view": "twinStripe"},
+                {"el": "h1", "class": "@bigHeadline uppercase font-mono", "text": "{$page.b.reference}"}
+              ]},
+              {"el": "div", "class": "mt-4", "children": [
+                {"el": "status", "value": "$page.b.state", "audience": "customer", "size": "lg"}
+              ]},
+              {"el": "p", "class": "text-title mt-6", "text": "{date:$page.b.startDate} → {date:$page.b.endDate}"},
+              {"el": "p", "class": "text-xs font-mono uppercase tracking-widest opacity-70 mt-2", "text": "Car {$page.b.car}"}
+            ]},
+            {"el": "div", "class": "flex flex-col items-start gap-3", "children": [
+              {"el": "p", "class": "text-xs font-mono uppercase tracking-widest opacity-70", "text": "To pay at the counter"},
+              {"el": "p", "class": "text-display font-bold tracking-tight", "text": "{money:$page.b.totalPrice}"},
+              {"el": "button", "when": {"$page.b.state": "RESERVED"}, "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "class": "@signalButton rounded-md", "text": "Cancel booking", "pendingText": "Cancelling…"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-10 mt-10 pb-8", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "The rental"},
+              {"el": "facts", "class": "mt-4", "record": "$page.b", "fields": ["car", "startDate", "endDate", "actualReturnDate", "totalPrice", "lateFee"]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+                {"el": "h2", "class": "@labelPlate", "text": "Mileage and fuel"},
+                {"el": "use", "view": "fuelNeedle"}
+              ]},
+              {"el": "p", "when": {"$page.b.state": "RESERVED"}, "class": "text-sm text-muted-foreground mt-3", "text": "The counter writes these down when you collect the car, and again when you bring it back. Return it with the same fuel level."},
+              {"el": "facts", "class": "mt-4", "variant": "tiles", "record": "$page.b", "fields": ["pickupMileage", "pickupFuel", "returnMileage", "returnFuel"]}
+            ]},
+            {"el": "section", "when": {"$page.b.notes": {"isNull": false}}, "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Notes"},
+              {"el": "p", "class": "mt-4 whitespace-pre-line", "text": "{$page.b.notes}"}
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "What has happened"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "b",
+              "workflow": "bookingFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "book-car", "surface": "account", "path": "/account/book/[id]", "title": "Book this car", "roles": "CUSTOMER", "layout": "wide", "query": {"startDate": "date", "endDate": "date"}, "load": {"car": {"entity": "Car", "by": {"id": "$param.id"}}, "me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "rounded-lg mt-8 mb-8", "children": [
+          {"el": "div", "class": "max-w-2xl mx-auto bg-card text-foreground border border-border rounded-lg p-6 md:p-10 shadow-sm", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "use", "view": "twinStripe"},
+              {"el": "h1", "class": "text-title font-bold uppercase tracking-tight", "text": "Book this car"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4 mt-6 pb-6 border-b border-border", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-xl font-bold", "text": "{$page.car.make} {$page.car.model}"},
+                {"el": "p", "class": "@labelPlate mt-2", "text": "{$page.car.registration}"},
+                {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "{$page.car.category} · {plural:$page.car.seats|# seat|# seats} · {$page.car.transmission}"}
+              ]},
+              {"el": "p", "class": "text-right", "children": [
+                {"el": "strong", "class": "text-display font-bold tracking-tight", "text": "{money:$page.car.dailyRate}"},
+                {"el": "small", "class": "text-xs font-mono uppercase tracking-widest text-muted-foreground ml-1", "text": "a day"}
+              ]}
+            ]},
+            {"el": "form", "class": "mt-6 space-y-5", "action": {"procedure": "book"}, "initial": {"car": "$page.car", "startDate": "$query.startDate", "endDate": "$query.endDate"}, "onDone": {"to": "my-bookings"}, "children": [
+              {"el": "div", "class": "grid grid-cols-1 sm:grid-cols-2 gap-4", "children": [
+                {"el": "field", "name": "startDate", "label": "Pickup date"},
+                {"el": "field", "name": "endDate", "label": "Return date"}
+              ]},
+              {"el": "field", "name": "notes", "label": "Anything the counter should know", "hint": "Optional: a rough pickup time, a child seat question.", "rows": 3},
+              {"el": "div", "class": "@figureLine flex-wrap", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-xs font-mono uppercase tracking-widest text-muted-foreground", "text": "Driver"},
+                  {"el": "p", "class": "font-bold", "text": "{$page.me.fullName}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-xs font-mono uppercase tracking-widest text-muted-foreground", "text": "Licence"},
+                  {"el": "p", "class": "font-mono font-bold", "text": "{$page.me.licenceNumber}"}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-xs font-mono uppercase tracking-widest text-muted-foreground", "text": "Born"},
+                  {"el": "p", "class": "font-bold", "text": "{date:$page.me.dateOfBirth}"}
+                ]}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Drivers must be 21 or over on the pickup date. Wrong licence or birth date? ",
+                {"el": "a", "to": "my-profile", "class": "underline underline-offset-4 text-foreground", "text": "Update my details"},
+                " before you confirm."
+              ]},
+              {"el": "div", "class": "@lightPlate bg-muted border-0 space-y-1", "children": [
+                {"el": "p", "class": "font-bold", "text": "Days × {money:$page.car.dailyRate}, with 10% off for 7 days or more."},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your total shows on the booking once you confirm. Nothing is charged online: you pay at the counter when you collect the keys."}
+              ]},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@signalButton w-full rounded-md", "text": "Confirm booking", "pendingText": "Booking…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-profile", "surface": "account", "path": "/account/profile", "title": "My details", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Keep your licence details current so pickup is quick."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "CustomerProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone", "licenceNumber", "dateOfBirth"]
+        }}
+      ]},
+      {"id": "today", "surface": "desk", "path": "/desk", "title": "Today", "roles": "COUNTER_STAFF|OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "band", "tone": "ink", "pad": "md", "class": "rounded-lg", "label": "Today at the counter", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-6 flex-wrap", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "use", "view": "twinStripe"},
+              {"el": "h1", "class": "@bigHeadline uppercase", "text": "Counter"}
+            ]},
+            {"el": "a", "to": "booking-new", "class": "@signalButton rounded-md", "text": "Walk-in booking"}
+          ]},
+          {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+            {"label": "Cars out now", "entity": "Booking", "state": ["PICKED_UP"]},
+            {"label": "Pickups due today", "entity": "Booking", "state": ["RESERVED"], "period": "today", "to": "bookings"},
+            {"label": "Reserved ahead", "entity": "Booking", "state": ["RESERVED"]},
+            {"label": "Cars in the workshop", "entity": "Car", "state": ["IN_MAINTENANCE"], "to": "cars"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8", "children": [
+          {"el": "aside", "class": "lg:order-2 flex flex-col gap-3", "children": [
+            {"el": "div", "class": "rounded-lg border-2 border-primary p-5", "children": [
+              {"el": "span", "class": "@stripeTag", "text": "Late"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Past their return date and still out. One extra day at the daily rate is added when you check them in."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-3 flex flex-col",
+                "live": 30,
+                "source": {"entity": "Booking", "filter": {"state": ["PICKED_UP"]}, "sort": "endDate:asc", "limit": 50},
+                "as": "l",
+                "children": [
+                  {"el": "li", "when": {"$l.endDate": {"lt": "$now"}}, "class": "py-3 border-b border-border", "children": [
+                    {"el": "a", "to": {"page": "booking", "params": {"id": "$l.id"}}, "class": "flex items-baseline justify-between gap-3", "children": [
+                      {"el": "strong", "text": "{$l.car}"},
+                      {"el": "time", "class": "font-mono text-xs uppercase text-primary font-bold", "text": "Due {date:$l.endDate}"}
+                    ]},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$l.customer} · {$l.reference}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No cars are out, so none are late."}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "div", "class": "lg:col-span-2 lg:order-1", "children": [
+            {"el": "tabs", "variant": "underline", "param": "desk", "tabs": [
+              {"id": "out", "label": "Going out", "icon": "KeyRound", "count": {"entity": "Booking", "filter": {"state": ["RESERVED"]}, "range": {"days": 1}}, "children": [
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "live": 30,
+                  "source": {"entity": "Booking", "filter": {"state": ["RESERVED"]}, "range": {"days": 1}, "sort": "startDate:asc", "limit": 50},
+                  "as": "b",
+                  "empty": [
+                    {"el": "emptyState", "icon": "KeyRound", "title": "No pickups left for today", "text": "Every car booked for today has gone out. Check the calendar for tomorrow.", "action": {"label": "Open the fleet calendar", "to": "fleet-calendar"}, "variant": "dashed"}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "@ruledRow gap-4 flex-wrap", "children": [
+                      {"el": "a", "to": {"page": "booking", "params": {"id": "$b.id"}}, "class": "flex flex-col min-w-0", "children": [
+                        {"el": "span", "class": "font-mono text-xs uppercase tracking-widest text-muted-foreground", "text": "{$b.reference} · {$b.car}"},
+                        {"el": "strong", "class": "text-lg", "text": "{$b.customer}"},
+                        {"el": "span", "class": "text-sm text-muted-foreground", "text": "Back {date:$b.endDate} · take {money:$b.totalPrice} at the counter"}
+                      ]},
+                      {
+                        "el": "dialog",
+                        "title": "Hand over {$b.reference}",
+                        "description": "Read the odometer and the fuel gauge before the keys go.",
+                        "trigger": [
+                          {"el": "span", "class": "@signalButton rounded-md inline-flex items-center", "text": "Mark picked up"}
+                        ],
+                        "children": [
+                          {"el": "form", "action": {"transition": "bookingFlow.pickUp", "record": "$b"}, "fields": ["pickupMileage", "pickupFuel"], "submit": "Hand over the keys"}
+                        ]
+                      }
+                    ]}
+                  ]
+                }
+              ]},
+              {"id": "back", "label": "Coming back", "icon": "CornerDownLeft", "count": {"entity": "Booking", "filter": {"state": ["PICKED_UP"]}}, "children": [
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "live": 30,
+                  "source": {"entity": "Booking", "filter": {"state": ["PICKED_UP"]}, "sort": "endDate:asc", "limit": 50},
+                  "as": "r",
+                  "empty": [
+                    {"el": "emptyState", "icon": "CarFront", "title": "Every car is on the lot", "text": "Nothing is out right now. Cars you hand over appear here until they come back.", "variant": "dashed"}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "@ruledRow gap-4 flex-wrap", "children": [
+                      {"el": "a", "to": {"page": "booking", "params": {"id": "$r.id"}}, "class": "flex flex-col min-w-0", "children": [
+                        {"el": "span", "class": "font-mono text-xs uppercase tracking-widest text-muted-foreground", "text": "{$r.reference} · {$r.car}"},
+                        {"el": "strong", "class": "text-lg", "text": "{$r.customer}"},
+                        {"el": "span", "class": "text-sm text-muted-foreground", "classIf": [{"when": {"$r.endDate": {"lt": "$now"}}, "class": "text-primary font-bold"}], "text": "Due back {date:$r.endDate} · left with {$r.pickupFuel} tank, {$r.pickupMileage} mi"}
+                      ]},
+                      {
+                        "el": "dialog",
+                        "title": "Check in {$r.reference}",
+                        "description": "Record the reading and the day it came back.",
+                        "trigger": [
+                          {"el": "span", "class": "@solidButton rounded-md inline-flex items-center", "text": "Mark returned"}
+                        ],
+                        "children": [
+                          {"el": "form", "action": {"transition": "bookingFlow.returnCar", "record": "$r"}, "fields": ["returnMileage", "returnFuel", "actualReturnDate"], "submit": "Take the keys back"}
+                        ]
+                      }
+                    ]}
+                  ]
+                }
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "fleet-calendar", "surface": "desk", "path": "/desk/calendar", "title": "Fleet calendar", "roles": "COUNTER_STAFF|OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Fleet calendar", "lead": "Every car, one row each. Open a bar to see the booking.", "actions": [{"label": "New booking", "to": "booking-new", "icon": "CirclePlus"}]},
+        {
+          "el": "each",
+          "as": "day",
+          "groupBy": {"day": "startDate"},
+          "source": {"entity": "Booking", "filter": {"state": ["RESERVED", "PICKED_UP", "RETURNED"]}, "sort": "startDate:asc", "limit": 100},
+          "live": 60,
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarRange", "title": "No bookings yet", "text": "New bookings show up here by pickup day.", "action": {"label": "New booking", "to": "booking-new"}}
+          ],
+          "children": [
+            {"el": "h2", "class": "text-title font-bold uppercase tracking-tight mt-6 mb-2", "text": "{weekday:$day.date} · {date:$day.date}"},
+            {"el": "each", "tag": "div", "source": "$day.items", "as": "b", "children": [
+              {"el": "a", "class": "@ruledRow", "to": {"page": "booking", "params": {"id": "$b.id"}}, "children": [
+                {"el": "span", "class": "@labelPlate", "text": "{$b.reference}"},
+                {"el": "span", "class": "flex-1 px-4", "text": "{$b.car} · {$b.customer}"},
+                {"el": "span", "class": "text-sm font-mono", "text": "{date:$b.startDate} – {date:$b.endDate}"},
+                {"el": "span", "class": "@stripeTag ml-3", "text": "{$b.state}"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase tracking-tight mb-2", "text": "Off the road"},
+          {"el": "p", "class": "text-muted-foreground mb-4", "text": "Cars in maintenance can't be booked until they're back in service."},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Car", "filter": {"state": ["IN_MAINTENANCE"]}, "limit": 30},
+            "as": "c",
+            "children": [
+              {"el": "a", "class": "@ruledRow", "to": {"page": "car", "params": {"id": "$c.id"}}, "children": [
+                {"el": "span", "class": "@labelPlate", "text": "{$c.registration}"},
+                {"el": "span", "class": "flex-1 px-4", "text": "{$c.make} {$c.model}"},
+                {"el": "span", "class": "@stripeTag", "text": "In maintenance"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Wrench", "title": "Every car is on the road", "text": "When someone marks a car in maintenance it shows up here.", "action": {"label": "Open the fleet", "to": "cars"}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "bookings", "surface": "desk", "path": "/desk/bookings", "title": "Bookings", "roles": "COUNTER_STAFF|OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every reservation, pickup and return.", "actions": [{"label": "New booking", "to": "booking-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Booking",
+          "titleField": "reference",
+          "fields": ["customer", "car", "startDate"],
+          "rowLink": {"page": "booking"},
+          "sort": "startDate:desc"
+        }}
+      ]},
+      {"id": "booking", "surface": "desk", "path": "/desk/bookings/[id]", "title": "Booking {$page.b.reference}", "roles": "COUNTER_STAFF|OWNER|ADMIN", "layout": "wide", "load": {"b": {"entity": "Booking", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "a", "class": "inline-flex items-center gap-2 text-sm text-muted-foreground mb-4", "to": "bookings", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All bookings"]},
+        {"el": "band", "tone": "ink", "pad": "md", "class": "rounded-lg", "children": [
+          {"el": "div", "class": "flex flex-col md:flex-row md:items-end md:justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "use", "view": "twinStripe"},
+                {"el": "span", "class": "@labelPlate", "text": "{$page.b.car}"}
+              ]},
+              {"el": "h1", "class": "@bigHeadline uppercase mt-3", "text": "{$page.b.reference}"},
+              {"el": "p", "class": "font-mono uppercase tracking-widest text-sm mt-2", "text": "{date:$page.b.startDate} → {date:$page.b.endDate} · {$page.b.customer}"}
+            ]},
+            {"el": "div", "class": "text-lg", "children": [{"el": "status", "value": "$page.b.state", "size": "lg"}]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8", "children": [
+          {"el": "div", "class": "lg:col-span-2 space-y-10", "children": [
+            {"el": "section", "when": {"$page.b.state": "RESERVED"}, "class": "@lightPlate", "children": [
+              {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Hand over the keys"},
+              {"el": "p", "class": "text-muted-foreground mb-4", "text": "Read the odometer and the fuel gauge before the customer drives off. Take payment of {money:$page.b.totalPrice} at the counter."},
+              {
+                "el": "form",
+                "action": {"transition": "bookingFlow.pickUp", "record": "$page.b"},
+                "columns": 2,
+                "fields": [
+                  {"name": "pickupMileage", "label": "Mileage at pickup"},
+                  {"name": "pickupFuel", "label": "Fuel at pickup", "type": "pills"}
+                ],
+                "submit": "Mark picked up"
+              }
+            ]},
+            {"el": "section", "when": {"$page.b.state": "PICKED_UP"}, "class": "@lightPlate", "children": [
+              {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Take the car back"},
+              {"el": "p", "class": "text-muted-foreground mb-4", "text": "Due back {date:$page.b.endDate}. A later return date adds one extra day at the daily rate."},
+              {
+                "el": "form",
+                "action": {"transition": "bookingFlow.returnCar", "record": "$page.b"},
+                "columns": 2,
+                "fields": [
+                  {"name": "returnMileage", "label": "Mileage at return"},
+                  {"name": "returnFuel", "label": "Fuel at return", "type": "pills"},
+                  {"name": "actualReturnDate", "label": "Actual return date"}
+                ],
+                "submit": "Mark returned"
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-bold uppercase tracking-tight mb-2", "text": "Readings"},
+              {"el": "div", "class": "flex items-start gap-6", "children": [
+                {"el": "use", "view": "fuelNeedle"},
+                {"el": "facts", "class": "flex-1", "record": "$page.b", "fields": [
+                  "pickupMileage",
+                  "pickupFuel",
+                  "returnMileage",
+                  "returnFuel",
+                  "actualReturnDate"
+                ]}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-bold uppercase tracking-tight mb-2", "text": "History"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "b",
+                "workflow": "bookingFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@darkPlate", "children": [
+              {"el": "p", "class": "font-mono uppercase tracking-widest text-xs", "text": "To pay at the counter"},
+              {"el": "p", "class": "text-display font-bold", "text": "{money:$page.b.totalPrice}"},
+              {"el": "p", "class": "font-mono text-sm mt-2", "when": {"$page.b.lateFee": {"gt": 0}}, "text": "Late charge {money:$page.b.lateFee}"}
+            ]},
+            {"el": "facts", "record": "$page.b", "fields": ["customer", "car", "startDate", "endDate", "notes"]},
+            {"el": "button", "class": "@ghostButton w-full", "action": {"transition": "bookingFlow.cancel", "record": "$page.b"}, "text": "Cancel booking", "pendingText": "Cancelling…"}
+          ]}
+        ]}
+      ]},
+      {"id": "booking-new", "surface": "desk", "path": "/desk/bookings/new", "title": "New booking", "roles": "COUNTER_STAFF|OWNER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "bookings", "label": "Bookings"}, "lead": "Book a car for a walk-in or phone customer."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Booking",
+            "mode": "create",
+            "fields": ["customer", "car", "startDate", "endDate", "notes"],
+            "onSuccess": {"page": "bookings"}
+          }}
+        ]}
+      ]},
+      {"id": "cars", "surface": "desk", "path": "/desk/cars", "title": "Fleet", "roles": "COUNTER_STAFF|OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every car and whether it can be booked.", "actions": [{"label": "New car", "to": "car-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Car",
+          "titleField": "photo",
+          "fields": ["registration", "make", "model"],
+          "image": "photo",
+          "rowLink": {"page": "car"}
+        }}
+      ]},
+      {"id": "car", "surface": "desk", "path": "/desk/cars/[id]", "title": "Car", "roles": "COUNTER_STAFF|OWNER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Car", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": "cars", "label": "Fleet"},
+            "title": "{$page.r.registration}",
+            "lead": "Details and condition of this car.",
+            "actions": [
+              {"label": "Edit", "to": {"page": "car-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+            ],
+            "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+          },
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "carFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "carFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "car-new", "surface": "desk", "path": "/desk/cars/new", "title": "Add a car", "roles": "OWNER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "cars", "label": "Fleet"}, "lead": "Put a new car in the fleet."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Car",
+            "mode": "create",
+            "fields": ["registration", "make", "model", "category", "seats", "transmission", "dailyRate", "currentMileage", "photo", "active"],
+            "onSuccess": {"page": "cars"}
+          }}
+        ]}
+      ]},
+      {"id": "car-edit", "surface": "desk", "path": "/desk/cars/[id]/edit", "title": "Edit car", "roles": "OWNER|ADMIN", "layout": "narrow", "load": {"r": {"entity": "Car", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "cars", "label": "Fleet"}, "lead": "Update rates and details."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Car",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["registration", "make", "model", "category", "seats", "transmission", "dailyRate", "currentMileage", "photo", "active"],
+            "onSuccess": {"page": "cars"}
+          }}
+        ]}
+      ]},
+      {"id": "customers", "surface": "desk", "path": "/desk/customers", "title": "Customers", "roles": "COUNTER_STAFF|OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "People who have booked with you.", "actions": [{"label": "New customer profile", "to": "customer-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "CustomerProfile",
+          "titleField": "fullName",
+          "fields": ["email", "phone", "licenceNumber"],
+          "rowLink": {"page": "customer"}
+        }}
+      ]},
+      {"id": "customer", "surface": "desk", "path": "/desk/customers/[id]", "title": "Customer", "roles": "COUNTER_STAFF|OWNER|ADMIN", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "title": "{$page.r.fullName}", "lead": "Who they are and what they have rented."}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "bookings",
+            "columns": ["reference", "car", "startDate", "endDate", "state", "totalPrice"],
+            "title": "Bookings"
+          }}
+        ]}
+      ]},
+      {"id": "customer-new", "surface": "desk", "path": "/desk/customers/new", "title": "Add a customer", "roles": "COUNTER_STAFF|OWNER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "lead": "Add someone who is booking in person."},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "CustomerProfile",
+            "mode": "create",
+            "fields": ["user", "fullName", "email", "phone", "licenceNumber", "dateOfBirth"],
+            "onSuccess": {"page": "customers"}
+          }}
+        ]}
+      ]},
+      {"id": "owner-dashboard", "surface": "desk", "path": "/desk/overview", "title": "Business overview", "roles": "OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Business overview", "lead": "Bookings, takings and how hard each car is working.", "actions": [
+          {"label": "Weekly summary", "to": "weekly-report", "icon": "FileBarChart", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Out on the road", "entity": "Booking", "state": ["PICKED_UP"]},
+          {"label": "Reserved ahead", "entity": "Booking", "state": ["RESERVED"], "to": "bookings"},
+          {"label": "Bookings, 30 days", "entity": "Booking", "period": "30d", "compare": true},
+          {"label": "Takings, 30 days", "entity": "Booking", "state": ["RETURNED"], "metric": "sum.totalPrice", "period": "30d", "format": "money", "compare": true}
+        ]},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-5 gap-8 mt-8", "children": [
+          {"el": "div", "class": "lg:col-span-3 space-y-8", "children": [
+            {"el": "chart", "source": {"entity": "Booking", "limit": 100}, "field": "count", "date": "startDate", "by": "week", "periods": 12, "mark": "column", "title": "Bookings per week", "compare": true},
+            {
+              "el": "chart",
+              "variant": "card",
+              "type": "bars",
+              "group": "car",
+              "source": {"entity": "Booking", "filter": {"state": ["PICKED_UP", "RETURNED"]}, "limit": 100},
+              "field": "count",
+              "title": "Rentals per car"
+            }
+          ]},
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "div", "class": "flex items-center gap-3 mb-3", "children": [
+              {"el": "use", "view": "twinStripe"},
+              {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Out now"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Booking", "filter": {"state": ["PICKED_UP"]}, "sort": "endDate:asc", "limit": 30},
+              "as": "r",
+              "columns": [
+                {"label": "Car", "value": "{$r.car}"},
+                {"label": "Customer", "value": "{$r.customer}"},
+                {"label": "Due back", "value": "{date:$r.endDate}"}
+              ],
+              "to": {"page": "booking", "params": {"id": "$r.id"}},
+              "empty": "No cars are out right now. Pickups made at the counter show here.",
+              "caption": "Cars out now"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "weekly-report", "surface": "desk", "path": "/desk/weekly-summary", "title": "Weekly summary", "roles": "OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Business", "title": "The last seven days", "lead": "Bookings made, money taken at the counter, and which cars earned it.", "children": [{"el": "use", "view": "twinStripe"}]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Revenue booked", "entity": "Booking", "metric": "sum.totalPrice", "period": "7d", "format": "money", "compare": true},
+          {"label": "Bookings", "entity": "Booking", "period": "7d", "compare": true},
+          {"label": "Late charges", "entity": "Booking", "metric": "sum.lateFee", "period": "7d", "format": "money"},
+          {"label": "Cancelled", "entity": "Booking", "state": ["CANCELLED"], "period": "7d"}
+        ]},
+        {"el": "div", "class": "grid grid-cols-1 lg:grid-cols-5 gap-8 mt-10", "children": [
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {
+              "el": "chart",
+              "type": "bars",
+              "group": "car",
+              "source": {"entity": "Booking", "filter": {"state": ["RESERVED", "PICKED_UP", "RETURNED"]}, "limit": 100},
+              "field": "count",
+              "title": "Bookings per car",
+              "variant": "card"
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {
+              "el": "chart",
+              "source": {"entity": "Booking", "filter": {"state": ["RESERVED", "PICKED_UP", "RETURNED"]}, "limit": 100},
+              "field": "totalPrice",
+              "date": "startDate",
+              "by": "day",
+              "periods": 7,
+              "mark": "column",
+              "format": "money",
+              "title": "Revenue by pickup day",
+              "compare": true,
+              "variant": "card"
+            }
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-10 rounded-lg", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase tracking-tight mb-4", "text": "Every rental, newest pickup first"},
+          {
+            "el": "dataTable",
+            "variant": "lined",
+            "source": {"entity": "Booking", "sort": "startDate:desc", "limit": 50},
+            "as": "b",
+            "caption": "Bookings",
+            "columns": [
+              {"label": "Car", "value": "{$b.car}"},
+              {"label": "Reference", "value": "{$b.reference}", "hide": "sm"},
+              {"label": "Dates", "value": "{date:$b.startDate} – {date:$b.endDate}"},
+              {"label": "Late charge", "value": "{money:$b.lateFee}", "align": "end", "hide": "md"},
+              {"label": "Total", "value": "{money:$b.totalPrice}", "align": "end"},
+              {"label": "Status", "status": "$b.state"}
+            ],
+            "to": {"page": "booking", "params": {"id": "$b.id"}},
+            "empty": "No bookings yet. They appear here as customers book online or at the counter."
+          }
+        ]}
+      ]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/profile", "title": "My settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Me", "title": "My settings", "children": [{"el": "use", "view": "twinStripe"}]},
+        {"el": "section", "class": "@darkPlate mt-6", "children": [
+          {"el": "p", "class": "font-mono text-xs uppercase tracking-widest opacity-70", "text": "Signed in at the counter as"},
+          {"el": "p", "class": "text-display font-bold uppercase tracking-tight leading-none mt-2", "text": "{$user.fullName}"},
+          {"el": "p", "class": "font-mono text-sm mt-3", "text": "{$user.email}"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Display"},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-bold", "text": "Light or dark"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Dark is easier on the eyes on a late shift. Saved on this device."}
+            ]},
+            {"el": "themeToggle", "variant": "segmented"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-bold uppercase tracking-tight", "text": "Name and password"},
+          {"el": "p", "class": "text-muted-foreground mt-2", "text": "Your name and sign-in are set on your staff account. Ask the owner if either needs changing."},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "button", "action": "signOut", "class": "@ghostButton rounded-md", "text": "Sign out of the desk"}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "fuelNeedle": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M12 70 A 36 36 0 0 1 84 70", "fill": "none", "stroke": "foreground", "strokeWidth": 4},
+          {"kind": "line", "x1": 48, "y1": 70, "x2": 68, "y2": 38, "stroke": "primary", "strokeWidth": 4, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 70, "r": 6, "fill": "foreground", "stroke": "none"},
+          {"kind": "text", "x": 12, "y": 88, "text": "E", "size": 10, "weight": 700, "fill": "foreground"},
+          {"kind": "text", "x": 84, "y": 88, "text": "F", "size": 10, "weight": 700, "anchor": "end", "fill": "foreground"}
+        ]}
+      ],
+      "twinStripe": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polygon", "points": "30,0 46,0 16,96 0,96", "fill": "primary", "stroke": "none"},
+          {"kind": "polygon", "points": "54,0 62,0 32,96 24,96", "fill": "foreground", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-4 md:px-6 py-24 space-y-6", "children": [
+        {"el": "span", "class": "@labelPlate", "text": "Plate not found: 404"},
+        {"el": "h1", "class": "@bigHeadline uppercase", "text": "Wrong turn."},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "That page isn't on our lot. The cars are, though."},
+        {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "browse", "class": "@signalButton rounded-md", "text": "Find a car"},
+          {"el": "a", "to": "home", "class": "@ghostButton rounded-md", "text": "Back to the start"}
+        ]}
+      ]}
+    ]
+  }
+}

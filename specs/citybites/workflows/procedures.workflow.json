@@ -1,0 +1,22 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "reportLocation",
+    "label": "Report my position",
+    "roles": "COURIER",
+    "input": {"latitude": {"type": "int", "required": true, "label": "Latitude"}, "longitude": {"type": "int", "required": true, "label": "Longitude"}},
+    "steps": [
+      {
+        "update": "Courier",
+        "where": {"id": "$actor.courier.id"},
+        "set": {"latitude": "$input.latitude", "longitude": "$input.longitude", "locationUpdatedAt": "$now"},
+        "require": true,
+        "message": "No courier profile."
+      }
+    ],
+    "implements": ["R23"]
+  },
+  {"name": "setPrice", "label": "Change price", "subject": "MenuItem", "roles": "RESTAURANT", "input": {"price": {"type": "money", "required": true, "min": 1, "label": "Price"}}, "steps": [{"set": {"price": "$input.price"}}], "ui": {"successToast": "Price updated."}, "implements": ["R11"]},
+  {"name": "setQuantity", "label": "Change quantity", "subject": "CartItem", "roles": "CUSTOMER", "input": {"quantity": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Quantity"}}, "steps": [{"set": {"quantity": "$input.quantity"}}], "implements": [
+    "R7"
+  ]}
+]}

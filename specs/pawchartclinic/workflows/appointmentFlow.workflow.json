@@ -1,0 +1,168 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "CONFIRMED",
+  "states": ["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": "CONFIRMED", "to": "CHECKED_IN", "roles": "FRONT_DESK", "implements": ["R22"]},
+    {"action": "startConsultation", "label": "Start consultation", "from": "CHECKED_IN", "to": "IN_CONSULTATION", "roles": "VET", "implements": ["R22"]},
+    {
+      "action": "complete",
+      "label": "Complete visit",
+      "from": "IN_CONSULTATION",
+      "to": "COMPLETED",
+      "roles": "VET",
+      "pre": {"exists": [
+        {"entity": "MedicalRecord", "where": {"appointment": "$row.id"}, "message": "Write the medical record for this visit first."}
+      ]},
+      "implements": ["R8", "R22"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": "CONFIRMED",
+      "to": "CANCELLED",
+      "roles": "PET_OWNER|FRONT_DESK",
+      "pre": {"requireNote": "Why is it being cancelled?", "where": [
+        {
+          "test": {"any": [{"$actor.role": "FRONT_DESK"}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT4H"]}}}]},
+          "message": "Owners can only cancel more than 4 hours before the visit. Please call the front desk."
+        }
+      ]},
+      "effects": [{"use": "tellOwner", "with": {"text": "Your appointment was cancelled"}}],
+      "ui": {"confirm": "Cancel this appointment?", "danger": true},
+      "implements": ["R9", "R13"]
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": "CONFIRMED",
+      "to": "NO_SHOW",
+      "roles": "FRONT_DESK",
+      "pre": {"where": [{"test": {"$row.startsAt": {"lt": "$now"}}, "message": "The visit has not started yet."}]},
+      "effects": [
+        {"find": "Pet", "id": "$row.pet", "as": "np"},
+        {"adjust": "Owner", "id": "$np.owner", "field": "noShowCount", "by": 1, "min": 0, "message": "Could not count the no-show."}
+      ],
+      "implements": ["R11", "R22", "R27"]
+    },
+    {
+      "action": "reschedule",
+      "label": "Reschedule",
+      "from": "CONFIRMED",
+      "to": "CONFIRMED",
+      "roles": "PET_OWNER|FRONT_DESK",
+      "input": {"vet": {"type": "ref", "entity": "VetProfile", "required": true, "label": "Vet"}, "startsAt": {"type": "datetime", "required": true, "label": "New start"}},
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$actor.role": "FRONT_DESK"}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT4H"]}}}]},
+          "message": "Owners can only reschedule more than 4 hours before the visit. Please call the front desk."
+        },
+        {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "That time has already passed."}
+      ]},
+      "effects": [
+        {"update": "VetProfile", "where": {"id": "$input.vet"}, "set": {"diaryStamp": "$now"}, "require": true, "message": "That vet's diary is busy, try again."},
+        {"find": "VetProfile", "id": "$input.vet", "as": "nv"},
+        {"set": {"slotValid": {"call": "slotOk", "args": ["$input.startsAt", "$nv.workingDays"]}}},
+        {"find": "Appointment", "id": "$row.id", "as": "chk"},
+        {"assert": {"$chk.slotValid": true}, "message": "Pick a 20-minute slot (on the hour, :20 or :40) inside the vet's working hours."},
+        {
+          "find": "Appointment",
+          "where": {"id": {"ne": "$row.id"}, "vet": "$input.vet", "state": ["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION"], "startsAt": {"lt": {"shift": ["$input.startsAt", "PT20M"]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That slot is not free for this vet."},
+        {"set": {
+          "vet": "$input.vet",
+          "startsAt": "$input.startsAt",
+          "endsAt": {"shift": ["$input.startsAt", "PT20M"]}
+        }},
+        {"use": "tellOwner", "with": {"text": "Your appointment was moved"}}
+      ],
+      "implements": ["R1", "R2", "R3", "R5", "R10", "R13"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "bookVisit",
+      "label": "Book a visit",
+      "roles": "PET_OWNER|FRONT_DESK",
+      "input": {"pet": {"type": "ref", "entity": "Pet", "required": true, "label": "Pet"}, "vet": {"type": "ref", "entity": "VetProfile", "required": true, "label": "Vet"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts at"}, "reason": {"type": "enumOf", "of": "Appointment.reason", "required": true, "label": "Reason"}, "notes": {
+        "type": "text",
+        "label": "Notes"
+      }},
+      "pre": {"where": [{"test": {"$input.startsAt": {"gt": "$now"}}, "message": "That time has already passed."}]},
+      "steps": [
+        {"find": "Pet", "id": "$input.pet", "as": "p"},
+        {"assert": {"any": [{"$actor.role": "FRONT_DESK"}, {"$p.owner": "$actor.owner.id"}]}, "message": "You can only book visits for your own pets.", "status": 403},
+        {"update": "VetProfile", "where": {"id": "$input.vet"}, "set": {"diaryStamp": "$now"}, "require": true, "message": "That vet's diary is busy, try again."},
+        {"find": "VetProfile", "id": "$input.vet", "as": "v"},
+        {
+          "find": "Appointment",
+          "where": {"vet": "$input.vet", "state": ["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION"], "startsAt": {"lt": {"shift": ["$input.startsAt", "PT20M"]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That slot is not free for this vet."},
+        {
+          "create": "Appointment",
+          "data": {"pet": "$input.pet", "vet": "$input.vet", "startsAt": "$input.startsAt", "endsAt": {"shift": ["$input.startsAt", "PT20M"]}, "durationMinutes": 20, "reason": "$input.reason", "notes": "$input.notes", "slotValid": {"call": "slotOk", "args": ["$input.startsAt", "$v.workingDays"]}},
+          "as": "a"
+        },
+        {"assert": {"$a.slotValid": true}, "message": "Pick a 20-minute slot (on the hour, :20 or :40) inside the vet's working hours."}
+      ],
+      "returns": {"id": "$a.id", "message": "Your visit is booked."},
+      "implements": ["R1", "R2", "R3", "R4", "R5", "R6"]
+    },
+    {
+      "name": "writeRecord",
+      "label": "Write medical record",
+      "subject": "Appointment",
+      "roles": "VET",
+      "when": ["IN_CONSULTATION"],
+      "input": {"diagnosis": {"type": "string", "required": true, "label": "Diagnosis"}, "treatment": {"type": "text", "label": "Treatment"}, "prescribedMedicine": {"type": "text", "label": "Prescribed medicine"}, "weightKg": {"type": "int", "min": 0, "label": "Weight (kg)"}},
+      "steps": [
+        {
+          "create": "MedicalRecord",
+          "data": {"pet": "$row.pet", "appointment": "$row.id", "visitDate": "$now", "diagnosis": "$input.diagnosis", "treatment": "$input.treatment", "prescribedMedicine": "$input.prescribedMedicine", "weightKg": "$input.weightKg"},
+          "as": "m"
+        }
+      ],
+      "returns": {"id": "$m.id", "message": "Medical record saved."},
+      "implements": ["R8", "R21", "R26"]
+    },
+    {
+      "name": "createBill",
+      "label": "Create bill",
+      "subject": "Appointment",
+      "roles": "FRONT_DESK",
+      "when": ["COMPLETED"],
+      "pre": {"notExists": [
+        {"entity": "Bill", "where": {"appointment": "$row.id", "state": {"ne": "VOID"}}, "message": "This visit already has a bill."}
+      ]},
+      "steps": [
+        {"find": "Pet", "id": "$row.pet", "as": "bp"},
+        {"create": "Bill", "data": {"appointment": "$row.id", "owner": "$bp.owner", "totalAmount": 0}, "as": "b"}
+      ],
+      "returns": {"id": "$b.id", "message": "Bill created."},
+      "implements": ["R17"]
+    }
+  ],
+  "fragments": {"tellOwner": {
+    "params": {"text": {"doc": "What changed"}},
+    "steps": [
+      {"find": "Pet", "id": "$row.pet", "as": "tp"},
+      {"find": "Owner", "id": "$tp.owner", "as": "to"},
+      {"notify": {
+        "to": "$to.user",
+        "title": "{@text}",
+        "body": "{$tp.name}: visit on {datetime:startsAt}",
+        "kind": "appointments"
+      }}
+    ]
+  }}
+}

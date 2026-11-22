@@ -1,0 +1,151 @@
+{
+  "rules": [
+    {"id": "R1", "text": "An appointment can only be marked Completed once a session note has been written for it.", "kind": "validation", "mechanism": "workflow", "why": "Guard on the complete move: checks that a session note exists for the appointment."},
+    {"id": "R2", "text": "Only reception can check in, cancel or mark no-show an appointment; only a therapist can start or complete a session.", "kind": "permission", "mechanism": "capability", "why": "Role list on each lifecycle move."},
+    {"id": "R3", "text": "A therapist cannot be booked for overlapping times: if a new or moved appointment overlaps another active (Booked, Checked in or In session) appointment for the same therapist, the booking is blocked. Back-to-back appointments are allowed.", "kind": "validation", "mechanism": "workflow", "why": "Hook on create/update compares the time range with the therapist's other active appointments (K2, K3)."},
+    {"id": "R4", "text": "Booking outside a therapist's working hours for that weekday, or on a weekday they have no working hours, shows a warning that reception can override and save anyway.", "kind": "validation", "mechanism": "workflow", "why": "Hook works out minutes outside hours (K4) and asks for confirmation instead of refusing."},
+    {"id": "R5", "text": "When an appointment is marked Completed, a payment for it is created automatically with status Unpaid.", "kind": "automation", "mechanism": "workflow", "why": "Hook on the complete move creates the payment."},
+    {"id": "R6", "text": "Every session costs the same flat fee set in Clinic settings; the payment amount is copied from that fee when the payment is created, and changing the fee later does not change payments already created.", "kind": "computation", "mechanism": "workflow", "why": "Hook copies sessionFee into the payment amount (K1)."},
+    {"id": "R7", "text": "Each appointment has at most one session note, and only therapists can write or edit session notes.", "kind": "validation", "mechanism": "workflow", "why": "Uniqueness check on appointment plus role permission on session notes."},
+    {"id": "R8", "text": "A patient's record shows all their visits with their payments (and, for therapists, session notes), newest first.", "kind": "computation", "mechanism": "capability", "why": "Record screen with a timeline ordered by start time descending."},
+    {"id": "R9", "text": "Session notes are clinical: only therapists can read them, any therapist can read any patient's notes, and reception never sees notes anywhere.", "kind": "permission", "mechanism": "capability", "why": "Read permission on the session note record limited to the therapist role."},
+    {"id": "R10", "text": "Cancelled and No-show appointments are never charged: no payment is created, and they no longer block the therapist's time.", "kind": "automation", "mechanism": "workflow", "why": "Payment is only created on complete; overlap check ignores final non-completed states."},
+    {"id": "R11", "text": "Cancelling an appointment requires a reason to be written.", "kind": "validation", "mechanism": "capability", "why": "needsNote on the cancel move."},
+    {"id": "R12", "text": "Waiving a payment requires a reason to be written.", "kind": "validation", "mechanism": "capability", "why": "needsNote on the waive move."},
+    {"id": "R13", "text": "Unpaid payments appear in reception's Today queue until they are marked Paid or Waived.", "kind": "automation", "mechanism": "workflow", "why": "Today dashboard query on payments with status Unpaid."},
+    {"id": "R14", "text": "Marking a payment Paid requires choosing a method (Card, Cash or Bank transfer) and records Paid at as the moment it was marked.", "kind": "validation", "mechanism": "workflow", "why": "Hook on markPaid checks method and stamps paidAt."},
+    {"id": "R15", "text": "Only reception can register patients and book, move or cancel appointments; therapists can view patients and appointments but cannot book them.", "kind": "permission", "mechanism": "capability", "why": "Create/update permissions per role."},
+    {"id": "R16", "text": "An appointment's duration must be a whole number of minutes greater than zero; a new booking starts with the clinic's default session length.", "kind": "validation", "mechanism": "workflow", "why": "Field validation plus default from Clinic settings."},
+    {"id": "R17", "text": "Working hours start and end times must be written as HH:MM (24-hour) and the start must be before the end.", "kind": "validation", "mechanism": "workflow", "why": "Hook validates the text format and order."},
+    {"id": "R18", "text": "Only Booked appointments can be moved to another time or therapist, and a move is checked for overlaps and working hours like a new booking.", "kind": "validation", "mechanism": "workflow", "why": "Hook on update of startsAt/therapist checks status and re-runs R3 and R4."},
+    {"id": "R19", "text": "Status changes only follow the allowed moves: Completed, Cancelled, No-show, Paid, Waived and Done are final, and an appointment can only be cancelled while Booked or Checked in.", "kind": "validation", "mechanism": "capability", "why": "Lifecycle state machine."},
+    {"id": "R20", "text": "Only reception can change clinic settings and therapists' working hours.", "kind": "permission", "mechanism": "capability", "why": "Role permissions on those records."},
+    {"id": "R21", "text": "There is exactly one clinic settings record, and the session fee cannot be negative.", "kind": "validation", "mechanism": "workflow", "why": "Singleton check and minimum value on sessionFee."},
+    {"id": "R22", "text": "A session note's Written at is set to the moment it is saved.", "kind": "automation", "mechanism": "workflow", "why": "Hook stamps writtenAt on create."},
+    {"id": "R23", "text": "Each appointment has at most one payment.", "kind": "validation", "mechanism": "workflow", "why": "Uniqueness check on payment.appointment."},
+    {"id": "R24", "text": "Reception's Today queue lists appointments starting today that are Booked or Checked in, all Unpaid payments, and all Open callback requests.", "kind": "automation", "mechanism": "workflow", "why": "Dashboard queries; today is the current UTC date."},
+    {"id": "R25", "text": "A callback request that has been Open for more than 24 hours is flagged as overdue on reception's Today queue.", "kind": "automation", "mechanism": "workflow", "why": "Computed when the queue is shown (K5); in-app flag only."},
+    {"id": "R26", "text": "A completed session still Unpaid after the end of the day it took place is flagged as overdue on reception's Today queue.", "kind": "automation", "mechanism": "workflow", "why": "Computed when the queue is shown; in-app flag only."},
+    {"id": "R27", "text": "The weekly clinic summary counts sessions completed, no-shows and cancellations for appointments starting Monday to Sunday of the chosen week, and totals the amounts of payments still Unpaid for that week's sessions.", "kind": "computation", "mechanism": "workflow", "why": "Report query (K6)."},
+    {"id": "R28", "text": "A therapist's My day shows only their own appointments for today in start-time order, with the next not-yet-finished appointment shown large at the top.", "kind": "automation", "mechanism": "workflow", "why": "Dashboard filtered by the signed-in therapist's name matching the appointment's therapist."},
+    {"id": "R29", "text": "Only reception can mark payments paid or waived and mark callback requests as called back.", "kind": "permission", "mechanism": "capability", "why": "Role list on payment and callback moves."},
+    {"id": "R30", "text": "A patient must have a full name and a phone number.", "kind": "validation", "mechanism": "capability", "why": "Required fields."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Payment amount", "formula": "sessionFee", "examples": [
+      {"given": {"sessionFee": 6500}, "expect": 6500},
+      {"given": {"sessionFee": 0}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Appointment end (minutes after midnight)", "formula": "startMinute + durationMinutes", "examples": [
+      {"given": {"startMinute": 600, "durationMinutes": 45}, "expect": 645},
+      {"given": {"startMinute": 540, "durationMinutes": 1}, "expect": 541}
+    ]},
+    {"id": "K3", "name": "Overlap with another appointment (minutes; booking blocked when above 0)", "formula": "max(0, min(newEnd, existingEnd) - max(newStart, existingStart))", "examples": [
+      {"given": {"newStart": 630, "newEnd": 660, "existingStart": 600, "existingEnd": 645}, "expect": 15},
+      {"given": {"newStart": 645, "newEnd": 675, "existingStart": 600, "existingEnd": 645}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Minutes outside working hours (warning when above 0)", "formula": "max(0, workStart - apptStart) + max(0, apptEnd - workEnd)", "examples": [
+      {"given": {"workStart": 540, "workEnd": 1020, "apptStart": 990, "apptEnd": 1050}, "expect": 30},
+      {"given": {"workStart": 540, "workEnd": 1020, "apptStart": 975, "apptEnd": 1020}, "expect": 0},
+      {"given": {"workStart": 540, "workEnd": 1020, "apptStart": 510, "apptEnd": 555}, "expect": 30}
+    ]},
+    {"id": "K5", "name": "Hours a callback has been open (overdue when above 24)", "formula": "minutesOpen / 60", "examples": [
+      {"given": {"minutesOpen": 1500}, "expect": 25},
+      {"given": {"minutesOpen": 1440}, "expect": 24}
+    ]},
+    {"id": "K6", "name": "Weekly unpaid total (add each unpaid payment's amount)", "formula": "runningTotal + amount", "examples": [
+      {"given": {"runningTotal": 13000, "amount": 6500}, "expect": 19500},
+      {"given": {"runningTotal": 0, "amount": 6500}, "expect": 6500}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "reception",
+      "title": "Book a patient in",
+      "steps": ["Find the patient or register a new one with name and phone", "Choose a therapist, a start time and a duration (defaults to the clinic's session length)", "See a warning if it is outside the therapist's hours and confirm, or be stopped if it overlaps", "Save the booking", "Drag a booked appointment to another time or therapist on the Schedule if plans change"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C29", "C30", "C31", "C43"]
+    },
+    {
+      "id": "J2",
+      "role": "reception",
+      "title": "Run the day from the Today queue",
+      "steps": ["Open Today and see arrivals, unpaid sessions and callbacks", "Check in arriving patients, mark no-shows or cancel with a reason", "Mark unpaid sessions paid with a method, or waive them with a reason", "Call patients back and mark the callbacks done"],
+      "cases": ["C10", "C11", "C16", "C17", "C18", "C19", "C20", "C21", "C22", "C36", "C37", "C38", "C39", "C42", "C44"]
+    },
+    {
+      "id": "J3",
+      "role": "therapist",
+      "title": "See my day and complete sessions",
+      "steps": ["Sign in and land on My day", "Start the session for a checked-in patient", "Write the session note", "Mark the session completed"],
+      "cases": ["C12", "C13", "C14", "C23", "C24", "C35", "C41"]
+    },
+    {
+      "id": "J4",
+      "role": "therapist",
+      "title": "Review a patient's history",
+      "steps": ["Find the patient", "Open their record and read the timeline of visits newest first", "Open a visit's session note"],
+      "cases": ["C25", "C26", "C27", "C28"]
+    },
+    {
+      "id": "J5",
+      "role": "reception",
+      "title": "Keep clinic settings and working hours up to date",
+      "steps": ["Open Clinic settings and set the clinic name, session fee and default length", "Open Working hours and set each therapist's hours per weekday"],
+      "cases": ["C15", "C32", "C33", "C34"]
+    },
+    {
+      "id": "J6",
+      "role": "reception",
+      "title": "Read the weekly clinic summary",
+      "steps": ["Open the weekly summary", "Choose the week", "Read completed sessions, no-shows, cancellations and the unpaid total"],
+      "cases": ["C40"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Reception books a session inside working hours", "rules": ["R15", "R4"], "kind": "happy", "expect": "Daniel works Tuesday 09:00–17:00. Priya books a patient with Daniel on Tuesday at 10:00 for 45 minutes; it saves as Booked, ending 10:45, with no warning."},
+    {"id": "C2", "title": "Overlapping booking is refused", "rules": ["R3"], "kind": "refusal", "expect": "Daniel has a Booked appointment 10:00–10:45. Booking him at 10:30 for 30 minutes is refused (15 minutes overlap) and no new appointment exists."},
+    {"id": "C3", "title": "Back-to-back booking is allowed", "rules": ["R3"], "kind": "edge", "expect": "Daniel has 10:00–10:45 booked. Booking him at 10:45 for 30 minutes saves as Booked (0 minutes overlap)."},
+    {"id": "C4", "title": "A cancelled slot can be rebooked", "rules": ["R10", "R3"], "kind": "happy", "expect": "Daniel's 10:00–10:45 appointment is cancelled; booking him at 10:15 for 30 minutes then saves as Booked."},
+    {"id": "C5", "title": "Booking past working hours warns and can be overridden", "rules": ["R4"], "kind": "edge", "expect": "Daniel works 09:00–17:00. Booking him at 16:30 for 60 minutes shows a warning that it runs 30 minutes outside his hours; Priya confirms and it saves as Booked. Booking at 16:15 for 45 minutes (ending 17:00) shows no warning."},
+    {"id": "C6", "title": "Booking on a day with no working hours warns", "rules": ["R4"], "kind": "edge", "expect": "Mei has no working hours on Monday. Booking her on Monday at 11:00 shows an outside-hours warning; without confirming, nothing is saved."},
+    {"id": "C7", "title": "Zero-minute duration is refused", "rules": ["R16"], "kind": "refusal", "expect": "Booking with a duration of 0 minutes is refused and no appointment is created."},
+    {"id": "C8", "title": "New booking uses the default session length", "rules": ["R16"], "kind": "happy", "expect": "Clinic settings default length is 45; a new booking form starts with Duration 45 minutes."},
+    {"id": "C9", "title": "Therapist cannot book an appointment", "rules": ["R15"], "kind": "refusal", "expect": "Daniel tries to create an appointment and is refused; no appointment is created."},
+    {"id": "C10", "title": "Reception checks a patient in", "rules": ["R2"], "kind": "happy", "expect": "Priya checks in a Booked appointment; its status is Checked in."},
+    {"id": "C11", "title": "Therapist cannot check a patient in", "rules": ["R2"], "kind": "refusal", "expect": "Daniel tries to check in a Booked appointment; it is refused and the status stays Booked."},
+    {"id": "C12", "title": "Reception cannot start a session", "rules": ["R2"], "kind": "refusal", "expect": "Priya tries to start a Checked in appointment; it is refused and the status stays Checked in. Daniel starts it and it becomes In session."},
+    {"id": "C13", "title": "Completing without a session note is refused", "rules": ["R1"], "kind": "refusal", "expect": "Daniel tries to mark an In session appointment with no note as Completed; it is refused, the status stays In session and no payment exists."},
+    {"id": "C14", "title": "Completing a session creates an unpaid payment at the flat fee", "rules": ["R1", "R5", "R6"], "kind": "happy", "expect": "Session fee is 65.00. Daniel writes a note and marks the appointment Completed; one payment exists for it with status Unpaid and amount 65.00."},
+    {"id": "C15", "title": "Changing the fee does not change existing payments", "rules": ["R6", "R20"], "kind": "edge", "expect": "A payment was created at 65.00. Priya changes the session fee to 70.00; that payment stays 65.00 and the next completed session's payment is 70.00."},
+    {"id": "C16", "title": "Cancelling needs a reason and creates no charge", "rules": ["R11", "R10"], "kind": "refusal", "expect": "Priya cancels a Booked appointment without a reason and is refused (still Booked). With the reason 'Patient unwell' it becomes Cancelled, the reason is recorded and no payment exists for it."},
+    {"id": "C17", "title": "No-show is never charged", "rules": ["R10", "R2"], "kind": "happy", "expect": "Priya marks a Booked appointment as No-show; its status is No-show and no payment exists for it."},
+    {"id": "C18", "title": "A session in progress cannot be cancelled", "rules": ["R19"], "kind": "refusal", "expect": "Priya tries to cancel an In session appointment; it is refused and the status stays In session."},
+    {"id": "C19", "title": "Marking a payment paid", "rules": ["R14", "R13", "R29"], "kind": "happy", "expect": "Priya marks an Unpaid 65.00 payment paid by Cash; status is Paid, method Cash, Paid at is the time she marked it, and it no longer appears on Today."},
+    {"id": "C20", "title": "Marking paid without a method is refused", "rules": ["R14"], "kind": "refusal", "expect": "Priya marks an Unpaid payment paid without choosing a method; it is refused and the payment stays Unpaid."},
+    {"id": "C21", "title": "Waiving needs a reason", "rules": ["R12", "R13"], "kind": "refusal", "expect": "Waiving an Unpaid payment without a reason is refused (still Unpaid, still on Today). With the reason 'Goodwill' it becomes Waived and leaves the Today queue."},
+    {"id": "C22", "title": "A paid payment cannot be waived", "rules": ["R19"], "kind": "refusal", "expect": "Priya tries to waive a Paid payment; it is refused and it stays Paid."},
+    {"id": "C23", "title": "Only one session note per appointment", "rules": ["R7"], "kind": "refusal", "expect": "An appointment already has a note; Mei tries to add a second note to it and is refused; the appointment still has exactly one note."},
+    {"id": "C24", "title": "Reception cannot write a session note", "rules": ["R7"], "kind": "refusal", "expect": "Priya tries to create a session note and is refused; no note is created."},
+    {"id": "C25", "title": "Reception sees visits and payments but no notes", "rules": ["R9", "R8"], "kind": "refusal", "expect": "Priya opens a patient record with 3 completed visits: she sees the 3 visits and their payments but no note text, and opening a session note directly is refused."},
+    {"id": "C26", "title": "Any therapist can read any patient's notes", "rules": ["R9"], "kind": "happy", "expect": "Mei opens a patient Daniel treated and reads Daniel's session note for that visit."},
+    {"id": "C27", "title": "Patient history is newest first", "rules": ["R8"], "kind": "happy", "expect": "A patient has visits on 2 Nov, 9 Nov and 16 Nov 2026; the record timeline lists 16 Nov, then 9 Nov, then 2 Nov."},
+    {"id": "C28", "title": "Reception cannot open the session notes list", "rules": ["R9"], "kind": "refusal", "expect": "Priya tries to open Session notes and is refused; no note content is shown."},
+    {"id": "C29", "title": "Dragging a booking to a free slot", "rules": ["R18", "R15"], "kind": "happy", "expect": "Priya drags Daniel's Booked 10:00 appointment to Mei at 14:00 (inside Mei's hours, free); it is now Mei's at 14:00, still Booked, same duration."},
+    {"id": "C30", "title": "Dragging onto an occupied slot is refused", "rules": ["R18", "R3"], "kind": "refusal", "expect": "Mei has 14:00–14:45 booked. Dragging another 45-minute appointment to Mei at 14:30 is refused and it stays at its original time and therapist."},
+    {"id": "C31", "title": "A completed appointment cannot be moved", "rules": ["R18"], "kind": "refusal", "expect": "Priya tries to drag a Completed appointment to another time; it is refused and its time and therapist are unchanged."},
+    {"id": "C32", "title": "Invalid working hours are refused", "rules": ["R17"], "kind": "refusal", "expect": "Saving hours 17:00 to 09:00 is refused, and saving a start time of '9am' is refused; 09:00 to 17:00 saves."},
+    {"id": "C33", "title": "Therapist cannot change clinic settings or hours", "rules": ["R20"], "kind": "refusal", "expect": "Daniel tries to change the session fee and his own working hours; both are refused and the values are unchanged."},
+    {"id": "C34", "title": "Only one settings record with a non-negative fee", "rules": ["R21"], "kind": "refusal", "expect": "Creating a second clinic settings record is refused; setting the fee to -5.00 is refused; setting it to 0.00 saves."},
+    {"id": "C35", "title": "Note writing time is recorded", "rules": ["R22"], "kind": "happy", "expect": "Daniel saves a session note; its Written at is the moment he saved it."},
+    {"id": "C36", "title": "A second payment for one appointment is refused", "rules": ["R23"], "kind": "refusal", "expect": "A completed appointment already has a payment; Priya tries to add another payment for it and is refused; it still has exactly one payment."},
+    {"id": "C37", "title": "Today queue shows what reception needs", "rules": ["R24", "R13"], "kind": "happy", "expect": "Today has 2 Booked and 1 Checked in appointment, 1 Cancelled and 1 Completed; there are 2 Unpaid payments and 1 Open callback (and 1 Done). Today lists 3 arrivals, 2 unpaid sessions and 1 callback."},
+    {"id": "C38", "title": "Callback overdue after 24 hours", "rules": ["R25"], "kind": "edge", "expect": "A callback open for 25 hours is flagged overdue; one open for exactly 24 hours is not."},
+    {"id": "C39", "title": "Unpaid session overdue the next day", "rules": ["R26"], "kind": "edge", "expect": "A session completed yesterday and still Unpaid is flagged overdue on Today; one completed earlier today and Unpaid is listed but not flagged."},
+    {"id": "C40", "title": "Weekly summary figures", "rules": ["R27"], "kind": "happy", "expect": "For the week 9–15 Nov 2026 with 12 completed sessions (3 still Unpaid at 65.00, others Paid or Waived), 2 no-shows and 1 cancellation, the summary shows 12 completed, 2 no-shows, 1 cancellation and unpaid total 195.00."},
+    {"id": "C41", "title": "Therapist lands on their own day", "rules": ["R28"], "kind": "happy", "expect": "Daniel has today 09:00 (Completed), 11:00 and 14:00; Mei has 10:00. Daniel's My day lists 09:00, 11:00, 14:00 only, with 11:00 shown large at the top as next."},
+    {"id": "C42", "title": "Marking a callback done", "rules": ["R29", "R19"], "kind": "refusal", "expect": "Daniel tries to mark an Open callback done and is refused. Priya marks it called back; it is Done and leaves the Today queue."},
+    {"id": "C43", "title": "Patient needs name and phone", "rules": ["R30", "R15"], "kind": "refusal", "expect": "Registering a patient without a phone number is refused; with full name and phone it saves."},
+    {"id": "C44", "title": "A completed appointment cannot be cancelled", "rules": ["R19"], "kind": "refusal", "expect": "Priya tries to cancel a Completed appointment; it is refused and it stays Completed with its payment unchanged."}
+  ]
+}

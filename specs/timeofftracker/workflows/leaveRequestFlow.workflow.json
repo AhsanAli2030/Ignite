@@ -1,0 +1,196 @@
+{
+  "kind": "stateMachine",
+  "name": "leaveRequestFlow",
+  "label": "Leave request",
+  "subject": "LeaveRequest",
+  "initial": "PENDING",
+  "states": ["PENDING", "APPROVED", "REJECTED", "CANCELLED"],
+  "final": ["REJECTED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": "PENDING",
+      "to": "APPROVED",
+      "roles": "MANAGER",
+      "effects": [
+        {"use": "ownManager"},
+        {"set": {"decisionNote": "$note"}},
+        {"use": "findBal"},
+        {"adjust": "LeaveBalance", "id": "$bal.id", "field": "daysHeld", "by": {"neg": "$row.days"}, "min": 0, "message": "Held days are out of step."},
+        {"adjust": "LeaveBalance", "id": "$bal.id", "field": "daysTaken", "by": "$row.days", "message": "Balance error."},
+        {"notify": {
+          "to": "$emp.user",
+          "title": "Your leave from {date:startDate} was approved",
+          "link": "myLeave",
+          "kind": "decisions"
+        }}
+      ],
+      "implements": ["R7", "R9"]
+    },
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": "PENDING",
+      "to": "REJECTED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Tell the employee why"},
+      "effects": [
+        {"use": "ownManager"},
+        {"set": {"decisionNote": "$note"}},
+        {"use": "releaseHeld"},
+        {"notify": {
+          "to": "$emp.user",
+          "title": "Your leave from {date:startDate} was declined",
+          "body": "{$note}",
+          "link": "myLeave",
+          "kind": "decisions"
+        }}
+      ],
+      "ui": {"danger": true, "noteLabel": "Reason"},
+      "implements": ["R7", "R9"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": "PENDING",
+      "to": "CANCELLED",
+      "roles": "EMPLOYEE|HR",
+      "pre": {"where": [
+        {"test": {"$row.startDate": {"gt": "$now"}}, "message": "Leave that has already started cannot be cancelled."}
+      ]},
+      "effects": [{"use": "ownOrHr"}, {"use": "releaseHeld"}],
+      "ui": {"confirm": "Cancel this request?", "danger": true}
+    },
+    {
+      "action": "cancelApproved",
+      "label": "Cancel",
+      "from": "APPROVED",
+      "to": "CANCELLED",
+      "roles": "EMPLOYEE|HR",
+      "pre": {"where": [
+        {"test": {"$row.startDate": {"gt": "$now"}}, "message": "Leave that has already started cannot be cancelled."}
+      ]},
+      "effects": [
+        {"use": "ownOrHr"},
+        {"use": "releaseTaken"},
+        {"use": "notifyMgr", "with": {"title": "An approved leave request was cancelled"}}
+      ],
+      "ui": {"confirm": "Cancel this approved leave?", "danger": true}
+    },
+    {
+      "action": "remind",
+      "label": "Remind manager",
+      "from": "PENDING",
+      "to": "PENDING",
+      "roles": "system",
+      "effects": [
+        {"set": {"reminderSentAt": "$now"}},
+        {"use": "notifyMgr", "with": {"title": "A leave request has waited 3 days for your decision"}}
+      ],
+      "timeout": {"after": "P3D", "since": "submittedAt", "where": {"reminderSentAt": {"isNull": true}}}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "submitRequest",
+      "label": "Request leave",
+      "roles": "EMPLOYEE",
+      "input": {"leaveType": {"type": "enumOf", "of": "LeaveRequest.leaveType", "required": true, "label": "Leave type"}, "startDate": {"type": "date", "required": true, "label": "Start date"}, "endDate": {"type": "date", "required": true, "label": "End date"}, "halfDay": {"type": "boolean", "label": "Half day", "default": false}, "days": {"type": "int", "required": true, "min": 1, "label": "Working days"}, "reason": {
+        "type": "text",
+        "label": "Reason"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.endDate": {"gte": "$input.startDate"}}, "message": "The end date can't be before the start date."},
+        {
+          "test": {"$input.days": {"lte": {"add": [{"days": ["$input.startDate", "$input.endDate"]}, 1]}}},
+          "message": "Working days can't exceed the days in the range."
+        }
+      ]},
+      "steps": [
+        {"find": "Employee", "where": {"user": "$actor.id"}, "as": "me", "message": "No employee record matches your account."},
+        {"assert": {"$me.manager": {"isNull": false}}, "message": "You have no manager set. Ask HR to set one in People."},
+        {
+          "find": "LeaveRequest",
+          "where": {"employee": "$me.id", "state": ["PENDING", "APPROVED"], "startDate": {"lte": "$input.endDate"}, "endDate": {"gte": "$input.startDate"}},
+          "as": "ov",
+          "require": false
+        },
+        {"assert": {"$ov": {"isNull": true}}, "message": "This overlaps another pending or approved request."},
+        {
+          "find": "LeaveBalance",
+          "where": {"employee": "$me.id", "leaveType": "$input.leaveType", "periodStart": {"lte": "$input.startDate"}, "periodEnd": {"gte": "$input.startDate"}},
+          "as": "bal",
+          "message": "No leave balance exists for that type and year. Ask HR."
+        },
+        {
+          "if": {"$input.leaveType": "HOLIDAY"},
+          "then": [
+            {"adjust": "LeaveBalance", "id": "$bal.id", "field": "daysRemaining", "by": {"neg": "$input.days"}, "min": 0, "message": "Not enough Holiday days remaining."}
+          ],
+          "else": [
+            {"adjust": "LeaveBalance", "id": "$bal.id", "field": "daysRemaining", "by": {"neg": "$input.days"}, "message": "Balance error."}
+          ]
+        },
+        {"adjust": "LeaveBalance", "id": "$bal.id", "field": "daysHeld", "by": "$input.days", "message": "Balance error."},
+        {
+          "create": "LeaveRequest",
+          "data": {"employee": "$me.id", "leaveType": "$input.leaveType", "startDate": "$input.startDate", "endDate": "$input.endDate", "halfDay": "$input.halfDay", "days": "$input.days", "reason": "$input.reason", "submittedAt": "$now"},
+          "as": "req"
+        },
+        {"find": "Employee", "id": "$me.manager", "as": "mgr"},
+        {"notify": {
+          "to": "$mgr.user",
+          "title": "New leave request from {$me.name}",
+          "body": "{date:$input.startDate} to {date:$input.endDate}",
+          "link": "approvals",
+          "kind": "approvals"
+        }}
+      ],
+      "returns": {"id": "$req.id", "message": "Request submitted."}
+    }
+  ],
+  "fragments": {
+    "findBal": [
+      {
+        "find": "LeaveBalance",
+        "where": {"employee": "$row.employee", "leaveType": "$row.leaveType", "periodStart": {"lte": "$row.startDate"}, "periodEnd": {"gte": "$row.startDate"}},
+        "as": "bal",
+        "message": "No leave balance found for this request."
+      }
+    ],
+    "ownManager": [
+      {"find": "Employee", "id": "$row.employee", "as": "emp"},
+      {"find": "Employee", "where": {"user": "$actor.id"}, "as": "me", "message": "No employee record matches your account."},
+      {"assert": {"$emp.manager": "$me.id"}, "message": "Only the employee's own manager can decide this request.", "status": 403}
+    ],
+    "ownOrHr": [
+      {"find": "Employee", "id": "$row.employee", "as": "self"},
+      {"find": "Employee", "where": {"user": "$actor.id"}, "as": "me", "require": false},
+      {"assert": {"any": [{"$actor.role": "HR"}, {"$self.user": "$actor.id"}]}, "message": "You can only cancel your own requests.", "status": 403}
+    ],
+    "releaseHeld": [
+      {"use": "findBal"},
+      {"adjust": "LeaveBalance", "id": "$bal.id", "field": "daysHeld", "by": {"neg": "$row.days"}, "min": 0, "message": "Held days are out of step."},
+      {"adjust": "LeaveBalance", "id": "$bal.id", "field": "daysRemaining", "by": "$row.days", "message": "Balance error."}
+    ],
+    "releaseTaken": [
+      {"use": "findBal"},
+      {"adjust": "LeaveBalance", "id": "$bal.id", "field": "daysTaken", "by": {"neg": "$row.days"}, "min": 0, "message": "Taken days are out of step."},
+      {"adjust": "LeaveBalance", "id": "$bal.id", "field": "daysRemaining", "by": "$row.days", "message": "Balance error."}
+    ],
+    "notifyMgr": {"params": {"title": {"doc": "title"}}, "steps": [
+      {"find": "Employee", "id": "$row.employee", "as": "emp"},
+      {"if": {"$emp.manager": {"isNull": false}}, "then": [
+        {"find": "Employee", "id": "$emp.manager", "as": "mgr"},
+        {"notify": {
+          "to": "$mgr.user",
+          "title": "{@title}",
+          "body": "{$emp.name}: {date:startDate} to {date:endDate}",
+          "kind": "approvals",
+          "link": "approvals"
+        }}
+      ]}
+    ]}
+  }
+}

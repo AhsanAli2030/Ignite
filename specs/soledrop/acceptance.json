@@ -1,0 +1,338 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {
+    "id": "C25",
+    "title": "Declined return goes back to Delivered",
+    "rules": ["R17"],
+    "actors": {"c": {"register": "customerSignup"}, "m": {"role": "OWNER"}, "p": {"role": "PACKER"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "1 Test Street"},
+        "save": "o"
+      },
+      {"as": "p", "do": "orderFlow.startPacking", "on": "$o"},
+      {"as": "p", "do": "orderFlow.markShipped", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+      {"as": "c", "do": "orderFlow.requestReturn", "on": "$o", "with": {"note": "Does not fit"}},
+      {"as": "m", "do": "orderFlow.rejectReturn", "on": "$o", "expect": "refused"},
+      {"read": "Order", "on": "$o", "as": "m", "save": "mid", "check": [{"path": "$mid.state", "equals": "RETURN_REQUESTED"}]},
+      {"as": "m", "do": "orderFlow.rejectReturn", "on": "$o", "with": {"note": "Shoes worn outside"}},
+      {"read": "Order", "on": "$o", "as": "m", "save": "after", "check": [{"path": "$after.state", "equals": "DELIVERED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C26", "title": "Cancelled and returned orders are final", "rules": ["R17"], "actors": {"c": {"register": "customerSignup"}, "m": {"role": "OWNER"}, "p": {"role": "PACKER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "1 Test Street"},
+      "save": "a"
+    },
+    {"as": "m", "do": "orderFlow.cancelOrder", "on": "$a", "with": {"note": "Out of stock"}},
+    {"as": "p", "do": "orderFlow.startPacking", "on": "$a", "expect": "refused"},
+    {"as": "m", "do": "orderFlow.cancelOrder", "on": "$a", "with": {"note": "Again"}, "expect": "refused"},
+    {"as": "c", "do": "orderFlow.requestReturn", "on": "$a", "with": {"note": "Return"}, "expect": "refused"},
+    {"read": "Order", "on": "$a", "as": "m", "save": "ra", "check": [{"path": "$ra.state", "equals": "CANCELLED"}]},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "2 Test Street"},
+      "save": "b"
+    },
+    {"as": "p", "do": "orderFlow.startPacking", "on": "$b"},
+    {"as": "p", "do": "orderFlow.markShipped", "on": "$b", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"as": "c", "do": "orderFlow.requestReturn", "on": "$b", "with": {"note": "Wrong size"}},
+    {"as": "m", "do": "orderFlow.approveReturn", "on": "$b"},
+    {"as": "m", "do": "orderFlow.markDelivered", "on": "$b", "expect": "refused"},
+    {"as": "c", "do": "orderFlow.requestReturn", "on": "$b", "with": {"note": "Again"}, "expect": "refused"},
+    {"as": "m", "do": "orderFlow.rejectReturn", "on": "$b", "with": {"note": "No"}, "expect": "refused"},
+    {"read": "Order", "on": "$b", "as": "m", "save": "rb", "check": [{"path": "$rb.state", "equals": "RETURNED"}]}
+  ]},
+  {
+    "id": "C1",
+    "title": "Customer orders one pair",
+    "rules": ["R2", "R3", "R14", "R15", "R26"],
+    "actors": {"c": {"register": "customerSignup"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"sneaker": "ref:Sneaker:name=Air Jordan 1 Retro High OG", "size": "XS", "shippingAddress": "1 Test Street {uid}"},
+        "save": "o"
+      },
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PAID"},
+        {"path": "$row.total", "equals": 21400},
+        {"path": "$row.orderNumber", "isNull": false},
+        {"path": "$row.placedAt", "isNull": false}
+      ]},
+      {"list": "OrderLine", "query": {"order": "$o.id"}, "as": "c", "save": "lines", "check": [
+        {"path": "$lines.total", "equals": 1},
+        {"path": "$lines.data.0.quantity", "equals": 1},
+        {"path": "$lines.data.0.unitPrice", "equals": 21400}
+      ]},
+      {"list": "SizeStock", "query": {"sneaker": "ref:Sneaker:name=Air Jordan 1 Retro High OG", "size": "XS"}, "as": "c", "save": "st", "check": [{"path": "$st.data.0.quantity", "equals": 3}]}
+    ],
+    "browser": true
+  },
+  {"id": "C27", "title": "Customer cannot move an order", "rules": ["R27"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "1 Test Street"},
+      "save": "o"
+    },
+    {"as": "c", "do": "orderFlow.startPacking", "on": "$o", "expect": 403},
+    {"as": "c", "do": "orderFlow.markShipped", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}, "expect": 403},
+    {"as": "c", "do": "orderFlow.cancelOrder", "on": "$o", "with": {"note": "Changed my mind"}, "expect": 403},
+    {"read": "Order", "on": "$o", "as": "c", "save": "r", "check": [
+      {"path": "$r.state", "equals": "PAID"},
+      {"path": "$r.shippingAddress", "equals": "1 Test Street"}
+    ]}
+  ]},
+  {"id": "C9", "title": "Customer sees only their own orders", "rules": ["R7"], "actors": {"a": {"register": "customerSignup"}, "b": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "a",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "2 Test Street {uid}"},
+      "save": "o"
+    },
+    {"list": "Order", "query": {}, "as": "b", "save": "mine", "check": [{"path": "$mine.total", "equals": 0}]},
+    {"read": "Order", "on": "$o", "as": "b", "expect": 403},
+    {"list": "Order", "query": {}, "as": "a", "save": "theirs", "check": [{"path": "$theirs.total", "equals": 1}]}
+  ]},
+  {
+    "id": "C32",
+    "title": "Owner marks an order delivered",
+    "rules": ["R17"],
+    "actors": {"c": {"register": "customerSignup"}, "m": {"role": "OWNER"}, "p": {"role": "PACKER"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "1 Test Street"},
+        "save": "a"
+      },
+      {"as": "p", "do": "orderFlow.startPacking", "on": "$a"},
+      {"as": "m", "do": "orderFlow.markDelivered", "on": "$a", "expect": "refused"},
+      {"as": "p", "do": "orderFlow.markShipped", "on": "$a", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+      {"as": "m", "do": "orderFlow.markDelivered", "on": "$a"},
+      {"read": "Order", "on": "$a", "as": "m", "save": "r", "check": [{"path": "$r.state", "equals": "DELIVERED"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C11",
+    "title": "Return requested within 30 days",
+    "rules": ["R11", "R12", "R23"],
+    "actors": {"c": {"register": "customerSignup"}, "p": {"role": "PACKER"}, "o": {"role": "OWNER"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"sneaker": "ref:Sneaker:name=New Balance 550 White Green", "size": "XL", "shippingAddress": "3 Test Street {uid}"},
+        "save": "ord"
+      },
+      {"as": "p", "do": "orderFlow.startPacking", "on": "$ord"},
+      {"as": "p", "do": "orderFlow.markShipped", "on": "$ord", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+      {"as": "o", "do": "orderFlow.markDelivered", "on": "$ord"},
+      {"clock": "+12d"},
+      {"as": "c", "do": "orderFlow.requestReturn", "on": "$ord", "with": {"note": "Too small"}},
+      {"read": "Order", "on": "$ord", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "RETURN_REQUESTED"},
+        {"path": "$row.returnReason", "equals": "Too small"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C13", "title": "Return window closes at exactly 30 days", "rules": ["R11"], "actors": {"c": {"register": "customerSignup"}, "p": {"role": "PACKER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "1 Test Street {uid}"},
+      "save": "o"
+    },
+    {"as": "p", "do": "orderFlow.startPacking", "on": "$o"},
+    {"as": "p", "do": "orderFlow.markShipped", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"clock": "+30d"},
+    {"as": "c", "do": "orderFlow.requestReturn", "on": "$o", "with": {"note": "Too late to return"}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "SHIPPED"}]}
+  ]},
+  {"id": "C12", "title": "Return refused after 30 days", "rules": ["R11"], "actors": {"c": {"register": "customerSignup"}, "p": {"role": "PACKER"}, "o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=New Balance 550 White Green", "size": "XL", "shippingAddress": "4 Test Street {uid}"},
+      "save": "ord"
+    },
+    {"as": "p", "do": "orderFlow.startPacking", "on": "$ord"},
+    {"as": "p", "do": "orderFlow.markShipped", "on": "$ord", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"as": "o", "do": "orderFlow.markDelivered", "on": "$ord"},
+    {"clock": "+31d"},
+    {"as": "c", "do": "orderFlow.requestReturn", "on": "$ord", "with": {"note": "Too small"}, "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "DELIVERED"}]}
+  ]},
+  {"id": "C14", "title": "Return without a reason refused", "rules": ["R12"], "actors": {"c": {"register": "customerSignup"}, "p": {"role": "PACKER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "1 Test Street {uid}"},
+      "save": "o"
+    },
+    {"as": "p", "do": "orderFlow.startPacking", "on": "$o"},
+    {"as": "p", "do": "orderFlow.markShipped", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"as": "c", "do": "orderFlow.requestReturn", "on": "$o", "with": {}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "SHIPPED"}]}
+  ]},
+  {"id": "C15", "title": "Return before shipping refused", "rules": ["R12"], "actors": {"c": {"register": "customerSignup"}, "p": {"role": "PACKER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "1 Test Street {uid}"},
+      "save": "o"
+    },
+    {"as": "c", "do": "orderFlow.requestReturn", "on": "$o", "with": {"note": "Want to return"}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "r1", "check": [{"path": "$r1.state", "equals": "PAID"}]},
+    {"as": "p", "do": "orderFlow.startPacking", "on": "$o"},
+    {"as": "c", "do": "orderFlow.requestReturn", "on": "$o", "with": {"note": "Want to return"}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "r2", "check": [{"path": "$r2.state", "equals": "PACKING"}]}
+  ]},
+  {
+    "id": "C17",
+    "title": "Packer starts packing",
+    "rules": ["R17"],
+    "actors": {"c": {"register": "customerSignup"}, "p": {"role": "PACKER"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "1 Test Street {uid}"},
+        "save": "o"
+      },
+      {"as": "p", "do": "orderFlow.startPacking", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "PACKING"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C18", "title": "Shipping without tracking refused", "rules": ["R16"], "actors": {"c": {"register": "customerSignup"}, "p": {"role": "PACKER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=Yeezy Boost 350 V2", "size": "XL", "shippingAddress": "1 Test Street {uid}"},
+      "save": "o"
+    },
+    {"as": "p", "do": "orderFlow.startPacking", "on": "$o"},
+    {"as": "p", "do": "orderFlow.markShipped", "on": "$o", "with": {}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "PACKING"}]}
+  ]},
+  {
+    "id": "C19",
+    "title": "Packer ships with a tracking number",
+    "rules": ["R16", "R17"],
+    "actors": {"c": {"register": "customerSignup"}, "p": {"role": "PACKER"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"sneaker": "ref:Sneaker:name=New Balance 550 White Green", "size": "XL", "shippingAddress": "1 Test Street {uid}"},
+        "save": "o"
+      },
+      {"as": "p", "do": "orderFlow.startPacking", "on": "$o"},
+      {"as": "p", "do": "orderFlow.markShipped", "on": "$o", "with": {"fields": {"trackingNumber": "1Z999AA10123456784"}}},
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "SHIPPED"},
+        {"path": "$row.trackingNumber", "equals": "1Z999AA10123456784"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C20", "title": "Packer cannot do owner tasks", "rules": ["R18", "R19", "R17"], "actors": {"c": {"register": "customerSignup"}, "p": {"role": "PACKER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=New Balance 550 White Green", "size": "XL", "shippingAddress": "1 Test Street {uid}"},
+      "save": "o"
+    },
+    {"as": "p", "do": "orderFlow.cancelOrder", "on": "$o", "with": {"note": "Packer cancel"}, "expect": 403},
+    {"read": "Order", "on": "$o", "as": "c", "save": "r1", "check": [{"path": "$r1.state", "equals": "PAID"}]},
+    {"as": "p", "do": "orderFlow.startPacking", "on": "$o"},
+    {"as": "p", "do": "orderFlow.markShipped", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"as": "p", "do": "orderFlow.markDelivered", "on": "$o", "expect": 403},
+    {"read": "Order", "on": "$o", "as": "c", "save": "r2", "check": [{"path": "$r2.state", "equals": "SHIPPED"}]},
+    {"as": "c", "do": "orderFlow.requestReturn", "on": "$o", "with": {"note": "Does not fit"}},
+    {"as": "p", "do": "orderFlow.approveReturn", "on": "$o", "expect": 403},
+    {"as": "p", "do": "orderFlow.rejectReturn", "on": "$o", "with": {"note": "No"}, "expect": 403},
+    {"read": "Order", "on": "$o", "as": "c", "save": "r3", "check": [{"path": "$r3.state", "equals": "RETURN_REQUESTED"}]}
+  ]},
+  {
+    "id": "C21",
+    "title": "Owner cancels and stock comes back",
+    "rules": ["R4", "R17"],
+    "actors": {"c": {"register": "customerSignup"}, "m": {"role": "OWNER"}},
+    "steps": [
+      {"list": "SizeStock", "query": {"sneaker": "ref:Sneaker:name=Air Jordan 1 Retro High OG", "size": "XS"}, "as": "m", "save": "before"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"sneaker": "ref:Sneaker:name=Air Jordan 1 Retro High OG", "size": "XS", "shippingAddress": "1 Test Street {uid}"},
+        "save": "o"
+      },
+      {"as": "m", "do": "orderFlow.cancelOrder", "on": "$o", "with": {"note": "Customer asked to cancel"}},
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]},
+      {"list": "SizeStock", "query": {"sneaker": "ref:Sneaker:name=Air Jordan 1 Retro High OG", "size": "XS"}, "as": "m", "save": "after", "check": [{"path": "$after.data.0.quantity", "equals": "$before.data.0.quantity"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "Cancel without a note refused", "rules": ["R17"], "actors": {"c": {"register": "customerSignup"}, "m": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=New Balance 550 White Green", "size": "XL", "shippingAddress": "1 Test Street {uid}"},
+      "save": "o"
+    },
+    {"list": "SizeStock", "query": {"sneaker": "ref:Sneaker:name=New Balance 550 White Green", "size": "XL"}, "as": "m", "save": "before"},
+    {"as": "m", "do": "orderFlow.cancelOrder", "on": "$o", "with": {}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]},
+    {"list": "SizeStock", "query": {"sneaker": "ref:Sneaker:name=New Balance 550 White Green", "size": "XL"}, "as": "m", "save": "after", "check": [{"path": "$after.data.0.quantity", "equals": "$before.data.0.quantity"}]}
+  ]},
+  {"id": "C23", "title": "Cannot cancel a shipped order", "rules": ["R17"], "actors": {"c": {"register": "customerSignup"}, "p": {"role": "PACKER"}, "m": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:name=New Balance 550 White Green", "size": "XL", "shippingAddress": "1 Test Street {uid}"},
+      "save": "o"
+    },
+    {"as": "p", "do": "orderFlow.startPacking", "on": "$o"},
+    {"as": "p", "do": "orderFlow.markShipped", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"list": "SizeStock", "query": {"sneaker": "ref:Sneaker:name=New Balance 550 White Green", "size": "XL"}, "as": "m", "save": "before"},
+    {"as": "m", "do": "orderFlow.cancelOrder", "on": "$o", "with": {"note": "Too late"}, "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "SHIPPED"}]},
+    {"list": "SizeStock", "query": {"sneaker": "ref:Sneaker:name=New Balance 550 White Green", "size": "XL"}, "as": "m", "save": "after", "check": [{"path": "$after.data.0.quantity", "equals": "$before.data.0.quantity"}]}
+  ]},
+  {
+    "id": "C8",
+    "title": "Browse without signing in, sign in to order",
+    "rules": ["R6"],
+    "actors": {},
+    "steps": [
+      {"list": "Sneaker", "query": {"limit": 10}, "as": "anonymous", "save": "cat", "check": [{"path": "$cat.total", "gte": 1}]},
+      {"list": "SizeStock", "query": {"limit": 10}, "as": "anonymous", "save": "stock", "check": [{"path": "$stock.total", "gte": 1}]},
+      {
+        "as": "anonymous",
+        "do": "placeOrder",
+        "with": {"sneaker": "ref:Sneaker:name=Dunk Low Panda", "size": "L", "shippingAddress": "1 Test Street"},
+        "expect": 403
+      }
+    ],
+    "browser": true
+  },
+  {"id": "C3", "title": "Sold-out size cannot be ordered", "rules": ["R1"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"sneaker": "ref:Sneaker:slug=samba-og-cloud-white", "size": "XS", "shippingAddress": "1 Test Street {uid}"},
+      "expect": "refused"
+    },
+    {"list": "Order", "query": {}, "as": "c", "save": "orders", "check": [{"path": "$orders.total", "equals": 0}]}
+  ]}
+]}

@@ -9,15 +9,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import type { Brief, RawEntity, RawRole, RawWorkflow, ScreensPlan } from 'studio-shared';
+import { COMPONENTS, autoRoleOf, mentionsAdmin, publicSiteOf, type Brief, type ComponentSpec, type PublicSite, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan } from 'studio-shared';
+import { componentsForScreens, plannedComponents } from './components-plan.ts';
 import { def, doneTool, reply, zodWhy, type Agent } from './agent.ts';
 import { log } from './events.ts';
 import { effort, model } from './models.ts';
 import { Checker, pointer, stubPage, type Manifest, type Problem } from './checker.ts';
-import { compactEntities, compactWorkflows, demoAccounts, roleWords, type SeedUser } from './context.ts';
+import { pageTarget } from './quality.ts';
+import { compactEntities, compactWorkflows, roleWords, type SeedUser } from './context.ts';
 import { screensPack } from './pack.ts';
 import { partialJson } from './partial-json.ts';
 import { PLAN_ENTITY_KEYS, ScreensSchema } from './screens-file.ts';
+import { repairScreens, repairWords } from './screens-repair.ts';
 
 export { PLAN_ENTITY_KEYS, ScreensSchema, readScreens, screensFile, screensFromManifest, writeScreens } from './screens-file.ts';
 
@@ -31,7 +34,8 @@ const DEFAULT_THEME = { preset: 'default', font: 'inter' };
  * `base` (the manifest's app, backend and look) with the plan's shell and entity keys, the seeded people as
  * demo accounts, and `pages` (a stub for each planned page unless given).
  */
-export function planManifest(base: Manifest, plan: ScreensPlan, users: SeedUser[], pages?: unknown[]): Manifest {
+// `users` stays in the signature (callers pass the seeded people), but the sign-in page no longer lists them: no demo-account cards
+export function planManifest(base: Manifest, plan: ScreensPlan, _users: SeedUser[], pages?: unknown[]): Manifest {
   const fe = base?.frontend ?? {};
   const roles = (base?.backend?.roles ?? []) as RawRole[];
   const entities = ((base?.backend?.entities ?? []) as RawEntity[]).map((e) => ({ ...e, ...(plan.entities?.[e.model] ?? {}) }));
@@ -42,7 +46,7 @@ export function planManifest(base: Manifest, plan: ScreensPlan, users: SeedUser[
       ...fe,
       theme: fe.theme ?? DEFAULT_THEME,
       brand: fe.brand ?? { name: base?.app?.title ?? base?.app?.name ?? 'App' },
-      auth: { ...plan.auth, demoAccounts: demoAccounts(users, roles) },
+      auth: { ...plan.auth },
       surfaces: plan.surfaces,
       navbar: plan.navbar,
       ...(plan.footer ? { footer: plan.footer } : {}),
@@ -65,24 +69,150 @@ export type ScreensCtx = {
   /** The workflow files by name, when they live in memory (else the checker's copy stands). */
   workflowFiles?: () => Record<string, unknown>;
   users: () => SeedUser[];
+  /** The brief's administrator (the built-in ADMIN), or undefined: then ADMIN gets no page, menu, landing or access. */
+  admin?: RawRole;
 };
 
+/**
+ * The brief's sign-in decision on the plan: an app without sign-in opens as its one person (`auth.auto`) and has no
+ * sign-up page; one with sign-in has no `auto`.
+ */
+export function withSignIn<P extends ScreensPlan>(plan: P, brief: Brief): P {
+  const auto = autoRoleOf(brief);
+  const { auto: _was, registerPage, ...rest } = plan.auth as P['auth'] & { auto?: string };
+  void _was;
+  return { ...plan, auth: auto ? { ...rest, auto } : { ...rest, ...(registerPage ? { registerPage } : {}) } } as P;
+}
+
 /** The quality bar `quality.ts` holds a build to, on the plan: enough pages, the right kinds, for every role. */
+/**
+ * The most links any one role of an area sees in its menu (a header row holds HEADER_LINKS_MAX: see views/chrome-lint.ts).
+ * The same count the generator makes when it checks the area's header, from the plan's menus and the roles that may open it.
+ */
+export function menuLoad(plan: ScreensPlan, surface: string): { role: string; links: number } | null {
+  const area = plan.surfaces[surface];
+  const sections = area?.menu ? plan.menus[area.menu] : undefined;
+  if (!area || !sections) return null;
+  const roles = (expr?: string) => (expr ? expr.split('|').map((x) => x.trim()).filter(Boolean) : []);
+  const may = (expr: string | undefined, role: string) => !roles(expr).length || roles(expr).includes(role);
+  const who = area.access === 'public' ? [''] : roles(area.access).filter((r) => !r.startsWith('@'));
+  let worst: { role: string; links: number } | null = null;
+  for (const role of who.length ? who : ['']) {
+    const links = sections.filter((x) => may(x.roles, role)).reduce((n, x) => n + x.items.filter((i) => may(i.roles, role)).length, 0);
+    if (!worst || links > worst.links) worst = { role, links };
+  }
+  return worst;
+}
+
+/** The page the plan made for one of the brief's screens (by key or title), if any. */
+export function pageForScreen(plan: ScreensPlan, screen: { key: string; title: string }): ScreensPlan['pages'][number] | undefined {
+  return plan.pages.find((p) => norm(p.id) === norm(screen.key)) ?? plan.pages.find((p) => norm(p.title) === norm(screen.title));
+}
+
+/** The areas no one signs in to. */
+const publicAreas = (plan: ScreensPlan) => new Set(Object.entries(plan.surfaces).filter(([, a]) => a.access === 'public').map(([id]) => id));
+
+/**
+ * The way into the app, as the person asked for it (`app.publicSite`): nothing before sign-in unless they wanted it,
+ * so "/" is the sign-in page; never a marketing home they didn't ask for; and everyone lands, once signed in, on the
+ * screen the brief says they start from — never back on a public page. The account menu holds the person's own
+ * things only: the pages they work in are in their area's menu.
+ */
+export function entryProblems(plan: ScreensPlan, brief: Brief, roles: RawRole[]): string[] {
+  const out: string[] = [];
+  const site: PublicSite = publicSiteOf(brief);
+  const open = publicAreas(plan);
+  const signIn = plan.auth.signInPage;
+  const publicScreens = brief.screens.filter((s) => s.kind === 'public');
+  const asked = new Set(publicScreens.map((s) => pageForScreen(plan, s)?.id).filter((x): x is string => !!x));
+  const outside = plan.pages.filter((p) => open.has(p.surface) && p.kind !== 'auth' && !asked.has(p.id));
+  const root = Object.entries(plan.surfaces).find(([, a]) => a.basePath === '/');
+  if (site === 'none') {
+    // legal pages and the like may stay; anything else before sign-in wasn't asked for
+    const extra = outside.filter((p) => p.kind !== 'content');
+    if (extra.length) out.push(`the person wants nothing before sign-in (Public pages: none), but ${extra.slice(0, 5).map((p) => `"${p.id}"`).join(', ')} ${extra.length === 1 ? 'is' : 'are'} public: remove ${extra.length === 1 ? 'it' : 'them'}, or move ${extra.length === 1 ? 'it' : 'them'} into a signed-in area`);
+    if (!root || root[1].access !== 'public' || root[1].home !== signIn) out.push(`the app opens on its sign-in page: the public area at basePath "/" has home "${signIn}" (the sign-in page, kind "auth", path "/") and holds only the sign-in and sign-up pages`);
+  }
+  if (site === 'pages') {
+    const homes = outside.filter((p) => p.kind === 'home');
+    if (homes.length) out.push(`no marketing home (Public pages: only the ones the person named): ${homes.map((p) => `"${p.id}"`).join(', ')} ${homes.length === 1 ? 'goes' : 'go'} — the public area's home is the first of ${publicScreens.map((s) => `"${s.title}"`).join(', ')}`);
+    const home = root && plan.pages.find((p) => p.id === root[1].home);
+    if (root && root[1].access === 'public' && home && !asked.has(home.id) && home.id !== signIn) out.push(`the public area at "/" opens on "${home.id}": make its home the first page the person named (${publicScreens.map((s) => `"${s.title}"`).join(', ')}) or the sign-in page`);
+  }
+  // where each role lands: the screen the brief says it starts from, in an area it works in
+  const pageOf = (id: string | undefined) => plan.pages.find((p) => p.id === id);
+  for (const [who, id] of Object.entries(plan.auth.landing ?? {})) {
+    const p = pageOf(id);
+    if (p && (open.has(p.surface) || p.kind === 'auth')) out.push(`auth.landing "${who}" sends people to "${id}", a public page: everyone signed in lands in an area they work in (their own home there)`);
+  }
+  // a brief role keyed "admin" is the built-in ADMIN
+  const roleNames = new Set(['ADMIN', ...roles.map((r) => r.name)]);
+  for (const r of brief.roles) {
+    if (!r.landsOn) continue;
+    const name = [...roleNames].find((n) => norm(n) === norm(r.key) || norm(n) === norm(r.label));
+    const screen = brief.screens.find((s) => s.key === r.landsOn);
+    const page = screen && pageForScreen(plan, screen);
+    if (!name || !page || open.has(page.surface)) continue;
+    if (plan.auth.landing?.[name] !== page.id) out.push(`${name} starts from "${screen!.title}" (the brief): set auth.landing.${name} to "${page.id}"`);
+  }
+  // the account menu: the person's own things (profile, settings, another area they work in), not the way around
+  const menuPages = new Set(Object.values(plan.menus ?? {}).flatMap((sections) => sections.flatMap((x) => x.items.map((i) => i.page).filter(Boolean))));
+  const byRole = ((plan.navbar as { account?: { byRole?: Record<string, { page?: string; label?: string }[]> } }).account?.byRole ?? {}) as Record<string, { page?: string; label?: string }[]>;
+  for (const [who, links] of Object.entries(byRole)) {
+    if (!Array.isArray(links)) continue;
+    const dup = links.filter((l) => l.page && menuPages.has(l.page));
+    if (links.length > 4) out.push(`navbar.account.byRole.${who} has ${links.length} links: the account menu holds the person's own things only (profile, settings, another area they work in) — 4 at most; the pages they work in belong in their area's menu`);
+    else if (dup.length) out.push(`navbar.account.byRole.${who} repeats ${dup.map((l) => `"${l.page}"`).join(', ')} from the area's menu: people get around through the menu, so the account menu keeps only their profile, settings and other areas`);
+  }
+  return out;
+}
+
+/** The account features' elements (tools/modctl views/widgets.ts) a plan names on its settings and People pages. */
+const ACCOUNT_ELEMENTS = new Set(['accountSettings', 'sessions', 'userAdmin']);
+
 function qualityProblems(plan: ScreensPlan, ctx: ScreensCtx, entities: RawEntity[], roles: RawRole[]): string[] {
   const out: string[] = [];
-  const want = Math.max(24, Math.ceil(3 * ctx.brief.roles.length + 1.5 * entities.length));
-  if (plan.pages.length < want) out.push(`pages: ${plan.pages.length} of at least ${want} — every record needs a list and a record page, every role a dashboard, plus inbox, profile and settings`);
+  // every component the person asked for is on a page; a page that places an element is a designed page
+  for (const c of plannedComponents(ctx.brief)) {
+    const at = plan.pages.filter((p) => p.components?.includes(c.id));
+    if (!at.length) out.push(`"${c.ask}" (${c.id}) is on no page: add "${c.id}" to the "components" of the page it belongs on`);
+    const s = (COMPONENTS as Record<string, ComponentSpec>)[c.id];
+    for (const p of at) if (s && s.via === 'element' && !p.custom) out.push(`page "${p.id}" holds ${c.id}, which needs its element placed: set "custom": true on it`);
+  }
+  // the app's own account elements (the settings page's accountSettings and sessions, the People page's userAdmin, as the
+  // screens prompt asks for them) are the platform's, not the brief's: placed by the writers, never refused here
+  for (const p of plan.pages) for (const id of p.components ?? []) if (!(id in COMPONENTS) && !ACCOUNT_ELEMENTS.has(id) && !ctx.brief.components.some((c) => c.id === id)) out.push(`page "${p.id}": "${id}" is not one of the brief's components`);
+  // sign-in as the interview decided it: a sign-up page only for people who sign up themselves; the account pages are the app's own
+  const signUp = ctx.brief.access?.signUp ?? [];
+  if (signUp.length && !signUp.some((s) => s.how === 'self') && plan.auth.registerPage) out.push(`nobody signs up themselves in this app (the brief's sign-in): remove auth.registerPage and the "${plan.auth.registerPage}" page`);
+  for (const p of plan.pages.filter((x) => x.kind === 'auth' && x.id !== plan.auth.signInPage && x.id !== plan.auth.registerPage)) {
+    if (/forgot|reset|password|verify|invite|two-?factor|magic/i.test(`${p.id} ${p.path}`)) out.push(`page "${p.id}": the app already has its ${p.path} page (forgot and reset password, invitations, two-step sign-in come built in) — remove it`);
+  }
+  if (!ctx.admin && mentionsAdmin(plan)) out.push(`ADMIN is not one of this app's roles (the brief has no administrator): pages, areas, menus, landings and access use the brief's roles (${roles.map((r) => r.name).join(', ')})`);
+  const want = pageTarget(ctx.brief.roles.length, entities.length);
+  if (plan.pages.length < want) out.push(`pages: ${plan.pages.length} of at least ${want} — every record needs a list and a record page, every role a home of its own, plus inbox, profile and settings`);
   for (const r of ctx.brief.records) {
     const e = entities.find((x) => norm(x.model) === norm(r.key) || norm(x.model) === norm(r.label));
     if (!e) continue;
     const about = plan.pages.filter((p) => p.entity === e.model).length;
     if (about < 2) out.push(`${e.model} (from the brief) needs at least two pages about it (entity "${e.model}"): a list and a record page, or a record page and a form`);
   }
-  for (const role of roleWords(roles).map((r) => r.name)) {
-    if (!plan.pages.some((p) => p.kind === 'dashboard' && (!p.roles || p.roles.split('|').includes(role)))) out.push(`${role} has no dashboard (kind "dashboard" with KPIs and charts)`);
+  out.push(...entryProblems(plan, ctx.brief, roles));
+  // people who may message each other need somewhere to do it: a messages page in each area they work in
+  const chat = (ctx.base()?.backend as { chat?: { direct?: unknown[]; records?: unknown[] } } | undefined)?.chat;
+  if (chat && (chat.direct?.length || chat.records?.length)) {
+    for (const [id, area] of Object.entries(plan.surfaces)) {
+      if (area.layout === 'storefront' || (area as { access?: string }).access === 'public') continue;
+      if (!plan.pages.some((p) => p.surface === id && p.kind === 'messages')) out.push(`the app has chat: area "${id}" needs a page of kind "messages" (its conversations, and video calls when they're on)`);
+    }
   }
   const signIn = plan.pages.find((p) => p.id === plan.auth.signInPage);
   if (signIn && signIn.kind !== 'auth') out.push(`the sign-in page "${signIn.id}" has kind "auth"`);
+  // a staff or customer area's navigation is a side menu when it has this many links: say so now, not after the pages are written
+  for (const [id, area] of Object.entries(plan.surfaces)) {
+    const load = area.layout === 'storefront' ? null : menuLoad(plan, id);
+    if (load && load.links > 12) out.push(`the menu of "${id}" has ${load.links} links for ${load.role || 'its visitors'}: group them into at most 12 (a long side menu is hard to scan), moving rarely used ones under the page that leads to them`);
+  }
   return out;
 }
 
@@ -155,10 +285,12 @@ function normalizeRoles(v: unknown, key = '', parent = ''): unknown {
 }
 
 /**
- * ADMIN, who opens every staff page, may do with a record whatever a staff role may (the generator refuses a page
- * that shows ADMIN rows ADMIN may not list): added to each `api` operation that names a staff role and not ADMIN.
+ * When the brief has an administrator, ADMIN opens every staff page, so it may do with a record whatever a staff role
+ * may (the generator refuses a page that shows ADMIN rows ADMIN may not list): added to each `api` operation that names
+ * a staff role and not ADMIN. An app without an administrator is left as planned.
  */
-export function adminAccess<P extends ScreensPlan>(plan: P, roles: RawRole[]): P {
+export function adminAccess<P extends ScreensPlan>(plan: P, roles: RawRole[], admin?: RawRole): P {
+  if (!admin) return plan;
   const staff = new Set(roles.filter((r) => r.staff).map((r) => r.name));
   if (!staff.size || !plan.entities) return plan;
   const entities = Object.fromEntries(Object.entries(plan.entities).map(([model, keys]) => {
@@ -234,33 +366,51 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
   const { onPlan, onDraft } = on;
   // the plan as the agent last set or patched it, passed or not: a fix patches it instead of writing it again
   let last: Record<string, unknown> | null = on.start ? structuredClone(on.start) as unknown as Record<string, unknown> : null;
+  // `value` is the plan the agent's patches apply to: repairs made in code (screens-repair.ts) are made in it, so they stay
   const accept = (value: Record<string, unknown>) => {
-    const r = ScreensSchema.safeParse(normalizeRoles(value));
-    if (!r.success) {
-      log(`screens: rejected — ${zodWhy(r.error)}`);
-      return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that with patch_screens (only what changes).`, true);
+    const repaired = repairWords(value);
+    const said = () => {
+      if (repaired.length) log(`screens-repair: ${repaired.join(' · ')}`);
+    };
+    for (let pass = 0; ; pass++) {
+      const r = ScreensSchema.safeParse(normalizeRoles(value));
+      if (!r.success) {
+        said();
+        log(`screens: rejected — ${zodWhy(r.error)}`);
+        return reply(`Rejected: ${zodWhy(r.error)}. Fix exactly that with patch_screens (only what changes).`, true);
+      }
+      const plan = withSignIn(adminAccess(r.data as unknown as ScreensPlan, (ctx.base()?.backend?.roles ?? []) as RawRole[], ctx.admin), ctx.brief);
+      // a lead that doesn't hold is dropped, not refused: the plan passes, and the agent is told so it can patch it
+      const leadDropped = value.lead != null && !plan.lead;
+      const { problems, elsewhere } = checkScreens(plan, ctx);
+      // what only one change can answer is answered here, and the plan checked again (twice at most)
+      if (problems.length && pass < 2) {
+        const fixed = repairScreens(value, problems, (ctx.base()?.backend?.entities ?? []) as RawEntity[]);
+        if (fixed.length) {
+          repaired.push(...fixed);
+          continue;
+        }
+      }
+      said();
+      const note = repaired.length ? `\nAlready repaired by Studio (keep these): ${repaired.slice(0, 12).join('; ')}` : '';
+      if (problems.length) {
+        log(`screens: ${problems.length} problem(s) — ${problems.slice(0, 4).join(' · ')}`);
+        return reply(`Not yet:\n${problems.slice(0, 25).map((x) => `- ${x}`).join('\n')}\nFix exactly these with patch_screens (only what changes).${note}`, true);
+      }
+      onPlan(plan);
+      return reply({
+        ok: true, pages: plan.pages.length, ...(repaired.length ? { repaired: repaired.slice(0, 12) } : {}),
+        ...(elsewhere.length ? { note: 'the data model still has problems of its own; the plan is checked again once they are fixed' } : {}),
+        ...(leadDropped ? { lead: 'dropped: "page" must be the id of one of the pages and "because" must start with "because " and run at most 140 characters; set it again with patch_screens' } : {}),
+      });
     }
-    const plan = adminAccess(r.data as unknown as ScreensPlan, (ctx.base()?.backend?.roles ?? []) as RawRole[]);
-    // a lead that doesn't hold is dropped, not refused: the plan passes, and the agent is told so it can patch it
-    const leadDropped = value.lead != null && !plan.lead;
-    const { problems, elsewhere } = checkScreens(plan, ctx);
-    if (problems.length) {
-      log(`screens: ${problems.length} problem(s) — ${problems.slice(0, 4).join(' · ')}`);
-      return reply(`Not yet:\n${problems.slice(0, 25).map((x) => `- ${x}`).join('\n')}\nFix exactly these with patch_screens (only what changes).`, true);
-    }
-    onPlan(plan);
-    return reply({
-      ok: true, pages: plan.pages.length,
-      ...(elsewhere.length ? { note: 'the data model still has problems of its own; the plan is checked again once they are fixed' } : {}),
-      ...(leadDropped ? { lead: 'dropped: "page" must be the id of one of the pages and "because" must start with "because " and run at most 140 characters; set it again with patch_screens' } : {}),
-    });
   };
   const agent: Agent = {
     name: 'screens agent',
     model: model('PLAN'),
     effort: effort('GENERATE'),
     maxTurns: 16,
-    system: `${prompt('spec-screens.md')}\n\n---\n\n${screensPack(root)}`,
+    system: `${prompt('spec-screens.md')}\n\n---\n\n${screensPack(root, publicSiteOf(ctx.brief))}`,
     tools: [
       def(tool(
         'set_screens',
@@ -289,6 +439,12 @@ export function screensAgent(root: string, ctx: ScreensCtx, on: { onPlan: (plan:
       if (name === 'set_screens') onDraft(draftPages(input));
     };
   }
+  // a plan that passed is the plan: the run ends there (the mappers start at once), not one more turn later to say done
+  agent.endAfter = (tool, text) => {
+    const passed = (tool === 'set_screens' || tool === 'patch_screens') && /^\{"ok":true\b/.test(text);
+    if (passed) on.onDone?.();
+    return passed;
+  };
   return agent;
 }
 
@@ -302,27 +458,74 @@ function draftPages(input: string): unknown[] {
  * What the screens agent is told: the brief, the data model and workflows, the direction, and the bar it is held
  * to, named exactly (the roles that need a dashboard, the records that need pages) so its first plan can pass.
  */
-export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[], workflows: RawWorkflow[], navigation: string, groups?: Record<string, string>, account?: string): string {
-  const want = Math.max(24, Math.ceil(3 * brief.roles.length + 1.5 * entities.length));
-  const names = roleWords(roles).map((r) => r.name);
+/** The "Public pages" line: what people who aren't signed in may see, as the person chose it. */
+export function publicLine(brief: Brief): string {
+  const site = publicSiteOf(brief);
+  const named = brief.screens.filter((x) => x.kind === 'public').map((x) => `"${x.title}"`);
+  if (site === 'none') return 'Public pages: none. Nobody asked for a website: the app opens on its sign-in page. Plan one public area at basePath "/" whose home is the sign-in page (kind "auth", path "/"), holding only sign-in and sign-up — no home page, no about, no marketing.';
+  if (site === 'pages') return `Public pages: only the ones the person named (${named.join(', ') || 'see the brief'}). The public area at "/" opens on the first of them (or the sign-in page) — no marketing home, no hero landing page.`;
+  return 'Public pages: a website. The person asked for one: a public area at "/" with a home page (kind "home") and the pages a visitor needs, then sign-in.';
+}
+
+/**
+ * Who signs in and how, from the brief's sign-in decisions: a sign-up page only for the roles that sign up themselves;
+ * the account pages (forgot and reset password, invitations, two-step sign-in, links by email) come with the app.
+ */
+function accessLines(brief: Brief): string {
+  if (autoRoleOf(brief)) {
+    return [
+      'Sign-in (decided in the interview): **none** — the app opens straight away as its one person (auth.auto is set for you).',
+      '- Keep the sign-in page (it only forwards, the app opens on the landing page) — no sign-up page, no "create an account" link, no profile, password or account-settings pages, nothing about signing out.',
+    ].join('\n');
+  }
+  const signUp = brief.access?.signUp ?? [];
+  if (!signUp.length) return '';
+  const label = (k: string) => brief.roles.find((r) => r.key === k)?.label ?? k;
+  const self = signUp.filter((s) => s.how === 'self').map((s) => label(s.role));
+  const others = signUp.filter((s) => s.how !== 'self').map((s) => `${label(s.role)} (${s.how === 'invite' ? 'invited' : 'account from the start'})`);
+  return [
+    'Sign-in (decided in the interview):',
+    self.length ? `- ${self.join(', ')} sign up themselves: a sign-up page for them (frontend.auth.registerPage, from their registration).` : '- Nobody signs up: **no sign-up page** and no "create an account" link anywhere.',
+    others.length ? `- ${others.join(', ')}: no sign-up page for them.` : '',
+    '- Never plan forgot-password, reset-password, verify-email, invitation or two-step pages: the app has them already (at /forgot, /reset/…, /verify/…, /invite/…, /two-factor/setup), in the sign-in page\'s look. The public area holds the sign-in page and only what the brief makes public.',
+  ].filter(Boolean).join('\n');
+}
+
+/** Where each role starts, from the brief's `landsOn`. */
+function landingLines(brief: Brief): string {
+  const lines = brief.roles.filter((r) => r.landsOn).map((r) => {
+    const sc = brief.screens.find((x) => x.key === r.landsOn);
+    return `- ${r.label} (${r.key}) starts from "${sc?.title ?? r.landsOn}"${sc?.purpose ? `: ${sc.purpose}` : ''}`;
+  });
+  return lines.length ? `Where each person starts once signed in (their auth.landing page):\n${lines.join('\n')}` : '';
+}
+
+export function screensTask(brief: Brief, roles: RawRole[], entities: RawEntity[], workflows: RawWorkflow[], navigation: string, groups?: Record<string, string>, account?: string, admin?: RawRole): string {
+  const want = pageTarget(brief.roles.length, entities.length);
+  const names = roleWords(roles, admin).map((r) => r.name);
   const records = brief.records
     .map((r) => entities.find((e) => norm(e.model) === norm(r.key) || norm(e.model) === norm(r.label))?.model)
     .filter((m): m is string => !!m);
   const groupNames = Object.keys(groups ?? {});
   return [
     `<brief>\n${JSON.stringify(brief)}\n</brief>`,
-    `<roles>\n${JSON.stringify(roleWords(roles))}\n</roles>`,
+    `<roles>\n${JSON.stringify(roleWords(roles, admin))}\n</roles>`,
     `<data_model>\n${JSON.stringify(compactEntities(entities))}\n</data_model>`,
     `<workflows>\n${JSON.stringify(compactWorkflows(workflows))}\n</workflows>`,
-    `Navigation direction for this app: ${navigation}`,
+    `Navigation direction for this app (the frame its signed-in areas are drawn in): ${navigation}`,
+    publicLine(brief),
+    landingLines(brief),
+    accessLines(brief),
     account ? `Account control direction for this app: ${account} — navbar.account.signedOut takes the form it gives, and its words and icons are this business's own.` : '',
     [
       '## The bar your plan is checked against',
       `- At least ${want} pages.`,
-      `- A page of kind "dashboard" that each of ${names.join(', ')} may open (a dashboard without "roles" counts for everyone).`,
+      `- Each of ${names.join(', ')} lands, once signed in, on a home of their own in an area they work in (auth.landing per role, never a public page): the screen the brief says they start from, built for their main job — a queue, a day plan, a board, a map, a feed — not a row of KPIs by habit. A "dashboard" with KPIs and charts only for people who watch numbers.`,
+      '- navbar.account.byRole: the person\'s own things only (profile, settings, another area they also work in), at most 4. The pages they work in are in their area\'s menu.',
       records.length ? `- At least two pages about each of these records (their "entity"): ${records.join(', ')}.` : '',
       `- Role expressions are role names joined with | ("${names.slice(-2).join('|')}"): never a list, never commas, never "*". ${groupNames.length ? `The groups you may use: ${groupNames.map((g) => `@${g}`).join(', ')}.` : 'This app has no role groups (no @NAME): write the roles out.'} What outsiders may read is "ui.public", not "api".`,
     ].filter(Boolean).join('\n'),
+    componentsForScreens(plannedComponents(brief)).trim(),
     'Plan the screens now with set_screens, then call done.',
   ].filter(Boolean).join('\n\n');
 }

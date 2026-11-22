@@ -22,14 +22,18 @@ try {
     const dir = join(root, slug);
     cpSync(src, dir, { recursive: true });
     const m = JSON.parse(readFileSync(join(dir, `${slug}.manifest.json`), 'utf8'));
-    delete m.frontend;
-    writeFileSync(join(dir, `${slug}.manifest.json`), JSON.stringify(m));
-    n++;
-    try {
-      planApp(slug, { specDir: dir, scope: 'data' });
-    } catch (e) {
-      failed++;
-      console.log(`  ✗ ${slug}: the generator crashed: ${(e as Error).message.split('\n')[0]}`);
+    // with no frontend at all, and with only a look: what a Studio app has while its Spec stage runs
+    for (const frontend of [undefined, { theme: m.frontend?.theme ?? { preset: 'graphite' }, brand: m.frontend?.brand ?? { name: 'App' } }]) {
+      if (frontend) m.frontend = frontend;
+      else delete m.frontend;
+      writeFileSync(join(dir, `${slug}.manifest.json`), JSON.stringify(m));
+      n++;
+      try {
+        planApp(slug, { specDir: dir, scope: 'data' });
+      } catch (e) {
+        failed++;
+        console.log(`  ✗ ${slug}: the generator crashed: ${(e as Error).message.split('\n')[0]}`);
+      }
     }
   }
 } finally {

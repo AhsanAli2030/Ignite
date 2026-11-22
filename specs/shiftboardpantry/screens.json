@@ -1,0 +1,764 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "ShiftBoard Pantry",
+      "kind": "home",
+      "about": "Public welcome for the food bank: what volunteers do at the warehouse and distribution centre, how signing up works, and buttons to join or sign in"
+    },
+    {
+      "id": "about",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How volunteering works",
+      "kind": "content",
+      "about": "Plain explanation of roles (Driver, Packer, Front desk), the 12-hour cancellation rule, and that driver shifts need a coordinator-verified licence"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for volunteers and coordinators, with demo account cards"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Become a volunteer",
+      "kind": "auth",
+      "about": "Volunteer self-registration: name, email, phone and preferred roles"
+    },
+    {
+      "id": "leaderboard",
+      "surface": "community",
+      "path": "/community/leaderboard",
+      "title": "Leaderboard",
+      "kind": "dashboard",
+      "entity": "Volunteer",
+      "about": "Volunteers ranked by total hours worked, with top-three highlight and a chart of hours, to keep people motivated"
+    },
+    {
+      "id": "shift-calendar",
+      "surface": "community",
+      "path": "/community/calendar",
+      "title": "Shift calendar",
+      "kind": "content",
+      "about": "Month and week calendar of upcoming shifts at both sites, colour-marked: needs people, nearly full, full. Click a shift to open it",
+      "custom": true
+    },
+    {
+      "id": "volunteer-home",
+      "surface": "volunteer",
+      "path": "/volunteer",
+      "title": "Your volunteering",
+      "roles": "VOLUNTEER",
+      "kind": "dashboard",
+      "about": "Own total hours, next booked shifts, and a few open shifts that still need people"
+    },
+    {
+      "id": "open-shifts",
+      "surface": "volunteer",
+      "path": "/volunteer/shifts",
+      "title": "Open shifts",
+      "roles": "VOLUNTEER",
+      "kind": "list",
+      "entity": "Shift",
+      "about": "Upcoming shifts with spots left, filter by site and role, each with a Sign up button; driver shifts are marked as needing a verified licence",
+      "lead": "Shifts that still need people — pick one and sign up",
+      "empty": "No open shifts right now. Check back soon or look at the calendar.",
+      "custom": true
+    },
+    {
+      "id": "shift-detail",
+      "surface": "volunteer",
+      "path": "/volunteer/shifts/[id]",
+      "title": "Shift",
+      "roles": "VOLUNTEER",
+      "kind": "record",
+      "entity": "Shift",
+      "about": "One shift: site, role, times, spots open, notes, and the Sign up button",
+      "lead": "When, where and what the shift involves"
+    },
+    {
+      "id": "my-shifts",
+      "surface": "volunteer",
+      "path": "/volunteer/my-shifts",
+      "title": "My shifts",
+      "roles": "VOLUNTEER",
+      "kind": "list",
+      "entity": "Signup",
+      "about": "Own upcoming sign-ups with a Cancel button (until 12 hours before) and past shifts with hours logged",
+      "lead": "Your upcoming shifts and the hours you have logged",
+      "empty": "You have not signed up for anything yet. Find an open shift to get started."
+    },
+    {
+      "id": "my-signup",
+      "surface": "volunteer",
+      "path": "/volunteer/my-shifts/[id]",
+      "title": "Sign-up",
+      "roles": "VOLUNTEER",
+      "kind": "record",
+      "entity": "Signup",
+      "about": "One of the volunteer's sign-ups: shift details, status, hours worked and the Cancel my place action",
+      "lead": "Your place on this shift"
+    },
+    {
+      "id": "profile",
+      "surface": "volunteer",
+      "path": "/volunteer/profile",
+      "title": "Profile",
+      "roles": "VOLUNTEER",
+      "kind": "settings",
+      "entity": "Volunteer",
+      "about": "Edit own name, phone and preferred roles; shows licence verified status and total hours",
+      "lead": "Your contact details and preferred roles"
+    },
+    {
+      "id": "volunteer-inbox",
+      "surface": "volunteer",
+      "path": "/volunteer/notifications",
+      "title": "Notifications",
+      "roles": "VOLUNTEER",
+      "kind": "inbox",
+      "about": "Sign-up confirmations and 24-hour shift reminders"
+    },
+    {
+      "id": "coordinator-dashboard",
+      "surface": "console",
+      "path": "/console",
+      "title": "Who's coming",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "dashboard",
+      "about": "Upcoming shifts with who is booked and spots still open, KPIs for shifts needing people within 48 hours, bookings this week and hours this month, and a chart of fill rate by site",
+      "custom": true
+    },
+    {
+      "id": "shifts",
+      "surface": "console",
+      "path": "/console/shifts",
+      "title": "Shifts",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "list",
+      "entity": "Shift",
+      "about": "All shifts, filter by site, role and date, search by title, with spots taken versus needed",
+      "lead": "Every shift with sign-ups and spots open",
+      "empty": "No shifts yet. Create the first one, or set it to repeat weekly."
+    },
+    {
+      "id": "shift-new",
+      "surface": "console",
+      "path": "/console/shifts/new",
+      "title": "New shift",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "form",
+      "entity": "Shift",
+      "about": "Create a shift with site, role, times, spots, notes and weekly repeat with optional end date",
+      "lead": "Set up a shift, once or weekly"
+    },
+    {
+      "id": "shift",
+      "surface": "console",
+      "path": "/console/shifts/[id]",
+      "title": "Shift",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "record",
+      "entity": "Shift",
+      "about": "One shift with its sign-ups, spots open, and links to mark attendance",
+      "lead": "Who is booked and what is still open"
+    },
+    {
+      "id": "shift-edit",
+      "surface": "console",
+      "path": "/console/shifts/[id]/edit",
+      "title": "Edit shift",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "form",
+      "entity": "Shift",
+      "about": "Edit an existing shift",
+      "lead": "Change times, spots or notes"
+    },
+    {
+      "id": "signups",
+      "surface": "console",
+      "path": "/console/signups",
+      "title": "Sign-ups and hours",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "list",
+      "entity": "Signup",
+      "about": "All sign-ups filtered by state; mark attended (hours prefilled from shift times, adjustable), no-show or cancel with a note",
+      "lead": "Mark who turned up and confirm hours worked",
+      "empty": "No sign-ups yet. They appear here as volunteers book shifts."
+    },
+    {
+      "id": "signup",
+      "surface": "console",
+      "path": "/console/signups/[id]",
+      "title": "Sign-up",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "record",
+      "entity": "Signup",
+      "about": "Sign-up detail with state timeline, hours worked, late-cancel flag and attendance actions",
+      "lead": "One volunteer's place on one shift"
+    },
+    {
+      "id": "volunteers",
+      "surface": "console",
+      "path": "/console/volunteers",
+      "title": "Volunteers",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "list",
+      "entity": "Volunteer",
+      "about": "All volunteers with contact details, licence verified status and total hours",
+      "lead": "Everyone who gives their time",
+      "empty": "No volunteers yet. They appear when people join."
+    },
+    {
+      "id": "volunteer",
+      "surface": "console",
+      "path": "/console/volunteers/[id]",
+      "title": "Volunteer",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "record",
+      "entity": "Volunteer",
+      "about": "One volunteer: contact, Verify driving licence action, total hours and their sign-ups",
+      "lead": "Contact details, licence and history"
+    },
+    {
+      "id": "volunteer-edit",
+      "surface": "console",
+      "path": "/console/volunteers/[id]/edit",
+      "title": "Edit volunteer",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "form",
+      "entity": "Volunteer",
+      "about": "Edit a volunteer's name, email, phone and preferred roles",
+      "lead": "Correct contact details"
+    },
+    {
+      "id": "volunteer-new",
+      "surface": "console",
+      "path": "/console/volunteers/new",
+      "title": "Add volunteer",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "form",
+      "entity": "Volunteer",
+      "about": "Create a volunteer record by hand",
+      "lead": "Add someone who signed up on paper or by phone"
+    },
+    {
+      "id": "hours-report",
+      "surface": "console",
+      "path": "/console/hours",
+      "title": "Hours report",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "dashboard",
+      "about": "Volunteer hours this year by month and by site, attended versus no-show, and top volunteers"
+    },
+    {
+      "id": "console-inbox",
+      "surface": "console",
+      "path": "/console/notifications",
+      "title": "Alerts",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "inbox",
+      "about": "Shifts starting within 48 hours with spots open, and late or coordinator cancellations"
+    },
+    {
+      "id": "console-settings",
+      "surface": "console",
+      "path": "/console/settings",
+      "title": "Settings",
+      "roles": "ADMIN|COORDINATOR",
+      "kind": "settings",
+      "about": "Coordinator account details and preferences",
+      "lead": "Your account and sign-in details"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "community": {
+      "layout": "account",
+      "access": "ADMIN|COORDINATOR|VOLUNTEER",
+      "basePath": "/community",
+      "home": "leaderboard",
+      "menu": "community"
+    },
+    "volunteer": {
+      "layout": "account",
+      "access": "VOLUNTEER",
+      "basePath": "/volunteer",
+      "home": "volunteer-home",
+      "menu": "volunteer"
+    },
+    "console": {
+      "layout": "console",
+      "access": "ADMIN|COORDINATOR",
+      "basePath": "/console",
+      "home": "coordinator-dashboard",
+      "menu": "console"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How it works",
+        "page": "about"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Volunteer sign in",
+          "page": "login",
+          "icon": "HandHeart"
+        }
+      ],
+      "byRole": {
+        "VOLUNTEER": [
+          {
+            "label": "Open shifts",
+            "page": "open-shifts",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My shifts",
+            "page": "my-shifts",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "leaderboard",
+            "icon": "Trophy"
+          },
+          {
+            "label": "My details",
+            "page": "profile",
+            "icon": "Contact"
+          }
+        ],
+        "COORDINATOR": [
+          {
+            "label": "Who's coming",
+            "page": "coordinator-dashboard",
+            "icon": "Users"
+          },
+          {
+            "label": "Rota",
+            "page": "shifts",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Hours to confirm",
+            "page": "signups",
+            "icon": "Timer"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Who's coming",
+            "page": "coordinator-dashboard",
+            "icon": "Users"
+          },
+          {
+            "label": "Rota",
+            "page": "shifts",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Volunteers",
+            "page": "volunteers",
+            "icon": "HeartHandshake"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© ShiftBoard Pantry — run by volunteers, for our neighbours",
+    "about": "Sign up for shifts at the warehouse and distribution centre and see the hours you give.",
+    "columns": [
+      {
+        "title": "Volunteering",
+        "links": [
+          {
+            "label": "How it works",
+            "page": "about"
+          },
+          {
+            "label": "Become a volunteer",
+            "page": "join"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "volunteer": [
+      {
+        "label": "Volunteering",
+        "items": [
+          {
+            "label": "Your volunteering",
+            "page": "volunteer-home",
+            "icon": "Sprout"
+          },
+          {
+            "label": "Open shifts",
+            "page": "open-shifts",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My shifts",
+            "page": "my-shifts",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Shift calendar",
+            "page": "shift-calendar",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Community",
+        "items": [
+          {
+            "label": "Leaderboard",
+            "page": "leaderboard",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Notifications",
+            "page": "volunteer-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "profile",
+            "icon": "Contact"
+          }
+        ]
+      }
+    ],
+    "community": [
+      {
+        "label": "Together",
+        "items": [
+          {
+            "label": "Leaderboard",
+            "page": "leaderboard",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Shift calendar",
+            "page": "shift-calendar",
+            "icon": "CalendarDays"
+          }
+        ]
+      }
+    ],
+    "console": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Who's coming",
+            "page": "coordinator-dashboard",
+            "icon": "Users"
+          },
+          {
+            "label": "Alerts",
+            "page": "console-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          },
+          {
+            "label": "Shift calendar",
+            "page": "shift-calendar",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Rota",
+        "items": [
+          {
+            "label": "Shifts",
+            "page": "shifts",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "New shift",
+            "page": "shift-new",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Sign-ups and hours",
+            "page": "signups",
+            "icon": "Timer",
+            "badge": {
+              "entity": "Signup",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Volunteers",
+            "page": "volunteers",
+            "icon": "HeartHandshake"
+          },
+          {
+            "label": "Hours report",
+            "page": "hours-report",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "leaderboard",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Settings",
+            "page": "console-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Shift": {
+        "name": "Shift",
+        "plural": "Shifts",
+        "icon": "CalendarClock"
+      },
+      "Signup": {
+        "name": "Sign-up",
+        "plural": "Sign-ups",
+        "icon": "ClipboardCheck"
+      },
+      "Volunteer": {
+        "name": "Volunteer",
+        "plural": "Volunteers",
+        "icon": "HeartHandshake"
+      }
+    },
+    "states": {
+      "signupFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "You're booked in",
+          "icon": "CalendarCheck"
+        },
+        "ATTENDED": {
+          "text": "Attended",
+          "tone": "success",
+          "customerText": "Thank you for coming",
+          "icon": "BadgeCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Shift.site": {
+        "WAREHOUSE": {
+          "text": "Warehouse",
+          "icon": "Warehouse"
+        },
+        "DISTRIBUTION_CENTRE": {
+          "text": "Distribution centre",
+          "icon": "Store"
+        }
+      },
+      "Shift.volunteerRole": {
+        "DRIVER": {
+          "text": "Driver",
+          "icon": "Truck"
+        },
+        "PACKER": {
+          "text": "Packer",
+          "icon": "Package"
+        },
+        "FRONT_DESK": {
+          "text": "Front desk",
+          "icon": "Smile"
+        }
+      },
+      "Shift.repeats": {
+        "DOES_NOT_REPEAT": {
+          "text": "Does not repeat"
+        },
+        "WEEKLY": {
+          "text": "Weekly",
+          "icon": "Repeat"
+        }
+      }
+    },
+    "fields": {
+      "Volunteer.totalHours": "Total hours",
+      "Signup.hoursWorked": "Hours worked",
+      "Shift.spotsNeeded": "Spots needed",
+      "Shift.spotsTaken": "Spots filled",
+      "Volunteer.licenceVerified": "Driving licence verified"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "VOLUNTEER": "open-shifts",
+      "COORDINATOR": "coordinator-dashboard",
+      "ADMIN": "coordinator-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Volunteer": {
+      "api": {
+        "list": "ADMIN|COORDINATOR|VOLUNTEER",
+        "detail": "ADMIN|COORDINATOR|VOLUNTEER",
+        "create": "ADMIN|COORDINATOR",
+        "update": "ADMIN|COORDINATOR|VOLUNTEER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone",
+          "preferredRoles",
+          "licenceVerified",
+          "totalHours"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "preferredRoles"
+        ],
+        "search": [
+          "name",
+          "email",
+          "code"
+        ]
+      },
+      "detail": {
+        "include": {
+          "signups": [
+            "shift",
+            "state",
+            "hoursWorked"
+          ]
+        }
+      }
+    },
+    "Shift": {
+      "api": {
+        "list": "ADMIN|COORDINATOR|VOLUNTEER",
+        "detail": "ADMIN|COORDINATOR|VOLUNTEER",
+        "create": "ADMIN|COORDINATOR",
+        "update": "ADMIN|COORDINATOR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "title",
+          "site",
+          "volunteerRole",
+          "startsAt",
+          "endsAt",
+          "spotsNeeded",
+          "spotsTaken"
+        ],
+        "form": [
+          "title",
+          "site",
+          "volunteerRole",
+          "startsAt",
+          "endsAt",
+          "spotsNeeded",
+          "notes",
+          "repeats",
+          "repeatsUntil"
+        ],
+        "search": [
+          "title",
+          "code"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "signups": [
+            "volunteer",
+            "state",
+            "signedUpAt",
+            "hoursWorked"
+          ]
+        }
+      }
+    },
+    "Signup": {
+      "api": {
+        "list": "ADMIN|COORDINATOR|VOLUNTEER",
+        "detail": "ADMIN|COORDINATOR|VOLUNTEER",
+        "create": "ADMIN|COORDINATOR",
+        "update": "ADMIN|COORDINATOR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "shift",
+          "volunteer",
+          "signedUpAt",
+          "hoursWorked"
+        ],
+        "form": [
+          "shift",
+          "volunteer",
+          "hoursWorked",
+          "notes"
+        ],
+        "search": [
+          "code"
+        ],
+        "dateField": "signedUpAt"
+      }
+    }
+  }
+}

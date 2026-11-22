@@ -1,0 +1,145 @@
+{
+  "v": 1,
+  "id": "centre-route-timeline-3982",
+  "status": "proven",
+  "origin": "78c53c65709d",
+  "createdAt": "2026-11-15",
+  "card": {
+    "summary": "A narrow, centred, single-canvas site where a dotted path runs down the middle, stages alternate left and right along it, and full-screen film or drawn moments break up calm text.",
+    "suits": "Organisations that guide people through a sequence of stages or a journey: tour and experience operators, retreats, outdoor and travel businesses, event organisers, and guided programmes with a few real figures to share.",
+    "avoid": "Organisations with large catalogues, dense data, card grids or comparison tables, and those that need a busy, product-heavy or corporate look.",
+    "mood": "Quiet, centred, unhurried, atmospheric",
+    "surface": "mixed",
+    "density": "sparse",
+    "aliases": [
+      "tour operator",
+      "guided experiences",
+      "travel company",
+      "retreat",
+      "outdoor activities",
+      "adventure",
+      "event organiser",
+      "hospitality",
+      "accommodation",
+      "guesthouse",
+      "expedition",
+      "journey"
+    ],
+    "experience": [
+      "cinematic",
+      "depth"
+    ]
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "continuous",
+    "lists": "timeline",
+    "pictures": "full-bleed",
+    "opening": "type-only",
+    "ending": "signature-line",
+    "header": "centred-mark",
+    "footer": "panels",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Centre Route Timeline",
+    "idea": "The page is one centred line: a single dotted path runs down the middle and every stage hangs from it, with full-screen moments between calm sections of words.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "The page is one unbroken blue-grey canvas. Sections are `<Section pad=\"lg\">` with no tone change, no bands and no panels. Between sections, a short dotted route continues: an SVG column of five 3 px circles in `text-muted`, spaced 12 px apart, centred with `mx-auto`.",
+      "Everything sits on the centre line: `Container width=\"narrow\" className=\"text-center\"`, headings `mx-auto max-w-[20ch]`, body text `mx-auto max-w-[56ch]`.",
+      "Repeated things hang from the dotted route, drawn as an SVG `line` with `strokeDasharray=\"2 10\"` and `strokeLinecap=\"round\"` in `text-muted`, `absolute left-1/2 top-0 h-full -translate-x-1/2`. Entries alternate sides on md and up (`md:w-1/2 md:pr-12 md:text-right` / `md:ml-auto md:pl-12 md:text-left`). On a phone they stack centred, with `space-y-16`.",
+      "Each stage gets an SVG waypoint in `text-mark` on the route: a 10 px circle, or a filled triangle for a key stage.",
+      "There are no card grids and no boxes around text. The only surface is the footer's panels.",
+      "The plan's film and depth sections fill the screen and are never adjacent to each other. Each is followed by a calm section of words."
+    ],
+    "headings": "Section headings are `text-title font-heading font-normal text-center` in sentence case, with nothing above them. Over film, headings are `text-display` centred in `max-w-[16ch]`. Small text is `text-sm text-muted` in sentence case, used for figures and distances such as `1,309 m` or `14 km`.",
+    "lists": "A route timeline: each item has its waypoint, a figure or distance in `text-sm text-muted`, a title at `text-lede font-heading`, and one or two sentences. Three entries are three waypoints. Prices and details are centred rows separated by `space-y-6`, each with its figure in `text-lede` above a muted line.",
+    "pictures": "Pictures are full-screen moments only: graded clips, or a drawn `Landscape` in depth, with the words centred over them. They are never small and never in grids. Elsewhere, small SVG waypoints and ridge silhouettes, built from the site's own figures, are the only marks.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Every section stays on `canvas`. `surface` appears only in the footer panels, and `accent` only as accent marks and the main button. `ink` is used for one section at most, one chosen section, and never last.",
+    "scales": [
+      "editorial",
+      "display"
+    ],
+    "radius": [
+      2,
+      10
+    ],
+    "buttons": [
+      "rounded"
+    ],
+    "buttonRule": "One solid accent `LinkButton` per page for \"the main action\", centred. Over film, use the `outline` variant. Other links are `underline underline-offset-4`. Buttons carry no arrows.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "split-text",
+      "scroll-progress",
+      "parallax"
+    ],
+    "fonts": [
+      [
+        "newsreader",
+        "hanken-grotesk"
+      ],
+      [
+        "literata",
+        "figtree"
+      ]
+    ],
+    "colours": [
+      "The canvas is one unbroken quiet field for every section, the surface appears only in the footer panels, the ink is reserved for at most one section and never the last, and the accent marks the waypoints, the end dot and the one main action."
+    ],
+    "heroes": [
+      "The `h1` in `SplitText by=\\\"line\\\"` at `text-display`, centred `mx-auto max-w-[16ch]` with `pt-32 md:pt-44`, then one `text-lede` line and the accent button. A layered SVG ridge silhouette with an accent dot sits below them, `w-full h-auto`, drifting by `Parallax speed={0.15}`."
+    ],
+    "innerOpenings": [
+      "The page title at `text-display`, centred, with one muted line of place or detail underneath. The dotted route then starts below it."
+    ],
+    "closings": [
+      "The dotted route ends in a small accent dot. Beneath it is one centred sentence at `text-lede` in the heading face, such as \"One closing line\", and a single underlined link to Book."
+    ],
+    "headers": [
+      "A `ScrollHeader` with `scrolledClassName=\\\"bg-canvas/90 backdrop-blur-md\\\"` and a grid `grid-cols-[1fr_auto_1fr]`: links on the left, the centred `Logo`, then links and a small CTA on the right. On a phone the `Logo` is centred with a `MobileMenu`."
+    ],
+    "footers": [
+      "Three `rounded-site bg-surface p-6` panels in `grid gap-3 md:grid-cols-3` inside a wide `Container`. They hold contact and address, the link columns, and the `Logo` with the note."
+    ],
+    "rhythms": [
+      "Calm, deep, calm: a centred route section of words, then one full-screen film or depth moment, then words again. Sections are threaded by the dotted route, with `py-24 md:py-32` pauses."
+    ],
+    "pageShape": "The home page leads with a clear promise, and the order runs as follows:\n\n- Type-only opening\n- One sentence on the day\n- A route timeline of a day\n- A film or depth moment\n- Three entries as waypoints\n- Details and prices\n- Questions\n- The signature close\n\nHeadings stay under 8 words, and copy uses real figures and distances from the brief. No eyebrows.",
+    "example": "A route section on canvas holds a centred `text-title` heading, \"A day in stages\", with the dotted route beneath it. Four stages are staggered alternately left and right of the route. Each has an accent circle, a muted figure, a `text-lede` title and one sentence, and the key stage is marked by a triangle. At 390 px the stages stack centred."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Everything is centred on that line: `Container width=\"narrow\" className=\"text-center\"`, section headings `text-title font-normal mx-auto max-w-[20ch]` in sentence case with nothing above them, body `mx-auto max-w-[56ch]`; over film or depth the heading is `text-display font-normal` in `max-w-[16ch]`, three short lines at most, sitting high in the sky, with a subtitle line in `text-lede` and credits in `text-sm text-muted`. Small text is `text-sm text-muted` sentence case and carries only facts: values, distances, hours (`1,155 m`, `14 km`, `7 to 9 h`); numerals are tabular, with a comma in thousands and a space before the unit, and large figures use `font-heading font-normal text-mark`. Repeated things are `PathStage` waypoints inside a `PathTrail`, alternating sides on md and stacked centred on a phone, arrived with `Stagger`; the key stage takes the triangle; prices and lists are centred rows in `space-y-6`, figure in `text-lede` above a muted line, never cards or boxes. One solid accent `LinkButton` per page for the main action (outline over film), no arrows, a gentle `Magnetic` lean on hover; other links are `underline underline-offset-4` that thicken to `decoration-2` on hover. Sections are `Section pad=\"lg\"` on canvas, joined by `PathDots` between them; the rhythm is calm, deep, calm — a section of words on the path, then one full-screen film or depth moment on the dark, then words again with a slow `Reveal` as if the light has come back, and only one chosen section may go to `tone=\"ink\"`, never last. Quietly the site speaks in one centred sentence and a figure; at its strongest it lets the drawing fill the screen with a single big serif line in front of them — and a page's one memorable moment may break the centre line or the narrow width when the content asks for it. Every page ends on the path: `PathDots end`, then one `text-lede font-heading` sentence like 'One closing line' and an underlined link to Book."
+  },
+  "chrome": {
+    "header": "A `ScrollHeader` with `hideOnScroll`, fixed over the opening, and `scrolledClassName=\"bg-canvas/90 backdrop-blur-md\"`; while it is clear over film or a landscape it takes the dark tone and stays light and quiet. On desktop it is a `grid grid-cols-[1fr_auto_1fr] items-center` in a wide `Container`: the first nav links on the left as `ActiveLink`s in `text-muted hover:text-ink`, the wordmark `Logo` in the centre, the remaining links and a small solid accent `LinkButton size=\"sm\"` for the nav CTA on the right. On a phone the `Logo` sits centred with the `MobileMenu` at the right edge.",
+    "footer": "The footer begins where the page's route ends: a `PathDots` stretch leads down into three `rounded-site bg-surface p-6` panels in `grid gap-3 md:grid-cols-3` inside a wide `Container`, the only surface on the site. The first holds the phone, email and address from `site.contact` with the opening hours line; the second the `site.footer.columns` as quiet underlined links; the third the `Logo` with `site.footer.note` in `text-sm text-muted`. On a phone the panels stack in that order, text centred."
+  },
+  "pieces": [
+    {
+      "file": "path-dots.tsx",
+      "role": "device"
+    },
+    {
+      "file": "path-trail.tsx",
+      "role": "device"
+    },
+    {
+      "file": "path-stage.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

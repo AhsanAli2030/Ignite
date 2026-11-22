@@ -1,0 +1,19 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "setCopies",
+    "label": "Set copies owned",
+    "subject": "Book",
+    "roles": "LIBRARIAN",
+    "input": {"copiesTotal": {"type": "int", "required": true, "min": 0, "max": 10000, "label": "Copies owned"}},
+    "steps": [
+      {"set": {
+        "copiesAvailable": {"max": [
+          0,
+          {"add": [{"coalesce": ["$row.copiesAvailable", 0]}, {"sub": ["$input.copiesTotal", "$row.copiesTotal"]}]}
+        ]},
+        "copiesTotal": "$input.copiesTotal"
+      }}
+    ],
+    "ui": {"successToast": "Copies updated."}
+  }
+]}

@@ -1,0 +1,131 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A delivery order must have a delivery address and a phone number; a pickup order needs only a phone number.", "kind": "validation", "mechanism": "workflow", "why": "Drivers need the address, and the shop needs to be able to call the customer about any order."},
+    {"id": "R2", "text": "An order must contain at least one item.", "kind": "validation", "mechanism": "workflow", "why": "An empty order gives the kitchen nothing to make."},
+    {"id": "R3", "text": "Only menu items and extra toppings marked available can be ordered.", "kind": "validation", "mechanism": "workflow", "why": "The kitchen can't make what it has run out of."},
+    {"id": "R4", "text": "Order total = sum of line prices (quantity x unit price) plus the delivery fee for delivery orders.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule; the customer and the shop must see the same amount."},
+    {"id": "R5", "text": "Customers see only their own orders and their own profile.", "kind": "permission", "mechanism": "capability", "why": "Brief rule; orders and customer profiles belong to the customer."},
+    {"id": "R6", "text": "A customer can cancel their order only while it is still Placed.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule; once the kitchen has accepted it, food is being made."},
+    {"id": "R7", "text": "Drivers see only delivery orders that are Ready or assigned to them, and can send out or mark delivered only orders assigned to them.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule; drivers shouldn't see pickups or other drivers' runs."},
+    {"id": "R8", "text": "Only the owner can add or change menu items, sizes, extra toppings and their prices and availability.", "kind": "permission", "mechanism": "capability", "why": "Brief rule; prices are the owner's decision."},
+    {"id": "R9", "text": "A delivery order adds one flat delivery fee (3.00); a pickup order has no fee.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule; the fee is a shop setting, 3.00 in the demo."},
+    {"id": "R10", "text": "A delivery order whose subtotal is below the minimum order amount (12.00) cannot be placed; pickup orders have no minimum.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; the minimum is compared with the subtotal before the delivery fee, and an order at exactly the minimum is allowed."},
+    {"id": "R11", "text": "Unit price = chosen size price (or the item's own price when it has no sizes) plus the price of each extra topping.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule; pizzas are priced by size and toppings."},
+    {"id": "R12", "text": "An order moves only through its steps (Placed, Accepted, Preparing, Ready, then Completed or Out for delivery, then Completed), each step only by the roles allowed it, and Completed or Cancelled orders can't move again.", "kind": "permission", "mechanism": "workflow", "why": "The kitchen board and driver runs depend on a fixed order of steps."},
+    {"id": "R13", "text": "Only pickup orders can be marked Handed to customer.", "kind": "validation", "mechanism": "workflow", "why": "A delivery order is completed by the driver at the door."},
+    {"id": "R14", "text": "Only delivery orders with a driver assigned can be sent out for delivery.", "kind": "validation", "mechanism": "workflow", "why": "Someone has to be carrying the order."},
+    {"id": "R15", "text": "When the shop cancels an order it must give a reason.", "kind": "validation", "mechanism": "workflow", "why": "The customer is told why their order was cancelled."},
+    {"id": "R16", "text": "The quantity on each order line must be a whole number of at least 1.", "kind": "validation", "mechanism": "workflow", "why": "Zero or negative quantities make no sense and would break the total."},
+    {"id": "R17", "text": "Unit prices, subtotal, delivery fee and total are fixed when the order is placed; later menu price changes don't change orders already placed.", "kind": "computation", "mechanism": "workflow", "why": "The customer pays what they agreed to."},
+    {"id": "R18", "text": "A new order starts as Placed with the time it was placed recorded automatically.", "kind": "automation", "mechanism": "workflow", "why": "The board orders work by when it came in."},
+    {"id": "R19", "text": "The owner and kitchen staff see every order.", "kind": "permission", "mechanism": "capability", "why": "They run all orders from the orders board."},
+    {"id": "R20", "text": "When a new order is placed, kitchen staff get an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification; the kitchen must notice new orders quickly."},
+    {"id": "R21", "text": "The customer gets an in-app notification when their order is accepted, ready, out for delivery or cancelled.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification; customers follow their order."},
+    {"id": "R22", "text": "A driver gets an in-app notification when a delivery order assigned to them is Ready.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification; the driver knows when to collect."},
+    {"id": "R23", "text": "A size chosen on an order line must belong to that line's menu item.", "kind": "validation", "mechanism": "workflow", "why": "A Large Margherita price can't be used for a Pepperoni."},
+    {"id": "R24", "text": "Extra toppings can only be added to items in the Pizza category.", "kind": "validation", "mechanism": "workflow", "why": "Toppings are pizza add-ons, not for drinks or sides."},
+    {"id": "R25", "text": "Only a driver who is on shift can be assigned to an order, and only to a delivery order.", "kind": "validation", "mechanism": "workflow", "why": "Off-shift drivers aren't there to deliver, and pickups need no driver."},
+    {"id": "R26", "text": "Only the owner can invite kitchen staff and drivers and manage staff accounts; customers sign up themselves.", "kind": "permission", "mechanism": "capability", "why": "Brief access settings."},
+    {"id": "R27", "text": "Each order records how it will be paid (Paid online or Pay on pickup or delivery); the app records this and takes no money.", "kind": "validation", "mechanism": "capability", "why": "The app has no payment processing; the payment method is only noted."},
+    {"id": "R28", "text": "The daily sales report shows, per day, the number of orders and the revenue (sum of order totals) split into pickup and delivery, counting only orders that weren't cancelled, plus the best-selling items by quantity.", "kind": "computation", "mechanism": "capability", "why": "Brief report for the owner."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Unit price", "formula": "sizePrice + toppingsPrice", "examples": [
+      {"given": {"sizePrice": 1400, "toppingsPrice": 350}, "expect": 1750},
+      {"given": {"sizePrice": 450, "toppingsPrice": 0}, "expect": 450}
+    ]},
+    {"id": "K2", "name": "Line price", "formula": "quantity * unitPrice", "examples": [
+      {"given": {"quantity": 2, "unitPrice": 1750}, "expect": 3500},
+      {"given": {"quantity": 1, "unitPrice": 450}, "expect": 450}
+    ]},
+    {"id": "K3", "name": "Subtotal (sum of line prices, shown for three lines)", "formula": "line1 + line2 + line3", "examples": [
+      {"given": {"line1": 3500, "line2": 450, "line3": 0}, "expect": 3950},
+      {"given": {"line1": 1200, "line2": 0, "line3": 0}, "expect": 1200}
+    ]},
+    {"id": "K4", "name": "Delivery fee charged", "formula": "deliveryFeeSetting * isDelivery", "examples": [
+      {"given": {"deliveryFeeSetting": 300, "isDelivery": 1}, "expect": 300},
+      {"given": {"deliveryFeeSetting": 300, "isDelivery": 0}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Order total", "formula": "subtotal + deliveryFee", "examples": [
+      {"given": {"subtotal": 3950, "deliveryFee": 300}, "expect": 4250},
+      {"given": {"subtotal": 1100, "deliveryFee": 0}, "expect": 1100},
+      {"given": {"subtotal": 1200, "deliveryFee": 300}, "expect": 1500}
+    ]},
+    {"id": "K6", "name": "Amount short of delivery minimum", "formula": "max(0, minimumOrder - subtotal)", "examples": [
+      {"given": {"minimumOrder": 1200, "subtotal": 1199}, "expect": 1},
+      {"given": {"minimumOrder": 1200, "subtotal": 1200}, "expect": 0},
+      {"given": {"minimumOrder": 1200, "subtotal": 3950}, "expect": 0}
+    ]},
+    {"id": "K7", "name": "Daily revenue", "formula": "pickupRevenue + deliveryRevenue", "examples": [
+      {"given": {"pickupRevenue": 1100, "deliveryRevenue": 4250}, "expect": 5350},
+      {"given": {"pickupRevenue": 0, "deliveryRevenue": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "CUSTOMER",
+      "title": "Order pizza for delivery or pickup",
+      "steps": ["Browse the menu by category", "Pick items, sizes and extra toppings with quantities", "Choose pickup or delivery", "Enter phone and, for delivery, the address", "Choose how to pay", "Place the order"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C19", "C20", "C21", "C24"]
+    },
+    {"id": "J2", "role": "CUSTOMER", "title": "Follow or cancel my order", "steps": ["Open My orders", "See each order's status", "Cancel an order that is still Placed"], "cases": [
+      "C9",
+      "C10",
+      "C11"
+    ]},
+    {
+      "id": "J3",
+      "role": "KITCHEN",
+      "title": "Move orders across the board",
+      "steps": ["See new orders on the board", "Accept, start preparing, mark ready", "Hand pickups to the customer", "Assign an on-shift driver and send deliveries out", "Cancel with a reason when needed"],
+      "cases": ["C12", "C13", "C14", "C18", "C22", "C26"]
+    },
+    {
+      "id": "J4",
+      "role": "DRIVER",
+      "title": "Deliver my orders",
+      "steps": ["Open My deliveries", "See ready delivery orders with address and phone", "Send an assigned order out", "Tap Delivered at the door"],
+      "cases": ["C15", "C16"]
+    },
+    {"id": "J5", "role": "OWNER", "title": "Keep the menu and staff", "steps": ["Add or edit menu items, sizes, toppings, prices and availability", "Invite kitchen staff and drivers"], "cases": [
+      "C17",
+      "C23"
+    ]},
+    {
+      "id": "J6",
+      "role": "OWNER",
+      "title": "Check daily sales",
+      "steps": ["Open the Daily sales report", "Read orders and revenue per day split by pickup and delivery", "See best-selling items"],
+      "cases": ["C25"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Lena places a delivery order", "rules": ["R1", "R2", "R4", "R9", "R11", "R17", "R18", "R19", "R20"], "kind": "happy", "expect": "Lena orders 2 Large Margherita (size price 14.00) each with extra mushrooms (1.50) and pepperoni (2.00), and 1 Garlic bread (4.50, no sizes), for delivery with her address and phone. Unit price 17.50, line 35.00; garlic bread line 4.50; subtotal 39.50; delivery fee 3.00; total 42.50. The order is Placed with its placed-at time, appears on the Orders board, and kitchen staff get a notification."},
+    {"id": "C2", "title": "Pickup order below the delivery minimum", "rules": ["R1", "R9", "R10"], "kind": "happy", "expect": "An order of 1 Medium Pepperoni (11.00), no toppings, for pickup with only a phone number is placed: subtotal 11.00, delivery fee 0.00, total 11.00, even though it is under 12.00."},
+    {"id": "C3", "title": "Delivery without an address is refused", "rules": ["R1"], "kind": "refusal", "expect": "A delivery order with a phone but no delivery address is not placed; the customer is told an address is needed for delivery."},
+    {"id": "C4", "title": "Order without a phone is refused", "rules": ["R1"], "kind": "refusal", "expect": "A pickup order with no phone number is not placed; the customer is told a phone number is needed."},
+    {"id": "C5", "title": "Empty order is refused", "rules": ["R2"], "kind": "refusal", "expect": "Placing an order with no items is refused and no order is created."},
+    {"id": "C6", "title": "Unavailable item or topping is refused", "rules": ["R3"], "kind": "refusal", "expect": "With Tiramisu marked not available, an order containing it is refused; with Anchovies marked not available, a pizza with extra anchovies is refused. No order is created."},
+    {"id": "C7", "title": "Delivery just under the minimum is refused", "rules": ["R10"], "kind": "refusal", "expect": "A delivery order with subtotal 11.99 is not placed; the customer is told to add 0.01 more to reach the 12.00 delivery minimum."},
+    {"id": "C8", "title": "Delivery exactly at the minimum is placed", "rules": ["R10", "R9", "R4"], "kind": "edge", "expect": "A delivery order with subtotal 12.00 is placed: delivery fee 3.00, total 15.00."},
+    {"id": "C9", "title": "Customer sees only their own orders", "rules": ["R5"], "kind": "refusal", "expect": "Lena's My orders lists only her orders; opening another customer's order is refused."},
+    {"id": "C10", "title": "Customer cancels a placed order", "rules": ["R6", "R21"], "kind": "happy", "expect": "Lena cancels her order while it is Placed; it becomes Cancelled and she gets a cancelled notification."},
+    {"id": "C11", "title": "Customer cannot cancel an accepted order", "rules": ["R6"], "kind": "refusal", "expect": "Once Priya has accepted Lena's order, Lena's cancel is refused and the order stays Accepted."},
+    {"id": "C12", "title": "Kitchen runs a pickup order to completion", "rules": ["R12", "R13", "R21"], "kind": "happy", "expect": "Priya moves a pickup order Placed → Accepted → Preparing → Ready → Completed (Handed to customer). The customer is notified when it is accepted and when it is ready. No further move is offered once Completed."},
+    {"id": "C13", "title": "Handing over a delivery order is refused", "rules": ["R13"], "kind": "refusal", "expect": "Handed to customer on a Ready delivery order is refused; the order stays Ready."},
+    {"id": "C14", "title": "Sending out with no driver is refused", "rules": ["R14"], "kind": "refusal", "expect": "Send out for delivery on a Ready delivery order with no driver assigned is refused; the order stays Ready."},
+    {"id": "C15", "title": "Driver delivers an assigned order", "rules": ["R14", "R12", "R7", "R21", "R22"], "kind": "happy", "expect": "Priya assigns on-shift Dan to Lena's Ready delivery order and Dan gets a notification. Dan sends it out (Out for delivery, Lena notified), then taps Delivered and the order is Completed."},
+    {"id": "C16", "title": "Driver sees only his delivery work", "rules": ["R7"], "kind": "refusal", "expect": "Dan's My deliveries shows Ready delivery orders and orders assigned to him; pickup orders and orders assigned to another driver are not shown, and marking another driver's order delivered is refused."},
+    {"id": "C17", "title": "Only the owner changes prices; placed orders keep theirs", "rules": ["R8", "R17"], "kind": "refusal", "expect": "Priya's attempt to change a menu price is refused. Marco changes Large Margherita from 14.00 to 15.00; Lena's already placed order still shows unit price 17.50 and total 42.50, while a new order uses 15.00."},
+    {"id": "C18", "title": "Shop cancel needs a reason", "rules": ["R15", "R21", "R12"], "kind": "refusal", "expect": "Priya cancelling a Preparing order without a reason is refused; with the reason 'Oven broke down' the order becomes Cancelled and the customer is notified. A Completed order cannot be cancelled."},
+    {"id": "C19", "title": "Zero quantity is refused", "rules": ["R16"], "kind": "refusal", "expect": "An order line with quantity 0 is refused and the order is not placed."},
+    {"id": "C20", "title": "Size from another item is refused", "rules": ["R23"], "kind": "refusal", "expect": "An order line for Pepperoni using the Margherita Large size is refused."},
+    {"id": "C21", "title": "Topping on a drink is refused", "rules": ["R24"], "kind": "refusal", "expect": "Adding extra mushrooms to a Cola line is refused."},
+    {"id": "C22", "title": "Off-shift driver can't be assigned", "rules": ["R25"], "kind": "refusal", "expect": "Assigning a driver who is not on shift to a delivery order is refused, and assigning any driver to a pickup order is refused; the order keeps no driver."},
+    {"id": "C23", "title": "Only the owner invites staff", "rules": ["R26"], "kind": "refusal", "expect": "Marco invites Dan as a driver and the invite is created; Priya's attempt to invite staff is refused."},
+    {"id": "C24", "title": "Payment method is recorded", "rules": ["R27"], "kind": "happy", "expect": "Lena chooses Pay on pickup or delivery; the order shows that payment method and no money is taken in the app."},
+    {"id": "C25", "title": "Daily sales report", "rules": ["R28"], "kind": "happy", "expect": "On a day with a pickup order of 11.00, a delivery order of 42.50 and a cancelled order of 15.00, the report shows 2 orders, revenue 53.50, pickup 11.00 and delivery 42.50; Large Margherita (2) is the best-selling item."},
+    {"id": "C26", "title": "Wrong role can't move an order", "rules": ["R12"], "kind": "refusal", "expect": "Lena trying to accept her own order is refused, and Dan trying to accept a Placed order is refused; the order stays Placed."}
+  ]
+}

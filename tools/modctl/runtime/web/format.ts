@@ -4,16 +4,28 @@ import { t, tn } from './text';
 
 const money = new Intl.NumberFormat(SPEC.app.locale, { style: 'currency', currency: SPEC.app.currency });
 
+/**
+ * Money is held in the currency's minor unit: cents for USD (2 decimals), yen for JPY (0), fils for KWD (3).
+ * MINOR is how many minor units make one major unit (S9: it used to be 100 for every currency).
+ */
+export const MONEY_DIGITS = new Intl.NumberFormat('en', { style: 'currency', currency: SPEC.app.currency }).resolvedOptions().maximumFractionDigits ?? 2;
+export const MINOR = 10 ** MONEY_DIGITS;
+
 export function formatMoney(cents: unknown): string {
   if (cents === null || cents === undefined || cents === '') return '—';
-  return money.format(Number(cents) / 100);
+  return money.format(Number(cents) / MINOR);
 }
 
+/**
+ * A date with no time is stored at midnight UTC and reads as that calendar day; any other moment reads as the day it
+ * is where the viewer is (T7: a visit at 02:00 on the 15th is on the 15th, not the UTC 14th).
+ */
 export function formatDate(v: unknown): string {
   if (!v) return '—';
   const d = new Date(String(v));
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString(SPEC.app.locale, { dateStyle: 'medium', timeZone: 'UTC' });
+  const dayOnly = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
+  return d.toLocaleDateString(SPEC.app.locale, dayOnly ? { dateStyle: 'medium', timeZone: 'UTC' } : { dateStyle: 'medium' });
 }
 
 export function formatDateTime(v: unknown): string {
@@ -88,8 +100,14 @@ export function fieldLabel(f: FieldSpec | undefined, name: string): string {
 export function recordLabel(row: any, labelFields: string[] = []): string {
   if (!row) return '';
   if (row._label) return String(row._label);
-  const text = labelFields.map((f) => row[f]).filter((v) => v !== null && v !== undefined && v !== '').join(' ');
+  const text = labelFields.map((f) => row[f]).filter((v) => v !== null && v !== undefined && v !== '').map(labelPart).join(' ');
   return text || String(row.name ?? row.title ?? row.email ?? row.id ?? '');
+}
+
+/** A date in a record's name reads as a date. Midnight UTC is how a date with no time is stored. */
+function labelPart(v: unknown): unknown {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(v)) return v;
+  return v.includes('T00:00:00') ? formatDate(v) : formatDateTime(v);
 }
 
 /**
@@ -158,10 +176,10 @@ export function centsFromInput(v: string): number | null {
   const cleaned = v.replace(/[^0-9.\-]/g, '');
   if (cleaned === '' || cleaned === '-' || cleaned === '.') return null;
   const n = Number(cleaned);
-  return Number.isFinite(n) ? Math.round(n * 100) : null;
+  return Number.isFinite(n) ? Math.round(n * MINOR) : null;
 }
 
 export function inputFromCents(c: unknown): string {
   if (c === null || c === undefined || c === '') return '';
-  return (Number(c) / 100).toFixed(2);
+  return (Number(c) / MINOR).toFixed(MONEY_DIGITS);
 }

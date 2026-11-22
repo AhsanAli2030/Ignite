@@ -1,0 +1,76 @@
+{
+ "$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json",
+ "kind": "stateMachine",
+ "name": "appointmentFlow",
+ "subject": "Appointment",
+ "initial": "REQUESTED",
+ "states": [
+  "REQUESTED",
+  "CONFIRMED",
+  "CANCELLED",
+  "MISSED"
+ ],
+ "final": [
+  "CANCELLED",
+  "MISSED"
+ ],
+ "transitions": [
+  {
+   "action": "confirm",
+   "label": "Confirm",
+   "from": "REQUESTED",
+   "to": "CONFIRMED",
+   "roles": "@STAFF",
+   "effects": [
+    {
+     "set": {
+      "confirmedAt": "$now"
+     }
+    },
+    {
+     "notify": {
+      "to": {
+       "roles": [
+        "PATIENT"
+       ]
+      },
+      "title": "Your visit at {$row.patient.clinic.name} is confirmed",
+      "kind": "visits",
+      "channels": [
+       "app",
+       "email"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "action": "cancel",
+   "label": "Cancel",
+   "from": [
+    "REQUESTED",
+    "CONFIRMED"
+   ],
+   "to": "CANCELLED",
+   "roles": "PATIENT|@STAFF"
+  },
+  {
+   "action": "miss",
+   "label": "Mark missed",
+   "from": "CONFIRMED",
+   "to": "MISSED",
+   "roles": "system",
+   "timeout": {
+    "at": "startsAt",
+    "after": "PT2H"
+   }
+  },
+  {
+   "action": "void",
+   "label": "Void",
+   "from": "*",
+   "to": "CANCELLED",
+   "roles": "ADMIN"
+  }
+ ]
+}

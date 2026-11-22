@@ -1,0 +1,30 @@
+{
+  "Workspace": [
+    {"name": "Harbor Studio", "slug": "harbor-studio", "plan": "FREE"},
+    {"name": "Tidewater Digital", "slug": "tidewater", "plan": "TEAM"}
+  ],
+  "Client": [
+    {"id": "client-lumen", "workspace": "harbor-studio", "name": "Lumen Coffee", "email": "hello@lumen.example"},
+    {"id": "client-north", "workspace": "harbor-studio", "name": "Northwind Bikes"},
+    {"id": "client-saltmarsh", "workspace": "tidewater", "name": "Saltmarsh Hotels"}
+  ],
+  "Project": [
+    {"id": "project-lum-web", "code": "LUM-WEB", "workspace": "harbor-studio", "name": "Lumen website", "client": "client-lumen", "budgetCents": 1800000},
+    {"id": "project-nwb-app", "code": "NWB-APP", "workspace": "harbor-studio", "name": "Northwind booking app", "client": "client-north", "budgetCents": 4200000},
+    {"id": "project-salt-brand", "code": "SALT-BRAND", "workspace": "tidewater", "name": "Saltmarsh rebrand", "client": "client-saltmarsh", "budgetCents": 2500000}
+  ],
+  "Label": [
+    {"id": "label-design", "workspace": "harbor-studio", "name": "Design", "color": "#7c3aed"},
+    {"id": "label-dev", "workspace": "harbor-studio", "name": "Development", "color": "#0891b2"},
+    {"id": "label-copy", "workspace": "tidewater", "name": "Copy", "color": "#d97706"}
+  ],
+  "Task": [
+    {"id": "task-harbor-1", "workspace": "harbor-studio", "title": "Homepage wireframes", "project": "project-lum-web", "labels": ["label-design"], "assignee": "member@harbor.dev", "priority": "HIGH", "dueAt": "now+3d", "body": "<p>Three directions for the hero, with the menu board as the star.</p>"},
+    {"id": "task-harbor-2", "workspace": "harbor-studio", "title": "Pick a type pairing", "project": "project-lum-web", "labels": ["label-design"], "state": "DOING"},
+    {"id": "task-harbor-3", "workspace": "harbor-studio", "title": "Margin review for the quote", "project": "project-lum-web", "internal": true, "assignee": "manager@harbor.dev"},
+    {"id": "task-harbor-4", "workspace": "harbor-studio", "title": "Booking flow prototype", "project": "project-nwb-app", "labels": ["label-dev"], "assignee": "member@harbor.dev", "dueAt": "now+7d"},
+    {"id": "task-tide-1", "workspace": "tidewater", "title": "Moodboard for the lobby signage", "project": "project-salt-brand", "labels": ["label-copy"], "assignee": "member@harbor.dev"},
+    {"id": "task-harbor-5", "workspace": "harbor-studio", "title": "Kickoff notes", "project": "project-lum-web", "state": "DONE"},
+    {"id": "task-tide-2", "workspace": "tidewater", "title": "Supplier shortlist", "project": "project-salt-brand", "state": "DONE", "assignee": "member@harbor.dev"}
+  ]
+}

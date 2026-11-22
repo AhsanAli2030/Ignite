@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { DEPTHS, PERSONAS, openQuestionSchema } from '../brief';
+import { siteLookSchema } from './look';
 
 const key = z.string().regex(/^[a-z][a-zA-Z0-9]*$/, 'camelCase key');
 
@@ -14,6 +15,24 @@ export const PROOF_KINDS = ['testimonial', 'stat', 'award', 'logo', 'press'] as 
 export const IMAGERY = ['photography', 'illustration', 'abstract', 'typographic'] as const;
 export const MOTION_LEVELS = ['calm', 'lively', 'bold'] as const;
 export const ASSET_KINDS = ['logo', 'photo'] as const;
+/**
+ * The kit's heavy parts a site uses: none, one or several of cinematic (film), depth (3D parallax, no WebGL) and webgl
+ * (three.js scenes). One kit for every site: Studio chooses the parts from what the organisation needs, and the
+ * person's own words win (`kit` below, and ./kit-choice.ts). With none a site uses only the ordinary moves; with one,
+ * that part's pieces; with two or three, a Premium site that choreographs them together.
+ */
+export const STYLE_IDS = ['cinematic', 'depth', 'webgl'] as const;
+export type Style = (typeof STYLE_IDS)[number];
+/** The styles in the fixed order, no repeats: the same set always reads the same. */
+export type Experience = Style[];
+/** Kept for old readers: `standard` was the name of no style. */
+export const EXPERIENCES = ['standard', ...STYLE_IDS] as const;
+
+/** Any stored shape of the styles, as the list: 'standard' → [], 'depth' → ['depth'], a list kept in order. */
+export function normaliseExperience(raw: unknown): Style[] {
+  const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
+  return STYLE_IDS.filter((s) => items.includes(s));
+}
 
 export const sitePageSchema = z.object({
   key,
@@ -66,7 +85,88 @@ export const siteContextSchema = z.object({
   depthLocked: z.boolean().default(false),
 });
 
-export const siteBriefSchema = z.object({
+/**
+ * A website started from a URL instead of the interview: the site it came from, what the person asked for, and that
+ * they said they may use its content. Only the Explore job writes it; a brief patch can't change it.
+ */
+export const siteSourceSchema = z.object({
+  /** Normalised, as Studio loaded it. */
+  url: z.string(),
+  /** The person's prompt, verbatim. */
+  request: z.string().default(''),
+  /** Who ticked "I own this site or have permission to use its logo, photos and words", and when. */
+  permission: z.object({ by: z.string(), at: z.string() }),
+  /** follow: the new site looks like the old one. new: its information comes across, and the design starts fresh. */
+  design: z.enum(['follow', 'new']).default('follow'),
+  /** The prompt as Studio understood it, one change per line. */
+  changes: z.array(z.string()).default([]),
+  exploredAt: z.string().default(''),
+  /** What was left out, and why, in the person's words. */
+  skipped: z.array(z.string()).default([]),
+});
+
+const styleList = z.array(z.enum(STYLE_IDS)).default([]).transform(normaliseExperience);
+
+/** One clause of the person's that said something about the kit, quoted on the Brief page. */
+export const siteKitSaidSchema = z.object({
+  text: z.string(),
+  ask: styleList,
+  refuse: styleList,
+  plain: z.boolean().default(false),
+});
+
+/**
+ * Why the site uses the parts it does, and what the person's own words asked for or ruled out. `why` is the
+ * interviewer's (or code's, when the person's words changed the parts); everything else only code writes
+ * (studio-shared kit-choice.ts): the latest word on each part wins, and `plain` keeps only what they asked for.
+ */
+export const siteKitSchema = z.object({
+  /** One or two plain sentences: what each part is for on this site. */
+  why: z.string().default(''),
+  asked: styleList,
+  refused: styleList,
+  /** They asked for a plain site ("keep it simple"): nothing Studio adds. */
+  plain: z.boolean().default(false),
+  said: z.array(siteKitSaidSchema).default([]),
+  /** Studio has chosen the parts (the interview, or an Explore); before that an empty list means "not chosen yet". */
+  decided: z.boolean().default(false),
+  /** The interview messages already heard, so each is heard once. */
+  heard: z.array(z.string()).default([]),
+});
+export const EMPTY_SITE_KIT = { why: '', asked: [], refused: [], plain: false, said: [], decided: false, heard: [] };
+
+/**
+ * A brief saved before the styles were a list: one string ('standard', 'depth', …), or older still `cinematic: true`.
+ * Every shape reads as the list.
+ */
+const withExperience = (raw: unknown) => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  const { cinematic, ...rest } = raw as Record<string, unknown>;
+  const experience = rest.experience === undefined && cinematic === true ? ['cinematic'] : normaliseExperience(rest.experience);
+  return { ...rest, experience };
+};
+
+/**
+ * The design made for this Brief while the person was still in the interview or on the Brief (a website LOOK job): the
+ * look, the design family it belongs to, the library design it reuses, and the film look or depth world. Server-owned:
+ * the LOOK job writes it into every Brief version it still fits (`key` = siteLookKey), and saves from the page keep it.
+ * The design's files (direction, pieces, header and footer directions) stay in that job's folder.
+ */
+export const sitePreparedSchema = z.object({
+  key: z.string(),
+  jobId: z.string(),
+  at: z.string(),
+  look: siteLookSchema,
+  family: z.object({ name: z.string().default(''), idea: z.string().default('') }),
+  library: z.object({ id: z.string(), name: z.string(), score: z.number() }).optional(),
+  /** The film's look and the depth world (plan.ts cinemaLookSchema / depthWorldSchema), when the site has them. */
+  world: z.object({ cinema: z.unknown().optional(), depth: z.unknown().optional() }).optional(),
+});
+export type SitePrepared = z.infer<typeof sitePreparedSchema>;
+
+export const siteBriefSchema = z.preprocess(withExperience, z.object({
+  /** Present only on a site started from a URL. */
+  source: siteSourceSchema.optional(),
   site: z.object({
     name: z.string().default(''),
     slug: z.string().default(''),
@@ -104,17 +204,25 @@ export const siteBriefSchema = z.object({
     imagery: z.enum(IMAGERY).default('photography'),
     /** The person described the look themselves (it wins over Studio's own direction). */
     fromPerson: z.boolean().default(false),
-  }).default({ direction: '', palette: { canvas: '', ink: '', accent: '' }, typeface: { heading: '', body: '' }, corners: 'rounded', darkMode: false, imagery: 'photography', fromPerson: false }),
+    /** What it must not look like, in the person's words: a competitor, a style they are tired of. */
+    avoid: z.string().default(''),
+  }).default({ direction: '', palette: { canvas: '', ink: '', accent: '' }, typeface: { heading: '', body: '' }, corners: 'rounded', darkMode: false, imagery: 'photography', fromPerson: false, avoid: '' }),
   motion: z.object({ level: z.enum(MOTION_LEVELS).default('lively'), ideas: z.array(z.string()).default([]) }).default({ level: 'lively', ideas: [] }),
   seo: z.object({ title: z.string().default(''), description: z.string().default('') }).default({ title: '', description: '' }),
   openQuestions: z.array(openQuestionSchema).default([]),
-});
+  /** The kit's heavy parts this site uses (see STYLE_IDS); `kit` says why, and what the person said about them. */
+  experience: styleList,
+  kit: siteKitSchema.default(EMPTY_SITE_KIT),
+  prepared: sitePreparedSchema.optional(),
+}));
 
 export type SiteBrief = z.infer<typeof siteBriefSchema>;
+export type SiteKit = z.infer<typeof siteKitSchema>;
 export type SitePage = z.infer<typeof sitePageSchema>;
 export type SiteForm = z.infer<typeof siteFormSchema>;
 export type SiteFormField = z.infer<typeof siteFormFieldSchema>;
 export type SiteAsset = z.infer<typeof siteAssetSchema>;
+export type SiteSource = z.infer<typeof siteSourceSchema>;
 
 export function emptySiteBrief(): SiteBrief {
   return siteBriefSchema.parse({ site: {} });

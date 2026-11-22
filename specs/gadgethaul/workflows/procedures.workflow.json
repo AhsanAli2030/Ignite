@@ -1,0 +1,27 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "orderThis",
+    "label": "Buy this",
+    "subject": "Product",
+    "roles": "CUSTOMER",
+    "input": {"quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity"}, "shippingAddress": {"type": "string", "required": true, "label": "Deliver to"}},
+    "steps": [
+      {"assert": {"$row.active": true}, "message": "This product is no longer listed."},
+      {"assert": {"$row.stock": {"gte": 1}}, "message": "This product is out of stock."},
+      {
+        "create": "Order",
+        "data": {"customer": "$actor.customerProfile.id", "shippingFee": 1000, "shippingAddress": "$input.shippingAddress"},
+        "as": "made"
+      },
+      {"create": "OrderLine", "data": {
+        "order": "$made.id",
+        "product": "$row.id",
+        "quantity": "$input.quantity",
+        "unitPrice": "$row.price"
+      }},
+      {"notify": {"to": {"roles": ["OWNER"]}, "title": "New order placed", "kind": "products"}}
+    ],
+    "returns": {"id": "$made.id"},
+    "ui": {"successToast": "Order placed. Pay now to confirm it."}
+  }
+]}

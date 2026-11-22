@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 import { ICONS } from '@/app-gen/icons';
 import { initials, part, tintOf, type ElBase, type IconComp } from './el-kit';
 import { imageUrl } from './image';
-import { NotificationBell, useMenu, useMenuBadge, useSignOut } from './layouts';
+import { NotificationBell, useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
 import { hasAny, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuItem, NavLink } from './types';
 import { t } from './text';
@@ -195,7 +195,7 @@ function Account({ parts, look, theme }: { parts: Parts; look: string; theme?: b
             </DropdownMenuItem>
           </>
         ) : null}
-        {user ? (
+        {user && CAN_SIGN_OUT ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => void signOut()} className="gap-2.5">
@@ -228,7 +228,7 @@ function Tab({ item, roles, active, parts }: { item: MenuItem; roles: string[]; 
           cn(
             'relative inline-flex h-11 items-center gap-2 rounded-sm px-3 text-sm font-medium transition-colors',
             RING,
-            active ? 'text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground' : 'text-muted-foreground hover:text-foreground',
+            active ? 'text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--sel,var(--foreground))]' : 'text-muted-foreground hover:text-foreground',
           ),
           active && 'active',
         )}
@@ -349,7 +349,7 @@ function Drawer({
             </p>
           ))}
           {theme ? <ThemeSwitch el="siteHeader" parts={parts} words /> : null}
-          {account && user ? (
+          {account && user && CAN_SIGN_OUT ? (
             <button type="button" onClick={() => void signOut()} className={cn('inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground', RING)}>
               <LogOutIcon aria-hidden className="size-4" />
               {t('shell.signOut')}
@@ -378,7 +378,7 @@ export function ElSiteHeader({
   bottom,
   children,
   variant = 'bar',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & {
@@ -499,7 +499,7 @@ export function ElSiteHeader({
         ),
         variant === 'transparent' ? (clear ? 'clear' : 'solid') : undefined,
       )}
-      data-studio={mark}
+      data-studio={studio}
     >
       {top ? <div {...part('siteHeader', 'top', parts)}>{top}</div> : null}
       {bar}
@@ -516,7 +516,7 @@ export function ElSiteFooter({
   theme,
   children,
   variant = 'columns',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & { about?: string; columns?: FooterColumn[]; note?: string; theme?: boolean; children?: React.ReactNode }) {
@@ -581,7 +581,7 @@ export function ElSiteFooter({
     </div>
   );
   return (
-    <footer {...part('siteFooter', 'root', parts, cn('mt-24 border-t border-border bg-card/40', className))} data-studio={mark}>
+    <footer {...part('siteFooter', 'root', parts, cn('mt-24 border-t border-border bg-card/40', className))} data-studio={studio}>
       <div
         {...part(
           'siteFooter',

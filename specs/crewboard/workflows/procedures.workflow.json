@@ -1,0 +1,25 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "createTask",
+    "label": "Create task",
+    "roles": "TEAM_LEAD|ADMIN",
+    "input": {"title": {"type": "string", "required": true, "max": 255, "label": "Title"}, "description": {"type": "text", "label": "Description"}, "assignee": {"type": "ref", "entity": "Employee", "required": true, "label": "Assigned to"}, "assignedBy": {"type": "ref", "entity": "Employee", "required": true, "label": "Assigned by"}, "priority": {"type": "enumOf", "of": "Task.priority", "required": true, "label": "Priority"}, "dueDate": {"type": "date", "label": "Due date"}, "estimateHours": {"type": "int", "min": 0, "max": 1000, "label": "Estimate (hours)"}},
+    "steps": [
+      {"find": "Employee", "id": "$input.assignee", "as": "who"},
+      {"assert": {"$who.state": "ACTIVE"}, "message": "Employees who have left cannot be assigned new work."},
+      {
+        "create": "Task",
+        "data": {"title": "$input.title", "description": "$input.description", "assignee": "$input.assignee", "assignedBy": "$input.assignedBy", "priority": "$input.priority", "dueDate": "$input.dueDate", "estimateHours": "$input.estimateHours"},
+        "as": "t"
+      },
+      {"notify": {"to": "$who.user", "title": "New task assigned: {$input.title}", "kind": "tasks"}}
+    ],
+    "returns": {"id": "$t.id", "message": "Task created."}
+  },
+  {"name": "setCapacity", "label": "Set weekly capacity", "subject": "Employee", "roles": "HR|ADMIN", "input": {"hours": {"type": "int", "required": true, "min": 0, "max": 80, "label": "Weekly capacity (hours)"}}, "steps": [{"set": {"weeklyCapacityHours": "$input.hours"}}], "ui": {
+    "successToast": "Capacity updated."
+  }},
+  {"name": "setEstimate", "label": "Set estimate", "subject": "Task", "roles": "TEAM_LEAD|ADMIN", "input": {"hours": {"type": "int", "required": true, "min": 0, "max": 1000, "label": "Estimate (hours)"}}, "steps": [{"set": {"estimateHours": "$input.hours"}}], "ui": {
+    "successToast": "Estimate updated."
+  }}
+]}

@@ -1,0 +1,9 @@
+{
+  "gaps": [
+    {"need": "A repeating booking creating one booking per matching weekday up to the end date, skipping taken days and reporting them", "why": "Steps can only loop over child lists or a lines input, not generate a run of dates, so I won't fake it.", "closest": "Single-day desk and room bookings with overlap, capacity, service and slot checks, plus a cancel-whole-series action for bookings sharing a seriesId."},
+    {"need": "No overlapping bookings of a desk or room, safe when two people book at the same moment", "why": "A check that reads other bookings and then writes can be passed by two people at once. The only safe tool here is a unique index. It catches the same desk or room at the same start time, but not partly overlapping times, such as a room booked 09:00–10:00 and another 09:30–10:30. A cancelled booking also keeps its start time taken.", "closest": "Unique indexes on desk + start time and room + start time. A second booking of the same slot is refused. Partly overlapping multi-slot room bookings are not caught."}
+  ],
+  "tier": "simple",
+  "domain": null,
+  "at": "2026-11-14T20:39:40.240Z"
+}

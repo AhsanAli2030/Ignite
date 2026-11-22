@@ -1,0 +1,312 @@
+{
+  "gaps": [
+    {
+      "need": "Guests buy without an account",
+      "why": "Procedures need a signed-in role; only registration is a public write. Emailing tickets to the buyer also needs email templates I can't see.",
+      "closest": "Checkout is a procedure for signed-in fans (FAN self-registers). Tickets show in My tickets, and the order keeps the buyer's name and email. Orders are capped at 6 tickets."
+    },
+    {
+      "need": "Test C2: Signed-in fan buys one Standard and one Early bird",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Gig capacity stops a sale",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Wrong gig or unknown code is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Bad gig and ticket type values are refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Sales overview figures",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Door staff join by invitation only",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C9: Door staff scan a valid ticket",
+      "why": "ticketFlow.scanIn needs \"gig\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: Scanning the same ticket twice is refused",
+      "why": "ticketFlow.scanIn needs \"gig\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C13: Promoter refunds a part-used order",
+      "why": "ticketFlow.scanIn needs \"gig\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C16: Promoter voids a single ticket",
+      "why": "ticketFlow.scanIn needs \"gig\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 15,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 4079,
+        "error": "FAN GET fans: expected 403, got 401"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Gig: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Gig: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 399
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 206
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C14",
+        "name": "Refund without a note or twice is refused",
+        "ok": false,
+        "ms": 21,
+        "error": "bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C3",
+        "name": "Buying for a Draft gig is refused",
+        "ok": false,
+        "ms": 187,
+        "error": "find TicketType:name=Advance standard: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Door staff cannot refund or cancel",
+        "ok": false,
+        "ms": 8,
+        "error": "bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C7",
+        "name": "Order with no tickets chosen is refused",
+        "ok": false,
+        "ms": 140,
+        "error": "find TicketType:name=General admission: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C8",
+        "name": "Buyer without a valid email or name is refused",
+        "ok": false,
+        "ms": 148,
+        "error": "find TicketType:name=General admission: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Scanning a void ticket is refused",
+        "ok": true,
+        "ms": 28
+      },
+      {
+        "id": "C20",
+        "name": "Promoter cancels a gig",
+        "ok": false,
+        "ms": 6,
+        "error": "find Gig:slug=neon-harbour-live: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Close sales and reopen",
+        "ok": false,
+        "ms": 156,
+        "error": "find Gig:slug=the-velvet-kettles: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C1",
+        "name": "Buyer buys two tickets",
+        "ok": false,
+        "ms": 128,
+        "error": "find TicketType:name=Early bird: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Buying for a Cancelled gig is refused",
+        "ok": false,
+        "ms": 149,
+        "error": "find Gig:slug=the-velvet-kettles: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C17",
+        "name": "Fans see only their own tickets",
+        "ok": false,
+        "ms": 21,
+        "error": "step 1 $mine.total: expected 2, got 3"
+      },
+      {
+        "id": "C18",
+        "name": "Promoter puts a gig on sale",
+        "ok": false,
+        "ms": 201,
+        "error": "find Gig:title=Neon Harbour live: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Last ticket of a type",
+        "ok": false,
+        "ms": 191,
+        "error": "find TicketType:name=General admission: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-17T17:51:49.215Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: FAN GET fans: expected 403, got 401"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Gig: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Gig: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Refund without a note or twice is refused\" failed: bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Buying for a Draft gig is refused\" failed: find TicketType:name=Advance standard: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Door staff cannot refund or cancel\" failed: bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Order with no tickets chosen is refused\" failed: find TicketType:name=General admission: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Buyer without a valid email or name is refused\" failed: find TicketType:name=General admission: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Promoter cancels a gig\" failed: find Gig:slug=neon-harbour-live: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Close sales and reopen\" failed: find Gig:slug=the-velvet-kettles: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Buyer buys two tickets\" failed: find TicketType:name=Early bird: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Buying for a Cancelled gig is refused\" failed: find Gig:slug=the-velvet-kettles: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Fans see only their own tickets\" failed: step 1 $mine.total: expected 2, got 3"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Promoter puts a gig on sale\" failed: find Gig:title=Neon Harbour live: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Last ticket of a type\" failed: find TicketType:name=General admission: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "gigpassstudio",
+    "database": "gigpassstudio_proof_mwkzryz6j6",
+    "passed": 0,
+    "failed": 3,
+    "results": [
+      {
+        "id": "C20",
+        "name": "Promoter cancels a gig",
+        "ok": false,
+        "ms": 127,
+        "error": "find Gig:slug=neon-harbour-live: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C1",
+        "name": "Buyer buys two tickets",
+        "ok": false,
+        "ms": 109,
+        "error": "find TicketType:name=Early bird: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Promoter puts a gig on sale",
+        "ok": false,
+        "ms": 187,
+        "error": "find Gig:title=Neon Harbour live: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  }
+}

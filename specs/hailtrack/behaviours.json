@@ -1,0 +1,174 @@
+{
+  "rules": [
+    {"id": "R1", "text": "The rider sees the price before booking: the ride type's base fare, plus its price per km and per minute for the trip, and never less than its minimum fare.", "kind": "computation", "mechanism": "capability"},
+    {"id": "R2", "text": "The app works out the fare itself when the ride is booked and fixes it on the ride; a price sent in by the rider is ignored.", "kind": "computation", "mechanism": "capability"},
+    {"id": "R3", "text": "A driver has to be approved by the owner before they can go online or take rides.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R4", "text": "We keep a share of each fare as commission, worked out from the ride's fare and commission percentage when the trip is completed; a ride that isn't completed earns no commission.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R5", "text": "When a trip is completed, the driver earns the fare less our commission, and it is added to their total earnings and their count of completed rides.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R6", "text": "A ride can't be booked without a pickup, a drop-off and a ride type.", "kind": "validation", "mechanism": "capability"},
+    {"id": "R7", "text": "A rider can only have one active ride at a time.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R8", "text": "A new ride is offered to the nearest driver who is online, free and approved for that ride type, and the search widens if nobody close takes it.", "kind": "automation", "mechanism": "capability"},
+    {"id": "R9", "text": "An offer lasts 20 seconds; if the driver declines it or lets it run out, the ride is offered to the next nearest driver and that driver isn't offered the same ride again.", "kind": "automation", "mechanism": "capability"},
+    {"id": "R10", "text": "An offer that has run out can't be accepted.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R11", "text": "A ride goes to one driver only, and a driver can only have one ride at a time.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R12", "text": "If no driver has taken a ride 5 minutes after the search started, the ride becomes No driver found and the rider can book again.", "kind": "automation", "mechanism": "capability"},
+    {"id": "R13", "text": "Only the driver who has the ride can mark it arrived, started or completed.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R14", "text": "A ride goes in order: Finding a driver, Driver on the way, Driver has arrived, On the trip, Completed; no step can be skipped, and a Completed, Cancelled or No driver found ride can't move again.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R15", "text": "A rider can cancel their own ride until the trip has started, and not after that.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R16", "text": "Cancelling is free until the driver has been waiting at the pickup for 5 minutes; from then on the ride type's cancellation fee is recorded on the ride, and it doesn't count as a fare or as driver earnings.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R17", "text": "A driver who can't make it sends the ride back to Finding a driver, the search starts again from that moment, and the driver is free for other rides but isn't offered this one again.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R18", "text": "When a ride is completed or cancelled, or no driver is found, the rider can book again, the driver is free for the next ride, and any open offers for it can no longer be accepted.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R19", "text": "When a driver accepts a ride, the rider is told in the app and sees the driver's name, car and plate on the ride.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R20", "text": "From the moment a driver accepts until the ride ends, the rider can watch that driver's car on the map, and no other rider can.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R21", "text": "Riders see only their own rides, and drivers see only their own offers and the rides they have accepted.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R22", "text": "Before accepting, a driver sees only the pickup, the drop-off and the fare, not who the rider is.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R23", "text": "Only the owner can approve drivers, and set ride types and their prices.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R24", "text": "A driver can't be approved until they have given their name, car and plate and uploaded their licence.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R25", "text": "When approving a driver, the owner must choose the ride type they drive.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R26", "text": "A ride type's prices can't be negative, and its commission percentage must be between 0 and 100.", "kind": "validation", "mechanism": "capability"},
+    {"id": "R27", "text": "A ride type the owner has switched off can't be booked; rides already booked on it carry on.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R28", "text": "Changing a ride type's prices only affects new bookings: a booked ride keeps the fare, commission percentage and cancellation fee it was booked with.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R29", "text": "The owner can see every ride and every driver, with drivers live on a map.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R30", "text": "The Rides and earnings report shows the owner the rides completed, the fares taken and the commission kept, counting completed rides only, and nobody else can see it.", "kind": "computation", "mechanism": "capability"},
+    {"id": "R31", "text": "The owner keeps a list of places that riders can pick from for a pickup or drop-off; only the owner can change it.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R32", "text": "An approved driver chooses when they are online, and gets no offers while offline.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R33", "text": "While booking, a rider can see nearby online cars on the map, without any driver's name or plate.", "kind": "permission", "mechanism": "capability"}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Fare", "formula": "max(minimumFare, round(baseFare + pricePerKm * distanceKm + pricePerMinute * minutes))", "examples": [
+      {
+        "given": {"baseFare": 250, "pricePerKm": 120, "distanceKm": 5, "pricePerMinute": 20, "minutes": 12, "minimumFare": 500},
+        "expect": 1090
+      },
+      {
+        "given": {"baseFare": 250, "pricePerKm": 120, "distanceKm": 1, "pricePerMinute": 20, "minutes": 2, "minimumFare": 500},
+        "expect": 500
+      },
+      {
+        "given": {"baseFare": 250, "pricePerKm": 120, "distanceKm": 1, "pricePerMinute": 20, "minutes": 6.5, "minimumFare": 500},
+        "expect": 500
+      },
+      {
+        "given": {"baseFare": 250, "pricePerKm": 125, "distanceKm": 2.25, "pricePerMinute": 20, "minutes": 8, "minimumFare": 500},
+        "expect": 691
+      }
+    ]},
+    {"id": "K2", "name": "Commission", "formula": "round(fare * commissionPercent / 100)", "examples": [
+      {"given": {"fare": 1090, "commissionPercent": 20}, "expect": 218},
+      {"given": {"fare": 500, "commissionPercent": 20}, "expect": 100},
+      {"given": {"fare": 1093, "commissionPercent": 20}, "expect": 219},
+      {"given": {"fare": 1090, "commissionPercent": 0}, "expect": 0},
+      {"given": {"fare": 1090, "commissionPercent": 100}, "expect": 1090}
+    ]},
+    {"id": "K3", "name": "Driver earnings for a ride", "formula": "fare - commission", "examples": [
+      {"given": {"fare": 1090, "commission": 218}, "expect": 872},
+      {"given": {"fare": 500, "commission": 100}, "expect": 400},
+      {"given": {"fare": 1090, "commission": 1090}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Cancellation fee recorded", "formula": "cancellationFee * min(1, floor(secondsWaitingAtPickup / graceSeconds))", "examples": [
+      {"given": {"cancellationFee": 300, "secondsWaitingAtPickup": 0, "graceSeconds": 300}, "expect": 0},
+      {"given": {"cancellationFee": 300, "secondsWaitingAtPickup": 299, "graceSeconds": 300}, "expect": 0},
+      {"given": {"cancellationFee": 300, "secondsWaitingAtPickup": 300, "graceSeconds": 300}, "expect": 300},
+      {"given": {"cancellationFee": 300, "secondsWaitingAtPickup": 900, "graceSeconds": 300}, "expect": 300}
+    ]},
+    {"id": "K5", "name": "Fares taken running total", "formula": "faresTakenBefore + fare", "examples": [
+      {"given": {"faresTakenBefore": 0, "fare": 1090}, "expect": 1090},
+      {"given": {"faresTakenBefore": 1090, "fare": 500}, "expect": 1590}
+    ]},
+    {"id": "K6", "name": "Driver total earnings", "formula": "totalEarningsBefore + driverEarnings", "examples": [
+      {"given": {"totalEarningsBefore": 0, "driverEarnings": 872}, "expect": 872},
+      {"given": {"totalEarningsBefore": 5000, "driverEarnings": 872}, "expect": 5872}
+    ]},
+    {"id": "K7", "name": "Commission kept running total", "formula": "commissionKeptBefore + commission", "examples": [
+      {"given": {"commissionKeptBefore": 0, "commission": 218}, "expect": 218},
+      {"given": {"commissionKeptBefore": 218, "commission": 100}, "expect": 318}
+    ]},
+    {"id": "K8", "name": "Rides completed count", "formula": "ridesCompletedBefore + 1", "examples": [
+      {"given": {"ridesCompletedBefore": 0}, "expect": 1},
+      {"given": {"ridesCompletedBefore": 12}, "expect": 13}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "rider",
+      "title": "Book a ride at a known price and watch the car come",
+      "steps": ["Sign up or sign in as a rider", "Choose a pickup and a drop-off on the map or from the list of places", "Choose a ride type and see its price", "Book the ride and wait while a driver is found", "Get told a driver has accepted and see their name, car and plate", "Watch the car come on the map", "Take the trip until the driver completes it"],
+      "cases": ["C1", "C2", "C3", "C10", "C30", "C31", "C22", "C45"]
+    },
+    {"id": "J2", "role": "rider", "title": "Cancel a ride they no longer need", "steps": ["Open the active ride", "Cancel it", "See whether a cancellation fee was recorded", "Book again if they want to"], "cases": [
+      "C23",
+      "C24",
+      "C25",
+      "C26",
+      "C27"
+    ]},
+    {
+      "id": "J3",
+      "role": "driver",
+      "title": "Sign up and get approved to drive",
+      "steps": ["Sign up as a driver", "Give name, car and plate", "Upload a licence", "Wait for the owner's approval", "Go online once approved"],
+      "cases": ["C5", "C6", "C35", "C36"]
+    },
+    {
+      "id": "J4",
+      "role": "driver",
+      "title": "Take a nearby ride and earn their share of the fare",
+      "steps": ["Go online", "Get an offer showing pickup, drop-off and fare", "Accept it before the 20 seconds run out", "Drive to the pickup and mark arrived", "Start the trip", "Complete the trip and see earnings go up"],
+      "cases": ["C12", "C13", "C14", "C15", "C16", "C33", "C22", "C7", "C29"]
+    },
+    {
+      "id": "J5",
+      "role": "admin",
+      "title": "Run the business from one place",
+      "steps": ["Open Operations and see rides and drivers live", "Review waiting drivers and approve them with a ride type", "Set ride types and their prices", "Keep the list of places", "Read the Rides and earnings report"],
+      "cases": ["C36", "C37", "C38", "C39", "C41", "C42"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Standard has a base fare of £2.50, £1.20 per km, £0.20 per minute and a £5.00 minimum; Maya chooses Standard for a trip of 5 km and 12 minutes, before booking", "rules": ["R1"], "kind": "happy", "expect": "She is shown a price of £10.90 and no ride exists yet"},
+    {"id": "C2", "title": "Standard has a base fare of £2.50, £1.20 per km, £0.20 per minute and a £5.00 minimum; Maya chooses Standard for a trip of 1 km and 2 minutes", "rules": ["R1"], "kind": "edge", "expect": "The trip works out at £4.10, so she is shown the minimum fare of £5.00"},
+    {"id": "C3", "title": "A Standard trip of 5 km and 12 minutes is priced at £10.90; Maya books it with a request that claims the fare is £1.00", "rules": ["R2"], "kind": "refusal", "expect": "The claimed price is ignored and the ride is recorded with a fare of £10.90"},
+    {"id": "C4", "title": "Maya's ride was booked at £10.90 with 20% commission; the owner raises Standard's price per km to £2.00 and its commission to 25%, and the trip is then completed", "rules": ["R28"], "kind": "edge", "expect": "The ride's fare stays £10.90, commission is £2.18 and the driver earns £8.72; a new 5 km, 12 minute booking is priced at £14.90"},
+    {"id": "C5", "title": "Daniel has signed up and is waiting for approval; he tries to go online", "rules": ["R3"], "kind": "refusal", "expect": "Refused: Daniel stays waiting for approval"},
+    {"id": "C6", "title": "Daniel is waiting for approval and is the only driver near Maya's pickup; Maya books a ride", "rules": ["R3"], "kind": "refusal", "expect": "Daniel has no offers and the ride stays Finding a driver"},
+    {"id": "C7", "title": "Daniel has a ride with a fare of £10.90 at 20% commission, total earnings of £50.00 and 12 completed rides; he completes the trip", "rules": ["R4", "R5"], "kind": "happy", "expect": "The ride shows commission of £2.18 and driver earnings of £8.72; Daniel's total earnings are £58.72 and he has 13 completed rides"},
+    {"id": "C9", "title": "Maya, with no active ride, tries to book without a drop-off", "rules": ["R6"], "kind": "refusal", "expect": "Refused: no ride is created"},
+    {"id": "C10", "title": "Maya has a ride Finding a driver; she tries to book a second ride", "rules": ["R7"], "kind": "refusal", "expect": "Refused: she still has exactly one active ride"},
+    {"id": "C11", "title": "Daniel has just completed Maya's ride; Maya books another ride near Daniel", "rules": ["R18"], "kind": "happy", "expect": "Maya's new ride is created and Daniel, still online, can receive and accept the new offer"},
+    {"id": "C12", "title": "Daniel is online 1 km from the pickup and Sam is online 3 km away, both free and approved for Standard; Maya books a Standard ride", "rules": ["R8"], "kind": "happy", "expect": "Daniel has the offer and Sam has none while Daniel's offer is open"},
+    {"id": "C13", "title": "Daniel, 1 km away, has an offer and Sam, 3 km away, is online and free; Daniel declines", "rules": ["R9"], "kind": "happy", "expect": "Daniel's offer is declined, Sam gets an offer, and Daniel isn't offered this ride again"},
+    {"id": "C14", "title": "Daniel, 1 km away, has an offer and Sam, 3 km away, is online and free; 20 seconds pass with no answer from Daniel", "rules": ["R9"], "kind": "edge", "expect": "Daniel's offer has expired and Sam gets an offer"},
+    {"id": "C15", "title": "Daniel's offer ran out 1 second ago; he tries to accept it", "rules": ["R10"], "kind": "refusal", "expect": "Refused: Daniel has no ride and the ride isn't given to him"},
+    {"id": "C16", "title": "Daniel and Sam both have open offers for Maya's ride; Daniel accepts, then Sam accepts", "rules": ["R11"], "kind": "refusal", "expect": "Daniel has the ride; Sam is refused and stays free"},
+    {"id": "C17", "title": "Daniel is online with a ride in progress and is the nearest driver to a new booking, and Sam is further away and free; the new ride is booked", "rules": ["R11", "R8"], "kind": "refusal", "expect": "Daniel gets no offer and Sam gets the offer; if Daniel tries to accept any other offer he is refused"},
+    {"id": "C18", "title": "Daniel, 1 km away, is approved for Executive and Sam, 3 km away, is approved for Standard; Maya books a Standard ride", "rules": ["R8"], "kind": "edge", "expect": "Sam gets the offer and Daniel gets none"},
+    {"id": "C19", "title": "Maya's ride has been Finding a driver and nobody has accepted it; 5 minutes have passed since the search started", "rules": ["R12"], "kind": "edge", "expect": "The ride is No driver found, no commission or fee is recorded, and Maya can book a new ride"},
+    {"id": "C20", "title": "Daniel has Maya's ride, Driver on the way; Sam tries to mark it arrived and Maya tries to mark it completed", "rules": ["R13"], "kind": "refusal", "expect": "Both are refused and the ride stays Driver on the way"},
+    {"id": "C21", "title": "Daniel has Maya's ride, Driver on the way; he tries to complete it straight away", "rules": ["R14"], "kind": "refusal", "expect": "Refused: the ride stays Driver on the way and no commission is recorded"},
+    {"id": "C44", "title": "Maya's ride is Completed; Daniel tries to complete it again", "rules": ["R14"], "kind": "refusal", "expect": "Refused: the ride stays Completed and Daniel's earnings and completed count don't change"},
+    {"id": "C22", "title": "Standard has a base fare of £2.50, £1.20 per km, £0.20 per minute, £5.00 minimum and 20% commission, and Daniel is online nearby with no earnings; Maya books a 5 km, 12 minute ride and Daniel accepts, arrives, starts and completes it", "rules": ["R1", "R4", "R5", "R14", "R18"], "kind": "happy", "expect": "The ride goes Finding a driver, Driver on the way, Driver has arrived, On the trip, Completed with a fare of £10.90, commission of £2.18 and driver earnings of £8.72; Daniel's total earnings are £8.72 and both are free again"},
+    {"id": "C23", "title": "Maya's ride is Finding a driver and Daniel has an open offer for it; Maya cancels, then Daniel tries to accept", "rules": ["R15", "R16", "R18"], "kind": "happy", "expect": "The ride is Cancelled with no fee recorded, Daniel is refused, and Maya can book again"},
+    {"id": "C24", "title": "Daniel has accepted Maya's ride and is on the way; Maya cancels", "rules": ["R15", "R16", "R18"], "kind": "happy", "expect": "The ride is Cancelled with a fee of £0.00 and Daniel is free for the next ride"},
+    {"id": "C25", "title": "Standard's cancellation fee is £3.00 and Daniel has been at the pickup for 4 minutes 59 seconds; Maya cancels", "rules": ["R16"], "kind": "edge", "expect": "The ride is Cancelled with a fee of £0.00"},
+    {"id": "C26", "title": "Standard's cancellation fee is £3.00 and Daniel has been at the pickup for exactly 5 minutes; Maya cancels", "rules": ["R16"], "kind": "edge", "expect": "The ride is Cancelled with a fee of £3.00 recorded; Daniel's earnings, fares taken and commission kept don't change"},
+    {"id": "C27", "title": "Maya's ride is On the trip; she tries to cancel", "rules": ["R15"], "kind": "refusal", "expect": "Refused: the ride stays On the trip"},
+    {"id": "C28", "title": "Maya has a ride Finding a driver; another rider, Tom, tries to cancel it", "rules": ["R15", "R21"], "kind": "refusal", "expect": "Refused: Maya's ride stays Finding a driver"},
+    {"id": "C29", "title": "Daniel has Maya's ride, Driver on the way, and Sam is online and free nearby; Daniel says he can't make it", "rules": ["R17"], "kind": "edge", "expect": "The ride is Finding a driver with no driver on it and its search time restarted; Daniel is free, Sam gets an offer and Daniel isn't offered this ride again; the fare is unchanged"},
+    {"id": "C30", "title": "Daniel, driving a Toyota Prius with plate SW21 CAB, has an offer for Maya's ride; he accepts", "rules": ["R19"], "kind": "happy", "expect": "The ride is Driver on the way, Maya has an in-app notice that a driver accepted, and her ride shows Daniel, Toyota Prius and SW21 CAB"},
+    {"id": "C31", "title": "Daniel has accepted Maya's ride and his position has just updated; Maya opens the ride's map and Tom asks for the same ride's map", "rules": ["R20"], "kind": "refusal", "expect": "Maya sees Daniel's latest position; Tom is refused"},
+    {"id": "C32", "title": "Maya and Tom each have rides and Sam has an offer; Maya lists rides and Daniel lists offers", "rules": ["R21"], "kind": "refusal", "expect": "Maya sees only her rides, not Tom's; Daniel doesn't see Sam's offer"},
+    {"id": "C33", "title": "Daniel has an open offer for Maya's ride with a fare of £10.90; he reads the offer", "rules": ["R22"], "kind": "happy", "expect": "He sees the pickup, the drop-off and £10.90, and not Maya's name"},
+    {"id": "C45", "title": "Daniel is online near Maya's pickup; Maya looks at the booking map", "rules": ["R33"], "kind": "happy", "expect": "She sees a car at Daniel's position, without his name or plate"},
+    {"id": "C34", "title": "Daniel is an approved driver, Sam is waiting for approval and Maya is a rider; Daniel tries to approve Sam and Maya tries to change Standard's price per km", "rules": ["R23"], "kind": "refusal", "expect": "Both are refused: Sam is still waiting and the price is unchanged"},
+    {"id": "C35", "title": "Sam has given his name, car and plate but no licence; the owner tries to approve him", "rules": ["R24"], "kind": "refusal", "expect": "Refused: Sam stays waiting for approval"},
+    {"id": "C36", "title": "Sam has given his name, car, plate and licence; the owner approves him without a ride type, then approves him with Standard, and Sam goes online", "rules": ["R25", "R3"], "kind": "refusal", "expect": "The first approval is refused; the second succeeds, Sam drives Standard, and he is online"},
+    {"id": "C37", "title": "The owner is editing Standard; she sets the price per km to -£1.00, then sets commission to 120%", "rules": ["R26"], "kind": "refusal", "expect": "Both are refused and Standard is unchanged"},
+    {"id": "C38", "title": "Maya's ride is booked on Executive and the owner then switches Executive off; Tom tries to book Executive", "rules": ["R27"], "kind": "refusal", "expect": "Tom is refused and Executive isn't offered to him; Maya's ride carries on"},
+    {"id": "C39", "title": "Three rides were completed at £10.90, £5.00 and £20.00, all at 20% commission, and one ride was cancelled with a £3.00 fee; the owner opens Rides and earnings", "rules": ["R30"], "kind": "happy", "expect": "It shows 3 rides completed, £35.90 fares taken and £7.18 commission kept"},
+    {"id": "C40", "title": "Maya, a rider, and Daniel, a driver, each try to open Rides and earnings", "rules": ["R30"], "kind": "refusal", "expect": "Both are refused"},
+    {"id": "C41", "title": "The owner has added Central Station to the places; Maya looks for it when choosing a pickup, then tries to add her own place to the list", "rules": ["R31"], "kind": "refusal", "expect": "She finds and can choose Central Station; adding a place is refused"},
+    {"id": "C42", "title": "Maya and Tom have rides with different drivers, and Daniel and Sam are online; the owner opens Operations", "rules": ["R29"], "kind": "happy", "expect": "She sees both rides and every driver, with Daniel and Sam on the live map"},
+    {"id": "C43", "title": "Daniel is approved and has gone offline, and is the only driver near Maya's pickup; Maya books a ride", "rules": ["R32"], "kind": "refusal", "expect": "Daniel has no offers; after he goes online, he can receive offers for new rides"}
+  ]
+}

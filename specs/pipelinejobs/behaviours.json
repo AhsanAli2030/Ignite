@@ -1,0 +1,132 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Only the office can assign, reassign or reschedule, cancel, send back for a return visit, invoice or mark a job paid.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule; enforced by the role on each job lifecycle move."},
+    {"id": "R2", "text": "A plumber can only mark arrival and completion, and only on jobs assigned to them.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule; the arrive and complete moves check the job's assigned plumber is the signed-in plumber."},
+    {"id": "R3", "text": "A plumber sees only the jobs assigned to them, never other plumbers' jobs, customers' other jobs, or any invoices.", "kind": "permission", "mechanism": "capability", "why": "Brief rule; row-level access scoped to the plumber linked to the signed-in account, and no invoice access for plumbers."},
+    {"id": "R4", "text": "A job cannot be completed until hours worked (more than 0) and the customer's signature are recorded.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; guard on the complete move."},
+    {"id": "R5", "text": "A job cannot be assigned without a plumber, a slot start and a slot end.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; guard on the assign and reassign moves."},
+    {"id": "R6", "text": "A slot's end must be after its start.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule; checked whenever a slot is saved."},
+    {"id": "R7", "text": "Labour = hours worked × £65.", "kind": "computation", "mechanism": "capability", "why": "Brief rule; see K1."},
+    {"id": "R8", "text": "Parts = sum of quantity × unit cost for the job's parts, plus 20% markup, rounded to the penny.", "kind": "computation", "mechanism": "capability", "why": "Brief rule; see K2 and K3."},
+    {"id": "R9", "text": "Subtotal = labour + parts; VAT = 20% of subtotal rounded to the penny; total = subtotal + VAT.", "kind": "computation", "mechanism": "capability", "why": "Brief rule; see K4, K5, K6, K7."},
+    {"id": "R10", "text": "Marking a job paid needs a payment method and records the payment date (today unless the office changes it) and method on its invoice.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule; the markPaid move writes paidOn and paymentMethod to the job's invoice."},
+    {"id": "R11", "text": "Emergency jobs are shown first on the office jobs board and on the plumber's day, then Urgent, then Routine.", "kind": "automation", "mechanism": "capability", "why": "Brief rule; a sort order on urgency with emergency highlighting."},
+    {"id": "R12", "text": "Every new job gets the next reference number automatically (e.g. J-1042), never reused.", "kind": "automation", "mechanism": "capability", "why": "The office quotes references to customers; sequence numbering."},
+    {"id": "R13", "text": "Every invoice gets the next invoice number automatically, unique and never reused.", "kind": "automation", "mechanism": "capability", "why": "Invoices must be uniquely numbered for VAT records."},
+    {"id": "R14", "text": "Creating the invoice for a completed job fills labour hours from the job's hours worked, works out labour, parts, subtotal, VAT and total from the job, sets the issue date to today, and a job can only have one invoice.", "kind": "automation", "mechanism": "workflow", "why": "The invoice move creates the invoice from the job so the bill always matches the work recorded."},
+    {"id": "R15", "text": "Cancelling a job or sending it back for a return visit needs a note saying why; a job can only be cancelled while New or Assigned.", "kind": "validation", "mechanism": "workflow", "why": "Brief's needsNote moves and allowed from-states."},
+    {"id": "R16", "text": "Marking arrived records the arrival time on the job.", "kind": "automation", "mechanism": "workflow", "why": "The arrive move stamps arrivedAt."},
+    {"id": "R17", "text": "Capturing the customer's signature records the time it was signed.", "kind": "automation", "mechanism": "workflow", "why": "signedAt is stamped when the signature is saved."},
+    {"id": "R18", "text": "Only active plumbers can be assigned jobs.", "kind": "validation", "mechanism": "workflow", "why": "A plumber who has left or is off must not get new work."},
+    {"id": "R19", "text": "A plumber cannot be booked into two jobs whose slots overlap; a slot may start exactly when another ends.", "kind": "validation", "mechanism": "workflow", "why": "One plumber can't be in two houses at once; checked on assign and reassign."},
+    {"id": "R20", "text": "Once a job is invoiced, its hours worked and parts can no longer be changed.", "kind": "validation", "mechanism": "workflow", "why": "The invoice must keep matching the job it bills."},
+    {"id": "R21", "text": "A part needs a quantity greater than 0 and a unit cost of 0 or more.", "kind": "validation", "mechanism": "capability", "why": "Field validation on parts."},
+    {"id": "R22", "text": "A plumber can add notes, photos, parts and hours only to their own jobs, and only while the job is Assigned or On site.", "kind": "permission", "mechanism": "workflow", "why": "Plumbers record their own work; completed jobs belong to the office."},
+    {"id": "R23", "text": "When a job is assigned or rescheduled to a plumber, that plumber gets an in-app notification.", "kind": "automation", "mechanism": "capability", "why": "Brief notification; in-app only."},
+    {"id": "R24", "text": "When a plumber completes a job, the office gets an in-app notification.", "kind": "automation", "mechanism": "capability", "why": "Brief notification; in-app only."},
+    {"id": "R25", "text": "Only the office can invite plumbers and manage accounts.", "kind": "permission", "mechanism": "capability", "why": "Brief access settings."},
+    {"id": "R26", "text": "A job needs a customer, job address, postcode, problem and urgency before it can be saved.", "kind": "validation", "mechanism": "capability", "why": "Required fields so the plumber can find and fix the job."},
+    {"id": "R27", "text": "Monthly revenue counts invoices by the month they were issued (ex and inc VAT) and paid invoices by the month they were paid.", "kind": "computation", "mechanism": "capability", "why": "Brief report; split invoiced vs paid."},
+    {"id": "R28", "text": "Jobs per plumber counts each plumber's jobs completed in the month and the hours worked on them.", "kind": "computation", "mechanism": "capability", "why": "Brief report."},
+    {"id": "R29", "text": "A plumber's My day shows only their jobs with a slot today (UK time), in slot start order with emergencies first.", "kind": "automation", "mechanism": "capability", "why": "Brief screen purpose; filtered and sorted list."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Labour amount (pence)", "formula": "round(hoursWorked * 6500)", "examples": [
+      {"given": {"hoursWorked": 2}, "expect": 13000},
+      {"given": {"hoursWorked": 0.25}, "expect": 1625},
+      {"given": {"hoursWorked": 1.5}, "expect": 9750}
+    ]},
+    {"id": "K2", "name": "Part line cost (pence)", "formula": "quantity * unitCost", "examples": [
+      {"given": {"quantity": 2, "unitCost": 1500}, "expect": 3000},
+      {"given": {"quantity": 1, "unitCost": 0}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Parts amount with 20% markup (pence)", "formula": "round(partsCost * 1.2)", "examples": [
+      {"given": {"partsCost": 4500}, "expect": 5400},
+      {"given": {"partsCost": 0}, "expect": 0},
+      {"given": {"partsCost": 1234}, "expect": 1481}
+    ]},
+    {"id": "K4", "name": "Invoice subtotal (pence)", "formula": "labourAmount + partsAmount", "examples": [
+      {"given": {"labourAmount": 13000, "partsAmount": 5400}, "expect": 18400},
+      {"given": {"labourAmount": 6500, "partsAmount": 0}, "expect": 6500}
+    ]},
+    {"id": "K5", "name": "VAT at 20% (pence)", "formula": "round(subtotal * 0.2)", "examples": [
+      {"given": {"subtotal": 18400}, "expect": 3680},
+      {"given": {"subtotal": 9751}, "expect": 1950},
+      {"given": {"subtotal": 6500}, "expect": 1300}
+    ]},
+    {"id": "K6", "name": "Invoice total (pence)", "formula": "subtotal + vat", "examples": [
+      {"given": {"subtotal": 18400, "vat": 3680}, "expect": 22080},
+      {"given": {"subtotal": 6500, "vat": 1300}, "expect": 7800}
+    ]},
+    {"id": "K7", "name": "Invoice total from hours and parts cost (pence)", "formula": "round(hoursWorked * 6500) + round(partsCost * 1.2) + round((round(hoursWorked * 6500) + round(partsCost * 1.2)) * 0.2)", "examples": [
+      {"given": {"hoursWorked": 2, "partsCost": 4500}, "expect": 22080},
+      {"given": {"hoursWorked": 1, "partsCost": 0}, "expect": 7800},
+      {"given": {"hoursWorked": 1.5, "partsCost": 1234}, "expect": 13477}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "office",
+      "title": "Book a job from a phone call",
+      "steps": ["Open New job", "Pick or add the customer", "Enter job address, postcode, problem and urgency", "Save the job (status New, reference given)", "Check the Diary for a free plumber", "Assign the plumber and a time slot"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C21", "C25"]
+    },
+    {
+      "id": "J2",
+      "role": "plumber",
+      "title": "Work my day's jobs",
+      "steps": ["Open My day", "Open the first job", "Mark arrived", "Add work notes, photos, parts and hours", "Get the customer's signature", "Complete the job"],
+      "cases": ["C8", "C9", "C10", "C11", "C12", "C13", "C22", "C26", "C27"]
+    },
+    {
+      "id": "J3",
+      "role": "office",
+      "title": "Invoice a completed job and record payment",
+      "steps": ["Open a completed job", "Create the invoice", "Print the invoice", "When the customer pays, mark the job paid with date and method"],
+      "cases": ["C14", "C15", "C16", "C17", "C18", "C19"]
+    },
+    {"id": "J4", "role": "office", "title": "Handle changes: reschedule, return visit or cancel", "steps": ["Open the job", "Reassign or reschedule, send back for a return visit, or cancel with a note"], "cases": [
+      "C20",
+      "C23",
+      "C24"
+    ]},
+    {"id": "J5", "role": "office", "title": "Watch the numbers", "steps": ["Open Numbers", "Read monthly revenue invoiced and paid", "Read completed jobs and hours per plumber"], "cases": [
+      "C28",
+      "C29"
+    ]},
+    {"id": "J6", "role": "office", "title": "Bring a new plumber on", "steps": ["Add the plumber record", "Invite the plumber to sign in"], "cases": ["C30"]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Office books a new job", "rules": ["R12", "R26"], "kind": "happy", "expect": "Hannah saves a Routine job for a new customer with address, postcode LS6 2AB and problem 'Leaking tap'; the job is New and has a reference one higher than the previous job's (e.g. J-1042 after J-1041)."},
+    {"id": "C2", "title": "Office assigns a plumber and slot", "rules": ["R5", "R6", "R23"], "kind": "happy", "expect": "Hannah assigns Dave Okafor 09:00–10:00 tomorrow; the job is Assigned with that plumber and slot, and Dave has one new in-app notification about it."},
+    {"id": "C3", "title": "Assigning without a slot is refused", "rules": ["R5"], "kind": "refusal", "expect": "Assigning Dave with no slot start or end is refused; the job stays New with no plumber recorded."},
+    {"id": "C4", "title": "Slot ending before it starts is refused", "rules": ["R6"], "kind": "refusal", "expect": "A slot of 10:00 to 09:00 (and one of 10:00 to 10:00) is refused; the job stays New."},
+    {"id": "C5", "title": "Inactive plumber can't be assigned", "rules": ["R18"], "kind": "refusal", "expect": "Assigning a plumber marked not active is refused; the job stays New."},
+    {"id": "C6", "title": "Double-booking a plumber is refused", "rules": ["R19"], "kind": "refusal", "expect": "Dave already has 09:00–10:00; a second job for Dave at 09:30–10:30 is refused and stays New, while 10:00–11:00 is accepted and becomes Assigned."},
+    {"id": "C7", "title": "Plumber can't assign, invoice or mark paid", "rules": ["R1"], "kind": "refusal", "expect": "Dave trying to assign, reassign, cancel, create the invoice or mark paid on any job is refused and the job's status is unchanged."},
+    {"id": "C8", "title": "Plumber sees only own jobs and no invoices", "rules": ["R3"], "kind": "refusal", "expect": "Dave's job list contains only jobs assigned to Dave; opening another plumber's job is refused, and the invoices list and any invoice are refused."},
+    {"id": "C9", "title": "Plumber marks arrived", "rules": ["R2", "R16"], "kind": "happy", "expect": "Dave marks arrived on his assigned job; it is On site and the arrival time is recorded."},
+    {"id": "C10", "title": "Plumber can't act on someone else's job", "rules": ["R2"], "kind": "refusal", "expect": "Dave marking arrived or completing a job assigned to another plumber is refused; that job's status is unchanged."},
+    {"id": "C11", "title": "Completing without hours or signature is refused", "rules": ["R4"], "kind": "refusal", "expect": "Completing with no signature, with no hours, or with hours of 0 is refused; the job stays On site."},
+    {"id": "C12", "title": "Plumber completes a job", "rules": ["R4", "R17", "R24"], "kind": "happy", "expect": "With 2 hours and the customer's signature recorded, Dave completes the job; it is Completed, the signed-at time is recorded, and the office has one new in-app notification."},
+    {"id": "C13", "title": "Plumber records parts and photos on own job", "rules": ["R22"], "kind": "happy", "expect": "While On site Dave adds 2 × 'Compression valve' at £15.00 and 1 × 'Washer kit' at £15.00 and one photo; they appear on the job, parts at cost £45.00."},
+    {"id": "C14", "title": "Office invoices the job", "rules": ["R7", "R8", "R9", "R13", "R14"], "kind": "happy", "expect": "For the job with 2 hours and parts costing £45.00, the invoice shows labour hours 2, labour £130.00, parts £54.00, subtotal £184.00, VAT £36.80, total £220.80, issued today, with the next invoice number; the job is Invoiced."},
+    {"id": "C15", "title": "Invoice with no parts", "rules": ["R7", "R8", "R9"], "kind": "edge", "expect": "A job with 1 hour and no parts invoices as labour £65.00, parts £0.00, subtotal £65.00, VAT £13.00, total £78.00."},
+    {"id": "C16", "title": "A job can only be invoiced once", "rules": ["R14"], "kind": "refusal", "expect": "Trying to create a second invoice for an Invoiced job is refused; the job still has exactly one invoice."},
+    {"id": "C17", "title": "Office marks the job paid", "rules": ["R10"], "kind": "happy", "expect": "Marking paid by Bank transfer on 17/11/2026 makes the job Paid and the invoice shows paid on 17/11/2026 and method Bank transfer."},
+    {"id": "C18", "title": "Marking paid without a method is refused", "rules": ["R10"], "kind": "refusal", "expect": "Marking paid with no payment method is refused; the job stays Invoiced and the invoice has no paid date."},
+    {"id": "C19", "title": "Invoiced job's hours and parts are locked", "rules": ["R20"], "kind": "refusal", "expect": "Changing hours worked from 2 to 3, or adding, editing or removing a part, on an Invoiced job is refused; the invoice total stays £220.80."},
+    {"id": "C20", "title": "Cancelling needs a note and the right stage", "rules": ["R15", "R1"], "kind": "refusal", "expect": "Cancelling an Assigned job with no note is refused; with the note 'Customer fixed it' it becomes Cancelled. Cancelling an On site job is refused."},
+    {"id": "C21", "title": "Emergencies come first", "rules": ["R11"], "kind": "happy", "expect": "With a Routine, an Urgent and an Emergency job all New, the jobs board shows the Emergency first, highlighted, then Urgent, then Routine."},
+    {"id": "C22", "title": "Plumber can't add work to someone else's or a completed job", "rules": ["R22"], "kind": "refusal", "expect": "Dave adding a part or photo to another plumber's job, or changing hours on his own Completed job, is refused and nothing changes."},
+    {"id": "C23", "title": "Return visit needs a note", "rules": ["R15", "R1"], "kind": "edge", "expect": "Sending an On site job back for a return visit with no note is refused; with the note 'Part on order' it becomes Assigned."},
+    {"id": "C24", "title": "Rescheduling notifies the plumber", "rules": ["R1", "R23", "R19"], "kind": "happy", "expect": "Hannah moves Dave's job from 09:00–10:00 to 14:00–15:00; it stays Assigned with the new slot and Dave has a new in-app notification."},
+    {"id": "C25", "title": "Missing required job details are refused", "rules": ["R26"], "kind": "refusal", "expect": "Saving a job with no customer, no postcode or no urgency is refused and no job or reference number is created."},
+    {"id": "C26", "title": "Part with zero quantity is refused", "rules": ["R21"], "kind": "refusal", "expect": "Adding a part with quantity 0, or a unit cost of -£1.00, is refused and no part is saved."},
+    {"id": "C27", "title": "My day shows today's jobs in order", "rules": ["R29", "R11"], "kind": "happy", "expect": "Dave has a Routine job 09:00 today, an Emergency 13:00 today and a job tomorrow; My day shows only today's two, the Emergency first then the 09:00 job, and not tomorrow's."},
+    {"id": "C28", "title": "Monthly revenue invoiced vs paid", "rules": ["R27"], "kind": "happy", "expect": "November has two invoices issued: £220.80 (paid in November) and £78.00 (unpaid). Invoiced November shows £249.00 ex VAT and £298.80 inc VAT; paid November shows £184.00 ex VAT and £220.80 inc VAT."},
+    {"id": "C29", "title": "Jobs per plumber", "rules": ["R28"], "kind": "happy", "expect": "Dave completed two jobs in November with 2 and 1 hours; Jobs per plumber shows Dave with 2 completed jobs and 3 hours for November. A cancelled job is not counted."},
+    {"id": "C30", "title": "Only the office invites plumbers", "rules": ["R25"], "kind": "refusal", "expect": "Hannah invites a new plumber and the invite is created; Dave trying to invite someone or manage accounts is refused."}
+  ]
+}

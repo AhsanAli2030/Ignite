@@ -1,0 +1,25 @@
+{"kind": "stateMachine", "name": "cycleCountFlow", "subject": "CycleCount", "initial": "PLANNED", "states": ["PLANNED", "COUNTED", "ADJUSTED", "CONFIRMED"], "final": ["ADJUSTED", "CONFIRMED"], "transitions": [
+  {"action": "recordCount", "label": "Record count", "from": ["PLANNED"], "to": "COUNTED", "roles": "STOCK_CONTROLLER", "input": {"counted": {"type": "int", "required": true, "min": 0, "label": "Counted quantity"}}, "effects": [{"set": {"countedQuantity": "$input.counted", "countedOn": "$now"}}], "implements": [
+    "R20"
+  ]},
+  {"action": "confirm", "label": "Confirm, no change", "from": ["COUNTED"], "to": "CONFIRMED", "roles": "STOCK_CONTROLLER", "implements": ["R16"]},
+  {
+    "action": "adjust",
+    "label": "Approve adjustment",
+    "from": ["COUNTED"],
+    "to": "ADJUSTED",
+    "roles": "STOCK_CONTROLLER",
+    "pre": {"requireNote": "Why is the adjustment right?"},
+    "effects": [
+      {"find": "StockLevel", "where": {"product": "$row.product", "location": "$row.location"}, "as": "cur", "require": false},
+      {"use": "moveStock", "with": {
+        "product": "$row.product",
+        "location": "$row.location",
+        "change": {"sub": ["$row.countedQuantity", {"coalesce": ["$cur.quantity", 0]}]},
+        "reason": "COUNT_ADJUSTMENT",
+        "note": "$note"
+      }}
+    ],
+    "implements": ["R2", "R15"]
+  }
+]}

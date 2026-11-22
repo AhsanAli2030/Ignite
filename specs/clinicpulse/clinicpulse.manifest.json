@@ -1,0 +1,617 @@
+{
+  "version": 2,
+  "app": {
+    "name": "clinicpulse",
+    "title": "CareSphere",
+    "description": "Clinic management for doctors: a detailed appointment calendar, a map of nearby patients, a Gantt-style view of clinic progress, and chat with patients.",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5402,
+      "apiPort": 5403
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "DOCTOR",
+        "label": "Doctor",
+        "staff": true,
+        "description": "Sees own appointments, nearby patients, clinic progress and chats with patients"
+      },
+      {
+        "name": "RECEPTIONIST",
+        "label": "Receptionist",
+        "staff": true,
+        "description": "Books and reschedules appointments for all doctors, checks patients in, registers patients"
+      },
+      {
+        "name": "PATIENT",
+        "label": "Patient",
+        "staff": false,
+        "description": "Requests appointments, sees own bookings, chats with their doctor"
+      }
+    ],
+    "scopes": [
+      {
+        "role": "PATIENT",
+        "principal": "Patient",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Appointment",
+            "via": "patient"
+          },
+          {
+            "entity": "Message",
+            "via": "patient"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "DoctorProfile",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "specialty": "string",
+          "room": "string?",
+          "photo": "string?",
+          "bio": "text?",
+          "email": "string!unique",
+          "lastBookedAt": "datetime?"
+        },
+        "system": [
+          "lastBookedAt"
+        ]
+      },
+      {
+        "model": "Patient",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "optional": true,
+            "unique": true
+          },
+          "code": "string!unique",
+          "fullName": "string",
+          "phone": "string",
+          "email": "string?",
+          "dateOfBirth": "date",
+          "address": "string",
+          "latitudeE6": "int?",
+          "longitudeE6": "int?",
+          "insuranceProvider": "string?",
+          "insuranceNumber": "string?",
+          "primaryDoctor": {
+            "relation": "DoctorProfile",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "patients"
+          }
+        },
+        "system": [
+          "code"
+        ],
+        "numbering": {
+          "field": "code",
+          "prefix": "PT-",
+          "pad": 5,
+          "start": 1
+        }
+      },
+      {
+        "model": "Appointment",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "patient": {
+            "relation": "Patient",
+            "onDelete": "Restrict",
+            "inverse": "appointments"
+          },
+          "doctor": {
+            "relation": "DoctorProfile",
+            "onDelete": "Restrict",
+            "inverse": "appointments"
+          },
+          "startsAt": "datetime",
+          "endsAt": "datetime",
+          "visitType": {
+            "values": [
+              "CONSULTATION",
+              "FOLLOW_UP",
+              "CHECK_UP",
+              "URGENT"
+            ],
+            "default": "CONSULTATION"
+          },
+          "reason": "text?",
+          "visitNotes": "text?",
+          "cancelReason": "text?",
+          "confirmedAt": "datetime?",
+          "checkedInAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "confirmedAt",
+          "checkedInAt",
+          "completedAt",
+          "cancelledAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "APT-",
+          "pad": 5,
+          "start": 1
+        },
+        "unique": [
+          [
+            "doctor",
+            "startsAt"
+          ]
+        ],
+        "attachments": true,
+        "invariants": [
+          {
+            "test": {
+              "$row.endsAt": {
+                "gt": "$row.startsAt"
+              }
+            },
+            "message": "The appointment must end after it starts"
+          }
+        ]
+      },
+      {
+        "model": "Message",
+        "label": [
+          "body"
+        ],
+        "fields": {
+          "patient": {
+            "relation": "Patient",
+            "onDelete": "Restrict",
+            "inverse": "messages"
+          },
+          "doctor": {
+            "relation": "DoctorProfile",
+            "onDelete": "Restrict",
+            "inverse": "messages"
+          },
+          "sentBy": {
+            "values": [
+              "DOCTOR",
+              "PATIENT"
+            ]
+          },
+          "body": "text",
+          "sentAt": "datetime=now",
+          "readAt": "datetime?"
+        },
+        "system": [
+          "sentAt",
+          "readAt"
+        ]
+      },
+      {
+        "model": "ClinicTask",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "title": "string",
+          "owner": {
+            "relation": "DoctorProfile",
+            "onDelete": "Restrict",
+            "inverse": "tasks"
+          },
+          "startDate": "date",
+          "endDate": "date",
+          "percentComplete": "int=0",
+          "notes": "text?"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.endDate": {
+                "gte": "$row.startDate"
+              }
+            },
+            "message": "The end date can't be before the start"
+          },
+          {
+            "test": {
+              "$row.percentComplete": {
+                "gte": 0,
+                "lte": 100
+              }
+            },
+            "message": "Percent complete must be 0 to 100"
+          }
+        ]
+      },
+      {
+        "model": "DoctorAvailability",
+        "label": [
+          "doctor",
+          "startsAt"
+        ],
+        "fields": {
+          "doctor": {
+            "relation": "DoctorProfile",
+            "onDelete": "Cascade",
+            "inverse": "availability"
+          },
+          "startsAt": "datetime",
+          "endsAt": "datetime",
+          "note": "string?"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.endsAt": {
+                "gt": "$row.startsAt"
+              }
+            },
+            "message": "Free time must end after it starts"
+          }
+        ]
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {
+      "preset": "default",
+      "font": "quicksand",
+      "mode": "dark",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "CareSphere",
+      "tagline": "Every surgery hour, every patient, one day sheet",
+      "logoIcon": "Stethoscope"
+    },
+    "design": {
+      "colors": {
+        "background": "#F2F4F7",
+        "foreground": "#131B2A",
+        "primary": "#C4351F",
+        "primaryForeground": "#FFFFFF",
+        "card": "#FFFFFF",
+        "muted": "#E4E8EF",
+        "mutedForeground": "#4B5568",
+        "accent": "#0E7A5E",
+        "border": "#D3D9E3",
+        "dark": {
+          "background": "#0E1522",
+          "foreground": "#EEF1F6",
+          "primary": "#FF6A4D",
+          "primaryForeground": "#1A0905",
+          "card": "#162033",
+          "muted": "#1E2A3E",
+          "mutedForeground": "#A3AFC2",
+          "accent": "#4FD1A5",
+          "border": "#2A3850"
+        }
+      },
+      "typography": {
+        "heading": "fredoka",
+        "body": "quicksand",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "pill",
+        "shadows": "none"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "console": {
+        "nav": "topbar",
+        "sidebar": "dark"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "openingBand": "bg-card text-foreground pt-28 pb-14",
+        "daySheet": "grid grid-cols-1 lg:grid-cols-[5fr_7fr] gap-10 items-end",
+        "slotRow": "grid grid-cols-[5.5rem_1fr_auto] items-center gap-4 py-3 border-b border-border",
+        "slotTime": "font-semibold tabular-nums text-foreground text-lg",
+        "slotFree": "text-accent font-semibold text-sm uppercase tracking-wider",
+        "nowLine": "relative h-px bg-primary my-2",
+        "sectionNumber": "text-accent font-bold tabular-nums tracking-[0.2em] text-sm",
+        "sectionWithAside": "grid grid-cols-1 md:grid-cols-[14rem_1fr] gap-8 py-12 border-t border-border",
+        "needsMe": "text-lede text-muted-foreground",
+        "recordSplit": "grid grid-cols-1 lg:grid-cols-[1fr_20rem] gap-10",
+        "recordAside": "bg-card border border-border rounded-xl p-6 space-y-5 h-fit",
+        "apptCard": "bg-card border border-border rounded-xl p-5 border-l-4 border-l-primary",
+        "formNote": "text-sm text-muted-foreground mt-3",
+        "clinicAddress": "text-title font-semibold leading-tight",
+        "statusStrip": "text-xs text-muted-foreground tabular-nums tracking-wider py-3 border-t border-border",
+        "filterColumn": "grid grid-cols-1 lg:grid-cols-[15rem_1fr] gap-8"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "split",
+          "parts": {
+            "eyebrow": "text-accent tabular-nums tracking-[0.2em] text-xs font-bold",
+            "title": "text-title font-semibold tracking-tight",
+            "lead": "text-muted-foreground text-lede max-w-prose"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "text-xs font-bold uppercase tracking-wider text-muted-foreground",
+            "control": "bg-card border-border",
+            "hint": "text-muted-foreground text-sm"
+          }
+        },
+        "card": {
+          "variant": "stacked",
+          "parts": {
+            "root": "bg-card border border-border",
+            "title": "font-semibold",
+            "meta": "text-muted-foreground text-sm tabular-nums"
+          }
+        },
+        "status": {
+          "variant": "dot"
+        },
+        "emptyState": {
+          "variant": "dashed",
+          "parts": {
+            "root": "border-border",
+            "icon": "text-accent",
+            "title": "font-semibold",
+            "text": "text-muted-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "head": "text-xs uppercase tracking-wider text-muted-foreground",
+            "row": "border-b border-border hover:bg-muted/60",
+            "cell": "py-3 tabular-nums"
+          }
+        },
+        "tabs": {
+          "variant": "underline",
+          "parts": {
+            "tab": "font-semibold tracking-wider data-[state=active]:text-foreground text-muted-foreground",
+            "count": "bg-primary text-primary-foreground"
+          }
+        },
+        "schedule": {
+          "variant": "day",
+          "parts": {
+            "now": "bg-primary",
+            "event": "bg-muted border-l-4 border-accent",
+            "hours": "text-muted-foreground tabular-nums text-xs"
+          }
+        },
+        "filters": {
+          "variant": "inline"
+        },
+        "figures": {
+          "variant": "inline",
+          "parts": {
+            "value": "font-semibold tabular-nums text-foreground",
+            "label": "text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "mark": "text-primary",
+            "wordmark": "font-semibold tracking-tight",
+            "tagline": "text-muted-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "underline",
+          "parts": {
+            "link": "text-sm font-semibold tracking-wider text-muted-foreground hover:text-foreground data-[state=active]:text-foreground",
+            "badge": "bg-primary text-primary-foreground"
+          }
+        },
+        "accountMenu": {
+          "variant": "button",
+          "parts": {
+            "trigger": "bg-muted text-foreground font-semibold",
+            "face": "ring-2 ring-primary",
+            "panel": "bg-card text-foreground",
+            "signOut": "text-primary"
+          },
+          "face": "circle",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {
+          "variant": "full",
+          "parts": {
+            "panel": "bg-background text-foreground",
+            "link": "text-2xl font-semibold",
+            "badge": "bg-primary text-primary-foreground",
+            "note": "text-muted-foreground text-sm"
+          }
+        },
+        "chat": {
+          "variant": "split",
+          "parts": {
+            "bubble": "text-sm",
+            "unread": "bg-primary text-primary-foreground"
+          }
+        },
+        "board": {
+          "variant": "list",
+          "parts": {
+            "columnTitle": "font-semibold",
+            "count": "text-muted-foreground tabular-nums"
+          }
+        },
+        "gantt": {
+          "variant": "lanes",
+          "parts": {
+            "today": "bg-primary",
+            "barName": "font-semibold text-xs"
+          }
+        },
+        "attachments": {
+          "variant": "list"
+        },
+        "notificationCenter": {
+          "variant": "feed"
+        },
+        "headerBar": {
+          "variant": "overlay"
+        },
+        "sideBar": {
+          "variant": "open",
+          "parts": {
+            "panel": "bg-card text-foreground border-border"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-7xl mx-auto px-5 md:px-10 py-10",
+        "narrow": "max-w-xl mx-auto px-5 py-12"
+      }
+    },
+    "views": {
+      "nowLine": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 16",
+          "shapes": [
+            {
+              "kind": "line",
+              "x1": 10,
+              "y1": 8,
+              "x2": 96,
+              "y2": 8,
+              "stroke": "primary",
+              "strokeWidth": 2,
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 8,
+              "cy": 8,
+              "r": 5,
+              "fill": "primary"
+            }
+          ]
+        }
+      ],
+      "slotCard": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 14,
+              "y": 10,
+              "width": 68,
+              "height": 76,
+              "rx": 10,
+              "fill": "card",
+              "stroke": "border",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 14,
+              "y1": 34,
+              "x2": 82,
+              "y2": 34,
+              "stroke": "border",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 14,
+              "y1": 58,
+              "x2": 82,
+              "y2": 58,
+              "stroke": "border",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "rect",
+              "x": 34,
+              "y": 16,
+              "width": 42,
+              "height": 12,
+              "rx": 6,
+              "fill": "primary"
+            },
+            {
+              "kind": "rect",
+              "x": 34,
+              "y": 40,
+              "width": 42,
+              "height": 12,
+              "rx": 6,
+              "fill": "none",
+              "stroke": "mark",
+              "strokeWidth": 2,
+              "strokeDasharray": "4 3"
+            },
+            {
+              "kind": "circle",
+              "cx": 24,
+              "cy": 22,
+              "r": 3,
+              "fill": "muted"
+            },
+            {
+              "kind": "circle",
+              "cx": 24,
+              "cy": 46,
+              "r": 3,
+              "fill": "muted"
+            },
+            {
+              "kind": "circle",
+              "cx": 24,
+              "cy": 70,
+              "r": 3,
+              "fill": "muted"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

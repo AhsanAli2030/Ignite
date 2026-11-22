@@ -1,0 +1,961 @@
+{
+  "version": 2,
+  "app": {"name": "galleryguide", "title": "Gallery Guide", "description": "We want a museum app: visitors explore exhibits with audio guides, articles and videos while walking around.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5536, "apiPort": 5537}},
+  "backend": {
+    "roles": [
+      {"name": "VISITOR", "label": "Visitor", "staff": false, "description": "Scans an exhibit's QR code and listens, reads and watches on their phone. No sign-in needed."},
+      {"name": "CURATOR", "label": "Curator", "staff": true, "description": "Creates and edits exhibits and their audio, articles and videos, publishes them and prints QR sheets"}
+    ],
+    "entities": [
+      {
+        "model": "Exhibit",
+        "label": ["title"],
+        "fields": {"title": "string", "exhibitCode": "string!unique", "gallery": "string?", "summary": "text", "coverImage": "string?", "qrPrinted": "boolean=false", "publishedAt": "datetime?", "archivedAt": "datetime?"},
+        "system": ["publishedAt", "archivedAt"],
+        "api": {"list": "CURATOR|ADMIN", "detail": "CURATOR|ADMIN", "create": "CURATOR|ADMIN", "update": "CURATOR|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["coverImage", "title", "exhibitCode", "gallery", "state", "qrPrinted"], "form": ["title", "exhibitCode", "gallery", "summary", "coverImage", "qrPrinted"], "search": ["title", "exhibitCode", "gallery"], "public": ["title", "exhibitCode", "gallery", "summary", "coverImage"], "publicKey": "exhibitCode", "filters": {"gallery": {"field": "gallery", "op": "eq"}}},
+        "publicWhere": {"state": ["PUBLISHED"]},
+        "detail": {"include": {
+          "mediaItems": ["title", "kind", "durationMinutes"],
+          "photos": ["image", "caption", "sortOrder"]
+        }}
+      },
+      {
+        "model": "MuseumEvent",
+        "label": ["title"],
+        "fields": {"title": "string", "eventDate": "date", "startsAt": "datetime?", "location": "string?", "image": "string", "summary": "text?", "exhibit": {
+          "relation": "Exhibit",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "events"
+        }},
+        "api": {"list": "CURATOR|ADMIN", "detail": "CURATOR|ADMIN", "create": "CURATOR|ADMIN", "update": "CURATOR|ADMIN", "delete": "CURATOR|ADMIN"},
+        "ui": {"list": ["image", "title", "eventDate", "startsAt", "location"], "form": ["title", "eventDate", "startsAt", "location", "image", "summary", "exhibit"], "search": ["title", "location"], "dateField": "eventDate", "public": ["title", "eventDate", "startsAt", "location", "image", "summary", "exhibit"], "filters": {"eventDate": {"field": "eventDate", "op": "eq"}}}
+      },
+      {
+        "model": "TimelineEntry",
+        "label": ["year", "title"],
+        "fields": {"year": "int", "title": "string", "description": "text", "image": "string?", "exhibit": {
+          "relation": "Exhibit",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "timelineEntries"
+        }},
+        "api": {"list": "CURATOR|ADMIN", "detail": "CURATOR|ADMIN", "create": "CURATOR|ADMIN", "update": "CURATOR|ADMIN", "delete": "CURATOR|ADMIN"},
+        "ui": {"list": ["year", "title", "exhibit"], "form": ["year", "title", "description", "image", "exhibit"], "search": ["title"], "public": ["year", "title", "description", "image", "exhibit"]}
+      },
+      {
+        "model": "MediaItem",
+        "label": ["title"],
+        "fields": {"exhibit": {"relation": "Exhibit", "onDelete": "Cascade", "inverse": "mediaItems"}, "title": "string", "kind": {"values": ["AUDIO", "ARTICLE", "VIDEO"]}, "mediaUrl": "string?", "body": "text?", "durationMinutes": "int?"},
+        "api": {"list": "CURATOR|ADMIN", "detail": "CURATOR|ADMIN", "create": "CURATOR|ADMIN", "update": "CURATOR|ADMIN", "delete": "CURATOR|ADMIN"},
+        "ui": {"list": ["title", "exhibit", "kind", "durationMinutes"], "form": ["exhibit", "title", "kind", "mediaUrl", "body", "durationMinutes"], "search": ["title"], "public": ["exhibit", "title", "kind", "mediaUrl", "body", "durationMinutes"]}
+      },
+      {
+        "model": "ExhibitPhoto",
+        "label": ["caption"],
+        "fields": {"exhibit": {"relation": "Exhibit", "onDelete": "Cascade", "inverse": "photos"}, "image": "string", "caption": "string?", "sortOrder": "int=0"},
+        "api": {"list": "CURATOR|ADMIN", "detail": "CURATOR|ADMIN", "create": "CURATOR|ADMIN", "update": "CURATOR|ADMIN", "delete": "CURATOR|ADMIN"},
+        "ui": {"list": ["image", "exhibit", "caption", "sortOrder"], "form": ["exhibit", "image", "caption", "sortOrder"], "search": ["caption"], "public": ["exhibit", "image", "caption", "sortOrder"]}
+      },
+      {
+        "model": "ExhibitScan",
+        "fields": {"exhibit": {"relation": "Exhibit", "onDelete": "Cascade", "inverse": "scans"}, "scannedAt": "datetime=now", "device": "string?"},
+        "api": {"list": "CURATOR|ADMIN", "detail": "CURATOR|ADMIN"},
+        "ui": {"list": ["exhibit", "scannedAt", "device"], "dateField": "scannedAt"}
+      },
+      {
+        "model": "Drawing",
+        "label": ["artistName"],
+        "fields": {"exhibit": {"relation": "Exhibit", "onDelete": "Cascade", "inverse": "drawings"}, "drawingImage": "string", "artistName": "string?", "savedAt": "datetime=now"},
+        "api": {"list": "CURATOR|ADMIN", "detail": "CURATOR|ADMIN", "delete": "CURATOR|ADMIN"},
+        "ui": {"list": ["drawingImage", "exhibit", "artistName", "savedAt"], "search": ["artistName"], "dateField": "savedAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "nunito", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "Gallery Guide", "tagline": "Scan. Listen. Look closer.", "logoIcon": "Landmark"},
+    "design": {
+      "colors": {"background": "#E9E2F5", "foreground": "#17112B", "primary": "#6521B8", "primaryForeground": "#FFFFFF", "card": "#F8F5FD", "muted": "#DAD0EE", "mutedForeground": "#554B78", "accent": "#7436D6", "border": "#C6BADF", "dark": {
+        "background": "#0B0E1A",
+        "foreground": "#ECEEFA",
+        "primary": "#8C94FF",
+        "primaryForeground": "#0B0E1A",
+        "card": "#121629",
+        "muted": "#1B2038",
+        "mutedForeground": "#A4AAC8",
+        "accent": "#A3A9FF",
+        "border": "#2A3052"
+      }},
+      "typography": {"heading": "lexend", "body": "nunito", "headingWeight": 500, "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"wallLabel": "relative rounded-xl border border-border bg-card p-5 text-foreground", "accessionNo": "font-mono text-xs uppercase tracking-widest text-mark", "placardTitle": "text-title font-medium tracking-tight leading-tight text-foreground", "galleryRoomTag": "text-xs uppercase tracking-widest text-muted-foreground", "exhibitTile": "relative overflow-hidden rounded-xl border border-border bg-card", "captionPlinth": "absolute bottom-5 left-5 max-w-sm text-foreground", "trackRow": "flex items-center justify-between gap-4 py-4 border-b border-border", "tintedHall": "bg-muted text-foreground py-16", "openingHall": "relative w-full min-h-[85vh] overflow-hidden bg-card", "guideButton": "inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground", "softLink": "text-sm uppercase tracking-wide text-muted-foreground hover:text-foreground", "scanFigures": "flex gap-10 border-y border-border py-6 font-mono", "wallStatement": "text-title font-medium tracking-tight leading-tight text-foreground max-w-3xl"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-medium tracking-tight leading-none text-foreground",
+          "eyebrow": "text-xs uppercase tracking-widest text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-xs uppercase tracking-wide text-muted-foreground",
+          "control": "border-border bg-card"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "border border-border bg-card",
+          "title": "font-medium tracking-tight text-foreground",
+          "meta": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "status": {"variant": "text", "parts": {"text": "text-xs uppercase tracking-wide"}},
+        "emptyState": {"variant": "dashed", "parts": {"title": "font-medium text-foreground", "text": "text-muted-foreground"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "head": "text-xs uppercase tracking-wide text-muted-foreground",
+          "row": "border-b border-border",
+          "card": "border border-border bg-card"
+        }},
+        "tabs": {"variant": "segmented"},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border bg-card",
+          "header": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "rounded-xl border border-border",
+          "caption": "text-xs uppercase tracking-wide text-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-primary text-primary-foreground",
+          "laneHead": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "map": {"variant": "full", "parts": {
+          "pin": "bg-primary text-primary-foreground",
+          "item": "border border-border bg-card"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "text-xs uppercase tracking-wide text-muted-foreground",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "text-display font-medium tracking-tight leading-none text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {
+          "link": "text-sm uppercase tracking-wide font-medium text-foreground/70 hover:text-foreground"
+        }},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"variant": "full", "parts": {"link": "text-3xl font-medium tracking-tight text-foreground"}},
+        "board": {"variant": "lanes", "parts": {
+          "column": "border border-border bg-muted",
+          "card": "border border-border bg-card"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary", "row": "border-b border-border"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "border border-border bg-card",
+          "groupLabel": "text-xs uppercase tracking-widest text-muted-foreground"
+        }},
+        "headerBar": {"variant": "overlay"}
+      },
+      "page": {"wide": "max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 py-12", "narrow": "max-w-xl mx-auto px-5 py-16"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "VISITOR": "home",
+      "CURATOR": "exhibits-admin",
+      "ADMIN": "weekly-scans",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "overlay", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-6 px-5 sm:px-8 lg:px-12 py-4", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center gap-6", "children": [
+                {"el": "navLinks", "variant": "plain", "label": "Visitor guide", "links": [
+                  {"label": "Exhibits", "to": "exhibits"},
+                  {"label": "Timeline", "to": "timeline"},
+                  {"label": "Kids' corner", "to": "kids-corner"}
+                ]},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "mobileNav", "label": "Guide"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-background px-5 sm:px-8 lg:px-12 pt-8 pb-6 overflow-hidden", "children": [
+            {"el": "div", "class": "flex flex-wrap items-baseline gap-x-8 gap-y-3 pb-6", "children": [
+              {"el": "p", "class": "@accessionNo", "text": "Scan. Listen. Look closer."},
+              {"el": "navLinks", "variant": "plain", "phone": "show", "label": "Footer", "links": [
+                {"label": "Exhibits", "to": "exhibits"},
+                {"label": "City timeline", "to": "timeline"},
+                {"label": "Kids' corner", "to": "kids-corner"},
+                {"label": "Staff", "to": "login"}
+              ]},
+              {"el": "themeToggle", "variant": "text", "class": "ml-auto"}
+            ]},
+            {"el": "brand", "variant": "name", "class": "block w-full border-y border-border py-2", "parts": {
+              "wordmark": "block text-[15vw] leading-[0.85] tracking-tighter text-foreground"
+            }},
+            {"el": "smallPrint", "variant": "stacked", "class": "pt-4 font-mono text-xs text-muted-foreground"}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "CURATOR|ADMIN", "basePath": "/curate", "home": "weekly-scans", "menu": "admin", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Curator desk", "children": [
+            {"el": "div", "class": "flex flex-col gap-1 px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "Curate", "home": "weekly-scans"}]},
+            {"el": "navLinks", "variant": "list", "menu": "admin", "label": "Curator sections", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-background px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "admin"},
+            {"el": "brand", "variant": "name", "home": "weekly-scans"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 border-t border-border px-5 sm:px-8 lg:px-12 py-3", "children": [
+            {"el": "span", "class": "@accessionNo", "text": "Gallery Guide · curator desk"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Exhibits", "page": "exhibits"},
+        {"label": "Timeline", "page": "timeline"},
+        {"label": "Kids' corner", "page": "kids-corner"}
+      ],
+      "notifications": {"roles": "CURATOR|ADMIN", "page": "inbox"},
+      "account": {"signedOut": [{"label": "Sign in", "page": "login", "icon": "KeyRound"}], "byRole": {
+        "VISITOR": [
+          {"label": "Explore exhibits", "page": "exhibits", "icon": "Landmark"},
+          {"label": "Draw something", "page": "kids-corner", "icon": "Brush"}
+        ],
+        "CURATOR": [
+          {"label": "This week", "page": "weekly-scans", "icon": "ChartNoAxesColumn"},
+          {"label": "Exhibits", "page": "exhibits-admin", "icon": "Frame"},
+          {"label": "Your settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "ADMIN": [
+          {"label": "This week", "page": "weekly-scans", "icon": "ChartNoAxesColumn"},
+          {"label": "Exhibits", "page": "exhibits-admin", "icon": "Frame"},
+          {"label": "Your settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ]
+      }}
+    },
+    "footer": {"note": "© Gallery Guide", "about": "Audio guides, articles and videos for every exhibit.", "columns": [
+      {"title": "Visit", "links": [
+        {"label": "Exhibits", "page": "exhibits"},
+        {"label": "City timeline", "page": "timeline"},
+        {"label": "Kids' corner", "page": "kids-corner"}
+      ]},
+      {"title": "Staff", "links": [{"label": "Staff sign in", "page": "login"}]}
+    ]},
+    "menus": {"admin": [
+      {"label": "Overview", "items": [
+        {"label": "This week", "page": "weekly-scans", "icon": "ChartNoAxesColumn"},
+        {"label": "Notifications", "page": "inbox", "icon": "Bell", "badge": "unread"}
+      ]},
+      {"label": "Exhibits", "items": [
+        {"label": "Exhibits", "page": "exhibits-admin", "icon": "Frame", "badge": {"entity": "Exhibit", "states": ["DRAFT"]}},
+        {"label": "Media library", "page": "media-admin", "icon": "Headphones"},
+        {"label": "Photos", "page": "photos-admin", "icon": "Images"},
+        {"label": "Scans", "page": "scans-admin", "icon": "ScanLine"}
+      ]},
+      {"label": "Home page", "items": [
+        {"label": "Today's events", "page": "events-admin", "icon": "CalendarDays"},
+        {"label": "Timeline", "page": "timeline-admin", "icon": "History"}
+      ]},
+      {"label": "Visitors", "items": [
+        {"label": "Kids' drawings", "page": "drawings-admin", "icon": "Palette"},
+        {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Exhibit": {"name": "Exhibit", "plural": "Exhibits", "icon": "Frame"}, "MuseumEvent": {"name": "Today's event", "plural": "Today's events", "icon": "CalendarDays"}, "TimelineEntry": {"name": "Timeline entry", "plural": "Timeline entries", "icon": "History"}, "MediaItem": {"name": "Media item", "plural": "Media library", "icon": "Headphones"}, "ExhibitPhoto": {"name": "Exhibit photo", "plural": "Exhibit photos", "icon": "Images"}, "ExhibitScan": {"name": "Scan", "plural": "Scans", "icon": "ScanLine"}, "Drawing": {"name": "Kid's drawing", "plural": "Kids' drawings", "icon": "Palette"}},
+      "states": {"exhibitFlow": {
+        "DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"},
+        "PUBLISHED": {"text": "Published", "tone": "success", "icon": "Eye"},
+        "ARCHIVED": {"text": "Archived", "tone": "neutral", "icon": "Archive"}
+      }},
+      "enums": {"MediaItem.kind": {
+        "AUDIO": {"text": "Audio guide", "icon": "Headphones"},
+        "ARTICLE": {"text": "Article", "icon": "FileText"},
+        "VIDEO": {"text": "Video", "icon": "Video"}
+      }},
+      "fields": {"Exhibit.qrPrinted": "QR code printed and in gallery", "Exhibit.exhibitCode": "Exhibit code", "MediaItem.mediaUrl": "Media link", "MediaItem.durationMinutes": "Duration (minutes)"},
+      "formats": {"Exhibit.coverImage": {"image": {"size": "sm", "shape": "square"}}, "ExhibitPhoto.image": {"image": {"size": "sm", "shape": "square"}}, "Drawing.drawingImage": {"image": {"size": "md", "shape": "square"}}, "MuseumEvent.image": {"image": {"size": "sm", "shape": "square"}}, "TimelineEntry.image": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Gallery Guide", "layout": "full", "view": [
+        {"el": "section", "class": "@openingHall", "children": [
+          {"el": "img", "src": "unsplash:1554907984-15263bfd63bd", "alt": "Visitors walking through a sunlit gallery hall", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "relative px-5 sm:px-8 lg:px-12 pt-24", "children": [
+            {"el": "each", "source": {"entity": "MuseumEvent", "public": true, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 12}, "as": "ev", "class": "flex gap-4 overflow-x-auto pb-2", "children": [
+              {"el": "a", "to": {"page": "event", "params": {"id": "$ev.id"}}, "class": "flex w-20 shrink-0 flex-col items-center gap-2 text-center", "label": "Today: {$ev.title}", "children": [
+                {"el": "span", "class": "block rounded-full border-2 border-accent p-0.5", "children": [
+                  {"el": "img", "src": "{$ev.image}", "alt": "{$ev.title}", "width": 80, "class": "h-16 w-16 rounded-full object-cover"}
+                ]},
+                {"el": "span", "class": "line-clamp-2 text-xs font-semibold text-foreground", "text": "{$ev.title}"},
+                {"el": "time", "class": "font-mono text-[10px] uppercase tracking-widest text-muted-foreground", "when": {"$ev.startsAt": {"isNull": false}}, "text": "{time:$ev.startsAt}"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@captionPlinth @wallLabel bottom-6 left-5 sm:left-8 lg:left-12 mr-5", "children": [
+            {"el": "p", "class": "@accessionNo", "text": "Start here"},
+            {"el": "h1", "class": "@placardTitle mt-2", "text": "Find the QR label beside any piece and hold your phone to it."},
+            {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "The exhibit opens here with its audio guide, the longer story and short films. No app, no account."},
+            {"el": "use", "view": "audioPlayhead"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "p", "class": "@galleryRoomTag", "text": "Where to next"},
+          {"el": "nav", "class": "mt-4 border-t border-border", "label": "Explore the museum", "children": [
+            {"el": "a", "to": "timeline", "class": "@trackRow group", "children": [
+              {"el": "span", "class": "font-mono text-sm text-mark", "text": "01"},
+              {"el": "span", "class": "flex-1 text-title font-medium tracking-tight", "text": "The city, year by year"},
+              {"el": "span", "class": "hidden sm:inline text-sm text-muted-foreground", "text": "Swipe along the timeline"},
+              {"el": "icon", "icon": "ArrowRight"}
+            ]},
+            {"el": "a", "to": "kids-corner", "class": "@trackRow group", "children": [
+              {"el": "span", "class": "font-mono text-sm text-mark", "text": "02"},
+              {"el": "span", "class": "flex-1 text-title font-medium tracking-tight", "text": "Kids' corner"},
+              {"el": "span", "class": "hidden sm:inline text-sm text-muted-foreground", "text": "Draw your favourite piece"},
+              {"el": "icon", "icon": "Brush"}
+            ]},
+            {"el": "a", "to": "exhibits", "class": "@trackRow group", "children": [
+              {"el": "span", "class": "font-mono text-sm text-mark", "text": "03"},
+              {"el": "span", "class": "flex-1 text-title font-medium tracking-tight", "text": "Every exhibit on show"},
+              {"el": "span", "class": "hidden sm:inline text-sm text-muted-foreground", "text": "Search by name or label code"},
+              {"el": "icon", "icon": "Landmark"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 py-16", "children": [
+          {"el": "h2", "class": "@wallStatement", "text": "A few to look for on your way round"},
+          {
+            "el": "each",
+            "source": {"entity": "Exhibit", "public": true, "sort": "title:asc", "limit": 4},
+            "as": "x",
+            "class": "mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4",
+            "children": [
+              {"el": "card", "image": "$x.coverImage", "title": "{$x.title}", "subtitle": "{$x.gallery}", "meta": "{$x.exhibitCode}", "ratio": "portrait", "to": {"page": "exhibit", "params": {"id": "$x.exhibitCode"}}}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Frame", "title": "The galleries are being rehung", "text": "New exhibits appear here as soon as the curators open them.", "action": {"label": "See the city timeline", "to": "timeline"}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "exhibits", "surface": "site", "path": "/exhibits", "title": "Explore exhibits", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "title": "Explore exhibits", "lead": "Every exhibit on show today. Tap one to hear its audio guide, read about it and see its photos."},
+        {"el": "form", "action": {"query": "exhibits"}, "initial": {"q": "$query.q"}, "class": "flex gap-3 max-w-xl border-b border-border pb-6 mb-10", "children": [
+          {"el": "input", "name": "q", "placeholder": "Search by title or exhibit code", "class": "flex-1"},
+          {"el": "button", "action": "submit", "class": "@guideButton", "text": "Search"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Exhibit", "public": true, "sort": "title:asc", "limit": 100, "query": {"q": "$query.q"}},
+          "as": "x",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "empty": [
+            {"el": "emptyState", "icon": "Frame", "title": "No exhibit matches that search", "text": "Check the code on the wall label beside the exhibit, or clear the search to see them all.", "action": {"label": "Show every exhibit", "to": "exhibits"}}
+          ],
+          "children": [
+            {"el": "card", "image": "$x.coverImage", "title": "{$x.title}", "subtitle": "{$x.gallery}", "meta": "{$x.exhibitCode}", "ratio": "landscape", "to": {"page": "exhibit", "params": {"id": "$x.exhibitCode"}}}
+          ]
+        }
+      ]},
+      {"id": "exhibit", "surface": "site", "path": "/e/[id]", "title": "{$page.ex.title}", "load": {"ex": {"entity": "Exhibit", "by": {"exhibitCode": "$param.id"}, "source": "public"}}, "layout": "full", "view": [
+        {"el": "section", "class": "@openingHall min-h-[60vh] flex items-end", "children": [
+          {"el": "img", "src": "{$page.ex.coverImage}", "alt": "{$page.ex.title}", "eager": true, "width": 1600, "when": {"$page.ex.coverImage": {"isNull": false}}, "class": "absolute inset-0 h-full w-full object-cover opacity-60"},
+          {"el": "div", "class": "relative w-full px-5 sm:px-8 lg:px-12 pt-28 pb-10", "children": [
+            {"el": "div", "class": "@wallLabel max-w-xl", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "wallLabelMark"},
+                {"el": "p", "class": "@accessionNo", "text": "No. {$page.ex.exhibitCode}"}
+              ]},
+              {"el": "p", "class": "@galleryRoomTag mt-4", "when": {"$page.ex.gallery": {"isNull": false}}, "text": "{$page.ex.gallery}"},
+              {"el": "h1", "class": "text-display font-medium tracking-tight leading-none mt-1", "text": "{$page.ex.title}"},
+              {"el": "use", "view": "audioPlayhead"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-3xl mx-auto px-5 sm:px-8 py-12", "children": [
+          {"el": "p", "class": "text-lede text-foreground", "text": "{$page.ex.summary}"}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "label": "Audio guide", "children": [
+          {"el": "h2", "class": "@galleryRoomTag", "text": "Audio guide"},
+          {
+            "el": "each",
+            "source": {"entity": "MediaItem", "public": true, "filter": {"where": {"exhibit": "$page.ex", "kind": "AUDIO"}}, "limit": 10},
+            "as": "m",
+            "class": "mt-3 border-t border-border",
+            "children": [
+              {"el": "div", "class": "@trackRow", "children": [
+                {"el": "icon", "icon": "Headphones", "class": "text-mark"},
+                {"el": "p", "class": "flex-1 font-semibold", "text": "{$m.title}"},
+                {"el": "span", "class": "font-mono text-sm text-muted-foreground", "when": {"$m.durationMinutes": {"isNull": false}}, "text": "{$m.durationMinutes} min"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "text": "No audio for this piece yet. Read on below, or scan the next label you find."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "max-w-3xl mx-auto px-5 sm:px-8 py-12", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "MediaItem", "public": true, "filter": {"where": {"exhibit": "$page.ex", "kind": "ARTICLE"}}, "limit": 10},
+            "as": "a",
+            "class": "space-y-10",
+            "children": [
+              {"el": "article", "children": [
+                {"el": "p", "class": "@galleryRoomTag", "text": "Read · {plural:$a.durationMinutes|# min|# min}"},
+                {"el": "h2", "class": "@placardTitle mt-1", "text": "{$a.title}"},
+                {"el": "p", "class": "mt-4 whitespace-pre-line leading-relaxed text-foreground", "text": "{$a.body}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "ink", "pad": "md", "width": "default", "label": "Films", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "MediaItem", "public": true, "filter": {"where": {"exhibit": "$page.ex", "kind": "VIDEO"}}, "limit": 6},
+            "as": "v",
+            "class": "grid gap-6 sm:grid-cols-2",
+            "children": [
+              {"el": "div", "class": "@trackRow", "children": [
+                {"el": "icon", "icon": "Video"},
+                {"el": "p", "class": "flex-1 font-semibold", "text": "{$v.title}"},
+                {"el": "span", "class": "font-mono text-sm", "when": {"$v.durationMinutes": {"isNull": false}}, "text": "{$v.durationMinutes} min"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "text-sm", "text": "No films for this piece. The photographs below show it up close."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 py-12", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "@placardTitle", "text": "Up close"},
+            {"el": "a", "to": {"page": "exhibit-photos", "params": {"id": "$page.ex.exhibitCode"}}, "class": "@softLink", "text": "All photos"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "ExhibitPhoto", "public": true, "filter": {"where": {"exhibit": "$page.ex"}}, "sort": "sortOrder:asc", "limit": 6},
+            "as": "ph",
+            "class": "mt-6 grid grid-cols-2 gap-3 md:grid-cols-3",
+            "children": [
+              {"el": "a", "to": {"page": "exhibit-photos", "params": {"id": "$page.ex.exhibitCode"}}, "class": "@exhibitTile block", "label": "Open photo", "children": [
+                {"el": "img", "src": "{$ph.image}", "alt": "{$ph.caption}", "width": 600, "class": "aspect-square w-full object-cover"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "No photographs of this piece yet."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "exhibit-photos", "surface": "site", "path": "/e/[id]/photos", "title": "Photos of {$page.ex.title}", "layout": "wide", "load": {"ex": {"entity": "Exhibit", "by": {"exhibitCode": "$param.id"}, "source": "public"}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "exhibit", "params": {"id": "$page.ex.exhibitCode"}}, "label": "Back to the exhibit"},
+          "eyebrow": "{$page.ex.exhibitCode}",
+          "title": "{$page.ex.title}",
+          "lead": "Tap a photo to see it full screen."
+        },
+        {
+          "el": "each",
+          "source": {"entity": "ExhibitPhoto", "public": true, "filter": {"where": {"exhibit": "$page.ex.id"}}, "sort": "sortOrder:asc", "limit": 100},
+          "as": "ph",
+          "class": "grid gap-4 grid-cols-2 lg:grid-cols-4",
+          "empty": [
+            {"el": "emptyState", "icon": "Images", "title": "No photos of this exhibit yet", "text": "Head back to the exhibit for its audio guide and articles.", "action": {"label": "Exhibits", "to": "exhibits"}}
+          ],
+          "children": [
+            {"el": "figure", "class": "@exhibitTile", "children": [
+              {
+                "el": "dialog",
+                "variant": "fullscreen",
+                "title": "{$ph.caption}",
+                "trigger": [
+                  {"el": "img", "src": "{$ph.image}", "alt": "{$ph.caption}", "width": 600, "class": "aspect-square w-full object-cover"}
+                ],
+                "children": [
+                  {"el": "img", "src": "{$ph.image}", "alt": "{$ph.caption}", "width": 1600, "class": "mx-auto max-h-[85vh] object-contain"}
+                ]
+              },
+              {"el": "figcaption", "class": "p-3 text-sm text-muted-foreground", "text": "{$ph.caption}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "not-available", "surface": "site", "path": "/not-available", "title": "Not available", "layout": "narrow", "view": [
+        {"el": "use", "view": "wallLabelMark"},
+        {"el": "p", "class": "@accessionNo mt-6", "text": "Label removed"},
+        {"el": "h1", "class": "@wallStatement mt-3", "text": "This exhibit isn't on the wall right now."},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-5", "text": "It may be resting in storage, still being written up by our curators, or the code may have been mistyped. The rest of the museum is open to explore."},
+        {"el": "div", "class": "mt-10 flex flex-wrap items-center gap-6", "children": [
+          {"el": "a", "to": "exhibits", "class": "@guideButton", "children": [{"el": "icon", "icon": "Landmark"}, "Browse exhibits"]},
+          {"el": "a", "to": "home", "class": "@softLink", "text": "Back to today's highlights"}
+        ]}
+      ]},
+      {"id": "timeline", "surface": "site", "path": "/timeline", "title": "City history timeline", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "The city, year by year", "lead": "Swipe sideways through the city's past. Tap a year to read what happened."},
+        {"el": "rail", "label": "City history timeline", "variant": "peek", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "TimelineEntry", "public": true, "sort": "year:asc", "limit": 100},
+            "as": "t",
+            "empty": [
+              {"el": "emptyState", "icon": "History", "title": "The timeline is being written", "text": "Explore the exhibits in the meantime.", "action": {"label": "Explore exhibits", "to": "exhibits"}}
+            ],
+            "children": [
+              {
+                "el": "dialog",
+                "variant": "bottom",
+                "title": "{$t.year} · {$t.title}",
+                "class": "w-72 shrink-0",
+                "trigger": [
+                  {"el": "span", "class": "@wallLabel block w-72 text-left", "children": [
+                    {"el": "span", "class": "block font-mono text-display text-mark", "text": "{$t.year}"},
+                    {"el": "span", "class": "mt-3 block font-medium", "text": "{$t.title}"}
+                  ]}
+                ],
+                "children": [
+                  {"el": "img", "when": {"$t.image": {"isNull": false}}, "src": "{$t.image}", "alt": "{$t.title}", "width": 800, "class": "mb-4 w-full rounded-xl object-cover"},
+                  {"el": "p", "class": "text-lede", "text": "{$t.description}"},
+                  {"el": "p", "when": {"$t.exhibit": {"isNull": false}}, "class": "mt-4 @galleryRoomTag", "text": "See it in the museum: {$t.exhibit}"}
+                ]
+              }
+            ]
+          }
+        ]}
+      ]},
+      {"id": "event", "surface": "site", "path": "/events/[id]", "title": "{$page.ev.title}", "load": {"ev": {"entity": "MuseumEvent", "by": {"id": "$param.id"}, "source": "public"}}, "layout": "full", "view": [
+        {"el": "section", "class": "@openingHall min-h-[100svh] flex items-end", "children": [
+          {"el": "img", "src": "{$page.ev.image}", "alt": "{$page.ev.title}", "eager": true, "width": 1600, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "a", "to": "home", "class": "absolute right-5 top-20 z-10 inline-flex items-center gap-1 rounded-full bg-background px-3 py-1.5 text-sm font-semibold text-foreground", "label": "Close story", "children": [{"el": "icon", "icon": "X"}, "Close"]},
+          {"el": "div", "class": "relative w-full px-5 sm:px-8 lg:px-12 pb-8", "children": [
+            {"el": "div", "class": "@wallLabel max-w-lg", "children": [
+              {"el": "p", "class": "@accessionNo", "text": "Today · {date:$page.ev.eventDate}"},
+              {"el": "h1", "class": "@placardTitle mt-2", "text": "{$page.ev.title}"},
+              {"el": "facts", "variant": "inline", "class": "mt-3 font-mono text-sm", "items": [
+                {"label": "Starts", "value": "{time:$page.ev.startsAt}", "icon": "Clock"},
+                {"label": "Where", "value": "{$page.ev.location}", "icon": "MapPin"}
+              ]},
+              {"el": "p", "class": "mt-4 text-sm leading-relaxed text-muted-foreground", "when": {"$page.ev.summary": {"isNull": false}}, "text": "{$page.ev.summary}"},
+              {"el": "div", "class": "mt-5 flex flex-wrap items-center gap-5", "children": [
+                {"el": "a", "when": {"$page.ev.exhibit": {"isNull": false}}, "to": {"page": "exhibit", "params": {"id": "$page.ev.exhibit.exhibitCode"}}, "class": "@guideButton", "children": [{"el": "icon", "icon": "Headphones"}, "Open {$page.ev.exhibit.title}"]},
+                {"el": "a", "to": "home", "class": "@softLink", "text": "More of today"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "kids-corner", "surface": "site", "path": "/kids", "title": "Kids' corner", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Draw your favourite exhibit", "lead": "Pick the exhibit you liked best, add your drawing and save it for the museum."},
+        {"el": "form", "action": {"procedure": "saveDrawing"}, "onDone": {"to": "home", "toast": "Thank you! Your drawing is with the museum."}, "class": "space-y-8", "children": [
+          {"el": "p", "class": "@galleryRoomTag", "text": "1 · Choose an exhibit"},
+          {"el": "choice", "name": "exhibit", "as": "x", "source": {"entity": "Exhibit", "public": true, "sort": "title:asc", "limit": 100}, "option": {
+            "class": "@wallLabel block aria-checked:border-accent",
+            "children": ["{$x.title}"]
+          }},
+          {"el": "p", "class": "@galleryRoomTag", "text": "2 · Your drawing"},
+          {"el": "upload", "name": "drawingImage", "accept": "image", "label": "Your drawing", "hint": "A picture of your drawing. You can't save without one."},
+          {"el": "field", "name": "artistName", "label": "Your first name", "hint": "Optional."},
+          {"el": "error"},
+          {"el": "button", "action": "submit", "class": "@guideButton", "text": "Save my drawing", "pendingText": "Saving…"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Only the museum's curators see saved drawings, and they are deleted after 90 days."}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Staff sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "mx-auto w-full max-w-md px-5 py-16", "children": [
+          {"el": "brand", "variant": "name"},
+          {"el": "p", "class": "@accessionNo mt-12", "text": "Curators' door"},
+          {"el": "h1", "class": "text-display font-medium tracking-tight leading-none mt-3", "text": "Behind every label, a curator."},
+          {"el": "p", "class": "text-muted-foreground mt-4", "text": "For museum staff only. Visitors can scan and listen without an account."},
+          {"el": "form", "class": "mt-10", "action": {"auth": "signIn"}, "children": [
+            {"el": "field", "name": "email", "label": "Work email"},
+            {"el": "field", "name": "password", "label": "Password"},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@guideButton mt-4", "text": "Open the curator desk", "pendingText": "Opening…"}
+          ]}
+        ]}
+      ]},
+      {"id": "weekly-scans", "surface": "admin", "path": "/curate", "title": "Weekly overview", "layout": "wide", "view": [
+        {"el": "use", "view": "wallLabelMark"},
+        {"el": "pageHeader", "eyebrow": "This week on the gallery floor", "title": "Weekly overview", "lead": "Which exhibits visitors scanned most in the last seven days, and which published ones still have no audio guide."},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Scans, last 7 days", "entity": "ExhibitScan", "period": "7d", "compare": true, "to": {"page": "scans-admin"}},
+          {"label": "Published exhibits", "entity": "Exhibit", "state": ["PUBLISHED"], "to": {"page": "exhibits-admin"}},
+          {"label": "Drafts waiting", "entity": "Exhibit", "state": ["DRAFT"], "to": {"page": "exhibits-admin"}},
+          {"label": "Kids' drawings this week", "entity": "Drawing", "period": "7d", "to": {"page": "drawings-admin"}}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-8 flex flex-col gap-10", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@galleryRoomTag", "text": "Ranked by scans"},
+              {"el": "h2", "class": "@placardTitle mt-1", "text": "Most scanned exhibits"},
+              {"el": "chart", "class": "mt-6", "type": "bars", "group": "exhibit", "field": "count", "source": {"entity": "ExhibitScan", "limit": 100}, "title": "Scans per exhibit, last 7 days"}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-8", "children": [
+              {"el": "p", "class": "@galleryRoomTag", "text": "Day by day"},
+              {"el": "chart", "class": "mt-4", "mark": "column", "source": {"entity": "ExhibitScan", "limit": 100}, "field": "count", "date": "scannedAt", "by": "day", "periods": 7, "compare": true, "title": "Scans per day"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "use", "view": "audioPlayhead"},
+            {"el": "p", "class": "@galleryRoomTag mt-4", "text": "Audio guide check"},
+            {"el": "h2", "class": "@placardTitle mt-1", "text": "Published, and is there a guide?"},
+            {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Each published exhibit with its audio guide, or a way to add one."},
+            {
+              "el": "each",
+              "class": "mt-4 flex flex-col",
+              "source": {"entity": "Exhibit", "filter": {"state": ["PUBLISHED"]}, "sort": "title:asc", "limit": 50},
+              "as": "x",
+              "empty": [
+                {"el": "emptyState", "icon": "Frame", "title": "Nothing is published yet", "text": "Publish an exhibit and it will be checked for an audio guide here.", "action": {"label": "Open exhibits", "to": "exhibits-admin"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@trackRow", "children": [
+                  {"el": "a", "to": {"page": "exhibit-admin", "params": {"id": "$x.id"}}, "class": "flex flex-col gap-0.5 min-w-0", "children": [
+                    {"el": "span", "class": "@accessionNo", "text": "{$x.exhibitCode}"},
+                    {"el": "strong", "class": "truncate text-foreground", "text": "{$x.title}"}
+                  ]},
+                  {"el": "each", "source": {"entity": "MediaItem", "filter": {"where": {"exhibit": "$x.id", "kind": "AUDIO"}}, "limit": 1}, "as": "m", "empty": [{"el": "a", "to": "media-new", "class": "@softLink shrink-0 text-mark", "text": "Needs a guide"}], "children": [
+                    {"el": "span", "class": "shrink-0 font-mono text-xs text-muted-foreground", "text": "{plural:$m.durationMinutes|# min|# min}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "exhibits-admin", "surface": "admin", "path": "/curate/exhibits", "title": "Exhibits", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every exhibit, its gallery and whether it is live", "actions": [{"label": "New exhibit", "to": "exhibit-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Exhibit",
+          "titleField": "coverImage",
+          "fields": ["title", "exhibitCode", "gallery"],
+          "image": "coverImage",
+          "rowLink": {"page": "exhibit-admin"}
+        }}
+      ]},
+      {"id": "exhibit-new", "surface": "admin", "path": "/curate/exhibits/new", "title": "New exhibit", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "exhibits-admin", "label": "Exhibits"}, "lead": "Start an exhibit as a draft"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Exhibit",
+          "mode": "create",
+          "fields": ["title", "exhibitCode", "gallery", "summary", "coverImage", "qrPrinted"],
+          "onSuccess": {"page": "exhibits-admin"}
+        }}
+      ]},
+      {"id": "exhibit-admin", "surface": "admin", "path": "/curate/exhibits/[id]", "title": "{$page.ex.title}", "layout": "wide", "load": {"ex": {"entity": "Exhibit", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "exhibits-admin", "class": "@softLink inline-flex items-center gap-2 mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All exhibits"]},
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "rounded-xl overflow-hidden", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_auto] md:items-end", "children": [
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "use", "view": "wallLabelMark"},
+                {"el": "span", "class": "@accessionNo", "text": "{$page.ex.exhibitCode}"}
+              ]},
+              {"el": "h1", "class": "text-display font-medium tracking-tight leading-none", "text": "{$page.ex.title}"},
+              {"el": "div", "class": "flex flex-wrap items-center gap-x-6 gap-y-2", "children": [
+                {"el": "div", "children": [{"el": "status", "value": "$page.ex.state", "size": "lg"}]},
+                {"el": "span", "class": "@galleryRoomTag", "when": {"$page.ex.gallery": {"isNull": false}}, "text": "{$page.ex.gallery}"},
+                {"el": "span", "class": "@galleryRoomTag", "when": {"$page.ex.qrPrinted": true}, "text": "QR code up in the gallery"},
+                {"el": "span", "class": "@galleryRoomTag", "when": {"$page.ex.qrPrinted": false}, "text": "QR code not printed yet"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-3 md:items-end", "children": [
+              {"el": "a", "to": {"page": "qr-sheet", "params": {"id": "$page.ex.id"}}, "class": "@guideButton", "children": [{"el": "icon", "icon": "QrCode"}, "QR code sheet"]},
+              {"el": "block", "block": {"type": "workflowActions", "record": "ex", "workflow": "exhibitFlow"}}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "class": "space-y-14", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@galleryRoomTag mb-4", "text": "Wall label"},
+              {"el": "block", "block": {
+                "type": "record",
+                "record": "ex",
+                "edit": true,
+                "sections": [
+                  {"title": "On the label", "icon": "Frame", "fields": ["title", "exhibitCode", "gallery", "summary"]},
+                  {"title": "In the gallery", "icon": "QrCode", "fields": ["coverImage", "qrPrinted"]}
+                ]
+              }}
+            ]},
+            {"el": "section", "children": [
+              {"el": "use", "view": "audioPlayhead"},
+              {"el": "div", "class": "flex items-baseline justify-between gap-4 mt-6 mb-4", "children": [
+                {"el": "h2", "class": "@placardTitle", "text": "Audio, articles and videos"},
+                {"el": "a", "to": "media-new", "class": "@softLink inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "Plus"}, "Add media"]}
+              ]},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "ex",
+                "include": "mediaItems",
+                "columns": ["title", "kind", "durationMinutes"],
+                "rowLink": {"page": "media-record"},
+                "empty": "Nothing to hear, read or watch yet. Add an audio guide so visitors who scan this code have something to listen to."
+              }}
+            ]},
+            {"el": "section", "class": "border-t border-border pt-10", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-4", "children": [
+                {"el": "h2", "class": "@placardTitle", "text": "Photos"},
+                {"el": "a", "to": "photo-new", "class": "@softLink inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "Plus"}, "Add photo"]}
+              ]},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "ex",
+                "include": "photos",
+                "columns": ["image", "caption", "sortOrder"],
+                "empty": "No photos yet. Add one and visitors can tap it to see it full screen."
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "img", "when": {"$page.ex.coverImage": {"isNull": false}}, "src": "{$page.ex.coverImage}", "alt": "{$page.ex.title}", "width": 520, "class": "w-full aspect-[4/5] object-cover rounded-xl border border-border"},
+            {"el": "div", "class": "@wallLabel", "children": [
+              {"el": "h2", "class": "@galleryRoomTag mb-4", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "ex", "workflow": "exhibitFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "qr-sheet", "surface": "admin", "path": "/curate/exhibits/[id]/qr", "title": "QR sheet · {$page.ex.title}", "layout": "narrow", "load": {"ex": {"entity": "Exhibit", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "class": "print:hidden flex items-center justify-between gap-4 mb-8", "children": [
+          {"el": "a", "to": {"page": "exhibit-admin", "params": {"id": "$page.ex.id"}}, "class": "@softLink inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Back to the exhibit"]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Print with your browser: Ctrl+P, or ⌘P on a Mac."}
+        ]},
+        {"el": "article", "class": "@wallLabel p-10 print:border-0", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "use", "view": "wallLabelMark"},
+            {"el": "span", "class": "@accessionNo", "text": "{$page.ex.exhibitCode}"}
+          ]},
+          {"el": "h1", "class": "@placardTitle mt-6", "text": "{$page.ex.title}"},
+          {"el": "p", "class": "@galleryRoomTag mt-2", "when": {"$page.ex.gallery": {"isNull": false}}, "text": "{$page.ex.gallery}"},
+          {"el": "div", "class": "mt-10 flex justify-center", "children": [
+            {"el": "img", "src": "https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=8&data=/e/{$page.ex.exhibitCode}", "alt": "QR code for exhibit {$page.ex.exhibitCode}", "width": 320, "class": "w-72 h-72 rounded-lg bg-background p-3"}
+          ]},
+          {"el": "p", "class": "mt-10 text-lede text-foreground", "text": "Scan to listen, read and look closer."},
+          {"el": "p", "class": "mt-2 font-mono text-sm text-muted-foreground", "text": "Opens /e/{$page.ex.exhibitCode}"}
+        ]},
+        {"el": "p", "class": "print:hidden mt-8 text-sm text-muted-foreground", "when": {"$page.ex.state": ["DRAFT", "ARCHIVED"]}, "text": "This exhibit isn't published, so visitors who scan this code will see the not-available page until it is."}
+      ]},
+      {"id": "media-admin", "surface": "admin", "path": "/curate/media", "title": "Media library", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All audio guides, articles and videos", "actions": [{"label": "New media item", "to": "media-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "MediaItem",
+          "titleField": "title",
+          "fields": ["exhibit", "kind", "durationMinutes"],
+          "rowLink": {"page": "media-record"}
+        }}
+      ]},
+      {"id": "media-new", "surface": "admin", "path": "/curate/media/new", "title": "New media item", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "media-admin", "label": "Media library"}, "lead": "Attach audio, an article or a video to an exhibit"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MediaItem",
+          "mode": "create",
+          "fields": ["exhibit", "title", "kind", "mediaUrl", "body", "durationMinutes"],
+          "onSuccess": {"page": "media-admin"}
+        }}
+      ]},
+      {"id": "media-record", "surface": "admin", "path": "/curate/media/[id]", "title": "Media item", "layout": "wide", "load": {"r": {"entity": "MediaItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "media-admin", "label": "Media library"}, "title": "{$page.r.title}", "lead": "Edit one audio guide, article or video"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "events-admin", "surface": "admin", "path": "/curate/events", "title": "Today's events", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The stories shown at the top of the visitor home page", "actions": [{"label": "New museum event", "to": "event-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "MuseumEvent",
+          "titleField": "image",
+          "fields": ["title", "eventDate", "startsAt"],
+          "image": "image",
+          "rowLink": {"page": "event-admin"},
+          "sort": "eventDate:desc"
+        }}
+      ]},
+      {"id": "event-new", "surface": "admin", "path": "/curate/events/new", "title": "New event", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "events-admin", "label": "Today's events"}, "lead": "Add a story for the home page"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "MuseumEvent",
+          "mode": "create",
+          "fields": ["title", "eventDate", "startsAt", "location", "image", "summary", "exhibit"],
+          "onSuccess": {"page": "events-admin"}
+        }}
+      ]},
+      {"id": "event-admin", "surface": "admin", "path": "/curate/events/[id]", "title": "Event detail", "layout": "wide", "load": {"r": {"entity": "MuseumEvent", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "events-admin", "label": "Today's events"}, "title": "{$page.r.title}", "lead": "Edit one event story"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "timeline-admin", "surface": "admin", "path": "/curate/timeline", "title": "Timeline entries", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The city history shown on the timeline", "actions": [{"label": "New timeline entry", "to": "timeline-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "TimelineEntry",
+          "titleField": "title",
+          "fields": ["year", "exhibit"],
+          "image": "image",
+          "rowLink": {"page": "timeline-entry-admin"}
+        }}
+      ]},
+      {"id": "timeline-new", "surface": "admin", "path": "/curate/timeline/new", "title": "New timeline entry", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "timeline-admin", "label": "Timeline entries"}, "lead": "Add a moment in the city's history"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "TimelineEntry",
+          "mode": "create",
+          "fields": ["year", "title", "description", "image", "exhibit"],
+          "onSuccess": {"page": "timeline-admin"}
+        }}
+      ]},
+      {"id": "timeline-entry-admin", "surface": "admin", "path": "/curate/timeline/[id]", "title": "Timeline entry detail", "layout": "wide", "load": {"r": {"entity": "TimelineEntry", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "timeline-admin", "label": "Timeline entries"}, "title": "{$page.r.year}", "lead": "Edit one timeline entry"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "scans-admin", "surface": "admin", "path": "/curate/scans", "title": "Exhibit scans", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every time a visitor opened an exhibit page"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "ExhibitScan",
+          "titleField": "device",
+          "fields": ["exhibit", "scannedAt"],
+          "rowLink": {"page": "scan-admin"},
+          "sort": "scannedAt:desc"
+        }}
+      ]},
+      {"id": "scan-admin", "surface": "admin", "path": "/curate/scans/[id]", "title": "Scan detail", "layout": "wide", "load": {"r": {"entity": "ExhibitScan", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "scans-admin", "label": "Exhibit scans"}, "title": "{$page.r.id}", "lead": "One recorded visit"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "photos-admin", "surface": "admin", "path": "/curate/photos", "title": "Exhibit photos", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Photos shown on exhibit pages", "actions": [{"label": "New exhibit photo", "to": "photo-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "ExhibitPhoto",
+          "titleField": "image",
+          "fields": ["exhibit", "caption", "sortOrder"],
+          "image": "image"
+        }}
+      ]},
+      {"id": "photo-new", "surface": "admin", "path": "/curate/photos/new", "title": "Add photo", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "photos-admin", "label": "Exhibit photos"}, "lead": "Add a photo to an exhibit"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "ExhibitPhoto",
+          "mode": "create",
+          "fields": ["exhibit", "image", "caption", "sortOrder"],
+          "onSuccess": {"page": "photos-admin"}
+        }}
+      ]},
+      {"id": "drawings-admin", "surface": "admin", "path": "/curate/drawings", "title": "Kids' drawings", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Drawings saved in the kids' corner, removed after 90 days"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Drawing",
+          "titleField": "drawingImage",
+          "fields": ["exhibit", "artistName", "savedAt"],
+          "image": "drawingImage",
+          "rowLink": {"page": "drawing-admin"},
+          "sort": "savedAt:desc"
+        }}
+      ]},
+      {"id": "drawing-admin", "surface": "admin", "path": "/curate/drawings/[id]", "title": "Kid's drawing", "layout": "wide", "load": {"r": {"entity": "Drawing", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "drawings-admin", "label": "Kids' drawings"}, "title": "{$page.r.artistName}", "lead": "One saved drawing"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "inbox", "surface": "admin", "path": "/curate/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "admin", "path": "/curate/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "How Gallery Guide looks for you, and the account you're signed in with."},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@galleryRoomTag mb-4", "text": "Signed in as"},
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "avatar", "name": "{$user.fullName}", "size": "lg"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@placardTitle", "text": "{$user.fullName}"},
+              {"el": "p", "class": "font-mono text-sm text-muted-foreground", "text": "{$user.email}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-border pt-10", "children": [
+          {"el": "h2", "class": "@galleryRoomTag mb-2", "text": "Appearance"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-5", "text": "Dark suits the galleries' low light. Your choice is kept on this device."},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "section", "class": "mt-12 border-t border-border pt-10", "children": [
+          {"el": "h2", "class": "@galleryRoomTag mb-2", "text": "Leaving the desk"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-5", "text": "Sign out on shared computers in the curators' office."},
+          {"el": "button", "action": "signOut", "class": "@guideButton", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "wallLabelMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 14, "width": 76, "height": 68, "rx": 8, "fill": "card", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 20, "y": 24, "width": 22, "height": 22, "rx": 3, "fill": "none", "stroke": "mark", "strokeWidth": 3},
+          {"kind": "rect", "x": 27, "y": 31, "width": 8, "height": 8, "fill": "mark"},
+          {"kind": "line", "x1": 52, "y1": 28, "x2": 76, "y2": 28, "stroke": "foreground", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 52, "y1": 40, "x2": 68, "y2": 40, "stroke": "muted", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 20, "y1": 62, "x2": 76, "y2": 62, "stroke": "border", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "audioPlayhead": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polyline", "points": "6,48 18,40 26,56 36,28 46,66 56,34 66,54 76,42 90,48", "fill": "none", "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 46, "y1": 16, "x2": 46, "y2": 80, "stroke": "mark", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 46, "cy": 16, "r": 6, "fill": "mark"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-5 sm:px-8 pt-32 pb-24", "children": [
+        {"el": "use", "view": "wallLabelMark"},
+        {"el": "p", "class": "@accessionNo mt-6", "text": "No. 404"},
+        {"el": "h1", "class": "@wallStatement mt-3", "text": "This room isn't on the floor plan."},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-4", "text": "The link may be old, or the label may have been moved. Every exhibit on show is in the list."},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-6", "children": [
+          {"el": "a", "to": "exhibits", "class": "@guideButton", "children": [{"el": "icon", "icon": "Landmark"}, "Browse exhibits"]},
+          {"el": "a", "to": "home", "class": "@softLink", "text": "Back to the start"}
+        ]}
+      ]}
+    ]
+  }
+}

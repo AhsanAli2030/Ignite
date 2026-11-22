@@ -1,0 +1,322 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "subject": "Booking",
+  "initial": "REQUESTED",
+  "states": [
+    "REQUESTED",
+    "CONFIRMED",
+    "COMPLETED",
+    "DECLINED",
+    "CANCELLED"
+  ],
+  "final": [
+    "COMPLETED",
+    "DECLINED",
+    "CANCELLED"
+  ],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Accept",
+      "from": [
+        "REQUESTED"
+      ],
+      "to": "CONFIRMED",
+      "roles": "WALKER",
+      "effects": [
+        {
+          "set": {
+            "confirmedAt": "$now",
+            "paidAt": "$now",
+            "paymentStatus": "HELD"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.owner.user",
+            "title": "Your walk on {datetime:startsAt} was accepted and payment is held",
+            "kind": "bookings"
+          }
+        }
+      ]
+    },
+    {
+      "action": "decline",
+      "label": "Decline",
+      "from": [
+        "REQUESTED"
+      ],
+      "to": "DECLINED",
+      "roles": "WALKER",
+      "pre": {
+        "requireNote": "Tell the owner why you can't take this walk"
+      },
+      "effects": [
+        {
+          "set": {
+            "declineReason": "$note"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.owner.user",
+            "title": "Your walk request on {datetime:startsAt} was declined",
+            "body": "{$note}",
+            "kind": "bookings"
+          }
+        }
+      ]
+    },
+    {
+      "action": "complete",
+      "label": "Mark walk done",
+      "from": [
+        "CONFIRMED"
+      ],
+      "to": "COMPLETED",
+      "roles": "WALKER",
+      "effects": [
+        {
+          "set": {
+            "completedAt": "$now",
+            "paidOutAt": "$now",
+            "paymentStatus": "PAID_OUT"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.walkerProfile.user",
+            "title": "Walk completed: {money:walkerEarnings} paid out to you",
+            "kind": "payments"
+          }
+        }
+      ]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": [
+        "REQUESTED",
+        "CONFIRMED"
+      ],
+      "to": "CANCELLED",
+      "roles": "OWNER|WALKER|ADMIN",
+      "pre": {
+        "requireNote": "Why is it being cancelled?"
+      },
+      "effects": [
+        {
+          "set": {
+            "cancelledAt": "$now",
+            "cancelReason": "$note"
+          }
+        },
+        {
+          "if": {
+            "$row.paymentStatus": "HELD"
+          },
+          "then": [
+            {
+              "set": {
+                "paymentStatus": "REFUNDED",
+                "refundedAt": "$now"
+              }
+            }
+          ]
+        },
+        {
+          "notify": {
+            "to": [
+              "$row.owner.user",
+              "$row.walkerProfile.user"
+            ],
+            "title": "The walk on {datetime:startsAt} was cancelled",
+            "body": "{$note}",
+            "kind": "bookings"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this walk?",
+        "danger": true
+      }
+    }
+  ],
+  "procedures": [
+    {
+      "name": "requestBooking",
+      "label": "Book a walk",
+      "roles": "OWNER",
+      "input": {
+        "walkerProfile": {
+          "type": "ref",
+          "entity": "WalkerProfile",
+          "required": true,
+          "label": "Walker"
+        },
+        "dog": {
+          "type": "ref",
+          "entity": "Dog",
+          "required": true,
+          "label": "Dog"
+        },
+        "startsAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Walk starts"
+        },
+        "durationMinutes": {
+          "type": "int",
+          "required": true,
+          "min": 15,
+          "max": 480,
+          "label": "Length (minutes)"
+        },
+        "pickupAddress": {
+          "type": "string",
+          "required": true,
+          "label": "Pick-up address"
+        },
+        "instructions": {
+          "type": "text",
+          "label": "Instructions for the walker"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$input.startsAt": {
+                "gt": "$now"
+              }
+            },
+            "message": "A booking must start in the future."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "find": "Dog",
+          "id": "$input.dog",
+          "as": "d"
+        },
+        {
+          "assert": {
+            "$d.owner": "$actor.owner.id"
+          },
+          "message": "You can only book with your own dogs.",
+          "status": 403
+        },
+        {
+          "find": "WalkerProfile",
+          "id": "$input.walkerProfile",
+          "as": "w"
+        },
+        {
+          "assert": {
+            "$w.state": "APPROVED"
+          },
+          "message": "This walker is not available for bookings."
+        },
+        {
+          "create": "Booking",
+          "data": {
+            "owner": "$actor.owner.id",
+            "walkerProfile": "$input.walkerProfile",
+            "dog": "$input.dog",
+            "startsAt": "$input.startsAt",
+            "durationMinutes": "$input.durationMinutes",
+            "pickupAddress": "$input.pickupAddress",
+            "instructions": "$input.instructions",
+            "paymentStatus": "UNPAID"
+          },
+          "as": "b"
+        },
+        {
+          "notify": {
+            "to": "$w.user",
+            "title": "New walk request for {datetime:$input.startsAt}",
+            "kind": "bookings"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$b.id",
+        "message": "Walk requested. You'll be told when the walker responds."
+      }
+    },
+    {
+      "name": "leaveReview",
+      "label": "Leave a review",
+      "subject": "Booking",
+      "roles": "OWNER",
+      "when": [
+        "COMPLETED"
+      ],
+      "input": {
+        "rating": {
+          "type": "int",
+          "required": true,
+          "min": 1,
+          "max": 5,
+          "label": "Stars (1-5)"
+        },
+        "comment": {
+          "type": "text",
+          "max": 2000,
+          "label": "Comment"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.owner": "$actor.owner.id"
+            },
+            "message": "Only the booking's owner can review it.",
+            "status": 403
+          }
+        ],
+        "notExists": [
+          {
+            "entity": "Review",
+            "where": {
+              "booking": "$row.id"
+            },
+            "message": "This walk has already been reviewed."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "create": "Review",
+          "data": {
+            "booking": "$row.id",
+            "walkerProfile": "$row.walkerProfile",
+            "rating": "$input.rating",
+            "comment": "$input.comment"
+          },
+          "as": "r"
+        },
+        {
+          "aggregate": {
+            "entity": "WalkerProfile",
+            "id": "$row.walkerProfile",
+            "set": {
+              "reviewCount": {
+                "fn": "count",
+                "of": "Review",
+                "via": "walkerProfile"
+              }
+            }
+          }
+        }
+      ],
+      "returns": {
+        "id": "$r.id",
+        "message": "Thanks for your review."
+      }
+    }
+  ]
+}

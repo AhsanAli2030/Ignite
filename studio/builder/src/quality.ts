@@ -30,9 +30,7 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
 
   const entities: { model: string }[] = m.backend?.entities ?? [];
   const pages: { id?: string; roles?: string }[] = m.frontend?.pages ?? [];
-  const roles = ['ADMIN', ...((m.backend?.roles ?? []) as { name: string }[]).map((r) => r.name)];
   const design = m.frontend?.design ?? {};
-  const demo: unknown[] = m.frontend?.auth?.demoAccounts ?? [];
   const wfDir = path.join(dir, 'workflows');
   const workflows = existsSync(wfDir) ? readdirSync(wfDir).filter((f) => f.endsWith('.workflow.json')).length : 0;
   const seedBytes = size(path.join(dir, 'seed', 'catalog.json')) + size(path.join(dir, 'seed', 'scenarios.json'));
@@ -42,8 +40,9 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
   const briefRoles = brief?.roles.length ?? 2;
   const lifecycles = brief?.lifecycles.length ?? 0;
   const want = {
-    entities: Math.max(8, records + 4),
-    pages: Math.max(24, Math.ceil(3 * briefRoles + 1.5 * entities.length)),
+    // what the brief asks for, no more: a simple app isn't padded with records or pages nobody asked for
+    entities: Math.max(1, records),
+    pages: pageTarget(briefRoles, entities.length),
     elements: 5,
     styles: 10,
     seedKb: 20,
@@ -53,14 +52,12 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
 
   const pageText = pages.map((p) => JSON.stringify(p));
   const pagesFor = (model: string) => pageText.filter((t) => t.includes(`"${model}"`)).length;
-  const rolePages = (role: string) =>
-    pages.filter((p, i) => (!p.roles || String(p.roles).split('|').includes(role)) && /"(chart|kpi|kpiCard|statGrid|kpis)"/.test(pageText[i])).length;
 
   const missing: string[] = [];
   // after an approved spec, the data model, workflows and seed are fixed: only the app itself is judged here
   const frozen = !!opts.frozen;
   if (!frozen && entities.length < want.entities) missing.push(`entities: ${entities.length} of ${want.entities} — add the supporting records a real team needs (people, settings, history, reference data)`);
-  if (pages.length < want.pages) missing.push(`pages: ${pages.length} of ${want.pages} — every record needs a list page and a record page; every role a dashboard; plus inbox, settings/profile, admin`);
+  if (pages.length < want.pages) missing.push(`pages: ${pages.length} of ${want.pages} — every record needs a list page and a record page; every role a home of its own; plus inbox, settings and profile`);
   const thin = entities.filter((e) => pagesFor(e.model) < 1).map((e) => e.model);
   if (thin.length > Math.floor(entities.length * 0.3)) missing.push(`records with no page: ${thin.slice(0, 8).join(', ')} — give each a list page and a record page`);
   if (brief) {
@@ -69,15 +66,18 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
       if (e && pagesFor(e.model) < 2) missing.push(`${e.model} (from the brief) needs both a list page and a record page`);
     }
   }
-  const noDash = roles.filter((r) => rolePages(r) < 1);
-  if (noDash.length) missing.push(`roles without a dashboard (KPIs/charts): ${noDash.join(', ')}`);
+  // everyone signed in lands in an area they work in, never on a public page (a role's home is built for its job:
+  // a dashboard of KPIs is one way among many, so it is no longer asked of every role)
+  const surfaces = (m.frontend?.surfaces ?? {}) as Record<string, { access?: string }>;
+  const pageSurface = new Map(pages.map((p) => [p.id, (p as { surface?: string }).surface ?? '']));
+  const toPublic = Object.entries((m.frontend?.auth?.landing ?? {}) as Record<string, string>).filter(([, id]) => surfaces[pageSurface.get(id) ?? '']?.access === 'public');
+  if (toPublic.length) missing.push(`auth.landing sends ${toPublic.map(([k]) => k).join(', ')} to a public page: land each role in an area it works in`);
   // an approved look was checked (dark palette, fonts, distinctness) when the Spec stage chose it
   const look = !!opts.look;
   if (!look && !design.colors?.dark) missing.push('design.colors.dark — a real dark palette');
   if (!look && !design.typography) missing.push('design.typography — heading and body fonts');
   if (Object.keys(design.elements ?? {}).length < want.elements) missing.push(`design.elements presets: ${Object.keys(design.elements ?? {}).length} of ${want.elements} (pageHeader, dataTable, card, emptyState, field, tabs …)`);
   if (Object.keys(design.styles ?? {}).length < want.styles) missing.push(`design.styles named classes: ${Object.keys(design.styles ?? {}).length} of ${want.styles} — define the look once and use them as @name`);
-  if (demo.length < roles.length - 0) missing.push(`demoAccounts: ${demo.length} for ${roles.length} roles (${roles.join(', ')}) — one per role`);
   if (!frozen && workflows < want.workflows) missing.push(`workflows: ${workflows} of ${want.workflows} — one per lifecycle in the brief`);
   if (!frozen && seedBytes < want.seedKb * 1024) missing.push(`seed: ${Math.round(seedBytes / 1024)} KB of catalog + scenarios, want ≥ ${want.seedKb} KB — 15–40 believable rows per main record, with history`);
   if (!frozen && scenarios < want.scenarios) missing.push(`scenarios: ${scenarios} of ${want.scenarios} — people sign up, then rows move through the real workflows`);
@@ -92,7 +92,7 @@ export function quality(root: string, slug: string, brief?: Brief | null, opts: 
 
   const summary = `${entities.length}/${want.entities} entities · ${pages.length}/${want.pages} pages · ${workflows} workflows · ` +
     `${Object.keys(design.elements ?? {}).length} presets · ${Object.keys(design.styles ?? {}).length} styles · ` +
-    `${Math.round(seedBytes / 1024)} KB seed · ${demo.length} demo logins`;
+    `${Math.round(seedBytes / 1024)} KB seed`;
   return { ok: missing.length === 0, summary, missing };
 }
 
@@ -104,4 +104,13 @@ if (import.meta.main) {
   console.log(`${q.ok ? '✓' : '✗'} quality ${slug}: ${q.summary}`);
   for (const x of q.missing) console.log(`  - ${x}`);
   process.exit(q.ok ? 0 : 1);
+}
+
+/**
+ * How many pages an app needs, from its people and its records: a list, a record page and a form for each record,
+ * a home for each role, and sign-in, profile and settings. A to-do app gets about ten, a business system thirty or
+ * more — never a fixed floor that pads a simple app.
+ */
+export function pageTarget(roles: number, entities: number): number {
+  return Math.max(6, Math.ceil(2.5 * entities + roles + 3));
 }

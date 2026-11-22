@@ -28,6 +28,8 @@ export interface ViewBase {
   class?: string;
   /** Classes added while a condition holds. */
   classIf?: ClassIf[];
+  /** On a block of a public or customer page: it enters as it scrolls into view (`stagger`: its children, one after another). */
+  motion?: 'reveal' | 'stagger';
   /** Render only while this holds. */
   when?: ViewCond;
   /** Render only for these roles (a role expression). */
@@ -37,10 +39,12 @@ export interface ViewBase {
   /** Shorthand for one text child (a template). */
   text?: string;
   children?: ViewChild[];
+  /** V9: values worked out here (the expression language: `{ "add": ["$s.a", 1] }`), read inside as `$<name>` */
+  let?: Record<string, unknown>;
 }
 
 /** Rows of an entity, read from the staff/member API or (public: true) the anonymous one. */
-export interface ViewSource {
+export interface ViewEntitySource {
   entity: string;
   public?: boolean;
   filter?: { state?: string[]; where?: Record<string, unknown> };
@@ -54,13 +58,21 @@ export interface ViewSource {
   query?: Record<string, string | number | boolean>;
 }
 
+/** Rows the server works out for this moment (a named read), given what the page knows so far. */
+export interface ViewReadSource {
+  read: string;
+  input?: Record<string, string | number | boolean>;
+}
+
+export type ViewSource = ViewEntitySource | ViewReadSource;
+
 /** A page id, or a page with route params (values: literals or `$paths`), query and a return-after-sign-in flag. */
 export type ViewTo = string | { page: string; params?: Record<string, string>; query?: Record<string, string>; next?: boolean };
 
 export type RunAction = { procedure: string; record?: string } | { transition: string; record: string };
 /** `registration` names one of several sign-ups (the default one otherwise); `query` makes a search form for that page. */
 export type FormAction = { auth: 'signIn' | 'register'; registration?: string } | RunAction | { query: string; params?: Record<string, string> };
-export type ButtonAction = 'submit' | 'back' | 'signOut' | 'toggleTheme' | RunAction | { signInAs: string } | { fill: string; text: string };
+export type ButtonAction = 'submit' | 'back' | 'signOut' | 'toggleTheme' | RunAction | { signInAs: string } | { fill: string; text: string } | { toggle: string } | { set: Record<string, string | number | boolean | null> };
 export type Initial = Record<string, string | number | boolean>;
 export interface OnDone {
   to?: ViewTo;
@@ -72,10 +84,14 @@ export interface WizardStep {
   title: string;
   /** Hide the step from a signed-in visitor (e.g. creating the account). */
   skip?: 'signedIn';
+  /** V14: the step is taken only while this holds (a branch on earlier answers); otherwise it is passed over. */
+  when?: ViewCond;
   /** Runs when the step is submitted, before moving on. */
   run?: FormAction;
   class?: string;
-  children: ViewChild[];
+  /** V14: in a wizard that creates or edits a record, the fields this step asks for (drawn by the kit, with Back and Next). */
+  fields?: (string | FieldOverride)[];
+  children?: ViewChild[];
 }
 
 export type InputKind = 'text' | 'email' | 'password' | 'tel' | 'url' | 'textarea' | 'select' | 'checkbox' | 'number' | 'date' | 'datetime';
@@ -90,6 +106,12 @@ export interface FieldOverride {
   rows?: number;
   autoComplete?: string;
   wide?: boolean;
+  /** V15: drawn (and sent) only while this holds, e.g. `{ "$form.kind": "OTHER" }` */
+  when?: ViewCond;
+  /** V20: required only while this holds */
+  requiredWhen?: ViewCond;
+  /** V6/P28: a record picker's own condition on the rows it offers (fields and plain values) */
+  where?: Record<string, unknown>;
 }
 
 export type ViewNode =
@@ -110,7 +132,18 @@ export type ViewNode =
     })
   | (ViewBase & { el: 'stat'; source: ViewSource | 'notifications'; metric?: string; hideZero?: boolean })
   | (ViewBase & { el: 'button'; action: ButtonAction; pendingText?: string; label?: string; unavailable?: 'hide' | 'disable'; onDone?: OnDone })
-  | (ViewBase & { el: 'form'; action: FormAction; initial?: Initial; onDone?: OnDone; fields?: (string | FieldOverride)[]; submit?: string; columns?: 1 | 2 })
+  | (ViewBase & {
+      el: 'form';
+      /** what submitting runs; or, instead, `create` (a new record of an entity) or `edit` (a record, `$page.task`) — V2 */
+      action?: FormAction;
+      create?: string;
+      edit?: string;
+      initial?: Initial;
+      onDone?: OnDone;
+      fields?: (string | FieldOverride)[];
+      submit?: string;
+      columns?: 1 | 2;
+    })
   | (ViewBase & {
       el: 'input';
       name: string;
@@ -131,7 +164,20 @@ export type ViewNode =
       option: { class?: string; classIf?: ClassIf[]; children: ViewChild[] };
     })
   | (ViewBase & { el: 'error' })
-  | (ViewBase & { el: 'wizard'; steps: WizardStep[]; header?: ViewChild[]; initial?: Initial; onDone?: OnDone })
+  | (ViewBase & {
+      el: 'wizard';
+      steps: WizardStep[];
+      header?: ViewChild[];
+      initial?: Initial;
+      onDone?: OnDone;
+      /** V14: the wizard makes a new record of this entity (or changes `edit`, a record) when its last step is done */
+      create?: string;
+      edit?: string;
+      /** V14: what was typed is kept in the browser and offered back on return, until the wizard is done */
+      draft?: boolean;
+      /** V14: the step is in the URL (`?step=details`), so Back in the browser and a shared link land on it */
+      param?: string;
+    })
   | (ViewBase & {
       el: 'menu';
       kind?: 'dropdown' | 'drawer';
@@ -153,6 +199,8 @@ export interface ParamFragment {
 
 /** A surface's own chrome: its header and footer around every page of the surface. */
 export interface ChromeSpec {
+  /** the area's shape (chrome-lint.ts FRAMES) */
+  frame?: string;
   class?: string;
   main?: string;
   header?: ViewChild[];

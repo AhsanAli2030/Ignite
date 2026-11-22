@@ -582,10 +582,6 @@ export type EnumSeatingAreaFieldUpdateOperationsInput = {
   set?: $Enums.SeatingArea
 }
 
-export type NullableDateTimeFieldUpdateOperationsInput = {
-  set?: Date | string | null
-}
-
 export type EnumSeatingStateFieldUpdateOperationsInput = {
   set?: $Enums.SeatingState
 }

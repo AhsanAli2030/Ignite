@@ -1,0 +1,372 @@
+{
+  "gaps": [
+    {
+      "need": "Test C1: Office books a new job",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: Office assigns a plumber and slot",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C5: Inactive plumber can't be assigned",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Double-booking a plumber is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Invoice with no parts",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: A job can only be invoiced once",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: Marking paid without a method is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Invoiced job's hours and parts are locked",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Emergencies come first",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Rescheduling notifies the plumber",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Missing required job details are refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: My day shows today's jobs in order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Monthly revenue invoiced vs paid",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Jobs per plumber",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Only the office invites plumbers",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Plumber sees only own jobs and no invoices",
+      "why": "no route \"me/plumber\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Refuse overlapping slots for one plumber (R19) with a guarantee that two simultaneous assignments can't both pass.",
+      "why": "The language has no range-exclusion index; a unique index or guarded counter can't express time overlap.",
+      "closest": "Each assign/reassign first claims the plumber's row with an atomic update (serialising bookings per plumber), then checks for overlapping jobs and refuses. Not a database-level constraint."
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 17,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 838,
+        "error": "OFFICE GET customers: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 2,
+        "error": "list Job: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pipelinejobs/jobs?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Job: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pipelinejobs/jobs?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C26",
+        "name": "Part with zero quantity is refused",
+        "ok": false,
+        "ms": 8,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C7",
+        "name": "Plumber can't assign, invoice or mark paid",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C10",
+        "name": "Plumber can't act on someone else's job",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C13",
+        "name": "Plumber records parts on own job",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C20",
+        "name": "Cancelling needs a note and the right stage",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C22",
+        "name": "Plumber can't add a part to someone else's job",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C3",
+        "name": "Assigning without a slot is refused",
+        "ok": false,
+        "ms": 3,
+        "error": "find Plumber:name=Dave Okafor: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pipelinejobs/plumbers?q=Dave%20Okafor&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C4",
+        "name": "Slot ending before it starts is refused",
+        "ok": false,
+        "ms": 3,
+        "error": "find Plumber:name=Dave Okafor: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pipelinejobs/plumbers?q=Dave%20Okafor&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C23",
+        "name": "Return visit needs a note",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C17",
+        "name": "Office marks the job paid",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C9",
+        "name": "Plumber marks arrived",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C11",
+        "name": "Completing without hours or signature is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C12",
+        "name": "Plumber completes a job",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C14",
+        "name": "Office invoices the job",
+        "ok": false,
+        "ms": 4,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  },
+  "at": "2026-11-17T16:38:14.917Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: OFFICE GET customers: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Job: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pipelinejobs/jobs?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Job: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pipelinejobs/jobs?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Part with zero quantity is refused\" failed: bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Plumber can't assign, invoice or mark paid\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Plumber can't act on someone else's job\" failed: bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Plumber records parts on own job\" failed: bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Cancelling needs a note and the right stage\" failed: bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Plumber can't add a part to someone else's job\" failed: bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Assigning without a slot is refused\" failed: find Plumber:name=Dave Okafor: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pipelinejobs/plumbers?q=Dave%20Okafor&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Slot ending before it starts is refused\" failed: find Plumber:name=Dave Okafor: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/pipelinejobs/plumbers?q=Dave%20Okafor&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Return visit needs a note\" failed: bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Office marks the job paid\" failed: bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Plumber marks arrived\" failed: bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Completing without hours or signature is refused\" failed: bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Plumber completes a job\" failed: bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Office invoices the job\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "pipelinejobs",
+    "database": "pipelinejobs_proof_mwkx47f2k",
+    "passed": 0,
+    "failed": 5,
+    "results": [
+      {
+        "id": "C13",
+        "name": "Plumber records parts on own job",
+        "ok": false,
+        "ms": 126,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C17",
+        "name": "Office marks the job paid",
+        "ok": false,
+        "ms": 100,
+        "error": "bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C9",
+        "name": "Plumber marks arrived",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C12",
+        "name": "Plumber completes a job",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C14",
+        "name": "Office invoices the job",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  }
+}

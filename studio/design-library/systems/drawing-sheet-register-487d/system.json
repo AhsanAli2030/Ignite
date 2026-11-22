@@ -1,0 +1,138 @@
+{
+  "v": 1,
+  "id": "drawing-sheet-register-487d",
+  "status": "proven",
+  "origin": "c3705ac24fd3",
+  "createdAt": "2026-11-14",
+  "card": {
+    "summary": "A framed, left-aligned sheet layout with ruled registers, mounted photo plates with parallax depth, and one small recurring drawn mark.",
+    "suits": "Studios, practices and consultancies that present a body of projects and want a calm, precise, editorial feel with strong photography.",
+    "avoid": "High-energy retail, promotional or news-style sites that need loud colour or dense card grids.",
+    "mood": "quiet, precise, editorial",
+    "surface": "light",
+    "density": "sparse",
+    "aliases": [
+      "design studio",
+      "practice",
+      "consultancy",
+      "creative studio",
+      "portfolio",
+      "agency",
+      "workshop",
+      "gallery",
+      "firm"
+    ],
+    "experience": "depth"
+  },
+  "fingerprint": {
+    "align": "flush-left",
+    "build": "framed-page",
+    "lists": "tables",
+    "pictures": "framed-shapes",
+    "opening": "picture-over",
+    "ending": "form-first",
+    "header": "bar",
+    "footer": "colophon",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Drawing Sheet Register",
+    "idea": "Every page is a sheet from a drawing set: the page sits inside a thin drawn border with a title block, work is filed in a register, and photographs are mounted like plates, set in depth so the subjects stand off the sheet.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "The whole page sits in a sheet frame: a wrapper `mx-2 md:mx-5 border border-ink` runs from header to footer, and every section inside it is separated by `border-t border-ink`, never by colour bands alone.",
+      "One strong left edge: every heading, paragraph and table starts on the same line in `Container width=\"wide\"`; text blocks `max-w-2xl`, nothing floating, no right-aligned headings.",
+      "A 12-column grid underneath: text in `md:col-span-5`, plates in `md:col-span-7` or full `md:col-span-12`; empty columns are left empty on purpose, white space is the material.",
+      "Generous and quiet: `pad=\"lg\"` for plate sections, `pad=\"md\"` for register and text; at most one plate and one paragraph per section.",
+      "Deep sections (depth scene, dolly, card stack) are always followed by a flat text or register section, never by another deep one.",
+      "At 390 px the frame is `mx-2`, grids collapse to one column, tables drop secondary columns with `hidden md:table-cell`."
+    ],
+    "headings": "h1 `text-display font-medium tracking-tight max-w-[14ch]`; h2 `text-title font-medium tracking-tight max-w-[20ch]`, flush left. Above a heading at most one sentence-case `text-sm text-muted` sheet reference like \\\"Sheet 02, Work\\\" drawn from the page's own words. No dots, no arrows.",
+    "lists": "Projects, services and team are a drawing register: `<table className=\\\"w-full text-left\\\">` with `border-t border-ink` head row in `text-sm text-muted font-normal`, rows `border-b border-rule py-4`, columns for name, type, place and year (only given facts), `tabular-nums`. A row may show a small `Photo aspect=\\\"4/3\\\"` thumbnail `w-24` in the first column on md. FAQ uses `Accordion` with the same ruled look.",
+    "pictures": "Photographs of the organisation's subjects, mounted as plates: `Photo` inside `border border-ink p-2 md:p-3 bg-canvas` with a `text-sm text-muted` caption under it in the frame. Plates are set in depth with `Parallax` or TiltReveal, overlapping a section edge by `-mt-16` on purpose.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink"
+    ],
+    "toneRule": "Mostly canvas. Surface for one register or studio section at a time. Ink only for deep scenes (hero, dolly) as the cinema. No accent sections; accent is the mark on rules, buttons and links.",
+    "scales": [
+      "display",
+      "editorial"
+    ],
+    "radius": [
+      0,
+      2
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One solid square `LinkButton` for Start a project; everything else is text links `underline underline-offset-4 decoration-accent hover:text-mark-text`. No arrows anywhere.",
+    "moves": [
+      "reveal",
+      "image-reveal",
+      "parallax",
+      "split-text",
+      "stagger"
+    ],
+    "fonts": [
+      [
+        "familjen-grotesk",
+        "public-sans"
+      ],
+      [
+        "hanken-grotesk",
+        "instrument-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet field, the surface marks one register or studio section at a time, ink is kept for the deep scenes and every rule, and the accent marks the drawn mark, rules, buttons and links."
+    ],
+    "heroes": [
+      "A depth scene inside the sheet frame: photographs as layers on ink, `min-h-[100svh]`, with the h1 flush left at the bottom-left in `Container width=\\\"wide\\\" pb-16`, one `text-lede` sentence and the Start a project button, all in the first screen on a phone."
+    ],
+    "innerOpenings": [
+      "A flat title: sheet reference in `text-sm text-muted`, h1 `text-display` flush left, one `text-lede max-w-xl`, `pt-20 pb-12`, then a full-width plate straight after."
+    ],
+    "closings": [
+      "The enquiry form itself: `md:grid-cols-12`, a short heading and the email and address in `md:col-span-5`, `<SiteForm id=\\\"enquiry\\\" submitLabel=\\\"Start a project\\\" />` in `md:col-span-7`, under a `border-t border-ink`."
+    ],
+    "headers": [
+      "A plain bar inside the top of the frame: `Logo` left, `text-sm` links and the small square CTA right, `border-b border-ink h-16`, `ScrollHeader` with `bg-canvas/95` when scrolled, `MobileMenu` on phones."
+    ],
+    "footers": [
+      "A title block in the bottom of the frame: a small block `text-sm` with the name, address, email and phone, and the note in `text-muted`, like the stamp on a drawing."
+    ],
+    "rhythms": [
+      "Scene, register, plate, text: one deep section, then a flat ruled one, then a mounted plate with parallax, then a short paragraph, repeating."
+    ],
+    "pageShape": "Home: depth-scene hero; a short statement; selected work as a register table; a depth-dolly through one project's parts; studio and how we work (a short ruled list of steps); enquiry form. Work: register then plates. Studio: text, team table. Contact: form-first.",
+    "example": "Under `border-t border-ink`, `grid md:grid-cols-12 gap-8`: in `md:col-span-5`, a `text-sm text-muted` sheet reference, the h2 and one paragraph; in `md:col-span-7`, a plate `border border-ink p-3` holding `ImageReveal aspect=\\\"4/5\\\"` of a subject, wrapped in `Parallax speed={0.15}` so it rises over the next section's line, with its caption under it."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. The page lives inside one border border-ink frame, sections are divided by border-t border-ink, and everything starts on one left edge in Container width='wide' on a 12-column grid: text md:col-span-5, plates md:col-span-7 or md:col-span-12, empty columns left empty. In depth scenes the h1 sits flush left at the bottom-left of the ink cinema, text-display font-medium tracking-tight max-w-[14ch], with no texture behind it; photo layers are cropped like model pieces (one filling the back, smaller off-centre ones with hard edges), and the page then steps down into a flat canvas section so the depth lands. h2 is text-title font-medium tracking-tight max-w-[20ch]; above a heading at most one sheet-reference in sentence-case text-sm text-muted, never arrows. Projects, awards, partners and materials are a drawing register: a table with a border-t border-ink head in text-sm text-muted font-normal, rows border-b border-rule py-4, tabular-nums for years and sheet numbers, figures font-normal tracking-tight; photographs are drawing-plate components lifted with Parallax speed 0.1 to 0.2 or TiltReveal, overlapping the next rule by -mt-16 on purpose. One solid square LinkButton for Start a project; every other link is underline underline-offset-4 decoration-accent hover:text-mark-text, no arrows. Sections are pad='lg' around plates and pad='md' around registers and text, mostly canvas, surface for one register at a time, ink only as the cinema of depth scenes and the dolly. The site speaks quietly in a muted sheet reference and a short paragraph by a plate; at its strongest it is a Type3D or SplitText headline over a deep scene, or the large idea-mark alone in empty columns, and a composer may break one rule of the grid for a page's memorable moment."
+  },
+  "chrome": {
+    "header": "A plain bar inside the top of the sheet frame, `border-b border-ink h-16`, in `Container width=\"wide\"`. The wordmark `Logo` sits on the left with a small `IdeaMark size={22}` beside it. On the right are `text-sm` `ActiveLink`s from `site.nav.links`, with the active one underlined in `decoration-accent`, and the small square solid `LinkButton size=\"sm\"` for `site.nav.cta`. The header is a `ScrollHeader hideOnScroll`. On the home page it is `fixed inset-x-0` over the ink depth scene, with no background and text in canvas colours. Once scrolled it becomes `bg-canvas/95 backdrop-blur-sm text-ink`. On phones only the logo and `MobileMenu` show, with links and cta.",
+    "footer": "The bottom of the frame closes with a `border-t border-ink` on canvas, `pad=\"md\"`. A drawing's stamp sits in it: `text-sm` with the name in the heading face, then the address, the email and phone as underlined `decoration-accent` links, and social links from `site.contact.socials`. `site.footer.note` sits under them in `text-muted`. Above the stamp there is one quiet row of `site.footer.columns` links in `text-sm`. It wraps to a single column on phones. Below the stamp a large `IdeaMark size={56}` sits below. Empty contact values are left out."
+  },
+  "pieces": [
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "title-block.tsx",
+      "role": "device"
+    },
+    {
+      "file": "drawing-plate.tsx",
+      "role": "device"
+    },
+    {
+      "file": "sheet-reference.tsx",
+      "role": "device"
+    }
+  ]
+}

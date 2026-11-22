@@ -1,0 +1,74 @@
+{
+  "kind": "stateMachine",
+  "name": "eventBookingFlow",
+  "label": "Event booking",
+  "subject": "EventBooking",
+  "initial": "CONFIRMED",
+  "states": ["CONFIRMED", "ATTENDED", "CANCELLED"],
+  "final": ["ATTENDED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "cancelBooking",
+      "label": "Cancel and refund",
+      "from": "CONFIRMED",
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|BOOKSELLER|OWNER|system",
+      "pre": {"where": [
+        {
+          "test": {"any": [
+            {"$actor.role": {"ne": "CUSTOMER"}},
+            {"$now": {"lte": {"shift": ["$row.event.startsAt", {"hours": -48}]}}}
+          ]},
+          "message": "Bookings can only be cancelled up to 48 hours before the event. Please contact the shop."
+        }
+      ]},
+      "effects": [
+        {"set": {"refundedAmount": "$row.amountPaid", "cancelledAt": "$now"}},
+        {"adjust": "Event", "id": "$row.event", "field": "seatsTaken", "by": {"neg": "$row.seats"}, "min": 0, "message": "Seat count could not be updated"},
+        {"if": {"$actor.role": {"ne": "system"}}, "then": [
+          {"notify": {
+            "to": "$row.customer.user",
+            "title": "Booking {reference} cancelled and refunded",
+            "body": "{money:amountPaid} is on its way back to you.",
+            "kind": "bookings"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this booking and refund it?", "danger": true},
+      "implements": ["R19", "R20", "R21"]
+    },
+    {"action": "checkIn", "label": "Check in at event", "from": "CONFIRMED", "to": "ATTENDED", "roles": "BOOKSELLER|OWNER", "effects": [{"set": {"checkedInAt": "$now"}}], "implements": ["R22"]}
+  ],
+  "procedures": [
+    {
+      "name": "bookEvent",
+      "label": "Book seats",
+      "roles": "CUSTOMER",
+      "input": {"event": {"type": "ref", "entity": "Event", "required": true, "label": "Event"}, "seats": {"type": "int", "required": true, "min": 1, "max": 20, "label": "Seats"}},
+      "steps": [
+        {"find": "Event", "id": "$input.event", "as": "ev"},
+        {"assert": {"$ev.state": "SCHEDULED", "$ev.startsAt": {"gt": "$now"}}, "message": "Only scheduled, upcoming events can be booked.", "status": 409},
+        {"adjust": "Event", "id": "$input.event", "field": "seatsTaken", "by": "$input.seats", "min": 0, "max": "$ev.capacity", "message": "Not enough seats left at this event.", "as": "sb"},
+        {
+          "create": "EventBooking",
+          "data": {"event": "$input.event", "customer": "$actor.customer.id", "seats": "$input.seats", "bookedAt": "$now", "amountPaid": {"mul": [{"coalesce": ["$ev.ticketPrice", 0]}, "$input.seats"]}, "refundedAmount": 0},
+          "as": "bk"
+        },
+        {"notify": {
+          "to": "$actor.customer.user",
+          "title": "Booking {$bk.reference} confirmed: {$ev.title}",
+          "kind": "bookings"
+        }},
+        {
+          "if": {"$ev.nearlyFullNotifiedAt": {"isNull": true}, "$sb.after": {"gte": {"mulDiv": ["$ev.capacity", 80, 100], "round": "halfUp"}}},
+          "then": [
+            {"set": {"nearlyFullNotifiedAt": "$now"}, "on": "$ev"},
+            {"notify": {"to": {"roles": ["BOOKSELLER"]}, "title": "{$ev.title} is nearly sold out", "kind": "events"}}
+          ]
+        }
+      ],
+      "returns": {"id": "$bk.id", "message": {"fmt": "Seats booked for {$ev.title}."}},
+      "implements": ["R15", "R16", "R17", "R18", "R27", "R29"]
+    }
+  ]
+}

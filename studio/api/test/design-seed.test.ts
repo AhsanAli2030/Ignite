@@ -89,7 +89,7 @@ describe('seedPrompt', () => {
     for (const k of [...LOOK_AXES, ...STRUCTURE]) expect(text).toContain(seed[k]);
     expect(text).toContain('Shape: softly rounded corners; density: comfortable');
     expect(text).toContain('choose the actual colours, fonts, spacing, arrangement and imagery yourself');
-    expect(text).toContain('Never reuse a palette, font pair, header');
+    expect(text).toContain('Never reuse a palette, font pair, frame, header');
     expect(text).not.toContain('Their words lead');
   });
 

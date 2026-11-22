@@ -1,0 +1,142 @@
+{
+  "rules": [
+    {"id": "R1", "text": "An online booking by a patient is confirmed instantly: it is saved straight into Booked with no reception approval.", "kind": "automation", "mechanism": "workflow", "why": "Brief: online bookings are confirmed instantly."},
+    {"id": "R2", "text": "Only free slots are offered: a slot must fall on one of the dentist's working days, start at or after their day start, end at or before their day end, and not overlap any of that dentist's other appointments. Slots are offered every 15 minutes from the start of the day.", "kind": "validation", "mechanism": "workflow", "why": "Brief: only free slots are offered; dentists have working days and hours."},
+    {"id": "R3", "text": "The app refuses any appointment that overlaps another appointment for the same dentist that is not Cancelled or No-show, including when two people try to book the same slot at the same moment; back-to-back appointments (one ends exactly when the next starts) are allowed.", "kind": "validation", "mechanism": "workflow", "why": "Brief: a dentist cannot have two overlapping appointments, even under simultaneous booking."},
+    {"id": "R4", "text": "When an appointment is booked, its end time is the start time plus the treatment's duration and its price is the treatment's price at that moment; later changes to the treatment do not change existing appointments.", "kind": "computation", "mechanism": "workflow", "why": "Brief: length and price are copied from the treatment at booking time."},
+    {"id": "R5", "text": "A patient can cancel their own Booked appointment only if it starts more than 24 hours from now; the receptionist can cancel any Booked appointment at any time.", "kind": "permission", "mechanism": "workflow", "why": "Brief: cancel guard on the appointment lifecycle."},
+    {"id": "R6", "text": "Cancelling an appointment requires a written reason.", "kind": "validation", "mechanism": "workflow", "why": "Brief: cancel move needs a note."},
+    {"id": "R7", "text": "Only the appointment's own dentist can write visit notes, and only while the appointment is In treatment or Completed.", "kind": "permission", "mechanism": "workflow", "why": "Brief: dentists write treatment notes on an appointment in treatment or completed."},
+    {"id": "R8", "text": "Patients can never see visit notes, on any screen.", "kind": "permission", "mechanism": "capability", "why": "Brief: patients can never see these notes."},
+    {"id": "R9", "text": "Patients see only their own upcoming and past appointments, never another patient's, and can only book appointments for themselves.", "kind": "permission", "mechanism": "capability", "why": "Brief: patients see only their own appointments."},
+    {"id": "R10", "text": "Patients create their own account online with full name, email and phone, all required, before their first booking.", "kind": "permission", "mechanism": "capability", "why": "Brief: patients sign up themselves with name, email and phone."},
+    {"id": "R11", "text": "The receptionist can create a patient on the spot while booking a phone or walk-in appointment; only full name and phone are required, email may be left blank.", "kind": "automation", "mechanism": "workflow", "why": "Brief: reception can create a patient inline with only name and phone required."},
+    {"id": "R12", "text": "Dentists see only patients who have at least one appointment with them; the receptionist sees all patients.", "kind": "permission", "mechanism": "capability", "why": "Brief: dentist patient visibility."},
+    {"id": "R13", "text": "Only the receptionist can check a patient in, and only from Booked.", "kind": "permission", "mechanism": "workflow", "why": "Brief: check-in move is receptionist-only from Booked."},
+    {"id": "R14", "text": "Only the appointment's own dentist can start treatment (from Checked in) and complete it (from In treatment).", "kind": "permission", "mechanism": "workflow", "why": "Brief: start treatment and complete are dentist moves; a dentist works their own diary."},
+    {"id": "R15", "text": "Only the receptionist can mark a Booked appointment as No-show, and only once its start time has passed.", "kind": "permission", "mechanism": "workflow", "why": "Brief: no-show is receptionist-only; a patient cannot be a no-show before the appointment starts."},
+    {"id": "R16", "text": "Completed, Cancelled and No-show appointments are final and cannot be moved to any other status.", "kind": "validation", "mechanism": "workflow", "why": "Brief: these states are final."},
+    {"id": "R17", "text": "Inactive treatments and inactive dentists are not offered and cannot be booked; their existing appointments stay as they are.", "kind": "validation", "mechanism": "workflow", "why": "Treatments and dentists have an Active flag; a practice retires services and staff."},
+    {"id": "R18", "text": "An appointment cannot be booked to start in the past.", "kind": "validation", "mechanism": "workflow", "why": "A real booking system cannot take bookings for times already gone."},
+    {"id": "R19", "text": "Bookings a patient makes online are recorded as Booked via Online; bookings the receptionist makes are recorded as Phone or Walk-in, as the receptionist chooses.", "kind": "automation", "mechanism": "workflow", "why": "Brief: appointment has a Booked via field (Online, Phone, Walk-in)."},
+    {"id": "R20", "text": "Only the receptionist can add and change treatments and dentists.", "kind": "permission", "mechanism": "capability", "why": "Brief: treatments and dentists screens are receptionist-only."},
+    {"id": "R21", "text": "A treatment's duration must be a whole number of minutes greater than zero, and its price cannot be negative.", "kind": "validation", "mechanism": "capability", "why": "A treatment with no length cannot be scheduled."},
+    {"id": "R22", "text": "A dentist's day end time must be later than their day start time.", "kind": "validation", "mechanism": "workflow", "why": "Working hours must form a real period for slots to be offered."},
+    {"id": "R23", "text": "Each patient account email can be used only once.", "kind": "validation", "mechanism": "capability", "why": "Patients sign in with their email; two accounts cannot share it."},
+    {"id": "R24", "text": "The weekly practice summary, seen only by the receptionist, counts appointments starting that week per dentist (any status), the number and rate of no-shows and of cancellations out of all that week's appointments, and revenue per treatment from Completed appointments only, using each appointment's recorded price.", "kind": "computation", "mechanism": "workflow", "why": "Brief: weekly practice summary report."},
+    {"id": "R25", "text": "Dentists see and work only their own appointments; the receptionist sees every appointment.", "kind": "permission", "mechanism": "capability", "why": "Brief: My day and My calendar show the dentist's own appointments."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Appointment end (minute of day)", "formula": "startMinute + durationMinutes", "examples": [
+      {"given": {"startMinute": 600, "durationMinutes": 30}, "expect": 630},
+      {"given": {"startMinute": 990, "durationMinutes": 30}, "expect": 1020}
+    ]},
+    {"id": "K2", "name": "Appointment price (cents)", "formula": "treatmentPrice", "examples": [
+      {"given": {"treatmentPrice": 9500}, "expect": 9500},
+      {"given": {"treatmentPrice": 0}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Minutes until appointment starts (patient may cancel only when above 1440)", "formula": "startsAtMinute - nowMinute", "examples": [
+      {"given": {"startsAtMinute": 4320, "nowMinute": 1440}, "expect": 2880},
+      {"given": {"startsAtMinute": 2880, "nowMinute": 1440}, "expect": 1440},
+      {"given": {"startsAtMinute": 2820, "nowMinute": 1440}, "expect": 1380}
+    ]},
+    {"id": "K4", "name": "Overlap minutes between two appointments of one dentist (refused when above 0)", "formula": "max(0, min(newEnd, existingEnd) - max(newStart, existingStart))", "examples": [
+      {"given": {"newStart": 615, "newEnd": 645, "existingStart": 600, "existingEnd": 630}, "expect": 15},
+      {"given": {"newStart": 630, "newEnd": 660, "existingStart": 600, "existingEnd": 630}, "expect": 0},
+      {"given": {"newStart": 540, "newEnd": 570, "existingStart": 600, "existingEnd": 630}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Latest start minute for a treatment in a dentist's day", "formula": "dayEndMinute - durationMinutes", "examples": [
+      {"given": {"dayEndMinute": 1020, "durationMinutes": 30}, "expect": 990},
+      {"given": {"dayEndMinute": 1020, "durationMinutes": 60}, "expect": 960}
+    ]},
+    {"id": "K6", "name": "No-show or cancellation rate (whole percent)", "formula": "round(count * 100 / max(totalAppointments, 1))", "examples": [
+      {"given": {"count": 2, "totalAppointments": 40}, "expect": 5},
+      {"given": {"count": 4, "totalAppointments": 40}, "expect": 10},
+      {"given": {"count": 0, "totalAppointments": 0}, "expect": 0},
+      {"given": {"count": 1, "totalAppointments": 3}, "expect": 33}
+    ]},
+    {"id": "K7", "name": "Treatment revenue running total (cents, completed appointments only)", "formula": "revenueSoFar + completedAppointmentPrice", "examples": [
+      {"given": {"revenueSoFar": 0, "completedAppointmentPrice": 9500}, "expect": 9500},
+      {"given": {"revenueSoFar": 19000, "completedAppointmentPrice": 9500}, "expect": 28500}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "patient",
+      "title": "Sign up and book an appointment online",
+      "steps": ["Create an account with name, email and phone", "Pick a treatment", "Pick a dentist", "Pick one of the free slots offered", "Confirm and see the appointment Booked straight away"],
+      "cases": ["C1", "C2", "C3", "C7", "C8", "C17", "C18", "C29", "C24"]
+    },
+    {"id": "J2", "role": "patient", "title": "See and cancel my appointments", "steps": ["Open My appointments", "Open an upcoming appointment", "Cancel it with a reason, if more than 24 hours away"], "cases": [
+      "C9",
+      "C10",
+      "C11",
+      "C15",
+      "C16"
+    ]},
+    {
+      "id": "J3",
+      "role": "receptionist",
+      "title": "Take a phone or walk-in booking",
+      "steps": ["Click a free slot on the schedule calendar or start a new booking", "Find the patient or add them with name and phone", "Pick treatment and dentist", "Choose Phone or Walk-in and save"],
+      "cases": ["C19", "C20", "C4", "C5"]
+    },
+    {
+      "id": "J4",
+      "role": "receptionist",
+      "title": "Run today's schedule",
+      "steps": ["Open Today's schedule", "Check patients in as they arrive", "Mark no-shows once their time has passed", "Cancel late cancellations with a reason"],
+      "cases": ["C12", "C13", "C22", "C23", "C25"]
+    },
+    {"id": "J5", "role": "dentist", "title": "Treat my patients and write notes", "steps": ["Open My day", "Start treatment for a checked-in patient", "Write visit notes", "Complete the appointment"], "cases": [
+      "C21",
+      "C14",
+      "C26",
+      "C27",
+      "C30"
+    ]},
+    {
+      "id": "J6",
+      "role": "receptionist",
+      "title": "Manage treatments, dentists and the weekly summary",
+      "steps": ["Add or change treatments with duration and price", "Set dentists' working days and hours", "Read the weekly practice summary"],
+      "cases": ["C6", "C28", "C31", "C32", "C33"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Priya books a filling online and it is confirmed instantly", "rules": ["R1", "R4", "R19"], "kind": "happy", "expect": "Filling is 30 minutes at $95.00. Priya books Dr Tom Reed for Monday 10:00. The appointment is Booked immediately, ends at 10:30, has price $95.00 (9500 cents) and Booked via Online."},
+    {"id": "C2", "title": "Only free slots are offered around an existing booking", "rules": ["R2", "R3"], "kind": "edge", "expect": "Dr Reed works Mon–Fri 09:00–17:00 and already has a 10:00–10:30 appointment. For a 30-minute filling on that Monday, 09:30 and 10:30 are offered; 09:45, 10:00 and 10:15 are not offered."},
+    {"id": "C3", "title": "An overlapping booking is refused", "rules": ["R3"], "kind": "refusal", "expect": "Dr Reed has a Booked 10:00–10:30 appointment. A booking for Dr Reed at 10:15 for a 30-minute filling is refused (15 minutes overlap); Dr Reed still has exactly one appointment between 10:00 and 10:45."},
+    {"id": "C4", "title": "Two patients try to book the same slot at once", "rules": ["R3"], "kind": "edge", "expect": "Two bookings for Dr Reed at Monday 11:00 are submitted at the same moment. Exactly one is saved as Booked; the other is refused, and Dr Reed has one appointment at 11:00."},
+    {"id": "C5", "title": "A cancelled slot can be booked again", "rules": ["R3"], "kind": "happy", "expect": "Dr Reed's 10:00 appointment is cancelled. A new 10:00 booking for Dr Reed is accepted and Booked."},
+    {"id": "C6", "title": "Changing a treatment's price does not change existing appointments", "rules": ["R4"], "kind": "happy", "expect": "Priya's filling is booked at $95.00. The receptionist changes Filling to $110.00 and 45 minutes. Priya's appointment still shows $95.00 and ends 10:30; a new filling booked afterwards at 14:00 is $110.00 and ends 14:45."},
+    {"id": "C7", "title": "A slot outside the dentist's hours is refused", "rules": ["R2"], "kind": "refusal", "expect": "Dr Reed's day ends at 17:00. A 30-minute filling at 16:30 is accepted (latest start); one at 16:45 is refused because it would end at 17:15; a booking on Saturday is refused because Saturday is not a working day."},
+    {"id": "C8", "title": "A booking in the past is refused", "rules": ["R18"], "kind": "refusal", "expect": "A booking for Dr Reed starting one hour before now is refused and no appointment is created."},
+    {"id": "C9", "title": "Priya cancels an appointment two days ahead", "rules": ["R5", "R6"], "kind": "happy", "expect": "Priya's appointment starts 48 hours from now. She cancels with the reason 'Away that week'. The appointment is Cancelled and shows the reason."},
+    {"id": "C10", "title": "Priya cannot cancel less than 24 hours ahead", "rules": ["R5"], "kind": "refusal", "expect": "Priya's appointment starts 23 hours from now. Her cancel is refused and the appointment stays Booked."},
+    {"id": "C11", "title": "Priya cannot cancel exactly 24 hours ahead", "rules": ["R5"], "kind": "edge", "expect": "Priya's appointment starts exactly 24 hours from now. Her cancel is refused and the appointment stays Booked."},
+    {"id": "C12", "title": "Marta cancels a late cancellation", "rules": ["R5", "R6"], "kind": "happy", "expect": "An appointment starts 2 hours from now. Marta cancels it with the reason 'Patient phoned, unwell'. The appointment is Cancelled."},
+    {"id": "C13", "title": "Cancelling without a reason is refused", "rules": ["R6"], "kind": "refusal", "expect": "Marta tries to cancel a Booked appointment with an empty reason. It is refused and the appointment stays Booked."},
+    {"id": "C14", "title": "Dr Reed writes visit notes during treatment", "rules": ["R7"], "kind": "happy", "expect": "Dr Reed's appointment is In treatment. He saves the notes 'Composite filling lower left 6'. The notes are saved on the appointment and are still editable after he completes it."},
+    {"id": "C15", "title": "Patients never see visit notes", "rules": ["R8"], "kind": "refusal", "expect": "Priya opens her Completed appointment that has visit notes. She sees dentist, treatment, time, price and status, but no visit notes anywhere."},
+    {"id": "C16", "title": "Patients see only their own appointments", "rules": ["R9"], "kind": "refusal", "expect": "Priya has one upcoming and two past appointments; she sees exactly those 3. Opening another patient's appointment is refused, and she cannot book an appointment in another patient's name."},
+    {"id": "C17", "title": "A patient signs up before booking", "rules": ["R10"], "kind": "happy", "expect": "Priya signs up with name, email and phone and is then able to book. A sign-up with no phone is refused and no account is created."},
+    {"id": "C18", "title": "A second account with the same email is refused", "rules": ["R23"], "kind": "refusal", "expect": "Someone signs up with Priya's email address. It is refused and there is still one patient with that email."},
+    {"id": "C19", "title": "Marta books a phone caller as a new patient", "rules": ["R11", "R19"], "kind": "happy", "expect": "Marta adds 'James Holt' with only a phone number (no email) while booking a check-up with Dr Reed. The patient is saved and the appointment is Booked with Booked via Phone."},
+    {"id": "C20", "title": "A quick-add patient without a phone is refused", "rules": ["R11"], "kind": "refusal", "expect": "Marta tries to add a walk-in patient with a name but no phone. It is refused and no patient is created."},
+    {"id": "C21", "title": "Dr Reed starts and completes a visit", "rules": ["R14", "R16"], "kind": "happy", "expect": "A checked-in appointment with Dr Reed is started by Dr Reed (In treatment), then completed by him (Completed). Afterwards it cannot be cancelled or moved to any other status."},
+    {"id": "C22", "title": "Check-in is the receptionist's job", "rules": ["R13"], "kind": "refusal", "expect": "Marta checks Priya in on a Booked appointment and it becomes Checked in. Dr Reed trying to check in a Booked appointment is refused and it stays Booked."},
+    {"id": "C23", "title": "No-show only after the start time", "rules": ["R15"], "kind": "refusal", "expect": "Marta tries to mark an appointment starting in 30 minutes as No-show; it is refused and stays Booked. Once its start time has passed, she marks it No-show and it becomes No-show."},
+    {"id": "C24", "title": "Inactive treatments and dentists cannot be booked", "rules": ["R17"], "kind": "refusal", "expect": "Whitening is set inactive. It is not offered and a booking for it is refused. Its existing Booked appointments remain Booked."},
+    {"id": "C25", "title": "Final appointments cannot be moved", "rules": ["R16"], "kind": "refusal", "expect": "A No-show appointment cannot be checked in or cancelled; a Cancelled appointment cannot be checked in. Each stays in its final status."},
+    {"id": "C26", "title": "Notes refused before treatment or by another dentist", "rules": ["R7", "R14"], "kind": "refusal", "expect": "Dr Reed tries to write notes on his Checked in appointment: refused. Another dentist tries to start treatment or write notes on Dr Reed's In-treatment appointment: refused, and nothing changes."},
+    {"id": "C27", "title": "Dentists see only their own patients", "rules": ["R12"], "kind": "refusal", "expect": "Priya has appointments only with Dr Reed. Dr Reed sees Priya in Patients; another dentist does not see her and opening her record is refused. Marta sees every patient."},
+    {"id": "C28", "title": "Weekly practice summary", "rules": ["R24"], "kind": "happy", "expect": "In the week there are 40 appointments: Dr Reed 20, the other dentists 12 and 8. 2 are No-show and 4 Cancelled. The summary shows 20, 12 and 8 per dentist; no-shows 2 (5%); cancellations 4 (10%). Filling revenue is $285.00 (3 Completed fillings at $95.00); a Booked filling that week adds nothing."},
+    {"id": "C29", "title": "A patient cannot change treatments or dentists", "rules": ["R20"], "kind": "refusal", "expect": "Priya tries to change the Filling price or Dr Reed's hours. Both are refused and nothing changes."},
+    {"id": "C30", "title": "Dentists work only their own appointments", "rules": ["R25"], "kind": "refusal", "expect": "Dr Reed's My day shows only his own appointments for today. Opening another dentist's appointment is refused. Marta sees all appointments for all three dentists."},
+    {"id": "C31", "title": "A treatment with no duration is refused", "rules": ["R21"], "kind": "refusal", "expect": "Marta tries to save a treatment with duration 0 minutes, and another with price -$10.00. Both are refused and no treatment is saved."},
+    {"id": "C32", "title": "Dentist hours must make sense", "rules": ["R22"], "kind": "refusal", "expect": "Marta sets a dentist's day start 17:00 and day end 09:00. It is refused and the hours stay as they were."},
+    {"id": "C33", "title": "Marta adds a treatment and it becomes bookable", "rules": ["R20", "R21"], "kind": "happy", "expect": "Marta adds 'Scale and polish', 40 minutes, $70.00, active. Patients can now pick it and a booking at 09:00 ends at 09:40 with price $70.00."}
+  ]
+}

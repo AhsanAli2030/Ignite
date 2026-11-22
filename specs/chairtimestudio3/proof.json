@@ -1,0 +1,398 @@
+{
+  "gaps": [
+    {
+      "need": "Appointments only inside the dentist's working hours",
+      "why": "workingHours is a recurrence field; steps and predicates cannot test whether a time falls inside a recurrence",
+      "closest": "Booking checks the dentist takes bookings (active), the treatment is bookable online for patients, and that the slot doesn't overlap another live appointment. Working hours are shown by the slot picker only."
+    },
+    {
+      "need": "Appointments only inside the dentist's working hours",
+      "why": "Working hours are a recurrence field; a hook can't expand a recurrence to test a time falls inside it.",
+      "closest": "Overlap prevention is enforced; working hours are stored for the diary and slot picker to use."
+    },
+    {
+      "need": "A dentist can't have two overlapping appointments",
+      "why": "A check-then-write hook can race, and a unique index can only compare exact values, not time ranges. It also counts cancelled rows.",
+      "closest": "A dentist can't have two appointments starting at the same moment (unique on dentist and start). Partial overlaps of different lengths and re-booking a cancelled slot are not covered."
+    },
+    {
+      "need": "Test C7: Dentist not taking bookings cannot be chosen",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Reception moves an appointment",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Visit notes stay with the dentist",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Staff accounts by invitation only",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Staff must use two-factor sign-in",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Dentist hears about new bookings",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Patient closes their account",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Cancel without a reason is refused",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C15: Reception confirms a booking",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C16: Reception checks a patient in",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C17: Reception marks a no-show",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C18: Dentist completes a visit",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C19: Final appointments cannot change",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C23: Dentist sees only their own patients",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C24: Booking takes no payment",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C13: Late cancellation by the patient is refused",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C21: Who sees which appointments",
+      "why": "no route \"me/dentist-profile\": a person's own row is \"me/patient-profile\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 18,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1754,
+        "error": "PATIENT GET patient-profiles: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 4,
+        "error": "list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/appointments?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/appointments?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 189
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 94
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C25",
+        "name": "Treatment must have a sensible duration and price",
+        "ok": false,
+        "ms": 31,
+        "error": "step 4 (GET /chairtimestudio3/treatments/cmwkw6uhz001kd7r9row6v4zr): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/treatments/cmwkw6uhz001kd7r9row6v4zr\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C26",
+        "name": "Only reception sets up treatments and dentists",
+        "ok": false,
+        "ms": 21,
+        "error": "step 2 (GET /chairtimestudio3/treatments/cmwkw6uip001ld7r9kn6vreo4): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/treatments/cmwkw6uip001ld7r9kn6vreo4\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C27",
+        "name": "Patient signs up",
+        "ok": false,
+        "ms": 96,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C2",
+        "name": "Overlapping booking is refused",
+        "ok": false,
+        "ms": 201,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C4",
+        "name": "Cancelled slot can be booked again",
+        "ok": false,
+        "ms": 203,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C30",
+        "name": "Reminder the day before",
+        "ok": false,
+        "ms": 96,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C5",
+        "name": "Booking outside working hours is refused",
+        "ok": false,
+        "ms": 104,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C6",
+        "name": "Booking in the past is refused",
+        "ok": false,
+        "ms": 108,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C8",
+        "name": "Treatment not bookable online",
+        "ok": false,
+        "ms": 108,
+        "error": "step 2 (GET me/patient-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C9",
+        "name": "Booking for someone else",
+        "ok": false,
+        "ms": 197,
+        "error": "step 2 (GET me/patient-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C10",
+        "name": "Patient sees only their own appointments and details",
+        "ok": false,
+        "ms": 199,
+        "error": "step 2 (GET me/patient-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C11",
+        "name": "Patient cancels well ahead",
+        "ok": false,
+        "ms": 103,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C12",
+        "name": "Patient cancels exactly 24 hours ahead",
+        "ok": false,
+        "ms": 95,
+        "error": "find DentistProfile:fullName=Mei Doyle: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Mei%20Doyle&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C1",
+        "name": "Patient books a check-up online",
+        "ok": false,
+        "ms": 6,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C3",
+        "name": "Back-to-back booking is allowed",
+        "ok": false,
+        "ms": 92,
+        "error": "find Treatment:name=Child check-up: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/treatments?q=Child%20check-up&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-17T16:14:05.002Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: PATIENT GET patient-profiles: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/appointments?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Appointment: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/appointments?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Treatment must have a sensible duration and price\" failed: step 4 (GET /chairtimestudio3/treatments/cmwkw6uhz001kd7r9row6v4zr): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/treatments/cmwkw6uhz001kd7r9row6v4zr\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Only reception sets up treatments and dentists\" failed: step 2 (GET /chairtimestudio3/treatments/cmwkw6uip001ld7r9kn6vreo4): expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/treatments/cmwkw6uip001ld7r9kn6vreo4\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Patient signs up\" failed: find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Overlapping booking is refused\" failed: find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Cancelled slot can be booked again\" failed: find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Reminder the day before\" failed: find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Booking outside working hours is refused\" failed: find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Booking in the past is refused\" failed: find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Treatment not bookable online\" failed: step 2 (GET me/patient-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Booking for someone else\" failed: step 2 (GET me/patient-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Patient sees only their own appointments and details\" failed: step 2 (GET me/patient-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Patient cancels well ahead\" failed: find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Patient cancels exactly 24 hours ahead\" failed: find DentistProfile:fullName=Mei Doyle: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Mei%20Doyle&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Patient books a check-up online\" failed: find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/dentist-profiles?q=Dr.%20Elena%20Rossi&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Back-to-back booking is allowed\" failed: find Treatment:name=Child check-up: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/chairtimestudio3/treatments?q=Child%20check-up&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "chairtimestudio3",
+    "database": "chairtimestudio3_proof_mwkw9neiw5",
+    "passed": 0,
+    "failed": 5,
+    "results": [
+      {
+        "id": "C27",
+        "name": "Patient signs up",
+        "ok": false,
+        "ms": 154,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Cancelled slot can be booked again",
+        "ok": false,
+        "ms": 302,
+        "error": "no page offers \"createTreatment\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C30",
+        "name": "Reminder the day before",
+        "ok": false,
+        "ms": 99,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Patient cancels well ahead",
+        "ok": false,
+        "ms": 104,
+        "error": "no page offers \"createTreatment\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C1",
+        "name": "Patient books a check-up online",
+        "ok": false,
+        "ms": 102,
+        "error": "find DentistProfile:fullName=Dr. Elena Rossi: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  }
+}

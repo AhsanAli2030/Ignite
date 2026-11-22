@@ -1,0 +1,1314 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "PawChart Clinic",
+      "kind": "home",
+      "about": "Warm green-and-white front door of the clinic: what we do, our two vets, opening hours, a Book a visit button that sends owners to sign in or join, and a how-it-works strip (register your pets, book a 20-minute slot, keep records and vaccinations in one place).",
+      "custom": true
+    },
+    {
+      "id": "vets-public",
+      "surface": "site",
+      "path": "/our-vets",
+      "title": "Meet our vets",
+      "kind": "list",
+      "entity": "VetProfile",
+      "about": "Public cards of each vet with photo, specialty and working days, with a Book a visit button.",
+      "lead": "The vets who look after your pets, and the days they work.",
+      "empty": "Our vets will appear here soon."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in with one-click demo cards for Maya (owner), Dr Patel (vet) and Sam (front desk)."
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join PawChart",
+      "kind": "auth",
+      "about": "Pet owner sign-up with full name, email, phone and optional emergency contact; lands on My pets and visits."
+    },
+    {
+      "id": "owner-home",
+      "surface": "owner",
+      "path": "/my",
+      "title": "My pets and visits",
+      "roles": "PET_OWNER",
+      "kind": "dashboard",
+      "about": "Owner's home: upcoming visits with reschedule and cancel, my pets as photo cards, vaccinations due soon, any issued bills, and a big Book a visit button.",
+      "custom": true
+    },
+    {
+      "id": "my-pets",
+      "surface": "owner",
+      "path": "/my/pets",
+      "title": "My pets",
+      "roles": "PET_OWNER",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "The owner's own pets with photo, species, breed and age; open one or register a new pet.",
+      "lead": "Every pet you have registered with the clinic.",
+      "empty": "You have not registered a pet yet. Add your first one to book a visit."
+    },
+    {
+      "id": "my-pet",
+      "surface": "owner",
+      "path": "/my/pets/[id]",
+      "title": "Pet",
+      "roles": "PET_OWNER",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "One pet's details with its appointments, medical records and vaccinations listed beneath, plus a Book a visit button for this pet.",
+      "lead": "Details, visit history and vaccinations for this pet."
+    },
+    {
+      "id": "pet-register",
+      "surface": "owner",
+      "path": "/my/pets/new",
+      "title": "Register a pet",
+      "roles": "PET_OWNER",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Form to register a pet: name, species, breed, date of birth, weight and photo.",
+      "lead": "Tell us about your pet so we can keep its records."
+    },
+    {
+      "id": "book-visit",
+      "surface": "owner",
+      "path": "/my/book",
+      "title": "Book a visit",
+      "roles": "PET_OWNER",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Step-by-step booking: pick the pet, the vet and the reason, then choose a free 20-minute slot in the vet's working hours, add notes and confirm. The visit is confirmed straight away.",
+      "lead": "Pick a pet, a vet and a free slot.",
+      "custom": true
+    },
+    {
+      "id": "my-visits",
+      "surface": "owner",
+      "path": "/my/visits",
+      "title": "My visits",
+      "roles": "PET_OWNER",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Owner's appointments with pet, vet, time and status; filter by state; open one to reschedule or cancel.",
+      "lead": "Your upcoming and past visits.",
+      "empty": "No visits yet. Book one for your pet."
+    },
+    {
+      "id": "my-visit",
+      "surface": "owner",
+      "path": "/my/visits/[id]",
+      "title": "Visit for",
+      "roles": "PET_OWNER",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with status timeline; owner can reschedule to another free slot or cancel with a note up to 4 hours before the start.",
+      "lead": "When, who with and what happens next."
+    },
+    {
+      "id": "my-records",
+      "surface": "owner",
+      "path": "/my/records",
+      "title": "Medical records",
+      "roles": "PET_OWNER",
+      "kind": "list",
+      "entity": "MedicalRecord",
+      "about": "Consultation notes for the owner's pets, newest first, filter by pet.",
+      "lead": "What the vet found and prescribed at each visit.",
+      "empty": "No consultation notes yet. They appear after a completed visit."
+    },
+    {
+      "id": "my-record",
+      "surface": "owner",
+      "path": "/my/records/[id]",
+      "title": "Consultation note",
+      "roles": "PET_OWNER",
+      "kind": "record",
+      "entity": "MedicalRecord",
+      "about": "One consultation note: diagnosis, treatment, prescribed medicine and weight.",
+      "lead": "Diagnosis, treatment and medicine from this visit."
+    },
+    {
+      "id": "my-vaccinations",
+      "surface": "owner",
+      "path": "/my/vaccinations",
+      "title": "Vaccinations",
+      "roles": "PET_OWNER",
+      "kind": "list",
+      "entity": "Vaccination",
+      "about": "Vaccines for the owner's pets with date given and next due date; highlights ones due in the next 30 days.",
+      "lead": "Vaccines given to your pets and when the next ones are due.",
+      "empty": "No vaccinations recorded yet."
+    },
+    {
+      "id": "my-bills",
+      "surface": "owner",
+      "path": "/my/bills",
+      "title": "Bills",
+      "roles": "PET_OWNER",
+      "kind": "list",
+      "entity": "Bill",
+      "about": "The owner's issued and paid bills with reference, total and status.",
+      "lead": "Invoices for your visits.",
+      "empty": "No bills yet. Bills show here once the clinic has issued them."
+    },
+    {
+      "id": "my-bill",
+      "surface": "owner",
+      "path": "/my/bills/[id]",
+      "title": "Bill",
+      "roles": "PET_OWNER",
+      "kind": "record",
+      "entity": "Bill",
+      "about": "One bill with its line items, total, issued and paid dates.",
+      "lead": "What was charged for this visit."
+    },
+    {
+      "id": "my-vets",
+      "surface": "owner",
+      "path": "/my/vets",
+      "title": "Our vets",
+      "roles": "PET_OWNER",
+      "kind": "list",
+      "entity": "VetProfile",
+      "about": "Vets with photo, specialty and working days, each with a Book with this vet button.",
+      "lead": "Choose who your pet sees.",
+      "empty": "No vets listed yet."
+    },
+    {
+      "id": "my-profile",
+      "surface": "owner",
+      "path": "/my/profile",
+      "title": "My details",
+      "roles": "PET_OWNER",
+      "kind": "settings",
+      "entity": "Owner",
+      "about": "Edit full name, phone and emergency contact; shows email and no-show count.",
+      "lead": "Your contact details for reminders and bills."
+    },
+    {
+      "id": "my-notifications",
+      "surface": "owner",
+      "path": "/my/notifications",
+      "title": "Messages from the clinic",
+      "roles": "PET_OWNER",
+      "kind": "inbox",
+      "about": "Notices about moved or cancelled visits, vaccination reminders, appointment reminders and issued bills."
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "clinic",
+      "path": "/clinic/overview",
+      "title": "Clinic overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "KPIs for the clinic: visits this week by state, no-shows, new pets registered, bills issued versus paid, with charts of visits per vet and per reason.",
+      "custom": true
+    },
+    {
+      "id": "vet-home",
+      "surface": "clinic",
+      "path": "/clinic/my-day",
+      "title": "My day",
+      "roles": "VET",
+      "kind": "dashboard",
+      "about": "Vet's day: today's queue in time order with checked-in pets first, start consultation, write record, complete visit, plus vaccinations due soon.",
+      "custom": true
+    },
+    {
+      "id": "front-desk-home",
+      "surface": "clinic",
+      "path": "/clinic/front-desk",
+      "title": "Front desk",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Today's arrivals to check in or mark no-show, completed visits waiting for a bill, draft bills to issue, and vaccinations due soon.",
+      "custom": true
+    },
+    {
+      "id": "diary",
+      "surface": "clinic",
+      "path": "/clinic/diary",
+      "title": "Clinic diary",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "Day view with a column per vet showing 20-minute slots; front desk can check in, move to another vet or slot, cancel or mark no-show; vets see their column and open consultations.",
+      "custom": true
+    },
+    {
+      "id": "appointments",
+      "surface": "clinic",
+      "path": "/clinic/appointments",
+      "title": "Appointments",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All appointments with pet, owner, vet, time, reason and status; filter by state, vet and date, search by pet; front desk has a Book for an owner button.",
+      "lead": "Every visit in the diary, past and future.",
+      "empty": "No appointments match. Book one for an owner."
+    },
+    {
+      "id": "appointment",
+      "surface": "clinic",
+      "path": "/clinic/appointments/[id]",
+      "title": "Appointment",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment with timeline and the moves each role may make: check in, start consultation, complete, reschedule, cancel, mark no-show; shows its medical record and bill.",
+      "lead": "One visit and the next step for it."
+    },
+    {
+      "id": "appointment-new",
+      "surface": "clinic",
+      "path": "/clinic/appointments/new",
+      "title": "Book for an owner",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Front desk booking form: pet, vet, free slot, reason and notes.",
+      "lead": "Book a visit on behalf of an owner who rang or walked in."
+    },
+    {
+      "id": "write-record",
+      "surface": "clinic",
+      "path": "/clinic/appointments/[id]/record",
+      "title": "Write medical record",
+      "roles": "VET",
+      "kind": "form",
+      "entity": "MedicalRecord",
+      "about": "Consultation screen for the vet: pet summary with past notes and vaccines on one side, form for diagnosis, treatment, prescribed medicine and weight on the other, then complete the visit.",
+      "lead": "Write up this consultation.",
+      "custom": true
+    },
+    {
+      "id": "pets",
+      "surface": "clinic",
+      "path": "/clinic/pets",
+      "title": "Pets",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Pet",
+      "about": "All pets with photo, species, breed, age and owner; search by name or owner.",
+      "lead": "Every pet registered at the clinic.",
+      "empty": "No pets registered yet."
+    },
+    {
+      "id": "pet",
+      "surface": "clinic",
+      "path": "/clinic/pets/[id]",
+      "title": "Pet",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Pet",
+      "about": "Pet details with medical records, vaccinations and appointments beneath; vets can record a vaccination, front desk can book a visit.",
+      "lead": "Full history for this pet."
+    },
+    {
+      "id": "pet-new",
+      "surface": "clinic",
+      "path": "/clinic/pets/new",
+      "title": "Register a pet",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Pet",
+      "about": "Form to register a pet for a chosen owner.",
+      "lead": "Register a pet for an owner at the desk."
+    },
+    {
+      "id": "owners",
+      "surface": "clinic",
+      "path": "/clinic/owners",
+      "title": "Owners",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Owner",
+      "about": "Owners with phone, email and no-show count; search by name, phone or email.",
+      "lead": "Pet owners, their contact details and no-show history.",
+      "empty": "No owners have registered yet."
+    },
+    {
+      "id": "owner",
+      "surface": "clinic",
+      "path": "/clinic/owners/[id]",
+      "title": "Owner",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Owner",
+      "about": "Owner contact details and emergency contact, no-show count, and their pets.",
+      "lead": "Contact details, pets and visit history."
+    },
+    {
+      "id": "medical-records",
+      "surface": "clinic",
+      "path": "/clinic/records",
+      "title": "Medical records",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "MedicalRecord",
+      "about": "All consultation notes with pet, visit date, diagnosis and the vet who wrote it; search by diagnosis or pet.",
+      "lead": "Consultation notes across all pets.",
+      "empty": "No consultation notes written yet."
+    },
+    {
+      "id": "medical-record",
+      "surface": "clinic",
+      "path": "/clinic/records/[id]",
+      "title": "Consultation note",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "MedicalRecord",
+      "about": "One note with diagnosis, treatment, medicine, weight, linked appointment and vet.",
+      "lead": "The full note for this visit."
+    },
+    {
+      "id": "vaccinations",
+      "surface": "clinic",
+      "path": "/clinic/vaccinations",
+      "title": "Vaccinations",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Vaccination",
+      "about": "All vaccinations with pet, vaccine, date given, next due and batch number; filter by due date.",
+      "lead": "Every vaccine given and when the next is due.",
+      "empty": "No vaccinations recorded yet."
+    },
+    {
+      "id": "vaccination-new",
+      "surface": "clinic",
+      "path": "/clinic/vaccinations/new",
+      "title": "Record a vaccination",
+      "roles": "VET",
+      "kind": "form",
+      "entity": "Vaccination",
+      "about": "Form for pet, vaccine, date given, booster interval, optional override of next due date, batch number.",
+      "lead": "Log a vaccine given today; the next due date is worked out from the interval."
+    },
+    {
+      "id": "vaccinations-due",
+      "surface": "clinic",
+      "path": "/clinic/vaccinations-due",
+      "title": "Vaccinations due",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "dashboard",
+      "entity": "Vaccination",
+      "about": "Report of pets with a vaccine due in the next 30 days: vaccine, next due date, owner name and phone, sorted by due date, so the desk can call.",
+      "custom": true
+    },
+    {
+      "id": "bills",
+      "surface": "clinic",
+      "path": "/clinic/bills",
+      "title": "Bills",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Bill",
+      "about": "All bills with reference, owner, total and status; filter by state; link to the all-charges list of bill lines.",
+      "lead": "Invoices for visits, from draft to paid.",
+      "empty": "No bills yet. Create one from a completed visit."
+    },
+    {
+      "id": "bill",
+      "surface": "clinic",
+      "path": "/clinic/bills/[id]",
+      "title": "Bill",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Bill",
+      "about": "Bill with its line items and total; front desk can add or change lines, issue, mark paid or void with a note.",
+      "lead": "Line items, total and the next step."
+    },
+    {
+      "id": "bill-line-new",
+      "surface": "clinic",
+      "path": "/clinic/bills/[id]/add-line",
+      "title": "Add a bill line",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "BillLine",
+      "about": "Form for description, quantity, unit price and optional linked vaccination.",
+      "lead": "Add the exam or a vaccine to this bill."
+    },
+    {
+      "id": "bill-lines",
+      "surface": "clinic",
+      "path": "/clinic/bill-lines",
+      "title": "Bill lines",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "BillLine",
+      "about": "All charges with bill, description, quantity, unit price and amount.",
+      "lead": "Every charge across bills.",
+      "empty": "No bill lines yet."
+    },
+    {
+      "id": "bill-line-edit",
+      "surface": "clinic",
+      "path": "/clinic/bill-lines/[id]",
+      "title": "Change a bill line",
+      "roles": "FRONT_DESK",
+      "kind": "form",
+      "entity": "BillLine",
+      "about": "Edit description, quantity and unit price of one line.",
+      "lead": "Correct a charge while the bill is still a draft."
+    },
+    {
+      "id": "vets",
+      "surface": "clinic",
+      "path": "/clinic/vets",
+      "title": "Our vets",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "VetProfile",
+      "about": "Vets with photo, specialty and working days.",
+      "lead": "The vets whose diaries owners can book into.",
+      "empty": "No vets added yet."
+    },
+    {
+      "id": "vet-edit",
+      "surface": "clinic",
+      "path": "/clinic/vets/[id]",
+      "title": "Vet profile",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "VetProfile",
+      "about": "Edit a vet's profile and working days, which set bookable slots.",
+      "lead": "Name, specialty, photo and the days this vet works."
+    },
+    {
+      "id": "vet-new",
+      "surface": "clinic",
+      "path": "/clinic/vets/new",
+      "title": "Add a vet",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "VetProfile",
+      "about": "Create a vet profile with working days.",
+      "lead": "Add a vet so owners can book into their diary."
+    },
+    {
+      "id": "clinic-notifications",
+      "surface": "clinic",
+      "path": "/clinic/notifications",
+      "title": "Notifications",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "inbox",
+      "about": "Staff notices such as cancelled and moved visits."
+    },
+    {
+      "id": "clinic-settings",
+      "surface": "clinic",
+      "path": "/clinic/settings",
+      "title": "My settings",
+      "roles": "VET|FRONT_DESK|ADMIN",
+      "kind": "settings",
+      "about": "Account settings for staff: profile and password.",
+      "lead": "Your name, password and display preferences."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "owner": {
+      "layout": "account",
+      "access": "PET_OWNER",
+      "basePath": "/my",
+      "home": "owner-home",
+      "menu": "owner"
+    },
+    "clinic": {
+      "layout": "console",
+      "access": "VET|FRONT_DESK|ADMIN",
+      "basePath": "/clinic",
+      "home": "diary",
+      "menu": "clinic"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Our vets",
+        "page": "vets-public"
+      }
+    ],
+    "notifications": {
+      "roles": "PET_OWNER",
+      "page": "my-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "PawPrint"
+        },
+        {
+          "label": "Join the clinic",
+          "page": "join",
+          "icon": "HeartHandshake"
+        }
+      ],
+      "byRole": {
+        "PET_OWNER": [
+          {
+            "label": "My pets and visits",
+            "page": "owner-home",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book-visit",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My bills",
+            "page": "my-bills",
+            "icon": "Receipt"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "VET": [
+          {
+            "label": "My day",
+            "page": "vet-home",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Clinic diary",
+            "page": "diary",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My settings",
+            "page": "clinic-settings",
+            "icon": "Settings"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Front desk",
+            "page": "front-desk-home",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Clinic diary",
+            "page": "diary",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Bills",
+            "page": "bills",
+            "icon": "Receipt"
+          },
+          {
+            "label": "My settings",
+            "page": "clinic-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Clinic overview",
+            "page": "admin-dashboard",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Our vets",
+            "page": "vets",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "My settings",
+            "page": "clinic-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© PawChart Clinic",
+    "about": "A friendly independent vet clinic: book visits, keep your pets' records and vaccinations in one place.",
+    "columns": [
+      {
+        "title": "The clinic",
+        "links": [
+          {
+            "label": "Meet our vets",
+            "page": "vets-public"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Join",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "owner": [
+      {
+        "label": "My pets",
+        "items": [
+          {
+            "label": "Home",
+            "page": "owner-home",
+            "icon": "House"
+          },
+          {
+            "label": "Pets",
+            "page": "my-pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book-visit",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Visits",
+            "page": "my-visits",
+            "icon": "CalendarCheck"
+          }
+        ]
+      },
+      {
+        "label": "Health and bills",
+        "items": [
+          {
+            "label": "Medical records",
+            "page": "my-records",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Vaccinations",
+            "page": "my-vaccinations",
+            "icon": "Syringe"
+          },
+          {
+            "label": "Bills",
+            "page": "my-bills",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Our vets",
+            "page": "my-vets",
+            "icon": "Stethoscope"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Clinic messages",
+            "page": "my-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "clinic": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "My day",
+            "page": "vet-home",
+            "icon": "Stethoscope",
+            "roles": "VET"
+          },
+          {
+            "label": "Front desk",
+            "page": "front-desk-home",
+            "icon": "ConciergeBell",
+            "roles": "FRONT_DESK",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "CHECKED_IN"
+              ]
+            }
+          },
+          {
+            "label": "Overview",
+            "page": "admin-dashboard",
+            "icon": "ChartNoAxesCombined",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "Clinic diary",
+            "page": "diary",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "CalendarCheck"
+          }
+        ]
+      },
+      {
+        "label": "Patients",
+        "items": [
+          {
+            "label": "Pets",
+            "page": "pets",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Owners",
+            "page": "owners",
+            "icon": "Users"
+          },
+          {
+            "label": "Medical records",
+            "page": "medical-records",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Vaccinations",
+            "page": "vaccinations",
+            "icon": "Syringe"
+          },
+          {
+            "label": "Due in 30 days",
+            "page": "vaccinations-due",
+            "icon": "BellRing"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Bills",
+            "page": "bills",
+            "icon": "Receipt",
+            "roles": "FRONT_DESK|ADMIN",
+            "badge": {
+              "entity": "Bill",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Our vets",
+            "page": "vets",
+            "icon": "BriefcaseMedical"
+          },
+          {
+            "label": "Notifications",
+            "page": "clinic-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My settings",
+            "page": "clinic-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Owner": {
+        "name": "Owner",
+        "plural": "Owners",
+        "icon": "Users"
+      },
+      "Pet": {
+        "name": "Pet",
+        "plural": "Pets",
+        "icon": "PawPrint"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "MedicalRecord": {
+        "name": "Medical record",
+        "plural": "Medical records",
+        "icon": "ClipboardList"
+      },
+      "Vaccination": {
+        "name": "Vaccination",
+        "plural": "Vaccinations",
+        "icon": "Syringe"
+      },
+      "VetProfile": {
+        "name": "Vet",
+        "plural": "Vets",
+        "icon": "Stethoscope"
+      },
+      "Bill": {
+        "name": "Bill",
+        "plural": "Bills",
+        "icon": "Receipt"
+      },
+      "BillLine": {
+        "name": "Bill line",
+        "plural": "Bill lines",
+        "icon": "ListOrdered"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "Booked in",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "customerText": "We have you in the waiting room",
+          "icon": "DoorOpen"
+        },
+        "IN_CONSULTATION": {
+          "text": "In consultation",
+          "tone": "warning",
+          "customerText": "With the vet now",
+          "icon": "Stethoscope"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Visit done",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CalendarX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed visit",
+          "icon": "UserX"
+        }
+      },
+      "billFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "FilePen"
+        },
+        "ISSUED": {
+          "text": "Issued",
+          "tone": "warning",
+          "customerText": "Awaiting payment",
+          "icon": "Send"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "customerText": "Paid, thank you",
+          "icon": "BadgeCheck"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Pet.species": {
+        "DOG": {
+          "text": "Dog",
+          "icon": "Dog"
+        },
+        "CAT": {
+          "text": "Cat",
+          "icon": "Cat"
+        },
+        "RABBIT": {
+          "text": "Rabbit",
+          "icon": "Rabbit"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "PawPrint"
+        }
+      },
+      "Appointment.reason": {
+        "CHECK_UP": {
+          "text": "Check-up"
+        },
+        "VACCINATION": {
+          "text": "Vaccination",
+          "icon": "Syringe"
+        },
+        "ILLNESS_OR_INJURY": {
+          "text": "Illness or injury"
+        },
+        "FOLLOW_UP": {
+          "text": "Follow-up"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      }
+    },
+    "fields": {
+      "Pet.weightKg": "Weight (kg)",
+      "Vaccination.nextDueOn": "Next due",
+      "Vaccination.intervalMonths": "Booster interval (months)",
+      "Owner.noShowCount": "No-shows",
+      "Bill.totalAmount": "Total"
+    },
+    "formats": {
+      "Pet.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "VetProfile.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "Pet.owner": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "PET_OWNER": "owner-home",
+      "VET": "vet-home",
+      "FRONT_DESK": "front-desk-home",
+      "ADMIN": "admin-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "VetProfile": {
+      "api": {
+        "list": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "fullName",
+          "specialty",
+          "workingDays"
+        ],
+        "form": [
+          "fullName",
+          "specialty",
+          "workingDays",
+          "photo"
+        ],
+        "search": [
+          "fullName",
+          "specialty"
+        ],
+        "public": [
+          "fullName",
+          "specialty",
+          "workingDays",
+          "photo"
+        ]
+      }
+    },
+    "Owner": {
+      "api": {
+        "list": "VET|FRONT_DESK|ADMIN",
+        "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "PET_OWNER|FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "phone",
+          "email",
+          "noShowCount"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "emergencyContact"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "pets": [
+            "name",
+            "species",
+            "breed"
+          ]
+        }
+      }
+    },
+    "Pet": {
+      "api": {
+        "list": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "create": "PET_OWNER|FRONT_DESK|ADMIN",
+        "update": "PET_OWNER|FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "species",
+          "breed",
+          "owner"
+        ],
+        "form": [
+          "name",
+          "species",
+          "breed",
+          "dateOfBirth",
+          "weightKg",
+          "photo",
+          "owner"
+        ],
+        "search": [
+          "name",
+          "breed"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "startsAt",
+            "vet",
+            "reason"
+          ],
+          "medicalRecords": [
+            "visitDate",
+            "diagnosis"
+          ],
+          "vaccinations": [
+            "vaccine",
+            "givenOn",
+            "nextDueOn"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "create": "PET_OWNER|FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "startsAt",
+          "pet",
+          "vet",
+          "reason"
+        ],
+        "form": [
+          "pet",
+          "vet",
+          "startsAt",
+          "reason",
+          "notes"
+        ],
+        "search": [
+          "notes"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "MedicalRecord": {
+      "api": {
+        "list": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "create": "VET|ADMIN",
+        "update": "VET|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "visitDate",
+          "pet",
+          "diagnosis",
+          "writtenBy"
+        ],
+        "form": [
+          "pet",
+          "appointment",
+          "visitDate",
+          "diagnosis",
+          "treatment",
+          "prescribedMedicine",
+          "weightKg"
+        ],
+        "search": [
+          "diagnosis",
+          "treatment"
+        ],
+        "dateField": "visitDate"
+      }
+    },
+    "Vaccination": {
+      "api": {
+        "list": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN",
+        "create": "VET|ADMIN",
+        "update": "VET|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "pet",
+          "vaccine",
+          "givenOn",
+          "nextDueOn"
+        ],
+        "form": [
+          "pet",
+          "vaccine",
+          "givenOn",
+          "intervalMonths",
+          "nextDueOn",
+          "batchNumber"
+        ],
+        "search": [
+          "vaccine",
+          "batchNumber"
+        ],
+        "dateField": "nextDueOn",
+        "filters": {
+          "dueFrom": {
+            "field": "nextDueOn",
+            "op": "gte"
+          },
+          "dueTo": {
+            "field": "nextDueOn",
+            "op": "lte"
+          }
+        }
+      }
+    },
+    "Bill": {
+      "api": {
+        "list": "PET_OWNER|FRONT_DESK|ADMIN",
+        "detail": "PET_OWNER|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "owner",
+          "totalAmount",
+          "issuedOn"
+        ],
+        "form": [
+          "appointment",
+          "notes"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "issuedOn"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "description",
+            "quantity",
+            "unitPrice",
+            "amount"
+          ]
+        }
+      }
+    },
+    "BillLine": {
+      "api": {
+        "list": "FRONT_DESK|ADMIN",
+        "detail": "FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "FRONT_DESK|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "bill",
+          "description",
+          "quantity",
+          "unitPrice",
+          "amount"
+        ],
+        "form": [
+          "bill",
+          "description",
+          "quantity",
+          "unitPrice",
+          "vaccination"
+        ],
+        "search": [
+          "description"
+        ]
+      }
+    }
+  }
+}

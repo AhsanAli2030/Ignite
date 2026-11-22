@@ -1,0 +1,289 @@
+{
+  "gaps": [
+    {
+      "need": "When a repeating item is marked bought, create the next one on its next repeat date.",
+      "why": "The expression language has no way to read a recurrence value and work out its next date.",
+      "closest": "Items keep their repeat field, but marking one bought does not create the next item. The owner can use \"Back to list\" or add the next item by hand. Overdue is also not stored. It is the same test as \"still To buy and buy-on date before today\", which a list filter can apply."
+    },
+    {
+      "need": "Test C1: Owner adds an item",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: Item without a name or date is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C3: Bad quantity or price refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C4: List is soonest first",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C5: Reminders the day before and on the day",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: No reminder once bought",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Overdue items are highlighted",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Repeating item adds the next one",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C11: No duplicate next item after reopen",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Owner edits an item",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C17: Owner deletes an item",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: History is most recent first",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Owner invites a helper",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Owner removes a helper",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Helper can't invite or get reminders",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 10,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 249
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list GymItem: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list GymItem: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C8",
+        "name": "Owner marks bought with actual price",
+        "ok": false,
+        "ms": 7,
+        "error": "find GymItem:name=Whey protein, 2kg chocolate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C9",
+        "name": "Marking bought without a price",
+        "ok": false,
+        "ms": 3,
+        "error": "find GymItem:name=Lifting straps: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Owner skips an item",
+        "ok": false,
+        "ms": 3,
+        "error": "find GymItem:name=Lifting straps: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Owner puts an item back on the list",
+        "ok": false,
+        "ms": 2,
+        "error": "find GymItem:name=Creatine monohydrate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Can't skip a bought item",
+        "ok": false,
+        "ms": 3,
+        "error": "find GymItem:name=New running shoes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C16",
+        "name": "Can't reopen a To buy item",
+        "ok": false,
+        "ms": 3,
+        "error": "find GymItem:name=Whey protein, 2kg chocolate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Helper marks an item bought",
+        "ok": false,
+        "ms": 3,
+        "error": "find GymItem:name=Whey protein, 2kg chocolate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Helper can't skip or reopen",
+        "ok": false,
+        "ms": 4,
+        "error": "find GymItem:name=Whey protein, 2kg chocolate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-17T20:03:32.834Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list GymItem: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list GymItem: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Owner marks bought with actual price\" failed: find GymItem:name=Whey protein, 2kg chocolate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Marking bought without a price\" failed: find GymItem:name=Lifting straps: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Owner skips an item\" failed: find GymItem:name=Lifting straps: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Owner puts an item back on the list\" failed: find GymItem:name=Creatine monohydrate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Can't skip a bought item\" failed: find GymItem:name=New running shoes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Can't reopen a To buy item\" failed: find GymItem:name=Whey protein, 2kg chocolate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Helper marks an item bought\" failed: find GymItem:name=Whey protein, 2kg chocolate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Helper can't skip or reopen\" failed: find GymItem:name=Whey protein, 2kg chocolate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "gymbuyreminder",
+    "database": "gymbuyreminder_proof_mwl4hiykw",
+    "passed": 0,
+    "failed": 4,
+    "results": [
+      {
+        "id": "C8",
+        "name": "Owner marks bought with actual price",
+        "ok": false,
+        "ms": 224,
+        "error": "find GymItem:name=Whey protein, 2kg chocolate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Owner skips an item",
+        "ok": false,
+        "ms": 6,
+        "error": "find GymItem:name=Lifting straps: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Owner puts an item back on the list",
+        "ok": false,
+        "ms": 8,
+        "error": "find GymItem:name=Creatine monohydrate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Helper marks an item bought",
+        "ok": false,
+        "ms": 108,
+        "error": "find GymItem:name=Whey protein, 2kg chocolate: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  }
+}

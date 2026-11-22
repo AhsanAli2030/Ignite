@@ -1,0 +1,172 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Salary and salary reviews are visible and editable by HR only; line managers and employees never see pay, not even their own salary review.", "kind": "permission", "mechanism": "capability", "why": "Brief rule: pay is confidential to HR."},
+    {"id": "R2", "text": "Line managers give a performance rating only for their own direct reports; the reviewer on a performance review must be the employee's manager.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule: managers rate their direct reports only."},
+    {"id": "R3", "text": "Only HR can propose, approve and apply a salary review; line managers cannot propose salary changes.", "kind": "permission", "mechanism": "capability", "why": "Brief lifecycle: all salary review moves are HR only."},
+    {"id": "R4", "text": "Publishing a policy version creates one sign-off for every current employee (Onboarding, Active or On leave; not Left) for that version.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule: everyone must sign each new version."},
+    {"id": "R5", "text": "Each sign-off is due 14 days after the policy was published.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule: sign-off due 14 days after publishing."},
+    {"id": "R6", "text": "HR sees every employee who has not signed the current version of a policy after its due date as overdue, with how many days overdue.", "kind": "computation", "mechanism": "capability", "why": "Brief rule: HR chases unsigned sign-offs after 14 days."},
+    {"id": "R7", "text": "Only a signature on the latest published version of a policy counts; signing an earlier version does not count for a newer one.", "kind": "validation", "mechanism": "workflow", "why": "Brief: each new version must be signed again by everyone."},
+    {"id": "R8", "text": "A published policy's text and version cannot be edited; a change is made as a new draft with a higher version number, which is published in turn.", "kind": "validation", "mechanism": "workflow", "why": "A signature must refer to the exact text that was signed."},
+    {"id": "R9", "text": "A policy version is a whole number of at least 1.", "kind": "validation", "mechanism": "capability", "why": "Versions are counted 1, 2, 3."},
+    {"id": "R10", "text": "Signing a policy needs a drawn signature; it records the time signed and the version signed, and a signed sign-off cannot be changed.", "kind": "validation", "mechanism": "workflow", "why": "Brief: employees sign by drawing their signature."},
+    {"id": "R11", "text": "Only the employee a sign-off belongs to can sign it.", "kind": "permission", "mechanism": "capability", "why": "Nobody can sign on someone else's behalf."},
+    {"id": "R12", "text": "Ticking several employees in the people list and choosing Assign training creates one training assignment per ticked person, in Assigned, with HR as Assigned by.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule: bulk training assignment."},
+    {"id": "R13", "text": "A training assignment can be marked completed by the employee it belongs to or by HR, and nobody else.", "kind": "permission", "mechanism": "capability", "why": "Brief lifecycle: employee or HR completes training."},
+    {"id": "R14", "text": "HR can send a submitted performance review back to the line manager only with a note saying what to fix; it returns to Draft and the manager redoes the rating and resubmits.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: send back with a note."},
+    {"id": "R15", "text": "HR can complete a performance review only when it is Submitted; a completed review cannot be changed.", "kind": "validation", "mechanism": "capability", "why": "Brief lifecycle: Completed is final and follows Submitted."},
+    {"id": "R16", "text": "A performance review cannot be submitted without a rating from 1 to 5.", "kind": "validation", "mechanism": "workflow", "why": "Submitting is giving the rating."},
+    {"id": "R17", "text": "An employee has at most one performance review per review cycle.", "kind": "validation", "mechanism": "capability", "why": "One rating per person per cycle."},
+    {"id": "R18", "text": "A proposed salary must be greater than zero.", "kind": "validation", "mechanism": "capability", "why": "A pay of zero or less is a typing error."},
+    {"id": "R19", "text": "A salary review can be edited only while Draft or Proposed; once Approved or Applied its numbers are locked.", "kind": "validation", "mechanism": "workflow", "why": "Approved pay must not change after approval."},
+    {"id": "R20", "text": "An employee has at most one salary review per review cycle.", "kind": "validation", "mechanism": "capability", "why": "The grid holds one row per person per cycle."},
+    {"id": "R21", "text": "Applying an approved salary review sets the employee's salary to the proposed salary.", "kind": "automation", "mechanism": "workflow", "why": "Brief move 'Apply to salary'."},
+    {"id": "R22", "text": "Employees see only their own profile, performance reviews, policy sign-offs, onboarding tasks and training.", "kind": "permission", "mechanism": "capability", "why": "Employees' records are private to them and HR."},
+    {"id": "R23", "text": "Line managers see their own records plus their direct reports' onboarding tasks, performance reviews, training and leave; not other teams'.", "kind": "permission", "mechanism": "capability", "why": "Brief: managers see their team."},
+    {"id": "R24", "text": "Only HR creates and edits employee records and moves an employee's status; Left is final.", "kind": "permission", "mechanism": "capability", "why": "Brief lifecycle: employee moves are HR only."},
+    {"id": "R25", "text": "An employee cannot be their own manager.", "kind": "validation", "mechanism": "workflow", "why": "The org chart must be a tree."},
+    {"id": "R26", "text": "Each employee's work email is unique.", "kind": "validation", "mechanism": "capability", "why": "One record per person."},
+    {"id": "R27", "text": "Only the new starter an onboarding task belongs to can submit it, and only HR can confirm it done; answers cannot be changed after submitting.", "kind": "permission", "mechanism": "workflow", "why": "Brief lifecycle: employee submits, HR confirms."},
+    {"id": "R28", "text": "A leave or training day's end date cannot be before its start date.", "kind": "validation", "mechanism": "workflow", "why": "A period must run forwards."},
+    {"id": "R29", "text": "Headcount counts employees who are Onboarding, Active or On leave; people who have Left are not counted.", "kind": "computation", "mechanism": "capability", "why": "Weekly HR summary and dashboard headcount."},
+    {"id": "R30", "text": "When a policy sign-off or an onboarding form is assigned to an employee, the employee gets an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R31", "text": "When a sign-off is still unsigned after its due date, HR and the employee's line manager get an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R32", "text": "When a performance review is created awaiting a rating, the reviewing line manager gets an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R33", "text": "When a training is assigned, the employee gets an in-app notification.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R34", "text": "When HR sends a performance review back, the line manager gets an in-app notification with HR's note.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R35", "text": "Everyone can see the org chart of current employees with name, job title and department, but never salary.", "kind": "permission", "mechanism": "capability", "why": "Brief: org chart for all roles; pay is HR only."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Sign-off due date (day number)", "formula": "publishedOn + 14", "examples": [
+      {"given": {"publishedOn": 306}, "expect": 320},
+      {"given": {"publishedOn": 0}, "expect": 14}
+    ]},
+    {"id": "K2", "name": "Days overdue", "formula": "max(0, today - dueDate)", "examples": [
+      {"given": {"today": 321, "dueDate": 320}, "expect": 1},
+      {"given": {"today": 320, "dueDate": 320}, "expect": 0},
+      {"given": {"today": 315, "dueDate": 320}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Policy sign-off rate (%)", "formula": "round(signed * 100 / max(total, 1))", "examples": [
+      {"given": {"signed": 120, "total": 150}, "expect": 80},
+      {"given": {"signed": 0, "total": 0}, "expect": 0},
+      {"given": {"signed": 149, "total": 150}, "expect": 99}
+    ]},
+    {"id": "K4", "name": "Salary change (cents)", "formula": "proposedSalary - currentSalary", "examples": [
+      {"given": {"proposedSalary": 5250000, "currentSalary": 5000000}, "expect": 250000},
+      {"given": {"proposedSalary": 5000000, "currentSalary": 5000000}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Salary change (%, one decimal)", "formula": "round((proposedSalary - currentSalary) * 1000 / currentSalary) / 10", "examples": [
+      {"given": {"proposedSalary": 5250000, "currentSalary": 5000000}, "expect": 5},
+      {"given": {"proposedSalary": 6200000, "currentSalary": 6000000}, "expect": 3.3},
+      {"given": {"proposedSalary": 4500000, "currentSalary": 4500000}, "expect": 0}
+    ]},
+    {"id": "K6", "name": "Headcount", "formula": "onboarding + active + onLeave", "examples": [
+      {"given": {"onboarding": 5, "active": 140, "onLeave": 5}, "expect": 150},
+      {"given": {"onboarding": 0, "active": 0, "onLeave": 0}, "expect": 0}
+    ]},
+    {"id": "K7", "name": "Performance review progress (%)", "formula": "round(completed * 100 / max(total, 1))", "examples": [
+      {"given": {"completed": 45, "total": 150}, "expect": 30},
+      {"given": {"completed": 1, "total": 3}, "expect": 33},
+      {"given": {"completed": 0, "total": 0}, "expect": 0}
+    ]},
+    {"id": "K8", "name": "Leave or training length (days)", "formula": "endDate - startDate + 1", "examples": [
+      {"given": {"startDate": 10, "endDate": 14}, "expect": 5},
+      {"given": {"startDate": 10, "endDate": 10}, "expect": 1}
+    ]},
+    {"id": "K9", "name": "Training assignments created", "formula": "selectedEmployees", "examples": [
+      {"given": {"selectedEmployees": 4}, "expect": 4},
+      {"given": {"selectedEmployees": 1}, "expect": 1}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "HR",
+      "title": "Publish a policy version and chase who hasn't signed",
+      "steps": ["Write the policy in the formatted editor", "Publish it", "Open the sign-off tracker", "See who is overdue and by how many days"],
+      "cases": ["C1", "C2", "C6", "C7", "C8", "C9", "C10", "C11"]
+    },
+    {
+      "id": "J2",
+      "role": "HR",
+      "title": "Run the salary review in the grid",
+      "steps": ["Open the salary review grid for the cycle", "Edit proposed salaries for many people", "Propose and approve", "Apply to salary"],
+      "cases": ["C12", "C13", "C14", "C15", "C16", "C17", "C18", "C19"]
+    },
+    {"id": "J3", "role": "HR", "title": "Assign training to several people at once", "steps": ["Open People", "Tick several employees", "Choose Assign training and enter title and due date"], "cases": [
+      "C28",
+      "C29"
+    ]},
+    {"id": "J4", "role": "HR", "title": "Complete or send back performance reviews", "steps": ["Create reviews for the cycle", "Open a submitted review", "Send it back with a note or complete it"], "cases": [
+      "C23",
+      "C24",
+      "C25",
+      "C27",
+      "C38"
+    ]},
+    {
+      "id": "J5",
+      "role": "HR",
+      "title": "Onboard a new starter",
+      "steps": ["Build an onboarding form by dragging fields", "Add the new starter", "Assign the form", "Confirm the submitted form", "Complete onboarding"],
+      "cases": ["C30", "C31", "C32", "C35", "C36", "C37", "C39"]
+    },
+    {"id": "J6", "role": "LINE_MANAGER", "title": "Rate my direct reports", "steps": ["Open My team", "Open a review waiting for a rating", "Choose a rating 1-5 and comment", "Submit"], "cases": [
+      "C20",
+      "C21",
+      "C22",
+      "C24",
+      "C38"
+    ]},
+    {"id": "J7", "role": "LINE_MANAGER", "title": "Check who in my team is away", "steps": ["Open the leave and training calendar", "Click a day to see names"], "cases": ["C33", "C34"]},
+    {"id": "J8", "role": "EMPLOYEE", "title": "Sign a policy", "steps": ["Open Policies to sign", "Read the current version", "Draw signature and sign"], "cases": ["C3", "C4", "C5", "C9"]},
+    {"id": "J9", "role": "EMPLOYEE", "title": "Fill in my onboarding form", "steps": ["Open My home", "Open the onboarding form", "Answer the questions and submit"], "cases": ["C30", "C31", "C32"]},
+    {"id": "J10", "role": "EMPLOYEE", "title": "See my own reviews, training and the org chart", "steps": ["Open my performance reviews", "Mark a training completed", "Browse the org chart"], "cases": [
+      "C26",
+      "C29",
+      "C40"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Publishing a policy creates a sign-off for every current employee", "rules": ["R4", "R5", "R30"], "kind": "happy", "expect": "There are 152 employee records, 2 of them Left. Priya publishes 'Code of Conduct' version 2 on 2026-11-02. Exactly 150 sign-offs exist for version 2, none for the 2 Left employees, each due 2026-11-16 and unsigned, and each of the 150 employees has a notification."},
+    {"id": "C2", "title": "New starter in onboarding also gets a sign-off", "rules": ["R4"], "kind": "edge", "expect": "Sam is Onboarding when the policy is published; Sam has an unsigned sign-off for version 2 due 2026-11-16."},
+    {"id": "C3", "title": "Employee signs a policy with a drawn signature", "rules": ["R10", "R7"], "kind": "happy", "expect": "Sam draws a signature and signs version 2; the sign-off shows signed-at time, version signed 2, and Sam no longer appears on the unsigned list."},
+    {"id": "C4", "title": "Signing without a signature is refused", "rules": ["R10"], "kind": "refusal", "expect": "Sam presses Sign without drawing; signing is refused and the sign-off stays unsigned. A signed sign-off cannot be signed again or changed."},
+    {"id": "C5", "title": "Someone else cannot sign my sign-off", "rules": ["R11"], "kind": "refusal", "expect": "Marcus tries to sign Sam's sign-off; it is refused and stays unsigned."},
+    {"id": "C6", "title": "Overdue sign-offs on the tracker", "rules": ["R6", "R31"], "kind": "happy", "expect": "On 2026-11-17, 120 of 150 have signed version 2. The tracker shows 30 overdue, each 1 day overdue; sign-off rate is 80%. HR and each unsigned employee's line manager are notified."},
+    {"id": "C7", "title": "Not overdue on the due date itself", "rules": ["R6"], "kind": "edge", "expect": "On 2026-11-16 the 30 unsigned sign-offs show as pending with 0 days overdue and no overdue notification is sent yet."},
+    {"id": "C8", "title": "Signed people never appear overdue", "rules": ["R6", "R31"], "kind": "edge", "expect": "An employee who signed on 2026-11-16 does not appear on the overdue list on 2026-11-20 and no reminder is sent about them."},
+    {"id": "C9", "title": "A new version needs signing again", "rules": ["R7", "R4"], "kind": "happy", "expect": "Sam signed version 1. Priya publishes version 2; Sam now has an unsigned version 2 sign-off and counts as not signed for the current version, while the version 1 signature is kept."},
+    {"id": "C10", "title": "Editing a published policy is refused", "rules": ["R8"], "kind": "refusal", "expect": "Priya tries to change the text of published version 2; it is refused. She creates version 3 as a Draft; version 2 stays published until version 3 is published."},
+    {"id": "C11", "title": "Policy version 0 is refused", "rules": ["R9"], "kind": "refusal", "expect": "Saving a policy with version 0 or 1.5 is refused; version 1 is accepted."},
+    {"id": "C12", "title": "Line manager never sees pay", "rules": ["R1", "R35"], "kind": "refusal", "expect": "Marcus opens Sam's profile and the org chart; no salary is shown, and opening the salary review screen or any salary review is refused."},
+    {"id": "C13", "title": "Employee cannot see salary reviews, even their own", "rules": ["R1", "R22"], "kind": "refusal", "expect": "Sam tries to open his own salary review; it is refused, and his profile shows no salary."},
+    {"id": "C14", "title": "HR edits many proposed salaries in the grid", "rules": ["R1", "R19"], "kind": "happy", "expect": "Priya edits three Draft rows in cycle '2027 Annual': one from $50,000.00 to $52,500.00 shows change $2,500.00 (+5.0%); one from $60,000.00 to $62,000.00 shows +3.3%; one unchanged at $45,000.00 shows $0.00 (0.0%). All three are saved."},
+    {"id": "C15", "title": "An approved salary review is locked", "rules": ["R19"], "kind": "refusal", "expect": "Priya tries to change the proposed salary on an Approved review; it is refused and the amount stays as approved."},
+    {"id": "C16", "title": "Zero proposed salary is refused", "rules": ["R18"], "kind": "refusal", "expect": "Entering a proposed salary of $0.00 is refused; $0.01 or more is accepted."},
+    {"id": "C17", "title": "Second salary review in the same cycle is refused", "rules": ["R20"], "kind": "refusal", "expect": "Sam already has a review for '2027 Annual'; adding another for the same cycle is refused. One for '2027 Mid-year' is accepted."},
+    {"id": "C18", "title": "Applying a review updates the salary", "rules": ["R21", "R3"], "kind": "happy", "expect": "Sam's salary is $45,000.00; review proposes $47,250.00. Priya proposes, approves and applies it; the review is Applied and Sam's salary is $47,250.00."},
+    {"id": "C19", "title": "Line manager cannot propose or approve pay", "rules": ["R3", "R1"], "kind": "refusal", "expect": "Marcus tries to propose or approve a salary review; it is refused and the review's status is unchanged."},
+    {"id": "C20", "title": "Manager rates a direct report", "rules": ["R2", "R16", "R23"], "kind": "happy", "expect": "Marcus opens Sam's Draft review for '2026 H2', picks rating 4, adds comments and submits; the review is Submitted with rating 4."},
+    {"id": "C21", "title": "Manager cannot rate someone outside their team", "rules": ["R2", "R23"], "kind": "refusal", "expect": "Marcus tries to rate an employee who does not report to him; it is refused and he cannot see that review. Creating a review whose reviewer is not the employee's manager is refused."},
+    {"id": "C22", "title": "Submitting without a rating is refused", "rules": ["R16"], "kind": "refusal", "expect": "Marcus submits a review with no rating; it is refused and the review stays Draft."},
+    {"id": "C23", "title": "Send back needs a note", "rules": ["R14", "R34"], "kind": "refusal", "expect": "Priya sends back Sam's Submitted review without a note; it is refused and stays Submitted. With the note 'Add examples for the rating' it returns to Draft and Marcus gets a notification with that note."},
+    {"id": "C24", "title": "Manager resubmits and HR completes", "rules": ["R14", "R15"], "kind": "happy", "expect": "Marcus changes the rating to 3 and resubmits; Priya completes it; the review is Completed with rating 3 and can no longer be edited."},
+    {"id": "C25", "title": "HR cannot complete a draft review", "rules": ["R15"], "kind": "refusal", "expect": "Priya tries to complete a review still in Draft; it is refused and it stays Draft."},
+    {"id": "C26", "title": "Employee sees only their own reviews", "rules": ["R22"], "kind": "refusal", "expect": "Sam sees his own performance reviews; opening a colleague's review, sign-off, onboarding task or training is refused."},
+    {"id": "C27", "title": "Second performance review in a cycle is refused", "rules": ["R17"], "kind": "refusal", "expect": "Sam already has a review for '2026 H2'; creating another for '2026 H2' is refused."},
+    {"id": "C28", "title": "Bulk training assignment", "rules": ["R12", "R33"], "kind": "happy", "expect": "Priya ticks 4 employees and assigns 'Fire safety' due 2026-12-01; exactly 4 training assignments exist, one per person, each Assigned with Assigned by Priya, and each of the 4 is notified."},
+    {"id": "C29", "title": "Only the employee or HR completes a training", "rules": ["R13"], "kind": "refusal", "expect": "Sam marks his own 'Fire safety' Completed; it succeeds. Sam trying to complete a colleague's, or Marcus trying to complete Sam's, is refused."},
+    {"id": "C30", "title": "HR builds and assigns an onboarding form", "rules": ["R30"], "kind": "happy", "expect": "Priya builds 'Day one' with a text, a date and a yes/no field and assigns it to Sam; Sam has one task To do and a notification."},
+    {"id": "C31", "title": "New starter submits and HR confirms", "rules": ["R27"], "kind": "happy", "expect": "Sam answers the three fields and submits; the task is Submitted and its answers can no longer be changed. Priya confirms it; it is Done."},
+    {"id": "C32", "title": "Someone else cannot submit my onboarding", "rules": ["R27"], "kind": "refusal", "expect": "Marcus tries to submit Sam's onboarding task, and Sam tries to confirm it done; both are refused and the task status is unchanged."},
+    {"id": "C33", "title": "Leave ending before it starts is refused", "rules": ["R28"], "kind": "refusal", "expect": "Leave from 2026-12-10 to 2026-12-08 is refused. Leave 2026-12-10 to 2026-12-14 is saved as 5 days; a single day 2026-12-10 to 2026-12-10 is 1 day."},
+    {"id": "C34", "title": "Manager's calendar shows only their team", "rules": ["R23"], "kind": "edge", "expect": "Marcus clicks 2026-12-10 and sees names only of his direct reports on leave or training that day; HR sees everyone."},
+    {"id": "C35", "title": "Employee cannot be their own manager", "rules": ["R25"], "kind": "refusal", "expect": "Setting Sam's manager to Sam is refused; setting it to Marcus is saved."},
+    {"id": "C36", "title": "Duplicate work email is refused", "rules": ["R26"], "kind": "refusal", "expect": "Adding a second employee with sam@teamharbor.example is refused."},
+    {"id": "C37", "title": "Only HR changes employee records and status", "rules": ["R24"], "kind": "refusal", "expect": "Marcus tries to mark Sam as Left or edit his job title; it is refused. Priya completes Sam's onboarding and Sam is Active. Once an employee is Left, no move out of Left is offered."},
+    {"id": "C38", "title": "Manager is told a review awaits their rating", "rules": ["R32"], "kind": "happy", "expect": "Priya creates Sam's '2026 H2' review with Marcus as reviewer; Marcus gets a notification and it appears on My team."},
+    {"id": "C39", "title": "Headcount ignores people who left", "rules": ["R29"], "kind": "happy", "expect": "With 5 Onboarding, 140 Active, 5 On leave and 2 Left, the dashboard and weekly summary show headcount 150, split by department with Left excluded."},
+    {"id": "C40", "title": "Everyone sees the org chart without pay", "rules": ["R35"], "kind": "happy", "expect": "Sam opens the org chart, expands Marcus and sees his 6 reports with name, job title and department; no salary is shown anywhere."}
+  ]
+}

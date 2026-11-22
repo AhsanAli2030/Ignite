@@ -1,0 +1,276 @@
+{"actors": {}, "cases": [
+  {"id": "C26", "title": "Wrong role can't move an order", "rules": ["R12"], "actors": {"lena": {"register": true}, "dan": {"role": "DRIVER"}}, "steps": [
+    {
+      "as": "lena",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700910555", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "order"
+    },
+    {"as": "lena", "do": "orderFlow.accept", "on": "$order", "expect": 403},
+    {"as": "dan", "do": "orderFlow.accept", "on": "$order", "expect": 403},
+    {"read": "Order", "on": "$order", "as": "lena", "save": "row", "check": [{"path": "$row.state", "equals": "PLACED"}]}
+  ]},
+  {"id": "C13", "title": "Handing over a delivery order is refused", "rules": ["R13"], "actors": {"c": {"register": true}, "o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "DELIVERY", "phone": "+447700910001", "deliveryAddress": "1 Test Street", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "ord"
+    },
+    {"as": "o", "do": "orderFlow.accept", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.startPreparing", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.markReady", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.handOver", "on": "$ord", "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "READY"}]}
+  ]},
+  {
+    "id": "C1",
+    "title": "Lena places a delivery order",
+    "rules": ["R1", "R2", "R4", "R9", "R11", "R17", "R18", "R19", "R20"],
+    "actors": {"c": {"register": true}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"fulfilment": "DELIVERY", "phone": "+447700910001", "deliveryAddress": "1 Test Street", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 2, "item2": "ref:MenuItem:name=Garlic Dough Balls", "quantity2": 1},
+        "save": "o"
+      },
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PLACED"},
+        {"path": "$row.subtotal", "equals": 32450},
+        {"path": "$row.deliveryFee", "equals": 300},
+        {"path": "$row.total", "equals": 32750},
+        {"path": "$row.placedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C14", "title": "Sending out with no driver is refused", "rules": ["R14"], "actors": {"c": {"register": true}, "o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "DELIVERY", "phone": "+447700910001", "deliveryAddress": "1 Test Street", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "ord"
+    },
+    {"as": "o", "do": "orderFlow.accept", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.startPreparing", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.markReady", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.sendOut", "on": "$ord", "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "READY"}]}
+  ]},
+  {"id": "C3", "title": "Delivery without an address is refused", "rules": ["R1"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "DELIVERY", "phone": "+447700910002", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C4", "title": "Order without a phone is refused", "rules": ["R1"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "expect": 400
+    }
+  ]},
+  {"id": "C5", "title": "Empty order is refused", "rules": ["R2"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700910003", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C9", "title": "Customer sees only their own orders", "rules": ["R5"], "actors": {"a": {"register": true}, "b": {"register": true}}, "steps": [
+    {
+      "as": "a",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700910004", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "oa"
+    },
+    {
+      "as": "b",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700910005", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "ob"
+    },
+    {"list": "Order", "query": {}, "as": "a", "save": "rows", "check": [{"path": "$rows.total", "equals": 1}]},
+    {"read": "Order", "on": "$ob", "as": "a", "expect": 403}
+  ]},
+  {
+    "id": "C10",
+    "title": "Customer cancels a placed order",
+    "rules": ["R6", "R21"],
+    "actors": {"c": {"register": true}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"fulfilment": "PICKUP", "phone": "+447700910006", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+        "save": "o"
+      },
+      {"as": "c", "do": "orderFlow.customerCancel", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C18", "title": "Shop cancel needs a reason", "rules": ["R15", "R21", "R12"], "actors": {"c": {"register": true}, "o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700910001", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "ord"
+    },
+    {"as": "o", "do": "orderFlow.accept", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.startPreparing", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.shopCancel", "on": "$ord", "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "same", "check": [{"path": "$same.state", "equals": "PREPARING"}]},
+    {"as": "o", "do": "orderFlow.shopCancel", "on": "$ord", "with": {"note": "Oven broke down"}},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "done", "check": [
+      {"path": "$done.state", "equals": "CANCELLED"},
+      {"path": "$done.cancelReason", "equals": "Oven broke down"}
+    ]},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700910001", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "ord2"
+    },
+    {"as": "o", "do": "orderFlow.accept", "on": "$ord2"},
+    {"as": "o", "do": "orderFlow.startPreparing", "on": "$ord2"},
+    {"as": "o", "do": "orderFlow.markReady", "on": "$ord2"},
+    {"as": "o", "do": "orderFlow.handOver", "on": "$ord2"},
+    {"as": "o", "do": "orderFlow.shopCancel", "on": "$ord2", "with": {"note": "Too late"}, "expect": "refused"},
+    {"read": "Order", "on": "$ord2", "as": "o", "save": "fin", "check": [{"path": "$fin.state", "equals": "COMPLETED"}]}
+  ]},
+  {"id": "C11", "title": "Customer cannot cancel an accepted order", "rules": ["R6"], "actors": {"c": {"register": true}, "k": {"role": "KITCHEN"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700910007", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "o"
+    },
+    {"as": "k", "do": "orderFlow.accept", "on": "$o"},
+    {"as": "c", "do": "orderFlow.customerCancel", "on": "$o", "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "ACCEPTED"}]}
+  ]},
+  {"id": "C19", "title": "Zero quantity is refused", "rules": ["R16"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700910001", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 0},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C20", "title": "Size from another item is refused", "rules": ["R23"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700910001", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Pepperoni Feast", "size1": "seed-item-size-4", "quantity1": 1},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C12",
+    "title": "Kitchen runs a pickup order to completion",
+    "rules": ["R12", "R13", "R21"],
+    "actors": {"c": {"register": true}, "k": {"role": "KITCHEN"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"fulfilment": "PICKUP", "phone": "+447700910008", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+        "save": "o"
+      },
+      {"as": "k", "do": "orderFlow.accept", "on": "$o"},
+      {"as": "k", "do": "orderFlow.startPreparing", "on": "$o"},
+      {"as": "k", "do": "orderFlow.markReady", "on": "$o"},
+      {"as": "k", "do": "orderFlow.handOver", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "COMPLETED"},
+        {"path": "$row.completedAt", "isNull": false}
+      ]},
+      {"as": "k", "do": "orderFlow.accept", "on": "$o", "expect": "refused"}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "Off-shift driver can't be assigned", "rules": ["R25"], "actors": {"c": {"register": true}, "o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "DELIVERY", "phone": "+447700910001", "deliveryAddress": "1 Test Street", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "del"
+    },
+    {"as": "o", "do": "assignDriver", "on": "$del", "with": {"driver": "seed-driver-4"}, "expect": "refused"},
+    {"read": "Order", "on": "$del", "as": "o", "save": "r1", "check": [{"path": "$r1.driverId", "isNull": true}]},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700910001", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "pick"
+    },
+    {"as": "o", "do": "assignDriver", "on": "$pick", "with": {"driver": "seed-driver-1"}, "expect": "refused"},
+    {"read": "Order", "on": "$pick", "as": "o", "save": "r2", "check": [{"path": "$r2.driverId", "isNull": true}]}
+  ]},
+  {
+    "id": "C24",
+    "title": "Payment method is recorded",
+    "rules": ["R27"],
+    "actors": {"c": {"register": true}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"fulfilment": "PICKUP", "phone": "+447700910001", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+        "save": "ord"
+      },
+      {"read": "Order", "on": "$ord", "as": "c", "save": "row", "check": [{"path": "$row.paymentMethod", "equals": "PAY_ON_PICKUP_OR_DELIVERY"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C2",
+    "title": "Pickup order below the delivery minimum",
+    "rules": ["R1", "R9", "R10"],
+    "actors": {"c": {"register": "customerSignup"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"fulfilment": "PICKUP", "phone": "+447700910555", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Pepperoni Feast", "size1": "seed-item-size-3", "quantity1": 1},
+        "save": "order"
+      },
+      {"read": "Order", "on": "$order", "as": "c", "save": "row", "check": [
+        {"path": "$row.subtotal", "equals": 15600},
+        {"path": "$row.deliveryFee", "equals": 0},
+        {"path": "$row.total", "equals": 15600}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C16", "title": "Driver sees only his delivery work", "rules": ["R7"], "actors": {"c": {"register": true}, "o": {"role": "OWNER"}, "d": {"role": "DRIVER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "PICKUP", "phone": "+447700900016", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "pick"
+    },
+    {"as": "o", "do": "orderFlow.accept", "on": "$pick"},
+    {"as": "o", "do": "orderFlow.startPreparing", "on": "$pick"},
+    {"as": "o", "do": "orderFlow.markReady", "on": "$pick"},
+    {"read": "Order", "on": "$pick", "as": "d", "expect": 403},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"fulfilment": "DELIVERY", "phone": "+447700900016", "deliveryAddress": "16 Test Street", "paymentMethod": "PAY_ON_PICKUP_OR_DELIVERY", "item1": "ref:MenuItem:name=Margherita", "quantity1": 1},
+      "save": "del"
+    },
+    {"as": "o", "do": "orderFlow.accept", "on": "$del"},
+    {"as": "o", "do": "orderFlow.startPreparing", "on": "$del"},
+    {"as": "o", "do": "orderFlow.markReady", "on": "$del"},
+    {"as": "o", "do": "assignDriver", "on": "$del", "with": {"driver": "ref:Driver:name=Isla Novak"}},
+    {"as": "o", "do": "orderFlow.sendOut", "on": "$del"},
+    {"as": "d", "do": "orderFlow.markDelivered", "on": "$del", "expect": 403}
+  ]}
+]}

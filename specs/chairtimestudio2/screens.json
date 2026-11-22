@@ -1,0 +1,909 @@
+{
+  "pages": [
+    {
+      "id": "our-clinic",
+      "surface": "site",
+      "path": "/",
+      "title": "Our clinic",
+      "kind": "home",
+      "entity": "Treatment",
+      "about": "The clinic's public page: the treatments patients can book with durations and prices, the dentists taking bookings with photo and short bio, and a Book now button leading to sign-in or the booking page.",
+      "custom": true
+    },
+    {
+      "id": "sign-in",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for patients and clinic staff, with a link to create a patient account."
+    },
+    {
+      "id": "sign-up",
+      "surface": "site",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Patients register themselves with name, email, phone and password to book online."
+    },
+    {
+      "id": "my-appointments",
+      "surface": "patient",
+      "path": "/me",
+      "title": "My appointments",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The patient's own appointments, upcoming first then past, with treatment, dentist, time and state; cancel is offered until 24 hours before the start.",
+      "lead": "Your upcoming and past visits to the clinic",
+      "empty": "You have no appointments yet. Book one and it will appear here."
+    },
+    {
+      "id": "my-appointment",
+      "surface": "patient",
+      "path": "/me/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One of the patient's appointments with treatment, dentist, time, reason and state, and a Cancel action with a reason while more than 24 hours remain.",
+      "lead": "Details of your visit"
+    },
+    {
+      "id": "book-appointment",
+      "surface": "patient",
+      "path": "/me/book",
+      "title": "Book an appointment",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Step-by-step booking: choose a treatment and dentist, pick a free time with the time slot picker, add a reason and confirm. The request starts as Requested and holds the slot until reception confirms.",
+      "lead": "Choose a treatment and dentist, then pick a free time",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ]
+    },
+    {
+      "id": "my-notifications",
+      "surface": "patient",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Booking confirmations, reminders the day before and decisions on requests."
+    },
+    {
+      "id": "my-profile",
+      "surface": "patient",
+      "path": "/me/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "Patient",
+      "about": "The patient's own name, phone, insurance details and medical notes, with account settings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your contact and account details"
+    },
+    {
+      "id": "reception-diary",
+      "surface": "reception",
+      "path": "/reception",
+      "title": "Clinic diary",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "The diary: one column per dentist for the day using the schedule element; click to open an appointment, drag to move it to another time or dentist, confirm or decline requests, check patients in and mark no-shows, and book from an empty slot.",
+      "custom": true,
+      "components": [
+        "resourceSchedule",
+        "dragReschedule"
+      ]
+    },
+    {
+      "id": "reception-book",
+      "surface": "reception",
+      "path": "/reception/book",
+      "title": "Book for a patient",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Reception chooses the patient, treatment and dentist, picks a free time with the time slot picker and confirms.",
+      "lead": "Book a visit on behalf of a patient",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ]
+    },
+    {
+      "id": "reception-appointments",
+      "surface": "reception",
+      "path": "/reception/appointments",
+      "title": "All appointments",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Searchable list of appointments filtered by date, dentist and state; open one to act on it.",
+      "lead": "Every appointment in the clinic",
+      "empty": "No appointments match. Book one from the diary."
+    },
+    {
+      "id": "reception-appointment",
+      "surface": "reception",
+      "path": "/reception/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment details with confirm, decline, check in, cancel and no-show actions, and its history.",
+      "lead": "One visit and what can be done with it"
+    },
+    {
+      "id": "reception-patients",
+      "surface": "reception",
+      "path": "/reception/patients",
+      "title": "Patients",
+      "kind": "list",
+      "entity": "Patient",
+      "about": "Searchable patient list with phone, email and date of birth.",
+      "lead": "Everyone registered with the clinic",
+      "empty": "No patients registered yet. Add one or wait for sign-ups."
+    },
+    {
+      "id": "reception-patient",
+      "surface": "reception",
+      "path": "/reception/patients/[id]",
+      "title": "Patient",
+      "kind": "record",
+      "entity": "Patient",
+      "about": "Patient details, insurance, medical notes and their appointment history; edit details.",
+      "lead": "Contact details and appointment history"
+    },
+    {
+      "id": "reception-patient-new",
+      "surface": "reception",
+      "path": "/reception/patients/new",
+      "title": "New patient",
+      "kind": "form",
+      "entity": "Patient",
+      "about": "Create a patient record.",
+      "lead": "Register a patient by phone or at the desk"
+    },
+    {
+      "id": "reception-treatments",
+      "surface": "reception",
+      "path": "/reception/treatments",
+      "title": "Treatments",
+      "kind": "list",
+      "entity": "Treatment",
+      "about": "Treatments with duration, price and whether bookable online.",
+      "lead": "What patients can book, how long it takes and what it costs",
+      "empty": "No treatments yet. Add the first one."
+    },
+    {
+      "id": "reception-treatment",
+      "surface": "reception",
+      "path": "/reception/treatments/[id]",
+      "title": "Treatment",
+      "kind": "form",
+      "entity": "Treatment",
+      "about": "Edit a treatment's name, description, duration, price and online availability.",
+      "lead": "Edit a treatment"
+    },
+    {
+      "id": "reception-dentists",
+      "surface": "reception",
+      "path": "/reception/dentists",
+      "title": "Dentist directory",
+      "kind": "list",
+      "entity": "Dentist",
+      "about": "Dentists with specialty and whether they take bookings.",
+      "lead": "Who sees patients and who is taking bookings",
+      "empty": "No dentists yet."
+    },
+    {
+      "id": "reception-dentist",
+      "surface": "reception",
+      "path": "/reception/dentists/[id]",
+      "title": "Dentist",
+      "kind": "record",
+      "entity": "Dentist",
+      "about": "Dentist profile with their weekly working hours; edit details.",
+      "lead": "Profile and weekly hours"
+    },
+    {
+      "id": "reception-hours",
+      "surface": "reception",
+      "path": "/reception/hours",
+      "title": "Working hours",
+      "kind": "list",
+      "entity": "WorkingHours",
+      "about": "Weekly hours per dentist by weekday, start and end time.",
+      "lead": "The weekly hours each dentist is available",
+      "empty": "No hours set. Add hours so patients can book."
+    },
+    {
+      "id": "reception-hours-new",
+      "surface": "reception",
+      "path": "/reception/hours/new",
+      "title": "Add working hours",
+      "kind": "form",
+      "entity": "WorkingHours",
+      "about": "Create a working-hours entry for a dentist.",
+      "lead": "Set when a dentist is available on a weekday"
+    },
+    {
+      "id": "reception-inbox",
+      "surface": "reception",
+      "path": "/reception/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "New requests to confirm or decline and cancellations."
+    },
+    {
+      "id": "reception-profile",
+      "surface": "reception",
+      "path": "/reception/profile",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "accountSettings and sessions for the signed-in reception user.",
+      "lead": "Your account and sign-in"
+    },
+    {
+      "id": "my-day",
+      "surface": "dentist",
+      "path": "/dentist",
+      "title": "My day",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "The dentist's own appointments for the day in time order on the schedule element, with patient details; open one to see notes and complete the visit.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "dentist-appointment",
+      "surface": "dentist",
+      "path": "/dentist/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment with patient details and reason, visit notes written by the dentist, and Complete visit once checked in.",
+      "lead": "The visit, the patient and your notes"
+    },
+    {
+      "id": "dentist-appointments",
+      "surface": "dentist",
+      "path": "/dentist/appointments",
+      "title": "My appointments",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The dentist's own appointments filtered by date and state.",
+      "lead": "All your appointments, past and upcoming",
+      "empty": "Nothing booked with you yet."
+    },
+    {
+      "id": "dentist-patients",
+      "surface": "dentist",
+      "path": "/dentist/patients",
+      "title": "My patients",
+      "kind": "list",
+      "entity": "Patient",
+      "about": "Patients booked with this dentist.",
+      "lead": "Patients booked with you",
+      "empty": "No patients booked with you yet."
+    },
+    {
+      "id": "dentist-patient",
+      "surface": "dentist",
+      "path": "/dentist/patients/[id]",
+      "title": "Patient",
+      "kind": "record",
+      "entity": "Patient",
+      "about": "Patient details, allergies and medical notes and their appointment history with this dentist.",
+      "lead": "Details, medical notes and history"
+    },
+    {
+      "id": "dentist-inbox",
+      "surface": "dentist",
+      "path": "/dentist/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "New bookings and cancellations on your diary."
+    },
+    {
+      "id": "dentist-profile",
+      "surface": "dentist",
+      "path": "/dentist/profile",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "accountSettings and sessions for the signed-in dentist.",
+      "lead": "Your account and sign-in"
+    },
+    {
+      "id": "manager-dentists",
+      "surface": "manager",
+      "path": "/manager",
+      "title": "Dentists",
+      "kind": "list",
+      "entity": "Dentist",
+      "about": "Dentists with specialty and booking status; add a dentist, open one to edit.",
+      "lead": "Your dentists and who is taking bookings",
+      "empty": "No dentists yet. Add the first dentist."
+    },
+    {
+      "id": "manager-dentist",
+      "surface": "manager",
+      "path": "/manager/dentists/[id]",
+      "title": "Dentist",
+      "kind": "record",
+      "entity": "Dentist",
+      "about": "Dentist profile with working hours; edit and switch bookings on or off.",
+      "lead": "Profile and weekly hours"
+    },
+    {
+      "id": "manager-dentist-new",
+      "surface": "manager",
+      "path": "/manager/dentists/new",
+      "title": "New dentist",
+      "kind": "form",
+      "entity": "Dentist",
+      "about": "Create a dentist profile.",
+      "lead": "Add a dentist to the clinic"
+    },
+    {
+      "id": "manager-treatments",
+      "surface": "manager",
+      "path": "/manager/treatments",
+      "title": "Treatments",
+      "kind": "list",
+      "entity": "Treatment",
+      "about": "Treatments with duration, price and online availability.",
+      "lead": "What the clinic offers and charges",
+      "empty": "No treatments yet. Add the first one."
+    },
+    {
+      "id": "manager-treatment",
+      "surface": "manager",
+      "path": "/manager/treatments/[id]",
+      "title": "Treatment",
+      "kind": "record",
+      "entity": "Treatment",
+      "about": "One treatment with duration, price and availability; edit.",
+      "lead": "Treatment details"
+    },
+    {
+      "id": "manager-treatment-new",
+      "surface": "manager",
+      "path": "/manager/treatments/new",
+      "title": "New treatment",
+      "kind": "form",
+      "entity": "Treatment",
+      "about": "Create a treatment.",
+      "lead": "Add a bookable treatment"
+    },
+    {
+      "id": "manager-hours",
+      "surface": "manager",
+      "path": "/manager/hours",
+      "title": "Working hours",
+      "kind": "list",
+      "entity": "WorkingHours",
+      "about": "Weekly hours per dentist; edit or remove entries.",
+      "lead": "Weekly availability of each dentist",
+      "empty": "No hours set yet."
+    },
+    {
+      "id": "manager-hours-new",
+      "surface": "manager",
+      "path": "/manager/hours/new",
+      "title": "Add working hours",
+      "kind": "form",
+      "entity": "WorkingHours",
+      "about": "Create a working-hours entry.",
+      "lead": "Set a dentist's hours for a weekday"
+    },
+    {
+      "id": "manager-appointments",
+      "surface": "manager",
+      "path": "/manager/appointments",
+      "title": "All appointments",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Searchable appointment list by date, dentist and state.",
+      "lead": "Every appointment in the clinic",
+      "empty": "No appointments yet."
+    },
+    {
+      "id": "manager-appointment",
+      "surface": "manager",
+      "path": "/manager/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment details and history.",
+      "lead": "One visit"
+    },
+    {
+      "id": "manager-people",
+      "surface": "manager",
+      "path": "/manager/people",
+      "title": "Staff accounts",
+      "kind": "content",
+      "about": "Invite reception and dentists and manage staff accounts with userAdmin."
+    },
+    {
+      "id": "manager-inbox",
+      "surface": "manager",
+      "path": "/manager/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Account and practice notices."
+    },
+    {
+      "id": "manager-profile",
+      "surface": "manager",
+      "path": "/manager/profile",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "accountSettings and sessions for the practice manager.",
+      "lead": "Your account and sign-in"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "our-clinic"
+    },
+    "patient": {
+      "layout": "account",
+      "access": "PATIENT",
+      "basePath": "/me",
+      "home": "my-appointments",
+      "menu": "patient"
+    },
+    "reception": {
+      "layout": "console",
+      "access": "RECEPTION",
+      "basePath": "/reception",
+      "home": "reception-diary",
+      "menu": "reception"
+    },
+    "dentist": {
+      "layout": "console",
+      "access": "DENTIST",
+      "basePath": "/dentist",
+      "home": "my-day",
+      "menu": "dentist"
+    },
+    "manager": {
+      "layout": "console",
+      "access": "PRACTICE_MANAGER",
+      "basePath": "/manager",
+      "home": "manager-dentists",
+      "menu": "manager"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "PATIENT": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "HeartPulse"
+          }
+        ],
+        "RECEPTION": [
+          {
+            "label": "Your settings",
+            "page": "reception-profile",
+            "icon": "Settings"
+          }
+        ],
+        "DENTIST": [
+          {
+            "label": "Your settings",
+            "page": "dentist-profile",
+            "icon": "Settings"
+          }
+        ],
+        "PRACTICE_MANAGER": [
+          {
+            "label": "Your settings",
+            "page": "manager-profile",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© ChairTime",
+    "about": "Dental care, booked online."
+  },
+  "menus": {
+    "patient": [
+      {
+        "label": "Your care",
+        "items": [
+          {
+            "label": "My appointments",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book-appointment",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "reception": [
+      {
+        "label": "Diary",
+        "items": [
+          {
+            "label": "Clinic diary",
+            "page": "reception-diary",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Book for a patient",
+            "page": "reception-book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "All appointments",
+            "page": "reception-appointments",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "reception-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "Patients",
+            "page": "reception-patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Treatments",
+            "page": "reception-treatments",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Dentists",
+            "page": "reception-dentists",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Working hours",
+            "page": "reception-hours",
+            "icon": "Clock"
+          }
+        ]
+      }
+    ],
+    "dentist": [
+      {
+        "label": "My work",
+        "items": [
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "My appointments",
+            "page": "dentist-appointments",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "My patients",
+            "page": "dentist-patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Notifications",
+            "page": "dentist-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "manager": [
+      {
+        "label": "Practice",
+        "items": [
+          {
+            "label": "Dentists",
+            "page": "manager-dentists",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Treatments",
+            "page": "manager-treatments",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Working hours",
+            "page": "manager-hours",
+            "icon": "Clock"
+          },
+          {
+            "label": "All appointments",
+            "page": "manager-appointments",
+            "icon": "ClipboardList"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Staff accounts",
+            "page": "manager-people",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "manager-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Patient": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "User"
+      },
+      "Dentist": {
+        "name": "Dentist",
+        "plural": "Dentists",
+        "icon": "UserCog"
+      },
+      "Treatment": {
+        "name": "Treatment",
+        "plural": "Treatments",
+        "icon": "Stethoscope"
+      },
+      "WorkingHours": {
+        "name": "Working hours",
+        "plural": "Working hours",
+        "icon": "Clock"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "customerText": "Waiting for the clinic to confirm",
+          "icon": "Hourglass"
+        },
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "Confirmed",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "PATIENT": "my-appointments",
+      "RECEPTION": "reception-diary",
+      "DENTIST": "my-day",
+      "PRACTICE_MANAGER": "manager-dentists"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Patient": {
+      "api": {
+        "list": "RECEPTION|DENTIST|PRACTICE_MANAGER",
+        "detail": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+        "create": "RECEPTION",
+        "update": "PATIENT|RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "phone",
+          "email",
+          "dateOfBirth"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth",
+          "insuranceProvider",
+          "insuranceNumber",
+          "medicalNotes"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      }
+    },
+    "Dentist": {
+      "api": {
+        "list": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+        "detail": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+        "create": "RECEPTION|PRACTICE_MANAGER",
+        "update": "RECEPTION|PRACTICE_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "specialty",
+          "active"
+        ],
+        "form": [
+          "fullName",
+          "specialty",
+          "photo",
+          "bio",
+          "active"
+        ],
+        "search": [
+          "fullName",
+          "specialty"
+        ],
+        "public": [
+          "fullName",
+          "specialty",
+          "photo",
+          "bio",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Treatment": {
+      "api": {
+        "list": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+        "detail": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+        "create": "RECEPTION|PRACTICE_MANAGER",
+        "update": "RECEPTION|PRACTICE_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "form": [
+          "name",
+          "description",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "description",
+          "durationMinutes",
+          "price",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "WorkingHours": {
+      "api": {
+        "list": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+        "detail": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+        "create": "RECEPTION|PRACTICE_MANAGER",
+        "update": "RECEPTION|PRACTICE_MANAGER",
+        "delete": "RECEPTION|PRACTICE_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "dentist",
+          "weekday",
+          "startTime",
+          "endTime"
+        ],
+        "form": [
+          "dentist",
+          "weekday",
+          "startTime",
+          "endTime"
+        ]
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+        "detail": "PATIENT|RECEPTION|DENTIST|PRACTICE_MANAGER",
+        "update": "RECEPTION|DENTIST"
+      },
+      "ui": {
+        "list": [
+          "startsAt",
+          "patient",
+          "dentist",
+          "treatment",
+          "state"
+        ],
+        "form": [
+          "reason"
+        ],
+        "search": [
+          "reason"
+        ],
+        "dateField": "startsAt"
+      }
+    }
+  }
+}

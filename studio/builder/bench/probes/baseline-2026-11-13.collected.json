@@ -1,0 +1,1001 @@
+{
+ "probeai": {
+  "name": "Notewise",
+  "log_tail": [
+   "[11:57:25 AM] spec: RUNNING \u00b7 check \u00b7 $0.41",
+   "[11:57:28 AM] spec: RUNNING \u00b7 check \u00b7 $0.42",
+   "[11:57:43 AM] spec: RUNNING \u00b7 check \u00b7 $0.43",
+   "[11:57:52 AM] spec: FAILED \u00b7 check \u00b7 $0.43"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 13K / 1h 0 \u00b7 workflows agent 5m 4K / 1h 0 \u00b7 schema agent 5m 9K / 1h 0 \u00b7 namer 5m 6K / 1h 0 \u00b7 look tailor 5m 22K / 1h 0 \u00b7 screens agent 5m 12K / 1h 0",
+   "refused: schema agent/put_entity \u00d73 \u00b7 look tailor/adjust_look \u00d73 \u00b7 screens agent/set_screens \u00d71 \u00b7 screens agent/patch_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.02",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-57-notewisestudio.json"
+  ],
+  "bench": "2026-11-13-06-57-notewisestudio.json",
+  "slug": "notewisestudio",
+  "result": {
+   "minutes": 2.3,
+   "stages": [
+    [
+     "Spec",
+     "FAILED",
+     0.43
+    ]
+   ],
+   "cost": 0.43
+  },
+  "gaps": [],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 4,
+  "pages": 0,
+  "workflows": [
+   "noteFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probecms": {
+  "name": "Inkwell",
+  "log_tail": [
+   "[11:28:10 AM] spec: RUNNING \u00b7 check \u00b7 $0.45",
+   "[11:28:13 AM] spec: RUNNING \u00b7 check \u00b7 $0.46",
+   "[11:28:19 AM] spec: RUNNING \u00b7 done \u00b7 $0.47",
+   "[11:28:22 AM] spec: PASSED \u00b7 done \u00b7 $0.47"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 13K / 1h 0 \u00b7 schema agent 5m 6K / 1h 0 \u00b7 workflows agent 5m 10K / 1h 0 \u00b7 namer 5m 4K / 1h 0 \u00b7 look tailor 5m 20K / 1h 0 \u00b7 screens agent 5m 14K / 1h 0",
+   "refused: schema agent/put_entity \u00d71 \u00b7 look tailor/adjust_look \u00d73 \u00b7 workflows agent/put_workflow \u00d71 \u00b7 screens agent/set_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.07",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-28-inkwellpress.json"
+  ],
+  "bench": "2026-11-13-06-28-inkwellpress.json",
+  "slug": "inkwellpress",
+  "result": {
+   "minutes": 2.2,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.47
+    ]
+   ],
+   "cost": 0.47
+  },
+  "gaps": [
+   [
+    "Scheduled publishing, saved versions with compare/restore, subscriber emails, anonymous moderated comments, views report",
+    "Article lifecycle with submit, publish and send-back (with required feedback note), and editors notified in-app on submit."
+   ]
+  ],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 5,
+  "pages": 0,
+  "workflows": [
+   "articleFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probecollab": {
+  "name": "Boardroom",
+  "log_tail": [
+   "[11:57:19 AM] spec: RUNNING \u00b7 check \u00b7 $0.42",
+   "[11:57:22 AM] spec: RUNNING \u00b7 check \u00b7 $0.44",
+   "[11:57:28 AM] spec: RUNNING \u00b7 check \u00b7 $0.45",
+   "[11:57:43 AM] spec: PASSED \u00b7 done \u00b7 $0.45"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 12K / 1h 0 \u00b7 workflows agent 5m 9K / 1h 0 \u00b7 schema agent 5m 8K / 1h 0 \u00b7 namer 5m 6K / 1h 0 \u00b7 look tailor 5m 19K / 1h 0 \u00b7 screens agent 5m 14K / 1h 0",
+   "refused: schema agent/put_entity \u00d72 \u00b7 look tailor/adjust_look \u00d73 \u00b7 workflows agent/put_workflow \u00d71 \u00b7 screens agent/set_screens \u00d71 \u00b7 screens agent/patch_screens \u00d72",
+   "",
+   "Interview (naming and the opening question): $0.03",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-57-inkboard.json"
+  ],
+  "bench": "2026-11-13-06-57-inkboard.json",
+  "slug": "inkboard",
+  "result": {
+   "minutes": 2.2,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.45
+    ]
+   ],
+   "cost": 0.45
+  },
+  "gaps": [
+   [
+    "Live simultaneous editing with shared cursors, undoable per-change history, and sharing a board by link with view/edit rights",
+    "Boards and docs with Active/Draft/Final/Archived lifecycles. Each move is kept in the transition history and stamped with a time."
+   ],
+   [
+    "Live multi-user editing with visible cursors and an infinite freeform canvas",
+    "Board and Doc rows hold the canvas and body as text, with a saved revision history (BoardRevision, DocRevision) to restore earlier versions, and per-person or link sharing with view or edit rights."
+   ]
+  ],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 7,
+  "pages": 0,
+  "workflows": [
+   "boardFlow.workflow.json",
+   "docFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probefood": {
+  "name": "Forkfast",
+  "log_tail": [
+   "[11:24:59 AM] spec: RUNNING \u00b7 check \u00b7 $2.5",
+   "[11:25:12 AM] spec: RUNNING \u00b7 check \u00b7 $2.55",
+   "[11:25:18 AM] spec: RUNNING \u00b7 check \u00b7 $2.56",
+   "[11:26:09 AM] spec: PASSED \u00b7 done \u00b7 $2.56"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 13K / 1h 0 \u00b7 behaviour planner 5m 43K / 1h 0 \u00b7 schema agent 5m 35K / 1h 0 \u00b7 namer 5m 9K / 1h 0 \u00b7 look tailor 5m 21K / 1h 0 \u00b7 workflows agent 5m 77K / 1h 0 \u00b7 screens agent 5m 16K / 1h 0 \u00b7 test binder 5m 76K / 1h 0",
+   "refused: behaviour planner/put_behaviours \u00d74 \u00b7 schema agent/put_entity \u00d75 \u00b7 look tailor/adjust_look \u00d73 \u00b7 workflows agent/put_workflow \u00d71 \u00b7 workflows agent/need_field \u00d75 \u00b7 screens agent/set_screens \u00d71 \u00b7 screens agent/patch_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.03",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-26-courierdash.json"
+  ],
+  "bench": "2026-11-13-06-26-courierdash.json",
+  "slug": "courierdash",
+  "result": {
+   "minutes": 12.2,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     2.56
+    ]
+   ],
+   "cost": 2.56
+  },
+  "gaps": [
+   [
+    "R1: customer sees subtotal, fee and total before placing; and a cart of dishes at checkout",
+    "The order is started first (fee \u00a32.99 recorded) and dishes are added one by one; subtotal and total are recalculated on the server after each, the customer reviews them and the kitchen starts cooking only with at least one dish."
+   ],
+   [
+    "A DeliveryTier entity for the dispatch capability's required tier",
+    "The dispatch file keeps pointing at DeliveryTier; Order.tier and Courier.tier are requested. Until the entity exists the checker will keep flagging it."
+   ],
+   [
+    "Test C3: Later price changes don't touch placed orders",
+    "Not proven"
+   ],
+   [
+    "Test C4: Out-of-stock dish can't be ordered",
+    "Not proven"
+   ],
+   [
+    "Test C5: Empty cart is refused",
+    "Not proven"
+   ],
+   [
+    "Test C8: Dish needs a name and a price above zero",
+    "Not proven"
+   ],
+   [
+    "Test C10: Nearest free courier gets the job offer",
+    "Not proven"
+   ],
+   [
+    "Test C11: Declined offer goes to the next nearest courier",
+    "Not proven"
+   ],
+   [
+    "Test C25: Daily report leaves out cancelled orders",
+    "Not proven"
+   ],
+   [
+    "Test C26: Only the restaurant sees the report",
+    "Not proven"
+   ]
+  ],
+  "unsupported": [],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 7,
+  "pages": 0,
+  "workflows": [
+   "courierFlow.workflow.json",
+   "courierSignup.workflow.json",
+   "customerSignup.workflow.json",
+   "deliveries.workflow.json",
+   "offerFlow.workflow.json",
+   "orderFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probegame": {
+  "name": "Quizzap",
+  "log_tail": [
+   "[11:54:12 AM] spec: RUNNING \u00b7 check \u00b7 $0.34",
+   "[11:54:23 AM] spec: RUNNING \u00b7 check \u00b7 $0.45",
+   "[11:54:26 AM] spec: RUNNING \u00b7 check \u00b7 $0.46",
+   "[11:54:41 AM] spec: PASSED \u00b7 done \u00b7 $0.46"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 12K / 1h 0 \u00b7 workflows agent 5m 12K / 1h 0 \u00b7 schema agent 5m 6K / 1h 0 \u00b7 namer 5m 3K / 1h 0 \u00b7 look tailor 5m 20K / 1h 0 \u00b7 screens agent 5m 13K / 1h 0",
+   "refused: look tailor/adjust_look \u00d72 \u00b7 workflows agent/put_workflow \u00d72",
+   "",
+   "Interview (naming and the opening question): $0.02",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-54-buzzroom.json"
+  ],
+  "bench": "2026-11-13-06-54-buzzroom.json",
+  "slug": "buzzroom",
+  "result": {
+   "minutes": 2.1,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.46
+    ]
+   ],
+   "cost": 0.46
+  },
+  "gaps": [
+   [
+    "Account-free join with code and nickname; questions pushed to all phones at once with a countdown; live animated leaderboard; speed-based points (1000 minus 50 per second).",
+    "A game lifecycle (Lobby, Playing, Finished) controlled by the host, with start and finish timestamps. Players would need to sign up as PLAYER to take part."
+   ],
+   [
+    "Points only for correct answers, and a live running score per player",
+    "Answer.points is 1000 \u2212 50\u00d7secondsTaken on every answer; Participant.score is kept for the leaderboard to be filled by the game flow."
+   ]
+  ],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 5,
+  "pages": 0,
+  "workflows": [
+   "gameFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probehelp": {
+  "name": "Deskline",
+  "log_tail": [
+   "[11:50:35 AM] spec: RUNNING \u00b7 check \u00b7 $0.44",
+   "[11:50:38 AM] spec: RUNNING \u00b7 check \u00b7 $0.45",
+   "[11:50:42 AM] spec: RUNNING \u00b7 check \u00b7 $0.46",
+   "[11:50:48 AM] spec: PASSED \u00b7 done \u00b7 $0.46"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 13K / 1h 0 \u00b7 schema agent 5m 6K / 1h 0 \u00b7 workflows agent 5m 10K / 1h 0 \u00b7 namer 5m 3K / 1h 0 \u00b7 look tailor 5m 20K / 1h 0 \u00b7 screens agent 5m 15K / 1h 0",
+   "refused: schema agent/put_entity \u00d71 \u00b7 look tailor/adjust_look \u00d73 \u00b7 screens agent/set_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.04",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-50-tickettide.json"
+  ],
+  "bench": "2026-11-13-06-50-tickettide.json",
+  "slug": "tickettide",
+  "result": {
+   "minutes": 2.2,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.46
+    ]
+   ],
+   "cost": 0.46
+  },
+  "gaps": [],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 4,
+  "pages": 0,
+  "workflows": [
+   "ticketFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probehomes": {
+  "name": "Keyhaven",
+  "log_tail": [
+   "[11:20:45 AM] spec: RUNNING \u00b7 check \u00b7 $1.54",
+   "[11:20:51 AM] spec: RUNNING \u00b7 check \u00b7 $1.55",
+   "[11:20:57 AM] spec: RUNNING \u00b7 check \u00b7 $1.56",
+   "[11:21:21 AM] spec: PASSED \u00b7 done \u00b7 $1.56"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 13K / 1h 0 \u00b7 behaviour planner 5m 28K / 1h 0 \u00b7 schema agent 5m 15K / 1h 0 \u00b7 workflows agent 5m 15K / 1h 0 \u00b7 namer 5m 6K / 1h 0 \u00b7 look tailor 5m 20K / 1h 0 \u00b7 screens agent 5m 12K / 1h 0 \u00b7 test binder 5m 62K / 1h 0",
+   "refused: behaviour planner/put_behaviours \u00d73 \u00b7 schema agent/put_entity \u00d71 \u00b7 look tailor/adjust_look \u00d73 \u00b7 workflows agent/need_field \u00d73 \u00b7 screens agent/set_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.04",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-21-homeviewing.json"
+  ],
+  "bench": "2026-11-13-06-21-homeviewing.json",
+  "slug": "homeviewing",
+  "result": {
+   "minutes": 7.4,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     1.56
+    ]
+   ],
+   "cost": 1.56
+  },
+  "gaps": [
+   [
+    "Refuse a viewing whose 30-minute slot overlaps any Requested or Confirmed viewing of the same agent, even when the start times differ (R3).",
+    "A unique slotKey per agent and start time, held while a viewing is Requested or Confirmed and released on Done or Cancelled. It stops two bookings at the same start time, but not overlaps like 10:00 and 10:15."
+   ],
+   [
+    "Test C1: Daniel lists '2-bed flat, Hackney' at \u00a3425,000 with 2 bedrooms, '1-bed flat, Islington' at \u00a3350,000 with 1 bedroom and '3-bed house, Walthamstow' at \u00a3600,000 with 3 bedrooms, each with a map pin; a visitor searches with maximum price \u00a3450,000 and minimum 2 bedrooms",
+    "Not proven"
+   ],
+   [
+    "Test C2: With the three homes from C1, Maya searches with minimum price \u00a3425,000 and maximum price \u00a3425,000",
+    "Not proven"
+   ],
+   [
+    "Test C3: With the three homes from C1, a visitor opens Search without setting any filter",
+    "Not proven"
+   ],
+   [
+    "Test C5: Maya, signed in as a buyer, saves '2-bed flat, Hackney', saves it again, then removes it",
+    "Not proven"
+   ],
+   [
+    "Test C6: Maya has saved '2-bed flat, Hackney'; another buyer, Sam, who has saved nothing, opens his favourites",
+    "Not proven"
+   ],
+   [
+    "Test C22: '2-bed flat, Hackney' has 2 Requested, 1 Confirmed, 3 Done and 1 Cancelled viewing; '1-bed flat, Islington' has only 1 Cancelled viewing; Daniel opens the Viewings report",
+    "Not proven"
+   ],
+   [
+    "Test C13: A cancelled viewing frees its slot for another buyer",
+    "Left out of the proof"
+   ],
+   [
+    "Test C7: Maya books a viewing and it is Requested",
+    "Left out of the proof"
+   ],
+   [
+    "Test C14: Agent confirms then completes a viewing",
+    "Left out of the proof"
+   ],
+   [
+    "Test C8: Booking in the past is refused",
+    "Left out of the proof"
+   ],
+   [
+    "Test C15: Only the listing's agent can confirm a viewing",
+    "Left out of the proof"
+   ],
+   [
+    "Test C9: Same agent, same time, confirmed viewing blocks another booking",
+    "Left out of the proof"
+   ],
+   [
+    "Test C10: Overlapping slot with the same agent is refused",
+    "Left out of the proof"
+   ],
+   [
+    "Test C16: A buyer cancels own viewing but not another buyer's",
+    "Left out of the proof"
+   ],
+   [
+    "Test C11: Back-to-back slot is accepted",
+    "Left out of the proof"
+   ],
+   [
+    "Test C12: Same time with a different agent is accepted",
+    "Left out of the proof"
+   ],
+   [
+    "Test C17: Done and cancelled viewings can't move",
+    "Left out of the proof"
+   ],
+   [
+    "Test C18: Agent cancels a requested viewing",
+    "Left out of the proof"
+   ],
+   [
+    "Test C19: A listing needs a photo",
+    "Left out of the proof"
+   ],
+   [
+    "Test C20: Price and bedrooms validation",
+    "Left out of the proof"
+   ],
+   [
+    "Test C21: A buyer cannot create a listing; the agent's listing price stays",
+    "Left out of the proof"
+   ]
+  ],
+  "unsupported": [],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 3,
+  "pages": 0,
+  "workflows": [
+   "viewingFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probeiot": {
+  "name": "Fleetpulse",
+  "log_tail": [
+   "[11:52:09 AM] spec: RUNNING \u00b7 check \u00b7 $0.28",
+   "[11:52:12 AM] spec: RUNNING \u00b7 check \u00b7 $0.29",
+   "[11:52:27 AM] spec: RUNNING \u00b7 check \u00b7 $0.38",
+   "[11:52:36 AM] spec: PASSED \u00b7 done \u00b7 $0.39"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 13K / 1h 0 \u00b7 workflows agent 5m 7K / 1h 0 \u00b7 schema agent 5m 6K / 1h 0 \u00b7 namer 5m 3K / 1h 0 \u00b7 look tailor 5m 21K / 1h 0 \u00b7 screens agent 5m 11K / 1h 0",
+   "refused: schema agent/put_entity \u00d73 \u00b7 workflows agent/put_workflow \u00d71 \u00b7 look tailor/adjust_look \u00d71 \u00b7 screens agent/set_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.03",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-52-coldchainpulse.json"
+  ],
+  "bench": "2026-11-13-06-52-coldchainpulse.json",
+  "slug": "coldchainpulse",
+  "result": {
+   "minutes": 1.8,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.39
+    ]
+   ],
+   "cost": 0.39
+  },
+  "gaps": [
+   [
+    "Devices post readings to an HTTP endpoint with an API key; alert after 10 minutes above 5\u00b0C with an SMS; nightly deletion of readings older than 90 days",
+    "The alert lifecycle is built: managers acknowledge open alerts and the time is recorded. Readings and alerts can be created through the normal API, and the dashboard can read them. SMS, API-key ingestion, the 10-minute rule and the nightly purge are not built."
+   ],
+   [
+    "Decimal latitude, longitude and temperature values",
+    "Reading lat, lng and tempC are ints. Devices should send scaled values: tenths of a degree for temperature, and microdegrees for coordinates."
+   ]
+  ],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 3,
+  "pages": 0,
+  "workflows": [
+   "alertFlow.workflow.json",
+   "procedures.workflow.json"
+  ],
+  "code": []
+ },
+ "probelms": {
+  "name": "Learnly",
+  "log_tail": [
+   "[11:37:16 AM] spec: RUNNING \u00b7 check \u00b7 $2.34",
+   "[11:37:19 AM] spec: RUNNING \u00b7 check \u00b7 $2.35",
+   "[11:37:22 AM] spec: RUNNING \u00b7 check \u00b7 $2.36",
+   "[11:37:58 AM] spec: PASSED \u00b7 done \u00b7 $2.36"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 13K / 1h 0 \u00b7 behaviour planner 5m 47K / 1h 0 \u00b7 schema agent 5m 9K / 1h 0 \u00b7 namer 5m 8K / 1h 0 \u00b7 look tailor 5m 21K / 1h 0 \u00b7 workflows agent 5m 34K / 1h 0 \u00b7 screens agent 5m 32K / 1h 0 \u00b7 test binder 5m 66K / 1h 0",
+   "refused: behaviour planner/put_behaviours \u00d76 \u00b7 schema agent/put_entity \u00d71 \u00b7 namer/set_names \u00d71 \u00b7 workflows agent/need_field \u00d74 \u00b7 look tailor/adjust_look \u00d72 \u00b7 workflows agent/put_workflow \u00d74 \u00b7 screens agent/set_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.04",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-37-certilearn.json"
+  ],
+  "bench": "2026-11-13-06-37-certilearn.json",
+  "slug": "certilearn",
+  "result": {
+   "minutes": 11.8,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     2.36
+    ]
+   ],
+   "cost": 2.36
+  },
+  "gaps": [
+   [
+    "Test C11: Maya, at 25% progress, tries to change her progress to 100% herself",
+    "Not proven"
+   ],
+   [
+    "Test C25: Daniel's course has 3 enrolments, 2 of them Completed; Daniel opens the Completion report",
+    "Not proven"
+   ],
+   [
+    "Test C27: Priya opens the Completion report: one course has 5 enrolments all Completed, another has none",
+    "Not proven"
+   ],
+   [
+    "Test C26: Admin opens School while several instructors' courses have enrolments",
+    "Left out of the proof"
+   ],
+   [
+    "Test C1: Maya enrols in a $49.00 course",
+    "Left out of the proof"
+   ],
+   [
+    "Test C2: Enrolling in a free course",
+    "Left out of the proof"
+   ],
+   [
+    "Test C3: Enrolling twice is refused",
+    "Left out of the proof"
+   ],
+   [
+    "Test C4: Not enrolled: lesson and quiz refused",
+    "Left out of the proof"
+   ],
+   [
+    "Test C5: Enrolled student opens a lesson with a video link",
+    "Left out of the proof"
+   ],
+   [
+    "Test C6: 4 of 5 right scores 80% and passes",
+    "Left out of the proof"
+   ],
+   [
+    "Test C7: Fail with 3 of 5, retake with 5 of 5",
+    "Left out of the proof"
+   ],
+   [
+    "Test C15: Maya and another student are both enrolled in the same course; Maya opens My courses",
+    "Left out of the proof"
+   ],
+   [
+    "Test C8: 2 right and 1 blank of 3 scores 67%, not passed",
+    "Left out of the proof"
+   ],
+   [
+    "Test C9: Lesson without quiz is passed when watched",
+    "Left out of the proof"
+   ],
+   [
+    "Test C10: Passing a third of four lessons moves progress 50% to 75%",
+    "Left out of the proof"
+   ],
+   [
+    "Test C12: Completing at 75% is refused",
+    "Left out of the proof"
+   ],
+   [
+    "Test C23: Daniel opens Teaching and sees only his own course's enrolments",
+    "Left out of the proof"
+   ]
+  ],
+  "unsupported": [
+   [
+    "Course price is paid by card at enrolment.",
+    "The app has no payment provider; the price is worked out and recorded on the enrolment but no card is charged."
+   ],
+   [
+    "Students watch lesson videos in the page and resume where they stopped.",
+    "The generator has no video upload or player that remembers a playback position; the lesson links to its video instead."
+   ],
+   [
+    "Finishing every lesson issues a downloadable PDF certificate with the student's name.",
+    "The generator can't produce PDF files; the completed enrolment shows the student's name, course title and completion date instead."
+   ],
+   [
+    "When a student completes a course, the instructor is notified.",
+    "The app sends no email or messages; the instructor sees completions on their Teaching screen and in the Completion report."
+   ]
+  ],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 7,
+  "pages": 0,
+  "workflows": [
+   "enrolmentFlow.workflow.json",
+   "fragments.workflow.json",
+   "procedures.workflow.json"
+  ],
+  "code": []
+ },
+ "probemarket": {
+  "name": "Craftyard",
+  "log_tail": [
+   "[11:40:10 AM] spec: RUNNING \u00b7 check \u00b7 $0.58",
+   "[11:40:22 AM] spec: RUNNING \u00b7 check \u00b7 $0.61",
+   "[11:40:25 AM] spec: RUNNING \u00b7 check \u00b7 $0.62",
+   "[11:40:50 AM] spec: PASSED \u00b7 done \u00b7 $0.62"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 14K / 1h 0 \u00b7 workflows agent 5m 17K / 1h 0 \u00b7 schema agent 5m 9K / 1h 0 \u00b7 namer 5m 8K / 1h 0 \u00b7 look tailor 5m 22K / 1h 0 \u00b7 screens agent 5m 15K / 1h 0",
+   "refused: schema agent/put_entity \u00d72 \u00b7 look tailor/adjust_look \u00d73 \u00b7 namer/set_names \u00d71 \u00b7 workflows agent/put_workflow \u00d71 \u00b7 screens agent/set_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.04",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-40-craftsymarket.json"
+  ],
+  "bench": "2026-11-13-06-40-craftsymarket.json",
+  "slug": "craftsymarket",
+  "result": {
+   "minutes": 2.9,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.62
+    ]
+   ],
+   "cost": 0.62
+  },
+  "gaps": [
+   [
+    "Real Stripe card payment, Stripe refunds to the card, bank-account connection before listing, weekly Friday bank payouts, courier shipping labels",
+    "Orders move paid\u2192shipped\u2192delivered/refunded with history; on delivery the 10% fee is recorded and a Payout row of 90% is created for admins to settle manually; refund records the state only."
+   ],
+   [
+    "Compute the 10% platform fee and the seller's 90% share per order",
+    "Orders keep the total and are linked to a Payout; the payout amount is set by the workflow or procedure that pays sellers."
+   ]
+  ],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 6,
+  "pages": 0,
+  "workflows": [
+   "orderFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probesaas": {
+  "name": "Teamloft",
+  "log_tail": [
+   "[11:15:36 AM] spec: RUNNING \u00b7 check \u00b7 $0.48",
+   "[11:15:48 AM] spec: RUNNING \u00b7 check \u00b7 $0.59",
+   "[11:15:57 AM] spec: RUNNING \u00b7 check \u00b7 $0.6",
+   "[11:16:03 AM] spec: PASSED \u00b7 done \u00b7 $0.6"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 16K / 1h 0 \u00b7 workflows agent 5m 35K / 1h 0 \u00b7 schema agent 5m 18K / 1h 0 \u00b7 namer 5m 5K / 1h 0 \u00b7 look tailor 5m 33K / 1h 0 \u00b7 screens agent 5m 31K / 1h 0",
+   "refused: schema agent/put_entity \u00d71 \u00b7 look tailor/adjust_look \u00d71 \u00b7 workflows agent/put_workflow \u00d71 \u00b7 screens agent/set_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.04",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-16-teamspacebilling.json"
+  ],
+  "bench": "2026-11-13-06-16-teamspacebilling.json",
+  "slug": "teamspacebilling",
+  "result": {
+   "minutes": 2.1,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.6
+    ]
+   ],
+   "cost": 0.6
+  },
+  "gaps": [],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 6,
+  "pages": 0,
+  "workflows": [
+   "inviteFlow.workflow.json",
+   "procedures.workflow.json"
+  ],
+  "code": []
+ },
+ "probesheet": {
+  "name": "Stockgrid",
+  "log_tail": [
+   "[11:57:19 AM] spec: RUNNING \u00b7 check \u00b7 $0.42",
+   "[11:57:31 AM] spec: RUNNING \u00b7 check \u00b7 $0.43",
+   "[11:57:34 AM] spec: RUNNING \u00b7 check \u00b7 $0.44",
+   "[11:57:55 AM] spec: PASSED \u00b7 done \u00b7 $0.44"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 13K / 1h 0 \u00b7 workflows agent 5m 8K / 1h 0 \u00b7 schema agent 5m 7K / 1h 0 \u00b7 namer 5m 3K / 1h 0 \u00b7 look tailor 5m 22K / 1h 0 \u00b7 screens agent 5m 12K / 1h 0",
+   "refused: schema agent/put_entity \u00d71 \u00b7 workflows agent/put_workflow \u00d71 \u00b7 look tailor/adjust_look \u00d73 \u00b7 screens agent/set_screens \u00d71 \u00b7 screens agent/patch_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.02",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-57-stockgrid.json"
+  ],
+  "bench": "2026-11-13-06-57-stockgrid.json",
+  "slug": "stockgrid",
+  "result": {
+   "minutes": 2.4,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.44
+    ]
+   ],
+   "cost": 0.44
+  },
+  "gaps": [
+   [
+    "Email the supplier when quantity falls below reorder level; CSV/Excel price list import updating costs by SKU",
+    "Applying a stock move notifies managers in-app when quantity is at or below the reorder level. Costs are edited directly in the grid."
+   ]
+  ],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 4,
+  "pages": 0,
+  "workflows": [
+   "procedures.workflow.json",
+   "stockMoveFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probesocial": {
+  "name": "Circlet",
+  "log_tail": [
+   "[11:27:56 AM] spec: RUNNING \u00b7 check \u00b7 $0.47",
+   "[11:27:59 AM] spec: RUNNING \u00b7 check \u00b7 $0.5",
+   "[11:28:02 AM] spec: RUNNING \u00b7 check \u00b7 $0.51",
+   "[11:28:08 AM] spec: PASSED \u00b7 done \u00b7 $0.52"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 16K / 1h 0 \u00b7 workflows agent 5m 29K / 1h 0 \u00b7 schema agent 5m 18K / 1h 0 \u00b7 look tailor 5m 34K / 1h 0 \u00b7 screens agent 5m 31K / 1h 0",
+   "refused: schema agent/put_entity \u00d71 \u00b7 look tailor/adjust_look \u00d71 \u00b7 screens agent/set_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.04",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-28-circlepost.json"
+  ],
+  "bench": "2026-11-13-06-28-circlepost.json",
+  "slug": "circlepost",
+  "result": {
+   "minutes": 2,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.52
+    ]
+   ],
+   "cost": 0.52
+  },
+  "gaps": [
+   [
+    "@name mentions in comments that notify the member; hashtags in posts linking to a tag page",
+    "Reports can be removed or dismissed with a timestamp. Mentions and hashtags are not built; follow notifications and the feed are not built here either."
+   ]
+  ],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 6,
+  "pages": 0,
+  "workflows": [
+   "reportFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probesubs": {
+  "name": "Boxfresh",
+  "log_tail": [
+   "[11:40:03 AM] spec: RUNNING \u00b7 check \u00b7 $0.53",
+   "[11:40:33 AM] spec: RUNNING \u00b7 check \u00b7 $0.6",
+   "[11:40:36 AM] spec: RUNNING \u00b7 check \u00b7 $0.63",
+   "[11:40:39 AM] spec: PASSED \u00b7 done \u00b7 $0.63"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 14K / 1h 0 \u00b7 schema agent 5m 18K / 1h 0 \u00b7 namer 5m 3K / 1h 0 \u00b7 workflows agent 5m 11K / 1h 0 \u00b7 look tailor 5m 34K / 1h 0 \u00b7 screens agent 5m 21K / 1h 0",
+   "refused: schema agent/put_entity \u00d71 \u00b7 look tailor/adjust_look \u00d73 \u00b7 screens agent/set_screens \u00d71 \u00b7 screens agent/patch_screens \u00d72",
+   "",
+   "Interview (naming and the opening question): $0.03",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-40-beanstalkbox.json"
+  ],
+  "bench": "2026-11-13-06-40-beanstalkbox.json",
+  "slug": "beanstalkbox",
+  "result": {
+   "minutes": 2.7,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.63
+    ]
+   ],
+   "cost": 0.63
+  },
+  "gaps": [
+   [
+    "Charge every active subscription automatically on the 1st; retry a failed card after 3 days then pause; email/SMS reminders 3 days before shipping and on payment failure.",
+    "When a subscription's next billing date arrives, the system creates the month's box, moves the date on a month (or skips that month if the customer asked to skip), and sends an in-app notification. No money is taken. The customer can skip next month."
+   ]
+  ],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 5,
+  "pages": 0,
+  "workflows": [
+   "subscriptionFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probetickets": {
+  "name": "Seatline",
+  "log_tail": [
+   "[11:50:29 AM] spec: RUNNING \u00b7 check \u00b7 $0.51",
+   "[11:50:32 AM] spec: RUNNING \u00b7 check \u00b7 $0.52",
+   "[11:50:38 AM] spec: RUNNING \u00b7 check \u00b7 $0.53",
+   "[11:50:48 AM] spec: PASSED \u00b7 done \u00b7 $0.53"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 14K / 1h 0 \u00b7 workflows agent 5m 10K / 1h 0 \u00b7 schema agent 5m 18K / 1h 0 \u00b7 namer 5m 8K / 1h 0 \u00b7 look tailor 5m 34K / 1h 0 \u00b7 screens agent 5m 14K / 1h 0",
+   "refused: schema agent/put_entity \u00d71 \u00b7 look tailor/adjust_look \u00d72 \u00b7 workflows agent/put_workflow \u00d71 \u00b7 screens agent/set_screens \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.03",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-50-seatmint.json"
+  ],
+  "bench": "2026-11-13-06-50-seatmint.json",
+  "slug": "seatmint",
+  "result": {
+   "minutes": 2.2,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     0.53
+    ]
+   ],
+   "cost": 0.53
+  },
+  "gaps": [],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 6,
+  "pages": 0,
+  "workflows": [
+   "procedures.workflow.json",
+   "ticketFlow.workflow.json"
+  ],
+  "code": []
+ },
+ "probetime": {
+  "name": "Clockwise",
+  "log_tail": [
+   "[11:47:41 AM] spec: RUNNING \u00b7 check \u00b7 $2.37",
+   "[11:47:56 AM] spec: RUNNING \u00b7 check \u00b7 $2.42",
+   "[11:47:59 AM] spec: RUNNING \u00b7 check \u00b7 $2.43",
+   "[11:48:36 AM] spec: PASSED \u00b7 done \u00b7 $2.43"
+  ],
+  "stdout_tail": [
+   "cache writes by TTL: look judge 5m 13K / 1h 0 \u00b7 behaviour planner 5m 38K / 1h 0 \u00b7 schema agent 5m 13K / 1h 0 \u00b7 namer 5m 3K / 1h 0 \u00b7 workflows agent 5m 34K / 1h 0 \u00b7 look agent 5m 33K / 1h 0 \u00b7 screens agent 5m 14K / 1h 0 \u00b7 test binder 5m 100K / 1h 0",
+   "refused: behaviour planner/put_behaviours \u00d73 \u00b7 schema agent/put_entity \u00d71 \u00b7 workflows agent/put_workflow \u00d72 \u00b7 look agent/set_look \u00d71",
+   "",
+   "Interview (naming and the opening question): $0.04",
+   "",
+   "/Users/ahsanali/work/chi/repos/code-craft/CodeCraftStarter/studio-data/bench/2026-11-13-06-48-clockwork.json"
+  ],
+  "bench": "2026-11-13-06-48-clockwork.json",
+  "slug": "clockwork",
+  "result": {
+   "minutes": 10.6,
+   "stages": [
+    [
+     "Spec",
+     "PASSED",
+     2.43
+    ]
+   ],
+   "cost": 2.43
+  },
+  "gaps": [
+   [
+    "Find the Monday\u2013Sunday London week of a clock-in, and fire auto-submit exactly Monday 9am (R6, R15)",
+    "clockIn takes the week's Monday as an input; auto-submit fires P7DT9H after weekOf (Monday 09:00, not DST-adjusted)."
+   ],
+   [
+    "Compute a shift's worked minutes (clock-out minus clock-in minus break), the weekly overtime split and pay (R1, R3, R8, R9, K1\u2013K5)",
+    "Clock-in is built (one open shift, creates the week's timesheet, refuses a submitted week). The timesheet machine is built (submit guard, rejection notice, Monday auto-submit). Clock-out, hours totals and pay are not built."
+   ],
+   [
+    "Test C3: Sam enters a shift with clock in 2026-11-03 18:00 and clock out 2026-11-03 17:00",
+    "Not proven"
+   ],
+   [
+    "Test C6: Sam has a shift 2026-11-03 18:00 to 23:00 and adds a shift 2026-11-03 22:00 to 2026-11-04 02:00",
+    "Not proven"
+   ],
+   [
+    "Test C8: Sam already has a timesheet for the week of 2026-11-02 and another one for the same week is created",
+    "Not proven"
+   ],
+   [
+    "Test C11: Sam's pay rate is $18.00 an hour, overtime after 40 hours; Sam's week of 2026-11-02 is Approved with 40.5 hours and Priya opens the pay run",
+    "Not proven"
+   ],
+   [
+    "Test C20: At 09:00 London time on Monday 2026-11-09: Sam's week of 2026-11-02 is Open with all shifts clocked out, Alex's week of 2026-11-02 is Open with a shift that has no clock-out, and Sam has an Open timesheet for the week of 2026-11-09",
+    "Not proven"
+   ],
+   [
+    "Test C22: Sam and then Daniel try to change Sam's hourly rate to $25.00; Priya changes it to $19.00",
+    "Not proven"
+   ],
+   [
+    "Test C23: Priya sets an hourly rate of $0.00, then overtime after -1 hours",
+    "Not proven"
+   ],
+   [
+    "Test C24: Sam already has a pay rate and Priya adds a second pay rate for Sam",
+    "Not proven"
+   ],
+   [
+    "Test C25: Sam's week of 2026-11-02 is Approved, Alex's is Submitted and another person's is Open; Priya opens the pay run",
+    "Not proven"
+   ],
+   [
+    "Test C26: Sam's week of 2026-11-02 is Approved with 40.5 hours at $18.00, overtime after 40, Alex's is Submitted, and Priya downloads the CSV",
+    "Not proven"
+   ],
+   [
+    "Test C28: Sam's Approved week of 2026-11-02 has 40.5 hours with overtime after 40; Daniel and Priya open Hours by person, and Sam tries to",
+    "Not proven"
+   ],
+   [
+    "Test C14: Sam can't approve own Submitted timesheet or submit Alex's Open one",
+    "Left out of the proof"
+   ],
+   [
+    "Test C13: Sam sees only own shifts and timesheets and cannot edit Alex's shift",
+    "Left out of the proof"
+   ],
+   [
+    "Test C18: A submitted timesheet's shift can't be changed; after rejection the break change is saved",
+    "Left out of the proof"
+   ]
+  ],
+  "unsupported": [],
+  "elements": [
+   "drawing"
+  ],
+  "entities": 5,
+  "pages": 0,
+  "workflows": [
+   "procedures.workflow.json",
+   "timeHelpers.workflow.json",
+   "timesheetFlow.workflow.json"
+  ],
+  "code": [
+   "clockOut.ts",
+   "importStaff.ts",
+   "timeMaths.ts"
+  ]
+ }
+}

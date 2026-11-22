@@ -1,0 +1,99 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "logTrackPlayed",
+    "label": "Log a played track",
+    "roles": "STUDENT",
+    "input": {"student": {"type": "ref", "entity": "Student", "required": true}, "track": {"type": "ref", "entity": "PracticeTrack", "required": true}, "minutes": {"type": "int", "required": true, "min": 1, "max": 600}},
+    "steps": [
+      {
+        "create": "PracticeLog",
+        "data": {"student": "$input.student", "practiceDate": "$now", "minutes": "$input.minutes", "source": "TRACK_PLAYED", "track": "$input.track"},
+        "as": "l"
+      }
+    ],
+    "returns": {"id": "$l.id", "message": "Practice logged."}
+  },
+  {
+    "name": "openSlot",
+    "label": "Open a slot",
+    "roles": "TEACHER|OWNER",
+    "input": {"teacher": {"type": "ref", "entity": "Teacher", "required": true, "label": "Teacher"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "durationMinutes": {
+      "type": "int",
+      "required": true,
+      "min": 15,
+      "max": 240,
+      "label": "Length (minutes)",
+      "default": 30
+    }},
+    "pre": {"notExists": [
+      {
+        "entity": "Availability",
+        "where": {"teacher": "$input.teacher", "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}}, "endsAt": {"gt": "$input.startsAt"}},
+        "message": "That overlaps another slot."
+      }
+    ]},
+    "steps": [
+      {
+        "create": "Availability",
+        "data": {"teacher": "$input.teacher", "startsAt": "$input.startsAt", "durationMinutes": "$input.durationMinutes", "endsAt": {"shift": ["$input.startsAt", {"minutes": "$input.durationMinutes"}]}},
+        "as": "a"
+      }
+    ],
+    "returns": {"id": "$a.id", "message": "Slot opened."}
+  },
+  {
+    "name": "createRecital",
+    "label": "Create a recital",
+    "roles": "OWNER|TEACHER",
+    "input": {"title": {"type": "string", "required": true, "max": 200}, "startsAt": {"type": "datetime", "required": true}, "venue": {"type": "string", "required": true, "max": 200}, "signupDeadline": {"type": "date", "required": true}, "maxPerformers": {
+      "type": "int",
+      "required": true,
+      "min": 1,
+      "max": 500,
+      "label": "Maximum performers",
+      "default": 20
+    }},
+    "steps": [
+      {
+        "create": "Recital",
+        "data": {"title": "$input.title", "startsAt": "$input.startsAt", "venue": "$input.venue", "signupDeadline": "$input.signupDeadline", "maxPerformers": "$input.maxPerformers"},
+        "as": "r"
+      }
+    ],
+    "returns": {"id": "$r.id", "message": "Recital created."}
+  },
+  {
+    "name": "addTrack",
+    "label": "Add a practice track",
+    "roles": "OWNER|TEACHER",
+    "input": {"title": {"type": "string", "required": true, "max": 200}, "instrument": {"type": "enumOf", "of": "PracticeTrack.instrument", "required": true}, "level": {"type": "enumOf", "of": "PracticeTrack.level", "required": true}, "audioUrl": {"type": "string", "required": true, "max": 500}, "durationSeconds": {"type": "int", "min": 1, "max": 7200, "label": "Length (seconds)"}, "notes": {"type": "text", "max": 2000}},
+    "steps": [
+      {
+        "create": "PracticeTrack",
+        "data": {"title": "$input.title", "instrument": "$input.instrument", "level": "$input.level", "audioUrl": "$input.audioUrl", "durationSeconds": "$input.durationSeconds", "notes": "$input.notes"},
+        "as": "t"
+      }
+    ],
+    "returns": {"id": "$t.id", "message": "Track added."}
+  },
+  {
+    "name": "bookLesson",
+    "label": "Book a lesson",
+    "roles": "STUDENT|OWNER",
+    "input": {"availability": {"type": "ref", "entity": "Availability", "required": true, "label": "Slot"}, "student": {"type": "ref", "entity": "Student", "required": true, "label": "Student"}},
+    "steps": [
+      {"find": "Availability", "id": "$input.availability", "as": "slot"},
+      {"find": "Student", "id": "$input.student", "as": "kid"},
+      {"find": "Teacher", "id": "$slot.teacher", "as": "tch"},
+      {"assert": {"$kid.instrument": "$tch.instrument"}, "message": "This teacher doesn't teach the student's instrument."},
+      {"update": "Availability", "where": {"id": "$slot.id", "booked": false, "closed": false}, "set": {"booked": true}, "require": true, "message": "That slot has just been taken."},
+      {
+        "create": "Lesson",
+        "data": {"student": "$input.student", "teacher": "$slot.teacher", "availability": "$slot.id", "startsAt": "$slot.startsAt", "durationMinutes": "$slot.durationMinutes", "endsAt": "$slot.endsAt"},
+        "as": "l"
+      },
+      {"notify": {"to": "$tch.user", "title": "New lesson booked for {datetime:$slot.startsAt}", "kind": "lessons"}}
+    ],
+    "returns": {"id": "$l.id", "message": "Lesson booked."}
+  }
+]}

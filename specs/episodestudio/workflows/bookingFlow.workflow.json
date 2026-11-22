@@ -1,0 +1,40 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Studio booking",
+  "subject": "Booking",
+  "initial": "CONFIRMED",
+  "states": ["CONFIRMED", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "complete", "label": "Mark completed", "from": ["CONFIRMED"], "to": "COMPLETED", "roles": "PRODUCER"},
+    {"action": "cancelBooking", "label": "Cancel booking", "from": ["CONFIRMED"], "to": "CANCELLED", "roles": "PRODUCER", "pre": {"requireNote": "Why is the booking cancelled?"}, "ui": {"danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "bookStudio",
+      "label": "Book a studio",
+      "roles": "PRODUCER",
+      "input": {"episode": {"type": "ref", "entity": "Episode", "required": true}, "studio": {"type": "ref", "entity": "Studio", "required": true}, "startsAt": {"type": "datetime", "required": true}, "endsAt": {"type": "datetime", "required": true}},
+      "pre": {"where": [
+        {"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "The booking must end after it starts."}
+      ]},
+      "steps": [
+        {"adjust": "Studio", "id": "$input.studio", "field": "bookingSeq", "by": 1, "min": 0, "message": "Studio is busy, try again.", "as": "lock"},
+        {
+          "find": "Booking",
+          "where": {"studio": "$input.studio", "state": "CONFIRMED", "startsAt": {"lt": "$input.endsAt"}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That studio is already booked at that time."},
+        {
+          "create": "Booking",
+          "data": {"episode": "$input.episode", "studio": "$input.studio", "startsAt": "$input.startsAt", "endsAt": "$input.endsAt"},
+          "as": "b"
+        }
+      ],
+      "returns": {"id": "$b.id", "message": "Studio booked."}
+    }
+  ]
+}

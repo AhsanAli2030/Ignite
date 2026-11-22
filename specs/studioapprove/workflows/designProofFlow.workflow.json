@@ -1,0 +1,54 @@
+{"kind": "stateMachine", "name": "designProofFlow", "subject": "DesignProof", "initial": "DRAFT", "states": ["DRAFT", "AWAITING_APPROVAL", "APPROVED", "CHANGES_REQUESTED"], "final": ["APPROVED", "CHANGES_REQUESTED"], "transitions": [
+  {"action": "sendForApproval", "label": "Send for approval", "from": ["DRAFT"], "to": "AWAITING_APPROVAL", "roles": "DESIGNER|STUDIO_MANAGER", "effects": [
+    {"set": {"sentAt": "$now"}},
+    {"notify": {
+      "to": "$row.project.client.user",
+      "title": "{title} is ready for your approval",
+      "link": "myApprovals",
+      "kind": "approvals"
+    }},
+    {"if": {"$row.project.state": ["DESIGNING", "REVISIONS"]}, "then": [
+      {"transition": {"workflow": "projectFlow", "action": "sendToReview", "target": "$row.project"}}
+    ]}
+  ]},
+  {"action": "approve", "label": "Approve", "from": ["AWAITING_APPROVAL"], "to": "APPROVED", "roles": "CLIENT", "pre": {"requireFields": ["approvalSignature"]}, "effects": [
+    {"set": {"decidedAt": "$now"}},
+    {"notify": {
+      "to": {"roles": ["DESIGNER"]},
+      "title": "{title} was approved",
+      "link": "designRound",
+      "kind": "approvals"
+    }}
+  ]},
+  {"action": "requestChanges", "label": "Request changes", "from": ["AWAITING_APPROVAL"], "to": "CHANGES_REQUESTED", "roles": "CLIENT", "pre": {"requireNote": "Tell us what to change"}, "effects": [
+    {"set": {"decidedAt": "$now", "clientFeedback": "$note"}},
+    {"if": {"$row.project.state": "IN_REVIEW"}, "then": [
+      {"transition": {"workflow": "projectFlow", "action": "needsRevisions", "target": "$row.project"}}
+    ]},
+    {"notify": {
+      "to": {"roles": ["DESIGNER"]},
+      "title": "Changes requested on {title}",
+      "body": "{$note}",
+      "link": "designRound",
+      "kind": "approvals"
+    }}
+  ]},
+  {
+    "action": "remind",
+    "label": "Remind client",
+    "from": ["AWAITING_APPROVAL"],
+    "to": "AWAITING_APPROVAL",
+    "roles": "system",
+    "effects": [
+      {"set": {"remindedAt": "$now"}},
+      {"notify": {
+        "to": "$row.project.client.user",
+        "title": "{title} is still waiting for your decision",
+        "link": "myApprovals",
+        "kind": "approvals",
+        "channels": ["app", "email"]
+      }}
+    ],
+    "timeout": {"after": "P3D", "since": "sentAt", "where": {"remindedAt": {"isNull": true}}}
+  }
+]}

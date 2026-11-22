@@ -1,0 +1,195 @@
+{
+  "kind": "stateMachine",
+  "name": "questionFlow",
+  "label": "Question",
+  "subject": "Question",
+  "initial": "OPEN",
+  "states": ["OPEN", "ANSWERED", "CLOSED", "HIDDEN"],
+  "final": [],
+  "transitions": [
+    {
+      "action": "acceptAnswer",
+      "label": "Accept answer",
+      "from": ["OPEN", "ANSWERED"],
+      "to": "ANSWERED",
+      "roles": "MEMBER",
+      "input": {"answer": {
+        "type": "ref",
+        "entity": "Answer",
+        "where": {"question": "$row.id"},
+        "required": true,
+        "label": "Answer"
+      }},
+      "pre": {"where": [
+        {"test": {"$row.asker": "$actor.memberProfile.id"}, "message": "Only the person who asked can accept an answer.", "status": 403},
+        {"test": {"$actor.memberProfile.state": "ACTIVE"}, "message": "Banned members cannot do this.", "status": 403}
+      ]},
+      "effects": [
+        {"find": "Answer", "id": "$input.answer", "as": "newA"},
+        {"assert": {"$newA.question": "$row.id"}, "message": "That answer belongs to a different question."},
+        {"assert": {"$row.acceptedAnswer": {"ne": "$input.answer"}}, "message": "That answer is already accepted."},
+        {"if": {"$row.acceptedAnswer": {"isNull": false}}, "then": [
+          {"find": "Answer", "id": "$row.acceptedAnswer", "as": "oldA"},
+          {"adjust": "MemberProfile", "id": "$oldA.author", "field": "reputation", "by": -15, "message": "Reputation update failed."}
+        ]},
+        {"adjust": "MemberProfile", "id": "$newA.author", "field": "reputation", "by": 15, "message": "Reputation update failed."},
+        {"set": {"acceptedAnswer": "$input.answer"}},
+        {"find": "MemberProfile", "id": "$newA.author", "as": "auth"},
+        {"notify": {
+          "to": "$auth.user",
+          "title": "Your answer was accepted",
+          "link": "/app/questions/{id}",
+          "kind": "answers"
+        }}
+      ]
+    },
+    {"action": "close", "label": "Close question", "from": ["OPEN", "ANSWERED"], "to": "CLOSED", "roles": "MODERATOR|ADMIN", "pre": {"requireNote": "Why is it being closed?"}},
+    {"action": "reopen", "label": "Reopen question", "from": ["CLOSED"], "to": "OPEN", "roles": "MODERATOR|ADMIN"},
+    {
+      "action": "hide",
+      "label": "Hide question",
+      "from": ["OPEN", "ANSWERED", "CLOSED"],
+      "to": "HIDDEN",
+      "roles": "MODERATOR|ADMIN|system",
+      "pre": {"requireNote": "Why is it being hidden?"},
+      "effects": [
+        {"notify": {
+          "to": "$row.asker.user",
+          "title": "Your question was hidden by a moderator",
+          "body": "{$note}",
+          "link": "/app/questions/{id}",
+          "kind": "moderation"
+        }}
+      ],
+      "ui": {"danger": true}
+    },
+    {"action": "restore", "label": "Restore question", "from": ["HIDDEN"], "to": "OPEN", "roles": "MODERATOR|ADMIN"}
+  ],
+  "procedures": [
+    {
+      "name": "askQuestion",
+      "label": "Ask a question",
+      "roles": "MEMBER",
+      "input": {"title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "body": {"type": "text", "required": true, "max": 10000, "label": "Details"}, "topic": {"type": "ref", "entity": "Topic", "required": true, "label": "Topic"}, "photo": {"type": "string", "label": "Photo"}},
+      "pre": {"where": [
+        {"test": {"$actor.memberProfile.state": "ACTIVE"}, "message": "Banned members cannot ask questions.", "status": 403}
+      ]},
+      "steps": [
+        {
+          "create": "Question",
+          "data": {"title": "$input.title", "body": "$input.body", "topic": "$input.topic", "photo": "$input.photo", "asker": "$actor.memberProfile.id", "score": 0, "answerCount": 0},
+          "as": "q"
+        }
+      ],
+      "returns": {"id": "$q.id", "message": "Question posted."}
+    },
+    {
+      "name": "postAnswer",
+      "label": "Post an answer",
+      "subject": "Question",
+      "roles": "MEMBER",
+      "when": ["OPEN", "ANSWERED"],
+      "input": {"body": {"type": "text", "required": true, "max": 10000, "label": "Your answer"}, "photo": {"type": "string", "label": "Photo"}},
+      "pre": {"where": [
+        {"test": {"$actor.memberProfile.state": "ACTIVE"}, "message": "Banned members cannot answer.", "status": 403}
+      ]},
+      "steps": [
+        {
+          "create": "Answer",
+          "data": {"question": "$row.id", "body": "$input.body", "photo": "$input.photo", "author": "$actor.memberProfile.id", "score": 0},
+          "as": "a"
+        },
+        {"aggregate": {
+          "entity": "Question",
+          "id": "$row.id",
+          "set": {"answerCount": {"fn": "count", "of": "Answer", "via": "question"}}
+        }},
+        {"notify": {
+          "to": "$row.asker.user",
+          "title": "New answer to your question",
+          "body": "{title}",
+          "link": "/app/questions/{id}",
+          "kind": "answers"
+        }}
+      ],
+      "returns": {"id": "$a.id", "message": "Answer posted."}
+    },
+    {
+      "name": "voteQuestion",
+      "label": "Vote",
+      "subject": "Question",
+      "roles": "MEMBER",
+      "when": ["OPEN", "ANSWERED", "CLOSED"],
+      "input": {"value": {"type": "enumOf", "of": "Vote.value", "required": true, "label": "Vote"}},
+      "pre": {"where": [
+        {"test": {"$actor.memberProfile.state": "ACTIVE"}, "message": "Banned members cannot vote.", "status": 403},
+        {"test": {"$row.asker": {"ne": "$actor.memberProfile.id"}}, "message": "You can't vote on your own post."}
+      ]},
+      "steps": [
+        {"find": "Vote", "where": {"question": "$row.id", "voter": "$actor.memberProfile.id"}, "as": "v", "require": false},
+        {
+          "if": {"$v": {"isNull": true}},
+          "then": [
+            {"create": "Vote", "data": {
+              "question": "$row.id",
+              "voter": "$actor.memberProfile.id",
+              "value": "$input.value"
+            }},
+            {
+              "if": {"$input.value": "UP"},
+              "then": [
+                {"adjust": "Question", "id": "$row.id", "field": "score", "by": 1, "message": "Could not vote."},
+                {"adjust": "MemberProfile", "id": "$row.asker", "field": "reputation", "by": 10, "message": "Could not vote."}
+              ],
+              "else": [
+                {"adjust": "Question", "id": "$row.id", "field": "score", "by": -1, "message": "Could not vote."}
+              ]
+            }
+          ],
+          "else": [
+            {"assert": {"$v.value": {"ne": "$input.value"}}, "message": "You already voted that way."},
+            {"update": "Vote", "where": {"id": "$v.id"}, "set": {"value": "$input.value"}},
+            {
+              "if": {"$input.value": "UP"},
+              "then": [
+                {"adjust": "Question", "id": "$row.id", "field": "score", "by": 2, "message": "Could not vote."},
+                {"adjust": "MemberProfile", "id": "$row.asker", "field": "reputation", "by": 10, "message": "Could not vote."}
+              ],
+              "else": [
+                {"adjust": "Question", "id": "$row.id", "field": "score", "by": -2, "message": "Could not vote."},
+                {"adjust": "MemberProfile", "id": "$row.asker", "field": "reputation", "by": -10, "message": "Could not vote."}
+              ]
+            }
+          ]
+        }
+      ],
+      "ui": {"successToast": "Vote recorded."}
+    },
+    {
+      "name": "reportQuestion",
+      "label": "Report",
+      "subject": "Question",
+      "roles": "MEMBER",
+      "input": {"reason": {"type": "enumOf", "of": "Report.reason", "required": true, "label": "Reason"}, "details": {"type": "text", "max": 2000, "label": "Details"}},
+      "pre": {"where": [
+        {"test": {"$actor.memberProfile.state": "ACTIVE"}, "message": "Banned members cannot report.", "status": 403}
+      ]},
+      "steps": [
+        {"create": "Report", "data": {
+          "reporter": "$actor.memberProfile.id",
+          "question": "$row.id",
+          "reason": "$input.reason",
+          "details": "$input.details"
+        }},
+        {"notify": {
+          "to": {"roles": ["MODERATOR"]},
+          "title": "New report on a question",
+          "body": "{title}",
+          "link": "/app/reports",
+          "kind": "moderation"
+        }}
+      ],
+      "ui": {"successToast": "Thanks, a moderator will take a look."}
+    }
+  ]
+}

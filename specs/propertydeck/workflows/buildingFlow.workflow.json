@@ -1,0 +1,51 @@
+{
+  "kind": "stateMachine",
+  "name": "buildingFlow",
+  "label": "Building lifecycle",
+  "subject": "Building",
+  "initial": "LISTED",
+  "states": ["LISTED", "UNDER_OFFER", "CONTRACT", "SOLD", "WITHDRAWN"],
+  "final": ["SOLD", "WITHDRAWN"],
+  "transitions": [
+    {"action": "markUnderOffer", "label": "Mark under offer", "from": ["LISTED"], "to": "UNDER_OFFER", "roles": "AGENT|BROKER|system", "effects": [{"set": {"underOfferAt": "$now"}}]},
+    {"action": "offerFellThrough", "label": "Back on market", "from": ["UNDER_OFFER"], "to": "LISTED", "roles": "AGENT|BROKER", "effects": [{"set": {"listedAt": "$now"}}]},
+    {"action": "signContract", "label": "Contract signed", "from": ["UNDER_OFFER"], "to": "CONTRACT", "roles": "AGENT|BROKER", "effects": [{"set": {"contractAt": "$now"}}]},
+    {"action": "completeSale", "label": "Complete sale", "from": ["CONTRACT"], "to": "SOLD", "roles": "AGENT|BROKER", "input": {"salePrice": {"type": "money", "required": true, "label": "Final sale price"}}, "effects": [{"set": {"soldAt": "$now"}}, {"set": {"salePrice": "$input.salePrice"}}], "ui": {"confirm": "Complete this sale?"}},
+    {"action": "withdraw", "label": "Withdraw listing", "from": ["LISTED", "UNDER_OFFER"], "to": "WITHDRAWN", "roles": "AGENT|BROKER", "pre": {"requireNote": true}, "effects": [{"set": {"withdrawnAt": "$now", "stateNote": "$note"}}], "ui": {"danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "makeOffer",
+      "label": "Make an offer",
+      "subject": "Building",
+      "roles": "BUYER",
+      "when": ["LISTED", "UNDER_OFFER"],
+      "input": {"amount": {"type": "money", "required": true, "label": "Offer amount"}, "conditions": {"type": "text", "label": "Conditions"}},
+      "steps": [
+        {
+          "create": "Offer",
+          "data": {"buyer": "$actor.buyerProfile.id", "amount": "$input.amount", "building": "$row.id", "conditions": "$input.conditions"},
+          "as": "made"
+        },
+        {"notify": {"to": {"roles": ["AGENT"]}, "title": "New offer on {title}", "kind": "buildings"}}
+      ],
+      "returns": {"id": "$made.id"}
+    },
+    {
+      "name": "sendEnquiry",
+      "label": "Ask about this building",
+      "subject": "Building",
+      "roles": "BUYER",
+      "input": {"message": {"type": "text", "required": true, "label": "Message"}, "viewingAt": {"type": "datetime", "label": "Preferred viewing"}},
+      "steps": [
+        {
+          "create": "Enquiry",
+          "data": {"buyer": "$actor.buyerProfile.id", "message": "$input.message", "building": "$row.id", "viewingAt": "$input.viewingAt"},
+          "as": "made"
+        },
+        {"notify": {"to": {"roles": ["AGENT"]}, "title": "New enquiry on {title}", "kind": "buildings"}}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

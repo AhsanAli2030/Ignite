@@ -1,0 +1,53 @@
+{"kind": "stateMachine", "name": "pickLineFlow", "subject": "PickLine", "initial": "TO_PICK", "states": ["TO_PICK", "PICKED", "SHORT", "RESOLVED"], "final": ["PICKED", "RESOLVED"], "transitions": [
+  {
+    "action": "pickLine",
+    "label": "Mark picked",
+    "from": ["TO_PICK"],
+    "to": "PICKED",
+    "roles": "PICKER|STOCK_CONTROLLER",
+    "pre": {"where": [{"test": {"$row.location": {"isNull": false}}, "message": "This line has no bin to pick from."}]},
+    "effects": [
+      {"set": {"pickedQuantity": "$row.quantity"}},
+      {"use": "moveStock", "with": {
+        "product": "$row.product",
+        "location": "$row.location",
+        "change": {"neg": "$row.quantity"},
+        "reason": "PICKED",
+        "note": "Pick list line"
+      }}
+    ],
+    "implements": ["R3", "R13", "R17"]
+  },
+  {
+    "action": "markShort",
+    "label": "Mark short",
+    "from": ["TO_PICK"],
+    "to": "SHORT",
+    "roles": "PICKER|STOCK_CONTROLLER",
+    "input": {"found": {"type": "int", "required": true, "min": 0, "label": "Units found"}},
+    "pre": {"requireNote": "Why is the line short?", "where": [
+      {"test": {"$row.location": {"isNull": false}}, "message": "This line has no bin to pick from."},
+      {"test": {"$input.found": {"lt": "$row.quantity"}}, "message": "Found as many as asked: mark it picked instead."}
+    ]},
+    "effects": [
+      {"set": {"pickedQuantity": "$input.found", "shortNote": "$note"}},
+      {"if": {"$input.found": {"gt": 0}}, "then": [
+        {"use": "moveStock", "with": {
+          "product": "$row.product",
+          "location": "$row.location",
+          "change": {"neg": "$input.found"},
+          "reason": "PICKED",
+          "note": "Picked short"
+        }}
+      ]},
+      {"notify": {
+        "to": {"roles": ["STOCK_CONTROLLER"]},
+        "title": "A pick line was marked short",
+        "body": "{$note}",
+        "kind": "shortLines"
+      }}
+    ],
+    "implements": ["R9", "R23"]
+  },
+  {"action": "resolveShort", "label": "Resolve short line", "from": ["SHORT"], "to": "RESOLVED", "roles": "STOCK_CONTROLLER", "pre": {"requireNote": "How was the short line resolved?"}, "implements": ["R10"]}
+]}

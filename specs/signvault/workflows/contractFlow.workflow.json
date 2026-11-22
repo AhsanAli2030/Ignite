@@ -1,0 +1,136 @@
+{
+  "kind": "stateMachine",
+  "name": "contractFlow",
+  "label": "Contract",
+  "subject": "Contract",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "IN_REVIEW", "APPROVED", "SENT", "SIGNED", "DECLINED", "EXPIRED"],
+  "final": ["SIGNED", "DECLINED", "EXPIRED"],
+  "transitions": [
+    {
+      "action": "submitForReview",
+      "label": "Submit for review",
+      "from": ["DRAFT"],
+      "to": "IN_REVIEW",
+      "roles": "LAWYER",
+      "effects": [
+        {"use": "audit", "with": {"action": "submitted"}},
+        {"notify": {"to": {"roles": ["PARTNER"]}, "title": "{title} is awaiting your approval", "kind": "approvals"}}
+      ],
+      "implements": ["R4"]
+    },
+    {"action": "requestChanges", "label": "Request changes", "from": ["IN_REVIEW"], "to": "DRAFT", "roles": "PARTNER", "pre": {"requireNote": "What needs changing?"}, "effects": [
+      {"use": "audit", "with": {"action": "changes requested", "note": "$note"}},
+      {"notify": {"to": {"roles": ["LAWYER"]}, "title": "Changes requested on {title}", "body": "{$note}"}}
+    ]},
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": ["IN_REVIEW"],
+      "to": "APPROVED",
+      "roles": "PARTNER",
+      "effects": [
+        {"use": "audit", "with": {"action": "approved"}},
+        {"notify": {"to": {"roles": ["LAWYER"]}, "title": "{title} was approved"}}
+      ],
+      "implements": ["R1"]
+    },
+    {
+      "action": "send",
+      "label": "Send to client",
+      "from": ["APPROVED"],
+      "to": "SENT",
+      "roles": "LAWYER|PARTNER",
+      "effects": [
+        {"set": {"sentAt": "$now", "expiresOn": {"coalesce": ["$row.expiresOn", {"shift": ["$now", "P30D"]}]}}},
+        {"use": "audit", "with": {"action": "sent"}},
+        {"notify": {"to": {"roles": ["LAWYER"]}, "title": "{title} was sent to {clientName}"}}
+      ],
+      "implements": ["R1", "R6"]
+    },
+    {
+      "action": "sign",
+      "label": "Sign",
+      "from": ["SENT"],
+      "to": "SIGNED",
+      "roles": "CLIENT",
+      "input": {"signerName": {"type": "string", "required": true, "label": "Your full name"}, "signatureImage": {"type": "string", "required": true, "label": "Drawn signature"}},
+      "effects": [
+        {"create": "Signature", "data": {
+          "contract": "$row.id",
+          "signerName": "$input.signerName",
+          "signatureImage": "$input.signatureImage",
+          "signedAt": "$now"
+        }},
+        {"set": {"signedAt": "$now"}},
+        {"use": "audit", "with": {"action": "signed"}},
+        {"notify": {"to": {"roles": ["LAWYER"]}, "title": "{title} was signed by {clientName}"}}
+      ],
+      "ui": {"confirm": "Sign this contract?"},
+      "implements": ["R4", "R7"]
+    },
+    {
+      "action": "decline",
+      "label": "Decline",
+      "from": ["SENT"],
+      "to": "DECLINED",
+      "roles": "CLIENT",
+      "pre": {"requireNote": "Why are you declining?"},
+      "effects": [
+        {"use": "audit", "with": {"action": "declined", "note": "$note"}},
+        {"notify": {"to": {"roles": ["LAWYER"]}, "title": "{title} was declined", "body": "{$note}"}}
+      ],
+      "ui": {"danger": true}
+    },
+    {"action": "expire", "label": "Mark expired", "from": ["SENT"], "to": "EXPIRED", "roles": "ADMIN|PARTNER", "effects": [{"use": "audit", "with": {"action": "expired"}}]},
+    {
+      "action": "autoExpire",
+      "label": "Expire",
+      "from": ["SENT"],
+      "to": "EXPIRED",
+      "roles": "system",
+      "effects": [
+        {"use": "audit", "with": {"action": "expired automatically"}},
+        {"notify": {"to": {"roles": ["LAWYER", "PARTNER"]}, "title": "{title} expired unsigned"}}
+      ],
+      "timeout": {"after": "P1D", "since": "expiresOn"},
+      "implements": ["R5"]
+    },
+    {"action": "withdraw", "label": "Pull back to draft", "from": ["IN_REVIEW", "APPROVED", "SENT"], "to": "DRAFT", "roles": "LAWYER", "pre": {"requireNote": "Why are you pulling it back?"}, "effects": [{"set": {"sentAt": null}}, {"use": "audit", "with": {"action": "withdrawn", "note": "$note"}}], "ui": {"danger": true}, "implements": [
+      "R7"
+    ]}
+  ],
+  "procedures": [
+    {"name": "markViewed", "label": "Record view", "subject": "Contract", "roles": "CLIENT|LAWYER|PARTNER|ADMIN", "steps": [
+      {"create": "AuditEvent", "data": {
+        "contract": "$row.id",
+        "action": "viewed",
+        "actor": "$actor.id",
+        "occurredAt": "$now"
+      }},
+      {"if": {"$actor.role": "CLIENT"}, "then": [
+        {"notify": {"to": {"roles": ["LAWYER"]}, "title": "{clientName} viewed {title}"}}
+      ]}
+    ]},
+    {"name": "printSigned", "label": "Print", "subject": "Contract", "roles": "CLIENT|LAWYER|PARTNER|ADMIN", "when": ["SIGNED"], "steps": [
+      {"create": "AuditEvent", "data": {
+        "contract": "$row.id",
+        "action": "printed",
+        "actor": "$actor.id",
+        "occurredAt": "$now"
+      }}
+    ]}
+  ],
+  "fragments": {"audit": {
+    "params": {"action": {"doc": "audit action"}, "note": {"default": "", "doc": "note"}},
+    "steps": [
+      {"create": "AuditEvent", "data": {
+        "contract": "$row.id",
+        "action": "{@action}",
+        "actor": "$actor.id",
+        "occurredAt": "$now",
+        "note": "{@note}"
+      }}
+    ]
+  }}
+}

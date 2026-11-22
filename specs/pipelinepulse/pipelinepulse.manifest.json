@@ -1,0 +1,611 @@
+{
+  "version": 2,
+  "app": {"name": "pipelinepulse", "title": "Pipeline Pulse", "description": "I want a CRM for our sales team: leads, deals moving through stages, activities and reports.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5510, "apiPort": 5511}},
+  "backend": {
+    "roles": [
+      {"name": "SALES_REP", "label": "Sales rep", "staff": true, "description": "Works their own leads and deals, logs activities, can bulk-assign selected leads to a salesperson"},
+      {"name": "SALES_MANAGER", "label": "Sales manager", "staff": true, "description": "Sees the whole team's leads, deals and reports; mostly does bulk assignment and reassignment"}
+    ],
+    "entities": [
+      {
+        "model": "Company",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "website": "string?", "industry": "string?", "size": {
+          "values": ["SIZE_1_10", "SIZE_11_50", "SIZE_51_200", "SIZE_201_1000", "SIZE_1000_PLUS"],
+          "optional": true
+        }},
+        "api": {"list": "SALES_REP|SALES_MANAGER|ADMIN", "detail": "SALES_REP|SALES_MANAGER|ADMIN", "create": "SALES_REP|SALES_MANAGER|ADMIN", "update": "SALES_REP|SALES_MANAGER|ADMIN", "delete": "SALES_MANAGER|ADMIN"},
+        "ui": {"list": ["name", "industry", "size", "website"], "form": ["name", "website", "industry", "size"], "search": ["name", "industry"]}
+      },
+      {
+        "model": "Product",
+        "label": ["name"],
+        "fields": {"sku": "string!unique", "name": "string", "category": "string?", "listPrice": "money?", "active": "boolean=true"},
+        "api": {"list": "SALES_REP|SALES_MANAGER|ADMIN", "detail": "SALES_REP|SALES_MANAGER|ADMIN", "create": "SALES_MANAGER|ADMIN", "update": "SALES_MANAGER|ADMIN", "delete": "SALES_MANAGER|ADMIN"},
+        "invariants": [
+          {"test": {"any": [{"$row.listPrice": {"isNull": true}}, {"$row.listPrice": {"gte": 0}}]}, "message": "List price can't be negative"}
+        ],
+        "ui": {"list": ["sku", "name", "category", "listPrice", "active"], "form": ["sku", "name", "category", "listPrice", "active"], "search": ["name", "sku", "category"]}
+      },
+      {
+        "model": "Contact",
+        "label": ["name"],
+        "fields": {"name": "string", "email": "string?", "phone": "string?", "jobTitle": "string?", "company": {
+          "relation": "Company",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "contacts"
+        }},
+        "api": {"list": "SALES_REP|SALES_MANAGER|ADMIN", "detail": "SALES_REP|SALES_MANAGER|ADMIN", "create": "SALES_REP|SALES_MANAGER|ADMIN", "update": "SALES_REP|SALES_MANAGER|ADMIN", "delete": "SALES_MANAGER|ADMIN"},
+        "ui": {"list": ["name", "company", "jobTitle", "email", "phone"], "form": ["name", "email", "phone", "jobTitle", "company"], "search": ["name", "email"]}
+      },
+      {
+        "model": "Lead",
+        "label": ["name", "companyName"],
+        "fields": {
+          "reference": "string!unique",
+          "name": "string",
+          "companyName": "string",
+          "email": "string?",
+          "phone": "string?",
+          "source": {"values": ["WEBSITE", "REFERRAL", "EVENT", "OUTBOUND", "PARTNER"], "optional": true},
+          "owner": {"relation": "User", "onDelete": "Restrict", "inverse": "ownedLeads"},
+          "lastContactedAt": "datetime?",
+          "qualifiedAt": "datetime?",
+          "disqualifiedAt": "datetime?",
+          "disqualifyReason": "text?"
+        },
+        "system": ["reference", "lastContactedAt", "qualifiedAt", "disqualifiedAt"],
+        "numbering": {"field": "reference", "prefix": "LD-", "pad": 4, "start": 1},
+        "api": {"list": "SALES_REP|SALES_MANAGER|ADMIN", "detail": "SALES_REP|SALES_MANAGER|ADMIN", "create": "SALES_REP|SALES_MANAGER|ADMIN", "update": "SALES_REP|SALES_MANAGER|ADMIN", "delete": "SALES_MANAGER|ADMIN"},
+        "ui": {"list": ["reference", "name", "companyName", "source", "owner", "lastContactedAt"], "form": ["name", "companyName", "email", "phone", "source", "owner"], "search": ["name", "companyName", "reference"]}
+      },
+      {
+        "model": "Deal",
+        "label": ["reference", "title"],
+        "fields": {"reference": "string!unique", "title": "string", "company": {"relation": "Company", "onDelete": "Restrict", "inverse": "deals"}, "contact": {"relation": "Contact", "onDelete": "SetNull", "optional": true, "inverse": "deals"}, "value": "money=0", "expectedCloseDate": "date", "owner": {"relation": "User", "onDelete": "Restrict", "inverse": "ownedDeals"}, "lastActivityAt": "datetime?", "stalled": "boolean=false", "stalledNotifiedAt": "datetime?", "lostReason": "text?", "wonAt": "datetime?", "lostAt": "datetime?", "sourceLead": {
+          "relation": "Lead",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "deals"
+        }},
+        "system": ["reference", "lastActivityAt", "stalled", "stalledNotifiedAt", "wonAt", "lostAt"],
+        "numbering": {"field": "reference", "prefix": "DL-", "pad": 4, "start": 1},
+        "api": {"list": "SALES_REP|SALES_MANAGER|ADMIN", "detail": "SALES_REP|SALES_MANAGER|ADMIN", "create": "SALES_REP|SALES_MANAGER|ADMIN", "update": "SALES_REP|SALES_MANAGER|ADMIN", "delete": "SALES_MANAGER|ADMIN"},
+        "detail": {"include": {"lines": ["product", "amount", "quantity"], "notes": ["body", "author", "writtenAt"]}},
+        "invariants": [{"test": {"$row.value": {"gte": 0}}, "message": "Deal value can't be negative"}],
+        "ui": {
+          "list": ["reference", "title", "company", "value", "expectedCloseDate", "owner", "stalled"],
+          "form": ["title", "company", "contact", "value", "expectedCloseDate", "owner", "sourceLead"],
+          "search": ["title", "reference"],
+          "dateField": "expectedCloseDate"
+        }
+      },
+      {
+        "model": "Activity",
+        "label": ["type", "summary"],
+        "fields": {
+          "type": {"values": ["CALL", "EMAIL", "MEETING", "DEMO", "TASK"]},
+          "summary": "text",
+          "dueAt": "datetime?",
+          "completed": "boolean=false",
+          "lead": {"relation": "Lead", "onDelete": "SetNull", "optional": true, "inverse": "activities"},
+          "deal": {"relation": "Deal", "onDelete": "SetNull", "optional": true, "inverse": "activities"},
+          "company": {"relation": "Company", "onDelete": "SetNull", "optional": true, "inverse": "activities"},
+          "loggedBy": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "loggedActivities"},
+          "occurredAt": "datetime?"
+        },
+        "system": ["loggedBy"],
+        "api": {"list": "SALES_REP|SALES_MANAGER|ADMIN", "detail": "SALES_REP|SALES_MANAGER|ADMIN", "create": "SALES_REP|SALES_MANAGER|ADMIN", "update": "SALES_REP|SALES_MANAGER|ADMIN", "delete": "SALES_MANAGER|ADMIN"},
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.lead": {"isNull": false}},
+              {"$row.deal": {"isNull": false}},
+              {"$row.company": {"isNull": false}}
+            ]},
+            "message": "Link the activity to a lead, deal or company"
+          }
+        ],
+        "ui": {
+          "list": ["type", "summary", "dueAt", "completed", "deal", "lead", "company"],
+          "form": ["type", "summary", "dueAt", "completed", "lead", "deal", "company", "occurredAt"],
+          "search": ["summary"],
+          "dateField": "dueAt"
+        }
+      },
+      {
+        "model": "DealNote",
+        "label": ["body"],
+        "fields": {
+          "deal": {"relation": "Deal", "onDelete": "Cascade", "inverse": "notes"},
+          "body": "text",
+          "author": {"relation": "User", "onDelete": "Restrict", "optional": true, "inverse": "dealNotes"},
+          "writtenAt": "datetime=now"
+        },
+        "system": ["author", "writtenAt"],
+        "api": {"list": "SALES_REP|SALES_MANAGER|ADMIN", "detail": "SALES_REP|SALES_MANAGER|ADMIN", "create": "SALES_REP|SALES_MANAGER|ADMIN"},
+        "ui": {"list": ["deal", "body", "author", "writtenAt"], "form": ["deal", "body"], "search": ["body"], "dateField": "writtenAt"}
+      },
+      {
+        "model": "DealLine",
+        "label": ["product", "amount"],
+        "fields": {"deal": {"relation": "Deal", "onDelete": "Cascade", "inverse": "lines"}, "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "dealLines"}, "amount": "money", "quantity": "int?"},
+        "api": {"list": "SALES_REP|SALES_MANAGER|ADMIN", "detail": "SALES_REP|SALES_MANAGER|ADMIN", "create": "ADMIN", "update": "SALES_REP|SALES_MANAGER|ADMIN", "delete": "SALES_REP|SALES_MANAGER|ADMIN"},
+        "invariants": [{"test": {"$row.amount": {"gte": 0}}, "message": "Amount can't be negative"}],
+        "ui": {"list": ["deal", "product", "amount", "quantity"], "form": ["deal", "product", "amount", "quantity"]}
+      },
+      {
+        "model": "Office",
+        "label": ["label"],
+        "fields": {"company": {"relation": "Company", "onDelete": "Cascade", "inverse": "offices"}, "label": "string", "address": "string", "city": "string?", "country": "string?", "latitudeE6": "int?", "longitudeE6": "int?"},
+        "api": {"list": "SALES_REP|SALES_MANAGER|ADMIN", "detail": "SALES_REP|SALES_MANAGER|ADMIN", "create": "SALES_REP|SALES_MANAGER|ADMIN", "update": "SALES_REP|SALES_MANAGER|ADMIN", "delete": "SALES_MANAGER|ADMIN"},
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.latitudeE6": {"isNull": true}},
+              {"all": [{"$row.latitudeE6": {"gte": -90000000}}, {"$row.latitudeE6": {"lte": 90000000}}]}
+            ]},
+            "message": "Latitude must be between -90 and 90"
+          },
+          {
+            "test": {"any": [
+              {"$row.longitudeE6": {"isNull": true}},
+              {"all": [{"$row.longitudeE6": {"gte": -180000000}}, {"$row.longitudeE6": {"lte": 180000000}}]}
+            ]},
+            "message": "Longitude must be between -180 and 180"
+          }
+        ],
+        "ui": {"list": ["label", "company", "address", "city", "country"], "form": ["company", "label", "address", "city", "country", "latitudeE6", "longitudeE6"], "search": ["label", "address", "city"]}
+      },
+      {
+        "model": "DealNoteMention",
+        "label": ["colleague"],
+        "fields": {"note": {"relation": "DealNote", "onDelete": "Cascade", "inverse": "mentionList"}, "colleague": {"relation": "User", "onDelete": "Cascade", "inverse": "noteMentions"}},
+        "unique": [["note", "colleague"]],
+        "api": {"list": "SALES_REP|SALES_MANAGER|ADMIN", "detail": "SALES_REP|SALES_MANAGER|ADMIN", "create": "SALES_REP|SALES_MANAGER|ADMIN"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "inter", "mode": "light", "radius": "md"},
+    "brand": {"name": "Pipeline Pulse", "tagline": "Every deal, one stage closer", "logoIcon": "TrendingUp"},
+    "design": {
+      "colors": {"background": "#EDEFE9", "foreground": "#1F2328", "primary": "#2B6A94", "primaryForeground": "#FFFFFF", "card": "#F8F9F5", "muted": "#E0E3DA", "mutedForeground": "#555B55", "accent": "#8C6A00", "border": "#CDD2C5", "dark": {
+        "background": "#14171C",
+        "foreground": "#ECEAE4",
+        "primary": "#8FB8E8",
+        "primaryForeground": "#0F1722",
+        "card": "#1C2027",
+        "muted": "#262B33",
+        "mutedForeground": "#B4B8BF",
+        "accent": "#E0A93A",
+        "border": "#343A44"
+      }},
+      "typography": {"heading": "zilla-slab", "body": "inter", "headingWeight": 500, "headingTracking": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"floatCard": "bg-card border border-border rounded-md shadow-xl", "floatCardQuiet": "bg-card border border-border rounded-md shadow-md", "lightHeadline": "font-light tracking-tight text-foreground text-title", "displayLight": "font-light tracking-tight text-foreground text-display", "figureLine": "font-light tabular-nums tracking-tight text-foreground", "labelPlate": "text-xs text-muted-foreground border border-border rounded px-1.5 py-0.5", "ruledRow": "border-b border-border py-3 flex items-center justify-between", "inkBand": "bg-foreground text-background", "tintBand": "bg-muted text-foreground", "dashedDrop": "border border-dashed border-primary/50 rounded-md p-6 text-muted-foreground", "codeChip": "font-mono text-sm bg-muted text-foreground rounded px-1.5 py-0.5", "quietLink": "text-primary hover:underline underline-offset-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-light tracking-tight text-foreground",
+          "lead": "text-muted-foreground font-light"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm text-foreground",
+          "control": "bg-background border border-border"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border border-border shadow-lg",
+          "title": "font-light text-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "text-xs font-light border border-border"}},
+        "dataTable": {"variant": "lined", "parts": {"head": "text-xs text-muted-foreground font-normal", "cell": "tabular-nums"}},
+        "tabs": {"variant": "underline"},
+        "calendar": {"variant": "split", "parts": {
+          "day": "text-sm tabular-nums",
+          "header": "font-medium text-foreground border-b border-border"
+        }},
+        "map": {"variant": "frame", "parts": {
+          "pin": "text-primary",
+          "item": "border-b border-border text-sm",
+          "card": "bg-card border border-border shadow-lg"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "text-xs text-muted-foreground",
+          "bar": "fill-primary",
+          "axis": "text-xs text-muted-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-light tabular-nums tracking-tight text-foreground",
+          "label": "text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-light tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "list", "parts": {
+          "column": "border-b border-border",
+          "card": "bg-card border border-border text-sm",
+          "columnTitle": "font-medium text-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-primary",
+          "row": "border-b border-border",
+          "toolbar": "text-xs text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border",
+          "groupLabel": "text-xs text-muted-foreground",
+          "unreadDot": "bg-primary"
+        }},
+        "filters": {"variant": "bar"},
+        "schedule": {"variant": "timeline"},
+        "thread": {"variant": "cards"}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-8", "narrow": "max-w-3xl mx-auto px-6"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "SALES_REP": "my-day",
+      "SALES_MANAGER": "team-dashboard",
+      "ADMIN": "team-dashboard",
+      "*": "team-dashboard"
+    }},
+    "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "login"}, "desk": {
+      "layout": "console",
+      "access": "SALES_REP|SALES_MANAGER|ADMIN",
+      "basePath": "/desk",
+      "home": "my-day",
+      "menu": "desk"
+    }},
+    "navbar": {"notifications": {"roles": "SALES_REP|SALES_MANAGER|ADMIN", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "KeyRound"}],
+      "byRole": {
+        "SALES_REP": [
+          {"label": "My day", "page": "my-day", "icon": "Sunrise"},
+          {"label": "Notifications", "page": "inbox", "icon": "BellRing"},
+          {"label": "Profile", "page": "profile", "icon": "Settings2"}
+        ],
+        "SALES_MANAGER": [
+          {"label": "Team dashboard", "page": "team-dashboard", "icon": "Gauge"},
+          {"label": "Notifications", "page": "inbox", "icon": "BellRing"},
+          {"label": "Profile", "page": "profile", "icon": "Settings2"}
+        ],
+        "ADMIN": [
+          {"label": "Team dashboard", "page": "team-dashboard", "icon": "Gauge"},
+          {"label": "Notifications", "page": "inbox", "icon": "BellRing"},
+          {"label": "Profile", "page": "profile", "icon": "Settings2"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Pipeline Pulse"},
+    "menus": {"desk": [
+      {"label": "Today", "items": [
+        {"label": "My day", "page": "my-day", "icon": "Sunrise", "roles": "SALES_REP"},
+        {"label": "Team dashboard", "page": "team-dashboard", "icon": "Gauge", "roles": "SALES_MANAGER|ADMIN"},
+        {"label": "Notifications", "page": "inbox", "icon": "BellRing", "badge": "unread"}
+      ]},
+      {"label": "Selling", "items": [
+        {"label": "Leads", "page": "leads", "icon": "UserSearch", "badge": {"entity": "Lead", "states": ["NEW"]}},
+        {"label": "Pipeline", "page": "pipeline", "icon": "Kanban"},
+        {"label": "Deals", "page": "deals", "icon": "Handshake"},
+        {"label": "Activities", "page": "activities", "icon": "PhoneCall"}
+      ]},
+      {"label": "Customers", "items": [
+        {"label": "Companies", "page": "companies", "icon": "Building2"},
+        {"label": "Contacts", "page": "contacts", "icon": "Contact"},
+        {"label": "Customer map", "page": "office-map", "icon": "MapPinned"}
+      ]},
+      {"label": "Catalogue", "items": [
+        {"label": "Products", "page": "products", "icon": "Package"},
+        {"label": "Reports", "page": "reports", "icon": "ChartPie"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Company": {"name": "Company", "plural": "Companies", "icon": "Building2"}, "Contact": {"name": "Contact", "plural": "Contacts", "icon": "Contact"}, "Lead": {"name": "Lead", "plural": "Leads", "icon": "UserSearch"}, "Deal": {"name": "Deal", "plural": "Deals", "icon": "Handshake"}, "Activity": {"name": "Activity", "plural": "Activities", "icon": "PhoneCall"}, "Product": {"name": "Product", "plural": "Products", "icon": "Package"}, "DealNote": {"name": "Deal note", "plural": "Deal notes", "icon": "StickyNote"}, "DealLine": {"name": "Product line", "plural": "Product lines", "icon": "ListPlus"}, "Office": {"name": "Office", "plural": "Offices", "icon": "MapPin"}},
+      "states": {
+        "leadFlow": {"NEW": {"text": "New", "tone": "info", "icon": "Sparkles"}, "CONTACTED": {"text": "Contacted", "tone": "primary", "icon": "PhoneOutgoing"}, "QUALIFIED": {"text": "Qualified", "tone": "success", "icon": "BadgeCheck"}, "DISQUALIFIED": {"text": "Disqualified", "tone": "muted", "icon": "CircleOff"}},
+        "dealFlow": {"DISCOVERY": {"text": "Discovery", "tone": "info", "icon": "Search"}, "DEMO": {"text": "Demo", "tone": "primary", "icon": "Presentation"}, "PROPOSAL": {"text": "Proposal", "tone": "warning", "icon": "FileText"}, "NEGOTIATION": {"text": "Negotiation", "tone": "warning", "icon": "Scale"}, "WON": {"text": "Won", "tone": "success", "icon": "Trophy"}, "LOST": {"text": "Lost", "tone": "danger", "icon": "CircleX"}}
+      },
+      "enums": {
+        "Lead.source": {"WEBSITE": {"text": "Website"}, "REFERRAL": {"text": "Referral"}, "EVENT": {"text": "Event"}, "OUTBOUND": {"text": "Outbound"}, "PARTNER": {"text": "Partner"}},
+        "Activity.type": {"CALL": {"text": "Call", "icon": "Phone"}, "EMAIL": {"text": "Email", "icon": "Mail"}, "MEETING": {"text": "Meeting", "icon": "Users"}, "DEMO": {"text": "Demo", "icon": "Presentation"}, "TASK": {"text": "Task", "icon": "ListChecks"}},
+        "Company.size": {"SIZE_1_10": {"text": "1-10"}, "SIZE_11_50": {"text": "11-50"}, "SIZE_51_200": {"text": "51-200"}, "SIZE_201_1000": {"text": "201-1000"}, "SIZE_1000_PLUS": {"text": "1000+"}}
+      },
+      "fields": {"Lead.owner": "Assigned salesperson", "Deal.owner": "Assigned salesperson", "Deal.value": "Deal value", "Deal.expectedCloseDate": "Expected close", "Deal.stalled": "Stalled", "Deal.lastActivityAt": "Last activity", "Lead.lastContactedAt": "Last contacted", "Product.listPrice": "List price", "DealLine.quantity": "Quantity", "Office.latitudeE6": "Latitude (millionths of a degree)", "Office.longitudeE6": "Longitude (millionths of a degree)"}
+    },
+    "pages": [
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [{"el": "h1", "text": "Sign in"}, {"el": "form", "action": {"auth": "signIn"}}]},
+      {"id": "my-day", "surface": "desk", "path": "/desk", "title": "My day", "roles": "SALES_REP", "content": [
+        {"type": "welcome", "heading": "My day", "text": "A rep's start of day: follow-ups due today, their open deals by stage, stalled deals needing a nudge and their recent logged activity"},
+        {"type": "kpi", "entity": "Lead", "metric": "total"},
+        {"type": "kpi", "entity": "Deal", "metric": "total"},
+        {"type": "kpi", "entity": "Activity", "metric": "total"},
+        {"type": "kpi", "entity": "Company", "metric": "total"}
+      ]},
+      {"id": "team-dashboard", "surface": "desk", "path": "/desk/team", "title": "Team dashboard", "roles": "SALES_MANAGER|ADMIN", "content": [
+        {"type": "welcome", "heading": "Team dashboard", "text": "Team pipeline funnel by stage, expected value by month, stalled deals and activity by rep"},
+        {"type": "kpi", "entity": "Lead", "metric": "total"},
+        {"type": "kpi", "entity": "Deal", "metric": "total"},
+        {"type": "kpi", "entity": "Activity", "metric": "total"},
+        {"type": "kpi", "entity": "Company", "metric": "total"}
+      ]},
+      {"id": "reports", "surface": "desk", "path": "/desk/reports", "title": "Reports", "content": [
+        {"type": "welcome", "heading": "Reports", "text": "Pipeline funnel (deal count and value per stage) and a donut chart of revenue by product across Won deals"},
+        {"type": "kpi", "entity": "Lead", "metric": "total"},
+        {"type": "kpi", "entity": "Deal", "metric": "total"},
+        {"type": "kpi", "entity": "Activity", "metric": "total"},
+        {"type": "kpi", "entity": "Company", "metric": "total"}
+      ]},
+      {"id": "leads", "surface": "desk", "path": "/desk/leads", "title": "Leads", "content": [
+        {"type": "table", "entity": "Lead", "search": true, "rowLink": {"page": "lead-detail"}}
+      ]},
+      {"id": "lead-detail", "surface": "desk", "path": "/desk/leads/[id]", "title": "Lead", "layout": "wide", "load": {"r": {"entity": "Lead", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "leads", "label": "Leads"}, "title": "{$page.r.name}", "lead": "One prospect: contact details, status and what has been logged", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "leadFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "leadFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "lead-new", "surface": "desk", "path": "/desk/leads/new", "title": "New lead", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "leads", "label": "Leads"}, "lead": "Capture a prospect and assign it to a salesperson"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Capture a prospect and assign it to a salesperson"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Lead",
+              "mode": "create",
+              "fields": ["name", "companyName", "email", "phone", "source", "owner"],
+              "onSuccess": {"page": "leads"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "pipeline", "surface": "desk", "path": "/desk/pipeline", "title": "Pipeline", "content": [
+        {"type": "table", "entity": "Deal", "search": true, "rowLink": {"page": "deal-detail"}}
+      ]},
+      {"id": "deals", "surface": "desk", "path": "/desk/deals", "title": "Deals", "content": [
+        {"type": "table", "entity": "Deal", "search": true, "rowLink": {"page": "deal-detail"}}
+      ]},
+      {"id": "deal-detail", "surface": "desk", "path": "/desk/deals/[id]", "title": "Deal", "load": {"r": {"entity": "Deal", "by": {"id": "$param.id"}}}, "content": [{"type": "record", "record": "r"}]},
+      {"id": "deal-new", "surface": "desk", "path": "/desk/deals/new", "title": "New deal", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "pipeline", "label": "Pipeline"}, "lead": "Open a qualified opportunity in Discovery"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Open a qualified opportunity in Discovery"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Deal",
+              "mode": "create",
+              "fields": ["title", "company", "contact", "value", "expectedCloseDate", "owner", "sourceLead"],
+              "onSuccess": {"page": "pipeline"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "activities", "surface": "desk", "path": "/desk/activities", "title": "Activities", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Calls, emails, meetings, demos and tasks", "actions": [{"label": "New activity", "to": "activity-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Activity",
+          "search": true,
+          "sort": "dueAt:desc",
+          "rowLink": {"page": "activity-detail"},
+          "empty": "Nothing logged yet. Log your first call or task.",
+          "facets": ["type"]
+        }}
+      ]},
+      {"id": "activity-detail", "surface": "desk", "path": "/desk/activities/[id]", "title": "Activity", "layout": "wide", "load": {"r": {"entity": "Activity", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "activities", "label": "Activities"}, "title": "{$page.r.type}", "lead": "One logged call, email, meeting or task"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "activity-new", "surface": "desk", "path": "/desk/activities/new", "title": "Log activity", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "activities", "label": "Activities"}, "lead": "Record what happened or schedule a follow-up"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record what happened or schedule a follow-up"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Activity",
+              "mode": "create",
+              "fields": ["type", "summary", "dueAt", "completed", "lead", "deal", "company", "occurredAt"],
+              "onSuccess": {"page": "activities"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "companies", "surface": "desk", "path": "/desk/companies", "title": "Companies", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Customers and prospects we sell to", "actions": [{"label": "New company", "to": "company-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Company",
+          "search": true,
+          "rowLink": {"page": "company-detail"},
+          "empty": "No companies yet. Add one to attach contacts and deals.",
+          "facets": ["size"]
+        }}
+      ]},
+      {"id": "company-detail", "surface": "desk", "path": "/desk/companies/[id]", "title": "Company", "load": {"r": {"entity": "Company", "by": {"id": "$param.id"}}}, "content": [{"type": "record", "record": "r"}]},
+      {"id": "company-new", "surface": "desk", "path": "/desk/companies/new", "title": "New company", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "companies", "label": "Companies"}, "lead": "Add a customer or prospect organisation"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a customer or prospect organisation"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Company",
+              "mode": "create",
+              "fields": ["name", "website", "industry", "size"],
+              "onSuccess": {"page": "companies"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "contacts", "surface": "desk", "path": "/desk/contacts", "title": "Contacts", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The people we talk to at each company", "actions": [{"label": "New contact", "to": "contact-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Contact",
+          "search": true,
+          "rowLink": {"page": "contact-detail"},
+          "empty": "No contacts yet. Add the people you deal with."
+        }}
+      ]},
+      {"id": "contact-detail", "surface": "desk", "path": "/desk/contacts/[id]", "title": "Contact", "layout": "wide", "load": {"r": {"entity": "Contact", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "contacts", "label": "Contacts"}, "title": "{$page.r.name}", "lead": "One person at a company"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "contact-new", "surface": "desk", "path": "/desk/contacts/new", "title": "New contact", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "contacts", "label": "Contacts"}, "lead": "Add a person at a company"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a person at a company"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Contact",
+              "mode": "create",
+              "fields": ["name", "email", "phone", "jobTitle", "company"],
+              "onSuccess": {"page": "contacts"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "products", "surface": "desk", "path": "/desk/products", "title": "Products", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What the team sells, with list prices", "actions": [{"label": "New product", "to": "product-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Product",
+          "search": true,
+          "rowLink": {"page": "product-detail"},
+          "empty": "No products yet. The manager can add the first."
+        }}
+      ]},
+      {"id": "product-detail", "surface": "desk", "path": "/desk/products/[id]", "title": "Product", "layout": "wide", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "title": "{$page.r.name}", "lead": "One product or service"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "product-new", "surface": "desk", "path": "/desk/products/new", "title": "New product", "roles": "SALES_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "products", "label": "Products"}, "lead": "Add a product or service to the catalogue"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a product or service to the catalogue"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Product",
+              "mode": "create",
+              "fields": ["sku", "name", "category", "listPrice", "active"],
+              "onSuccess": {"page": "products"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "office-map", "surface": "desk", "path": "/desk/map", "title": "Customer map", "content": [{"type": "table", "entity": "Office", "search": true}]},
+      {"id": "offices", "surface": "desk", "path": "/desk/offices", "title": "Offices", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every customer office on record", "actions": [{"label": "New office", "to": "office-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Office",
+          "search": true,
+          "empty": "No offices yet. Add one from here."
+        }}
+      ]},
+      {"id": "office-new", "surface": "desk", "path": "/desk/offices/new", "title": "New office", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "office-map", "label": "Customer map"}, "lead": "Add a customer office to the map"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a customer office to the map"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Office",
+              "mode": "create",
+              "fields": ["company", "label", "address", "city", "country", "latitudeE6", "longitudeE6"],
+              "onSuccess": {"page": "office-map"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "deal-notes", "surface": "desk", "path": "/desk/notes", "title": "Deal notes", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Notes written on deals across the team"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "DealNote",
+          "search": true,
+          "sort": "writtenAt:desc",
+          "rowLink": {"page": "deal-note"},
+          "empty": "No notes yet. Add one from a deal."
+        }}
+      ]},
+      {"id": "deal-note", "surface": "desk", "path": "/desk/notes/[id]", "title": "Deal note", "layout": "wide", "load": {"r": {"entity": "DealNote", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "deal-notes", "label": "Deal notes"}, "title": "{$page.r.body}", "lead": "One note on a deal"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "deal-lines", "surface": "desk", "path": "/desk/lines", "title": "Product lines", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every product sold on a deal"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "DealLine",
+          "search": false,
+          "rowLink": {"page": "deal-line"},
+          "empty": "No product lines yet. Add them from a deal."
+        }}
+      ]},
+      {"id": "deal-line", "surface": "desk", "path": "/desk/lines/[id]", "title": "Product line", "layout": "wide", "load": {"r": {"entity": "DealLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "deal-lines", "label": "Product lines"}, "title": "{$page.r.product}", "lead": "One product on a deal"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "desk", "path": "/desk/inbox", "title": "Notifications", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Stalled deals and colleagues mentioning you"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "profile", "surface": "desk", "path": "/desk/profile", "title": "Profile", "content": [
+        {"type": "richText", "markdown": "## Profile\n\nName, password and theme settings for the signed-in person"}
+      ]}
+    ],
+    "views": {
+      "stageRail": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 10, "y1": 48, "x2": 86, "y2": 48, "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 10, "y1": 48, "x2": 50, "y2": 48, "stroke": "primary", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 10, "cy": 48, "r": 4, "fill": "primary", "stroke": "primary", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 30, "cy": 48, "r": 4, "fill": "primary", "stroke": "primary", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 50, "cy": 48, "r": 6, "fill": "card", "stroke": "primary", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 70, "cy": 48, "r": 4, "fill": "card", "stroke": "border", "strokeWidth": 1.5},
+          {"kind": "circle", "cx": 86, "cy": 48, "r": 4, "fill": "card", "stroke": "border", "strokeWidth": 1.5}
+        ]}
+      ],
+      "stalledRail": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 10, "y1": 48, "x2": 40, "y2": 48, "stroke": "primary", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 40, "y1": 48, "x2": 86, "y2": 48, "stroke": "muted", "strokeWidth": 1.5, "strokeDasharray": "4 4"},
+          {"kind": "circle", "cx": 40, "cy": 48, "r": 5, "fill": "card", "stroke": "primary", "strokeWidth": 1.5},
+          {"kind": "line", "x1": 86, "y1": 40, "x2": 86, "y2": 56, "stroke": "border", "strokeWidth": 1.5}
+        ]}
+      ]
+    }
+  }
+}

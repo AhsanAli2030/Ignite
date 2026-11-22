@@ -1,0 +1,1608 @@
+{
+  "actors": {},
+  "cases": [
+    {
+      "id": "C27",
+      "title": "Only the manager issues",
+      "rules": [
+        "R24",
+        "R34"
+      ],
+      "actors": {
+        "dan": {
+          "role": "FRONT_DESK"
+        },
+        "helen": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "as": "dan",
+          "do": "invoiceFlow.issue",
+          "on": "ref:Invoice:id=seed-invoice-4",
+          "expect": 403
+        },
+        {
+          "read": "Invoice",
+          "on": "ref:Invoice:id=seed-invoice-4",
+          "as": "helen",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.state",
+              "equals": "DRAFT"
+            }
+          ]
+        },
+        {
+          "as": "helen",
+          "do": "invoiceFlow.issue",
+          "on": "ref:Invoice:id=seed-invoice-4",
+          "save": "r2"
+        },
+        {
+          "read": "Invoice",
+          "on": "ref:Invoice:id=seed-invoice-4",
+          "as": "helen",
+          "save": "r3",
+          "check": [
+            {
+              "path": "$r3.state",
+              "equals": "ISSUED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C28",
+      "title": "Voiding needs a note",
+      "rules": [
+        "R24",
+        "R25"
+      ],
+      "actors": {
+        "dan": {
+          "role": "FRONT_DESK"
+        },
+        "helen": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "as": "helen",
+          "do": "invoiceFlow.void",
+          "on": "ref:Invoice:id=seed-invoice-2",
+          "expect": "refused"
+        },
+        {
+          "read": "Invoice",
+          "on": "ref:Invoice:id=seed-invoice-2",
+          "as": "helen",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.state",
+              "equals": "ISSUED"
+            }
+          ]
+        },
+        {
+          "as": "dan",
+          "do": "invoiceFlow.void",
+          "on": "ref:Invoice:id=seed-invoice-2",
+          "with": {
+            "note": "Raised in error"
+          },
+          "expect": 403
+        },
+        {
+          "as": "helen",
+          "do": "invoiceFlow.void",
+          "on": "ref:Invoice:id=seed-invoice-2",
+          "with": {
+            "note": "Raised in error"
+          }
+        },
+        {
+          "read": "Invoice",
+          "on": "ref:Invoice:id=seed-invoice-2",
+          "as": "helen",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.state",
+              "equals": "VOID"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "Part-hours are charged pro rata",
+      "rules": [
+        "R16"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Irwell Room",
+            "startsAt": "now+{n}d@10:00",
+            "endsAt": "now+{n}d@11:30"
+          },
+          "save": "b1"
+        },
+        {
+          "read": "Booking",
+          "on": "$b1",
+          "as": "m",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.price",
+              "equals": 3750
+            }
+          ]
+        },
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Irwell Room",
+            "startsAt": "now+{n}d@13:00",
+            "endsAt": "now+{n}d@13:50"
+          },
+          "save": "b2"
+        },
+        {
+          "read": "Booking",
+          "on": "$b2",
+          "as": "m",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.price",
+              "equals": 2083
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C29",
+      "title": "Front desk records a payment",
+      "rules": [
+        "R26"
+      ],
+      "actors": {
+        "dan": {
+          "role": "FRONT_DESK"
+        },
+        "helen": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "as": "helen",
+          "do": "invoiceFlow.issue",
+          "on": "ref:Invoice:id=seed-invoice-1"
+        },
+        {
+          "as": "dan",
+          "do": "invoiceFlow.markPaid",
+          "on": "ref:Invoice:id=seed-invoice-1"
+        },
+        {
+          "read": "Invoice",
+          "on": "ref:Invoice:id=seed-invoice-1",
+          "as": "dan",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "PAID"
+            },
+            {
+              "path": "$r.paidOn",
+              "isNull": false
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C5",
+      "title": "Booking that ends before it starts is refused",
+      "rules": [
+        "R2"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Irwell Room",
+            "startsAt": "now+{n}d@12:00",
+            "endsAt": "now+{n}d@10:00"
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Irwell Room",
+            "startsAt": "now+{n}d@10:00",
+            "endsAt": "now+{n}d@10:00"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C32",
+      "title": "Members see only their own",
+      "rules": [
+        "R29"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "b": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "a",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@11:00"
+          },
+          "save": "bk"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "a",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "b",
+          "save": "rowsB",
+          "check": [
+            {
+              "path": "$rowsB.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$bk",
+          "as": "b",
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "title": "Booking in the past is refused",
+      "rules": [
+        "R3"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Irwell Room",
+            "startsAt": "now-1d@10:00",
+            "endsAt": "now-1d@12:00"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C7",
+      "title": "Room booking without a room is refused",
+      "rules": [
+        "R4"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "startsAt": "now+{n}d@10:00",
+            "endsAt": "now+{n}d@12:00"
+          },
+          "expect": 400
+        }
+      ]
+    },
+    {
+      "id": "C33",
+      "title": "Members can't confirm; front desk does",
+      "rules": [
+        "R30",
+        "R34"
+      ],
+      "actors": {
+        "p": {
+          "register": true
+        },
+        "dan": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "p",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@11:00"
+          },
+          "save": "bk"
+        },
+        {
+          "as": "p",
+          "do": "bookingFlow.confirm",
+          "on": "$bk",
+          "expect": 403
+        },
+        {
+          "read": "Booking",
+          "on": "$bk",
+          "as": "p",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        },
+        {
+          "as": "dan",
+          "do": "bookingFlow.confirm",
+          "on": "$bk"
+        },
+        {
+          "read": "Booking",
+          "on": "$bk",
+          "as": "p",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.state",
+              "equals": "CONFIRMED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C36",
+      "title": "Member signs up",
+      "rules": [
+        "R33"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "me/member",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.id",
+              "isNull": false
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C8",
+      "title": "Desk booked for one day, free of charge",
+      "rules": [
+        "R5",
+        "R17"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookDesk",
+          "with": {
+            "desk": "ref:Desk:code=DES-1003",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@17:00"
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "REQUESTED"
+            },
+            {
+              "path": "$r.price",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "as": "m",
+          "do": "bookDesk",
+          "with": {
+            "desk": "ref:Desk:code=DES-1003",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d+1d@09:00"
+          },
+          "expect": "refused"
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C9",
+      "title": "Overlapping room booking is refused",
+      "rules": [
+        "R6"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "b": {
+          "register": true
+        },
+        "fd": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "a",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Canal Room",
+            "startsAt": "now+{n}d@10:00",
+            "endsAt": "now+{n}d@12:00"
+          },
+          "save": "x"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$x"
+        },
+        {
+          "as": "b",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Canal Room",
+            "startsAt": "now+{n}d@11:00",
+            "endsAt": "now+{n}d@13:00"
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "b",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Canal Room",
+            "startsAt": "now+{n}d@12:00",
+            "endsAt": "now+{n}d@13:00"
+          },
+          "save": "ok"
+        },
+        {
+          "read": "Booking",
+          "on": "$ok",
+          "as": "b",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C13",
+      "title": "Second desk on the same day is refused",
+      "rules": [
+        "R9"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookDesk",
+          "with": {
+            "desk": "ref:Desk:code=DES-1001",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@17:00"
+          },
+          "save": "b1"
+        },
+        {
+          "as": "m",
+          "do": "bookDesk",
+          "with": {
+            "desk": "ref:Desk:code=DES-1003",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@17:00"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "Cancelled booking frees the slot",
+      "rules": [
+        "R6"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "b": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "a",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Ancoats Loft",
+            "startsAt": "now+{n}d@10:00",
+            "endsAt": "now+{n}d@12:00"
+          },
+          "save": "x"
+        },
+        {
+          "as": "a",
+          "do": "bookingFlow.cancel",
+          "on": "$x"
+        },
+        {
+          "as": "b",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Ancoats Loft",
+            "startsAt": "now+{n}d@10:00",
+            "endsAt": "now+{n}d@12:00"
+          },
+          "save": "y"
+        },
+        {
+          "read": "Booking",
+          "on": "$y",
+          "as": "b",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C14",
+      "title": "Room capacity is shown, not checked",
+      "rules": [
+        "R10"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "read": "Room",
+          "on": "ref:Room:name=Cotton Room",
+          "as": "m",
+          "save": "room",
+          "check": [
+            {
+              "path": "$room.capacity",
+              "equals": 2
+            }
+          ]
+        },
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@10:00",
+            "notes": "Eight people coming"
+          },
+          "save": "b"
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "title": "Same desk twice on one day is refused",
+      "rules": [
+        "R7"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "b": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "a",
+          "do": "bookDesk",
+          "with": {
+            "desk": "ref:Desk:code=DES-1003",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@17:00"
+          },
+          "save": "x"
+        },
+        {
+          "as": "b",
+          "do": "bookDesk",
+          "with": {
+            "desk": "ref:Desk:code=DES-1003",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@17:00"
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "b",
+          "do": "bookDesk",
+          "with": {
+            "desk": "ref:Desk:code=DES-1003",
+            "startsAt": "now+{n}d+1d@09:00",
+            "endsAt": "now+{n}d+1d@17:00"
+          },
+          "save": "y"
+        },
+        {
+          "read": "Booking",
+          "on": "$y",
+          "as": "b",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C15",
+      "title": "Member cancels in good time",
+      "rules": [
+        "R11"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        },
+        "fd": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+4h",
+            "endsAt": "now+5h"
+          },
+          "save": "b"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$b"
+        },
+        {
+          "clock": "+1h"
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.cancel",
+          "on": "$b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C16",
+      "title": "Member cancels exactly 2 hours before",
+      "rules": [
+        "R11"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        },
+        "fd": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Canal Room",
+            "startsAt": "now+4h",
+            "endsAt": "now+5h"
+          },
+          "save": "b"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$b"
+        },
+        {
+          "clock": "+2h"
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.cancel",
+          "on": "$b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C12",
+      "title": "Third future room booking is refused",
+      "rules": [
+        "R8"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        },
+        "fd": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+{n}d@10:00",
+            "endsAt": "now+{n}d@11:00"
+          },
+          "save": "r1"
+        },
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+{n}d@13:00",
+            "endsAt": "now+{n}d@14:00"
+          },
+          "save": "r2"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$r1"
+        },
+        {
+          "as": "m",
+          "do": "bookDesk",
+          "with": {
+            "desk": "ref:Desk:code=DES-1003",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@17:00"
+          },
+          "save": "d"
+        },
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+{n}d@16:00",
+            "endsAt": "now+{n}d@17:00"
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.cancel",
+          "on": "$r2"
+        },
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+{n}d@16:00",
+            "endsAt": "now+{n}d@17:00"
+          },
+          "save": "r3"
+        },
+        {
+          "read": "Booking",
+          "on": "$r3",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C21",
+      "title": "Check-in for another day is refused",
+      "rules": [
+        "R14"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        },
+        "fd": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Irwell Room",
+            "startsAt": "now+1d@09:00",
+            "endsAt": "now+1d@10:00"
+          },
+          "save": "b"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$b"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.checkIn",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "CONFIRMED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C41",
+      "title": "Member can't book for someone else",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "p": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "me/member",
+          "as": "p",
+          "save": "me"
+        },
+        {
+          "as": "p",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Canal Room",
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@11:00"
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "p",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.memberId",
+              "equals": "$me.id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C18",
+      "title": "No-show only after 15 minutes",
+      "rules": [
+        "R12",
+        "R34"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        },
+        "fd": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Ancoats Loft",
+            "startsAt": "now+4h",
+            "endsAt": "now+5h"
+          },
+          "save": "b"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$b"
+        },
+        {
+          "clock": "+2h"
+        },
+        {
+          "clock": "+2h"
+        },
+        {
+          "clock": "+14m"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.markNoShow",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.state",
+              "equals": "CONFIRMED"
+            }
+          ]
+        },
+        {
+          "clock": "+1m"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.markNoShow",
+          "on": "$b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.state",
+              "equals": "NO_SHOW"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C19",
+      "title": "Checked-in booking can't be a no-show",
+      "rules": [
+        "R12"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        },
+        "fd": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+4h",
+            "endsAt": "now+5h"
+          },
+          "save": "b"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$b"
+        },
+        {
+          "clock": "+2h"
+        },
+        {
+          "clock": "+2h"
+        },
+        {
+          "clock": "+5m"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.checkIn",
+          "on": "$b"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.markNoShow",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "CHECKED_IN"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C22",
+      "title": "Final bookings can't move",
+      "rules": [
+        "R15"
+      ],
+      "actors": {
+        "m1": {
+          "register": true
+        },
+        "m2": {
+          "register": true
+        },
+        "m3": {
+          "register": true
+        },
+        "fd": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "m1",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+4h",
+            "endsAt": "now+5h"
+          },
+          "save": "bk1"
+        },
+        {
+          "as": "m2",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Canal Room",
+            "startsAt": "now+4h",
+            "endsAt": "now+5h"
+          },
+          "save": "bk2"
+        },
+        {
+          "as": "m3",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Irwell Room",
+            "startsAt": "now+4h",
+            "endsAt": "now+5h"
+          },
+          "save": "bk3"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$bk1"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$bk3"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.cancel",
+          "on": "$bk2"
+        },
+        {
+          "clock": "+2h"
+        },
+        {
+          "clock": "+2h"
+        },
+        {
+          "clock": "+20m"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.checkIn",
+          "on": "$bk1"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.complete",
+          "on": "$bk1"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.markNoShow",
+          "on": "$bk3"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.cancel",
+          "on": "$bk1",
+          "expect": "refused"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$bk2",
+          "expect": "refused"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.checkIn",
+          "on": "$bk3",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$bk1",
+          "as": "m1",
+          "save": "ra",
+          "check": [
+            {
+              "path": "$ra.state",
+              "equals": "COMPLETED"
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$bk2",
+          "as": "m2",
+          "save": "rb",
+          "check": [
+            {
+              "path": "$rb.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$bk3",
+          "as": "m3",
+          "save": "rc",
+          "check": [
+            {
+              "path": "$rc.state",
+              "equals": "NO_SHOW"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C20",
+      "title": "Check-in records the arrival time",
+      "rules": [
+        "R13"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        },
+        "fd": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Canal Room",
+            "startsAt": "now+4h",
+            "endsAt": "now+5h"
+          },
+          "save": "b"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.confirm",
+          "on": "$b"
+        },
+        {
+          "clock": "+2h"
+        },
+        {
+          "clock": "+2h"
+        },
+        {
+          "clock": "+5m"
+        },
+        {
+          "as": "fd",
+          "do": "bookingFlow.checkIn",
+          "on": "$b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "CHECKED_IN"
+            },
+            {
+              "path": "$r.checkedInAt",
+              "isNull": false
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C25",
+      "title": "No duplicate monthly invoice",
+      "rules": [
+        "R18"
+      ],
+      "actors": {
+        "m": {
+          "role": "MANAGER"
+        }
+      },
+      "steps": [
+        {
+          "clock": "+14d"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Invoice",
+          "query": {
+            "member": "ref:Member:fullName=Priya Shah"
+          },
+          "as": "m",
+          "save": "first"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Invoice",
+          "query": {
+            "member": "ref:Member:fullName=Priya Shah"
+          },
+          "as": "m",
+          "save": "second",
+          "check": [
+            {
+              "path": "$second.total",
+              "equals": "$first.total"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C1",
+      "title": "Member books a room and is priced at the hourly rate",
+      "rules": [
+        "R1",
+        "R16"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Irwell Room",
+            "startsAt": "now+{n}d@10:00",
+            "endsAt": "now+{n}d@12:00"
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            },
+            {
+              "path": "$row.price",
+              "equals": 5000
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C17",
+      "title": "Late member cancellation is refused but front desk can cancel",
+      "rules": [
+        "R11"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        },
+        "f": {
+          "role": "FRONT_DESK"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "bookRoom",
+          "with": {
+            "room": "ref:Room:name=Cotton Room",
+            "startsAt": "now+4h",
+            "endsAt": "now+5h"
+          },
+          "save": "b"
+        },
+        {
+          "as": "f",
+          "do": "bookingFlow.confirm",
+          "on": "$b"
+        },
+        {
+          "clock": "+121m"
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.state",
+              "equals": "CONFIRMED"
+            }
+          ]
+        },
+        {
+          "as": "f",
+          "do": "bookingFlow.cancel",
+          "on": "$b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "f",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C24",
+      "title": "Member with no plan and no rooms",
+      "rules": [
+        "R18",
+        "R19",
+        "R21"
+      ],
+      "actors": {
+        "m": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "me/member",
+          "as": "m",
+          "save": "mem"
+        },
+        {
+          "clock": "+15d"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Invoice",
+          "query": {
+            "member": "$mem.id"
+          },
+          "as": "m",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 1
+            },
+            {
+              "path": "$rows.data.0.planFee",
+              "equals": 0
+            },
+            {
+              "path": "$rows.data.0.roomCharges",
+              "equals": 0
+            },
+            {
+              "path": "$rows.data.0.total",
+              "equals": 0
+            },
+            {
+              "path": "$rows.data.0.state",
+              "equals": "DRAFT"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

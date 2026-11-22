@@ -1,0 +1,78 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "label": "Booking",
+  "subject": "Booking",
+  "initial": "CONFIRMED",
+  "states": ["CONFIRMED", "CHECKED_IN", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {"action": "checkIn", "label": "Check in", "from": ["CONFIRMED"], "to": "CHECKED_IN", "roles": "STAFF|TEAM_LEAD|FACILITIES"},
+    {"action": "complete", "label": "Complete", "from": ["CHECKED_IN"], "to": "COMPLETED", "roles": "STAFF|TEAM_LEAD|FACILITIES"},
+    {"action": "cancel", "label": "Cancel", "from": ["CONFIRMED"], "to": "CANCELLED", "roles": "STAFF|TEAM_LEAD|FACILITIES", "ui": {"confirm": "Cancel this booking?", "danger": true}},
+    {"action": "markNoShow", "label": "Mark no show", "from": ["CONFIRMED"], "to": "NO_SHOW", "roles": "FACILITIES", "effects": [
+      {"notify": {
+        "to": "$row.owner",
+        "title": "Your booking on {date:date} was marked as a no show",
+        "kind": "bookings"
+      }}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "bookDesk",
+      "label": "Book a desk",
+      "roles": "STAFF|TEAM_LEAD|FACILITIES",
+      "input": {"desk": {"type": "ref", "entity": "Desk", "required": true, "label": "Desk"}, "date": {"type": "date", "required": true, "label": "Date"}, "startsAt": {"type": "datetime", "required": true, "label": "From"}, "endsAt": {"type": "datetime", "required": true, "label": "Until"}},
+      "pre": {"where": [
+        {"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "The end must be after the start."}
+      ]},
+      "steps": [
+        {"adjust": "Desk", "id": "$input.desk", "field": "bookingSeq", "by": 1, "min": 0, "message": "That desk is busy, try again."},
+        {"find": "Desk", "id": "$input.desk", "as": "d"},
+        {"assert": {"$d.active": true}, "message": "That desk is out of service."},
+        {
+          "find": "Booking",
+          "where": {"desk": "$input.desk", "state": ["CONFIRMED", "CHECKED_IN"], "startsAt": {"lt": "$input.endsAt"}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "Just taken: that desk is already booked for those times."},
+        {
+          "create": "Booking",
+          "data": {"kind": "DESK", "desk": "$input.desk", "date": "$input.date", "startsAt": "$input.startsAt", "endsAt": "$input.endsAt", "repeat": "NONE", "owner": "$actor.id"},
+          "as": "b"
+        }
+      ],
+      "returns": {"id": "$b.id", "message": "Desk booked."}
+    },
+    {
+      "name": "bookRoom",
+      "label": "Book a room",
+      "roles": "STAFF|TEAM_LEAD|FACILITIES",
+      "input": {"room": {"type": "ref", "entity": "Room", "required": true, "label": "Room"}, "date": {"type": "date", "required": true, "label": "Date"}, "startsAt": {"type": "datetime", "required": true, "label": "From"}, "endsAt": {"type": "datetime", "required": true, "label": "Until"}, "title": {"type": "string", "max": 120, "label": "Meeting title"}, "attendees": {"type": "int", "required": true, "min": 1, "label": "Attendees"}},
+      "pre": {"where": [
+        {"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "The end must be after the start."}
+      ]},
+      "steps": [
+        {"adjust": "Room", "id": "$input.room", "field": "bookingSeq", "by": 1, "min": 0, "message": "That room is busy, try again."},
+        {"find": "Room", "id": "$input.room", "as": "r"},
+        {"assert": {"$r.active": true}, "message": "That room is out of service."},
+        {"assert": {"$input.attendees": {"lte": "$r.capacity"}}, "message": "The room is too small for that many people."},
+        {
+          "find": "Booking",
+          "where": {"room": "$input.room", "state": ["CONFIRMED", "CHECKED_IN"], "startsAt": {"lt": "$input.endsAt"}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "Just taken: that slot was booked a moment ago. Pick another free slot."},
+        {
+          "create": "Booking",
+          "data": {"kind": "ROOM", "room": "$input.room", "date": "$input.date", "startsAt": "$input.startsAt", "endsAt": "$input.endsAt", "title": "$input.title", "attendees": "$input.attendees", "repeat": "NONE", "owner": "$actor.id"},
+          "as": "b"
+        }
+      ],
+      "returns": {"id": "$b.id", "message": "Room booked."}
+    }
+  ]
+}

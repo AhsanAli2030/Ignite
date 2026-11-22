@@ -1,0 +1,48 @@
+{
+  "kind": "schedule",
+  "name": "classReminders",
+  "every": "hour",
+  "steps": [
+    {
+      "forEach": {
+        "entity": "Booking",
+        "where": {
+          "state": [
+            "BOOKED"
+          ],
+          "gymClass.state": [
+            "SCHEDULED"
+          ],
+          "gymClass.startsAt": {
+            "gt": "$now"
+          }
+        },
+        "limit": 1000
+      },
+      "as": "b",
+      "do": [
+        {
+          "if": {
+            "$b.gymClass.startsAt": {
+              "lte": {
+                "shift": [
+                  "$now",
+                  "PT1H"
+                ]
+              }
+            }
+          },
+          "then": [
+            {
+              "notify": {
+                "to": "$b.member.user",
+                "title": "Reminder: {$b.gymClass.title} starts at {datetime:$b.gymClass.startsAt}",
+                "kind": "bookings"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

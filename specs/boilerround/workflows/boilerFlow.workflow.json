@@ -1,0 +1,16 @@
+{"kind": "stateMachine", "name": "boilerFlow", "label": "Boiler", "subject": "Boiler", "initial": "IN_SERVICE", "states": ["IN_SERVICE", "DO_NOT_USE", "CLEARANCE_PROPOSED", "DECOMMISSIONED"], "final": ["DECOMMISSIONED"], "transitions": [
+  {"action": "condemn", "label": "Condemn", "from": ["IN_SERVICE"], "to": "DO_NOT_USE", "roles": "ENGINEER|system", "pre": {"requireNote": "Why is it unsafe?"}, "effects": [{"set": {"condemnedAt": "$now", "condemnReason": "$note"}}]},
+  {"action": "proposeClearance", "label": "Propose clearing after re-inspection", "from": ["DO_NOT_USE"], "to": "CLEARANCE_PROPOSED", "roles": "ENGINEER", "pre": {"requireNote": "What did the re-inspection find?"}, "effects": [
+    {"set": {"clearanceNote": "$note", "clearanceProposedAt": "$now"}},
+    {"notify": {
+      "to": {"roles": ["SCHEDULER"]},
+      "title": "Clearance proposed for {make} boiler",
+      "body": "{$note}",
+      "link": "schedule",
+      "kind": "safety"
+    }}
+  ]},
+  {"action": "confirmClearance", "label": "Confirm safe to use", "from": ["CLEARANCE_PROPOSED"], "to": "IN_SERVICE", "roles": "SCHEDULER"},
+  {"action": "rejectClearance", "label": "Keep as do not use", "from": ["CLEARANCE_PROPOSED"], "to": "DO_NOT_USE", "roles": "SCHEDULER", "pre": {"requireNote": "Why is it still unsafe?"}},
+  {"action": "decommission", "label": "Decommission", "from": ["IN_SERVICE", "DO_NOT_USE"], "to": "DECOMMISSIONED", "roles": "SCHEDULER", "pre": {"requireNote": "Why is it decommissioned?"}, "effects": [{"set": {"decommissionReason": "$note"}}], "ui": {"confirm": "Decommission this boiler?", "danger": true}}
+]}

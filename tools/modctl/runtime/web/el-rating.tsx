@@ -2,6 +2,7 @@
 
 /** Kit element `rating`: stars that show a score (half stars, the count) or take one (hover preview, a word per star). */
 import * as React from 'react';
+import { starScore } from './kinds';
 import { cn } from '@/lib/utils';
 import { number, numOf, part, type ElBase, type ElForm } from './el-kit';
 import { t, tn } from './text';
@@ -25,16 +26,16 @@ function Star({ fill, size, parts, state }: { fill: number; size: string; parts?
   );
 }
 
-function Display({ value, scale, count, size, variant, parts, className, mark }: { value: unknown; scale: number; count?: unknown; size: string; variant: string; parts?: Record<string, string>; className?: string; mark?: string }) {
+function Display({ value, scale, count, size, variant, parts, className, studio }: { value: unknown; scale: number; count?: unknown; size: string; variant: string; parts?: Record<string, string>; className?: string; studio?: string }) {
   const n = numOf(value, Number.NaN);
   const c = count === undefined || count === null ? undefined : numOf(count);
   // no score yet (or zero, which only a place without reviews has): "New"
-  const score = Number.isNaN(n) || n === 0 ? undefined : n / (scale > 5 ? scale : 1);
+  const score = Number.isNaN(n) || n === 0 ? undefined : starScore(n, scale);
   const label = score === undefined ? t('el.rating.new') : t('el.rating.outOf', { value: number(score, { maximumFractionDigits: 2 }) });
   const fullLabel = c !== undefined && score !== undefined ? `${label}, ${tn('el.rating.reviews', c)}` : label;
   if (score === undefined || c === 0) {
     return (
-      <span {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm font-medium text-foreground', className), 'new')} data-studio={mark}>
+      <span data-variant={variant} {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm font-medium text-foreground', className), 'new')} data-studio={studio}>
         <Star fill={1} size={size === 'lg' ? 'md' : 'sm'} parts={parts} />
         <span {...part('rating', 'value', parts)}>{t('el.rating.new')}</span>
       </span>
@@ -46,8 +47,8 @@ function Display({ value, scale, count, size, variant, parts, className, mark }:
       <span
         role="img"
         aria-label={fullLabel}
-        {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm', variant === 'badge' && 'rounded-full ds-shape bg-card px-2 py-0.5 shadow-sm ring-1 ring-border', className))}
-        data-studio={mark}
+        data-variant={variant} {...part('rating', 'root', parts, cn('inline-flex items-center gap-1 text-sm', variant === 'badge' && 'rounded-full ds-shape bg-card px-2 py-0.5 shadow-sm ring-1 ring-border', className))}
+        data-studio={studio}
       >
         <Star fill={1} size="sm" parts={parts} />
         <span {...part('rating', 'value', parts, 'font-semibold tabular-nums text-foreground')}>{shown}</span>
@@ -56,7 +57,7 @@ function Display({ value, scale, count, size, variant, parts, className, mark }:
     );
   }
   return (
-    <span role="img" aria-label={fullLabel} {...part('rating', 'root', parts, cn('inline-flex items-center gap-2', className))} data-studio={mark}>
+    <span role="img" aria-label={fullLabel} data-variant={variant} {...part('rating', 'root', parts, cn('inline-flex items-center gap-2', className))} data-studio={studio}>
       <span className="inline-flex gap-0.5">
         {[0, 1, 2, 3, 4].map((i) => (
           <Star key={i} fill={Math.max(0, Math.min(1, score - i))} size={size} parts={parts} />
@@ -68,7 +69,7 @@ function Display({ value, scale, count, size, variant, parts, className, mark }:
   );
 }
 
-function Input({ form, name, labels, size, parts, className, mark }: { form: NonNullable<ElForm['form']>; name: string; labels?: string[]; size: string; parts?: Record<string, string>; className?: string; mark?: string }) {
+function Input({ form, name, labels, size, parts, className, studio }: { form: NonNullable<ElForm['form']>; name: string; labels?: string[]; size: string; parts?: Record<string, string>; className?: string; studio?: string }) {
   const value = numOf(form.values[name], 0);
   const [hover, setHover] = React.useState(0);
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
@@ -87,7 +88,7 @@ function Input({ form, name, labels, size, parts, className, mark }: { form: Non
     refs.current[next - 1]?.focus();
   };
   return (
-    <div {...part('rating', 'root', parts, cn('inline-flex flex-wrap items-center gap-3', className), value ? 'set' : 'empty')} data-studio={mark}>
+    <div data-variant="input" {...part('rating', 'root', parts, cn('inline-flex flex-wrap items-center gap-3', className), value ? 'set' : 'empty')} data-studio={studio}>
       <div role="radiogroup" aria-label={t('el.rating.inputLabel')} className="inline-flex" onMouseLeave={() => setHover(0)}>
         {[1, 2, 3, 4, 5].map((n) => (
           <button
@@ -97,6 +98,8 @@ function Input({ form, name, labels, size, parts, className, mark }: { form: Non
             }}
             type="button"
             role="radio"
+            data-cc-input={name}
+            data-cc-value={n}
             aria-checked={value === n}
             aria-label={word(n)}
             tabIndex={value ? (value === n ? 0 : -1) : n === 1 ? 0 : -1}
@@ -125,10 +128,10 @@ export function ElRating({
   labels,
   size = 'md',
   variant = 'stars',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & ElForm & { value?: unknown; name?: string; scale?: number; count?: unknown; labels?: string[]; size?: string }) {
-  if (name && form) return <Input form={form} name={name} labels={labels} size={size} parts={parts} className={className} mark={mark} />;
-  return <Display value={value} scale={scale} count={count} size={size} variant={variant} parts={parts} className={className} mark={mark} />;
+  if (name && form) return <Input form={form} name={name} labels={labels} size={size} parts={parts} className={className} studio={studio} />;
+  return <Display value={value} scale={scale} count={count} size={size} variant={variant} parts={parts} className={className} studio={studio} />;
 }

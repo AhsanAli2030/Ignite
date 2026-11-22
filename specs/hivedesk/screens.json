@@ -1,0 +1,147 @@
+{
+  "pages": [
+    {"id": "spaces", "surface": "entry", "path": "/", "title": "Hive Works", "kind": "content", "about": "Public page for Hive Works Manchester: the meeting rooms with capacity, amenities and hourly price, the membership plans with monthly fees, and a Join button to sign up and a Sign in link.", "custom": true},
+    {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "kind": "auth", "about": "Email and password sign-in for members, front desk and the manager, with a link to join as a member."},
+    {"id": "join", "surface": "entry", "path": "/join", "title": "Join Hive Works", "kind": "auth", "about": "Members create their own account with name, email, phone, company and password."},
+    {"id": "booking-mine", "surface": "member", "path": "/member", "title": "My bookings", "roles": "MEMBER", "kind": "list", "entity": "Booking", "about": "Member's home: section tiles (book a room, book a desk, invoices, profile) above their upcoming and past bookings with status, and a Cancel action while a booking is requested or confirmed and more than 2 hours away.", "lead": "Your desks and meeting rooms, coming up and past", "empty": "You have no bookings yet. Book a desk or a meeting room to get started.", "custom": true},
+    {"id": "booking-room", "surface": "member", "path": "/member/book-room", "title": "Book a room", "roles": "MEMBER", "kind": "form", "entity": "Booking", "about": "Pick a meeting room and a day, see its free time slots with the slot picker, choose start and end, add a note and request the booking; the price shows as hourly price times hours.", "lead": "Choose a room and a free slot", "custom": true, "components": ["timeSlotPicker"]},
+    {"id": "booking-desk", "surface": "member", "path": "/member/book-desk", "title": "Book a desk", "roles": "MEMBER", "kind": "form", "entity": "Booking", "about": "Pick a day and times, choose a free desk (zone, monitor) and request the booking.", "lead": "Choose a free desk for your day", "custom": true},
+    {"id": "booking-detail", "surface": "member", "path": "/member/bookings/[id]", "title": "Booking", "roles": "MEMBER", "kind": "record", "entity": "Booking", "about": "One of the member's bookings: what, when, price, status history and a Cancel move.", "lead": "Details and status of this booking"},
+    {"id": "my-invoices", "surface": "member", "path": "/member/invoices", "title": "My invoices", "roles": "MEMBER", "kind": "list", "entity": "Invoice", "about": "The member's monthly invoices with period, total, due date and status.", "lead": "Your monthly invoices from Hive Works", "empty": "No invoices yet. Your first one appears after your first full month."},
+    {"id": "my-invoice", "surface": "member", "path": "/member/invoices/[id]", "title": "Invoice", "roles": "MEMBER", "kind": "record", "entity": "Invoice", "about": "One invoice: period, plan fee, room charges, total, due date and paid date.", "lead": "What you were charged for this month"},
+    {"id": "member-profile", "surface": "member", "path": "/member/profile", "title": "Your profile", "roles": "MEMBER", "kind": "settings", "entity": "MemberProfile", "about": "Member edits name, phone and company, sees their plan, and holds accountSettings (password, email, two-step, close account) and sessions.", "lead": "Your details and sign-in settings", "components": []},
+    {"id": "member-inbox", "surface": "member", "path": "/member/notifications", "title": "Notifications", "roles": "MEMBER", "kind": "inbox", "about": "Notices for the member: bookings confirmed and invoices issued."},
+    {"id": "booking-board", "surface": "desk", "path": "/desk", "title": "Today at the desk", "kind": "dashboard", "entity": "Booking", "about": "Front desk home: section tiles above today's bookings in columns by status (Requested, Confirmed, Checked in), with Confirm, Check in, Complete and Mark no-show (after 15 minutes) on each card.", "lead": "Everything booked for today, by status", "custom": true},
+    {"id": "bookings", "surface": "desk", "path": "/desk/bookings", "title": "All bookings", "kind": "list", "entity": "Booking", "about": "Every booking, searchable by member, filterable by type, status and date.", "lead": "Search every desk and room booking", "empty": "No bookings match. Clear the filters or add one for a member."},
+    {"id": "booking-new", "surface": "desk", "path": "/desk/bookings/new", "title": "New booking", "kind": "form", "entity": "Booking", "about": "Staff create a desk or room booking on behalf of a member.", "lead": "Book a desk or room for a member"},
+    {"id": "booking-record", "surface": "desk", "path": "/desk/bookings/[id]", "title": "Booking", "kind": "record", "entity": "Booking", "about": "One booking with member, resource, times, price and its status moves (confirm, check in, complete, cancel, no-show).", "lead": "Details and next step for this booking"},
+    {"id": "room-schedule", "surface": "desk", "path": "/desk/schedule", "title": "Room schedule", "kind": "list", "entity": "Booking", "about": "A row per meeting room showing the day's bookings along the hours, with a day switcher; open a booking from its block.", "lead": "Who has which room, hour by hour", "custom": true, "components": ["resourceSchedule"]},
+    {"id": "members", "surface": "desk", "path": "/desk/members", "title": "Members", "kind": "list", "entity": "MemberProfile", "about": "Members with plan, company and contact details; search by name or company.", "lead": "Everyone with a Hive Works membership", "empty": "No members yet. They appear when people join."},
+    {"id": "member-record", "surface": "desk", "path": "/desk/members/[id]", "title": "Member", "kind": "record", "entity": "MemberProfile", "about": "A member's details and plan, with their bookings and invoices.", "lead": "Contact details, plan and history"},
+    {"id": "invoices", "surface": "desk", "path": "/desk/invoices", "title": "Invoices", "kind": "list", "entity": "Invoice", "about": "All invoices by status and member; open one to mark it paid.", "lead": "Monthly invoices, drafted to paid", "empty": "No invoices yet. Monthly drafts appear at the start of each month."},
+    {"id": "invoice-record", "surface": "desk", "path": "/desk/invoices/[id]", "title": "Invoice", "kind": "record", "entity": "Invoice", "about": "One invoice with fee and room charges, plus Issue, Mark paid and Void (with a note) moves by role.", "lead": "Charges, due date and payment"},
+    {"id": "desk-profile", "surface": "desk", "path": "/desk/profile", "title": "Your account", "roles": "FRONT_DESK|MANAGER", "kind": "settings", "about": "Account settings: accountSettings and sessions.", "lead": "Your sign-in settings"},
+    {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "roles": "FRONT_DESK|MANAGER", "kind": "inbox", "about": "New booking requests to confirm."},
+    {"id": "manager-dashboard", "surface": "manage", "path": "/manage", "title": "Occupancy and revenue", "kind": "dashboard", "about": "Manager home: section tiles, then desk and room occupancy per week and month, and plan fees and room charges invoiced and paid per month.", "lead": "How full Hive Works is and what it earns", "custom": true},
+    {"id": "desks", "surface": "manage", "path": "/manage/desks", "title": "Desks", "kind": "list", "entity": "Desk", "about": "All desks with code, zone, monitor and in-service status.", "lead": "Every desk members can book", "empty": "No desks yet. Add the first one."},
+    {"id": "desk-new", "surface": "manage", "path": "/manage/desks/new", "title": "New desk", "kind": "form", "entity": "Desk", "about": "Add a desk: code, zone, monitor, in service.", "lead": "Add a bookable desk"},
+    {"id": "desk-edit", "surface": "manage", "path": "/manage/desks/[id]", "title": "Edit desk", "kind": "form", "entity": "Desk", "about": "Change a desk's zone, monitor or take it out of service.", "lead": "Update this desk"},
+    {"id": "rooms", "surface": "manage", "path": "/manage/rooms", "title": "Meeting rooms", "kind": "list", "entity": "Room", "about": "Rooms with photo, capacity, hourly price and in-service status.", "lead": "Rooms members can book", "empty": "No rooms yet. Add your first meeting room."},
+    {"id": "room-new", "surface": "manage", "path": "/manage/rooms/new", "title": "New room", "kind": "form", "entity": "Room", "about": "Add a room: name, capacity, hourly price, amenities, photo.", "lead": "Add a meeting room"},
+    {"id": "room-edit", "surface": "manage", "path": "/manage/rooms/[id]", "title": "Edit room", "kind": "form", "entity": "Room", "about": "Change a room's capacity, price, amenities or photo.", "lead": "Update this room"},
+    {"id": "plans", "surface": "manage", "path": "/manage/plans", "title": "Plans", "kind": "list", "entity": "MembershipPlan", "about": "Membership plans with monthly fee and whether offered.", "lead": "What members can subscribe to", "empty": "No plans yet. Add one so members can choose it."},
+    {"id": "plan-new", "surface": "manage", "path": "/manage/plans/new", "title": "New plan", "kind": "form", "entity": "MembershipPlan", "about": "Add a plan: name, monthly fee, what it includes.", "lead": "Add a membership plan"},
+    {"id": "plan-edit", "surface": "manage", "path": "/manage/plans/[id]", "title": "Edit plan", "kind": "form", "entity": "MembershipPlan", "about": "Change a plan's fee, description or stop offering it.", "lead": "Update this plan"},
+    {"id": "people", "surface": "manage", "path": "/manage/people", "title": "People", "roles": "MANAGER", "kind": "settings", "about": "userAdmin: accounts and invitations; invite front desk staff.", "lead": "Accounts and front desk invitations", "components": []},
+    {"id": "manager-profile", "surface": "manage", "path": "/manage/profile", "title": "Your account", "roles": "MANAGER", "kind": "settings", "about": "Manager's accountSettings and sessions.", "lead": "Your sign-in settings"}
+  ],
+  "surfaces": {"entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "spaces"}, "member": {"layout": "account", "access": "MEMBER", "basePath": "/member", "home": "booking-mine", "menu": "member"}, "desk": {"layout": "console", "access": "FRONT_DESK|MANAGER", "basePath": "/desk", "home": "booking-board", "menu": "desk"}, "manage": {
+    "layout": "console",
+    "access": "MANAGER",
+    "basePath": "/manage",
+    "home": "manager-dashboard",
+    "menu": "manage"
+  }},
+  "navbar": {"account": {
+    "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+    "byRole": {
+      "MEMBER": [
+        {"label": "Your profile", "page": "member-profile", "icon": "IdCard"},
+        {"label": "Notifications", "page": "member-inbox", "icon": "BellRing"}
+      ],
+      "FRONT_DESK": [
+        {"label": "Your account", "page": "desk-profile", "icon": "Settings"},
+        {"label": "Notifications", "page": "desk-inbox", "icon": "BellRing"}
+      ],
+      "MANAGER": [{"label": "Your account", "page": "manager-profile", "icon": "Settings"}]
+    }
+  }},
+  "footer": {"note": "© Hive Works, Manchester", "about": "Desks and meeting rooms for Manchester's independent workers."},
+  "menus": {
+    "member": [
+      {"label": "Book", "items": [
+        {"label": "My bookings", "page": "booking-mine", "icon": "CalendarCheck"},
+        {"label": "Book a room", "page": "booking-room", "icon": "DoorOpen"},
+        {"label": "Book a desk", "page": "booking-desk", "icon": "Armchair"},
+        {"label": "Invoices", "page": "my-invoices", "icon": "Receipt"}
+      ]}
+    ],
+    "desk": [
+      {"label": "Today", "items": [
+        {"label": "Today at the desk", "page": "booking-board", "icon": "ClipboardList", "badge": {"entity": "Booking", "states": ["REQUESTED"]}},
+        {"label": "Room schedule", "page": "room-schedule", "icon": "GanttChart"},
+        {"label": "All bookings", "page": "bookings", "icon": "CalendarDays"},
+        {"label": "New booking", "page": "booking-new", "icon": "CalendarPlus"}
+      ]},
+      {"label": "Members", "items": [
+        {"label": "Members", "page": "members", "icon": "Users"},
+        {"label": "Invoices", "page": "invoices", "icon": "Receipt"}
+      ]}
+    ],
+    "manage": [
+      {"label": "Overview", "items": [
+        {"label": "Occupancy and revenue", "page": "manager-dashboard", "icon": "ChartColumn"},
+        {"label": "Today at the desk", "page": "booking-board", "icon": "ClipboardList"},
+        {"label": "Invoices", "page": "invoices", "icon": "Receipt"}
+      ]},
+      {"label": "Space", "items": [
+        {"label": "Desks", "page": "desks", "icon": "Armchair"},
+        {"label": "Meeting rooms", "page": "rooms", "icon": "DoorOpen"},
+        {"label": "Plans", "page": "plans", "icon": "Layers"}
+      ]},
+      {"label": "Team", "items": [
+        {"label": "People", "page": "people", "icon": "UsersRound"},
+        {"label": "Members", "page": "members", "icon": "Users"}
+      ]}
+    ]
+  },
+  "labels": {
+    "entities": {"MembershipPlan": {"name": "Plan", "plural": "Plans", "icon": "Layers"}, "MemberProfile": {"name": "Member", "plural": "Members", "icon": "Users"}, "Desk": {"name": "Desk", "plural": "Desks", "icon": "Armchair"}, "Room": {"name": "Meeting room", "plural": "Meeting rooms", "icon": "DoorOpen"}, "Booking": {"name": "Booking", "plural": "Bookings", "icon": "CalendarCheck"}, "Invoice": {"name": "Invoice", "plural": "Invoices", "icon": "Receipt"}},
+    "states": {
+      "bookingFlow": {"REQUESTED": {"text": "Requested", "tone": "warning", "icon": "Hourglass"}, "CONFIRMED": {"text": "Confirmed", "tone": "info", "icon": "BadgeCheck"}, "CHECKED_IN": {"text": "Checked in", "tone": "primary", "icon": "LogIn"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CircleX"}, "NO_SHOW": {"text": "No-show", "tone": "danger", "icon": "UserX"}},
+      "invoiceFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "FilePen"}, "ISSUED": {"text": "Issued", "tone": "info", "icon": "Send"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "VOID": {"text": "Void", "tone": "danger", "icon": "Ban"}}
+    },
+    "enums": {"Booking.kind": {
+      "DESK": {"text": "Desk", "icon": "Armchair"},
+      "ROOM": {"text": "Room", "icon": "DoorOpen"}
+    }},
+    "fields": {"Room.hourlyPrice": "Hourly price", "Desk.hasMonitor": "Has monitor", "Desk.active": "In service", "Room.active": "In service", "MembershipPlan.active": "Offered", "MembershipPlan.monthlyFee": "Monthly fee"}
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {"MEMBER": "booking-mine", "FRONT_DESK": "booking-board", "MANAGER": "manager-dashboard"},
+    "registerPage": "join"
+  },
+  "entities": {
+    "Desk": {
+      "api": {"list": "MEMBER|FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+      "ui": {"list": ["code", "zone", "hasMonitor", "active"], "form": ["code", "zone", "hasMonitor", "active"], "search": ["code", "zone"], "filters": {"zone": {"field": "zone", "op": "eq"}}}
+    },
+    "MembershipPlan": {
+      "api": {"list": "MEMBER|FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+      "ui": {"list": ["name", "monthlyFee", "active"], "form": ["name", "monthlyFee", "description", "active"], "search": ["name"], "public": ["name", "monthlyFee", "description"], "publicKey": "name"},
+      "publicWhere": {"active": [true]}
+    },
+    "MemberProfile": {
+      "api": {"list": "FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "update": "MEMBER|FRONT_DESK|MANAGER", "delete": "MANAGER"},
+      "ui": {"list": ["fullName", "company", "plan", "email", "phone", "joinedOn"], "form": ["fullName", "phone", "company", "plan"], "search": ["fullName", "email", "company"]},
+      "detail": {"include": {
+        "bookings": ["kind", "startsAt", "endsAt", "state"],
+        "invoices": ["number", "periodStart", "total", "state"]
+      }}
+    },
+    "Room": {
+      "api": {"list": "MEMBER|FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "create": "MANAGER", "update": "MANAGER", "delete": "MANAGER"},
+      "ui": {"list": ["photo", "name", "capacity", "hourlyPrice", "active"], "form": ["name", "capacity", "hourlyPrice", "amenities", "photo", "active"], "search": ["name"], "public": ["name", "capacity", "hourlyPrice", "amenities", "photo"], "publicKey": "name"},
+      "publicWhere": {"active": [true]}
+    },
+    "Invoice": {
+      "api": {"list": "MEMBER|FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "create": "MANAGER", "update": "MANAGER"},
+      "ui": {"list": ["number", "member", "periodStart", "total", "dueOn", "state"], "form": ["member", "periodStart", "periodEnd", "planFee", "roomCharges", "dueOn"], "search": ["number"], "dateField": "periodStart"}
+    },
+    "Booking": {
+      "api": {"list": "MEMBER|FRONT_DESK|MANAGER", "detail": "MEMBER|FRONT_DESK|MANAGER", "create": "FRONT_DESK|MANAGER", "update": "FRONT_DESK|MANAGER"},
+      "ui": {"list": ["member", "kind", "desk", "room", "startsAt", "endsAt", "price", "state"], "form": ["member", "kind", "desk", "room", "startsAt", "endsAt", "note"], "search": ["note"], "dateField": "startsAt"}
+    }
+  }
+}

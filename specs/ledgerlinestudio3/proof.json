@@ -1,0 +1,170 @@
+{
+  "gaps": [
+    {
+      "need": "CSV file parsing on import; parsing/matching rule formulas ('if description contains \"X\" then CATEGORY', case-insensitive) on import and re-run; formula validation on save (R9, R11, R13, R14, R16)",
+      "why": "Steps have no file parsing, string search or text parsing, and I did not write a code module for them. The duplicate check and formula matching run over many rows and need a text parser.",
+      "closest": "A single-row import procedure that skips an exact duplicate and creates the transaction as Imported. Rule formulas are stored as text but not evaluated. The first-of-month dates the review alerts need come from a small date function."
+    },
+    {
+      "need": "Test C10: Duplicate rows are skipped and counted",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Lowest priority number wins",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Inactive and other clients' rules are ignored",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Matching ignores case and needs the client's category",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: Bulk recategorise skips Reviewed rows",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Bulk review moves only rows that qualify",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Reviewed row cannot be edited",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Amount slider filters with both ends included",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Formula editor highlights its parts",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Re-run rules on Imported rows",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C37: Category in use cannot be deleted",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: Monthly summary notice to the client",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C39: Calendar shading and drill-down",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C40: Donut shares by category",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C42: Reopened row leaves the client's chart",
+      "why": "no route \"me/client-account\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "unproven": [
+    {
+      "where": "workflows/app",
+      "message": "The API could not be run for testing: error: script \"build\" exited with code 1 ✗ Command failed with exit code 1: bun run build Loaded Prisma config from prisma.config.ts."
+    }
+  ],
+  "at": "2026-11-14T22:52:10.490Z",
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "ledgerlinestudio3",
+    "database": "ledgerlinestudio3_proof_mwh0d8od",
+    "passed": 1,
+    "failed": 9,
+    "results": [
+      {
+        "id": "C30",
+        "name": "Budget counts Reviewed spend only",
+        "ok": false,
+        "ms": 1255,
+        "error": "no page offers \"setBudget\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C1",
+        "name": "Advisor sees every client",
+        "ok": true,
+        "ms": 549
+      },
+      {
+        "id": "C32",
+        "name": "80% alert",
+        "ok": false,
+        "ms": 335,
+        "error": "no page offers \"setBudget\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C4",
+        "name": "Client sees Reviewed rows only",
+        "ok": false,
+        "ms": 34393,
+        "error": "transactionFlow.categorise (button on /desk/clients/[id]): for: Timeout 25000ms exceeded.. At /desk/clients, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/transactionFlow-categorise-mwh0f7eu.png"
+      },
+      {
+        "id": "C6",
+        "name": "Transaction goes through its lifecycle",
+        "ok": false,
+        "ms": 4000,
+        "error": "step 2 (GET /ledgerlinestudio3/transactions/undefined): expected 2xx, got 404 {\"message\":\"Transaction not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C8",
+        "name": "Reopen needs a note and takes spend off the budget",
+        "ok": false,
+        "ms": 70,
+        "error": "no page offers \"setBudget\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C9",
+        "name": "Imported rows start Imported with no category",
+        "ok": false,
+        "ms": 13154,
+        "error": "step 4 (GET /ledgerlinestudio3/transactions/undefined): expected 2xx, got 404 {\"message\":\"Transaction not found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C12",
+        "name": "Rules categorise matching rows on import",
+        "ok": false,
+        "ms": 7059,
+        "error": "createRule (form on /desk/rules/new): count: SyntaxError: Failed to execute 'querySelectorAll' on 'Element': '[data-cc-input=\"formula\"][data-cc-value=\"if description contains \"SHELL\" then Fuel\"]' is not a valid selector.. At /desk/rules/new, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createRule-mwh0fq47.png"
+      },
+      {
+        "id": "C17",
+        "name": "Advisor picks a category and it saves",
+        "ok": false,
+        "ms": 30514,
+        "error": "transactionFlow.categorise (button on /desk/clients/[id]): for: Timeout 25000ms exceeded.. At /desk/clients, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/transactionFlow-categorise-mwh0gdsu.png"
+      },
+      {
+        "id": "C23",
+        "name": "Status filter",
+        "ok": false,
+        "ms": 43118,
+        "error": "transactionFlow.categorise (button on /desk/clients/[id]): for: Timeout 25000ms exceeded.. At /desk/clients, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/transactionFlow-categorise-mwh0hb21.png"
+      }
+    ]
+  }
+}

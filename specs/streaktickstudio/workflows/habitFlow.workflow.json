@@ -1,0 +1,35 @@
+{
+  "kind": "stateMachine",
+  "name": "habitFlow",
+  "label": "Habit",
+  "subject": "Habit",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "PAUSED", "ARCHIVED"],
+  "final": ["ARCHIVED"],
+  "transitions": [
+    {"action": "pause", "label": "Pause", "from": ["ACTIVE"], "to": "PAUSED", "roles": "OWNER"},
+    {"action": "resume", "label": "Resume", "from": ["PAUSED"], "to": "ACTIVE", "roles": "OWNER"},
+    {"action": "archive", "label": "Archive", "from": ["ACTIVE", "PAUSED"], "to": "ARCHIVED", "roles": "OWNER", "ui": {"confirm": "Archive this habit? This is final.", "danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "tick",
+      "label": "Tick off",
+      "roles": "OWNER",
+      "input": {"habit": {"type": "ref", "entity": "Habit", "required": true, "label": "Habit"}, "day": {"type": "date", "required": true, "label": "Day"}, "note": {"type": "string", "max": 300, "label": "Note"}},
+      "pre": {"where": [{"test": {"$input.day": {"lte": "$now"}}, "message": "A day cannot be ticked in the future."}], "notExists": [
+        {"entity": "CheckIn", "where": {"habit": "$input.habit", "day": "$input.day"}, "message": "This habit is already ticked for that day."}
+      ]},
+      "steps": [
+        {"find": "Habit", "id": "$input.habit", "as": "h"},
+        {"assert": {"$h.state": "ACTIVE"}, "message": "Only active habits can be ticked."},
+        {
+          "create": "CheckIn",
+          "data": {"habit": "$input.habit", "day": "$input.day", "note": "$input.note", "tickedAt": "$now"},
+          "as": "c"
+        }
+      ],
+      "returns": {"id": "$c.id", "message": "Ticked."}
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "gaps": [
+    {"need": "Distance from clinic computed from coordinates; recurring (DAILY/WEEKLY) availability counted in booking checks", "why": "Steps have no trigonometry for distance, and no way to expand repeating blocks into occurrences. The brief also doesn't give the clinic's coordinates.", "closest": "distanceFromClinicKm stays a plain editable field. Booking checks use only the exact WORKING block that covers the slot, and repeats are not expanded."},
+    {"need": "Patient distance from the clinic computed from coordinates; decimal latitude/longitude", "why": "Hooks only support add, mul and shift, so a haversine distance can't be computed. There is no decimal type, so coordinates are stored as integer micro-degrees (degrees × 1,000,000).", "closest": "Patient has latitude, longitude (micro-degrees) and distanceFromClinicKm as ordinary optional fields, filled by import or geocoding. Clinic holds the clinic location. Doctor-vs-leave clashes with existing appointments aren't checked when availability is added. Repeating blocks aren't expanded when checking a booking."},
+    {"need": "No overlapping appointments for a doctor; bookings only inside WORKING time and not during leave or blocked time", "why": "An overlap or availability rule has to read other rows before writing, so two people booking at the same moment can both pass. A unique index can only stop two appointments starting at exactly the same time.", "closest": "Appointment has a unique index on doctor + start time, so exact double-booking is refused (a cancelled appointment still holds its slot). Partial overlaps and bookings outside working hours are not blocked by the data model; the calendar screen has to show free slots and warn front desk."}
+  ],
+  "tier": "simple",
+  "domain": null,
+  "at": "2026-11-11T05:33:16.762Z"
+}

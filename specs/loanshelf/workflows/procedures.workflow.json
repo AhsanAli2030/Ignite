@@ -1,0 +1,22 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "setCopiesOwned",
+    "label": "Set copies owned",
+    "subject": "Book",
+    "roles": "LIBRARIAN",
+    "input": {"copiesTotal": {"type": "int", "required": true, "min": 0, "max": 10000, "label": "Copies owned"}},
+    "pre": {"where": [
+      {
+        "test": {"$input.copiesTotal": {"gte": {"sub": ["$row.copiesTotal", "$row.copiesAvailable"]}}},
+        "message": "Fewer copies than are currently out on loan"
+      }
+    ]},
+    "steps": [
+      {"set": {
+        "copiesAvailable": {"add": ["$row.copiesAvailable", {"sub": ["$input.copiesTotal", "$row.copiesTotal"]}]},
+        "copiesTotal": "$input.copiesTotal"
+      }}
+    ],
+    "ui": {"successToast": "Copies updated."}
+  }
+]}

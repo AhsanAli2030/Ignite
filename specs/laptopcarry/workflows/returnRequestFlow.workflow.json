@@ -1,0 +1,79 @@
+{
+  "kind": "stateMachine",
+  "name": "returnRequestFlow",
+  "label": "Return request",
+  "subject": "ReturnRequest",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "APPROVED", "RECEIVED", "REFUNDED", "REJECTED"],
+  "final": ["REFUNDED", "REJECTED"],
+  "transitions": [
+    {"action": "approve", "label": "Approve", "from": ["REQUESTED"], "to": "APPROVED", "roles": "OWNER", "effects": [
+      {"find": "Order", "id": "$row.order", "as": "o"},
+      {"notify": {
+        "to": "$o.customer.user",
+        "title": "Your return for order {$o.number} was approved",
+        "link": "returnDetail"
+      }}
+    ]},
+    {"action": "reject", "label": "Reject", "from": ["REQUESTED"], "to": "REJECTED", "roles": "OWNER", "pre": {"requireNote": "Why is the return rejected?"}, "effects": [
+      {"set": {"decisionNote": "$note"}},
+      {"find": "Order", "id": "$row.order", "as": "o"},
+      {"notify": {
+        "to": "$o.customer.user",
+        "title": "Your return for order {$o.number} was rejected",
+        "body": "{$note}",
+        "link": "returnDetail"
+      }}
+    ]},
+    {"action": "receive", "label": "Mark received", "from": ["APPROVED"], "to": "RECEIVED", "roles": "OWNER"},
+    {
+      "action": "refund",
+      "label": "Refund",
+      "from": ["RECEIVED"],
+      "to": "REFUNDED",
+      "roles": "OWNER",
+      "effects": [
+        {"find": "Order", "id": "$row.order", "as": "o"},
+        {"set": {
+          "refundAmount": {"if": {"$row.reason": ["DAMAGED", "NOT_AS_DESCRIBED"]}, "then": "$o.total", "else": {"max": [0, {"sub": ["$o.total", "$o.shippingCost"]}]}}
+        }},
+        {"notify": {
+          "to": "$o.customer.user",
+          "title": "Your return for order {$o.number} was refunded",
+          "body": "Refund: {money:refundAmount}",
+          "link": "returnDetail"
+        }}
+      ],
+      "ui": {"confirm": "Refund the original card?"}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "requestReturn",
+      "label": "Request a return",
+      "subject": "Order",
+      "roles": "CUSTOMER",
+      "when": ["DELIVERED"],
+      "input": {"reason": {"type": "enumOf", "of": "ReturnRequest.reason", "required": true, "label": "Reason"}, "details": {
+        "type": "text",
+        "max": 2000,
+        "label": "Details (items must be unused)"
+      }},
+      "pre": {
+        "notExists": [
+          {"entity": "ReturnRequest", "where": {"order": "$row.id", "state": ["REQUESTED", "APPROVED", "RECEIVED", "REFUNDED"]}, "message": "A return is already open for this order"}
+        ],
+        "within": [{"since": "$row.deliveredAt", "for": "P30D", "message": "The 30-day return window has closed"}]
+      },
+      "steps": [
+        {
+          "create": "ReturnRequest",
+          "data": {"order": "$row.id", "customer": "$row.customer", "reason": "$input.reason", "details": "$input.details", "requestedAt": "$now"},
+          "as": "rr"
+        },
+        {"notify": {"to": {"roles": ["OWNER"]}, "title": "Return requested for order {number}", "link": "returnDetail"}}
+      ],
+      "returns": {"id": "$rr.id", "message": "Return requested."}
+    }
+  ]
+}

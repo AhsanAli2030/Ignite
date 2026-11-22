@@ -1,0 +1,11 @@
+{
+  "gaps": [
+    {"need": "Decimal latitude/longitude for the patient map", "why": "The model has only integer numbers, no decimals.", "closest": "Patient.latitude and longitude are ints holding degrees × 1,000,000 (microdegrees); the map divides by 1e6."},
+    {"need": "Notify the patient the day before their appointment", "why": "Timers only fire state transitions; there is no scheduled notification without a state move.", "closest": "Patients are notified on confirm and cancel; no day-before reminder."},
+    {"need": "No partial overlap between a doctor's appointments", "why": "A check-then-write hook can let two simultaneous bookings both pass, and a unique index can only compare exact values, not time ranges.", "closest": "A unique index on doctor + start time stops two appointments starting at the same moment for one doctor, even when a cancelled one held that slot. Partial overlaps (e.g. 10:00–10:30 vs 10:15) are not blocked; the receptionist checks the calendar when confirming."},
+    {"need": "Patient.email as a unique, required string so patient signup can use it", "why": "Patient.email already exists as an optional string. need_field only answers \"already exists\" and won't change it. I can't edit entities, so the data architect must declare it as string!unique.", "closest": "patientSignup points at Patient.email and is otherwise complete. It works once the architect changes that field to string!unique."}
+  ],
+  "tier": "simple",
+  "domain": null,
+  "at": "2026-11-12T06:11:31.580Z"
+}

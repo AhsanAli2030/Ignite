@@ -1,0 +1,999 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "ChairSide Dental",
+      "kind": "home",
+      "about": "Calm landing page for the clinic: what we offer, meet the three dentists, a clear Book online button and the clinic phone number for those who prefer to call",
+      "custom": true
+    },
+    {
+      "id": "treatments-public",
+      "surface": "site",
+      "path": "/treatments",
+      "title": "Treatments",
+      "kind": "list",
+      "entity": "Treatment",
+      "about": "Public price list of every active treatment with duration and price, each with a Book button",
+      "lead": "What we offer, how long it takes and what it costs",
+      "empty": "Our treatment list is being updated. Please call the clinic to book."
+    },
+    {
+      "id": "dentists-public",
+      "surface": "site",
+      "path": "/dentists",
+      "title": "Our dentists",
+      "kind": "list",
+      "entity": "DentistProfile",
+      "about": "The dentists accepting patients with their working days and hours, and a Book with this dentist button",
+      "lead": "The three dentists you can book with",
+      "empty": "No dentists are listed right now. Please call the clinic."
+    },
+    {
+      "id": "contact",
+      "surface": "site",
+      "path": "/contact",
+      "title": "Find us",
+      "kind": "content",
+      "about": "Opening hours, address, phone number and cancellation policy (24 hours notice online)"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for patients and staff, with one-click demo accounts"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Patients sign up with name, email and phone before their first booking"
+    },
+    {
+      "id": "my-home",
+      "surface": "patient",
+      "path": "/my",
+      "title": "Your visits",
+      "roles": "PATIENT",
+      "kind": "dashboard",
+      "about": "Patient overview: next upcoming appointment with dentist, treatment and time, a Book another visit button, and the count of past visits",
+      "custom": true
+    },
+    {
+      "id": "book",
+      "surface": "patient",
+      "path": "/my/book",
+      "title": "Book an appointment",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Step-by-step booking: pick a treatment, a dentist, then a free slot; confirmed instantly with price and length taken from the treatment",
+      "lead": "Choose a treatment, a dentist and a time that suits you",
+      "custom": true
+    },
+    {
+      "id": "my-appointments",
+      "surface": "patient",
+      "path": "/my/appointments",
+      "title": "My appointments",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The patient's own upcoming and past appointments, filter by state, open one; Cancel is available up to 24 hours before",
+      "lead": "Everything you have booked with us",
+      "empty": "You have no appointments yet. Book your first visit to get started."
+    },
+    {
+      "id": "my-appointment",
+      "surface": "patient",
+      "path": "/my/appointments/[id]",
+      "title": "Appointment",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One of the patient's appointments with dentist, treatment, time, price and state, and a Cancel button with a reason while more than 24 hours away",
+      "lead": "Details of your visit"
+    },
+    {
+      "id": "my-profile",
+      "surface": "patient",
+      "path": "/my/profile",
+      "title": "My details",
+      "roles": "PATIENT",
+      "kind": "settings",
+      "entity": "PatientProfile",
+      "about": "Patient edits their own name, phone, email and date of birth",
+      "lead": "Keep your contact details up to date so we can reach you"
+    },
+    {
+      "id": "my-inbox",
+      "surface": "patient",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "PATIENT",
+      "kind": "inbox",
+      "about": "Booking confirmations and appointment reminders sent to the patient"
+    },
+    {
+      "id": "desk-today",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today's schedule",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "dashboard",
+      "about": "Today's appointments grouped by dentist, with Check in and Mark no-show buttons, counts of booked, checked in and in treatment, and a Book by phone button",
+      "custom": true
+    },
+    {
+      "id": "desk-calendar",
+      "surface": "desk",
+      "path": "/desk/calendar",
+      "title": "Schedule calendar",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "dashboard",
+      "about": "Day and week calendar with one column per dentist, colours by state; open an appointment or click a free slot to start a phone or walk-in booking",
+      "custom": true
+    },
+    {
+      "id": "desk-appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Every appointment, newest first: search by patient or reference, filter by state, dentist and booking channel, open one",
+      "lead": "Every booking across the clinic",
+      "empty": "No appointments match. Book one by phone or walk-in."
+    },
+    {
+      "id": "desk-appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with Check in, Cancel (with note) and No-show buttons, patient and dentist details and history",
+      "lead": "Manage this visit"
+    },
+    {
+      "id": "desk-book",
+      "surface": "desk",
+      "path": "/desk/book",
+      "title": "Book for a patient",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Fast phone or walk-in booking: find a patient or add a new one inline with only name and phone, choose treatment, dentist and a free slot",
+      "lead": "Take a phone or walk-in booking in under a minute",
+      "custom": true
+    },
+    {
+      "id": "desk-patients",
+      "surface": "desk",
+      "path": "/desk/patients",
+      "title": "Patients",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "All patients: search by name, phone or email, open one, add a new patient",
+      "lead": "Everyone registered with the clinic",
+      "empty": "No patients yet. Add the first one when someone phones or walks in."
+    },
+    {
+      "id": "desk-patient",
+      "surface": "desk",
+      "path": "/desk/patients/[id]",
+      "title": "Patient",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "A patient's contact details with their appointment history and a Book button",
+      "lead": "Contact details and visit history"
+    },
+    {
+      "id": "desk-new-patient",
+      "surface": "desk",
+      "path": "/desk/patients/new",
+      "title": "New patient",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "form",
+      "entity": "PatientProfile",
+      "about": "Quick add of a patient with name and phone required, then straight on to booking",
+      "lead": "Name and phone are enough to save"
+    },
+    {
+      "id": "desk-treatments",
+      "surface": "desk",
+      "path": "/desk/treatments",
+      "title": "Treatments",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "list",
+      "entity": "Treatment",
+      "about": "Bookable treatments with duration, price and active flag; add or open one",
+      "lead": "What patients can book, how long and for how much",
+      "empty": "No treatments yet. Add one so patients can start booking."
+    },
+    {
+      "id": "desk-treatment",
+      "surface": "desk",
+      "path": "/desk/treatments/[id]",
+      "title": "Treatment",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "record",
+      "entity": "Treatment",
+      "about": "One treatment: edit name, description, duration, price and whether it is bookable",
+      "lead": "Changes apply to new bookings only"
+    },
+    {
+      "id": "desk-treatment-new",
+      "surface": "desk",
+      "path": "/desk/treatments/new",
+      "title": "New treatment",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "form",
+      "entity": "Treatment",
+      "about": "Create a bookable treatment with duration and price",
+      "lead": "Add something patients can book"
+    },
+    {
+      "id": "desk-dentists",
+      "surface": "desk",
+      "path": "/desk/dentists",
+      "title": "Dentists",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "list",
+      "entity": "DentistProfile",
+      "about": "The dentists with working days, hours and active flag",
+      "lead": "Who is bookable and when they work",
+      "empty": "No dentists yet. Add one to open the diary."
+    },
+    {
+      "id": "desk-dentist",
+      "surface": "desk",
+      "path": "/desk/dentists/[id]",
+      "title": "Dentist",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "record",
+      "entity": "DentistProfile",
+      "about": "One dentist: edit working days and hours, and see their upcoming appointments",
+      "lead": "Working pattern and upcoming diary"
+    },
+    {
+      "id": "desk-dentist-new",
+      "surface": "desk",
+      "path": "/desk/dentists/new",
+      "title": "New dentist",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "form",
+      "entity": "DentistProfile",
+      "about": "Add a dentist with working days and start and end times",
+      "lead": "Set when this dentist can be booked"
+    },
+    {
+      "id": "desk-report",
+      "surface": "desk",
+      "path": "/desk/summary",
+      "title": "Weekly practice summary",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "dashboard",
+      "about": "Appointments per dentist, no-shows and cancellations with counts and rates, and revenue by treatment from completed appointments, for the week",
+      "custom": true
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "RECEPTIONIST|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts such as a patient cancelling online"
+    },
+    {
+      "id": "chair-day",
+      "surface": "chair",
+      "path": "/chair",
+      "title": "My day",
+      "roles": "DENTIST",
+      "kind": "dashboard",
+      "about": "The dentist's own appointments today in time order, with Start treatment, Complete and a visit notes box on each",
+      "custom": true
+    },
+    {
+      "id": "chair-calendar",
+      "surface": "chair",
+      "path": "/chair/calendar",
+      "title": "My calendar",
+      "roles": "DENTIST",
+      "kind": "dashboard",
+      "about": "The dentist's own week of appointments coloured by state; open one",
+      "custom": true
+    },
+    {
+      "id": "chair-appointments",
+      "surface": "chair",
+      "path": "/chair/appointments",
+      "title": "My appointments",
+      "roles": "DENTIST",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All of this dentist's appointments, filter by state, search by patient",
+      "lead": "Every visit booked with you",
+      "empty": "Nothing is booked with you yet."
+    },
+    {
+      "id": "chair-appointment",
+      "surface": "chair",
+      "path": "/chair/appointments/[id]",
+      "title": "Appointment",
+      "roles": "DENTIST",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with Start treatment and Complete buttons and the visit notes editor",
+      "lead": "Treat the patient and record notes"
+    },
+    {
+      "id": "chair-patients",
+      "surface": "chair",
+      "path": "/chair/patients",
+      "title": "My patients",
+      "roles": "DENTIST",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Only patients who have an appointment with this dentist",
+      "lead": "Patients you have seen or will see",
+      "empty": "No patients have booked with you yet."
+    },
+    {
+      "id": "chair-patient",
+      "surface": "chair",
+      "path": "/chair/patients/[id]",
+      "title": "Patient",
+      "roles": "DENTIST",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "Patient contact details and their visit history with this dentist",
+      "lead": "Contact details and past visits"
+    },
+    {
+      "id": "chair-inbox",
+      "surface": "chair",
+      "path": "/chair/notifications",
+      "title": "Notifications",
+      "roles": "DENTIST",
+      "kind": "inbox",
+      "about": "New bookings landing in this dentist's diary"
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Practice overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Clinic KPIs: appointments today and this week, no-show and cancellation rates, revenue from completed visits, and appointments per dentist chart",
+      "custom": true
+    },
+    {
+      "id": "admin-appointments",
+      "surface": "admin",
+      "path": "/admin/appointments",
+      "title": "All appointments",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Every appointment across the clinic with filters by state, dentist and channel",
+      "lead": "The full diary",
+      "empty": "No appointments yet."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "patient": {
+      "layout": "account",
+      "access": "PATIENT",
+      "basePath": "/my",
+      "home": "my-home",
+      "menu": "patient"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "RECEPTIONIST|ADMIN",
+      "basePath": "/desk",
+      "home": "desk-today",
+      "menu": "desk"
+    },
+    "chair": {
+      "layout": "console",
+      "access": "DENTIST",
+      "basePath": "/chair",
+      "home": "chair-day",
+      "menu": "chair"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-dashboard",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Treatments",
+        "page": "treatments-public"
+      },
+      {
+        "label": "Our dentists",
+        "page": "dentists-public"
+      },
+      {
+        "label": "Find us",
+        "page": "contact"
+      }
+    ],
+    "notifications": {
+      "roles": "PATIENT|RECEPTIONIST|DENTIST",
+      "page": "my-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Stethoscope"
+        }
+      ],
+      "byRole": {
+        "PATIENT": [
+          {
+            "label": "Book a visit",
+            "page": "book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My appointments",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "ClipboardList"
+          }
+        ],
+        "RECEPTIONIST": [
+          {
+            "label": "Front desk",
+            "page": "desk-today",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Diary",
+            "page": "desk-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Phone booking",
+            "page": "desk-book",
+            "icon": "PhoneCall"
+          }
+        ],
+        "DENTIST": [
+          {
+            "label": "My day",
+            "page": "chair-day",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "My calendar",
+            "page": "chair-calendar",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "My patients",
+            "page": "chair-patients",
+            "icon": "Users"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Practice overview",
+            "page": "admin-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Front desk",
+            "page": "desk-today",
+            "icon": "ConciergeBell"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© ChairSide Dental",
+    "about": "A calm, friendly local dental practice with three dentists.",
+    "columns": [
+      {
+        "title": "Visit",
+        "links": [
+          {
+            "label": "Treatments",
+            "page": "treatments-public"
+          },
+          {
+            "label": "Our dentists",
+            "page": "dentists-public"
+          },
+          {
+            "label": "Find us",
+            "page": "contact"
+          }
+        ]
+      },
+      {
+        "title": "Patients",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "patient": [
+      {
+        "label": "Your care",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "my-home",
+            "icon": "HeartPulse"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My appointments",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "ClipboardList"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Today's schedule",
+            "page": "desk-today",
+            "icon": "ConciergeBell",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED",
+                "CHECKED_IN"
+              ]
+            }
+          },
+          {
+            "label": "Diary",
+            "page": "desk-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Book for a patient",
+            "page": "desk-book",
+            "icon": "PhoneCall"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Appointments",
+            "page": "desk-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Patients",
+            "page": "desk-patients",
+            "icon": "Users"
+          },
+          {
+            "label": "New patient",
+            "page": "desk-new-patient",
+            "icon": "UserPlus"
+          }
+        ]
+      },
+      {
+        "label": "Practice",
+        "items": [
+          {
+            "label": "Treatments",
+            "page": "desk-treatments",
+            "icon": "Syringe"
+          },
+          {
+            "label": "Dentists",
+            "page": "desk-dentists",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "desk-report",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    ],
+    "chair": [
+      {
+        "label": "Chairside",
+        "items": [
+          {
+            "label": "My day",
+            "page": "chair-day",
+            "icon": "Stethoscope",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "CHECKED_IN"
+              ]
+            }
+          },
+          {
+            "label": "My calendar",
+            "page": "chair-calendar",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "My appointments",
+            "page": "chair-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My patients",
+            "page": "chair-patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Notifications",
+            "page": "chair-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Practice",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "admin-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "All appointments",
+            "page": "admin-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Front desk",
+            "page": "desk-today",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "desk-report",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Treatment": {
+        "name": "Treatment",
+        "plural": "Treatments",
+        "icon": "Syringe"
+      },
+      "DentistProfile": {
+        "name": "Dentist",
+        "plural": "Dentists",
+        "icon": "Stethoscope"
+      },
+      "PatientProfile": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "User"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "Confirmed",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "customerText": "Arrived",
+          "icon": "DoorOpen"
+        },
+        "IN_TREATMENT": {
+          "text": "In treatment",
+          "tone": "warning",
+          "customerText": "With the dentist",
+          "icon": "Stethoscope"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Completed",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CalendarX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Appointment.bookedVia": {
+        "ONLINE": {
+          "text": "Online",
+          "icon": "Globe"
+        },
+        "PHONE": {
+          "text": "Phone",
+          "icon": "Phone"
+        },
+        "WALK_IN": {
+          "text": "Walk-in",
+          "icon": "Footprints"
+        }
+      }
+    },
+    "fields": {
+      "Appointment.startsAt": "Starts at",
+      "Appointment.endsAt": "Ends at",
+      "Appointment.bookedVia": "Booked via",
+      "Treatment.durationMinutes": "Duration (minutes)",
+      "DentistProfile.startTime": "Day starts",
+      "DentistProfile.endTime": "Day ends",
+      "PatientProfile.dateOfBirth": "Date of birth"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "PATIENT": "book",
+      "RECEPTIONIST": "desk-today",
+      "DENTIST": "chair-day",
+      "ADMIN": "admin-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Treatment": {
+      "api": {
+        "list": "PATIENT|RECEPTIONIST|DENTIST|ADMIN",
+        "detail": "PATIENT|RECEPTIONIST|DENTIST|ADMIN",
+        "create": "RECEPTIONIST|ADMIN",
+        "update": "RECEPTIONIST|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "form": [
+          "name",
+          "description",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "description",
+          "durationMinutes",
+          "price"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "DentistProfile": {
+      "api": {
+        "list": "PATIENT|RECEPTIONIST|DENTIST|ADMIN",
+        "detail": "PATIENT|RECEPTIONIST|DENTIST|ADMIN",
+        "create": "RECEPTIONIST|ADMIN",
+        "update": "RECEPTIONIST|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "workingDays",
+          "startTime",
+          "endTime",
+          "active"
+        ],
+        "form": [
+          "name",
+          "workingDays",
+          "startTime",
+          "endTime",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "workingDays",
+          "startTime",
+          "endTime"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "patient",
+            "treatment",
+            "state"
+          ]
+        }
+      }
+    },
+    "PatientProfile": {
+      "api": {
+        "list": "RECEPTIONIST|DENTIST|ADMIN",
+        "detail": "PATIENT|RECEPTIONIST|DENTIST|ADMIN",
+        "create": "RECEPTIONIST|ADMIN",
+        "update": "PATIENT|RECEPTIONIST|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "email",
+          "dateOfBirth"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email",
+          "dateOfBirth"
+        ],
+        "search": [
+          "name",
+          "phone",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "dentist",
+            "treatment",
+            "state"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "PATIENT|RECEPTIONIST|DENTIST|ADMIN",
+        "detail": "PATIENT|RECEPTIONIST|DENTIST|ADMIN",
+        "create": "RECEPTIONIST|ADMIN",
+        "update": "RECEPTIONIST|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "startsAt",
+          "patient",
+          "dentist",
+          "treatment",
+          "price",
+          "bookedVia",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "dentist",
+          "treatment",
+          "startsAt",
+          "bookedVia"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    }
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "kind": "stateMachine",
+  "name": "reservationFlow",
+  "label": "Reservation",
+  "subject": "Reservation",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "CONFIRMED", "SEATED", "FINISHED", "NO_SHOW", "CANCELLED"],
+  "final": ["FINISHED", "NO_SHOW", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "confirm",
+      "label": "Confirm",
+      "from": ["REQUESTED"],
+      "to": "CONFIRMED",
+      "roles": "FLOOR_STAFF|system",
+      "effects": [
+        {"notify": {
+          "to": {"roles": ["FLOOR_STAFF"]},
+          "title": "{guestName} confirmed for {datetime:startsAt}",
+          "kind": "bookings"
+        }}
+      ],
+      "implements": ["R13"]
+    },
+    {"action": "seat", "label": "Seat guests", "from": ["CONFIRMED"], "to": "SEATED", "roles": "FLOOR_STAFF", "implements": ["R13"]},
+    {"action": "finish", "label": "Finish", "from": ["SEATED"], "to": "FINISHED", "roles": "FLOOR_STAFF", "implements": ["R13"]},
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": ["CONFIRMED"],
+      "to": "NO_SHOW",
+      "roles": "FLOOR_STAFF",
+      "pre": {"where": [
+        {"test": {"$now": {"gte": {"shift": ["$row.startsAt", "PT15M"]}}}, "message": "The table is held for 15 minutes after the booking time."}
+      ]},
+      "effects": [
+        {"if": {"$row.depositStatus": ["PENDING", "PAID"]}, "then": [{"set": {"depositStatus": "FORFEITED"}}]}
+      ],
+      "ui": {"confirm": "Mark this booking as a no-show?", "danger": true},
+      "implements": ["R4", "R8", "R13"]
+    },
+    {"action": "cancelByStaff", "label": "Cancel", "from": ["REQUESTED", "CONFIRMED"], "to": "CANCELLED", "roles": "FLOOR_STAFF", "pre": {"requireNote": "Why is this booking being cancelled?"}, "effects": [{"if": {"$row.depositStatus": ["PENDING", "PAID"]}, "then": [{"set": {"depositStatus": "REFUNDED"}}]}], "ui": {"danger": true, "noteLabel": "Reason"}, "implements": [
+      "R13",
+      "R14"
+    ]},
+    {
+      "action": "cancelByGuest",
+      "label": "Cancel booking",
+      "from": ["REQUESTED", "CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "GUEST",
+      "effects": [
+        {"if": {"$row.depositStatus": ["PENDING", "PAID"]}, "then": [
+          {"if": {"$now": {"lte": {"shift": ["$row.startsAt", {"hours": -24}]}}}, "then": [{"set": {"depositStatus": "REFUNDED"}}], "else": [{"set": {"depositStatus": "FORFEITED"}}]}
+        ]},
+        {"notify": {
+          "to": {"roles": ["FLOOR_STAFF"]},
+          "title": "{guestName} cancelled their booking for {datetime:startsAt}",
+          "kind": "bookings"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this booking? Deposits are refunded only up to 24 hours before.", "danger": true},
+      "implements": ["R7", "R15"]
+    }
+  ],
+  "procedures": [
+    {"name": "markDepositPaid", "label": "Deposit paid", "subject": "Reservation", "roles": "FLOOR_STAFF", "when": ["REQUESTED", "CONFIRMED", "SEATED"], "pre": {"where": [{"test": {"$row.depositStatus": "PENDING"}, "message": "No pending deposit on this booking."}]}, "steps": [{"set": {"depositStatus": "PAID"}}], "ui": {"successToast": "Deposit recorded as paid."}, "implements": [
+      "R17"
+    ]},
+    {
+      "name": "enterStaffBooking",
+      "label": "Enter phone or walk-in booking",
+      "roles": "FLOOR_STAFF",
+      "input": {"guestName": {"type": "string", "required": true, "max": 120, "label": "Guest name"}, "phone": {"type": "string", "required": true, "max": 40, "label": "Phone"}, "email": {"type": "string", "label": "Email"}, "partySize": {"type": "int", "required": true, "min": 1, "label": "Party size"}, "startsAt": {"type": "datetime", "required": true, "label": "Date and time"}, "table": {"type": "ref", "entity": "Table", "where": {"active": true}, "required": true, "label": "Table"}, "source": {"type": "enum", "values": ["PHONE", "WALK_IN"], "required": true, "label": "Source"}, "notes": {
+        "type": "text",
+        "label": "Notes"
+      }},
+      "pre": {"notExists": [
+        {
+          "entity": "Reservation",
+          "where": {"table": "$input.table", "state": ["REQUESTED", "CONFIRMED", "SEATED"], "startsAt": {
+            "gt": {"shift": ["$input.startsAt", {"minutes": -120}]},
+            "lt": {"shift": ["$input.startsAt", {"minutes": 120}]}
+          }},
+          "message": "That table is already booked within 2 hours of this time."
+        }
+      ]},
+      "steps": [
+        {
+          "create": "Reservation",
+          "data": {"guestName": "$input.guestName", "phone": "$input.phone", "email": "$input.email", "partySize": "$input.partySize", "startsAt": "$input.startsAt", "table": "$input.table", "source": "$input.source", "notes": "$input.notes", "depositStatus": "NOT_REQUIRED"},
+          "as": "r"
+        },
+        {"transition": {"workflow": "reservationFlow", "action": "confirm", "target": "$r.id", "require": true}}
+      ],
+      "returns": {"id": "$r.id", "message": "Booking entered and confirmed."},
+      "implements": ["R10", "R16"]
+    },
+    {
+      "name": "bookOnline",
+      "label": "Book a table",
+      "roles": "GUEST",
+      "input": {"guestName": {"type": "string", "required": true, "max": 120, "label": "Your name"}, "phone": {"type": "string", "required": true, "max": 40, "label": "Phone"}, "email": {"type": "string", "label": "Email"}, "partySize": {"type": "int", "required": true, "min": 1, "label": "Party size"}, "startsAt": {"type": "datetime", "required": true, "label": "Date and time"}, "area": {"type": "enumOf", "of": "Reservation.area", "label": "Preferred area"}, "notes": {"type": "text", "label": "Allergies, occasion, high chair"}},
+      "pre": {"where": [
+        {"test": {"$input.partySize": {"lte": 8}}, "message": "Parties of more than 8 can't book online. Please phone the restaurant."},
+        {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Choose a date and time in the future."}
+      ]},
+      "steps": [
+        {
+          "create": "Reservation",
+          "data": {"guestName": "$input.guestName", "phone": "$input.phone", "email": "$input.email", "partySize": "$input.partySize", "startsAt": "$input.startsAt", "area": "$input.area", "notes": "$input.notes", "source": "ONLINE", "depositStatus": {"if": {"$input.partySize": {"gte": 6}}, "then": "PENDING", "else": "NOT_REQUIRED"}, "depositAmount": {
+            "if": {"$input.partySize": {"gte": 6}},
+            "then": {"mul": ["$input.partySize", 1000]},
+            "else": 0
+          }},
+          "as": "r"
+        },
+        {"notify": {
+          "to": {"roles": ["FLOOR_STAFF"]},
+          "title": "New online booking: {$input.guestName}, {$input.partySize} people",
+          "kind": "bookings"
+        }}
+      ],
+      "returns": {"id": "$r.id", "message": "Booking requested. Staff will assign a table and confirm."},
+      "implements": ["R2", "R3", "R5", "R6", "R10", "R11", "R12"]
+    }
+  ]
+}

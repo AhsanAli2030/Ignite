@@ -99,9 +99,13 @@ export function isKept(jobDir: string): boolean {
   }
 }
 
-/** The job rows the version rules read (shared `VersionJob`), made from the project's job rows. */
-export type JobRow = { id: string; kind: 'SPEC' | 'BUILD' | 'CHANGE'; status: string; title: string | null; prompt: string | null; startedAt: Date | null; endedAt: Date | null; createdAt: Date };
-export const versionJobs = (rows: readonly JobRow[]): VersionJob[] => rows.map((j) => ({
+/**
+ * The job rows the version rules read (shared `VersionJob`), made from the project's job rows. Only a SPEC, a BUILD or a CHANGE writes the
+ * spec: a LOOK (the look prepared for a Brief) and an EXPLORE (a website read from its address) are never a version, nor a run under way.
+ */
+export type JobRow = { id: string; kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'LOOK' | 'EXPLORE'; status: string; title: string | null; prompt: string | null; startedAt: Date | null; endedAt: Date | null; createdAt: Date };
+const writesSpec = (j: JobRow): j is JobRow & { kind: VersionJob['kind'] } => j.kind === 'SPEC' || j.kind === 'BUILD' || j.kind === 'CHANGE';
+export const versionJobs = (rows: readonly JobRow[]): VersionJob[] => rows.filter(writesSpec).map((j) => ({
   id: j.id, kind: j.kind, status: j.status, title: j.title, prompt: j.prompt, started: !!j.startedAt, at: (j.endedAt ?? j.startedAt ?? j.createdAt).getTime(),
 }));
 

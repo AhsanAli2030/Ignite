@@ -1,0 +1,135 @@
+{
+  "pages": [
+    {"id": "home", "surface": "site", "path": "/", "title": "My Own Survey", "kind": "home", "about": "Landing page: what the tool does (build by dragging, share a link or QR, see who finishes), a Sign in link and a short how it works strip"},
+    {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "kind": "auth", "about": "Sign in for survey owners, with demo account cards"},
+    {"id": "register", "surface": "site", "path": "/join", "title": "Create your account", "kind": "auth", "about": "Survey owners create an account to start building surveys"},
+    {"id": "public-survey", "surface": "site", "path": "/s/[slug]", "title": "Answer survey", "kind": "form", "entity": "Response", "about": "Public survey page in the survey's brand colour: opening a live link creates an Opened response; the wizard goes one page at a time with a progress bar along the top, saves each page, and submits on the last. A device that already completed sees a thank-you instead; no name or email asked", "custom": true, "components": ["wizard"]},
+    {"id": "survey-thanks", "surface": "site", "path": "/s/[slug]/thanks", "title": "Thank you", "kind": "content", "about": "Thank-you shown after finishing an unscored survey, or when this device has already answered"},
+    {"id": "score-result", "surface": "site", "path": "/s/[slug]/score", "title": "Your score", "kind": "record", "entity": "Response", "about": "After finishing a scored survey the respondent sees total out of maximum (e.g. 7 / 10) and the owner-written message of the score band the total falls in", "custom": true, "components": ["quiz"]},
+    {"id": "survey-unavailable", "surface": "site", "path": "/s/[slug]/unavailable", "title": "Survey not taking answers", "kind": "content", "about": "Explains that a survey is closed or not yet live and rejects new answers"},
+    {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How it works", "kind": "content", "about": "Build, share, collect anonymous answers, read results: the four steps explained"},
+    {"id": "help", "surface": "site", "path": "/help", "title": "Help", "kind": "content", "about": "Answers to common questions: question types, short links, closing dates, scored surveys"},
+    {"id": "privacy", "surface": "site", "path": "/privacy", "title": "Privacy", "kind": "content", "about": "Respondents are anonymous; only an anonymous device token is stored to allow one answer per device"},
+    {"id": "respondent-home", "surface": "respond", "path": "/respond", "title": "Respondent home", "roles": "RESPONDENT", "kind": "dashboard", "about": "Simple welcome for respondents: explains surveys are answered through a shared link and offers a box to enter a short link to open a live survey"},
+    {"id": "dashboard", "surface": "studio", "path": "/studio", "title": "My surveys", "roles": "OWNER|ADMIN", "kind": "dashboard", "about": "Every survey with status and response counts, KPIs for live surveys and completion; each survey has a downloadable QR code pointing to its short link /s/<slug>; quick links to build or open results", "custom": true, "components": ["qrGenerate"]},
+    {"id": "surveys", "surface": "studio", "path": "/studio/surveys", "title": "Surveys", "roles": "OWNER|ADMIN", "kind": "list", "entity": "Survey", "about": "All surveys: filter by state, search by title or short link, open or create one", "lead": "Every survey you have built, draft, live or closed", "empty": "No surveys yet. Create your first one and share its link."},
+    {"id": "survey-new", "surface": "studio", "path": "/studio/surveys/new", "title": "New survey", "roles": "OWNER", "kind": "form", "entity": "Survey", "about": "Start a survey with title, introduction, short link and closing date, then go to the builder", "lead": "Give it a title and a short link; add questions next"},
+    {"id": "survey-detail", "surface": "studio", "path": "/studio/surveys/[id]", "title": "Survey", "roles": "OWNER|ADMIN", "kind": "record", "entity": "Survey", "about": "One survey: state, short link, counts, publish and close moves, and its recent responses", "lead": "Status, link and latest answers for this survey", "empty": "No answers yet. Publish and share the link."},
+    {"id": "survey-builder", "surface": "studio", "path": "/studio/surveys/[id]/build", "title": "Survey builder", "roles": "OWNER", "kind": "record", "entity": "Survey", "about": "Drag multiple choice, rating and text questions from a side list onto a canvas, reorder them by dragging, set points on options, and pick the survey's brand colour with a colour picker", "lead": "Drag questions onto the canvas and put them in order", "custom": true, "components": ["formBuilder", "dragSort", "colorPicker"]},
+    {"id": "survey-edit", "surface": "studio", "path": "/studio/surveys/[id]/edit", "title": "Survey settings", "roles": "OWNER", "kind": "form", "entity": "Survey", "about": "Edit title, introduction, closing date and short link (locked once Live)", "lead": "Change the basics of this survey"},
+    {"id": "survey-scoring", "surface": "studio", "path": "/studio/surveys/[id]/scoring", "title": "Scoring", "roles": "OWNER", "kind": "form", "entity": "Survey", "about": "Turn on scored assessment and write the message for each score band", "lead": "Tell respondents what their score means"},
+    {"id": "survey-share", "surface": "studio", "path": "/studio/surveys/[id]/share", "title": "Share", "roles": "OWNER", "kind": "record", "entity": "Survey", "about": "The survey's public short link to copy, with publish move when still a draft", "lead": "The link people open to answer"},
+    {"id": "results", "surface": "studio", "path": "/studio/surveys/[id]/results", "title": "Results", "roles": "OWNER|ADMIN", "kind": "list", "entity": "Response", "about": "For one survey: funnel chart of opened, started and finished; live bars per question that grow as answers arrive without refreshing; a spreadsheet-style grid of every response, unfinished ones marked with last page reached, sortable by column header", "lead": "How many opened, started and finished, and what they said", "empty": "No responses yet. Share the link to collect some.", "custom": true, "components": ["funnelChart", "spreadsheetGrid", "other"]},
+    {"id": "responses", "surface": "studio", "path": "/studio/responses", "title": "All responses", "roles": "OWNER|ADMIN", "kind": "list", "entity": "Response", "about": "Every response across surveys: filter by state or survey, see last page reached and score", "lead": "Every attempt at any of your surveys", "empty": "Nothing has been answered yet."},
+    {"id": "response-detail", "surface": "studio", "path": "/studio/responses/[id]", "title": "Response", "roles": "OWNER|ADMIN", "kind": "record", "entity": "Response", "about": "One respondent's full answers, state, last page reached and score", "lead": "One anonymous device's answers", "empty": "No answers saved for this response."},
+    {"id": "answers", "surface": "studio", "path": "/studio/answers", "title": "Answers", "roles": "OWNER|ADMIN", "kind": "list", "entity": "ResponseItem", "about": "Every individual answer: question, choice, rating or text, points", "lead": "Each answer given to each question", "empty": "No answers recorded yet."},
+    {"id": "archive", "surface": "studio", "path": "/studio/archive", "title": "Closed surveys", "roles": "OWNER|ADMIN", "kind": "list", "entity": "Survey", "about": "Surveys that have closed, by hand or on their closing date, to review results", "lead": "Surveys no longer taking answers", "empty": "No closed surveys yet."},
+    {"id": "reports", "surface": "studio", "path": "/studio/reports", "title": "Completion funnel", "roles": "OWNER|ADMIN", "kind": "dashboard", "about": "Across surveys: opened, started and completed counts, completion rate per survey and drop-off by last page reached", "custom": true},
+    {"id": "notifications", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "roles": "OWNER|ADMIN", "kind": "inbox", "about": "Alerts when a survey gets its first answer and when it reaches 100 answers"},
+    {"id": "settings", "surface": "studio", "path": "/studio/settings", "title": "Settings", "roles": "OWNER|ADMIN", "kind": "settings", "about": "Your name, password and appearance including dark mode", "lead": "Your account and how the app looks"}
+  ],
+  "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "respond": {"layout": "account", "access": "RESPONDENT", "basePath": "/respond", "home": "respondent-home"}, "studio": {
+    "layout": "console",
+    "access": "OWNER|ADMIN",
+    "basePath": "/studio",
+    "home": "dashboard",
+    "menu": "studio"
+  }},
+  "navbar": {"links": [{"label": "How it works", "page": "how-it-works"}, {"label": "Help", "page": "help"}], "notifications": {"roles": "OWNER|ADMIN", "page": "notifications"}, "account": {
+    "signedOut": [{"label": "Sign in", "page": "login", "icon": "ArrowRight"}],
+    "byRole": {
+      "OWNER": [
+        {"label": "My surveys", "page": "dashboard", "icon": "ClipboardList"},
+        {"label": "Completion funnel", "page": "reports", "icon": "Filter"},
+        {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+      ],
+      "ADMIN": [
+        {"label": "All surveys", "page": "surveys", "icon": "LibraryBig"},
+        {"label": "All responses", "page": "responses", "icon": "MessagesSquare"},
+        {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+      ],
+      "RESPONDENT": [
+        {"label": "Open a survey", "page": "respondent-home", "icon": "Link"},
+        {"label": "Privacy", "page": "privacy", "icon": "ShieldCheck"}
+      ]
+    }
+  }},
+  "footer": {"note": "© My Own Survey", "about": "Build a survey, share a link, see who finishes.", "columns": [
+    {"title": "Learn", "links": [
+      {"label": "How it works", "page": "how-it-works"},
+      {"label": "Help", "page": "help"},
+      {"label": "Privacy", "page": "privacy"}
+    ]}
+  ]},
+  "menus": {
+    "studio": [
+      {"label": "Surveys", "items": [
+        {"label": "My surveys", "page": "dashboard", "icon": "ClipboardList"},
+        {"label": "All surveys", "page": "surveys", "icon": "LibraryBig", "badge": {"entity": "Survey", "states": ["LIVE"]}},
+        {"label": "New survey", "page": "survey-new", "icon": "FilePlus2", "roles": "OWNER"},
+        {"label": "Closed", "page": "archive", "icon": "Archive"}
+      ]},
+      {"label": "Results", "items": [
+        {"label": "Completion funnel", "page": "reports", "icon": "Filter"},
+        {"label": "All responses", "page": "responses", "icon": "MessagesSquare"},
+        {"label": "Answers", "page": "answers", "icon": "ListChecks"}
+      ]},
+      {"label": "You", "items": [
+        {"label": "Notifications", "page": "notifications", "icon": "Bell", "badge": "unread"},
+        {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+      ]}
+    ],
+    "respond": [
+      {"label": "Respond", "items": [
+        {"label": "Open a survey", "page": "respondent-home", "icon": "Link"},
+        {"label": "Privacy", "page": "privacy", "icon": "ShieldCheck"}
+      ]}
+    ]
+  },
+  "labels": {
+    "entities": {"Survey": {"name": "Survey", "plural": "Surveys", "icon": "ClipboardList"}, "Response": {"name": "Response", "plural": "Responses", "icon": "MessageSquareText"}, "ResponseItem": {"name": "Answer", "plural": "Answers", "icon": "ListChecks"}},
+    "states": {
+      "surveyFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "LIVE": {"text": "Live", "tone": "success", "icon": "Radio"}, "CLOSED": {"text": "Closed", "tone": "neutral", "icon": "Lock"}},
+      "responseFlow": {"OPENED": {"text": "Opened only", "tone": "warning", "icon": "DoorOpen"}, "STARTED": {"text": "In progress", "tone": "info", "icon": "Loader"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CheckCheck"}}
+    },
+    "enums": {"ResponseItem.kind": {
+      "CHOICE": {"text": "Multiple choice", "icon": "ListChecks"},
+      "RATING": {"text": "Rating", "icon": "Star"},
+      "TEXT": {"text": "Text", "icon": "Type"}
+    }},
+    "fields": {"Survey.closesOn": "Closes on", "Survey.slug": "Short link", "Survey.scoreBands": "Score bands", "Response.lastPage": "Last page reached", "Response.startedAt": "Opened at"}
+  },
+  "auth": {"signInPage": "login", "registerPage": "register", "landing": {
+    "OWNER": "dashboard",
+    "ADMIN": "dashboard",
+    "RESPONDENT": "respondent-home",
+    "*": "home"
+  }},
+  "entities": {
+    "Survey": {
+      "api": {"list": "OWNER|ADMIN", "detail": "OWNER|ADMIN", "create": "OWNER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+      "ui": {
+        "list": ["title", "slug", "state", "closesOn", "scored"],
+        "form": ["title", "slug", "description", "questions", "scored", "scoreBands", "brandColor", "closesOn"],
+        "search": ["title", "slug"],
+        "dateField": "closesOn",
+        "public": ["title", "slug", "description", "questions", "scored", "scoreBands", "brandColor", "closesOn"],
+        "publicKey": "slug"
+      },
+      "publicWhere": {"state": ["LIVE", "CLOSED"]},
+      "detail": {"include": {"responses": ["deviceId", "state", "lastPage", "submittedAt", "totalScore"]}}
+    },
+    "Response": {
+      "api": {"list": "OWNER|ADMIN", "detail": "OWNER|ADMIN", "create": "OWNER|RESPONDENT|ADMIN", "update": "OWNER|RESPONDENT|ADMIN"},
+      "ui": {"list": ["survey", "state", "startedAt", "lastPage", "submittedAt", "totalScore"], "form": ["survey", "deviceId", "answers", "lastPage"], "search": ["deviceId"], "dateField": "startedAt", "filters": {"minPage": {"field": "lastPage", "op": "gte"}}},
+      "detail": {"include": {"items": ["questionId", "questionLabel", "choice", "ratingValue", "textValue", "points"]}}
+    },
+    "ResponseItem": {
+      "api": {"list": "OWNER|ADMIN", "detail": "OWNER|ADMIN", "create": "OWNER|RESPONDENT|ADMIN", "update": "OWNER|RESPONDENT|ADMIN"},
+      "ui": {"list": ["response", "questionLabel", "kind", "choice", "ratingValue", "textValue", "points"], "form": ["response", "questionId", "questionLabel", "kind", "choice", "ratingValue", "textValue", "points", "page"], "search": [
+        "questionLabel",
+        "textValue"
+      ]}
+    }
+  }
+}

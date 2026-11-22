@@ -4,7 +4,7 @@
  * staff fulfil and deliver, the customer returns the item and reviews it, support
  * approves/refunds/publishes, the catalog manager receives stock — plus access gates.
  *
- *   bun test/app/shopcart.journey.ts [--web=URL] [--api=URL] [--headed]
+ *   bun test/app/shopcart.journey.ts [--web=URL] [--api=URL] [--headed] [--throwaway]
  *
  * Screenshots (+ journey.gif when ffmpeg is installed) land in test/app/.out/shopcart/journey/. playwright-core
  * comes from EDGE_PLAYWRIGHT (outside the repo) and drives the system Chrome.
@@ -13,11 +13,13 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { execa } from 'execa';
 import { join } from 'node:path';
 import { CHROME, PLAYWRIGHT } from '../edge/lib/env';
+import { journeyEnv } from './journey-env';
 
 const args = process.argv.slice(2);
 const flag = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const WEB = flag('web') ?? 'http://localhost:3300';
-const API = `${flag('api') ?? 'http://localhost:3301'}/apis/v1`;
+const API_ORIGIN = flag('api') ?? 'http://localhost:3301';
+let API = `${API_ORIGIN}/apis/v1`;
 const OUT = join(import.meta.dir, '.out', 'shopcart', 'journey');
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
@@ -38,7 +40,14 @@ const results: { name: string; ok: boolean; ms: number }[] = [];
 async function main() {
   const { chromium } = await import(PLAYWRIGHT);
   const browser = await chromium.launch({ executablePath: CHROME, headless: !args.includes('--headed') });
-  const newCtx = () => browser.newContext({ viewport: { width: 1280, height: 860 }, timezoneId: 'America/New_York' });
+  const env = await journeyEnv('shopcart', API_ORIGIN);
+  // calls this process makes itself go to the proof API under --throwaway
+  API = `${env.direct}/apis/v1`;
+  const newCtx = async () => {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 860 }, timezoneId: 'America/New_York' });
+    await env.route(c);
+    return c;
+  };
   const watch = (p: any, who: string) => {
     p.on('pageerror', (e: Error) => problems.push(`${who}: exception ${e.message.slice(0, 200)}`));
     p.on('console', (m: any) => {
@@ -289,6 +298,7 @@ async function main() {
     });
   } finally {
     await browser.close();
+    await env.close();
   }
 }
 

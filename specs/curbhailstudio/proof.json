@@ -1,0 +1,339 @@
+{
+  "gaps": [],
+  "api": {
+    "passed": 42,
+    "failed": 11,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1410
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 19
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 56
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 62
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 830
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 443
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 58
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 143
+      },
+      {
+        "id": "DP1",
+        "name": "dispatch: the nearest free provider is offered first, and one far away is not",
+        "ok": false,
+        "ms": 211,
+        "error": "goOnline: expected 2xx, got 409 {\"message\":\"Upload your licence before going online.\",\"statusCode\":409}"
+      },
+      {
+        "id": "DP2",
+        "name": "dispatch: an offer runs out, and taking it then is refused",
+        "ok": false,
+        "ms": 209,
+        "error": "goOnline: expected 2xx, got 409 {\"message\":\"Upload your licence before going online.\",\"statusCode\":409}"
+      },
+      {
+        "id": "DP3",
+        "name": "dispatch: a provider cannot take an offer made to someone else",
+        "ok": false,
+        "ms": 232,
+        "error": "goOnline: expected 2xx, got 409 {\"message\":\"Upload your licence before going online.\",\"statusCode\":409}"
+      },
+      {
+        "id": "DP4",
+        "name": "dispatch: pressing accept twice at once takes the request once",
+        "ok": false,
+        "ms": 227,
+        "error": "goOnline: expected 2xx, got 409 {\"message\":\"Upload your licence before going online.\",\"statusCode\":409}"
+      },
+      {
+        "id": "DP5",
+        "name": "dispatch: only the people on a request can see where the provider is",
+        "ok": false,
+        "ms": 227,
+        "error": "goOnline: expected 2xx, got 409 {\"message\":\"Upload your licence before going online.\",\"statusCode\":409}"
+      },
+      {
+        "id": "DP7",
+        "name": "dispatch: a provider deciding on one offer is not asked about another",
+        "ok": false,
+        "ms": 233,
+        "error": "goOnline: expected 2xx, got 409 {\"message\":\"Upload your licence before going online.\",\"statusCode\":409}"
+      },
+      {
+        "id": "DP8",
+        "name": "dispatch: the demo account of a provider can really take a job",
+        "ok": true,
+        "ms": 364
+      },
+      {
+        "id": "DP6",
+        "name": "dispatch: a request nobody takes ends by itself",
+        "ok": true,
+        "ms": 232
+      },
+      {
+        "id": "C1",
+        "name": "Quote shows prices and creates no ride",
+        "ok": true,
+        "ms": 218
+      },
+      {
+        "id": "C2",
+        "name": "Minimum fare applies to a 100 m trip",
+        "ok": true,
+        "ms": 315
+      },
+      {
+        "id": "C3",
+        "name": "Fare comes from the app, not the request",
+        "ok": true,
+        "ms": 248
+      },
+      {
+        "id": "C9",
+        "name": "Booking without a drop-off is refused",
+        "ok": true,
+        "ms": 213
+      },
+      {
+        "id": "C10",
+        "name": "Second booking while one is active is refused",
+        "ok": true,
+        "ms": 287
+      },
+      {
+        "id": "C11",
+        "name": "Rider can book again after a completed ride",
+        "ok": true,
+        "ms": 660
+      },
+      {
+        "id": "C13",
+        "name": "New driver waits for approval and gets no offers",
+        "ok": true,
+        "ms": 174
+      },
+      {
+        "id": "C14",
+        "name": "Unapproved driver cannot go online",
+        "ok": true,
+        "ms": 219
+      },
+      {
+        "id": "C15",
+        "name": "Approved driver without licence cannot go online",
+        "ok": false,
+        "ms": 258,
+        "error": "step 3 (driverFlow.goOnline): expected 400, got 409 {\"message\":\"Upload your licence before going online.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C16",
+        "name": "Approved driver with licence goes online",
+        "ok": true,
+        "ms": 256
+      },
+      {
+        "id": "C17",
+        "name": "Admin approves a driver with a ride type",
+        "ok": true,
+        "ms": 268
+      },
+      {
+        "id": "C18",
+        "name": "Approval without a ride type is refused",
+        "ok": true,
+        "ms": 240
+      },
+      {
+        "id": "C19",
+        "name": "Drivers and riders cannot approve",
+        "ok": true,
+        "ms": 675
+      },
+      {
+        "id": "C20",
+        "name": "Nearest driver gets the first offer",
+        "ok": true,
+        "ms": 836
+      },
+      {
+        "id": "C21",
+        "name": "Ineligible drivers get no offer",
+        "ok": true,
+        "ms": 1477
+      },
+      {
+        "id": "C22",
+        "name": "Search widens to reach a far driver",
+        "ok": false,
+        "ms": 533,
+        "error": "step 11 $o2.total: expected 1, got 0"
+      },
+      {
+        "id": "C23",
+        "name": "Unanswered offer expires and passes to next driver",
+        "ok": true,
+        "ms": 877
+      },
+      {
+        "id": "C24",
+        "name": "Expired offer cannot be accepted",
+        "ok": true,
+        "ms": 663
+      },
+      {
+        "id": "C25",
+        "name": "Only the first accept wins",
+        "ok": true,
+        "ms": 987
+      },
+      {
+        "id": "C27",
+        "name": "Ride gives up after five minutes",
+        "ok": true,
+        "ms": 501
+      },
+      {
+        "id": "C28",
+        "name": "Declined offer passes to next driver",
+        "ok": true,
+        "ms": 903
+      },
+      {
+        "id": "C29",
+        "name": "Offer shows trip details and is private to its driver",
+        "ok": false,
+        "ms": 696,
+        "error": "step 9 $o.data.0.rideTypeName: expected \"Standard\", got null"
+      },
+      {
+        "id": "C30",
+        "name": "Accepting puts driver details on the ride",
+        "ok": true,
+        "ms": 526
+      },
+      {
+        "id": "C31",
+        "name": "Cannot complete before the trip",
+        "ok": true,
+        "ms": 632
+      },
+      {
+        "id": "C32",
+        "name": "Ride goes through arrived, trip and completed",
+        "ok": true,
+        "ms": 648
+      },
+      {
+        "id": "C33",
+        "name": "Another driver cannot mark arrived",
+        "ok": true,
+        "ms": 724
+      },
+      {
+        "id": "C34",
+        "name": "Handing back returns the ride to the search",
+        "ok": true,
+        "ms": 611
+      },
+      {
+        "id": "C35",
+        "name": "Cannot hand back after arriving",
+        "ok": false,
+        "ms": 584,
+        "error": "step 11 (rideFlow.handBack): expected 409, got 200 {\"id\":\"cmwaai04c00btepr9b8745hfa\",\"number\":\"SC-10024\",\"riderId\":\"cmwaahzv000bmepr9hb9htzqm\",\"driverId\":null,\"rideTypeId\":\"cmwaahh3d000bd8r91pyba2y5\",\"pickup\":\"A c-mwaahkmz-248\",\"pickupLat\":45000000,\"pickupLng\":-2240000,\"dropoff\":\"B c-mwaahkmz-248\",\"dropoffLat\":45009000,\"dropoffLng\":-2234000,\"distanc"
+      },
+      {
+        "id": "C36",
+        "name": "Cannot go offline during a ride",
+        "ok": true,
+        "ms": 598
+      },
+      {
+        "id": "C37",
+        "name": "Rider cancels while searching",
+        "ok": true,
+        "ms": 527
+      },
+      {
+        "id": "C38",
+        "name": "Cancel after acceptance is free and frees the driver",
+        "ok": true,
+        "ms": 576
+      },
+      {
+        "id": "C41",
+        "name": "Cannot cancel during the trip",
+        "ok": true,
+        "ms": 595
+      },
+      {
+        "id": "C42",
+        "name": "Only the rider can cancel",
+        "ok": true,
+        "ms": 709
+      },
+      {
+        "id": "C43",
+        "name": "Rider's map follows the car",
+        "ok": false,
+        "ms": 491,
+        "error": "step 11 $t.lat: expected 53.004, got undefined"
+      },
+      {
+        "id": "C44",
+        "name": "Outsiders cannot open or follow the ride",
+        "ok": true,
+        "ms": 890
+      }
+    ]
+  },
+  "at": "2026-11-10T06:09:11.558Z"
+}

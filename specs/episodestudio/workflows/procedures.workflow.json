@@ -1,0 +1,36 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "addStudio",
+    "label": "Add a studio",
+    "roles": "PRODUCER",
+    "input": {"name": {"type": "string", "required": true, "max": 120}, "location": {"type": "string", "max": 200}, "capacity": {"type": "int", "min": 1, "max": 100, "label": "Seats"}, "equipment": {"type": "text", "max": 2000}},
+    "steps": [
+      {
+        "create": "Studio",
+        "data": {"name": "$input.name", "location": "$input.location", "capacity": "$input.capacity", "equipment": "$input.equipment", "bookingSeq": 0},
+        "as": "s"
+      }
+    ],
+    "returns": {"id": "$s.id", "message": "Studio added."}
+  },
+  {"name": "setStudioCapacity", "label": "Set seats", "subject": "Studio", "roles": "PRODUCER", "input": {"capacity": {"type": "int", "required": true, "min": 1, "max": 100, "label": "Seats"}}, "steps": [{"set": {"capacity": "$input.capacity"}}], "ui": {
+    "successToast": "Seats updated."
+  }},
+  {
+    "name": "addIdeaNote",
+    "label": "Add a note",
+    "roles": "PRODUCER",
+    "input": {"text": {"type": "text", "required": true, "max": 2000}, "colour": {"type": "enumOf", "of": "IdeaNote.colour"}, "show": {"type": "ref", "entity": "Show"}, "posX": {"type": "int", "required": true, "default": 0}, "posY": {"type": "int", "required": true, "default": 0}},
+    "steps": [
+      {
+        "create": "IdeaNote",
+        "data": {"text": "$input.text", "colour": "$input.colour", "show": "$input.show", "posX": "$input.posX", "posY": "$input.posY"},
+        "as": "n"
+      }
+    ],
+    "returns": {"id": "$n.id", "message": "Note added."}
+  },
+  {"name": "moveIdeaNote", "label": "Move note", "subject": "IdeaNote", "roles": "PRODUCER", "input": {"posX": {"type": "int", "required": true}, "posY": {"type": "int", "required": true}}, "steps": [
+    {"set": {"posX": "$input.posX", "posY": "$input.posY"}}
+  ]}
+]}

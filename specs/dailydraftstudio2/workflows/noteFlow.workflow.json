@@ -1,0 +1,18 @@
+{"kind": "stateMachine", "name": "noteFlow", "label": "Note", "subject": "Note", "initial": "ACTIVE", "states": ["ACTIVE", "TRASHED", "DELETED"], "final": ["DELETED"], "transitions": [
+  {"action": "moveToTrash", "label": "Move to Trash", "from": ["ACTIVE"], "to": "TRASHED", "roles": "AUTHOR", "effects": [{"set": {"trashedAt": "$now"}}], "ui": {
+    "confirm": "Move this note to Trash? It is deleted for good after 30 days.",
+    "successToast": "Moved to Trash."
+  }},
+  {"action": "restore", "label": "Restore", "from": ["TRASHED"], "to": "ACTIVE", "roles": "AUTHOR", "effects": [{"set": {"trashedAt": null}}], "ui": {"successToast": "Note restored."}},
+  {"action": "deleteForever", "label": "Delete forever", "from": ["TRASHED"], "to": "DELETED", "roles": "AUTHOR", "pre": {"where": [{"test": {"$row.state": "TRASHED"}, "message": "Only notes already in Trash can be deleted for good"}]}, "ui": {
+    "confirm": "Delete this note forever? This cannot be undone.",
+    "successToast": "Note deleted for good.",
+    "danger": true
+  }},
+  {"action": "autoDelete", "label": "Delete for good (automatic)", "from": ["TRASHED"], "to": "DELETED", "roles": "system", "timeout": {"after": "P30D", "since": "trashedAt"}},
+  {"action": "emptyTrash", "label": "Empty Trash", "from": ["TRASHED"], "to": "DELETED", "roles": "AUTHOR", "ui": {
+    "confirm": "Empty Trash? Every note in Trash is deleted for good.",
+    "successToast": "Trash emptied.",
+    "danger": true
+  }}
+]}

@@ -1,0 +1,1075 @@
+{
+  "version": 2,
+  "app": {"name": "vowlane", "title": "Ever After Planning", "description": "A wedding planning studio plans each wedding's to-dos in order, keeps the contracts and moodboards on the wedding, and talks to each couple by message and video", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5394, "apiPort": 5395}},
+  "backend": {
+    "roles": [
+      {"name": "LEAD", "label": "Lead planner", "staff": true, "description": "Runs the studio, plans every wedding and checks the work"},
+      {"name": "PLANNER", "label": "Planner", "staff": true, "description": "Arranges the to-dos of their weddings and shares quotes and ideas"},
+      {"name": "COUPLE", "label": "Couple", "staff": false, "description": "Follows their own wedding, looks at the ideas and quotes, and decides with their planner"}
+    ],
+    "scopes": [
+      {"role": "COUPLE", "principal": "Couple", "userField": "user", "entities": [
+        {"entity": "Wedding", "via": "couple"},
+        {"entity": "Todo", "through": "wedding"},
+        {"entity": "TodoDependency", "through": "todo"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Couple",
+        "label": ["names"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "names": "string", "email": "string!unique", "phone": "string?"},
+        "api": {"list": "ADMIN|LEAD|PLANNER|COUPLE", "detail": "ADMIN|LEAD|PLANNER|COUPLE", "create": "ADMIN|LEAD|PLANNER", "update": "ADMIN|LEAD|PLANNER|COUPLE", "delete": "ADMIN|LEAD"},
+        "ui": {"list": ["names", "email", "phone"], "form": ["names", "email", "phone"], "search": ["names", "email"]}
+      },
+      {
+        "model": "Wedding",
+        "label": ["code", "title"],
+        "fields": {
+          "code": "string!unique",
+          "title": "string",
+          "couple": {"relation": "Couple", "onDelete": "Restrict", "inverse": "weddings"},
+          "planner": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "plannedWeddings"},
+          "venue": "string",
+          "weddingDate": "date",
+          "budget": "money?",
+          "notes": "text?"
+        },
+        "system": ["code"],
+        "numbering": {"field": "code", "prefix": "WED-", "pad": 4, "start": 1},
+        "attachments": {"accept": ["image", "pdf", "office"], "maxMb": 20},
+        "api": {"list": "ADMIN|LEAD|PLANNER|COUPLE", "detail": "ADMIN|LEAD|PLANNER|COUPLE", "create": "ADMIN|LEAD|PLANNER", "update": "ADMIN|LEAD|PLANNER", "delete": "ADMIN|LEAD"},
+        "ui": {"list": ["title", "couple", "venue", "weddingDate", "planner", "budget"], "form": ["title", "couple", "planner", "venue", "weddingDate", "budget", "notes"], "search": ["title", "venue"], "dateField": "weddingDate"},
+        "detail": {"include": {"todos": ["title", "dueDate", "progress"]}}
+      },
+      {
+        "model": "Todo",
+        "label": ["ref", "title"],
+        "fields": {
+          "ref": "string!unique",
+          "title": "string",
+          "wedding": {"relation": "Wedding", "onDelete": "Restrict", "inverse": "todos"},
+          "assignee": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "assignedTodos"},
+          "description": "text?",
+          "startDate": "date",
+          "dueDate": "date",
+          "progress": "int=0",
+          "askedAt": "datetime?",
+          "decidedAt": "datetime?",
+          "rethinkNote": "text?"
+        },
+        "system": ["ref", "askedAt", "decidedAt", "rethinkNote"],
+        "numbering": {"field": "ref", "prefix": "TD-", "pad": 5, "start": 1},
+        "ui": {
+          "list": ["title", "wedding", "assignee", "startDate", "dueDate", "progress"],
+          "form": ["title", "wedding", "assignee", "description", "startDate", "dueDate", "progress"],
+          "search": ["title", "ref"],
+          "dateField": "dueDate"
+        },
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.dueDate": {"gte": "$row.startDate"}}, "message": "A to-do can't be due before it starts"},
+          {"test": {"$row.progress": {"gte": 0, "lte": 100}}, "message": "Progress is between 0 and 100"}
+        ],
+        "api": {"list": "ADMIN|LEAD|PLANNER|COUPLE", "detail": "ADMIN|LEAD|PLANNER|COUPLE", "create": "ADMIN|LEAD|PLANNER", "update": "ADMIN|LEAD|PLANNER", "delete": "ADMIN|LEAD"}
+      },
+      {
+        "model": "TodoDependency",
+        "fields": {"todo": {"relation": "Todo", "onDelete": "Cascade", "inverse": "waitsOn"}, "blocker": {"relation": "Todo", "onDelete": "Cascade", "inverse": "blocks"}},
+        "unique": [["todo", "blocker"]],
+        "invariants": [{"acyclic": {"from": "todo", "to": "blocker"}}],
+        "api": {"list": "ADMIN|LEAD|PLANNER|COUPLE", "detail": "ADMIN|LEAD|PLANNER|COUPLE", "create": "ADMIN|LEAD|PLANNER", "update": "ADMIN|LEAD|PLANNER", "delete": "ADMIN|LEAD|PLANNER"},
+        "ui": {"list": ["todo", "blocker"], "form": ["todo", "blocker"]}
+      }
+    ],
+    "chat": {
+      "direct": ["LEAD|PLANNER|ADMIN"],
+      "records": [
+        {"entity": "Wedding", "members": ["$row.couple.user", "$row.planner"], "staff": "LEAD|PLANNER|ADMIN"}
+      ],
+      "calls": true,
+      "files": true
+    }
+  },
+  "frontend": {
+    "theme": {"preset": "violet-bloom", "font": "albert-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Ever After Planning", "tagline": "Every step to the day, in order", "logoIcon": "Heart"},
+    "design": {
+      "colors": {"background": "#FEF0F0", "foreground": "#2B2220", "primary": "#12731F", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#F8E3E1", "mutedForeground": "#6E5F59", "accent": "#238A2E", "border": "#EBD0CC", "dark": {
+        "background": "#171210",
+        "foreground": "#F5EAE4",
+        "primary": "#8FD16A",
+        "primaryForeground": "#122208",
+        "card": "#221A17",
+        "muted": "#2E2420",
+        "mutedForeground": "#C2B1A8",
+        "accent": "#9AD878",
+        "border": "#41332D"
+      }},
+      "typography": {"heading": "instrument-serif", "body": "albert-sans", "headingWeight": 400, "headingCase": "normal", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"pastelPanel": "rounded-3xl bg-muted border border-border p-8", "ringCard": "rounded-2xl bg-card border border-border p-6", "zoneLabel": "text-xs font-medium text-muted-foreground", "bigHeading": "text-display font-medium tracking-tight text-foreground", "softLead": "text-lede text-muted-foreground", "ringButton": "rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground hover:bg-muted", "primaryAction": "rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm font-medium", "figureLine": "border-t border-border pt-4 text-foreground", "roundChip": "rounded-full bg-muted px-3 py-1 text-xs text-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-4", "fieldBox": "rounded-lg border border-border bg-card p-4 text-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "tracking-tight font-medium text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "rounded-2xl border border-border bg-card",
+          "title": "font-medium text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "rounded-full bg-muted text-foreground"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "root": "rounded-2xl border border-border bg-card",
+          "head": "text-muted-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-medium tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "chat": {"variant": "split"},
+        "gantt": {"variant": "table"},
+        "notificationCenter": {"variant": "feed"},
+        "attachments": {"variant": "list"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10 py-12", "narrow": "max-w-3xl mx-auto px-6 py-12"}
+    },
+    "auth": {
+      "signInPage": "login",
+      "landing": {"COUPLE": "our-wedding", "LEAD": "planning-board", "PLANNER": "planning-board", "ADMIN": "studio-dashboard", "*": "home"},
+      "demoAccounts": [
+        {"label": "Amelia Ibrahim · Admin", "email": "ameliaibrahim@vowlane.dev", "password": "demo1234"},
+        {"label": "Rosa Mensah · Lead planner", "email": "rosamensah@vowlane.dev", "password": "demo1234"},
+        {"label": "Owen Eriksen · Planner", "email": "oweneriksen@vowlane.dev", "password": "demo1234"},
+        {"label": "Priya and Sam · Couple", "email": "priyaandsam@vowlane.dev", "password": "demo1234"}
+      ]
+    },
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-3 flex items-center gap-6", "children": [
+              {"el": "brand", "variant": "stacked", "tagline": true},
+              {"el": "div", "class": "flex-1 flex justify-center", "children": [
+                {"el": "navLinks", "variant": "underline", "class": "text-xs", "label": "Studio", "links": [
+                  {"label": "The studio", "to": "home", "exact": true},
+                  {"label": "How we plan", "to": "how-we-work"},
+                  {"label": "Our wedding", "to": "our-wedding", "roles": "COUPLE"},
+                  {"label": "Planning board", "to": "planning-board", "roles": "ADMIN|LEAD|PLANNER"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "mobileNav", "side": "right", "variant": "full", "notes": [{"label": "Planning weddings in order, with the couple deciding"}]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-24", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-12 grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+              {"el": "div", "class": "space-y-8", "children": [
+                {"el": "p", "class": "text-title font-medium tracking-tight max-w-xl", "text": "Every to-do in order, kept on the wedding, and the couple decides what is booked."},
+                {"el": "footerLinks", "variant": "columns", "columns": [
+                  {"title": "The studio", "lines": [
+                    {"label": "Who we are", "to": "home"},
+                    {"label": "How we plan", "to": "how-we-work"}
+                  ]},
+                  {"title": "Couples", "lines": [
+                    {"label": "Sign in", "to": "login", "when": "signedOut"},
+                    {"label": "Our wedding", "to": "our-wedding", "roles": "COUPLE"},
+                    {"label": "Talk to your planner", "to": "our-messages", "roles": "COUPLE"}
+                  ]},
+                  {"title": "Planners", "lines": [
+                    {"label": "Planning board", "to": "planning-board", "roles": "ADMIN|LEAD|PLANNER"},
+                    {"label": "Timeline", "to": "timeline", "roles": "ADMIN|LEAD|PLANNER"},
+                    {"label": "Studio sign-in", "to": "login", "when": "signedOut"}
+                  ]}
+                ]}
+              ]},
+              {"el": "div", "class": "@pastelPanel space-y-4 self-start", "children": [
+                {"el": "brand"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Three planners, about thirty weddings a year, each for one couple."},
+                {"el": "a", "href": "mailto:hello@everafterplanning.co.uk", "class": "text-sm underline underline-offset-4", "text": "hello@everafterplanning.co.uk"},
+                {"el": "smallPrint", "variant": "stacked", "class": "text-xs text-muted-foreground"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "couple": {"layout": "account", "access": "COUPLE", "basePath": "/our-wedding", "home": "our-wedding", "menu": "couple", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-3 px-4 py-4 md:gap-6 md:px-10", "children": [
+              {"el": "mobileNav", "menu": "couple", "label": "Our wedding"},
+              {"el": "brand", "variant": "inline", "class": "min-w-0 shrink-0", "parts": {"wordmark": "whitespace-nowrap text-base md:text-lg"}},
+              {"el": "div", "class": "flex min-w-0 flex-1 justify-center", "children": [
+                {"el": "navLinks", "menu": "couple", "variant": "plain", "label": "Our wedding", "class": "text-sm"}
+              ]},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "class": "shrink-0"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-20 border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto grid max-w-7xl gap-10 px-6 py-12 md:grid-cols-[1.4fr_2fr] md:px-10", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "max-w-xs text-sm text-muted-foreground", "text": "Three planners, about thirty weddings a year, each one planned step by step with the couple deciding."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Our wedding", "lines": [
+                  {"label": "The plan", "to": "our-wedding"},
+                  {"label": "At a glance", "to": "our-dashboard"},
+                  {"label": "To-dos", "to": "our-todos"}
+                ]},
+                {"title": "Talk", "lines": [
+                  {"label": "Messages", "to": "our-messages"},
+                  {"label": "Notifications", "to": "our-notifications"},
+                  {"label": "Our details", "to": "our-profile"}
+                ]},
+                {"title": "The studio", "lines": [
+                  {"label": "How we plan", "to": "how-we-work"},
+                  {"label": "Ever After Planning", "to": "home"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto max-w-7xl border-t border-border px-6 py-5 md:px-10", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "ADMIN|LEAD|PLANNER", "basePath": "/studio", "home": "planning-board", "menu": "studio", "chrome": {
+        "main": "min-h-screen bg-background",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Studio", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4", "children": [{"el": "brand", "label": "Studio"}]},
+            {"el": "navLinks", "variant": "list", "menu": "studio", "label": "Studio", "class": "flex-1 px-2"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-between border-b border-border bg-background px-4 py-3 md:hidden", "children": [
+            {"el": "mobileNav", "menu": "studio", "label": "Menu"},
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "border-t border-border px-6 md:px-10 py-3 text-xs text-muted-foreground", "children": [
+            {"el": "p", "text": "Ever After Planning · studio · every step to the day, in order"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "Heart"}],
+      "byRole": {
+        "COUPLE": [
+          {"label": "Our wedding", "page": "our-wedding", "icon": "Heart"},
+          {"label": "To decide", "page": "our-todos", "icon": "ListChecks"},
+          {"label": "Talk to my planner", "page": "our-messages", "icon": "MessageCircleHeart"},
+          {"label": "Our details", "page": "our-profile", "icon": "Contact"}
+        ],
+        "PLANNER": [
+          {"label": "Planning board", "page": "planning-board", "icon": "KanbanSquare"},
+          {"label": "Timeline", "page": "timeline", "icon": "GanttChart"},
+          {"label": "Messages", "page": "studio-messages", "icon": "MessageSquareText"}
+        ],
+        "LEAD": [
+          {"label": "Planning board", "page": "planning-board", "icon": "KanbanSquare"},
+          {"label": "Timeline", "page": "timeline", "icon": "GanttChart"},
+          {"label": "Studio overview", "page": "studio-dashboard", "icon": "Gauge"},
+          {"label": "Messages", "page": "studio-messages", "icon": "MessageSquareText"}
+        ],
+        "ADMIN": [
+          {"label": "Studio overview", "page": "studio-dashboard", "icon": "Gauge"},
+          {"label": "Weddings", "page": "weddings", "icon": "CalendarHeart"},
+          {"label": "Settings", "page": "studio-settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Ever After Planning", "about": "A wedding planning studio: every to-do in order, every decision made together.", "columns": [
+      {"title": "Studio", "links": [
+        {"label": "How we plan", "page": "how-we-work"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {
+      "couple": [
+        {"label": "Our wedding", "items": [
+          {"label": "Our wedding", "page": "our-wedding", "icon": "Heart"},
+          {"label": "At a glance", "page": "our-dashboard", "icon": "Sparkles"},
+          {"label": "To-dos", "page": "our-todos", "icon": "ListChecks", "badge": {"entity": "Todo", "states": ["WITH_COUPLE"]}},
+          {"label": "Messages", "page": "our-messages", "icon": "MessageCircleHeart"},
+          {"label": "Notifications", "page": "our-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Our details", "page": "our-profile", "icon": "Contact"}
+        ]}
+      ],
+      "studio": [
+        {"label": "Planning", "items": [
+          {"label": "Planning board", "page": "planning-board", "icon": "KanbanSquare"},
+          {"label": "Timeline", "page": "timeline", "icon": "GanttChart"},
+          {"label": "Overview", "page": "studio-dashboard", "icon": "Gauge"},
+          {"label": "To-dos", "page": "todos", "icon": "ListChecks", "badge": {"entity": "Todo", "states": ["WITH_COUPLE"]}}
+        ]},
+        {"label": "Weddings", "items": [
+          {"label": "Weddings", "page": "weddings", "icon": "CalendarHeart"},
+          {"label": "Couples", "page": "couples", "icon": "HeartHandshake"}
+        ]},
+        {"label": "Talk", "items": [
+          {"label": "Messages", "page": "studio-messages", "icon": "MessageSquareText"},
+          {"label": "Notifications", "page": "studio-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "studio-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Couple": {"name": "Couple", "plural": "Couples", "icon": "HeartHandshake"}, "Wedding": {"name": "Wedding", "plural": "Weddings", "icon": "CalendarHeart"}, "Todo": {"name": "To-do", "plural": "To-dos", "icon": "ListChecks"}, "TodoDependency": {"name": "Dependency", "plural": "Dependencies", "icon": "GitBranch"}},
+      "states": {"todoFlow": {
+        "OPEN": {"text": "Not started", "tone": "muted", "customerText": "Not started yet", "icon": "Circle"},
+        "ARRANGING": {"text": "Arranging", "tone": "info", "customerText": "Your planner is arranging this", "icon": "Hammer"},
+        "WITH_COUPLE": {"text": "Couple to decide", "tone": "warning", "customerText": "Waiting for your decision", "icon": "HeartHandshake"},
+        "BOOKED": {"text": "Booked", "tone": "success", "customerText": "Booked", "icon": "BadgeCheck"}
+      }},
+      "fields": {"Todo.rethinkNote": "Why it went back", "Todo.dueDate": "Due", "Todo.startDate": "Starts", "Wedding.weddingDate": "Wedding day"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Ever After Planning", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-6 md:grid-cols-12 md:auto-rows-[minmax(11rem,auto)]", "children": [
+          {"el": "div", "class": "@pastelPanel md:col-span-7 md:row-span-2 flex flex-col justify-between gap-10 p-10", "children": [
+            {"el": "use", "view": "ribbonBow"},
+            {"el": "div", "class": "space-y-5", "children": [
+              {"el": "h1", "class": "@bigHeading", "text": "We plan your wedding one to-do at a time, and you decide what is booked."},
+              {"el": "p", "class": "@softLead max-w-lg", "text": "Ever After Planning is three planners and about thirty weddings a year. Each wedding gets its own list of to-dos, set in the order they have to happen, from the venue to the rehearsal."}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+              {"el": "a", "to": "how-we-work", "class": "@primaryAction", "text": "See how we plan"},
+              {"el": "a", "to": {"page": "login"}, "when": "signedOut", "class": "text-sm underline underline-offset-4", "text": "Already planning with us? Sign in"}
+            ]}
+          ]},
+          {"el": "div", "class": "@ringCard md:col-span-5 space-y-3", "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "In order"},
+            {"el": "h2", "class": "text-title font-medium tracking-tight", "text": "Nothing is booked before what it waits on"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "The catering tasting waits on the venue; the seating plan waits on the guest list. Each to-do has a start, a due date and the to-dos it depends on, all leading to the day."}
+          ]},
+          {"el": "div", "class": "@ringCard md:col-span-5 bg-primary text-primary-foreground border-transparent space-y-3", "children": [
+            {"el": "p", "class": "text-xs font-medium", "text": "Your say"},
+            {"el": "h2", "class": "text-title font-medium tracking-tight", "text": "Book it, or not quite"},
+            {"el": "p", "class": "text-sm opacity-90", "text": "When a quote is ready, your planner asks you. You book it, or send it back with a note on what to change."}
+          ]},
+          {"el": "div", "class": "@ringCard md:col-span-4 space-y-3", "children": [
+            {"el": "icon", "icon": "FileText", "class": "size-5 text-muted-foreground"},
+            {"el": "h3", "class": "text-lg font-medium", "text": "Kept on the wedding"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "The venue contract, supplier quotes, moodboards and seating plans live on your wedding, not in an inbox."}
+          ]},
+          {"el": "div", "class": "md:col-span-8 rounded-3xl overflow-hidden min-h-56 relative", "children": [
+            {"el": "img", "src": "unsplash:1519741497674-611481863552", "alt": "A long table laid for a wedding breakfast in a garden", "width": 900, "class": "absolute inset-0 h-full w-full object-cover"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-24 grid gap-12 md:grid-cols-[1fr_1.4fr] items-start", "children": [
+          {"el": "div", "class": "space-y-4 md:sticky md:top-24", "children": [
+            {"el": "h2", "class": "text-title font-medium tracking-tight", "text": "A wedding, as we see it"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Here is how a spring wedding usually runs on our board, from the first visit to the rehearsal the night before."}
+          ]},
+          {"el": "ol", "class": "border-l-2 border-dashed border-border pl-8 space-y-8", "children": [
+            {"el": "li", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Ten months before"},
+              {"el": "p", "class": "text-lg font-medium", "text": "Book the venue"}
+            ]},
+            {"el": "li", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Eight months before · waits on the venue"},
+              {"el": "p", "class": "text-lg font-medium", "text": "Catering tasting"}
+            ]},
+            {"el": "li", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Six months before"},
+              {"el": "p", "class": "text-lg font-medium", "text": "Flowers and music"}
+            ]},
+            {"el": "li", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Four months before · waits on the venue"},
+              {"el": "p", "class": "text-lg font-medium", "text": "Invitations"}
+            ]},
+            {"el": "li", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Three weeks before · waits on the replies"},
+              {"el": "p", "class": "text-lg font-medium", "text": "Seating plan"}
+            ]},
+            {"el": "li", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "The night before"},
+              {"el": "p", "class": "text-lg font-medium", "text": "Rehearsal"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-24 @ruledRow border-t", "children": [
+          {"el": "p", "class": "text-lg", "text": "Questions about a to-do go straight to your planner, by message or video call."},
+          {"el": "a", "to": "how-we-work", "class": "@ringButton", "text": "How we talk"}
+        ]}
+      ]},
+      {"id": "how-we-work", "surface": "site", "path": "/how-we-work", "title": "How we plan", "layout": "narrow", "view": [
+        {"el": "header", "class": "space-y-5 pb-12", "children": [
+          {"el": "use", "view": "ribbonBow"},
+          {"el": "h1", "class": "@bigHeading", "text": "How we plan a wedding"},
+          {"el": "p", "class": "@softLead", "text": "Three things: the to-dos in order, you deciding what is booked, and one place to talk with your planner."}
+        ]},
+        {"el": "div", "class": "space-y-6", "children": [
+          {"el": "article", "class": "@ringCard space-y-3", "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "One"},
+            {"el": "h2", "class": "text-title font-medium tracking-tight", "text": "The to-dos, in order"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Your planner breaks the wedding into to-dos: book the venue, the catering tasting, invitations, flowers, music, the seating plan, the rehearsal. Each has a start date, a due date and how far along it is. Some wait on others, so the tasting is never planned before the venue is booked, and nothing can be due before it starts."}
+          ]},
+          {"el": "article", "class": "@ringCard space-y-4", "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "Two"},
+            {"el": "h2", "class": "text-title font-medium tracking-tight", "text": "You decide what is booked"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Every to-do moves through four steps. When your planner has a quote or an idea ready, they ask you, and you get a notification."},
+            {"el": "ul", "class": "grid gap-2 sm:grid-cols-2", "children": [
+              {"el": "li", "class": "@fieldBox", "children": [
+                {"el": "strong", "text": "Not started"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "On the list, not begun."}
+              ]},
+              {"el": "li", "class": "@fieldBox", "children": [
+                {"el": "strong", "text": "Arranging"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your planner is getting quotes and ideas."}
+              ]},
+              {"el": "li", "class": "@fieldBox", "children": [
+                {"el": "strong", "text": "Waiting for your decision"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Book it, or send it back with a note."}
+              ]},
+              {"el": "li", "class": "@fieldBox", "children": [
+                {"el": "strong", "text": "Booked"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Done, and your planner is told."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "my-16 @pastelPanel space-y-3", "children": [
+          {"el": "h2", "class": "text-title font-medium tracking-tight", "text": "Not quite right? Say why."},
+          {"el": "p", "class": "text-muted-foreground", "text": "Sending a to-do back takes a short note: too dear, wrong colours, a date that clashes. It goes back to Arranging and your planners are notified, so the next quote answers what you said."}
+        ]},
+        {"el": "section", "class": "space-y-6", "children": [
+          {"el": "h2", "class": "text-title font-medium tracking-tight", "text": "Talking with your planner"},
+          {"el": "p", "class": "text-muted-foreground", "text": "Your wedding has its own conversation with your planner. Write when it suits you, add photos and files, or start a video call to go through a quote together."},
+          {"el": "dl", "class": "divide-y divide-border border-y border-border", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "font-medium", "text": "What you see"},
+              {"el": "dd", "class": "text-sm text-muted-foreground text-right", "text": "Your own wedding only: its to-dos, files and conversation"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "font-medium", "text": "On the wedding"},
+              {"el": "dd", "class": "text-sm text-muted-foreground text-right", "text": "Venue contract, supplier quotes, moodboards, seating plans"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "font-medium", "text": "Calls"},
+              {"el": "dd", "class": "text-sm text-muted-foreground text-right", "text": "Voice or video, from the conversation"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-3 pt-4", "children": [
+            {"el": "a", "to": "login", "when": "signedOut", "class": "@primaryAction", "text": "Sign in to your wedding"},
+            {"el": "a", "to": "our-wedding", "roles": "COUPLE", "class": "@primaryAction", "text": "Open our wedding"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen flex items-center justify-center px-6 py-16 bg-[radial-gradient(circle_at_20%_20%,var(--muted),transparent_45%),radial-gradient(circle_at_80%_80%,var(--muted),transparent_40%)] bg-background", "children": [
+          {"el": "div", "class": "w-full max-w-md space-y-8", "children": [
+            {"el": "div", "class": "flex justify-center", "children": [{"el": "brand"}]},
+            {"el": "div", "class": "@ringCard p-8 space-y-6", "children": [
+              {"el": "div", "class": "space-y-2 text-center", "children": [
+                {"el": "use", "view": "ribbonBow"},
+                {"el": "h1", "class": "text-title font-medium tracking-tight", "text": "Welcome back"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Couples open their wedding; planners open the planning board."}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@primaryAction w-full", "text": "Sign in", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@zoneLabel text-center", "text": "Look around as someone from the studio"},
+              {"el": "each", "source": "$auth.demoAccounts", "as": "d", "tag": "div", "class": "grid gap-2", "children": [
+                {"el": "button", "action": {"signInAs": "$d"}, "class": "@ringButton w-full text-left flex flex-col", "children": [
+                  {"el": "span", "class": "font-medium", "text": "{$d.label}"},
+                  {"el": "span", "class": "text-xs text-muted-foreground", "text": "{$d.description}"}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "text-center text-sm", "children": [
+              {"el": "a", "to": "home", "class": "underline underline-offset-4 text-muted-foreground", "text": "Back to the studio"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "our-wedding", "surface": "couple", "path": "/our-wedding", "title": "Our wedding", "layout": "wide", "view": [
+        {
+          "el": "each",
+          "source": {"entity": "Wedding", "sort": "weddingDate:asc", "limit": 1},
+          "as": "w",
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "CalendarHeart", "title": "Your wedding isn't on the plan yet", "text": "Your planner adds it once the studio has your venue and date. Ask them in Messages.", "action": {"label": "Message your planner", "to": "our-messages"}}
+          ],
+          "children": [
+            {"el": "band", "tone": "surface", "pad": "lg", "class": "rounded-3xl", "children": [
+              {"el": "div", "class": "grid gap-10 md:grid-cols-[2fr_1fr] md:items-end", "children": [
+                {"el": "div", "class": "space-y-4", "children": [
+                  {"el": "use", "view": "ribbonBow"},
+                  {"el": "h1", "class": "@bigHeading", "text": "{$w.couple}"},
+                  {"el": "p", "class": "@softLead", "text": "{$w.title} · {date:$w.weddingDate}, {relative:$w.weddingDate}"}
+                ]},
+                {"el": "facts", "variant": "list", "items": [
+                  {"label": "Venue", "value": "{$w.venue}", "icon": "MapPin"},
+                  {"label": "Wedding day", "value": "{date:$w.weddingDate}", "icon": "CalendarHeart"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mt-14 grid gap-12 md:grid-cols-[3fr_2fr]", "children": [
+              {"el": "section", "class": "space-y-5", "children": [
+                {"el": "h2", "class": "text-title font-medium", "text": "Waiting on your decision"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your planner has done the legwork on these. Open one to book it, or send it back with a note."},
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "class": "grid gap-3",
+                  "source": {"entity": "Todo", "filter": {"state": ["WITH_COUPLE"]}, "sort": "dueDate:asc", "limit": 20},
+                  "as": "t",
+                  "live": 30,
+                  "empty": [
+                    {"el": "p", "class": "@pastelPanel text-sm text-muted-foreground", "text": "Nothing needs you right now. We'll let you know the moment something does."}
+                  ],
+                  "children": [{"el": "use", "view": "coupleTodoCard", "with": {"t": "$t"}}]
+                }
+              ]},
+              {"el": "aside", "class": "space-y-4", "children": [
+                {"el": "h2", "class": "text-title font-medium", "text": "Already booked"},
+                {
+                  "el": "each",
+                  "tag": "ul",
+                  "source": {"entity": "Todo", "filter": {"state": ["BOOKED"]}, "sort": "dueDate:asc", "limit": 30},
+                  "as": "b",
+                  "empty": [
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing booked yet. The first things land here as you say yes."}
+                  ],
+                  "children": [
+                    {"el": "li", "class": "@ruledRow", "children": [
+                      {"el": "a", "class": "text-sm text-foreground hover:underline", "to": {"page": "our-todo", "params": {"id": "$b.id"}}, "text": "{$b.title}"},
+                      {"el": "span", "class": "text-xs text-muted-foreground tabular-nums", "text": "{date:$b.dueDate}"}
+                    ]}
+                  ]
+                },
+                {"el": "a", "class": "@ringButton inline-flex", "to": "our-todos", "text": "See every to-do"}
+              ]}
+            ]},
+            {"el": "section", "class": "mt-16 space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Contracts, quotes and moodboards"},
+              {"el": "attachments", "record": "$w", "title": "Files from your planner", "readOnly": true}
+            ]},
+            {"el": "div", "class": "@pastelPanel mt-16 flex flex-col gap-4 md:flex-row md:items-center md:justify-between", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-lg font-medium", "text": "Something to talk through?"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Write to your planner, or start a video call from the conversation."}
+              ]},
+              {"el": "a", "class": "@primaryAction", "to": "our-messages", "text": "Open the conversation"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "our-dashboard", "surface": "couple", "path": "/our-wedding/overview", "title": "At a glance", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "At a glance", "lead": "Where your wedding stands today."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Waiting on you", "entity": "Todo", "state": ["WITH_COUPLE"], "to": {"page": "our-todos"}},
+          {"label": "Booked", "entity": "Todo", "state": ["BOOKED"]},
+          {"label": "Still to arrange", "entity": "Todo", "state": ["OPEN", "ARRANGING"]}
+        ]},
+        {"el": "each", "source": {"entity": "Wedding", "sort": "weddingDate:asc", "limit": 1}, "as": "w", "children": [
+          {"el": "div", "class": "my-14 flex flex-wrap items-center gap-6", "children": [
+            {"el": "use", "view": "ribbonBow"},
+            {"el": "p", "class": "@bigHeading", "text": "{relative:$w.weddingDate}"},
+            {"el": "p", "class": "@softLead", "text": "{date:$w.weddingDate} at {$w.venue}"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[3fr_2fr]", "children": [
+          {"el": "section", "class": "@ringCard", "children": [
+            {"el": "chart", "source": {"entity": "Todo", "limit": 100}, "field": "count", "type": "donut", "group": "state", "title": "Your to-dos by where they are"}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Decide next"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-3",
+              "source": {"entity": "Todo", "filter": {"state": ["WITH_COUPLE"]}, "sort": "dueDate:asc", "limit": 5},
+              "as": "t",
+              "live": 30,
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "No decisions waiting. Your planner is on the next steps."}
+              ],
+              "children": [{"el": "use", "view": "coupleTodoCard", "with": {"t": "$t"}}]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "our-todos", "surface": "couple", "path": "/our-wedding/todos", "title": "Our to-dos", "roles": "COUPLE", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Our to-dos", "lead": "Everything being arranged for your day, with what needs your decision first."},
+        {"el": "tabs", "variant": "pills", "param": "tab", "tabs": [
+          {"id": "decide", "label": "Waiting on you", "count": {"entity": "Todo", "filter": {"state": ["WITH_COUPLE"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-4 md:grid-cols-2",
+              "source": {"entity": "Todo", "filter": {"state": ["WITH_COUPLE"]}, "sort": "dueDate:asc", "limit": 50},
+              "as": "t",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "HeartHandshake", "title": "Nothing waits on you", "text": "When your planner asks you to decide something, it appears here."}
+              ],
+              "children": [{"el": "use", "view": "coupleTodoCard", "with": {"t": "$t"}}]
+            }
+          ]},
+          {"id": "arranging", "label": "Being arranged", "count": {"entity": "Todo", "filter": {"state": ["OPEN", "ARRANGING"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-4 md:grid-cols-3",
+              "source": {"entity": "Todo", "filter": {"state": ["OPEN", "ARRANGING"]}, "sort": "dueDate:asc", "limit": 50},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "variant": "plain", "icon": "Hammer", "title": "Nothing in the works", "text": "Everything is either booked or with you to decide."}
+              ],
+              "children": [{"el": "use", "view": "coupleTodoCard", "with": {"t": "$t"}}]
+            }
+          ]},
+          {"id": "booked", "label": "Booked", "count": {"entity": "Todo", "filter": {"state": ["BOOKED"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-4 md:grid-cols-3",
+              "source": {"entity": "Todo", "filter": {"state": ["BOOKED"]}, "sort": "dueDate:asc", "limit": 50},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "variant": "plain", "icon": "BadgeCheck", "title": "Nothing booked yet", "text": "Open a to-do waiting on you and book it to see it here."}
+              ],
+              "children": [{"el": "use", "view": "coupleTodoCard", "with": {"t": "$t"}}]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "our-todo", "surface": "couple", "path": "/our-wedding/todos/[id]", "title": "{$page.t.title}", "roles": "COUPLE", "layout": "narrow", "load": {"t": {"entity": "Todo", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "a", "class": "text-sm text-muted-foreground hover:text-foreground", "to": "our-todos", "text": "← All our to-dos"},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-4 rounded-3xl", "children": [
+          {"el": "div", "class": "space-y-4 px-2", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.t.state", "audience": "customer"}]},
+            {"el": "h1", "class": "@bigHeading", "text": "{$page.t.title}"},
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Starts", "value": "{date:$page.t.startDate}"},
+              {"label": "Due", "value": "{date:$page.t.dueDate}"},
+              {"label": "Wedding", "value": "{$page.t.wedding}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@pastelPanel mt-10 space-y-5", "when": {"$page.t.state": "WITH_COUPLE"}, "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Your planner is waiting for your answer"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Book it and your planner goes ahead. Not quite sends it back to them with your note, and they keep arranging."},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "button", "class": "@primaryAction", "action": {"transition": "todoFlow.book", "record": "$page.t"}, "text": "Book it", "pendingText": "Booking…"},
+            {"el": "button", "class": "@ringButton", "action": {"transition": "todoFlow.rethink", "record": "$page.t"}, "text": "Not quite", "pendingText": "Sending back…"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 space-y-6", "children": [
+          {"el": "meter", "value": "$page.t.progress", "max": 100, "label": "How far along", "format": "percent"},
+          {"el": "p", "class": "text-foreground", "when": {"$page.t.description": {"isNull": false}}, "text": "{$page.t.description}"},
+          {"el": "div", "class": "@fieldBox", "when": {"$page.t.rethinkNote": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@zoneLabel", "text": "What you said last time"},
+            {"el": "p", "class": "mt-1", "text": "{$page.t.rethinkNote}"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 space-y-4", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "How it got here"},
+          {"el": "block", "block": {"type": "timeline", "record": "t", "workflow": "todoFlow", "audience": "customer"}}
+        ]}
+      ]},
+      {"id": "our-messages", "surface": "couple", "path": "/our-wedding/messages", "title": "Messages", "roles": "COUPLE", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "our-notifications", "surface": "couple", "path": "/our-wedding/notifications", "title": "Notifications", "roles": "COUPLE", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "our-profile", "surface": "couple", "path": "/our-wedding/profile", "title": "Your details", "roles": "COUPLE", "layout": "narrow", "load": {"me": {"principal": "Couple"}}, "view": [
+        {"el": "pageHeader", "lead": "How we reach you"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Couple",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["names", "email", "phone"]
+        }}
+      ]},
+      {"id": "studio-dashboard", "surface": "studio", "path": "/studio/overview", "title": "Studio overview", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [
+        {"el": "use", "view": "ribbonBow"},
+        {"el": "pageHeader", "title": "Studio overview", "lead": "What is late, what waits on a couple, and which wedding days come next.", "actions": [
+          {"label": "Planning board", "to": "planning-board", "icon": "KanbanSquare"},
+          {"label": "Timeline", "to": "timeline", "icon": "GanttChart", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Waiting on a couple", "entity": "Todo", "state": ["WITH_COUPLE"], "to": {"page": "todos"}},
+          {"label": "Being arranged", "entity": "Todo", "state": ["ARRANGING"]},
+          {"label": "Not started", "entity": "Todo", "state": ["OPEN"]},
+          {"label": "Booked", "entity": "Todo", "state": ["BOOKED"]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Due soonest"},
+            {"el": "p", "class": "@zoneLabel mt-1", "text": "To-dos not yet with the couple, earliest due first. Anything past its due date is marked late."},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-4",
+              "live": 30,
+              "source": {"entity": "Todo", "filter": {"state": ["OPEN", "ARRANGING"]}, "sort": "dueDate:asc", "limit": 12},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "icon": "BadgeCheck", "title": "Nothing waiting to be arranged", "text": "Every to-do is either with a couple or booked. Add the next one when a wedding needs it.", "action": {"label": "New to-do", "to": "todo-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow gap-4", "children": [
+                  {"el": "a", "class": "min-w-0 flex-1", "to": {"page": "todo", "params": {"id": "$t.id"}}, "children": [
+                    {"el": "span", "class": "block truncate font-medium text-foreground", "text": "{$t.title}"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$t.wedding}"}
+                  ]},
+                  {"el": "span", "class": "@roundChip", "when": {"$t.dueDate": {"lt": "$now"}}, "text": "Late"},
+                  {"el": "time", "class": "w-28 text-right text-sm tabular-nums text-muted-foreground", "text": "{date:$t.dueDate}"},
+                  {"el": "div", "class": "hidden sm:block", "children": [{"el": "status", "value": "$t.state", "size": "sm"}]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "div", "class": "@pastelPanel", "children": [
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Couples deciding"},
+              {"el": "p", "class": "@zoneLabel mt-1", "text": "Sent to the couple, waiting for Book it or Not quite."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4 space-y-3",
+                "live": 30,
+                "source": {"entity": "Todo", "filter": {"state": ["WITH_COUPLE"]}, "sort": "askedAt:asc", "limit": 8},
+                "as": "c",
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No couple has a decision waiting. Ask one from the planning board when a quote is ready."}
+                ],
+                "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "class": "block rounded-xl bg-card p-4 hover:bg-background", "to": {"page": "todo", "params": {"id": "$c.id"}}, "children": [
+                      {"el": "span", "class": "block font-medium text-foreground", "text": "{$c.title}"},
+                      {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$c.wedding} · asked {relative:$c.askedAt}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-14 grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "@ringCard lg:col-span-5", "children": [
+            {"el": "chart", "type": "donut", "source": {"entity": "Todo", "limit": 100}, "field": "count", "group": "state", "title": "To-dos by where they are"}
+          ]},
+          {"el": "div", "class": "@ringCard lg:col-span-7", "children": [
+            {"el": "chart", "source": {"entity": "Wedding", "limit": 100}, "field": "count", "date": "weddingDate", "by": "month", "periods": 12, "variant": "column", "title": "Weddings by month"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Wedding days coming up"},
+          {
+            "el": "each",
+            "class": "mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4",
+            "source": {"entity": "Wedding", "range": {"days": 180}, "sort": "weddingDate:asc", "limit": 4},
+            "as": "w",
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "No wedding days in the next six months. Add a wedding when a couple signs."}
+            ],
+            "children": [
+              {"el": "card", "variant": "compact", "title": "{$w.couple}", "subtitle": "{date:$w.weddingDate}", "meta": "{$w.venue}", "to": {"page": "wedding", "params": {"id": "$w.id"}}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "planning-board", "surface": "studio", "path": "/studio", "title": "Planning board", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Planning board", "lead": "Every to-do of every wedding, by where it is. Move a card along as things get arranged.", "actions": [
+          {"label": "New to-do", "to": "todo-new", "icon": "Plus"},
+          {"label": "Timeline", "to": "timeline", "icon": "GanttChart", "variant": "outline"}
+        ]},
+        {"el": "board", "variant": "columns", "class": "mt-8", "source": {"entity": "Todo"}, "as": "t", "title": "{$t.title}", "to": {"page": "todo", "params": {"id": "$t.id"}}}
+      ]},
+      {"id": "timeline", "surface": "studio", "path": "/studio/timeline", "title": "Timeline", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Timeline", "lead": "Each to-do from its start to its due date, grouped by wedding. A red line means a to-do starts before the one it waits on is done.", "actions": [{"label": "New to-do", "to": "todo-new", "icon": "Plus"}]},
+        {
+          "el": "gantt",
+          "variant": "table",
+          "class": "mt-8",
+          "source": {"entity": "Todo"},
+          "as": "t",
+          "start": "startDate",
+          "end": "dueDate",
+          "title": "{$t.title}",
+          "group": "wedding",
+          "progress": "$t.progress",
+          "links": {"entity": "TodoDependency", "from": "todo", "to": "blocker"},
+          "columns": [{"label": "Due", "value": "{date:$t.dueDate}"}, {"label": "Done", "value": "{$t.progress}%"}],
+          "to": {"page": "todo", "params": {"id": "$t.id"}},
+          "zoom": "week",
+          "live": 60
+        }
+      ]},
+      {"id": "weddings", "surface": "studio", "path": "/studio/weddings", "title": "Weddings", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every wedding the studio is planning", "actions": [{"label": "New wedding", "to": "wedding-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Wedding",
+          "titleField": "title",
+          "fields": ["couple", "venue", "weddingDate"],
+          "rowLink": {"page": "wedding"},
+          "sort": "weddingDate:desc"
+        }}
+      ]},
+      {"id": "wedding", "surface": "studio", "path": "/studio/weddings/[id]", "title": "Wedding", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "load": {"r": {"entity": "Wedding", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "weddings", "label": "Weddings"}, "title": "{$page.r.code}", "lead": "The wedding, its to-dos and its couple", "actions": [
+            {"label": "Edit", "to": {"page": "wedding-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "todos",
+            "columns": ["title", "dueDate", "progress"],
+            "title": "Todos"
+          }},
+          {"el": "chat", "record": "$page.r", "height": "h-[28rem]"}
+        ]}
+      ]},
+      {"id": "wedding-new", "surface": "studio", "path": "/studio/weddings/new", "title": "New wedding", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "weddings", "label": "Weddings"}, "lead": "Set up a wedding for a couple"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up a wedding for a couple"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Wedding",
+              "mode": "create",
+              "fields": ["title", "couple", "planner", "venue", "weddingDate", "budget", "notes"],
+              "onSuccess": {"page": "weddings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "wedding-edit", "surface": "studio", "path": "/studio/weddings/[id]/edit", "title": "Edit wedding", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "load": {"r": {"entity": "Wedding", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "weddings", "label": "Weddings"}, "lead": "Change the details of this wedding"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change the details of this wedding"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Wedding",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "couple", "planner", "venue", "weddingDate", "budget", "notes"],
+              "onSuccess": {"page": "weddings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "todos", "surface": "studio", "path": "/studio/todos", "title": "To-dos", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All to-dos across weddings", "actions": [{"label": "New todo", "to": "todo-new", "icon": "Plus"}]},
+        {"el": "block", "class": "[&_[data-part=title]]:whitespace-normal [&_[data-part=title]]:overflow-visible [&_[data-part=title]]:text-clip [&_[data-part=title]]:break-words", "block": {
+          "type": "cards",
+          "entity": "Todo",
+          "titleField": "title",
+          "fields": ["wedding", "assignee", "startDate"],
+          "rowLink": {"page": "todo"},
+          "sort": "dueDate:desc"
+        }}
+      ]},
+      {"id": "todo", "surface": "studio", "path": "/studio/todos/[id]", "title": "To-do", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "load": {"r": {"entity": "Todo", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": "planning-board", "label": "Planning board"},
+            "title": "{$page.r.ref}",
+            "lead": "Dates, progress and what it waits on",
+            "actions": [
+              {"label": "Edit", "to": {"page": "todo-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+            ],
+            "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+          },
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "todoFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "todoFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "todo-new", "surface": "studio", "path": "/studio/todos/new", "title": "New to-do", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "planning-board", "label": "Planning board"}, "lead": "Add something to arrange for a wedding"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add something to arrange for a wedding"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Todo",
+              "mode": "create",
+              "fields": ["title", "wedding", "assignee", "description", "startDate", "dueDate", "progress"],
+              "onSuccess": {"page": "planning-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "todo-edit", "surface": "studio", "path": "/studio/todos/[id]/edit", "title": "Edit to-do", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "load": {"r": {"entity": "Todo", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "planning-board", "label": "Planning board"}, "lead": "Change dates, progress or who arranges it"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change dates, progress or who arranges it"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Todo",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "wedding", "assignee", "description", "startDate", "dueDate", "progress"],
+              "onSuccess": {"page": "planning-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "couples", "surface": "studio", "path": "/studio/couples", "title": "Couples", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The couples who hired the studio", "actions": [{"label": "New couple", "to": "couple-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Couple",
+          "titleField": "names",
+          "fields": ["email", "phone"],
+          "rowLink": {"page": "couple"}
+        }}
+      ]},
+      {"id": "couple", "surface": "studio", "path": "/studio/couples/[id]", "title": "Couple", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "load": {"r": {"entity": "Couple", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "couples", "label": "Couples"}, "title": "{$page.r.names}", "lead": "Contact details and their wedding", "actions": [
+            {"label": "Edit", "to": {"page": "couple-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "couple-new", "surface": "studio", "path": "/studio/couples/new", "title": "New couple", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "couples", "label": "Couples"}, "lead": "Add the two people getting married"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add the two people getting married"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Couple",
+              "mode": "create",
+              "fields": ["names", "email", "phone"],
+              "onSuccess": {"page": "couples"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "couple-edit", "surface": "studio", "path": "/studio/couples/[id]/edit", "title": "Edit couple", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "load": {"r": {"entity": "Couple", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "couples", "label": "Couples"}, "lead": "Update how to reach them"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update how to reach them"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Couple",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["names", "email", "phone"],
+              "onSuccess": {"page": "couples"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-messages", "surface": "studio", "path": "/studio/messages", "title": "Messages", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "studio-notifications", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "roles": "ADMIN|LEAD|PLANNER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "studio-settings", "surface": "studio", "path": "/studio/settings", "title": "Settings", "roles": "ADMIN|LEAD|PLANNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your account in the studio and how the screens look for you."},
+        {"el": "section", "class": "@ringCard mt-8", "children": [
+          {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Signed in as"},
+          {"el": "div", "class": "mt-4 flex items-center gap-4", "children": [
+            {"el": "avatar", "name": "{$user.fullName}", "size": "lg"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-medium text-foreground", "text": "{$user.fullName}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$user.email}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-medium text-foreground", "text": "Light or dark"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Kept on this device."}
+            ]},
+            {"el": "themeToggle", "variant": "segmented"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-medium text-foreground", "text": "Notifications"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Couples sending a to-do back, and to-dos being booked."}
+            ]},
+            {"el": "a", "class": "@ringButton", "to": "studio-notifications", "text": "Open"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "font-medium text-foreground", "text": "Sign out"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Leave the studio on this device."}
+            ]},
+            {"el": "button", "class": "@ringButton", "action": "signOut", "text": "Sign out"}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "ribbonBow": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M48 44 C34 26 14 30 18 44 C20 54 38 52 48 44 Z", "fill": "muted", "stroke": "primary", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M48 44 C62 26 82 30 78 44 C76 54 58 52 48 44 Z", "fill": "muted", "stroke": "primary", "strokeWidth": 2, "round": true},
+          {"kind": "path", "d": "M46 50 L34 80 M50 50 L62 80", "fill": "none", "stroke": "primary", "strokeWidth": 2, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 45, "r": 6, "fill": "primary"}
+        ]}
+      ],
+      "threadTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 48, "y1": 0, "x2": 48, "y2": 22, "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "4 4", "round": true},
+          {"kind": "path", "d": "M32 34 L48 22 L64 34 L64 80 Q64 86 58 86 L38 86 Q32 86 32 80 Z", "fill": "card", "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "circle", "cx": 48, "cy": 38, "r": 4, "fill": "background", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "line", "x1": 40, "y1": 58, "x2": 56, "y2": 58, "stroke": "muted", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 40, "y1": 68, "x2": 52, "y2": 68, "stroke": "border", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "coupleTodoCard": {"params": {"t": {}}, "children": [
+        {"el": "card", "variant": "compact", "title": "{$t.title}", "subtitle": "Due {date:$t.dueDate}", "meta": "{$t.progress}% arranged", "status": "$t.state", "audience": "customer", "to": {"page": "our-todo", "params": {"id": "$t.id"}}}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24 text-center space-y-6", "children": [
+        {"el": "use", "view": "ribbonBow"},
+        {"el": "h1", "class": "@bigHeading", "text": "This page came untied"},
+        {"el": "p", "class": "@softLead", "text": "The link may be old, or the page has moved. Start again from the studio's front page."},
+        {"el": "div", "class": "flex justify-center gap-3", "children": [
+          {"el": "a", "to": "home", "class": "@primaryAction", "text": "Back to the studio"},
+          {"el": "a", "to": "how-we-work", "class": "@ringButton", "text": "How we plan"}
+        ]}
+      ]}
+    ]
+  }
+}

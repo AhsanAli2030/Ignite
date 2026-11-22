@@ -1,0 +1,1328 @@
+{
+  "version": 2,
+  "app": {"name": "wedosameday", "title": "We Do Same-day", "description": "We do same-day parcel delivery in the city. I need dispatching, live tracking of drivers and proof of delivery.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5568, "apiPort": 5569}},
+  "backend": {
+    "roles": [
+      {"name": "DISPATCHER", "label": "Dispatcher", "staff": true, "description": "Office staff who create and assign jobs, watch drivers on the live map and handle exceptions"},
+      {"name": "DRIVER", "label": "Driver", "staff": true, "description": "Delivers parcels; uses a phone screen to see the run, move jobs along and capture proof of delivery"},
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Reads reports on volumes, punctuality and driver performance"}
+    ],
+    "entities": [
+      {
+        "model": "Zone",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "area": "area", "color": "color?", "notes": "text?"},
+        "api": {"list": "DISPATCHER|MANAGER|DRIVER|ADMIN", "detail": "DISPATCHER|MANAGER|DRIVER|ADMIN", "create": "DISPATCHER|ADMIN", "update": "DISPATCHER|ADMIN", "delete": "DISPATCHER|ADMIN"},
+        "ui": {"list": ["name", "color", "notes"], "form": ["name", "area", "color", "notes"], "search": ["name"]}
+      },
+      {
+        "model": "Driver",
+        "audit": true,
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "name": "string", "phone": "phone", "vehicle": {"values": ["BIKE", "CAR", "VAN"], "default": "BIKE"}, "onShift": "boolean=false"},
+        "api": {"list": "DISPATCHER|MANAGER|DRIVER|ADMIN", "detail": "DISPATCHER|MANAGER|DRIVER|ADMIN", "create": "DISPATCHER|ADMIN", "update": "DISPATCHER|DRIVER|ADMIN", "delete": "DISPATCHER|ADMIN"},
+        "ui": {"list": ["name", "phone", "vehicle", "onShift"], "form": ["name", "phone", "vehicle", "onShift"], "search": ["name", "phone"]}
+      },
+      {
+        "model": "Job",
+        "audit": true,
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "barcode": "code(12)",
+          "trackingCode": "code(10)",
+          "customerName": "string",
+          "pickupAddress": "string",
+          "deliveryAddress": "string",
+          "receiverName": "string",
+          "receiverPhone": "phone?",
+          "deliverBy": "datetime",
+          "driver": {"relation": "Driver", "onDelete": "SetNull", "optional": true, "inverse": "jobs"},
+          "stopOrder": "int?",
+          "zone": {"relation": "Zone", "onDelete": "SetNull", "optional": true, "inverse": "jobs"},
+          "attempts": "int=0",
+          "assignedAt": "datetime?",
+          "pickedUpAt": "datetime?",
+          "outForDeliveryAt": "datetime?",
+          "deliveredAt": "datetime?",
+          "onTime": "boolean?",
+          "failedAt": "datetime?",
+          "failNote": "text?",
+          "returnNote": "text?",
+          "alertedAt": "datetime?"
+        },
+        "system": ["reference", "attempts", "assignedAt", "pickedUpAt", "outForDeliveryAt", "deliveredAt", "onTime", "failedAt", "failNote", "returnNote", "alertedAt"],
+        "numbering": {"field": "reference", "prefix": "WDS-", "pad": 5, "start": 1},
+        "indexes": [["deliveredAt"], ["driver", "stopOrder"]],
+        "api": {"list": "DISPATCHER|MANAGER|DRIVER|ADMIN", "detail": "DISPATCHER|MANAGER|DRIVER|ADMIN", "create": "DISPATCHER|ADMIN", "update": "DISPATCHER|ADMIN"},
+        "invariants": [
+          {"on": ["create"], "test": {"$row.deliverBy": {"gt": "$now"}}, "message": "The deliver-by time must be in the future"}
+        ],
+        "ui": {
+          "list": ["reference", "customerName", "deliveryAddress", "deliverBy", "driver", "zone", "state"],
+          "form": ["customerName", "pickupAddress", "deliveryAddress", "receiverName", "receiverPhone", "deliverBy", "zone"],
+          "search": ["reference", "customerName", "receiverName", "trackingCode"],
+          "dateField": "deliverBy",
+          "public": ["trackingCode", "state", "deliverBy", "assignedAt", "pickedUpAt", "outForDeliveryAt", "deliveredAt", "stopOrder"],
+          "publicKey": "trackingCode",
+          "filters": {"code": {"field": "trackingCode", "op": "eq"}}
+        },
+        "publicWhere": {"state": [
+          "NEW",
+          "ASSIGNED",
+          "PICKED_UP",
+          "OUT_FOR_DELIVERY",
+          "DELIVERED",
+          "FAILED",
+          "RETURNED"
+        ]}
+      },
+      {
+        "model": "DeliveryProof",
+        "label": ["signedBy"],
+        "fields": {"job": {"relation": "Job", "onDelete": "Restrict", "unique": true, "inverse": "proof"}, "signature": "signature", "signedBy": "string", "signedAt": "datetime=now"},
+        "system": ["signedAt"],
+        "api": {"list": "DISPATCHER|MANAGER|ADMIN", "detail": "DISPATCHER|MANAGER|DRIVER|ADMIN", "create": "DRIVER|ADMIN"},
+        "ui": {"list": ["job", "signedBy", "signedAt"], "search": ["signedBy"], "dateField": "signedAt"}
+      },
+      {
+        "model": "DriverPosition",
+        "label": ["recordedAt"],
+        "fields": {"driver": {"relation": "Driver", "onDelete": "Cascade", "inverse": "positions"}, "latitude": "int", "longitude": "int", "recordedAt": "datetime=now"},
+        "indexes": [["driver", "recordedAt"]],
+        "api": {"list": "DISPATCHER|MANAGER|ADMIN", "detail": "DISPATCHER|MANAGER|ADMIN", "create": "DRIVER|DISPATCHER|ADMIN"},
+        "ui": {"list": ["driver", "latitude", "longitude", "recordedAt"], "dateField": "recordedAt"}
+      },
+      {
+        "model": "JobEvent",
+        "label": ["toState"],
+        "fields": {"job": {"relation": "Job", "onDelete": "Cascade", "inverse": "events"}, "toState": "string", "at": "datetime=now", "note": "text?", "actor": {"relation": "User", "onDelete": "SetNull", "optional": true}},
+        "system": ["at"],
+        "indexes": [["job", "at"]],
+        "api": {"list": "DISPATCHER|MANAGER|DRIVER", "detail": "DISPATCHER|MANAGER|DRIVER"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "figtree", "mode": "light", "radius": "lg"},
+    "brand": {"name": "We Do Same-day", "tagline": "Picked up this morning. Signed for by tonight.", "logoIcon": "PackageCheck"},
+    "design": {
+      "colors": {"background": "#EDE6D3", "foreground": "#25261A", "primary": "#46590F", "primaryForeground": "#F8F4E6", "card": "#F8F4E8", "muted": "#E0D7BC", "mutedForeground": "#5A5440", "accent": "#5C7A08", "border": "#CBBF9F", "dark": {
+        "background": "#1C1B14",
+        "foreground": "#ECE6D3",
+        "primary": "#B7D43A",
+        "primaryForeground": "#1C1B14",
+        "card": "#27261D",
+        "muted": "#33321F",
+        "mutedForeground": "#BDB79F",
+        "accent": "#A8C42E",
+        "border": "#47452F"
+      }},
+      "typography": {"heading": "gloock", "body": "figtree", "headingWeight": 400, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "none", "radius": "xl"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"waybillCard": "rounded-2xl bg-card border border-border p-5", "waybillHero": "rounded-3xl bg-primary text-primary-foreground p-8", "dispatchRow": "flex items-center justify-between gap-4 py-3 border-b border-dashed border-border", "stopTag": "rounded-full bg-primary/10 text-primary font-semibold px-3 py-1 text-sm", "filterChip": "rounded-full bg-muted text-foreground font-medium px-4 py-2 text-sm", "filterChipOn": "rounded-full bg-primary/15 text-primary font-semibold px-4 py-2 text-sm border border-primary/40", "manifestBand": "bg-muted text-foreground py-14", "sandBand": "bg-card text-foreground py-14", "slabTitle": "text-display tracking-tight", "inkField": "rounded-xl border border-border bg-card px-3 py-3", "goButton": "rounded-full bg-primary text-primary-foreground font-semibold px-5 py-2.5", "quietButton": "rounded-full bg-card text-foreground font-medium px-5 py-2.5 border border-border", "mapDock": "rounded-2xl bg-card border border-border p-3", "tornEdge": "border-t-2 border-dashed border-border pt-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {"title": "tracking-tight"}},
+        "card": {"variant": "poster", "parts": {"root": "bg-card border border-border", "title": "font-semibold"}},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary/10 text-primary font-semibold"}},
+        "dataTable": {"variant": "rows", "parts": {"row": "border-b border-dashed border-border", "head": "text-muted-foreground"}},
+        "tabs": {"variant": "underline"},
+        "calendar": {"variant": "grid", "parts": {"day": "border border-border", "header": "text-foreground font-semibold"}},
+        "map": {"variant": "full", "parts": {
+          "pin": "bg-primary text-primary-foreground",
+          "item": "bg-card border border-border",
+          "card": "bg-card border border-border"
+        }},
+        "chart": {"variant": "kpi", "parts": {"bar": "fill-primary", "title": "text-foreground font-semibold"}},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "name", "parts": {"wordmark": "text-foreground tracking-tight"}},
+        "navLinks": {"variant": "pill", "parts": {"link": "text-foreground font-medium bg-muted"}},
+        "accountMenu": {"variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground font-medium"}},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-muted/60 border border-border",
+          "card": "bg-card border border-border",
+          "columnTitle": "font-semibold"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground",
+          "lane": "border-b border-dashed border-border"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {"item": "border-b border-border", "detail": "bg-card border border-border"}},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-primary text-primary-foreground"}},
+        "signaturePad": {"variant": "line", "parts": {"frame": "bg-card border border-border", "baseline": "border-primary"}},
+        "scanner": {"variant": "viewfinder", "parts": {"frame": "border-2 border-primary", "line": "bg-primary"}},
+        "barcode": {"variant": "tag", "parts": {"tag": "bg-card border border-border", "title": "font-semibold"}},
+        "labels": {"variant": "sheet", "parts": {
+          "label": "bg-card border border-dashed border-foreground",
+          "perforation": "border-border"
+        }},
+        "schedule": {"variant": "grid"}
+      },
+      "page": {"wide": "max-w-[1136px] mx-auto px-4 sm:px-6", "narrow": "max-w-2xl mx-auto px-4 sm:px-6"},
+      "density": "compact",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "DISPATCHER": "live-map",
+      "DRIVER": "my-run",
+      "MANAGER": "reports",
+      "ADMIN": "live-map",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "border-b border-border", "children": [
+              {"el": "div", "class": "max-w-[1136px] mx-auto px-4 sm:px-6 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+                {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "mobileNav", "label": "Menu"}, {"el": "brand", "variant": "inline"}]},
+                {"el": "navLinks", "variant": "plain", "class": "text-sm", "label": "Parcels", "links": [
+                  {"label": "Track a parcel", "to": "track-lookup"},
+                  {"label": "How it works", "to": "how-it-works"}
+                ]},
+                {"el": "div", "class": "flex justify-end", "children": [
+                  {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground mt-16", "children": [
+            {"el": "div", "class": "max-w-[1136px] mx-auto px-4 sm:px-6 pt-20 pb-10", "children": [
+              {"el": "p", "class": "text-display tracking-tight max-w-3xl", "text": "Picked up this morning. Signed for by tonight."},
+              {"el": "div", "class": "mt-14 pt-8 border-t-2 border-dashed border-primary-foreground/30 grid gap-10 md:grid-cols-2", "children": [
+                {"el": "div", "class": "space-y-3", "children": [
+                  {"el": "p", "class": "text-sm opacity-80 max-w-sm", "text": "We Do Same-day is a courier for one city: about ten drivers on bikes, cars and vans, collecting in the morning and handing over at the door the same day."},
+                  {"el": "smallPrint", "variant": "inline", "class": "text-sm opacity-70"}
+                ]},
+                {"el": "div", "class": "md:justify-self-end", "children": [
+                  {"el": "footerLinks", "variant": "list", "columns": [
+                    {"title": "Find your way", "lines": [
+                      {"label": "Track a parcel", "to": "track-lookup"},
+                      {"label": "How delivery works", "to": "how-it-works"},
+                      {"label": "Staff sign in", "to": "login"}
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "office": {"layout": "console", "access": "ADMIN|DISPATCHER|MANAGER", "basePath": "/office", "home": "live-map", "menu": "office", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Dispatch office", "children": [
+            {"el": "div", "class": "flex items-center gap-2 px-2 pt-4 pb-3", "children": [{"el": "brand", "variant": "inline", "label": "Office"}]},
+            {"el": "div", "class": "@tornEdge mx-2"},
+            {"el": "navLinks", "variant": "list", "menu": "office", "label": "Office menu", "class": "px-1"},
+            {"el": "div", "class": "@tornEdge mx-2 mt-auto flex items-center gap-2 pb-4", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-background", "children": [
+            {"el": "mobileNav", "menu": "office", "label": "Menu"},
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border px-6 py-3 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-2", "children": [
+            {"el": "span", "text": "We Do Same-day · dispatch office"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "driver": {"layout": "account", "access": "DRIVER", "basePath": "/driver", "home": "my-run", "menu": "driver", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "pb-16",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-3", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "menu": "driver", "label": "Run menu", "notes": [{"label": "Dispatch desk answers all day on the office line"}]},
+                {"el": "brand", "variant": "name", "label": "Driver"}
+              ]},
+              {"el": "navLinks", "menu": "driver", "variant": "plain", "label": "My day", "class": "text-sm"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3 text-sm text-muted-foreground", "children": [
+              {"el": "p", "text": "Scan at pickup, signature at the door."},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Track a parcel", "page": "track-lookup"}, {"label": "How it works", "page": "how-it-works"}], "search": {"page": "track-lookup", "param": "code", "placeholder": "Tracking code"}, "notifications": {"roles": "DISPATCHER|MANAGER|ADMIN|DRIVER", "page": "notifications"}, "account": {
+      "signedOut": [{"label": "Staff sign in", "page": "login", "icon": "Truck"}],
+      "byRole": {
+        "DISPATCHER": [
+          {"label": "Live map", "page": "live-map", "icon": "MapPinned"},
+          {"label": "Jobs board", "page": "jobs-board", "icon": "Columns3"},
+          {"label": "Alerts", "page": "notifications", "icon": "BellRing"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "DRIVER": [
+          {"label": "My run", "page": "my-run", "icon": "Route"},
+          {"label": "Messages", "page": "driver-alerts", "icon": "MessageSquare"},
+          {"label": "My profile", "page": "driver-profile", "icon": "Bike"}
+        ],
+        "MANAGER": [
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"},
+          {"label": "All jobs", "page": "jobs", "icon": "PackageSearch"},
+          {"label": "Settings", "page": "settings", "icon": "SlidersHorizontal"}
+        ],
+        "ADMIN": [
+          {"label": "Live map", "page": "live-map", "icon": "MapPinned"},
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"},
+          {"label": "Today", "page": "today", "icon": "CalendarClock"}
+        ]
+      }
+    }},
+    "footer": {"note": "© We Do Same-day", "about": "Same-day parcel delivery across the city.", "columns": [
+      {"title": "Customers", "links": [
+        {"label": "Track a parcel", "page": "track-lookup"},
+        {"label": "How it works", "page": "how-it-works"}
+      ]},
+      {"title": "Staff", "links": [{"label": "Staff sign in", "page": "login"}]}
+    ]},
+    "menus": {
+      "office": [
+        {"label": "Dispatch", "items": [
+          {"label": "Live map", "page": "live-map", "icon": "MapPinned", "roles": "DISPATCHER|ADMIN"},
+          {"label": "Jobs board", "page": "jobs-board", "icon": "Columns3", "roles": "DISPATCHER|ADMIN"},
+          {"label": "Needs attention", "page": "attention", "icon": "TriangleAlert", "roles": "DISPATCHER|ADMIN", "badge": {"entity": "Job", "states": ["FAILED"]}},
+          {"label": "Alerts", "page": "notifications", "icon": "BellRing", "badge": "unread"}
+        ]},
+        {"label": "Records", "items": [
+          {"label": "Today", "page": "today", "icon": "CalendarClock"},
+          {"label": "All jobs", "page": "jobs", "icon": "PackageSearch", "roles": "DISPATCHER|MANAGER|ADMIN"},
+          {"label": "Drivers", "page": "drivers", "icon": "Bike", "roles": "DISPATCHER|MANAGER|ADMIN"},
+          {"label": "Zones", "page": "zones", "icon": "Hexagon", "roles": "DISPATCHER|MANAGER|ADMIN"},
+          {"label": "Proofs of delivery", "page": "proofs", "icon": "PenLine", "roles": "DISPATCHER|MANAGER|ADMIN"}
+        ]},
+        {"label": "Reports", "items": [
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn", "roles": "MANAGER|ADMIN"}
+        ]}
+      ],
+      "driver": [
+        {"label": "My day", "items": [
+          {"label": "My run", "page": "my-run", "icon": "Route"},
+          {"label": "Messages", "page": "driver-alerts", "icon": "MessageSquare", "badge": "unread"},
+          {"label": "My profile", "page": "driver-profile", "icon": "Bike"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Job": {"name": "Delivery job", "plural": "Delivery jobs", "icon": "Package"}, "Driver": {"name": "Driver", "plural": "Drivers", "icon": "Bike"}, "DriverPosition": {"name": "Position ping", "plural": "Position pings", "icon": "MapPin"}, "DeliveryProof": {"name": "Proof of delivery", "plural": "Proofs of delivery", "icon": "PenLine"}, "Zone": {"name": "Delivery zone", "plural": "Delivery zones", "icon": "Hexagon"}, "JobEvent": {"name": "Status change", "plural": "Status history", "icon": "History"}},
+      "states": {"jobFlow": {
+        "NEW": {"text": "New", "tone": "info", "customerText": "Booked", "icon": "PackagePlus"},
+        "ASSIGNED": {"text": "Assigned", "tone": "primary", "customerText": "Driver assigned", "icon": "UserCheck"},
+        "PICKED_UP": {"text": "Picked up", "tone": "primary", "customerText": "Collected", "icon": "PackageCheck"},
+        "OUT_FOR_DELIVERY": {"text": "Out for delivery", "tone": "warning", "customerText": "On its way", "icon": "Truck"},
+        "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "CircleCheck"},
+        "FAILED": {"text": "Failed", "tone": "danger", "customerText": "Delivery attempt missed", "icon": "CircleX"},
+        "RETURNED": {"text": "Returned to sender", "tone": "muted", "customerText": "Returned to sender", "icon": "Undo2"}
+      }},
+      "enums": {"Driver.vehicle": {
+        "BIKE": {"text": "Bike", "icon": "Bike"},
+        "CAR": {"text": "Car", "icon": "Car"},
+        "VAN": {"text": "Van", "icon": "Truck"}
+      }},
+      "fields": {"Job.deliverBy": "Deliver by", "Job.trackingCode": "Tracking code", "Job.barcode": "Parcel barcode", "Job.stopOrder": "Stop order", "Job.failNote": "Why it failed", "DeliveryProof.signedBy": "Signed by"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Same-day parcels, across the city", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-12 md:items-end", "children": [
+            {"el": "div", "class": "md:col-span-5 space-y-6", "children": [
+              {"el": "use", "view": "stopLine"},
+              {"el": "h1", "class": "@slabTitle", "text": "Collected this morning, signed for the same day"},
+              {"el": "p", "class": "text-lede text-muted-foreground", "text": "We carry parcels from one address in the city to another before the day is out. The person who receives it signs on the driver's phone."},
+              {"el": "div", "class": "@waybillCard space-y-3", "children": [
+                {"el": "p", "class": "font-semibold", "text": "Got a tracking code?"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "From your link or the parcel label. No account needed."},
+                {"el": "a", "to": "track-lookup", "class": "@goButton inline-block", "text": "Find my parcel"}
+              ]}
+            ]},
+            {"el": "div", "class": "md:col-span-7", "children": [
+              {"el": "div", "class": "@waybillHero space-y-6", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                  {"el": "p", "class": "text-title", "text": "What your tracking page shows"},
+                  {"el": "icon", "icon": "PackageCheck"}
+                ]},
+                {"el": "ol", "class": "space-y-0", "children": [
+                  {"el": "li", "class": "flex items-center gap-4 py-3 border-b border-dashed border-primary-foreground/30", "children": [
+                    {"el": "span", "class": "rounded-full bg-primary-foreground/15 font-semibold px-3 py-1 text-sm", "text": "1"},
+                    {"el": "span", "class": "font-semibold", "text": "Driver assigned"},
+                    {"el": "span", "class": "ml-auto text-sm opacity-80", "text": "and your place on their run"}
+                  ]},
+                  {"el": "li", "class": "flex items-center gap-4 py-3 border-b border-dashed border-primary-foreground/30", "children": [
+                    {"el": "span", "class": "rounded-full bg-primary-foreground/15 font-semibold px-3 py-1 text-sm", "text": "2"},
+                    {"el": "span", "class": "font-semibold", "text": "Collected"},
+                    {"el": "span", "class": "ml-auto text-sm opacity-80", "text": "scanned at pickup"}
+                  ]},
+                  {"el": "li", "class": "flex items-center gap-4 py-3 border-b border-dashed border-primary-foreground/30", "children": [
+                    {"el": "span", "class": "rounded-full bg-primary-foreground/15 font-semibold px-3 py-1 text-sm", "text": "3"},
+                    {"el": "span", "class": "font-semibold", "text": "On its way"},
+                    {"el": "span", "class": "ml-auto text-sm opacity-80", "text": "the time it left"}
+                  ]},
+                  {"el": "li", "class": "flex items-center gap-4 py-3", "children": [
+                    {"el": "span", "class": "rounded-full bg-primary-foreground/15 font-semibold px-3 py-1 text-sm", "text": "4"},
+                    {"el": "span", "class": "font-semibold", "text": "Delivered"},
+                    {"el": "span", "class": "ml-auto text-sm opacity-80", "text": "the moment it was signed for"}
+                  ]}
+                ]},
+                {"el": "p", "class": "text-sm opacity-80", "text": "Times and progress only. Names and addresses stay with our dispatchers."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-12", "children": [
+            {"el": "h2", "class": "md:col-span-4 text-title", "text": "A parcel's day with us"},
+            {"el": "dl", "class": "md:col-span-8", "children": [
+              {"el": "div", "class": "@dispatchRow", "children": [
+                {"el": "dt", "class": "font-semibold", "text": "Pickup"},
+                {"el": "dd", "class": "text-muted-foreground text-right", "text": "A driver collects and scans the parcel's barcode so we know it's in hand."}
+              ]},
+              {"el": "div", "class": "@dispatchRow", "children": [
+                {"el": "dt", "class": "font-semibold", "text": "Across town"},
+                {"el": "dd", "class": "text-muted-foreground text-right", "text": "Our dispatchers watch every driver on a live map and keep each run in order."}
+              ]},
+              {"el": "div", "class": "@dispatchRow", "children": [
+                {"el": "dt", "class": "font-semibold", "text": "At the door"},
+                {"el": "dd", "class": "text-muted-foreground text-right", "text": "The receiver signs with a finger on the driver's phone."}
+              ]},
+              {"el": "div", "class": "@dispatchRow", "children": [
+                {"el": "dt", "class": "font-semibold", "text": "Nobody in"},
+                {"el": "dd", "class": "text-muted-foreground text-right", "text": "We try a second time. After two missed attempts the parcel can go back to the sender."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "md", "width": "wide", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "text-lede", "text": "Want the full story of pickup, signatures and second attempts?"},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": "how-it-works", "class": "@quietButton", "text": "How delivery works"},
+              {"el": "a", "to": "login", "class": "text-sm underline underline-offset-4 text-muted-foreground self-center", "text": "Staff sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "track-lookup", "surface": "site", "path": "/track", "title": "Track your parcel", "layout": "wide", "query": {"code": "string"}, "view": [
+        {"el": "div", "class": "py-12 space-y-4", "children": [
+          {"el": "use", "view": "stopLine"},
+          {"el": "pageHeader", "title": "Track your parcel", "lead": "Type the tracking code from your link or the label on the parcel."}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-12 pb-16", "children": [
+          {"el": "div", "class": "md:col-span-7 space-y-6", "children": [
+            {"el": "form", "action": {"query": "track-lookup"}, "initial": {"code": "$query.code"}, "class": "@waybillCard space-y-4", "children": [
+              {"el": "field", "name": "code", "label": "Tracking code", "placeholder": "10 letters and numbers", "autoComplete": "off"},
+              {"el": "button", "action": "submit", "class": "@goButton", "text": "Find my parcel"}
+            ]},
+            {"el": "div", "when": {"$query.code": {"isNull": false}}, "children": [
+              {
+                "el": "each",
+                "source": {"entity": "Job", "public": true, "query": {"code": "$query.code"}, "limit": 1},
+                "as": "j",
+                "children": [
+                  {"el": "a", "to": {"page": "track-parcel", "params": {"code": "$j.trackingCode"}}, "class": "@waybillCard flex items-center justify-between gap-4 hover:border-primary", "children": [
+                    {"el": "span", "class": "font-semibold", "text": "Parcel {$j.trackingCode}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "Due by {datetime:$j.deliverBy}"},
+                    {"el": "icon", "icon": "ArrowRight"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "emptyState", "icon": "SearchX", "variant": "dashed", "title": "We couldn't find that code", "text": "Check it against your link or label: codes are 10 characters, letters and numbers only. Then try again above."}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "md:col-span-5", "children": [
+            {"el": "div", "class": "@tornEdge space-y-3 text-sm text-muted-foreground", "children": [
+              {"el": "p", "class": "font-semibold text-foreground", "text": "Where to find it"},
+              {"el": "p", "text": "The code is in the tracking link the sender passed on, and printed under the barcode on the parcel's sticker."},
+              {"el": "p", "class": "font-semibold text-foreground", "text": "What you'll see"},
+              {"el": "p", "text": "Each step with its time, the deliver-by time, and the parcel's place on the driver's run. No sign-in, and no names or addresses."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "track-parcel", "surface": "site", "path": "/track/[code]", "title": "Parcel {$page.job.trackingCode}", "layout": "wide", "load": {"job": {"entity": "Job", "by": {"trackingCode": "$param.code"}, "source": "public", "live": 20}}, "view": [
+        {"el": "div", "class": "py-12 space-y-4", "children": [
+          {"el": "use", "view": "stopLine"},
+          {"el": "pageHeader", "back": {"to": "track-lookup", "label": "Track another parcel"}, "title": "Parcel {$page.job.trackingCode}", "lead": "Due by {datetime:$page.job.deliverBy}", "children": [
+            {"el": "div", "children": [
+              {"el": "status", "value": "$page.job.state", "audience": "customer", "size": "lg"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-12 pb-16", "children": [
+          {"el": "div", "class": "md:col-span-8 space-y-6", "children": [
+            {"el": "div", "class": "@waybillCard", "children": [
+              {"el": "block", "block": {
+                "type": "progress",
+                "record": "job",
+                "workflow": "jobFlow",
+                "path": ["ASSIGNED", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED"]
+              }}
+            ]},
+            {"el": "use", "view": "tearEdge"},
+            {"el": "dl", "children": [
+              {"el": "div", "class": "@dispatchRow", "children": [
+                {"el": "dt", "text": "Driver assigned"},
+                {"el": "dd", "class": "font-semibold", "text": "{datetime:$page.job.assignedAt}", "when": {"$page.job.assignedAt": {"isNull": false}}},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Not yet", "when": {"$page.job.assignedAt": {"isNull": true}}}
+              ]},
+              {"el": "div", "class": "@dispatchRow", "children": [
+                {"el": "dt", "text": "Collected"},
+                {"el": "dd", "class": "font-semibold", "text": "{datetime:$page.job.pickedUpAt}", "when": {"$page.job.pickedUpAt": {"isNull": false}}},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Not yet", "when": {"$page.job.pickedUpAt": {"isNull": true}}}
+              ]},
+              {"el": "div", "class": "@dispatchRow", "children": [
+                {"el": "dt", "text": "On its way"},
+                {"el": "dd", "class": "font-semibold", "text": "{datetime:$page.job.outForDeliveryAt}", "when": {"$page.job.outForDeliveryAt": {"isNull": false}}},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Not yet", "when": {"$page.job.outForDeliveryAt": {"isNull": true}}}
+              ]},
+              {"el": "div", "class": "@dispatchRow", "children": [
+                {"el": "dt", "text": "Delivered"},
+                {"el": "dd", "class": "font-semibold", "text": "{datetime:$page.job.deliveredAt}", "when": {"$page.job.deliveredAt": {"isNull": false}}},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Not yet", "when": {"$page.job.deliveredAt": {"isNull": true}}}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "md:col-span-4 space-y-4", "children": [
+            {"el": "div", "class": "@waybillHero space-y-2", "when": {"$page.job.stopOrder": {"isNull": false}}, "children": [
+              {"el": "p", "class": "text-sm opacity-80", "text": "Place on the driver's run"},
+              {"el": "p", "class": "text-display", "text": "Stop {$page.job.stopOrder}"}
+            ]},
+            {"el": "div", "class": "@waybillCard space-y-2", "when": {"$page.job.state": "FAILED"}, "children": [
+              {"el": "p", "class": "font-semibold", "text": "We missed you"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Our driver couldn't hand the parcel over. Our dispatchers will arrange the next step; check back here for its new times."}
+            ]},
+            {"el": "div", "class": "@waybillCard space-y-2", "when": {"$page.job.state": "RETURNED"}, "children": [
+              {"el": "p", "class": "font-semibold", "text": "Going back to the sender"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "After two missed attempts this parcel is being returned. The sender can tell you what happens next."}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "This page refreshes by itself. Questions about the contents are best sent to whoever sent you the parcel."}
+          ]}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How delivery works", "layout": "full", "view": [
+        {"el": "band", "tone": "canvas", "pad": "lg", "children": [
+          {"el": "use", "view": "stopLine"},
+          {"el": "h1", "class": "@slabTitle max-w-3xl", "text": "How a parcel gets from one door to another, the same day"},
+          {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl mt-4", "text": "Every parcel follows the same four steps. Each one is recorded with its time, so you can see where yours is from your tracking link."}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "timeline", "variant": "steps", "items": [
+            {"title": "A driver is assigned", "text": "Our office gives your parcel to a driver on shift and places it in their run of stops."},
+            {"title": "Picked up", "text": "At pickup the driver scans the parcel's barcode label. It only counts as collected when the code matches."},
+            {"title": "Out for delivery", "text": "The parcel is on the driver's run. Your tracking page shows how many stops are ahead of it."},
+            {"title": "Signed for", "text": "The receiver signs with a finger on the driver's phone. No signature, no delivery."}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "narrow", "children": [
+          {"el": "h2", "class": "text-title", "text": "If nobody is home"},
+          {"el": "p", "class": "mt-4", "text": "The driver records why the delivery could not be made, and our office is told straight away. We try a second time with another driver run."},
+          {"el": "div", "class": "@tornEdge mt-8", "children": [
+            {"el": "p", "class": "font-semibold", "text": "Two attempts, then back to the sender."},
+            {"el": "p", "class": "text-muted-foreground mt-2", "text": "After a second missed delivery the parcel is not sent out again. Our dispatcher decides whether to return it to the sender, and your tracking page shows the outcome."}
+          ]}
+        ]},
+        {"el": "band", "tone": "ink", "pad": "md", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "text-title", "text": "Have a tracking code?"},
+            {"el": "a", "to": "track-lookup", "class": "@goButton", "text": "Track your parcel"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Staff sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-[5fr_7fr]", "children": [
+          {"el": "div", "class": "@waybillHero rounded-none flex flex-col justify-between gap-10", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "children": [
+              {"el": "use", "view": "stopLine"},
+              {"el": "p", "class": "text-display tracking-tight", "text": "Today's run starts here."},
+              {"el": "p", "class": "text-lede mt-4 opacity-80", "text": "Dispatchers, drivers and managers of We Do Same-day."}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-8", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "h1", "class": "text-title", "text": "Sign in"},
+              {"el": "p", "class": "text-muted-foreground mt-2 mb-6", "text": "Use the email your office set up for you."},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Work email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@goButton w-full mt-4", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "@tornEdge mt-8 text-sm text-muted-foreground", "children": [
+                "Sending or receiving a parcel? ",
+                {"el": "a", "to": "track-lookup", "class": "underline", "text": "Track it here"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "live-map", "surface": "office", "path": "/office", "title": "Live map", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "title": "Live map", "lead": "Where every driver is now, and the parcels that need you before they slip."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "out on the road", "entity": "Job", "state": ["OUT_FOR_DELIVERY"], "to": "jobs-board"},
+          {"label": "waiting for a driver", "entity": "Job", "state": ["NEW"], "to": "jobs-board"},
+          {"label": "failed, waiting on a decision", "entity": "Job", "state": ["FAILED"], "to": "attention"}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-12 mt-6", "children": [
+          {"el": "div", "class": "lg:col-span-8 @mapDock", "children": [
+            {"el": "map", "source": {"entity": "DriverPosition", "sort": "recordedAt:desc", "limit": 60}, "lat": "latitude", "lng": "longitude", "scale": 1000000, "as": "p", "title": "{$p.driver}", "subtitle": "Seen {relative:$p.recordedAt}", "pin": "dot", "category": "driver", "route": true, "live": 5, "height": "70vh", "zoom": 12, "to": {"page": "driver-position-detail", "params": {"id": "$p.id"}}}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 flex flex-col gap-6", "children": [
+            {"el": "section", "class": "@waybillCard", "children": [
+              {"el": "h2", "class": "text-title", "text": "On shift"},
+              {
+                "el": "each",
+                "source": {"entity": "Driver", "filter": {"where": {"onShift": true}}, "sort": "name:asc", "limit": 20},
+                "as": "d",
+                "live": 30,
+                "children": [
+                  {"el": "a", "class": "@dispatchRow", "to": {"page": "driver-detail", "params": {"id": "$d.id"}}, "children": [
+                    {"el": "strong", "text": "{$d.name}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$d.vehicle}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "emptyState", "icon": "Bike", "title": "Nobody is on shift", "text": "Drivers appear here once they switch on their shift.", "action": {"label": "See all drivers", "to": "drivers"}}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@waybillCard", "children": [
+              {"el": "h2", "class": "text-title", "text": "Failed deliveries"},
+              {
+                "el": "each",
+                "source": {"entity": "Job", "filter": {"state": ["FAILED"]}, "sort": "failedAt:asc", "limit": 10},
+                "as": "j",
+                "live": 15,
+                "children": [
+                  {"el": "div", "class": "@dispatchRow", "children": [
+                    {"el": "a", "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "children": [
+                      {"el": "strong", "text": "{$j.reference}"},
+                      {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$j.receiverName} · attempt {$j.attempts} of 2"}
+                    ]},
+                    {"el": "button", "class": "@quietButton", "when": {"$j.attempts": {"lt": 2}}, "action": {"transition": "jobFlow.retry", "record": "$j"}, "text": "Re-dispatch", "pendingText": "Sending back…"},
+                    {"el": "a", "class": "@quietButton", "when": {"$j.attempts": {"gte": 2}}, "to": "attention", "text": "Decide"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "No failed deliveries right now. Missed drops land here with the driver's note."}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title", "text": "Not out yet, soonest deadline first"},
+          {"el": "p", "class": "text-muted-foreground", "text": "Parcels still waiting for a driver or collection. Open one to assign it a driver and a stop."},
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["NEW", "ASSIGNED", "PICKED_UP"]}, "sort": "deliverBy:asc", "limit": 30},
+            "as": "j",
+            "live": 20,
+            "tag": "div",
+            "class": "mt-4",
+            "children": [
+              {"el": "div", "class": "@dispatchRow", "children": [
+                {"el": "a", "class": "min-w-0", "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "children": [
+                  {"el": "strong", "text": "{$j.reference} · {$j.receiverName}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground truncate", "text": "{$j.deliveryAddress} · {$j.driver}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3 shrink-0", "children": [
+                  {"el": "countdown", "to": "$j.deliverBy", "prefix": "Due in", "warnBelow": 30, "doneText": "Past deliver-by", "variant": "pill"},
+                  {"el": "status", "value": "$j.state", "variant": "text"},
+                  {"el": "a", "class": "@goButton", "when": {"$j.state": "NEW"}, "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "text": "Assign"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "PackageCheck", "title": "Every parcel is on its way", "text": "New jobs show up here until a driver has them out for delivery.", "action": {"label": "Create a job", "to": "job-new"}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "jobs-board", "surface": "office", "path": "/office/board", "title": "Jobs board", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "title": "Jobs board", "lead": "Every parcel today, one section per stage. Drag a card to move it along.", "actions": [
+          {"label": "New job", "to": "job-new", "icon": "PackagePlus"},
+          {"label": "Needs attention", "to": "attention", "icon": "TriangleAlert", "variant": "outline"}
+        ]},
+        {"el": "figures", "items": [
+          {"label": "waiting for a driver", "entity": "Job", "state": ["NEW"]},
+          {"label": "out for delivery", "entity": "Job", "state": ["OUT_FOR_DELIVERY"]},
+          {"label": "failed, to decide", "entity": "Job", "state": ["FAILED"], "to": "attention"}
+        ]},
+        {"el": "board", "source": {"entity": "Job", "sort": "deliverBy:asc"}, "as": "j", "title": "{$j.reference} · {$j.receiverName}", "subtitle": "{$j.deliveryAddress}", "meta": "Deliver by {time:$j.deliverBy}", "person": "$j.driver", "due": "$j.deliverBy", "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "add": "job-new", "live": 15},
+        {"el": "p", "class": "@tornEdge text-sm text-muted-foreground", "text": "A card dropped on Delivered goes back to its stage until the receiver has signed on the driver's phone."}
+      ]},
+      {"id": "jobs", "surface": "office", "path": "/office/jobs", "title": "All jobs", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every parcel we have taken on, newest first", "actions": [{"label": "New job", "to": "job-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "jobs"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search delivery jobs", "placeholder": "Search delivery jobs"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Job", "sort": "deliverBy:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Customer name", "value": "{$r.customerName}"},
+              {"label": "Delivery address", "value": "{$r.deliveryAddress}", "hide": "sm"},
+              {"label": "Deliver by", "value": "{date:$r.deliverBy}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "job-detail", "params": {"id": "$r.id"}},
+            "caption": "All jobs",
+            "empty": "No jobs yet. Create the first delivery job."
+          }
+        ]}
+      ]},
+      {"id": "job-new", "surface": "office", "path": "/office/jobs/new", "title": "New delivery job", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "jobs", "label": "All jobs"}, "lead": "Enter the parcel; a barcode and tracking code are made for you"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Enter the parcel; a barcode and tracking code are made for you"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Job",
+              "mode": "create",
+              "fields": ["customerName", "pickupAddress", "deliveryAddress", "receiverName", "receiverPhone", "deliverBy", "zone"],
+              "onSuccess": {"page": "jobs"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "job-detail", "surface": "office", "path": "/office/jobs/[id]", "title": "Job {$page.job.reference}", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "load": {"job": {"entity": "Job", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "back": {"to": "jobs", "label": "All jobs"}, "title": "{$page.job.reference}", "lead": "For {$page.job.receiverName}, sent by {$page.job.customerName}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]", "children": [
+          {"el": "div", "class": "space-y-8", "children": [
+            {"el": "section", "class": "@waybillCard", "children": [
+              {"el": "h2", "class": "text-title", "text": "Route"},
+              {"el": "facts", "items": [
+                {"label": "Pick up from", "value": "{$page.job.pickupAddress}", "icon": "Warehouse"},
+                {"label": "Deliver to", "value": "{$page.job.deliveryAddress}", "icon": "MapPin"},
+                {"label": "Receiver", "value": "{$page.job.receiverName}", "icon": "User"},
+                {"label": "Receiver phone", "value": "{$page.job.receiverPhone}", "icon": "Phone"},
+                {"label": "Zone", "value": "{$page.job.zone}", "icon": "Hexagon"}
+              ]}
+            ]},
+            {"el": "div", "class": "@tornEdge", "children": [{"el": "use", "view": "tearEdge"}]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title mb-3", "text": "Status history"},
+              {"el": "block", "block": {"type": "timeline", "record": "job", "workflow": "jobFlow", "showNotes": true}}
+            ]},
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "text-title", "text": "Proof of delivery"},
+              {
+                "el": "each",
+                "source": {"entity": "DeliveryProof", "filter": {"where": {"job": "$page.job.id"}}, "limit": 1},
+                "as": "d",
+                "children": [
+                  {"el": "div", "class": "@waybillCard space-y-3", "children": [
+                    {"el": "signaturePad", "record": "$d", "field": "signature", "readOnly": true, "label": "Receiver signature"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "Signed by {$d.signedBy}, {datetime:$d.signedAt}"},
+                    {"el": "a", "class": "text-sm font-semibold text-primary", "to": {"page": "proof-detail", "params": {"id": "$d.id"}}, "text": "Open the proof"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "emptyState", "icon": "PenLine", "title": "Not signed for yet", "text": "The proof appears here once the receiver signs on the driver's phone.", "variant": "dashed"}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-5", "children": [
+            {"el": "div", "class": "@waybillCard space-y-4", "children": [
+              {"el": "div", "children": [{"el": "status", "value": "$page.job.state", "size": "lg"}]},
+              {"el": "block", "block": {"type": "workflowActions", "record": "job", "workflow": "jobFlow"}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.job.state": "FAILED"}, "text": "Why it failed: {$page.job.failNote}"}
+            ]},
+            {"el": "facts", "class": "@waybillCard", "items": [
+              {"label": "Driver", "value": "{$page.job.driver}", "icon": "Bike"},
+              {"label": "Stop", "value": "{$page.job.stopOrder}", "icon": "ListOrdered"},
+              {"label": "Deliver by", "value": "{datetime:$page.job.deliverBy}", "icon": "Clock"},
+              {"label": "Attempts", "value": "{$page.job.attempts} of 2", "icon": "RotateCcw"},
+              {"label": "Tracking code", "value": "{$page.job.trackingCode}", "icon": "ScanLine"}
+            ]},
+            {"el": "a", "class": "@quietButton inline-flex items-center gap-2", "to": {"page": "track-parcel", "params": {"code": "$page.job.trackingCode"}}, "newTab": true, "children": [{"el": "icon", "icon": "ExternalLink"}, "Customer tracking page"]},
+            {"el": "dialog", "title": "Parcel label", "description": "Print it on a sticker and put it on the parcel.", "trigger": [{"el": "icon", "icon": "Printer"}, "Print label"], "children": [
+              {"el": "p", "class": "font-semibold", "text": "{$page.job.reference} · {$page.job.receiverName}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$page.job.deliveryAddress} · by {datetime:$page.job.deliverBy}"},
+              {"el": "barcode", "value": "$page.job.barcode"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "attention", "surface": "office", "path": "/office/attention", "title": "Needs attention", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "title": "Needs attention", "lead": "Missed drops waiting on your decision, and parcels running close to their deliver-by time."},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "failed", "label": "Failed", "icon": "CircleX", "count": {"entity": "Job", "filter": {"state": ["FAILED"]}}, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Job", "filter": {"state": ["FAILED"]}, "sort": "failedAt:asc", "limit": 50},
+              "as": "j",
+              "live": 15,
+              "tag": "div",
+              "children": [
+                {"el": "div", "class": "@dispatchRow items-start", "children": [
+                  {"el": "a", "class": "min-w-0", "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "children": [
+                    {"el": "strong", "text": "{$j.reference} · {$j.receiverName}"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$j.deliveryAddress}"},
+                    {"el": "span", "class": "block text-sm", "text": "“{$j.failNote}”"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground", "text": "Attempt {$j.attempts} of 2 · failed {relative:$j.failedAt}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-2 shrink-0", "children": [
+                    {"el": "button", "class": "@goButton", "when": {"$j.attempts": {"lt": 2}}, "action": {"transition": "jobFlow.retry", "record": "$j"}, "text": "Re-dispatch", "pendingText": "Sending back…"},
+                    {"el": "button", "class": "@quietButton", "when": {"$j.attempts": {"gte": 2}}, "action": {"transition": "jobFlow.returnToSender", "record": "$j"}, "text": "Return to sender", "pendingText": "Returning…"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "PackageCheck", "title": "No failed deliveries", "text": "When a driver can't hand a parcel over, it lands here with their note.", "action": {"label": "Open the live map", "to": "live-map"}}
+              ]
+            }
+          ]},
+          {"id": "due", "label": "Not out yet", "icon": "Clock", "count": {"entity": "Job", "filter": {"state": ["NEW", "ASSIGNED", "PICKED_UP"]}}, "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground py-2", "text": "Soonest deliver-by first. The timer turns amber inside 30 minutes."},
+            {
+              "el": "each",
+              "source": {"entity": "Job", "filter": {"state": ["NEW", "ASSIGNED", "PICKED_UP"]}, "sort": "deliverBy:asc", "limit": 50},
+              "as": "j",
+              "live": 20,
+              "tag": "div",
+              "children": [
+                {"el": "div", "class": "@dispatchRow", "children": [
+                  {"el": "a", "class": "min-w-0", "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "children": [
+                    {"el": "strong", "text": "{$j.reference} · {$j.receiverName}"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground truncate", "text": "{$j.deliveryAddress} · {$j.driver}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-3 shrink-0", "children": [
+                    {"el": "countdown", "to": "$j.deliverBy", "prefix": "Due in", "warnBelow": 30, "doneText": "Past deliver-by", "variant": "pill"},
+                    {"el": "status", "value": "$j.state", "variant": "text"},
+                    {"el": "dialog", "when": {"$j.state": "NEW"}, "title": "Assign {$j.reference}", "description": "Pick an on-shift driver and where this parcel sits in their run.", "trigger": [{"el": "span", "class": "@goButton", "text": "Assign"}], "children": [
+                      {"el": "form", "action": {"transition": "jobFlow.assign", "record": "$j"}, "fields": [{"name": "driver", "where": {"onShift": true}}, "stopOrder"], "submit": "Assign driver", "onDone": {"toast": "{$j.reference} assigned"}}
+                    ]}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Truck", "title": "Everything is out for delivery", "text": "Parcels waiting for a driver or collection show here.", "action": {"label": "Create a job", "to": "job-new"}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "drivers", "surface": "office", "path": "/office/drivers", "title": "Drivers", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Our couriers, their vehicles and who is on shift", "actions": [{"label": "New driver", "to": "driver-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "drivers"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search drivers", "placeholder": "Search drivers"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Driver", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Phone", "value": "{$r.phone}"},
+              {"label": "Vehicle", "value": "{$r.vehicle}", "hide": "sm"},
+              {"label": "On shift", "value": "{$r.onShift}", "hide": "sm"}
+            ],
+            "to": {"page": "driver-detail", "params": {"id": "$r.id"}},
+            "caption": "Drivers",
+            "empty": "No drivers yet. Add your first courier."
+          }
+        ]}
+      ]},
+      {"id": "driver-new", "surface": "office", "path": "/office/drivers/new", "title": "Add driver", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "drivers", "label": "Drivers"}, "lead": "Register a courier and their vehicle"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Register a courier and their vehicle"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Driver",
+              "mode": "create",
+              "fields": ["name", "phone", "vehicle", "onShift"],
+              "onSuccess": {"page": "drivers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "driver-detail", "surface": "office", "path": "/office/drivers/[id]", "title": "Driver", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Driver", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "drivers", "label": "Drivers"}, "title": "{$page.r.name}", "lead": "A courier's details and recent work"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "zones", "surface": "office", "path": "/office/zones", "title": "Delivery zones", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "title": "Delivery zones", "lead": "The areas of the city we split runs by. Each one stays on the map as its own shape."},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-7 space-y-6", "children": [
+            {"el": "map", "source": {"entity": "Zone", "limit": 100}, "as": "z", "areas": "area", "title": "{$z.name}", "to": {"page": "zone-detail", "params": {"id": "$z.id"}}, "height": "28rem", "variant": "frame"},
+            {"el": "section", "roles": "DISPATCHER|ADMIN", "class": "@waybillCard space-y-4", "children": [
+              {"el": "h2", "class": "text-title", "text": "Draw a new zone"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Click points on the map to outline the area, press Done, then name it and pick its colour."},
+              {"el": "form", "create": "Zone", "onDone": {"toast": "Zone {$result.name} saved"}, "children": [
+                {"el": "map", "draw": "area", "input": "area", "height": "22rem", "variant": "frame"},
+                {"el": "field", "name": "name", "label": "Zone name"},
+                {"el": "colorPicker", "input": "color", "label": "Map colour", "variant": "swatches"},
+                {"el": "field", "name": "notes", "label": "Notes for drivers", "rows": 3},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@goButton", "text": "Save zone", "pendingText": "Saving…"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-5", "children": [
+            {"el": "h2", "class": "text-title mb-2", "text": "All zones"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Zone", "sort": "name:asc"},
+              "as": "z",
+              "columns": [
+                {"label": "Zone", "value": "{$z.name}"},
+                {"label": "Notes", "value": "{$z.notes}", "hide": "md"}
+              ],
+              "to": {"page": "zone-detail", "params": {"id": "$z.id"}},
+              "search": true,
+              "empty": "No zones yet. Draw the first one on the map."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "zone-detail", "surface": "office", "path": "/office/zones/[id]", "title": "Zone", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Zone", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "zones", "label": "Delivery zones"}, "title": "{$page.r.name}", "lead": "One delivery zone and its outline"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "driver-positions", "surface": "office", "path": "/office/positions", "title": "Driver position history", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every GPS ping, to check where a driver was"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "DriverPosition", "sort": "recordedAt:desc", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Driver", "value": "{$r.driver}"},
+              {"label": "Latitude", "value": "{$r.latitude}"},
+              {"label": "Longitude", "value": "{$r.longitude}", "hide": "sm"},
+              {"label": "Recorded at", "value": "{date:$r.recordedAt}", "hide": "sm"}
+            ],
+            "to": {"page": "driver-position-detail", "params": {"id": "$r.id"}},
+            "caption": "Driver position history",
+            "empty": "No pings yet. They arrive once drivers start a run."
+          }
+        ]}
+      ]},
+      {"id": "driver-position-detail", "surface": "office", "path": "/office/positions/[id]", "title": "Position ping", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "DriverPosition", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "driver-positions", "label": "Driver position history"}, "title": "{$page.r.recordedAt}", "lead": "One recorded position"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "proofs", "surface": "office", "path": "/office/proofs", "title": "Proofs of delivery", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every signature collected at a doorstep"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "proofs"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search proofs of delivery", "placeholder": "Search proofs of delivery"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "DeliveryProof", "sort": "signedAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Job", "value": "{$r.job}"},
+              {"label": "Signed by", "value": "{$r.signedBy}"},
+              {"label": "Signed at", "value": "{date:$r.signedAt}", "hide": "sm"}
+            ],
+            "to": {"page": "proof-detail", "params": {"id": "$r.id"}},
+            "caption": "Proofs of delivery",
+            "empty": "No proofs yet. They appear as drivers deliver."
+          }
+        ]}
+      ]},
+      {"id": "proof-detail", "surface": "office", "path": "/office/proofs/[id]", "title": "Proof of delivery", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "DeliveryProof", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "proofs", "label": "Proofs of delivery"}, "title": "{$page.r.signedBy}", "lead": "The signature, who signed and when"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "reports", "surface": "office", "path": "/office/reports", "title": "Reports", "roles": "MANAGER|ADMIN", "layout": "wide", "query": {"from": "date", "to": "date"}, "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "title": "Reports", "lead": "How many parcels went out, how many arrived on time, and who carried them.", "actions": [
+          {"label": "Punctuality", "to": "reports-punctuality", "icon": "Clock", "variant": "outline"},
+          {"label": "Driver performance", "to": "reports-drivers", "icon": "Bike", "variant": "outline"}
+        ]},
+        {"el": "figures", "items": [
+          {"label": "delivered in the last 30 days", "entity": "Job", "state": ["DELIVERED"], "period": "30d", "compare": true},
+          {"label": "failed attempts", "entity": "Job", "state": ["FAILED"], "period": "30d"},
+          {"label": "delivered on time", "entity": "Job", "metric": "by.onTime.true", "period": "30d"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[340px_minmax(0,1fr)] items-start", "children": [
+          {"el": "form", "class": "@waybillCard space-y-4", "action": {"query": "reports"}, "initial": {"from": "$query.from", "to": "$query.to"}, "children": [
+            {"el": "h2", "class": "text-title", "text": "Pick the days"},
+            {"el": "calendar", "mode": "range", "from": "from", "to": "to", "months": 1, "presets": true, "min": "2020-01-01"},
+            {"el": "button", "class": "@goButton", "action": "submit", "text": "Show these days"}
+          ]},
+          {"el": "section", "class": "space-y-3", "children": [
+            {
+              "el": "chart",
+              "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "range": {"days": 31, "from": "$query.from"}, "limit": 100},
+              "field": "count",
+              "date": "deliveredAt",
+              "by": "day",
+              "periods": 31,
+              "mark": "column",
+              "title": "Deliveries per day",
+              "compare": true
+            },
+            {"el": "p", "class": "@tornEdge text-sm text-muted-foreground", "text": "Each column is the parcels signed for that day."}
+          ]}
+        ]}
+      ]},
+      {"id": "reports-punctuality", "surface": "office", "path": "/office/reports/punctuality", "title": "Punctuality", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "back": {"to": "reports", "label": "Reports"}, "title": "Punctuality", "lead": "Each delivered parcel counted on time or late, by its signed time against its deliver-by time."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "delivered in the last 30 days", "entity": "Job", "state": ["DELIVERED"], "period": "30d", "compare": true},
+          {"label": "in the last 7 days", "entity": "Job", "state": ["DELIVERED"], "period": "7d", "compare": true}
+        ]},
+        {"el": "div", "class": "grid gap-6 md:grid-cols-2 mt-6", "children": [
+          {
+            "el": "chart",
+            "source": {"entity": "Job", "filter": {"state": ["DELIVERED"], "where": {"onTime": true}}, "limit": 100},
+            "field": "count",
+            "date": "deliveredAt",
+            "by": "week",
+            "periods": 12,
+            "mark": "column",
+            "title": "On time, per week",
+            "compare": true
+          },
+          {
+            "el": "chart",
+            "source": {"entity": "Job", "filter": {"state": ["DELIVERED"], "where": {"onTime": false}}, "limit": 100},
+            "field": "count",
+            "date": "deliveredAt",
+            "by": "week",
+            "periods": 12,
+            "mark": "column",
+            "title": "Late, per week",
+            "compare": true
+          }
+        ]},
+        {"el": "div", "class": "mt-10", "children": [{"el": "use", "view": "tearEdge"}]},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-title", "text": "Late deliveries"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Job", "filter": {"state": ["DELIVERED"], "where": {"onTime": false}}, "sort": "deliveredAt:desc", "limit": 50},
+            "as": "j",
+            "columns": [
+              {"label": "Reference", "value": "{$j.reference}"},
+              {"label": "Receiver", "value": "{$j.receiverName}"},
+              {"label": "Driver", "value": "{$j.driver}", "hide": "sm"},
+              {"label": "Deliver by", "value": "{datetime:$j.deliverBy}"},
+              {"label": "Delivered", "value": "{datetime:$j.deliveredAt}"}
+            ],
+            "to": {"page": "job-detail", "params": {"id": "$j.id"}},
+            "empty": "No late deliveries. Every signed parcel arrived before its deliver-by time.",
+            "caption": "Late deliveries"
+          }
+        ]}
+      ]},
+      {"id": "reports-drivers", "surface": "office", "path": "/office/reports/drivers", "title": "Driver performance", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "back": {"to": "reports", "label": "Reports"}, "title": "Driver performance", "lead": "Parcels each driver has delivered, week by week."},
+        {"el": "figures", "items": [
+          {"label": "delivered this week", "entity": "Job", "state": ["DELIVERED"], "period": "7d", "compare": true},
+          {"label": "on time this week", "entity": "Job", "metric": "by.onTime.true", "period": "7d"},
+          {"label": "drivers on shift now", "entity": "Driver", "metric": "by.onShift.true"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-2", "children": [
+          {"el": "chart", "type": "bars", "group": "driver", "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "limit": 100}, "field": "count", "title": "Delivered this week, by driver"},
+          {"el": "chart", "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "limit": 100}, "field": "count", "date": "deliveredAt", "by": "week", "periods": 8, "mark": "column", "title": "Delivered per week", "compare": true}
+        ]},
+        {"el": "section", "class": "space-y-3", "children": [
+          {"el": "h2", "class": "text-title", "text": "This week's deliveries"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "range": {"days": 7, "from": "$now"}, "sort": "deliveredAt:desc"},
+            "as": "j",
+            "columns": [
+              {"label": "Driver", "value": "{$j.driver}", "sort": "driver"},
+              {"label": "Parcel", "value": "{$j.reference}"},
+              {"label": "Delivered", "value": "{datetime:$j.deliveredAt}", "sort": "deliveredAt"},
+              {"label": "Deliver by", "value": "{datetime:$j.deliverBy}", "hide": "md"},
+              {"label": "On time", "value": "{$j.onTime}", "align": "end"}
+            ],
+            "to": {"page": "job-detail", "params": {"id": "$j.id"}},
+            "empty": "No parcels delivered this week yet.",
+            "pageSize": 25,
+            "caption": "Deliveries this week"
+          }
+        ]}
+      ]},
+      {"id": "today", "surface": "office", "path": "/office/today", "title": "Today", "layout": "wide", "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "title": "Today", "lead": "The day's parcels so far: what has been signed for, what is still moving, and what went wrong."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "due today", "entity": "Job", "period": "today"},
+          {"label": "delivered", "entity": "Job", "state": ["DELIVERED"], "period": "today"},
+          {"label": "out for delivery", "entity": "Job", "state": ["OUT_FOR_DELIVERY"]},
+          {"label": "failed", "entity": "Job", "state": ["FAILED"], "period": "today", "to": "attention"}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-12 mt-6", "children": [
+          {"el": "div", "class": "lg:col-span-7", "children": [
+            {"el": "chart", "type": "bars", "group": "state", "source": {"entity": "Job", "range": {"days": 1}, "limit": 100}, "field": "count", "title": "Today's jobs by status"}
+          ]},
+          {"el": "section", "class": "lg:col-span-5 @waybillCard", "children": [
+            {"el": "h2", "class": "text-title", "text": "Drivers on shift"},
+            {
+              "el": "each",
+              "source": {"entity": "Driver", "filter": {"where": {"onShift": true}}, "sort": "name:asc", "limit": 20},
+              "as": "d",
+              "live": 30,
+              "children": [
+                {"el": "a", "class": "@dispatchRow", "to": {"page": "driver-detail", "params": {"id": "$d.id"}}, "children": [
+                  {"el": "strong", "text": "{$d.name}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$d.vehicle} · {$d.phone}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "Nobody has started a shift yet today."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "@tornEdge mt-10"},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-title", "text": "Failed deliveries"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Job", "filter": {"state": ["FAILED"]}, "sort": "failedAt:asc", "limit": 50},
+            "as": "j",
+            "columns": [
+              {"label": "Reference", "value": "{$j.reference}"},
+              {"label": "Receiver", "value": "{$j.receiverName}"},
+              {"label": "Why", "value": "{$j.failNote}", "hide": "md"},
+              {"label": "Attempts", "value": "{$j.attempts} of 2", "align": "end"},
+              {"label": "Status", "status": "$j.state"}
+            ],
+            "to": {"page": "job-detail", "params": {"id": "$j.id"}},
+            "empty": "No failed deliveries today.",
+            "caption": "Failed deliveries"
+          }
+        ]}
+      ]},
+      {"id": "notifications", "surface": "office", "path": "/office/notifications", "title": "Alerts", "roles": "DISPATCHER|MANAGER|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "office", "path": "/office/settings", "title": "My settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "My settings", "lead": "Your name, password and how alerts reach you."},
+        {"el": "block", "block": {"type": "notifications", "limit": 20}}
+      ]},
+      {"id": "my-run", "surface": "driver", "path": "/driver", "title": "My run", "roles": "DRIVER", "layout": "narrow", "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "title": "My run", "lead": "Your stops in order. Tap one to scan, deliver or report a miss."},
+        {"el": "locationReporter", "every": 10, "demoLat": 51.5074, "demoLng": -0.1278, "variant": "chip"},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "stops to go", "entity": "Job", "state": ["ASSIGNED", "PICKED_UP", "OUT_FOR_DELIVERY"]},
+          {"label": "delivered today", "entity": "Job", "state": ["DELIVERED"], "period": "today"}
+        ]},
+        {
+          "el": "each",
+          "tag": "ol",
+          "class": "flex flex-col mt-4",
+          "source": {"entity": "Job", "filter": {"state": ["ASSIGNED", "PICKED_UP", "OUT_FOR_DELIVERY"]}, "sort": "stopOrder:asc", "limit": 50},
+          "as": "j",
+          "live": 15,
+          "children": [
+            {"el": "li", "children": [
+              {"el": "a", "to": {"page": "stop-detail", "params": {"id": "$j.id"}}, "class": "@dispatchRow py-4", "children": [
+                {"el": "span", "class": "@stopTag", "text": "{$j.stopOrder}"},
+                {"el": "span", "class": "flex-1 min-w-0 flex flex-col", "children": [
+                  {"el": "strong", "class": "truncate", "text": "{$j.deliveryAddress}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$j.receiverName} · by {time:$j.deliverBy}"}
+                ]},
+                {"el": "span", "class": "text-sm font-semibold", "text": "{$j.state}"}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Route", "title": "No stops on your run", "text": "Dispatch will send new jobs here. Check Messages for anything newly assigned.", "action": {"label": "Open messages", "to": "driver-alerts"}, "variant": "dashed"}
+          ]
+        },
+        {"el": "section", "class": "@tornEdge mt-8", "children": [
+          {"el": "h2", "class": "text-title mb-2", "text": "Done today"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "source": {"entity": "Job", "filter": {"state": ["DELIVERED", "FAILED"]}, "sort": "deliverBy:desc", "range": {"days": 1}, "limit": 30},
+            "as": "d",
+            "children": [
+              {"el": "li", "class": "@dispatchRow text-muted-foreground", "children": [
+                {"el": "span", "class": "truncate", "text": "{$d.deliveryAddress}"},
+                {"el": "div", "children": [{"el": "status", "value": "$d.state", "variant": "text"}]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Nothing finished yet today. Your first signature will show here."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "stop-detail", "surface": "driver", "path": "/driver/stops/[id]", "title": "Stop {$page.job.stopOrder} · {$page.job.reference}", "roles": "DRIVER", "layout": "narrow", "load": {"job": {"entity": "Job", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "back": {"to": "my-run", "label": "My run"}, "eyebrow": "Stop {$page.job.stopOrder}", "title": "{$page.job.receiverName}", "lead": "Deliver by {time:$page.job.deliverBy} · {$page.job.reference}", "children": [{"el": "status", "value": "$page.job.state"}]},
+        {"el": "div", "class": "@waybillCard flex flex-col gap-4", "children": [
+          {"el": "facts", "items": [
+            {"label": "Collect from", "value": "{$page.job.pickupAddress}", "icon": "Warehouse"},
+            {"label": "Deliver to", "value": "{$page.job.deliveryAddress}", "icon": "MapPin"},
+            {"label": "Sender", "value": "{$page.job.customerName}", "icon": "Building2"},
+            {"label": "Attempts so far", "value": "{$page.job.attempts}", "icon": "RotateCcw"}
+          ]},
+          {"el": "a", "href": "tel:{$page.job.receiverPhone}", "class": "@quietButton inline-flex items-center justify-center gap-2", "when": {"$page.job.receiverPhone": {"isNull": false}}, "children": [{"el": "icon", "icon": "Phone"}, "Call {$page.job.receiverName}"]}
+        ]},
+        {"el": "use", "view": "tearEdge"},
+        {"el": "section", "class": "flex flex-col gap-4 py-4", "when": {"$page.job.state": "ASSIGNED"}, "children": [
+          {"el": "h2", "class": "text-title", "text": "Collect the parcel"},
+          {"el": "p", "class": "text-muted-foreground", "text": "Scan the barcode on the label. It has to match this job before you can mark it picked up."},
+          {"el": "form", "action": {"transition": "jobFlow.pickUp", "record": "$page.job"}, "onDone": {"toast": "Picked up. Head out when you're ready."}, "children": [
+            {"el": "scanner", "input": "barcode", "label": "Scan parcel barcode", "hint": "Point the camera at the barcode on the sticker, or type the code."},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "class": "@goButton w-full mt-4", "text": "Confirm pickup", "pendingText": "Checking barcode…"}
+          ]}
+        ]},
+        {"el": "section", "class": "flex flex-col gap-3 py-4", "when": {"$page.job.state": "PICKED_UP"}, "children": [
+          {"el": "h2", "class": "text-title", "text": "Parcel on board"},
+          {"el": "p", "class": "text-muted-foreground", "text": "When you set off towards {$page.job.deliveryAddress}, mark it out for delivery so the receiver's tracking page updates."},
+          {"el": "button", "action": {"transition": "jobFlow.startDelivery", "record": "$page.job"}, "class": "@goButton w-full", "text": "Out for delivery", "pendingText": "Updating…"}
+        ]},
+        {"el": "section", "class": "flex flex-col gap-4 py-4", "when": {"$page.job.state": "OUT_FOR_DELIVERY"}, "children": [
+          {"el": "h2", "class": "text-title", "text": "At the door"},
+          {"el": "p", "class": "text-muted-foreground", "text": "Hand the phone to the receiver to sign with a finger, type the name of who signed, save it, then mark the job delivered."},
+          {
+            "el": "form",
+            "create": "DeliveryProof",
+            "initial": {"job": "$page.job.id"},
+            "fields": [
+              "job",
+              {"name": "signature", "label": "Receiver signature", "hint": "Sign inside the box with a finger"},
+              {"name": "signedBy", "label": "Name of who signed", "placeholder": "{$page.job.receiverName}"}
+            ],
+            "submit": "Save signature",
+            "onDone": {"toast": "Signature saved. Now mark it delivered."}
+          },
+          {"el": "div", "class": "@tornEdge flex flex-col gap-3", "children": [
+            {"el": "button", "action": {"transition": "jobFlow.deliver", "record": "$page.job"}, "class": "@goButton w-full", "text": "Mark delivered", "pendingText": "Completing…", "onDone": {"to": "my-run", "toast": "Delivered. On to the next stop."}},
+            {"el": "button", "action": {"transition": "jobFlow.fail", "record": "$page.job"}, "class": "@quietButton w-full", "text": "Nobody home — mark failed", "pendingText": "Saving…", "onDone": {"to": "my-run"}}
+          ]}
+        ]},
+        {"el": "div", "class": "@waybillCard flex items-center gap-3", "when": {"$page.job.state": ["DELIVERED", "FAILED", "RETURNED", "NEW"]}, "children": [
+          {"el": "icon", "icon": "CircleCheck"},
+          {"el": "p", "text": "Nothing more to do on this stop. Dispatch takes it from here."}
+        ]}
+      ]},
+      {"id": "driver-alerts", "surface": "driver", "path": "/driver/notifications", "title": "Messages", "roles": "DRIVER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "driver-profile", "surface": "driver", "path": "/driver/profile", "title": "My profile", "roles": "DRIVER", "layout": "narrow", "load": {"me": {"principal": "Driver"}}, "view": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "pageHeader", "title": "My profile", "lead": "The phone and vehicle dispatch sees, and whether you're on shift."},
+        {"el": "div", "class": "@waybillHero flex items-center justify-between gap-4", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-title", "text": "{$page.me.name}"},
+            {"el": "p", "text": "{$page.me.vehicle} · {$page.me.phone}"}
+          ]},
+          {"el": "p", "class": "font-semibold", "text": "On shift", "when": {"$page.me.onShift": true}},
+          {"el": "p", "class": "font-semibold", "text": "Off shift", "when": {"$page.me.onShift": false}}
+        ]},
+        {"el": "section", "class": "py-6", "children": [
+          {"el": "h2", "class": "text-title mb-3", "text": "Shift and vehicle"},
+          {
+            "el": "form",
+            "edit": "$page.me",
+            "fields": [
+              {"name": "onShift", "label": "On shift", "hint": "Dispatch can only assign you jobs while this is on."},
+              "phone",
+              "vehicle"
+            ],
+            "submit": "Save changes",
+            "onDone": {"toast": "Profile saved"}
+          }
+        ]},
+        {"el": "use", "view": "tearEdge"}
+      ]}
+    ],
+    "views": {
+      "stopLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M16 72 Q16 40 40 40 T80 22", "fill": "none", "stroke": "primary", "strokeWidth": 5, "round": true},
+          {"kind": "circle", "cx": 16, "cy": 72, "r": 9, "fill": "primary"},
+          {"kind": "circle", "cx": 48, "cy": 40, "r": 7, "fill": "card", "stroke": "primary", "strokeWidth": 4},
+          {"kind": "rect", "x": 70, "y": 12, "width": 20, "height": 20, "rx": 6, "fill": "none", "stroke": "primary", "strokeWidth": 5}
+        ]}
+      ],
+      "tearEdge": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 6, "y1": 48, "x2": 90, "y2": 48, "stroke": "border", "strokeWidth": 3, "strokeDasharray": "6 6", "round": true},
+          {"kind": "circle", "cx": 6, "cy": 48, "r": 6, "fill": "muted"},
+          {"kind": "circle", "cx": 90, "cy": 48, "r": 6, "fill": "muted"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-4 sm:px-6 py-24 space-y-6", "children": [
+        {"el": "use", "view": "stopLine"},
+        {"el": "h1", "class": "@slabTitle", "text": "This address isn't on our run"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page may have moved, or the link was cut short. If you're looking for a parcel, type the tracking code from your link or label."},
+        {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "track-lookup", "class": "@goButton", "text": "Track a parcel"},
+          {"el": "a", "to": "home", "class": "@quietButton", "text": "Back to the front page"}
+        ]}
+      ]}
+    ]
+  }
+}

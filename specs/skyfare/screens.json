@@ -1,0 +1,936 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "SkyFare",
+      "kind": "home",
+      "about": "Full-bleed night-sky hero with a route and date search box, popular routes from live flights, and trust points about booking direct"
+    },
+    {
+      "id": "find-flights",
+      "surface": "site",
+      "path": "/flights",
+      "title": "Find flights",
+      "kind": "list",
+      "entity": "Flight",
+      "about": "Search scheduled flights by origin, destination and date; each result shows times, fare and seats left with a Book button"
+    },
+    {
+      "id": "flight-public",
+      "surface": "site",
+      "path": "/flights/[id]",
+      "title": ": to",
+      "kind": "record",
+      "entity": "Flight",
+      "about": "One flight: route, times, aircraft, fare and seats left, with a Book this flight call to action"
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "Help and policies",
+      "kind": "content",
+      "about": "Cancellation rule (free until 24 hours before departure), online check-in window, baggage and contact details"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to manage trips or work the desk, with demo account cards for each role"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/register",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Travellers create an account with name, email and password"
+    },
+    {
+      "id": "trips-home",
+      "surface": "trips",
+      "path": "/trips",
+      "title": "Your trips",
+      "roles": "TRAVELLER",
+      "kind": "dashboard",
+      "about": "Next departure countdown, upcoming trips, check-in prompts and spend summary for the traveller"
+    },
+    {
+      "id": "my-trips",
+      "surface": "trips",
+      "path": "/trips/bookings",
+      "title": "My trips",
+      "roles": "TRAVELLER",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The traveller's own upcoming and past bookings with reference, route, date, fare and state"
+    },
+    {
+      "id": "trip",
+      "surface": "trips",
+      "path": "/trips/bookings/[id]",
+      "title": "Booking",
+      "roles": "TRAVELLER",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Own booking with passengers, seats, payment, and Check in and Cancel buttons (cancel hidden inside 24 hours)"
+    },
+    {
+      "id": "book",
+      "surface": "trips",
+      "path": "/trips/book/[id]",
+      "title": "Book this flight",
+      "roles": "TRAVELLER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Contact details, passenger names and passport details, card payment in full; total fare is base fare times passengers"
+    },
+    {
+      "id": "trip-check-in",
+      "surface": "trips",
+      "path": "/trips/bookings/[id]/check-in",
+      "title": "Check in online",
+      "roles": "TRAVELLER",
+      "kind": "form",
+      "entity": "Passenger",
+      "about": "Confirm each passenger's passport details and choose a seat within the check-in window"
+    },
+    {
+      "id": "trip-payments",
+      "surface": "trips",
+      "path": "/trips/payments",
+      "title": "Receipts",
+      "roles": "TRAVELLER",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments and refunds on the traveller's own bookings"
+    },
+    {
+      "id": "trips-inbox",
+      "surface": "trips",
+      "path": "/trips/notifications",
+      "title": "Notifications",
+      "roles": "TRAVELLER",
+      "kind": "inbox",
+      "about": "Booking confirmations, refunds and flight cancellation notices"
+    },
+    {
+      "id": "trips-profile",
+      "surface": "trips",
+      "path": "/trips/profile",
+      "title": "Profile",
+      "roles": "TRAVELLER",
+      "kind": "settings",
+      "about": "Name, email, phone and password"
+    },
+    {
+      "id": "ops-dashboard",
+      "surface": "ops",
+      "path": "/ops",
+      "title": "Operations dashboard",
+      "roles": "OPERATIONS_MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "KPIs for revenue, bookings and load factor, charts by flight, under-filled flights and cancellations"
+    },
+    {
+      "id": "agent-desk",
+      "surface": "ops",
+      "path": "/ops/agent",
+      "title": "Phone desk",
+      "roles": "RESERVATIONS_AGENT",
+      "kind": "dashboard",
+      "about": "Today's phone bookings, recent cancellations, quick booking lookup by reference and flights with few seats left"
+    },
+    {
+      "id": "check-in-desk",
+      "surface": "ops",
+      "path": "/ops/check-in",
+      "title": "Check-in desk",
+      "roles": "CHECK_IN_AGENT",
+      "kind": "dashboard",
+      "about": "Today's departures with checked-in counts and a passenger queue to check in and seat"
+    },
+    {
+      "id": "ops-reports",
+      "surface": "ops",
+      "path": "/ops/reports",
+      "title": "Reports",
+      "roles": "OPERATIONS_MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly revenue, bookings and load factor per flight, and the under-filled flights list"
+    },
+    {
+      "id": "bookings",
+      "surface": "ops",
+      "path": "/ops/bookings",
+      "title": "Bookings",
+      "roles": "RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "All bookings: search by reference or contact, filter by state, channel and flight"
+    },
+    {
+      "id": "booking",
+      "surface": "ops",
+      "path": "/ops/bookings/[id]",
+      "title": "Booking",
+      "roles": "RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "Booking with passengers, payment, timeline and buttons to check in, mark flown or cancel with a note"
+    },
+    {
+      "id": "booking-new",
+      "surface": "ops",
+      "path": "/ops/bookings/new",
+      "title": "New phone booking",
+      "roles": "RESERVATIONS_AGENT|ADMIN",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Take a booking by phone: pick flight, contact, passengers and record cash or card payment"
+    },
+    {
+      "id": "flights",
+      "surface": "ops",
+      "path": "/ops/flights",
+      "title": "Flights",
+      "roles": "RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Flight",
+      "about": "All flights with route, departure, fare, capacity, seats left and state"
+    },
+    {
+      "id": "flight",
+      "surface": "ops",
+      "path": "/ops/flights/[id]",
+      "title": "Flight",
+      "roles": "RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Flight",
+      "about": "Flight with load, manifest, bookings and buttons to mark departed or cancel the flight with a reason"
+    },
+    {
+      "id": "flight-new",
+      "surface": "ops",
+      "path": "/ops/flights/new",
+      "title": "New flight",
+      "roles": "OPERATIONS_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Flight",
+      "about": "Create a flight with number, route, times, aircraft, seats and base fare"
+    },
+    {
+      "id": "flight-edit",
+      "surface": "ops",
+      "path": "/ops/flights/[id]/edit",
+      "title": "Edit flight",
+      "roles": "OPERATIONS_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Flight",
+      "about": "Change times, aircraft, fare and capacity of a scheduled flight"
+    },
+    {
+      "id": "passengers",
+      "surface": "ops",
+      "path": "/ops/passengers",
+      "title": "Passengers",
+      "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER|RESERVATIONS_AGENT|ADMIN",
+      "kind": "list",
+      "entity": "Passenger",
+      "about": "Passenger manifest by flight with seats and check-in time"
+    },
+    {
+      "id": "passenger",
+      "surface": "ops",
+      "path": "/ops/passengers/[id]",
+      "title": "Passenger",
+      "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER|RESERVATIONS_AGENT|ADMIN",
+      "kind": "record",
+      "entity": "Passenger",
+      "about": "Passenger details, booking link and seat assignment"
+    },
+    {
+      "id": "passenger-seat",
+      "surface": "ops",
+      "path": "/ops/passengers/[id]/seat",
+      "title": "Assign seat:",
+      "roles": "CHECK_IN_AGENT|RESERVATIONS_AGENT|ADMIN",
+      "kind": "form",
+      "entity": "Passenger",
+      "about": "Assign or change a seat such as 14C; a seat can belong to only one passenger per flight"
+    },
+    {
+      "id": "payments",
+      "surface": "ops",
+      "path": "/ops/payments",
+      "title": "Payments",
+      "roles": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments and refunds with method, amount, state and date"
+    },
+    {
+      "id": "payment",
+      "surface": "ops",
+      "path": "/ops/payments/[id]",
+      "title": "Payment of",
+      "roles": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "One payment with its booking, card last four and refund status"
+    },
+    {
+      "id": "travellers",
+      "surface": "ops",
+      "path": "/ops/travellers",
+      "title": "Travellers",
+      "roles": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Traveller",
+      "about": "Registered travellers with contact details and their bookings"
+    },
+    {
+      "id": "ops-inbox",
+      "surface": "ops",
+      "path": "/ops/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Under-filled flight alerts and other staff notices"
+    },
+    {
+      "id": "ops-settings",
+      "surface": "ops",
+      "path": "/ops/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Own profile, password and notification preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "trips": {
+      "layout": "account",
+      "access": "TRAVELLER",
+      "basePath": "/trips",
+      "home": "trips-home",
+      "menu": "trips"
+    },
+    "ops": {
+      "layout": "console",
+      "access": "ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER",
+      "basePath": "/ops",
+      "home": "ops-dashboard",
+      "menu": "ops"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Find flights",
+        "page": "find-flights"
+      },
+      {
+        "label": "Help",
+        "page": "help"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "PlaneTakeoff"
+        }
+      ],
+      "byRole": {
+        "TRAVELLER": [
+          {
+            "label": "Your trips",
+            "page": "my-trips",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Receipts",
+            "page": "trip-payments",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Profile",
+            "page": "trips-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "RESERVATIONS_AGENT": [
+          {
+            "label": "Phone desk",
+            "page": "agent-desk",
+            "icon": "Headset"
+          },
+          {
+            "label": "Bookings",
+            "page": "bookings",
+            "icon": "BookMarked"
+          }
+        ],
+        "CHECK_IN_AGENT": [
+          {
+            "label": "Check-in desk",
+            "page": "check-in-desk",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "Manifest",
+            "page": "passengers",
+            "icon": "Users"
+          }
+        ],
+        "OPERATIONS_MANAGER": [
+          {
+            "label": "Operations",
+            "page": "ops-dashboard",
+            "icon": "RadioTower"
+          },
+          {
+            "label": "Flights",
+            "page": "flights",
+            "icon": "Plane"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Operations",
+            "page": "ops-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Settings",
+            "page": "ops-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© SkyFare",
+    "about": "Fly direct. Book in minutes, no middlemen.",
+    "columns": [
+      {
+        "title": "Travel",
+        "links": [
+          {
+            "label": "Find flights",
+            "page": "find-flights"
+          },
+          {
+            "label": "Help and policies",
+            "page": "help"
+          }
+        ]
+      },
+      {
+        "title": "Account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "register"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "trips": [
+      {
+        "label": "Travel",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "trips-home",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "My trips",
+            "page": "my-trips",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Receipts",
+            "page": "trip-payments",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Notifications",
+            "page": "trips-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "trips-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "ops": [
+      {
+        "label": "Desks",
+        "items": [
+          {
+            "label": "Operations",
+            "page": "ops-dashboard",
+            "icon": "Gauge",
+            "roles": "OPERATIONS_MANAGER|ADMIN"
+          },
+          {
+            "label": "Phone desk",
+            "page": "agent-desk",
+            "icon": "Headset",
+            "roles": "RESERVATIONS_AGENT"
+          },
+          {
+            "label": "Check-in desk",
+            "page": "check-in-desk",
+            "icon": "ScanLine",
+            "roles": "CHECK_IN_AGENT"
+          },
+          {
+            "label": "Reports",
+            "page": "ops-reports",
+            "icon": "ChartColumn",
+            "roles": "OPERATIONS_MANAGER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Flying",
+        "items": [
+          {
+            "label": "Flights",
+            "page": "flights",
+            "icon": "Plane"
+          },
+          {
+            "label": "Bookings",
+            "page": "bookings",
+            "icon": "BookMarked",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "CONFIRMED"
+              ]
+            }
+          },
+          {
+            "label": "Passengers",
+            "page": "passengers",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Money and people",
+        "items": [
+          {
+            "label": "Payments",
+            "page": "payments",
+            "icon": "CreditCard",
+            "roles": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN"
+          },
+          {
+            "label": "Travellers",
+            "page": "travellers",
+            "icon": "Contact",
+            "roles": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN"
+          },
+          {
+            "label": "Notifications",
+            "page": "ops-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "ops-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Flight": {
+        "name": "Flight",
+        "plural": "Flights",
+        "icon": "Plane"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      },
+      "Passenger": {
+        "name": "Passenger",
+        "plural": "Passengers",
+        "icon": "Users"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "CreditCard"
+      },
+      "Traveller": {
+        "name": "Traveller",
+        "plural": "Travellers",
+        "icon": "Contact"
+      }
+    },
+    "states": {
+      "flightFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "DEPARTED": {
+          "text": "Departed",
+          "tone": "success",
+          "icon": "PlaneTakeoff"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "bookingFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "You're booked",
+          "icon": "BadgeCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "customerText": "Checked in",
+          "icon": "ScanLine"
+        },
+        "FLOWN": {
+          "text": "Flown",
+          "tone": "success",
+          "customerText": "Flown",
+          "icon": "PlaneLanding"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      },
+      "paymentFlow": {
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "warning",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "enums": {
+      "Booking.channel": {
+        "WEB": {
+          "text": "Website",
+          "icon": "Globe"
+        },
+        "PHONE": {
+          "text": "Phone",
+          "icon": "Phone"
+        }
+      },
+      "Payment.method": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "CASH_AT_DESK": {
+          "text": "Cash at desk",
+          "icon": "Banknote"
+        }
+      }
+    },
+    "fields": {
+      "Flight.baseFare": "Base fare",
+      "Flight.seatsBooked": "Seats booked",
+      "Booking.totalFare": "Total fare",
+      "Passenger.fullName": "Full name (as on passport)",
+      "Payment.cardLast4": "Card last four",
+      "Payment.refundedAt": "Refunded at",
+      "Payment.paidAt": "Paid at",
+      "Booking.contactName": "Contact name",
+      "Booking.contactEmail": "Contact email",
+      "Booking.contactPhone": "Contact phone",
+      "Booking.channel": "Booked via",
+      "Booking.bookedAt": "Booked at",
+      "Flight.departureTime": "Departs",
+      "Flight.arrivalTime": "Arrives",
+      "Flight.aircraft": "Aircraft",
+      "Passenger.dateOfBirth": "Date of birth",
+      "Passenger.passportNumber": "Passport number",
+      "Passenger.checkedInAt": "Checked in at",
+      "Flight.capacity": "Seats on board"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "TRAVELLER": "find-flights",
+      "RESERVATIONS_AGENT": "bookings",
+      "CHECK_IN_AGENT": "check-in-desk",
+      "OPERATIONS_MANAGER": "ops-dashboard",
+      "ADMIN": "ops-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Traveller": {
+      "api": {
+        "list": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER",
+        "detail": "ADMIN|RESERVATIONS_AGENT|OPERATIONS_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "flight",
+            "totalFare",
+            "state"
+          ]
+        }
+      }
+    },
+    "Flight": {
+      "api": {
+        "list": "ADMIN|TRAVELLER|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER",
+        "detail": "ADMIN|TRAVELLER|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER",
+        "create": "ADMIN|OPERATIONS_MANAGER",
+        "update": "ADMIN|OPERATIONS_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "flightNumber",
+          "origin",
+          "destination",
+          "departureTime",
+          "arrivalTime",
+          "baseFare",
+          "capacity",
+          "seatsBooked"
+        ],
+        "form": [
+          "flightNumber",
+          "origin",
+          "destination",
+          "departureTime",
+          "arrivalTime",
+          "aircraft",
+          "capacity",
+          "baseFare"
+        ],
+        "search": [
+          "flightNumber",
+          "origin",
+          "destination"
+        ],
+        "dateField": "departureTime",
+        "public": [
+          "flightNumber",
+          "origin",
+          "destination",
+          "departureTime",
+          "arrivalTime",
+          "aircraft",
+          "capacity",
+          "seatsBooked",
+          "baseFare"
+        ],
+        "filters": {
+          "origin": {
+            "field": "origin",
+            "op": "eq"
+          },
+          "destination": {
+            "field": "destination",
+            "op": "eq"
+          },
+          "departAfter": {
+            "field": "departureTime",
+            "op": "gte"
+          },
+          "departBefore": {
+            "field": "departureTime",
+            "op": "lte"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "SCHEDULED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "contactName",
+            "totalFare",
+            "state"
+          ],
+          "passengers": [
+            "fullName",
+            "seat",
+            "checkedInAt"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "ADMIN|TRAVELLER|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER",
+        "detail": "ADMIN|TRAVELLER|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER",
+        "create": "ADMIN|TRAVELLER|RESERVATIONS_AGENT"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "flight",
+          "contactName",
+          "channel",
+          "totalFare",
+          "bookedAt"
+        ],
+        "form": [
+          "flight",
+          "contactName",
+          "contactEmail",
+          "contactPhone",
+          "channel"
+        ],
+        "search": [
+          "reference",
+          "contactName",
+          "contactEmail"
+        ],
+        "dateField": "bookedAt"
+      },
+      "detail": {
+        "include": {
+          "passengers": [
+            "fullName",
+            "dateOfBirth",
+            "passportNumber",
+            "seat",
+            "checkedInAt"
+          ],
+          "payments": [
+            "amount",
+            "method",
+            "paidAt"
+          ]
+        }
+      }
+    },
+    "Passenger": {
+      "api": {
+        "list": "ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER|TRAVELLER",
+        "detail": "ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER|TRAVELLER",
+        "create": "ADMIN|TRAVELLER|RESERVATIONS_AGENT",
+        "update": "ADMIN|TRAVELLER|CHECK_IN_AGENT|RESERVATIONS_AGENT"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "booking",
+          "flight",
+          "seat",
+          "checkedInAt"
+        ],
+        "form": [
+          "booking",
+          "fullName",
+          "dateOfBirth",
+          "passportNumber",
+          "seat"
+        ],
+        "search": [
+          "fullName",
+          "passportNumber",
+          "seat"
+        ],
+        "dateField": "checkedInAt"
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "ADMIN|OPERATIONS_MANAGER|RESERVATIONS_AGENT|TRAVELLER",
+        "detail": "ADMIN|OPERATIONS_MANAGER|RESERVATIONS_AGENT|TRAVELLER",
+        "create": "ADMIN|TRAVELLER|RESERVATIONS_AGENT"
+      },
+      "ui": {
+        "list": [
+          "booking",
+          "amount",
+          "method",
+          "paidAt",
+          "refundedAt"
+        ],
+        "form": [
+          "booking",
+          "amount",
+          "method",
+          "cardLast4"
+        ],
+        "search": [
+          "cardLast4"
+        ],
+        "dateField": "paidAt"
+      }
+    }
+  }
+}

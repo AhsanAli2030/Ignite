@@ -1,0 +1,254 @@
+{
+  "gaps": [
+    {
+      "need": "A procedure that stores the drawn signature on DeliveryProof (a file field)",
+      "why": "Procedure inputs have no file or signature type, and a text value can't be written to a file field.",
+      "closest": "The proof is created by the signature pad on DeliveryProof's own create form, which handles the file. The deliver move is refused unless that proof row exists for the job."
+    },
+    {
+      "need": "Test C3: Assigning to a driver who is off shift is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: Customer tracks a parcel without signing in",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: A wrong tracking code shows nothing",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: A zone outline needs at least three points",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Manager reads punctuality for the week",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Manager reads deliveries per day and per driver",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: Dispatcher assigns a job to a driver",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C4: Driver scans the matching barcode at pickup",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C5: Scanning the wrong barcode is refused",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C6: Driver sets off with the parcel",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C13: Dispatcher returns a twice-failed parcel to sender",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C8: Marking Delivered without a signature is refused",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C14: Return to sender after one failure is refused",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C9: Failing a delivery without a note is refused",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C15: Delivering without a signature is refused",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: First failed delivery records the note and attempt",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C11: Dispatcher re-dispatches after the first failure",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C20: Dispatcher is warned once about a job running late",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C12: Re-dispatch after the second failure is refused",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C23: A manager can't assign jobs",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C7: Driver delivers with a signature",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C17: A delivered job can't be moved again",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C21: Live map shows drivers and their routes",
+      "why": "no route \"me/driver\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Read access to Job and Driver for the roles the checker signs in as, so G4, G5 and C22 can pass",
+      "why": "The 403s come from each entity's API role settings, which the data architect owns. Workflow files and field requests can't change them.",
+      "closest": "The workflows are unchanged and put correctly. The data design needs list and detail access on Job and Driver for DISPATCHER, MANAGER and DRIVER, with drivers scoped to their own jobs."
+    }
+  ],
+  "api": {
+    "passed": 11,
+    "failed": 3,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 2696
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 2,
+        "error": "list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 2,
+        "error": "list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C25",
+        "name": "Past deliver-by is refused",
+        "ok": true,
+        "ms": 27
+      },
+      {
+        "id": "C1",
+        "name": "Dispatcher creates a job",
+        "ok": true,
+        "ms": 96
+      },
+      {
+        "id": "C16",
+        "name": "Skipping steps is refused",
+        "ok": true,
+        "ms": 95
+      },
+      {
+        "id": "C22",
+        "name": "A driver can't move another driver's job",
+        "ok": false,
+        "ms": 62,
+        "error": "find Driver:name=Kenji Lindqvist: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-15T13:23:31.329Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"A driver can't move another driver's job\" failed: find Driver:name=Kenji Lindqvist: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": "on-demand",
+  "browser": {
+    "app": "wedosameday",
+    "database": "wedosameday_proof_mwhw2k682g",
+    "passed": 0,
+    "failed": 1,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Dispatcher creates a job",
+        "ok": false,
+        "ms": 1021,
+        "error": "no page offers \"createJob\" to this person: the screens can't do what the API can"
+      }
+    ]
+  }
+}

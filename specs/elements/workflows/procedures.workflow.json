@@ -3,7 +3,7 @@
     "name": "tryInputs",
     "label": "Try the inputs",
     "roles": "MEMBER",
-    "input": {"adults": {"type": "int", "min": 1, "max": 8}, "children": {"type": "int", "min": 0, "max": 8}, "infants": {"type": "int", "min": 0, "max": 4}, "pets": {"type": "int", "min": 0, "max": 3}, "stars": {"type": "int", "min": 1, "max": 5}, "minPrice": {"type": "money"}, "maxPrice": {"type": "money"}, "day": {"type": "date"}, "checkIn": {"type": "date"}, "checkOut": {"type": "date"}, "city": {"type": "string", "max": 80}, "latE6": {"type": "int", "min": -85000000, "max": 85000000}, "lngE6": {"type": "int", "min": -180000000, "max": 180000000}},
+    "input": {"adults": {"type": "int", "min": 1, "max": 8}, "children": {"type": "int", "min": 0, "max": 8}, "infants": {"type": "int", "min": 0, "max": 4}, "pets": {"type": "int", "min": 0, "max": 3}, "stars": {"type": "int", "min": 1, "max": 5}, "minPrice": {"type": "money"}, "maxPrice": {"type": "money"}, "day": {"type": "date"}, "checkIn": {"type": "date"}, "checkOut": {"type": "date"}, "city": {"type": "string", "max": 80}, "latE6": {"type": "int", "min": -85000000, "max": 85000000}, "lngE6": {"type": "int", "min": -180000000, "max": 180000000}, "photoLink": {"type": "string", "label": "A photo"}},
     "steps": [
       {"create": "Trial", "data": {
         "member": "$actor.member.id",
@@ -81,5 +81,46 @@
       "body": "$input.body"
     }},
     {"set": {"lastAt": "$now"}}
-  ]}
+  ]},
+  {
+    "name": "addTask",
+    "label": "Add a task",
+    "roles": "ADMIN",
+    "input": {"title": {"type": "string", "required": true, "max": 120, "label": "Title"}, "project": {"type": "ref", "entity": "Project", "required": true, "label": "Project"}, "files": {"type": "string", "label": "Files"}},
+    "steps": [
+      {"create": "Task", "as": "task", "data": {"title": "$input.title", "project": "$input.project"}},
+      {"attach": {"stage": "$input.files", "to": "$task"}}
+    ],
+    "returns": {"message": "The task is on the board, with its files."}
+  },
+  {
+    "name": "bookAppointment",
+    "label": "Book",
+    "roles": "MEMBER|ADMIN",
+    "input": {"startsAt": {"type": "datetime", "required": true}, "stylist": {"type": "ref", "entity": "Stylist", "required": true}, "service": {"type": "ref", "entity": "Service"}},
+    "steps": [
+      {"create": "Appointment", "data": {
+        "title": "Booked from the gallery",
+        "stylist": "$input.stylist",
+        "service": "$input.service",
+        "startsAt": "$input.startsAt",
+        "endsAt": {"shift": ["$input.startsAt", "PT45M"]}
+      }}
+    ],
+    "returns": {"message": "Booked."}
+  },
+  {
+    "name": "reschedule",
+    "label": "Move the appointment",
+    "roles": "ADMIN",
+    "input": {"appointment": {"type": "ref", "entity": "Appointment", "required": true}, "start": {"type": "datetime", "required": true}, "end": {"type": "datetime", "required": true}, "resource": {"type": "ref", "entity": "Stylist"}},
+    "steps": [
+      {"update": "Appointment", "where": {"id": "$input.appointment"}, "set": {
+        "startsAt": "$input.start",
+        "endsAt": "$input.end",
+        "stylist": "$input.resource"
+      }}
+    ],
+    "returns": {"message": "Moved."}
+  }
 ]}

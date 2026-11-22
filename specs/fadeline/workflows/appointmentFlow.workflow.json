@@ -1,0 +1,129 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment", "subject": "Appointment", "initial": "BOOKED", "states": ["BOOKED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "FRONT_DESK", "ui": {"successToast": "Client checked in."}},
+  {"action": "start", "label": "Start", "from": ["CHECKED_IN"], "to": "IN_PROGRESS", "roles": "BARBER|FRONT_DESK", "ui": {"successToast": "Appointment started."}},
+  {"action": "complete", "label": "Complete", "from": ["IN_PROGRESS"], "to": "COMPLETED", "roles": "BARBER|FRONT_DESK", "effects": [{"set": {"price": {"coalesce": ["$row.price", "$row.service.price"]}}}], "ui": {"successToast": "Appointment completed."}},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["BOOKED"],
+    "to": "CANCELLED",
+    "roles": "CLIENT|FRONT_DESK",
+    "pre": {"requireNote": "Why is it being cancelled?", "where": [
+      {
+        "test": {"any": [{"$actor.role": "FRONT_DESK"}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}]},
+        "message": "Within 24 hours of the start, please phone the barbershop to cancel."
+      }
+    ]},
+    "effects": [
+      {"if": {"$actor.role": "FRONT_DESK"}, "then": [
+        {"notify": {
+          "to": "$row.client.user",
+          "title": "Your appointment on {datetime:startsAt} was cancelled by the barbershop",
+          "body": "{$note}"
+        }}
+      ]}
+    ],
+    "ui": {"confirm": "Cancel this appointment?", "successToast": "Appointment cancelled.", "danger": true}
+  },
+  {
+    "action": "markNoShow",
+    "label": "Mark no-show",
+    "from": ["BOOKED"],
+    "to": "NO_SHOW",
+    "roles": "FRONT_DESK",
+    "pre": {"requireNote": "Note that the client was phoned first", "where": [
+      {"test": {"$now": {"gte": {"shift": ["$row.startsAt", "PT15M"]}}}, "message": "A no-show can be marked only 15 minutes after the start time."}
+    ]},
+    "effects": [
+      {"find": "Client", "id": "$row.client", "as": "cl"},
+      {"set": {"noShowCount": {"add": [{"coalesce": ["$cl.noShowCount", 0]}, 1]}}, "on": "$cl"}
+    ],
+    "ui": {"successToast": "Marked as no-show.", "danger": true}
+  },
+  {
+    "action": "reschedule",
+    "label": "Reschedule",
+    "from": ["BOOKED"],
+    "to": "BOOKED",
+    "roles": "CLIENT|FRONT_DESK",
+    "input": {"startsAt": {"type": "datetime", "required": true, "label": "New start"}, "barber": {"type": "ref", "entity": "Barber", "label": "Barber (leave empty to keep)"}},
+    "pre": {
+      "where": [
+        {
+          "test": {"any": [{"$actor.role": "FRONT_DESK"}, {"$row.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}]},
+          "message": "Within 24 hours of the start, please phone the barbershop to reschedule."
+        },
+        {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}
+      ],
+      "notExists": [
+        {
+          "entity": "Appointment",
+          "where": {"barber": {"coalesce": ["$input.barber", "$row.barber"]}, "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$row.service.durationMinutes"}]}}, "endsAt": {
+            "gt": "$input.startsAt"
+          }},
+          "message": "That slot has just gone. Please pick another time."
+        }
+      ]
+    },
+    "effects": [
+      {"set": {
+        "barber": {"coalesce": ["$input.barber", "$row.barber"]},
+        "startsAt": "$input.startsAt",
+        "endsAt": {"shift": ["$input.startsAt", {"minutes": "$row.service.durationMinutes"}]},
+        "lateAlertedAt": null
+      }},
+      {"if": {"$actor.role": "FRONT_DESK"}, "then": [
+        {"notify": {"to": "$row.client.user", "title": "Your appointment was moved to {datetime:$input.startsAt}"}}
+      ]}
+    ],
+    "ui": {"successToast": "Appointment rescheduled."}
+  },
+  {
+    "action": "reassign",
+    "label": "Move to another barber",
+    "from": ["BOOKED"],
+    "to": "BOOKED",
+    "roles": "FRONT_DESK",
+    "input": {"barber": {"type": "ref", "entity": "Barber", "required": true, "label": "New barber"}},
+    "pre": {"requireNote": "Why is it being moved?", "where": [{"test": {"$input.barber": {"ne": "$row.barber"}}, "message": "Pick a different barber."}], "notExists": [
+      {
+        "entity": "Appointment",
+        "where": {"barber": "$input.barber", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+        "message": "That barber is not free for the whole slot."
+      }
+    ]},
+    "effects": [
+      {"set": {"barber": "$input.barber"}},
+      {"notify": {
+        "to": "$row.client.user",
+        "title": "Your appointment on {datetime:startsAt} has a new barber",
+        "body": "{$note}"
+      }}
+    ],
+    "ui": {"successToast": "Moved to the new barber."}
+  },
+  {
+    "action": "alertLate",
+    "label": "Late alert",
+    "from": ["BOOKED"],
+    "to": "BOOKED",
+    "roles": "system",
+    "effects": [
+      {"set": {"lateAlertedAt": "$now"}},
+      {"notify": {"to": {"roles": ["FRONT_DESK"]}, "title": "{client.name} has not checked in for {datetime:startsAt}"}}
+    ],
+    "timeout": {"after": "PT15M", "since": "startsAt", "where": {"lateAlertedAt": {"isNull": true}}}
+  },
+  {
+    "action": "alertOverrun",
+    "label": "Overrun alert",
+    "from": ["IN_PROGRESS"],
+    "to": "IN_PROGRESS",
+    "roles": "system",
+    "effects": [
+      {"set": {"overrunAlertedAt": "$now"}},
+      {"notify": {"to": {"roles": ["FRONT_DESK"]}, "title": "Appointment with {client.name} is overrunning"}}
+    ],
+    "timeout": {"after": "PT0S", "since": "endsAt", "where": {"overrunAlertedAt": {"isNull": true}}}
+  }
+]}

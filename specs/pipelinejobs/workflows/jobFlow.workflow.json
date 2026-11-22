@@ -1,0 +1,202 @@
+{
+  "kind": "stateMachine",
+  "name": "jobFlow",
+  "label": "Job",
+  "subject": "Job",
+  "initial": "NEW",
+  "states": ["NEW", "ASSIGNED", "ON_SITE", "COMPLETED", "INVOICED", "PAID", "CANCELLED"],
+  "final": ["PAID", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "assign",
+      "label": "Assign plumber",
+      "from": ["NEW"],
+      "to": "ASSIGNED",
+      "roles": "OFFICE",
+      "pre": {"requireFields": ["plumber", "slotStart", "slotEnd"], "where": [
+        {"test": {"$row.slotEnd": {"gt": "$row.slotStart"}}, "message": "The slot end must be after the start."},
+        {"test": {"$row.plumber.active": true}, "message": "That plumber is not active."}
+      ]},
+      "effects": [
+        {"use": "claimSlot"},
+        {"notify": {
+          "to": "$row.plumber.user",
+          "title": "{reference} assigned to you",
+          "body": "{siteAddress}",
+          "kind": "jobs"
+        }}
+      ],
+      "implements": ["R1", "R5", "R6", "R18", "R19", "R23"]
+    },
+    {
+      "action": "reassign",
+      "label": "Reassign or reschedule",
+      "from": ["ASSIGNED"],
+      "to": "ASSIGNED",
+      "roles": "OFFICE",
+      "pre": {"requireFields": ["plumber", "slotStart", "slotEnd"], "where": [
+        {"test": {"$row.slotEnd": {"gt": "$row.slotStart"}}, "message": "The slot end must be after the start."},
+        {"test": {"$row.plumber.active": true}, "message": "That plumber is not active."}
+      ]},
+      "effects": [
+        {"use": "claimSlot"},
+        {"notify": {
+          "to": "$row.plumber.user",
+          "title": "{reference} rescheduled or reassigned to you",
+          "body": "{siteAddress}",
+          "kind": "jobs"
+        }}
+      ],
+      "implements": ["R1", "R5", "R6", "R18", "R19", "R23"]
+    },
+    {
+      "action": "arrive",
+      "label": "Mark arrived",
+      "from": ["ASSIGNED"],
+      "to": "ON_SITE",
+      "roles": "PLUMBER",
+      "pre": {"where": [
+        {"test": {"$row.plumber.user": "$actor.id"}, "message": "This job is not assigned to you.", "status": 403}
+      ]},
+      "effects": [{"set": {"arrivedAt": "$now"}}],
+      "implements": ["R2", "R16"]
+    },
+    {
+      "action": "complete",
+      "label": "Complete job",
+      "from": ["ON_SITE"],
+      "to": "COMPLETED",
+      "roles": "PLUMBER",
+      "pre": {"requireFields": ["hoursWorked", "customerSignature"], "where": [
+        {"test": {"$row.plumber.user": "$actor.id"}, "message": "This job is not assigned to you.", "status": 403},
+        {"test": {"$row.hoursWorked": {"gt": 0}}, "message": "Record the hours worked first."}
+      ]},
+      "effects": [
+        {"set": {"signedAt": "$now", "completedAt": "$now"}},
+        {"notify": {"to": {"roles": ["OFFICE"]}, "title": "{reference} completed", "kind": "jobs"}}
+      ],
+      "implements": ["R2", "R4", "R17", "R24"]
+    },
+    {
+      "action": "returnVisit",
+      "label": "Needs return visit",
+      "from": ["ON_SITE"],
+      "to": "ASSIGNED",
+      "roles": "OFFICE",
+      "pre": {"requireNote": "Why is a return visit needed?"},
+      "effects": [
+        {"set": {"arrivedAt": null, "returnNote": "$note"}},
+        {"notify": {
+          "to": "$row.plumber.user",
+          "title": "{reference} needs a return visit",
+          "body": "{$note}",
+          "kind": "jobs"
+        }}
+      ],
+      "implements": ["R1", "R15"]
+    },
+    {
+      "action": "invoice",
+      "label": "Create invoice",
+      "from": ["COMPLETED"],
+      "to": "INVOICED",
+      "roles": "OFFICE",
+      "pre": {"requireFields": ["hoursWorked"]},
+      "effects": [
+        {"set": {"invoicedAt": "$now"}},
+        {
+          "create": "Invoice",
+          "data": {
+            "job": "$row.id",
+            "labourHours": "$row.hoursWorked",
+            "labourAmount": {"round": [{"mul": ["$row.hoursWorked", 6500]}, 0]},
+            "partsAmount": {"mulDiv": [{"coalesce": [{"sum": "$row.parts", "field": "lineTotal"}, 0]}, 120, 100], "round": "halfUp"},
+            "subtotal": 0,
+            "vat": 0,
+            "total": 0
+          },
+          "as": "inv"
+        },
+        {"set": {"subtotal": {"add": ["$inv.labourAmount", "$inv.partsAmount"]}}, "on": "$inv"},
+        {"set": {"vat": {"mulDiv": ["$inv.subtotal", 20, 100], "round": "halfUp"}}, "on": "$inv"},
+        {"set": {"total": {"add": ["$inv.subtotal", "$inv.vat"]}}, "on": "$inv"}
+      ],
+      "implements": ["R1", "R7", "R8", "R9", "R14", "R20"]
+    },
+    {
+      "action": "markPaid",
+      "label": "Mark paid",
+      "from": ["INVOICED"],
+      "to": "PAID",
+      "roles": "OFFICE",
+      "input": {"paymentMethod": {"type": "enumOf", "of": "Invoice.paymentMethod", "required": true, "label": "Payment method"}, "paidOn": {
+        "type": "date",
+        "label": "Paid on (defaults to today)"
+      }},
+      "effects": [
+        {"set": {"paidAt": "$now"}},
+        {"find": "Invoice", "where": {"job": "$row.id"}, "as": "inv"},
+        {
+          "set": {"paidOn": {"coalesce": ["$input.paidOn", "$now"]}, "paymentMethod": "$input.paymentMethod"},
+          "on": "$inv"
+        }
+      ],
+      "implements": ["R1", "R10"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel job",
+      "from": ["NEW", "ASSIGNED"],
+      "to": "CANCELLED",
+      "roles": "OFFICE",
+      "pre": {"requireNote": "Why is the job cancelled?"},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+        {"if": {"$row.plumber": {"isNull": false}}, "then": [
+          {"notify": {"to": "$row.plumber.user", "title": "{reference} was cancelled", "kind": "jobs"}}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this job?", "danger": true},
+      "implements": ["R1", "R15"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "addPart",
+      "label": "Add a part",
+      "subject": "Job",
+      "roles": "PLUMBER|OFFICE",
+      "when": ["ASSIGNED", "ON_SITE", "COMPLETED"],
+      "input": {"description": {"type": "string", "required": true, "max": 200, "label": "Part"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 1000, "label": "Quantity"}, "unitCost": {"type": "money", "required": true, "min": 0, "label": "Unit cost"}},
+      "pre": {"where": [
+        {
+          "test": {"any": [
+            {"$actor.role": "OFFICE"},
+            {"$row.state": ["ASSIGNED", "ON_SITE"], "$row.plumber.user": "$actor.id"}
+          ]},
+          "message": "Only the assigned plumber can add parts, while the job is assigned or on site.",
+          "status": 403
+        }
+      ]},
+      "steps": [
+        {
+          "create": "JobPart",
+          "data": {"job": "$row.id", "description": "$input.description", "quantity": "$input.quantity", "unitCost": "$input.unitCost"},
+          "as": "p"
+        }
+      ],
+      "returns": {"id": "$p.id", "message": "Part added."},
+      "implements": ["R20", "R21", "R22"]
+    }
+  ],
+  "fragments": {"claimSlot": [
+    {"update": "Plumber", "where": {"id": "$row.plumber", "active": true}, "set": {"active": true}, "require": true, "message": "That plumber is not active."},
+    {
+      "find": "Job",
+      "where": {"plumber": "$row.plumber", "id": {"ne": "$row.id"}, "state": ["ASSIGNED", "ON_SITE"], "slotStart": {"lt": "$row.slotEnd"}, "slotEnd": {"gt": "$row.slotStart"}},
+      "as": "clash",
+      "require": false
+    },
+    {"assert": {"$clash": {"isNull": true}}, "message": "That plumber already has a job in this slot."}
+  ]}
+}

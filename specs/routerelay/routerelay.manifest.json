@@ -1,0 +1,1211 @@
+{
+  "version": 2,
+  "app": {"name": "routerelay", "title": "RouteRelay", "description": "Dispatch app for my courier company: dispatchers assign jobs to drivers, drivers update deliveries from their phone.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5594, "apiPort": 5595}},
+  "backend": {
+    "roles": [
+      {"name": "DISPATCHER", "label": "Dispatcher", "staff": true, "description": "Creates jobs, assigns them to drivers and watches what is out and late"},
+      {"name": "DRIVER", "label": "Driver", "staff": true, "description": "Uses only a phone with bottom tabs (Next job, My jobs, History); sees own assigned jobs and updates pickup and delivery progress"}
+    ],
+    "entities": [
+      {
+        "model": "Customer",
+        "label": ["name"],
+        "fields": {"name": "string", "phone": "phone", "email": "email?", "defaultPickupAddress": "string?"},
+        "api": {"list": "DISPATCHER|ADMIN", "detail": "DISPATCHER|ADMIN", "create": "DISPATCHER|ADMIN", "update": "DISPATCHER|ADMIN"},
+        "ui": {"list": ["name", "phone", "email", "defaultPickupAddress"], "form": ["name", "phone", "email", "defaultPickupAddress"], "search": ["name", "phone", "email"]},
+        "detail": {"include": {"jobs": ["reference", "dropoffAddress", "state", "deliverBy"]}}
+      },
+      {
+        "model": "Driver",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "name": "string", "phone": "phone", "vehicle": {"values": ["BIKE", "CAR", "VAN"]}, "onShift": "boolean=false", "lastLat": "int?", "lastLng": "int?", "latE6": "int?", "lngE6": "int?", "lastSeenAt": "datetime?"},
+        "system": ["lastLat", "lastLng", "latE6", "lngE6", "lastSeenAt"],
+        "api": {"list": "DISPATCHER|ADMIN|DRIVER", "detail": "DISPATCHER|ADMIN|DRIVER", "create": "DISPATCHER|ADMIN", "update": "DISPATCHER|ADMIN|DRIVER"},
+        "ui": {"list": ["name", "phone", "vehicle", "onShift", "lastSeenAt"], "form": ["name", "phone", "vehicle", "onShift"], "search": ["name", "phone"]},
+        "detail": {"include": {"jobs": ["reference", "dropoffAddress", "state", "deliverBy"]}}
+      },
+      {
+        "model": "Job",
+        "audit": "log",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "jobs"},
+          "pickupAddress": "string",
+          "pickupLat": "int?",
+          "pickupLng": "int?",
+          "latE6": "int?",
+          "lngE6": "int?",
+          "dropoffAddress": "string",
+          "recipientName": "string",
+          "recipientPhone": "phone?",
+          "parcelNotes": "text?",
+          "priority": {"values": ["STANDARD", "URGENT"], "default": "STANDARD"},
+          "deliverBy": "datetime",
+          "driver": {"relation": "Driver", "onDelete": "SetNull", "optional": true, "inverse": "jobs"},
+          "price": "money?",
+          "proofPhoto": "image?",
+          "recipientSignature": "signature?",
+          "deliveredAt": "datetime?",
+          "pickedUpAt": "datetime?",
+          "failedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "failureNote": "text?",
+          "cancelReason": "text?",
+          "reassignNote": "text?",
+          "atRisk": "boolean=false"
+        },
+        "system": ["reference", "deliveredAt", "pickedUpAt", "failedAt", "cancelledAt", "atRisk"],
+        "numbering": {"field": "reference", "prefix": "RR-", "pad": 5, "start": 10001},
+        "api": {"list": "DISPATCHER|DRIVER|ADMIN", "detail": "DISPATCHER|DRIVER|ADMIN", "create": "DISPATCHER|ADMIN", "update": "DISPATCHER|ADMIN"},
+        "attachments": true,
+        "ui": {
+          "list": ["reference", "customer", "dropoffAddress", "priority", "state", "driver", "deliverBy", "atRisk"],
+          "form": ["customer", "pickupAddress", "dropoffAddress", "recipientName", "recipientPhone", "parcelNotes", "priority", "deliverBy", "price"],
+          "search": ["reference", "recipientName", "dropoffAddress"],
+          "dateField": "deliverBy"
+        }
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "instrument-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "RouteRelay", "tagline": "Every parcel handed on, on time", "logoIcon": "Truck"},
+    "design": {
+      "colors": {"background": "#E2E9E4", "foreground": "#10263A", "primary": "#A81F06", "primaryForeground": "#FFFFFF", "card": "#F6F9F7", "muted": "#D0D9D3", "mutedForeground": "#46535D", "accent": "#A81F06", "border": "#AEBBB4", "dark": {
+        "background": "#0F1B26",
+        "foreground": "#F3EFE8",
+        "primary": "#FF6A45",
+        "primaryForeground": "#1A0A04",
+        "card": "#172634",
+        "muted": "#213343",
+        "mutedForeground": "#A9B7C4",
+        "accent": "#FF7A57",
+        "border": "#2E4256"
+      }},
+      "typography": {"heading": "abril-fatface", "body": "instrument-sans", "headingWeight": 400, "headingCase": "normal", "headingTracking": "normal", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "none", "radius": "xl"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"pillButton": "rounded-full bg-primary text-primary-foreground font-medium px-4 py-2.5", "pillButtonAlt": "rounded-full bg-background text-foreground font-medium px-4 py-2.5 border border-border", "chipPlate": "rounded-full bg-muted text-foreground font-medium px-4 py-3 text-sm", "chipActive": "rounded-full bg-primary text-primary-foreground font-medium px-4 py-3 text-sm", "liftCard": "rounded-2xl bg-card border border-border p-5", "featuredCard": "rounded-2xl bg-primary text-primary-foreground p-6", "routeRow": "flex items-center justify-between gap-4 py-3 border-b border-border", "fieldBox": "rounded-lg border border-foreground bg-background px-3 py-3", "blackBand": "bg-foreground text-background py-12", "billboardTitle": "text-display font-normal tracking-tight", "floatingControl": "rounded-full bg-foreground text-background p-3.5", "dispatchSlip": "rounded-2xl bg-card border-2 border-foreground p-5", "lateStamp": "rounded-full bg-primary text-primary-foreground font-bold uppercase text-xs px-3 py-1", "nextJobBlock": "rounded-3xl bg-foreground text-background p-6", "handoffRow": "flex items-center justify-between gap-4 py-3 border-b-2 border-border", "perforatedEdge": "border-t-2 border-dashed border-border pt-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {"title": "font-normal"}},
+        "card": {"variant": "overlay", "parts": {"root": "bg-card border border-border", "title": "font-normal"}},
+        "status": {"variant": "pill"},
+        "dataTable": {"variant": "cards", "parts": {"card": "border border-border bg-card", "number": "font-bold"}},
+        "tabs": {"variant": "vertical", "parts": {"tab": "font-bold"}},
+        "calendar": {"variant": "agenda", "parts": {"day": "border border-border", "header": "font-bold"}},
+        "gallery": {"variant": "single", "parts": {"tile": "border border-border", "caption": "text-muted-foreground"}},
+        "schedule": {"variant": "cards", "parts": {"event": "bg-card border border-border", "laneHead": "font-bold"}},
+        "map": {"variant": "split", "parts": {
+          "pin": "bg-primary text-primary-foreground",
+          "item": "border border-border bg-card"
+        }},
+        "chart": {"variant": "split", "parts": {"bar": "fill-primary", "header": "font-bold"}},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "name", "parts": {"wordmark": "text-foreground font-normal"}},
+        "navLinks": {"variant": "tabs", "parts": {"link": "text-foreground font-bold"}},
+        "accountMenu": {"variant": "face", "parts": {"face": "bg-primary text-primary-foreground font-normal"}, "face": "square", "panel": "sheet", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground font-bold"}},
+        "board": {"variant": "columns", "parts": {"column": "bg-muted", "card": "bg-card border border-border"}},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary", "group": "font-bold"}},
+        "attachments": {"variant": "dropzone", "parts": {
+          "zone": "border-2 border-dashed border-foreground",
+          "chip": "bg-muted font-bold"
+        }},
+        "notificationCenter": {"variant": "feed", "parts": {"item": "border border-border bg-card", "kind": "text-primary font-bold"}},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"root": "bg-foreground text-background"}},
+        "signaturePad": {"variant": "line", "parts": {"frame": "border-2 border-foreground bg-card", "baseline": "border-primary"}}
+      },
+      "page": {"wide": "max-w-[1136px] mx-auto px-4 sm:px-6", "narrow": "max-w-2xl mx-auto px-4 sm:px-6"},
+      "density": "compact",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"ADMIN": "admin-home", "DISPATCHER": "live-map", "DRIVER": "next-job"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 sm:px-6 py-4 border-b-2 border-foreground", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-dashed border-border px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "smallPrint", "note": "Dispatch desk and driver app for RouteRelay couriers."}
+          ]}
+        ]
+      }},
+      "dispatch": {"layout": "console", "access": "DISPATCHER|ADMIN", "basePath": "/dispatch", "home": "live-map", "menu": "dispatch", "chrome": {
+        "frame": "tabs",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "max-w-[1136px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-4 h-14", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "span", "class": "hidden sm:inline text-xs uppercase tracking-widest text-muted-foreground font-medium", "text": "Dispatch desk"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "signedOut": "button"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[1136px] mx-auto px-4 sm:px-6", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "dispatch", "phone": "scroll", "label": "Dispatch sections"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-border mt-12", "children": [
+            {"el": "div", "class": "max-w-[1136px] mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+              {"el": "span", "text": "RouteRelay dispatch desk · jobs flagged red need you first"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "driver": {"layout": "console", "access": "DRIVER", "basePath": "/driver", "home": "next-job", "menu": "driver", "chrome": {
+        "frame": "tabs",
+        "class": "bg-background text-foreground",
+        "main": "pb-10",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "span", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "On the road"}
+              ]},
+              {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button", "theme": true}
+            ]},
+            {"el": "navLinks", "variant": "tabs", "menu": "driver", "phone": "scroll", "label": "Your run", "class": "px-2"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-border px-4 py-3 flex items-center justify-between gap-3 text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Problem on the road? Phone the office."},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-home", "menu": "admin", "chrome": {
+        "frame": "tabs",
+        "class": "bg-background text-foreground",
+        "main": "pb-12",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b-2 border-foreground", "children": [
+            {"el": "div", "class": "max-w-[1136px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-4 py-3", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "span", "class": "@lateStamp", "text": "Admin"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[1136px] mx-auto px-4 sm:px-6", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "admin", "phone": "scroll", "label": "Admin sections"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-border", "children": [
+            {"el": "div", "class": "max-w-[1136px] mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+              {"el": "span", "text": "RouteRelay admin desk · signed in as {$user.fullName}"},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "DISPATCHER|ADMIN", "page": "dispatch-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {
+        "ADMIN": [{"label": "Company settings", "page": "admin-settings", "icon": "Building2"}],
+        "DISPATCHER": [
+          {"label": "Your details", "page": "dispatch-profile", "icon": "IdCard"},
+          {"label": "Alerts", "page": "dispatch-inbox", "icon": "BellRing"}
+        ],
+        "DRIVER": [{"label": "Your details and shift", "page": "driver-profile", "icon": "Truck"}]
+      }
+    }},
+    "footer": {"note": "© RouteRelay"},
+    "menus": {
+      "dispatch": [
+        {"label": "Dispatch", "items": [
+          {"label": "Live map", "page": "live-map", "icon": "MapPinned"},
+          {"label": "Queue", "page": "queue", "icon": "ListTodo", "badge": {"entity": "Job", "states": ["UNASSIGNED", "FAILED"]}},
+          {"label": "All jobs", "page": "jobs", "icon": "PackageSearch"},
+          {"label": "New job", "page": "new-job", "icon": "PackagePlus"},
+          {"label": "Customers", "page": "customers", "icon": "Contact"},
+          {"label": "Drivers", "page": "drivers", "icon": "Bike"},
+          {"label": "Today", "page": "daily-summary", "icon": "CalendarCheck"},
+          {"label": "Per driver", "page": "driver-weekly", "icon": "ChartColumn"},
+          {"label": "Run times", "page": "delivery-times", "icon": "Timer"}
+        ]}
+      ],
+      "driver": [
+        {"label": "My run", "items": [
+          {"label": "Next job", "page": "next-job", "icon": "Navigation"},
+          {"label": "My jobs", "page": "my-jobs", "icon": "ListChecks"},
+          {"label": "History", "page": "history", "icon": "History"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Admin", "items": [
+          {"label": "Overview", "page": "admin-home", "icon": "Gauge"},
+          {"label": "Live map", "page": "live-map", "icon": "MapPinned"},
+          {"label": "All jobs", "page": "jobs", "icon": "PackageSearch"},
+          {"label": "Customers", "page": "customers", "icon": "Contact"},
+          {"label": "Drivers", "page": "drivers", "icon": "Bike"},
+          {"label": "Today", "page": "daily-summary", "icon": "CalendarCheck"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Customer": {"name": "Customer", "plural": "Customers", "icon": "Contact"}, "Driver": {"name": "Driver", "plural": "Drivers", "icon": "Bike"}, "Job": {"name": "Delivery job", "plural": "Delivery jobs", "icon": "Package"}},
+      "states": {"jobFlow": {
+        "UNASSIGNED": {"text": "Unassigned", "tone": "warning", "icon": "CircleDashed"},
+        "ASSIGNED": {"text": "Assigned", "tone": "info", "icon": "UserCheck"},
+        "PICKED_UP": {"text": "Picked up", "tone": "primary", "icon": "PackageCheck"},
+        "DELIVERED": {"text": "Delivered", "tone": "success", "icon": "CircleCheck"},
+        "FAILED": {"text": "Failed", "tone": "danger", "icon": "TriangleAlert"},
+        "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}
+      }},
+      "enums": {
+        "Driver.vehicle": {"BIKE": {"text": "Bike", "icon": "Bike"}, "CAR": {"text": "Car", "icon": "Car"}, "VAN": {"text": "Van", "icon": "Truck"}},
+        "Job.priority": {"STANDARD": {"text": "Standard"}, "URGENT": {"text": "Urgent", "icon": "Zap"}}
+      },
+      "fields": {"Job.deliverBy": "Deliver by", "Job.atRisk": "At risk", "Job.proofPhoto": "Proof of delivery", "Driver.onShift": "On shift"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center md:justify-end px-4 py-10 sm:px-10", "children": [
+          {"el": "img", "src": "unsplash:1586528116311-ad8dd3c8310d", "alt": "Parcels stacked and labelled for the day's runs", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "relative w-full max-w-md @dispatchSlip bg-card p-6 sm:p-8", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "use", "view": "relayMark"}, {"el": "brand", "variant": "name"}]},
+            {"el": "p", "class": "mt-6 text-xs font-semibold uppercase tracking-widest text-muted-foreground", "text": "Office and road"},
+            {"el": "h1", "class": "text-title font-normal tracking-tight mt-2", "text": "Pick up where the last shift handed over."},
+            {"el": "p", "class": "mt-3 text-base text-muted-foreground", "text": "Dispatchers open the live map. Drivers go straight to their next job."},
+            {"el": "div", "class": "@perforatedEdge mt-6", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-5", "children": [
+                {"el": "field", "name": "email", "label": "Work email", "placeholder": "you@routerelay.dev", "autoComplete": "email", "class": "text-lg"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password", "class": "text-lg"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@pillButton w-full text-lg py-4", "text": "Sign in", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "p", "class": "mt-5 text-sm text-muted-foreground", "text": "No account yet? Ask the office to set you up."}
+          ]}
+        ]}
+      ]},
+      {"id": "live-map", "surface": "dispatch", "path": "/dispatch", "title": "Live map", "roles": "DISPATCHER|ADMIN", "layout": "wide", "query": {"driver": "string"}, "load": {"picked": {"entity": "Driver", "by": {"id": "$query.driver"}, "live": 10}}, "view": [
+        {"el": "div", "class": "flex items-end justify-between gap-4 pt-6", "children": [
+          {"el": "pageHeader", "eyebrow": "Dispatch desk", "title": "Who is out, and what is waiting", "lead": "Red pins and slips are late or failed. Deal with those first."},
+          {"el": "use", "view": "relayMark"}
+        ]},
+        {"el": "launcher", "variant": "tiles", "class": "mt-4"},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-xs uppercase tracking-widest font-medium text-muted-foreground mb-3", "text": "Needs you now"},
+          {"el": "div", "class": "grid gap-3 sm:grid-cols-2 lg:grid-cols-4", "children": [
+            {"el": "each", "source": {"entity": "Job", "filter": {"state": ["FAILED"]}, "sort": "deliverBy:asc", "limit": 2}, "as": "j", "live": 15, "children": [
+              {"el": "a", "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "class": "@dispatchSlip block border-primary", "children": [
+                {"el": "span", "class": "@lateStamp", "text": "Failed"},
+                {"el": "strong", "class": "block mt-3 text-2xl font-bold", "text": "{$j.reference}"},
+                {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$j.dropoffAddress}"},
+                {"el": "span", "class": "block @perforatedEdge mt-3 text-sm", "text": "Due {time:$j.deliverBy} · {$j.driver}"}
+              ]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Job", "filter": {"state": ["UNASSIGNED", "ASSIGNED"], "where": {"atRisk": true}}, "sort": "deliverBy:asc", "limit": 2},
+              "as": "r",
+              "live": 15,
+              "children": [
+                {"el": "a", "to": {"page": "job-detail", "params": {"id": "$r.id"}}, "class": "@dispatchSlip block", "children": [
+                  {"el": "span", "class": "@lateStamp", "text": "At risk"},
+                  {"el": "strong", "class": "block mt-3 text-2xl font-bold", "text": "{$r.reference}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$r.dropoffAddress}"},
+                  {"el": "span", "class": "block @perforatedEdge mt-3 text-sm font-bold text-primary", "text": "Due {time:$r.deliverBy}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-6 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "text-title mb-3", "text": "Drivers on shift"},
+            {"el": "map", "source": {"entity": "Driver", "filter": {"where": {"onShift": true}}, "limit": 50}, "lat": "latE6", "lng": "lngE6", "scale": 1000000, "live": 10, "height": "h-[32rem]", "zoom": 12, "as": "d", "title": "{$d.name}", "subtitle": "{$d.vehicle} · seen {relative:$d.lastSeenAt}"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title mb-3", "text": "Jobs not yet assigned"},
+            {"el": "map", "source": {"entity": "Job", "filter": {"state": ["UNASSIGNED", "FAILED"]}, "limit": 100}, "lat": "latE6", "lng": "lngE6", "scale": 1000000, "live": 15, "height": "h-[32rem]", "zoom": 12, "as": "u", "title": "{$u.reference}", "subtitle": "{$u.dropoffAddress} · due {time:$u.deliverBy}"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-10 rounded-2xl", "children": [
+          {"el": "h2", "class": "text-title", "text": "Move a driver's jobs"},
+          {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Pick the driver who has broken down or run late, tick their jobs, then reassign them to someone on shift."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-wrap gap-2 mt-4",
+            "source": {"entity": "Driver", "filter": {"where": {"onShift": true}}, "sort": "name:asc", "limit": 30},
+            "as": "p",
+            "children": [
+              {"el": "a", "to": {"page": "live-map", "query": {"driver": "$p.id"}}, "class": "@chipPlate", "classIf": [{"when": {"$p.id": "$query.driver"}, "class": "@chipActive"}], "text": "{$p.name} · {$p.vehicle}"}
+            ],
+            "empty": [
+              {"el": "p", "class": "text-sm", "text": "Nobody is on shift yet. Drivers start their shift from their phone."}
+            ]
+          },
+          {"el": "div", "class": "mt-6", "when": {"$query.driver": {"isNull": false}}, "children": [
+            {"el": "p", "class": "font-bold text-lg mb-3", "text": "{$page.picked.name}'s open jobs"},
+            {
+              "el": "dataTable",
+              "source": {
+                "entity": "Job",
+                "filter": {"state": ["ASSIGNED", "PICKED_UP", "FAILED"], "where": {"driver": "$query.driver"}},
+                "sort": "deliverBy:asc"
+              },
+              "as": "j",
+              "columns": [
+                {"label": "Reference", "value": "{$j.reference}"},
+                {"label": "Drop-off", "value": "{$j.dropoffAddress}", "hide": "sm"},
+                {"label": "Deliver by", "value": "{time:$j.deliverBy}"},
+                {"label": "Status", "status": "$j.state"}
+              ],
+              "to": {"page": "job-detail", "params": {"id": "$j.id"}},
+              "select": true,
+              "bulk": [
+                {"label": "Reassign (not yet picked up)", "transition": "assign"},
+                {"label": "Reassign (picked up or failed)", "transition": "reassign"}
+              ],
+              "empty": "This driver has no open jobs.",
+              "caption": "Open jobs for the chosen driver"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "queue", "surface": "dispatch", "path": "/dispatch/queue", "title": "Dispatch queue", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "relayMark"},
+        {"el": "pageHeader", "eyebrow": "Dispatch", "title": "What needs you now", "lead": "New jobs waiting for a driver, parcels that came back, and runs about to be late.", "actions": [{"label": "New job", "to": "new-job", "icon": "PackagePlus"}]},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "text-xs font-semibold uppercase tracking-widest text-primary", "text": "Could not deliver"},
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["FAILED"]}, "sort": "failedAt:asc", "limit": 50},
+            "as": "f",
+            "live": 15,
+            "tag": "div",
+            "class": "mt-3 grid gap-4 md:grid-cols-2",
+            "children": [
+              {"el": "article", "class": "@dispatchSlip", "children": [
+                {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+                  {"el": "a", "class": "min-w-0", "to": {"page": "job-detail", "params": {"id": "$f.id"}}, "children": [
+                    {"el": "strong", "class": "block text-2xl font-bold", "text": "{$f.reference}"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$f.dropoffAddress} · {$f.driver}"}
+                  ]},
+                  {"el": "div", "children": [{"el": "status", "value": "$f.state"}]}
+                ]},
+                {"el": "blockquote", "class": "mt-3 text-lg leading-snug", "text": "“{$f.failureNote}”"},
+                {"el": "div", "class": "@perforatedEdge mt-4 flex items-center justify-between gap-3", "children": [
+                  {"el": "time", "class": "text-sm font-semibold", "text": "Due {time:$f.deliverBy}"},
+                  {"el": "rowActions", "record": "$f", "variant": "inline", "shown": 2}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "mt-3 text-muted-foreground", "text": "No failed deliveries. When a driver can't hand a parcel over, it lands here with their note."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10 border-t-2 border-foreground pt-6", "children": [
+          {"el": "h2", "class": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "text": "Running late"},
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["UNASSIGNED", "ASSIGNED"], "where": {"atRisk": true}}, "sort": "deliverBy:asc", "limit": 50},
+            "as": "r",
+            "live": 15,
+            "tag": "div",
+            "class": "mt-2",
+            "children": [
+              {"el": "div", "class": "@handoffRow", "children": [
+                {"el": "a", "class": "min-w-0", "to": {"page": "job-detail", "params": {"id": "$r.id"}}, "children": [
+                  {"el": "strong", "class": "block font-bold", "text": "{$r.reference} · {$r.recipientName}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground truncate", "text": "{$r.pickupAddress} → {$r.dropoffAddress}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3 shrink-0", "children": [
+                  {"el": "time", "class": "text-xl font-bold text-primary", "text": "{time:$r.deliverBy}"},
+                  {"el": "rowActions", "record": "$r", "variant": "inline", "shown": 1}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "py-3 text-muted-foreground", "text": "Nothing is running late. A job shows here when it isn't picked up 30 minutes before it's due."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10 border-t-2 border-dashed border-border pt-6", "children": [
+          {"el": "h2", "class": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "text": "Waiting for a driver"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Job", "filter": {"state": ["UNASSIGNED"]}, "sort": "deliverBy:asc", "limit": 100},
+            "as": "u",
+            "columns": [
+              {"label": "Reference", "value": "{$u.reference}"},
+              {"label": "Deliver by", "value": "{time:$u.deliverBy}"},
+              {"label": "Drop-off", "value": "{$u.dropoffAddress}", "hide": "sm"},
+              {"label": "Customer", "value": "{$u.customer}", "hide": "md"},
+              {"label": "Priority", "value": "{$u.priority}"}
+            ],
+            "to": {"page": "job-detail", "params": {"id": "$u.id"}},
+            "rowActions": ["moves"],
+            "empty": "Every job has a driver. New jobs typed in from calls and emails wait here until assigned.",
+            "caption": "Unassigned jobs"
+          }
+        ]}
+      ]},
+      {"id": "jobs", "surface": "dispatch", "path": "/dispatch/jobs", "title": "All jobs", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every delivery job, with what is out and what is late.", "actions": [{"label": "New job", "to": "new-job", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Job",
+          "titleField": "reference",
+          "fields": ["customer", "dropoffAddress", "priority"],
+          "image": "proofPhoto",
+          "rowLink": {"page": "job-detail"},
+          "sort": "deliverBy:desc"
+        }}
+      ]},
+      {"id": "job-detail", "surface": "dispatch", "path": "/dispatch/jobs/[id]", "title": "Job {$page.job.reference}", "roles": "DISPATCHER|ADMIN", "layout": "wide", "load": {"job": {"entity": "Job", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "jobs", "label": "All jobs"},
+          "eyebrow": "Dispatch slip",
+          "title": "{$page.job.reference}",
+          "lead": "For {$page.job.customer} · deliver by {datetime:$page.job.deliverBy}",
+          "actions": [
+            {"label": "Edit job", "to": {"page": "edit-job", "params": {"id": "$page.job.id"}}, "icon": "PencilLine", "variant": "outline"}
+          ],
+          "children": [{"el": "div", "children": [{"el": "status", "value": "$page.job.state", "size": "lg"}]}]
+        },
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]", "children": [
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "article", "class": "@dispatchSlip space-y-5", "children": [
+              {"el": "use", "view": "tearSlip"},
+              {"el": "div", "class": "flex flex-wrap items-start justify-between gap-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "Drop-off"},
+                  {"el": "h2", "class": "text-title font-semibold leading-tight", "text": "{$page.job.dropoffAddress}"},
+                  {"el": "p", "class": "mt-1 text-muted-foreground", "text": "For {$page.job.recipientName}"}
+                ]},
+                {"el": "div", "class": "text-right", "children": [
+                  {"el": "p", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "Deliver by"},
+                  {"el": "p", "class": "text-3xl font-bold tabular-nums", "text": "{time:$page.job.deliverBy}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{date:$page.job.deliverBy}"},
+                  {"el": "span", "class": "@lateStamp mt-2 inline-block", "text": "At risk", "when": {"$page.job.atRisk": true}},
+                  {"el": "span", "class": "@lateStamp mt-2 inline-block", "text": "Urgent", "when": {"$page.job.priority": "URGENT"}}
+                ]}
+              ]},
+              {"el": "div", "class": "@perforatedEdge", "children": [
+                {"el": "facts", "variant": "list", "items": [
+                  {"label": "Pickup", "value": "{$page.job.pickupAddress}", "icon": "PackageOpen"},
+                  {"label": "Recipient", "value": "{$page.job.recipientName}", "icon": "User"},
+                  {"label": "Recipient phone", "value": "{$page.job.recipientPhone}", "icon": "Phone"},
+                  {"label": "Customer", "value": "{$page.job.customer}", "icon": "Contact"},
+                  {"label": "Driver", "value": "{$page.job.driver}", "icon": "Bike"},
+                  {"label": "Price", "value": "{money:$page.job.price}", "icon": "Banknote"}
+                ]}
+              ]},
+              {"el": "div", "class": "@perforatedEdge", "when": {"$page.job.parcelNotes": {"isNull": false}}, "children": [
+                {"el": "p", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "Parcel notes"},
+                {"el": "p", "class": "mt-1 whitespace-pre-line", "text": "{$page.job.parcelNotes}"}
+              ]},
+              {"el": "div", "class": "rounded-xl bg-primary p-4 text-primary-foreground", "when": {"$page.job.failureNote": {"isNull": false}}, "children": [
+                {"el": "p", "class": "text-xs font-bold uppercase tracking-widest", "text": "Driver's note"},
+                {"el": "p", "class": "mt-1 font-medium", "text": "{$page.job.failureNote}"}
+              ]}
+            ]},
+            {"el": "section", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Next move"},
+              {
+                "el": "form",
+                "class": "@liftCard",
+                "when": {"$page.job.state": ["UNASSIGNED", "ASSIGNED"]},
+                "action": {"transition": "jobFlow.assign", "record": "$page.job"},
+                "fields": [
+                  {"name": "driver", "label": "Driver on shift", "hint": "Only drivers on shift can take a job."}
+                ],
+                "submit": "Assign to driver"
+              },
+              {
+                "el": "form",
+                "class": "@liftCard",
+                "when": {"$page.job.state": ["PICKED_UP", "FAILED"]},
+                "action": {"transition": "jobFlow.reassign", "record": "$page.job"},
+                "fields": [
+                  {"name": "driver", "label": "New driver"},
+                  {"name": "reason", "label": "Reason", "hint": "Optional, e.g. van broke down."}
+                ],
+                "submit": "Reassign"
+              },
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "button", "class": "@pillButtonAlt", "action": {"transition": "jobFlow.fail", "record": "$page.job"}, "text": "Could not deliver", "pendingText": "Saving…"},
+                {"el": "button", "class": "@pillButtonAlt", "action": {"transition": "jobFlow.cancel", "record": "$page.job"}, "text": "Cancel job", "pendingText": "Cancelling…"}
+              ]}
+            ]},
+            {"el": "section", "class": "space-y-3 border-t-2 border-border pt-6", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "job", "workflow": "jobFlow"}}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@liftCard space-y-3", "children": [
+              {"el": "p", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "Proof of delivery"},
+              {"el": "img", "class": "w-full rounded-xl object-cover", "src": "{$page.job.proofPhoto.url}", "alt": "Parcel at the door for {$page.job.reference}", "width": 320, "when": {"$page.job.proofPhoto": {"isNull": false}}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "No photo yet. The driver takes one at the door when they mark it delivered.", "when": {"$page.job.proofPhoto": {"isNull": true}}},
+              {"el": "p", "class": "text-sm font-medium", "text": "Delivered {datetime:$page.job.deliveredAt}", "when": {"$page.job.deliveredAt": {"isNull": false}}}
+            ]},
+            {"el": "div", "class": "@liftCard space-y-3", "children": [
+              {"el": "signaturePad", "record": "$page.job", "field": "recipientSignature", "readOnly": true, "label": "Recipient signature", "hint": "Not needed to deliver: only shown when one is on file."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "new-job", "surface": "dispatch", "path": "/dispatch/jobs/new", "title": "New job", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "queue", "label": "Dispatch queue"}, "lead": "Type in a job while the customer is on the line."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Type in a job while the customer is on the line."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Job",
+              "mode": "create",
+              "fields": ["customer", "pickupAddress", "dropoffAddress", "recipientName", "recipientPhone", "parcelNotes", "priority", "deliverBy", "price"],
+              "onSuccess": {"page": "queue"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "edit-job", "surface": "dispatch", "path": "/dispatch/jobs/[id]/edit", "title": "Edit job", "roles": "DISPATCHER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Job", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "queue", "label": "Dispatch queue"}, "lead": "Fix details before the driver reaches the door."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Fix details before the driver reaches the door."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Job",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["customer", "pickupAddress", "dropoffAddress", "recipientName", "recipientPhone", "parcelNotes", "priority", "deliverBy", "price"],
+              "onSuccess": {"page": "queue"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "customers", "surface": "dispatch", "path": "/dispatch/customers", "title": "Customers", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Businesses and people who book deliveries.", "actions": [{"label": "New customer", "to": "customer-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Customer",
+          "titleField": "name",
+          "fields": ["phone", "email", "defaultPickupAddress"],
+          "rowLink": {"page": "customer-detail"}
+        }}
+      ]},
+      {"id": "customer-detail", "surface": "dispatch", "path": "/dispatch/customers/[id]", "title": "{$page.c.name}", "roles": "DISPATCHER|ADMIN", "layout": "wide", "load": {"c": {"entity": "Customer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "All customers"}, "eyebrow": "Customer", "title": "{$page.c.name}", "actions": [
+          {"label": "Book a job", "to": "new-job", "icon": "PackagePlus"},
+          {"label": "Edit details", "to": {"page": "customer-edit", "params": {"id": "$page.c.id"}}, "variant": "outline", "icon": "Pencil"}
+        ]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3 mt-6", "children": [
+          {"el": "article", "class": "@dispatchSlip", "children": [
+            {"el": "use", "view": "tearSlip"},
+            {"el": "p", "class": "text-xs uppercase tracking-widest text-muted-foreground font-medium mt-3", "text": "Call on"},
+            {"el": "p", "class": "text-3xl font-bold mt-1", "children": [{"el": "a", "href": "#", "text": "{$page.c.phone}"}]},
+            {"el": "div", "class": "@perforatedEdge mt-5", "children": [
+              {"el": "facts", "record": "$page.c", "fields": ["email", "defaultPickupAddress"]}
+            ]}
+          ]},
+          {"el": "div", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "text-title mb-3", "text": "Their jobs"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Job", "filter": {"where": {"customer": "$page.c.id"}}, "sort": "deliverBy:desc"},
+              "as": "j",
+              "columns": [
+                {"label": "Reference", "value": "{$j.reference}"},
+                {"label": "Drop-off", "value": "{$j.dropoffAddress}", "hide": "sm"},
+                {"label": "Deliver by", "value": "{datetime:$j.deliverBy}"},
+                {"label": "Status", "status": "$j.state"}
+              ],
+              "to": {"page": "job-detail", "params": {"id": "$j.id"}},
+              "empty": "No jobs booked for this customer yet. Use Book a job when they next call.",
+              "caption": "Jobs for this customer",
+              "pageSize": 25
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "customer-new", "surface": "dispatch", "path": "/dispatch/customers/new", "title": "New customer", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "lead": "Save a caller so next time is one click."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Save a caller so next time is one click."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Customer",
+              "mode": "create",
+              "fields": ["name", "phone", "email", "defaultPickupAddress"],
+              "onSuccess": {"page": "customers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "customer-edit", "surface": "dispatch", "path": "/dispatch/customers/[id]/edit", "title": "Edit customer", "roles": "DISPATCHER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Customer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "lead": "Keep contact details current."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Keep contact details current."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Customer",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "phone", "email", "defaultPickupAddress"],
+              "onSuccess": {"page": "customers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "drivers", "surface": "dispatch", "path": "/dispatch/drivers", "title": "Drivers", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your drivers, their vehicles and who is on shift.", "actions": [{"label": "New driver", "to": "driver-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Driver",
+          "titleField": "name",
+          "fields": ["phone", "vehicle", "onShift"],
+          "rowLink": {"page": "driver-detail"}
+        }}
+      ]},
+      {"id": "driver-detail", "surface": "dispatch", "path": "/dispatch/drivers/[id]", "title": "{$page.driver.name}", "roles": "DISPATCHER|ADMIN", "layout": "wide", "load": {"driver": {"entity": "Driver", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "pageHeader", "back": {"to": "drivers", "label": "All drivers"}, "eyebrow": "Driver", "title": "{$page.driver.name}", "lead": "{$page.driver.vehicle} · {$page.driver.phone}", "actions": [
+          {"label": "Edit driver", "to": {"page": "driver-edit", "params": {"id": "$page.driver.id"}}, "icon": "PencilLine", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]", "children": [
+          {"el": "div", "class": "@nextJobBlock space-y-4", "children": [
+            {"el": "p", "class": "text-xs font-medium uppercase tracking-widest opacity-80", "text": "Shift"},
+            {"el": "p", "class": "text-3xl font-bold", "text": "On shift", "when": {"$page.driver.onShift": true}},
+            {"el": "p", "class": "text-3xl font-bold", "text": "Off shift", "when": {"$page.driver.onShift": false}},
+            {"el": "p", "class": "text-sm opacity-80", "text": "Last seen {relative:$page.driver.lastSeenAt}", "when": {"$page.driver.lastSeenAt": {"isNull": false}}},
+            {"el": "p", "class": "text-sm opacity-80", "text": "No position reported yet.", "when": {"$page.driver.lastSeenAt": {"isNull": true}}},
+            {"el": "a", "class": "@pillButton inline-block", "href": "tel:{$page.driver.phone}", "text": "Call {$page.driver.phone}"}
+          ]},
+          {"el": "div", "class": "@liftCard p-0 overflow-hidden", "children": [
+            {"el": "map", "points": "$page.driver", "lat": "latE6", "lng": "lngE6", "scale": 1000000, "height": "h-72", "zoom": 13, "as": "d", "title": "{$d.name}"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 space-y-4 border-t-2 border-border pt-6", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Jobs on {$page.driver.name}'s run"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Job", "filter": {"where": {"driver": "$page.driver"}}, "sort": "deliverBy:asc", "limit": 50},
+            "as": "j",
+            "caption": "Jobs for this driver",
+            "columns": [
+              {"label": "Reference", "value": "{$j.reference}"},
+              {"label": "Drop-off", "value": "{$j.dropoffAddress}", "hide": "sm"},
+              {"label": "Deliver by", "value": "{datetime:$j.deliverBy}"},
+              {"label": "Status", "status": "$j.state"}
+            ],
+            "to": {"page": "job-detail", "params": {"id": "$j.id"}},
+            "empty": "No jobs on this driver yet. Assign one from the queue or the live map."
+          }
+        ]}
+      ]},
+      {"id": "driver-new", "surface": "dispatch", "path": "/dispatch/drivers/new", "title": "New driver", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "drivers", "label": "Drivers"}, "lead": "Add someone to the roster."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add someone to the roster."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Driver",
+              "mode": "create",
+              "fields": ["name", "phone", "vehicle", "onShift"],
+              "onSuccess": {"page": "drivers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "driver-edit", "surface": "dispatch", "path": "/dispatch/drivers/[id]/edit", "title": "Edit driver", "roles": "DISPATCHER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Driver", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "drivers", "label": "Drivers"}, "lead": "Keep the roster correct."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Keep the roster correct."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Driver",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "phone", "vehicle", "onShift"],
+              "onSuccess": {"page": "drivers"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "daily-summary", "surface": "dispatch", "path": "/dispatch/reports/daily", "title": "Daily summary", "roles": "DISPATCHER|ADMIN", "layout": "narrow", "view": [
+        {"el": "use", "view": "relayMark"},
+        {"el": "pageHeader", "eyebrow": "Reports · today", "title": "How today is going"},
+        {"el": "div", "class": "text-title font-normal leading-snug text-foreground", "children": [
+          "So far today ",
+          {"el": "strong", "class": "font-bold", "children": [
+            {"el": "stat", "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "period": "today"}}
+          ]},
+          " parcels have been handed over at the door, ",
+          {"el": "strong", "class": "font-bold text-primary", "children": [
+            {"el": "stat", "source": {"entity": "Job", "filter": {"state": ["FAILED"]}, "period": "today"}}
+          ]},
+          " could not be delivered and ",
+          {"el": "strong", "class": "font-bold text-primary", "children": [
+            {"el": "stat", "source": {
+              "entity": "Job",
+              "filter": {"state": ["UNASSIGNED", "ASSIGNED"], "where": {"atRisk": true}},
+              "period": "today"
+            }}
+          ]},
+          " are running late — not picked up with half an hour to go."
+        ]},
+        {"el": "p", "class": "text-sm text-muted-foreground mt-3", "text": "Counted over jobs due today, by their deliver-by time."},
+        {"el": "section", "class": "mt-10 border-t-2 border-foreground pt-6", "children": [
+          {"el": "h2", "class": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "text": "Could not deliver"},
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["FAILED"]}, "range": {"days": 1}, "sort": "deliverBy:asc", "limit": 50},
+            "as": "j",
+            "live": 30,
+            "tag": "div",
+            "class": "mt-2",
+            "children": [
+              {"el": "a", "class": "@handoffRow", "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "children": [
+                {"el": "span", "class": "min-w-0", "children": [
+                  {"el": "strong", "class": "block text-lg font-bold", "text": "{$j.reference} · {$j.recipientName}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground truncate", "text": "{$j.failureNote}"}
+                ]},
+                {"el": "span", "class": "text-right shrink-0", "children": [
+                  {"el": "span", "class": "@lateStamp", "text": "Failed"},
+                  {"el": "time", "class": "block text-sm font-semibold mt-1", "text": "{time:$j.deliverBy}"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "py-4 text-muted-foreground", "text": "Every parcel due today that left the depot has arrived. Nothing to chase here."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10 border-t-2 border-dashed border-border pt-6", "children": [
+          {"el": "h2", "class": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "text": "Running late"},
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["UNASSIGNED", "ASSIGNED"], "where": {"atRisk": true}}, "range": {"days": 1}, "sort": "deliverBy:asc", "limit": 50},
+            "as": "j",
+            "live": 30,
+            "tag": "div",
+            "class": "mt-2",
+            "children": [
+              {"el": "a", "class": "@handoffRow", "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "children": [
+                {"el": "span", "class": "min-w-0", "children": [
+                  {"el": "strong", "class": "block text-lg font-bold", "text": "{$j.reference} · {$j.dropoffAddress}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$j.driver}"}
+                ]},
+                {"el": "span", "class": "text-right shrink-0", "children": [
+                  {"el": "time", "class": "block text-2xl font-bold text-primary", "text": "{time:$j.deliverBy}"}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "py-4 text-muted-foreground", "text": "No job due today is behind. Late ones appear here half an hour before they are due."}
+            ]
+          }
+        ]},
+        {"el": "p", "class": "mt-10 text-sm", "children": [
+          {"el": "a", "class": "underline font-medium", "to": "queue", "text": "Open the dispatch queue to reassign or cancel"}
+        ]}
+      ]},
+      {"id": "driver-weekly", "surface": "dispatch", "path": "/dispatch/reports/drivers", "title": "Per driver", "roles": "DISPATCHER|ADMIN", "layout": "narrow", "view": [
+        {"el": "use", "view": "relayMark"},
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Deliveries per driver"},
+        {"el": "p", "class": "text-lede", "text": "Here is how the week went on the road, counted from every job marked delivered."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "delivered in the last 7 days", "entity": "Job", "state": ["DELIVERED"], "period": "7d", "compare": true},
+          {"label": "delivered in the last 30 days", "entity": "Job", "state": ["DELIVERED"], "period": "30d"},
+          {"label": "failed in the last 7 days", "entity": "Job", "state": ["FAILED"], "period": "7d"}
+        ]},
+        {"el": "section", "class": "mt-10 space-y-4 border-t-2 border-border pt-6", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "Who delivered what"},
+          {"el": "chart", "type": "bars", "group": "driver", "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "limit": 100}, "field": "count", "title": "Delivered jobs by driver"}
+        ]},
+        {"el": "section", "class": "mt-10 space-y-4 border-t-2 border-border pt-6", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "Week by week"},
+          {"el": "chart", "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "limit": 100}, "field": "count", "date": "deliveredAt", "by": "week", "periods": 8, "title": "Deliveries each week", "compare": true}
+        ]},
+        {"el": "section", "class": "mt-10 space-y-4 border-t-2 border-border pt-6", "children": [
+          {"el": "h2", "class": "text-xl font-semibold", "text": "Latest deliveries"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "sort": "deliveredAt:desc", "limit": 50},
+            "as": "j",
+            "caption": "Latest delivered jobs",
+            "columns": [
+              {"label": "Driver", "value": "{$j.driver}"},
+              {"label": "Reference", "value": "{$j.reference}"},
+              {"label": "Delivered", "value": "{datetime:$j.deliveredAt}", "align": "end"}
+            ],
+            "to": {"page": "job-detail", "params": {"id": "$j.id"}},
+            "empty": "No deliveries yet this week. They show here as drivers mark jobs delivered."
+          }
+        ]}
+      ]},
+      {"id": "delivery-times", "surface": "dispatch", "path": "/dispatch/reports/times", "title": "Delivery times", "roles": "DISPATCHER|ADMIN", "layout": "narrow", "view": [
+        {"el": "use", "view": "relayMark"},
+        {"el": "pageHeader", "eyebrow": "Reports · weekly", "title": "From van to doorstep"},
+        {"el": "div", "class": "text-title font-normal leading-snug", "children": [
+          "In the last seven days drivers handed over ",
+          {"el": "strong", "class": "font-bold", "children": [
+            {"el": "stat", "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "period": "7d"}}
+          ]},
+          " parcels. Below, each week's deliveries, then the time every recent run took from pickup to the door."
+        ]},
+        {"el": "section", "class": "mt-10 border-t-2 border-foreground pt-6", "children": [
+          {"el": "chart", "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "limit": 100}, "field": "count", "date": "deliveredAt", "by": "week", "periods": 8, "mark": "column", "title": "Parcels delivered each week", "compare": true}
+        ]},
+        {"el": "section", "class": "mt-10 border-t-2 border-dashed border-border pt-6", "children": [
+          {"el": "h2", "class": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "text": "Recent runs, pickup to delivery"},
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["DELIVERED"]}, "sort": "deliveredAt:desc", "limit": 20},
+            "as": "j",
+            "tag": "div",
+            "class": "mt-2",
+            "children": [
+              {"el": "a", "class": "@handoffRow", "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "let": {"mins": {"diff": ["$j.pickedUpAt", "$j.deliveredAt", "minutes"]}}, "children": [
+                {"el": "span", "class": "min-w-0", "children": [
+                  {"el": "strong", "class": "block font-bold", "text": "{$j.reference} · {$j.driver}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "Picked up {time:$j.pickedUpAt}, delivered {time:$j.deliveredAt} on {date:$j.deliveredAt}"}
+                ]},
+                {"el": "span", "class": "text-2xl font-bold shrink-0", "text": "{$mins} min"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "py-4 text-muted-foreground", "text": "No deliveries yet. Run times show here once drivers mark parcels delivered."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "dispatch-inbox", "surface": "dispatch", "path": "/dispatch/inbox", "title": "Alerts", "roles": "DISPATCHER|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "dispatch-profile", "surface": "dispatch", "path": "/dispatch/profile", "title": "Your details", "roles": "DISPATCHER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Dispatcher", "title": "Your details", "lead": "Your name and email as drivers and the office see them, your password, and how the desk looks on your screen."},
+        {"el": "section", "class": "@liftCard mt-6", "children": [
+          {"el": "dl", "class": "space-y-3", "children": [
+            {"el": "div", "class": "@routeRow", "children": [
+              {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Name"},
+              {"el": "dd", "class": "font-medium", "text": "{$user.fullName}"}
+            ]},
+            {"el": "div", "class": "@routeRow", "children": [
+              {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Email"},
+              {"el": "dd", "class": "font-medium", "text": "{$user.email}"}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-4", "children": [
+            {"el": "button", "action": "toggleTheme", "class": "@pillButtonAlt", "text": "Switch light or dark"}
+          ]}
+        ]}
+      ]},
+      {"id": "next-job", "surface": "driver", "path": "/driver", "title": "Next job", "roles": "DRIVER", "layout": "narrow", "class": "py-6 space-y-8", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "relayMark"},
+          {"el": "p", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "Your next hand-off"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Job", "filter": {"state": ["PICKED_UP", "ASSIGNED"]}, "sort": "deliverBy:asc", "limit": 1},
+          "as": "j",
+          "live": 10,
+          "tag": "div",
+          "class": "space-y-5",
+          "empty": [
+            {"el": "emptyState", "icon": "Coffee", "title": "Nothing waiting for you", "text": "The office hasn't sent you a job yet. Stay on shift and the next one will appear here.", "action": {"label": "See your history", "to": "history"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "article", "class": "@nextJobBlock space-y-5", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-xs font-medium uppercase tracking-widest opacity-70", "text": "Job {$j.reference}"},
+                  {"el": "p", "class": "text-title font-bold", "text": "By {time:$j.deliverBy}"}
+                ]},
+                {"el": "div", "class": "flex flex-col items-end gap-2", "children": [
+                  {"el": "div", "children": [{"el": "status", "value": "$j.state"}]},
+                  {"el": "span", "class": "@lateStamp", "when": {"$j.atRisk": true}, "text": "Running late"},
+                  {"el": "span", "class": "@lateStamp", "when": {"all": [{"$j.priority": "URGENT"}, {"$j.atRisk": false}]}, "text": "Urgent"}
+                ]}
+              ]},
+              {"el": "div", "classIf": [{"when": {"$j.state": "PICKED_UP"}, "class": "opacity-60"}], "children": [
+                {"el": "p", "class": "text-xs font-medium uppercase tracking-widest opacity-70", "text": "Collect from"},
+                {"el": "p", "class": "text-lede font-semibold", "text": "{$j.pickupAddress}"},
+                {"el": "p", "class": "text-sm opacity-80", "text": "{$j.customer}"}
+              ]},
+              {"el": "div", "class": "border-t-2 border-dashed border-background/40 pt-4", "children": [
+                {"el": "p", "class": "text-xs font-medium uppercase tracking-widest opacity-70", "text": "Hand to"},
+                {"el": "p", "class": "text-title font-bold leading-tight", "text": "{$j.dropoffAddress}"},
+                {"el": "p", "class": "text-base mt-1", "text": "{$j.recipientName}"},
+                {"el": "a", "class": "inline-flex items-center gap-2 mt-2 font-semibold underline", "when": {"$j.recipientPhone": {"isNull": false}}, "href": "tel:{$j.recipientPhone}", "children": [{"el": "icon", "icon": "Phone"}, "Call {$j.recipientPhone}"]}
+              ]},
+              {"el": "p", "class": "text-sm rounded-xl bg-background/10 p-3", "when": {"$j.parcelNotes": {"isNull": false}}, "text": "{$j.parcelNotes}"}
+            ]},
+            {"el": "div", "when": {"$j.state": "ASSIGNED"}, "children": [
+              {"el": "button", "class": "@pillButton w-full text-lg py-4", "action": {"transition": "jobFlow.pickUp", "record": "$j"}, "text": "Mark picked up", "pendingText": "Saving…"}
+            ]},
+            {"el": "div", "when": {"$j.state": "PICKED_UP"}, "class": "space-y-4", "children": [
+              {"el": "fileInput", "record": "$j", "field": "proofPhoto", "crop": 1, "variant": "dropzone", "label": "Photo of the parcel at the door", "hint": "Tap to open the camera. No signature needed."},
+              {"el": "button", "class": "@pillButton w-full text-lg py-4", "action": {"transition": "jobFlow.deliver", "record": "$j"}, "unavailable": "disable", "text": "Mark delivered", "pendingText": "Saving…"},
+              {"el": "button", "class": "@pillButtonAlt w-full", "action": {"transition": "jobFlow.fail", "record": "$j"}, "text": "Could not deliver", "pendingText": "Sending to the office…"}
+            ]},
+            {"el": "a", "class": "inline-flex items-center gap-1 text-sm font-medium text-muted-foreground", "to": {"page": "driver-job", "params": {"id": "$j.id"}}, "children": ["Open the full job", {"el": "icon", "icon": "ChevronRight"}]}
+          ]
+        },
+        {"el": "section", "class": "space-y-2", "children": [
+          {"el": "h2", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "Still on your run"},
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["ASSIGNED"]}, "sort": "deliverBy:asc", "limit": 4},
+            "as": "r",
+            "live": 20,
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground py-3", "text": "No other jobs waiting to be collected."}
+            ],
+            "children": [
+              {"el": "a", "class": "@handoffRow", "to": {"page": "driver-job", "params": {"id": "$r.id"}}, "children": [
+                {"el": "span", "class": "min-w-0", "children": [
+                  {"el": "strong", "class": "block truncate", "text": "{$r.dropoffAddress}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{$r.reference} · from {$r.pickupAddress}"}
+                ]},
+                {"el": "time", "class": "text-lg font-bold tabular-nums", "text": "{time:$r.deliverBy}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "launcher", "menu": "driver", "variant": "tiles"}
+      ]},
+      {"id": "my-jobs", "surface": "driver", "path": "/driver/jobs", "title": "My jobs", "roles": "DRIVER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What is left on your run."},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Job",
+          "titleField": "reference",
+          "fields": ["customer", "dropoffAddress", "priority"],
+          "image": "proofPhoto",
+          "rowLink": {"page": "driver-job"},
+          "sort": "deliverBy:desc"
+        }}
+      ]},
+      {"id": "history", "surface": "driver", "path": "/driver/history", "title": "History", "roles": "DRIVER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Jobs you have finished."},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Job",
+          "titleField": "reference",
+          "fields": ["customer", "dropoffAddress", "priority"],
+          "image": "proofPhoto",
+          "rowLink": {"page": "driver-job"},
+          "sort": "deliverBy:desc"
+        }}
+      ]},
+      {"id": "driver-job", "surface": "driver", "path": "/driver/jobs/[id]", "title": "Job {$page.job.reference}", "roles": "DRIVER", "layout": "narrow", "class": "py-6 space-y-6", "load": {"job": {"entity": "Job", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "a", "class": "inline-flex items-center gap-1 text-sm font-medium text-muted-foreground", "to": "my-jobs", "children": [{"el": "icon", "icon": "ChevronLeft"}, "My jobs"]},
+        {"el": "article", "class": "@dispatchSlip space-y-4", "children": [
+          {"el": "use", "view": "tearSlip"},
+          {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "Job {$page.job.reference}"},
+              {"el": "h1", "class": "text-title font-bold leading-tight", "text": "{$page.job.dropoffAddress}"}
+            ]},
+            {"el": "div", "class": "flex flex-col items-end gap-1", "children": [
+              {"el": "div", "children": [{"el": "status", "value": "$page.job.state"}]},
+              {"el": "time", "class": "text-lg font-bold tabular-nums", "text": "By {time:$page.job.deliverBy}"},
+              {"el": "span", "class": "@lateStamp", "when": {"$page.job.atRisk": true}, "text": "Running late"}
+            ]}
+          ]},
+          {"el": "div", "class": "@perforatedEdge", "children": [
+            {"el": "facts", "items": [
+              {"label": "Collect from", "value": "{$page.job.pickupAddress}", "icon": "PackageOpen"},
+              {"label": "Customer", "value": "{$page.job.customer}", "icon": "Building2"},
+              {"label": "Recipient", "value": "{$page.job.recipientName}", "icon": "User"},
+              {"label": "Priority", "value": "{$page.job.priority}", "icon": "Zap"}
+            ]}
+          ]},
+          {"el": "a", "class": "@pillButtonAlt inline-flex items-center gap-2", "when": {"$page.job.recipientPhone": {"isNull": false}}, "href": "tel:{$page.job.recipientPhone}", "children": [{"el": "icon", "icon": "Phone"}, "Call {$page.job.recipientPhone}"]},
+          {"el": "div", "when": {"$page.job.parcelNotes": {"isNull": false}}, "class": "rounded-xl bg-muted p-3", "children": [
+            {"el": "p", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "Parcel notes"},
+            {"el": "p", "text": "{$page.job.parcelNotes}"}
+          ]},
+          {"el": "div", "when": {"$page.job.state": "FAILED"}, "class": "rounded-xl border-2 border-primary p-3", "children": [
+            {"el": "p", "class": "text-xs font-bold uppercase tracking-widest", "text": "Why it failed"},
+            {"el": "p", "text": "{$page.job.failureNote}"}
+          ]}
+        ]},
+        {"el": "div", "class": "space-y-3", "children": [
+          {"el": "button", "class": "@pillButton w-full text-lg py-4", "action": {"transition": "jobFlow.pickUp", "record": "$page.job"}, "text": "Mark picked up", "pendingText": "Saving…"},
+          {"el": "div", "when": {"$page.job.state": "PICKED_UP"}, "class": "space-y-3", "children": [
+            {"el": "fileInput", "record": "$page.job", "field": "proofPhoto", "crop": 1, "variant": "dropzone", "label": "Photo of the parcel at the door", "hint": "Tap to open the camera."},
+            {"el": "button", "class": "@pillButton w-full text-lg py-4", "action": {"transition": "jobFlow.deliver", "record": "$page.job"}, "unavailable": "disable", "text": "Mark delivered", "pendingText": "Saving…"}
+          ]},
+          {"el": "button", "class": "@pillButtonAlt w-full", "action": {"transition": "jobFlow.fail", "record": "$page.job"}, "text": "Could not deliver", "pendingText": "Sending to the office…"}
+        ]},
+        {"el": "div", "when": {"$page.job.state": "DELIVERED"}, "class": "space-y-2", "children": [
+          {"el": "h2", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "Proof of delivery · {datetime:$page.job.deliveredAt}"},
+          {"el": "fileInput", "record": "$page.job", "field": "proofPhoto", "readOnly": true}
+        ]},
+        {"el": "section", "class": "space-y-2", "children": [
+          {"el": "h2", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "What happened"},
+          {"el": "block", "block": {"type": "timeline", "record": "job", "workflow": "jobFlow"}}
+        ]}
+      ]},
+      {"id": "driver-profile", "surface": "driver", "path": "/driver/profile", "title": "Your details", "roles": "DRIVER", "layout": "narrow", "class": "py-6 space-y-8", "load": {"me": {"principal": "Driver", "live": 10}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Driver", "title": "{$page.me.name}", "lead": "The office sends jobs only while you are on shift."},
+        {"el": "section", "class": "@nextJobBlock space-y-4", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-xs font-medium uppercase tracking-widest opacity-70", "text": "Shift"},
+              {"el": "p", "class": "text-title font-bold", "when": {"$page.me.onShift": true}, "text": "You're on shift"},
+              {"el": "p", "class": "text-title font-bold", "when": {"$page.me.onShift": false}, "text": "You're off shift"}
+            ]},
+            {"el": "icon", "icon": "Truck", "class": "size-10"}
+          ]},
+          {"el": "form", "action": {"procedure": "toggleShift"}, "initial": {"onShift": true}, "when": {"$page.me.onShift": false}, "children": [
+            {"el": "error"},
+            {"el": "button", "class": "@pillButton w-full text-lg py-4", "action": "submit", "text": "Start shift", "pendingText": "Starting…"}
+          ]},
+          {"el": "form", "action": {"procedure": "toggleShift"}, "initial": {"onShift": false}, "when": {"$page.me.onShift": true}, "children": [
+            {"el": "error"},
+            {"el": "button", "class": "@pillButtonAlt w-full text-lg py-4", "action": "submit", "text": "End shift", "pendingText": "Ending…"}
+          ]}
+        ]},
+        {"el": "section", "class": "space-y-2", "children": [
+          {"el": "h2", "class": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "text": "On file at the office"},
+          {"el": "facts", "record": "$page.me", "fields": ["phone", "vehicle", "lastSeenAt"]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Changed phone or vehicle? Tell the office and they will update it."}
+        ]}
+      ]},
+      {"id": "admin-home", "surface": "admin", "path": "/admin", "title": "Overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "section", "class": "pt-8", "label": "Admin desks", "children": [{"el": "launcher", "menu": "admin", "variant": "tiles"}]},
+        {"el": "div", "class": "@nextJobBlock mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "relayMark"},
+            {"el": "p", "class": "text-lg font-medium", "text": "On the road right now:"}
+          ]},
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "jobs out", "entity": "Job", "state": ["ASSIGNED", "PICKED_UP"], "to": "jobs"},
+            {"label": "failed", "entity": "Job", "state": ["FAILED"], "to": "jobs"},
+            {"label": "delivered today", "entity": "Job", "state": ["DELIVERED"], "period": "today", "to": "daily-summary"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-8 border-t-2 border-foreground pt-5", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-4", "children": [
+            {"el": "h2", "class": "text-lg font-bold", "text": "Running closest to the wire"},
+            {"el": "a", "to": "jobs", "class": "text-sm underline underline-offset-4", "text": "All jobs"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex gap-4 overflow-x-auto pb-2",
+            "source": {"entity": "Job", "filter": {"state": ["UNASSIGNED", "ASSIGNED", "FAILED"]}, "sort": "deliverBy:asc", "limit": 5},
+            "live": 30,
+            "as": "j",
+            "children": [
+              {"el": "a", "to": {"page": "job-detail", "params": {"id": "$j.id"}}, "class": "@dispatchSlip block min-w-[220px] shrink-0", "classIf": [{"when": {"any": [{"$j.state": "FAILED"}, {"$j.atRisk": true}]}, "class": "border-primary"}], "children": [
+                {"el": "span", "class": "flex items-center justify-between gap-2", "children": [
+                  {"el": "strong", "text": "{$j.reference}"},
+                  {"el": "span", "class": "@lateStamp", "when": {"any": [{"$j.state": "FAILED"}, {"$j.atRisk": true}]}, "text": "Late risk"}
+                ]},
+                {"el": "span", "class": "block text-3xl font-bold mt-2", "text": "{time:$j.deliverBy}"},
+                {"el": "span", "class": "block @perforatedEdge mt-3 text-sm text-muted-foreground", "text": "{$j.dropoffAddress}"},
+                {"el": "span", "class": "block text-sm mt-1", "text": "{$j.state} · {$j.driver}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "PackageCheck", "title": "Nothing waiting or failing", "text": "Every open job has a driver and time to spare. Check the live map for what's on the road.", "action": {"label": "Open the live map", "to": "live-map"}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Company settings", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-end justify-between gap-6 pt-8 pb-6 border-b-2 border-foreground", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "text-xs uppercase tracking-widest text-muted-foreground font-medium", "text": "Admin desk"},
+            {"el": "h1", "class": "@billboardTitle", "text": "Company settings"},
+            {"el": "p", "class": "text-lede text-muted-foreground mt-2", "text": "Your name, sign-in and how RouteRelay looks on this device."}
+          ]},
+          {"el": "use", "view": "relayMark"}
+        ]},
+        {"el": "div", "class": "grid gap-8 py-8 lg:grid-cols-[1fr_300px]", "children": [
+          {"el": "section", "class": "@liftCard", "children": [
+            {"el": "h2", "class": "text-lg font-bold", "text": "Your details"},
+            {"el": "dl", "class": "mt-4", "children": [
+              {"el": "div", "class": "@routeRow", "children": [
+                {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Name"},
+                {"el": "dd", "class": "font-medium", "text": "{$user.fullName}"}
+              ]},
+              {"el": "div", "class": "@routeRow", "children": [
+                {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Email"},
+                {"el": "dd", "class": "font-medium", "text": "{$user.email}"}
+              ]}
+            ]},
+            {"el": "button", "action": "toggleTheme", "class": "@pillButtonAlt mt-4 text-sm", "text": "Switch light or dark mode"}
+          ]},
+          {"el": "aside", "class": "@dispatchSlip h-fit", "children": [
+            {"el": "h2", "class": "text-lg font-bold", "text": "Good to know"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "A new email address only takes over once you confirm it from its own inbox."},
+            {"el": "p", "class": "@perforatedEdge mt-4 text-sm text-muted-foreground", "text": "Changing your password signs out your other devices. Light or dark mode is kept per device, so drivers in daylight can keep theirs light."},
+            {"el": "a", "to": "drivers", "class": "@pillButtonAlt inline-block mt-4 text-sm", "text": "Manage drivers"}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "relayMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 22, "cy": 64, "r": 12, "fill": "primary"},
+          {"kind": "circle", "cx": 74, "cy": 32, "r": 12, "fill": "none", "stroke": "foreground", "strokeWidth": 6},
+          {"kind": "path", "d": "M30 55 Q48 40 64 38", "fill": "none", "stroke": "foreground", "strokeWidth": 6, "round": true}
+        ]}
+      ],
+      "tearSlip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 14, "width": 76, "height": 68, "rx": 8, "fill": "card", "stroke": "foreground", "strokeWidth": 4},
+          {"kind": "line", "x1": 10, "y1": 58, "x2": 86, "y2": 58, "stroke": "primary", "strokeWidth": 4, "strokeDasharray": "6 6"},
+          {"kind": "rect", "x": 22, "y": 26, "width": 36, "height": 8, "rx": 4, "fill": "foreground"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-4 sm:px-6 py-20", "children": [
+        {"el": "p", "class": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "text": "Address not found"},
+        {"el": "h1", "class": "@billboardTitle mt-3", "text": "This drop-off doesn't exist."},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-4 @perforatedEdge", "text": "The link may be old, or the job was moved. Sign in and find it from the live map or your job list."},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "a", "to": "sign-in", "class": "@pillButton inline-flex", "text": "Go to sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

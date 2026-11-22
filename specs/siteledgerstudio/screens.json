@@ -1,0 +1,1006 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "SiteLedger",
+      "kind": "home",
+      "about": "Public front door for the contractor: what SiteLedger does for schedules, site tasks, photos and drawings, with a Sign in button for staff"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Staff sign-in with one-click demo cards for planner, site manager and crew"
+    },
+    {
+      "id": "overview",
+      "surface": "app",
+      "path": "/app/overview",
+      "title": "Overview",
+      "kind": "dashboard",
+      "about": "Live jobs, tasks to do, doing and done, overdue tasks, tasks flagged red after a reschedule, stages waiting for sign-off, and tasks finished per crew; for every role",
+      "lead": "Where every job stands today"
+    },
+    {
+      "id": "projects",
+      "surface": "app",
+      "path": "/app/projects",
+      "title": "Projects",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "list",
+      "entity": "Project",
+      "about": "All jobs with code, status, dates and site manager; filter by status and type, search by name or address, open one",
+      "lead": "Every job we have on, live or planned",
+      "empty": "No projects yet. Create the first one to start planning its schedule."
+    },
+    {
+      "id": "project-new",
+      "surface": "app",
+      "path": "/app/projects/new",
+      "title": "New project",
+      "roles": "ADMIN|PLANNER",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Create a project: name, site address, type, dates, site manager and site location",
+      "lead": "Set up a new building job"
+    },
+    {
+      "id": "project-edit",
+      "surface": "app",
+      "path": "/app/projects/[id]/edit",
+      "title": "Edit project",
+      "roles": "ADMIN|PLANNER",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Change a project's details and dates",
+      "lead": "Update the job's details"
+    },
+    {
+      "id": "project-detail",
+      "surface": "app",
+      "path": "/app/projects/[id]",
+      "title": "Project",
+      "kind": "record",
+      "entity": "Project",
+      "about": "One project: details, status moves (start on site, hold, complete), its tasks, stages and photos, and its drawings opened inline as PDFs with the pdfViewer so nobody downloads them; links to schedule and whiteboard",
+      "lead": "Everything about this job in one place",
+      "custom": true,
+      "components": [
+        "pdfViewer"
+      ]
+    },
+    {
+      "id": "project-schedule",
+      "surface": "app",
+      "path": "/app/projects/[id]/schedule",
+      "title": "Schedule ·",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "record",
+      "entity": "Project",
+      "about": "Gantt chart of the project's tasks with dependency links; planners drag bars to reschedule, not-started dependants shift by the same days, and Doing or Done dependants stay put and are flagged red; site managers view it",
+      "lead": "Plan the job and move dates by dragging bars",
+      "custom": true,
+      "components": [
+        "gantt",
+        "dragReschedule"
+      ]
+    },
+    {
+      "id": "crew-board",
+      "surface": "app",
+      "path": "/app/crew-board",
+      "title": "Crew board",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "One row per site crew with To do, Doing and Done columns; drag cards across columns to start, finish or pause; a task waiting on an unfinished predecessor snaps back and names it unless a site manager or planner overrides",
+      "lead": "What every crew is working on right now",
+      "custom": true,
+      "components": [
+        "kanbanSwimlanes"
+      ]
+    },
+    {
+      "id": "my-tasks",
+      "surface": "app",
+      "path": "/app/my-tasks",
+      "title": "My tasks",
+      "roles": "CREW",
+      "kind": "list",
+      "entity": "Task",
+      "about": "The crew's tasks as a board of To do, Doing and Done; drag cards across, blocked tasks show what they wait on; upload a photo from a card",
+      "lead": "Your work today",
+      "empty": "Nothing assigned to you yet.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ]
+    },
+    {
+      "id": "tasks",
+      "surface": "app",
+      "path": "/app/tasks",
+      "title": "Tasks",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Every task with project, crew, dates and state; filter by project, crew and state, search by name",
+      "lead": "All scheduled work across jobs",
+      "empty": "No tasks yet. Add one from a project or turn a sticky note into a task."
+    },
+    {
+      "id": "task-new",
+      "surface": "app",
+      "path": "/app/tasks/new",
+      "title": "New task",
+      "roles": "ADMIN|PLANNER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Add a task to a project with crew, start and end dates and the tasks it depends on",
+      "lead": "Schedule a piece of work"
+    },
+    {
+      "id": "task-detail",
+      "surface": "app",
+      "path": "/app/tasks/[id]",
+      "title": "Task",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task: details, dependencies, its state moves (start, finish, back to to do, reopen with a note), and a planner's reschedule action",
+      "lead": "Everything about this piece of work"
+    },
+    {
+      "id": "crews",
+      "surface": "app",
+      "path": "/app/crews",
+      "title": "Crews",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "list",
+      "entity": "Crew",
+      "about": "Site crews with foreman, headcount and trade",
+      "lead": "The crews tasks are assigned to",
+      "empty": "No crews yet. Add one so tasks can be assigned."
+    },
+    {
+      "id": "crew-new",
+      "surface": "app",
+      "path": "/app/crews/new",
+      "title": "New crew",
+      "roles": "ADMIN|PLANNER",
+      "kind": "form",
+      "entity": "Crew",
+      "about": "Add a crew with foreman, headcount and main trade",
+      "lead": "Add a site crew"
+    },
+    {
+      "id": "crew-detail",
+      "surface": "app",
+      "path": "/app/crews/[id]",
+      "title": "Crew",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "record",
+      "entity": "Crew",
+      "about": "One crew: foreman, trade, headcount and its members and tasks",
+      "lead": "Who is on this crew and what they have on"
+    },
+    {
+      "id": "site-photos",
+      "surface": "app",
+      "path": "/app/photos",
+      "title": "Site photos",
+      "kind": "list",
+      "entity": "SitePhoto",
+      "about": "Photo gallery by project and task; crew upload from site; site managers and planners open a photo and draw circles and arrows on it with the sketch tool to mark a defect and save it with the task",
+      "lead": "Progress photos from every job",
+      "empty": "No photos yet. Upload the first from site.",
+      "custom": true,
+      "components": [
+        "imageAnnotate"
+      ]
+    },
+    {
+      "id": "site-photo-new",
+      "surface": "app",
+      "path": "/app/photos/new",
+      "title": "Upload photo",
+      "kind": "form",
+      "entity": "SitePhoto",
+      "about": "Upload a site photo to a project and optionally a task, with caption and time taken",
+      "lead": "Add a progress photo"
+    },
+    {
+      "id": "site-photo-detail",
+      "surface": "app",
+      "path": "/app/photos/[id]",
+      "title": "Photo",
+      "kind": "record",
+      "entity": "SitePhoto",
+      "about": "One photo with caption, project, task, original and marked-up version and who marked it",
+      "lead": "The photo and any defect marks"
+    },
+    {
+      "id": "drawings",
+      "surface": "app",
+      "path": "/app/drawings",
+      "title": "Drawings",
+      "kind": "list",
+      "entity": "Drawing",
+      "about": "Drawings across projects with revision and upload date; filter by project, search by title",
+      "lead": "Plans and drawings kept with each job",
+      "empty": "No drawings yet. Upload the architect's PDFs."
+    },
+    {
+      "id": "drawing-new",
+      "surface": "app",
+      "path": "/app/drawings/new",
+      "title": "Upload drawing",
+      "roles": "ADMIN|PLANNER",
+      "kind": "form",
+      "entity": "Drawing",
+      "about": "Upload a PDF drawing to a project with title and revision",
+      "lead": "Add a drawing or a new revision"
+    },
+    {
+      "id": "drawing-detail",
+      "surface": "app",
+      "path": "/app/drawings/[id]",
+      "title": "Drawing",
+      "kind": "record",
+      "entity": "Drawing",
+      "about": "One drawing with its revision, project and the PDF shown inline",
+      "lead": "Read the drawing here"
+    },
+    {
+      "id": "stages",
+      "surface": "app",
+      "path": "/app/stages",
+      "title": "Stage sign-offs",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "list",
+      "entity": "Stage",
+      "about": "Stages of every project with state, who signed and when; filter by state and project",
+      "lead": "Finished stages and what is waiting for the client",
+      "empty": "No stages yet. Add the stages of a job to track sign-off."
+    },
+    {
+      "id": "stage-new",
+      "surface": "app",
+      "path": "/app/stages/new",
+      "title": "New stage",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "form",
+      "entity": "Stage",
+      "about": "Add a stage to a project",
+      "lead": "Add a stage to sign off"
+    },
+    {
+      "id": "stage-sign-off",
+      "surface": "app",
+      "path": "/app/stages/[id]",
+      "title": "Sign-off:",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "record",
+      "entity": "Stage",
+      "about": "One stage laid out for a tablet: mark ready, then the client enters their name and signs on the signature pad and the site manager records the sign-off; or send it back to site with a note",
+      "lead": "Hand the tablet to the client",
+      "custom": true,
+      "components": [
+        "signaturePad"
+      ]
+    },
+    {
+      "id": "room-comparisons",
+      "surface": "app",
+      "path": "/app/before-after",
+      "title": "Before and after",
+      "kind": "list",
+      "entity": "RoomComparison",
+      "about": "Room by room before and after photos, each with a slider to drag left and right; filter by project",
+      "lead": "See how each room has changed",
+      "empty": "No room comparisons yet. Add a before photo to start.",
+      "custom": true,
+      "components": [
+        "imageCompare"
+      ]
+    },
+    {
+      "id": "room-comparison-new",
+      "surface": "app",
+      "path": "/app/before-after/new",
+      "title": "Add room",
+      "kind": "form",
+      "entity": "RoomComparison",
+      "about": "Add a room with its before photo and later the after photo and dates",
+      "lead": "Record a room's before and after"
+    },
+    {
+      "id": "planning-board",
+      "surface": "app",
+      "path": "/app/projects/[id]/whiteboard",
+      "title": "Planning whiteboard ·",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "list",
+      "entity": "PlanNote",
+      "about": "A big canvas for one project where sticky notes are added, coloured and dragged around to plan the next phase; positions are saved; planners turn a note into a task with one click and it stays marked converted",
+      "lead": "Plan the next phase with sticky notes",
+      "custom": true,
+      "components": [
+        "whiteboard"
+      ]
+    },
+    {
+      "id": "plan-notes",
+      "surface": "app",
+      "path": "/app/plan-notes",
+      "title": "Planning notes",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "list",
+      "entity": "PlanNote",
+      "about": "Sticky notes across projects with phase and whether each is converted to a task; filter by project and state",
+      "lead": "Every planning note and where it got to",
+      "empty": "No notes yet. Open a project's whiteboard to add some."
+    },
+    {
+      "id": "plan-note-new",
+      "surface": "app",
+      "path": "/app/plan-notes/new",
+      "title": "New note",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "form",
+      "entity": "PlanNote",
+      "about": "Add a planning note with project, text, colour and phase",
+      "lead": "Jot down a planning idea"
+    },
+    {
+      "id": "sites-map",
+      "surface": "app",
+      "path": "/app/sites-map",
+      "title": "Sites map",
+      "roles": "ADMIN|PLANNER|SITE_MANAGER",
+      "kind": "dashboard",
+      "about": "Map of all sites with one pin per project; clicking a pin opens that project",
+      "lead": "Where our jobs are",
+      "custom": true,
+      "components": [
+        "mapPins"
+      ]
+    },
+    {
+      "id": "inbox",
+      "surface": "app",
+      "path": "/app/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts for tasks flagged red after a reschedule and stages marked ready for sign-off"
+    },
+    {
+      "id": "settings",
+      "surface": "app",
+      "path": "/app/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Your profile, password and notification choices",
+      "lead": "Your account on SiteLedger"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "app": {
+      "layout": "console",
+      "access": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+      "basePath": "/app",
+      "home": "overview",
+      "menu": "app"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "HardHat"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "overview",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Projects",
+            "page": "projects",
+            "icon": "Building2"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "PLANNER": [
+          {
+            "label": "Projects",
+            "page": "projects",
+            "icon": "Building2"
+          },
+          {
+            "label": "Overview",
+            "page": "overview",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Planning notes",
+            "page": "plan-notes",
+            "icon": "StickyNote"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "SITE_MANAGER": [
+          {
+            "label": "Crew board",
+            "page": "crew-board",
+            "icon": "Columns3"
+          },
+          {
+            "label": "Stage sign-offs",
+            "page": "stages",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Sites map",
+            "page": "sites-map",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "CREW": [
+          {
+            "label": "My tasks",
+            "page": "my-tasks",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Site photos",
+            "page": "site-photos",
+            "icon": "Camera"
+          },
+          {
+            "label": "Drawings",
+            "page": "drawings",
+            "icon": "Ruler"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© SiteLedger",
+    "about": "Plan jobs, run site tasks, keep photos and drawings together."
+  },
+  "menus": {
+    "app": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "overview",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Crew board",
+            "page": "crew-board",
+            "icon": "Columns3",
+            "roles": "ADMIN|PLANNER|SITE_MANAGER"
+          },
+          {
+            "label": "My tasks",
+            "page": "my-tasks",
+            "icon": "ClipboardCheck",
+            "roles": "CREW"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Jobs",
+        "items": [
+          {
+            "label": "Projects",
+            "page": "projects",
+            "icon": "Building2",
+            "roles": "ADMIN|PLANNER|SITE_MANAGER"
+          },
+          {
+            "label": "Sites map",
+            "page": "sites-map",
+            "icon": "MapPin",
+            "roles": "ADMIN|PLANNER|SITE_MANAGER"
+          },
+          {
+            "label": "Tasks",
+            "page": "tasks",
+            "icon": "ListChecks",
+            "roles": "ADMIN|PLANNER|SITE_MANAGER"
+          },
+          {
+            "label": "Crews",
+            "page": "crews",
+            "icon": "Users",
+            "roles": "ADMIN|PLANNER|SITE_MANAGER"
+          }
+        ]
+      },
+      {
+        "label": "Site record",
+        "items": [
+          {
+            "label": "Site photos",
+            "page": "site-photos",
+            "icon": "Camera"
+          },
+          {
+            "label": "Drawings",
+            "page": "drawings",
+            "icon": "Ruler"
+          },
+          {
+            "label": "Before and after",
+            "page": "room-comparisons",
+            "icon": "SplitSquareHorizontal"
+          },
+          {
+            "label": "Stage sign-offs",
+            "page": "stages",
+            "icon": "PenLine",
+            "roles": "ADMIN|PLANNER|SITE_MANAGER",
+            "badge": {
+              "entity": "Stage",
+              "states": [
+                "READY_FOR_SIGN_OFF"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Project": {
+        "name": "Project",
+        "plural": "Projects",
+        "icon": "Building2"
+      },
+      "Crew": {
+        "name": "Crew",
+        "plural": "Crews",
+        "icon": "Users"
+      },
+      "CrewMember": {
+        "name": "Crew member",
+        "plural": "Crew members",
+        "icon": "HardHat"
+      },
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListChecks"
+      },
+      "SitePhoto": {
+        "name": "Site photo",
+        "plural": "Site photos",
+        "icon": "Camera"
+      },
+      "Drawing": {
+        "name": "Drawing",
+        "plural": "Drawings",
+        "icon": "Ruler"
+      },
+      "Stage": {
+        "name": "Stage sign-off",
+        "plural": "Stage sign-offs",
+        "icon": "PenLine"
+      },
+      "RoomComparison": {
+        "name": "Room before and after",
+        "plural": "Before and after",
+        "icon": "SplitSquareHorizontal"
+      },
+      "PlanNote": {
+        "name": "Planning note",
+        "plural": "Planning notes",
+        "icon": "StickyNote"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TO_DO": {
+          "text": "To do",
+          "tone": "muted",
+          "icon": "Circle"
+        },
+        "DOING": {
+          "text": "Doing",
+          "tone": "info",
+          "icon": "Hammer"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CheckCircle2"
+        }
+      },
+      "stageFlow": {
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "Hammer"
+        },
+        "READY_FOR_SIGN_OFF": {
+          "text": "Ready for sign-off",
+          "tone": "warning",
+          "icon": "PenLine"
+        },
+        "SIGNED_OFF": {
+          "text": "Signed off",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      },
+      "projectFlow": {
+        "PLANNING": {
+          "text": "Planning",
+          "tone": "muted",
+          "icon": "Ruler"
+        },
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "HardHat"
+        },
+        "ON_HOLD": {
+          "text": "On hold",
+          "tone": "warning",
+          "icon": "PauseCircle"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "primary",
+          "icon": "Flag"
+        }
+      },
+      "planNoteFlow": {
+        "ON_THE_BOARD": {
+          "text": "On the board",
+          "tone": "info",
+          "icon": "StickyNote"
+        },
+        "CONVERTED": {
+          "text": "Converted",
+          "tone": "success",
+          "icon": "ListChecks"
+        }
+      }
+    },
+    "enums": {
+      "Project.type": {
+        "RESIDENTIAL_BUILD": {
+          "text": "Residential build",
+          "icon": "Home"
+        },
+        "COMMERCIAL_FIT_OUT": {
+          "text": "Commercial fit-out",
+          "icon": "Store"
+        }
+      }
+    },
+    "fields": {
+      "Task.clashFlag": "Clash after reschedule",
+      "Project.holdReason": "Reason on hold",
+      "Task.reopenReason": "Reason reopened"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "ADMIN": "overview",
+      "PLANNER": "projects",
+      "SITE_MANAGER": "crew-board",
+      "CREW": "my-tasks",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Project": {
+      "api": {
+        "list": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "create": "ADMIN|PLANNER",
+        "update": "ADMIN|PLANNER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "name",
+          "address",
+          "type",
+          "state",
+          "startDate",
+          "endDate",
+          "siteManager"
+        ],
+        "form": [
+          "name",
+          "address",
+          "type",
+          "startDate",
+          "endDate",
+          "siteManager",
+          "location"
+        ],
+        "search": [
+          "name",
+          "address",
+          "code"
+        ]
+      }
+    },
+    "Crew": {
+      "api": {
+        "list": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "create": "ADMIN|PLANNER",
+        "update": "ADMIN|PLANNER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "foreman",
+          "headcount",
+          "trade"
+        ],
+        "form": [
+          "name",
+          "foreman",
+          "headcount",
+          "trade"
+        ],
+        "search": [
+          "name",
+          "foreman"
+        ]
+      }
+    },
+    "CrewMember": {
+      "api": {
+        "list": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "create": "ADMIN|PLANNER",
+        "update": "ADMIN|PLANNER",
+        "delete": "ADMIN|PLANNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "crew",
+          "phone"
+        ],
+        "form": [
+          "user",
+          "crew",
+          "fullName",
+          "phone"
+        ]
+      }
+    },
+    "Task": {
+      "api": {
+        "list": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "create": "ADMIN|PLANNER",
+        "update": "ADMIN|PLANNER|SITE_MANAGER",
+        "delete": "ADMIN|PLANNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "project",
+          "crew",
+          "startDate",
+          "endDate",
+          "state"
+        ],
+        "form": [
+          "project",
+          "name",
+          "crew",
+          "startDate",
+          "endDate",
+          "dependsOn",
+          "notes"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "SitePhoto": {
+      "api": {
+        "list": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "create": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "update": "ADMIN|PLANNER|SITE_MANAGER",
+        "delete": "ADMIN|PLANNER"
+      },
+      "ui": {
+        "list": [
+          "image",
+          "caption",
+          "project",
+          "task",
+          "takenAt"
+        ],
+        "form": [
+          "project",
+          "task",
+          "image",
+          "caption",
+          "takenAt",
+          "annotatedImage",
+          "markedBy"
+        ],
+        "search": [
+          "caption"
+        ]
+      }
+    },
+    "Drawing": {
+      "api": {
+        "list": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "create": "ADMIN|PLANNER",
+        "update": "ADMIN|PLANNER",
+        "delete": "ADMIN|PLANNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "project",
+          "revision",
+          "uploadedOn"
+        ],
+        "form": [
+          "project",
+          "title",
+          "file",
+          "revision",
+          "uploadedOn"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "Stage": {
+      "api": {
+        "list": "ADMIN|PLANNER|SITE_MANAGER",
+        "detail": "ADMIN|PLANNER|SITE_MANAGER",
+        "create": "ADMIN|PLANNER|SITE_MANAGER",
+        "update": "ADMIN|PLANNER|SITE_MANAGER",
+        "delete": "ADMIN|PLANNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "project",
+          "state",
+          "clientName",
+          "signedAt"
+        ],
+        "form": [
+          "project",
+          "name",
+          "clientName",
+          "signature"
+        ],
+        "search": [
+          "name",
+          "clientName"
+        ]
+      }
+    },
+    "RoomComparison": {
+      "api": {
+        "list": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "detail": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "create": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "update": "ADMIN|PLANNER|SITE_MANAGER|CREW",
+        "delete": "ADMIN|PLANNER"
+      },
+      "ui": {
+        "list": [
+          "room",
+          "project",
+          "beforeTakenOn",
+          "afterTakenOn"
+        ],
+        "form": [
+          "project",
+          "room",
+          "beforeImage",
+          "afterImage",
+          "beforeTakenOn",
+          "afterTakenOn"
+        ],
+        "search": [
+          "room"
+        ]
+      }
+    },
+    "PlanNote": {
+      "api": {
+        "list": "ADMIN|PLANNER|SITE_MANAGER",
+        "detail": "ADMIN|PLANNER|SITE_MANAGER",
+        "create": "ADMIN|PLANNER|SITE_MANAGER",
+        "update": "ADMIN|PLANNER|SITE_MANAGER",
+        "delete": "ADMIN|PLANNER"
+      },
+      "ui": {
+        "list": [
+          "text",
+          "project",
+          "phase",
+          "state",
+          "convertedTask"
+        ],
+        "form": [
+          "project",
+          "text",
+          "colour",
+          "phase"
+        ],
+        "search": [
+          "text",
+          "phase"
+        ]
+      }
+    }
+  }
+}

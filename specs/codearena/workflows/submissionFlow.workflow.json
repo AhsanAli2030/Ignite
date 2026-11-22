@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "submissionFlow", "subject": "Submission", "initial": "RUNNING", "states": ["RUNNING", "PASSED", "FAILED"], "final": ["PASSED", "FAILED"], "transitions": [
+  {"action": "pass", "label": "Mark passed", "from": ["RUNNING"], "to": "PASSED", "roles": "STUDENT", "effects": [
+    {"find": "Challenge", "id": "$row.challenge", "as": "ch"},
+    {"set": {"score": "$ch.points"}}
+  ]},
+  {"action": "fail", "label": "Mark failed", "from": ["RUNNING"], "to": "FAILED", "roles": "STUDENT", "effects": [{"set": {"score": 0}}]}
+]}

@@ -1,0 +1,14 @@
+{"kind": "stateMachine", "name": "invoiceFlow", "label": "Invoice", "subject": "Invoice", "initial": "ISSUED", "states": ["ISSUED", "PAID", "VOID"], "final": ["PAID", "VOID"], "transitions": [
+  {
+    "action": "markPaid",
+    "label": "Mark paid",
+    "from": ["ISSUED"],
+    "to": "PAID",
+    "roles": "FRONT_DESK|ADMIN",
+    "pre": {"requireFields": ["paymentMethod"], "where": [
+      {"test": {"any": [{"$row.payer": "PATIENT"}, {"$row.paymentMethod": "INSURER"}]}, "message": "An invoice paid by an insurer must have payment method Insurer"}
+    ]},
+    "implements": ["R16", "R24"]
+  },
+  {"action": "void", "label": "Void", "from": ["ISSUED"], "to": "VOID", "roles": "ADMIN", "pre": {"requireNote": "Why is this invoice being voided?"}, "ui": {"danger": true}, "implements": ["R16", "R18"]}
+]}

@@ -1,0 +1,1093 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Slotwise Salon",
+      "kind": "home",
+      "about": "Boutique salon landing: hero with Book a chair button, featured services by category, meet the stylists, cancellation promise and opening hours"
+    },
+    {
+      "id": "services-menu",
+      "surface": "site",
+      "path": "/services",
+      "title": "Our services",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Public price menu of bookable services grouped by category with duration and price, each with a Book button"
+    },
+    {
+      "id": "service-info",
+      "surface": "site",
+      "path": "/services/[id]",
+      "title": "Service",
+      "kind": "record",
+      "entity": "Service",
+      "about": "One service: description, duration, price and the stylists who offer it, with a Book this service button"
+    },
+    {
+      "id": "team",
+      "surface": "site",
+      "path": "/team",
+      "title": "Meet the stylists",
+      "kind": "list",
+      "entity": "Stylist",
+      "about": "Public gallery of stylists with photo, specialties and working days"
+    },
+    {
+      "id": "stylist-profile",
+      "surface": "site",
+      "path": "/team/[id]",
+      "title": "Stylist",
+      "kind": "record",
+      "entity": "Stylist",
+      "about": "One stylist: photo, specialties, working days and a Book with me button"
+    },
+    {
+      "id": "policies",
+      "surface": "site",
+      "path": "/policies",
+      "title": "Booking policies",
+      "kind": "content",
+      "about": "Plain-language policies: 24-hour free cancel and reschedule, no-show handling, pay at the desk after your visit"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with demo account cards for client, stylist and front desk beside a soft salon photo"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Client sign-up with name, phone and email so they can book online"
+    },
+    {
+      "id": "client-home",
+      "surface": "account",
+      "path": "/my",
+      "title": "My appointments",
+      "roles": "CLIENT",
+      "kind": "dashboard",
+      "about": "Next upcoming appointment card with reschedule and cancel (hidden inside 24 hours), past visits with book-again buttons, and KPIs for visits and upcoming"
+    },
+    {
+      "id": "book",
+      "surface": "account",
+      "path": "/my/book",
+      "title": "Book an appointment",
+      "roles": "CLIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Step form: pick service, a stylist matching its category, then an open time slot; if the slot just went show nearest free times"
+    },
+    {
+      "id": "my-appointments",
+      "surface": "account",
+      "path": "/my/appointments",
+      "title": "All my appointments",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The client's own appointments, upcoming and past, filter by status, open one"
+    },
+    {
+      "id": "my-appointment",
+      "surface": "account",
+      "path": "/my/appointments/[id]",
+      "title": "Appointment",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One own appointment with status timeline, stylist, service, price; cancel and reschedule actions shown only more than 24 hours ahead, otherwise a phone-the-salon note"
+    },
+    {
+      "id": "my-reschedule",
+      "surface": "account",
+      "path": "/my/appointments/[id]/reschedule",
+      "title": "Reschedule",
+      "roles": "CLIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Choose a new free slot with the same or another stylist"
+    },
+    {
+      "id": "my-details",
+      "surface": "account",
+      "path": "/my/details",
+      "title": "My details",
+      "roles": "CLIENT",
+      "kind": "settings",
+      "entity": "Client",
+      "about": "Edit name, phone, email and preferences/allergy notes"
+    },
+    {
+      "id": "my-inbox",
+      "surface": "account",
+      "path": "/my/notifications",
+      "title": "Messages from the salon",
+      "roles": "CLIENT",
+      "kind": "inbox",
+      "about": "Notifications such as bookings moved or cancelled by the front desk"
+    },
+    {
+      "id": "today-board",
+      "surface": "desk",
+      "path": "/desk/today",
+      "title": "Today",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "dashboard",
+      "about": "All stylists' appointments today by column with check-in, start, complete, no-show actions; KPIs for booked, waiting, in progress, overrunning; late arrivals highlighted"
+    },
+    {
+      "id": "my-schedule",
+      "surface": "desk",
+      "path": "/desk/my-schedule",
+      "title": "My schedule",
+      "roles": "STYLIST",
+      "kind": "dashboard",
+      "about": "The stylist's own day and week calendar, next client, start and complete actions, KPIs for today's bookings"
+    },
+    {
+      "id": "desk-book",
+      "surface": "desk",
+      "path": "/desk/book",
+      "title": "Book for a client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Phone booking: choose or create client, service, eligible stylist and open slot"
+    },
+    {
+      "id": "appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "STYLIST|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Search by reference or client, filter by state and date, open one"
+    },
+    {
+      "id": "appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "STYLIST|FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Full appointment with workflow actions (check in, start, complete, cancel, no-show, reschedule, move stylist), mark paid, notes and event timeline"
+    },
+    {
+      "id": "appointment-edit",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]/edit",
+      "title": "Edit",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Edit notes and paid-at-desk flag"
+    },
+    {
+      "id": "clients",
+      "surface": "desk",
+      "path": "/desk/clients",
+      "title": "Clients",
+      "roles": "STYLIST|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Client",
+      "about": "Search clients by name or phone, see no-show counts"
+    },
+    {
+      "id": "client",
+      "surface": "desk",
+      "path": "/desk/clients/[id]",
+      "title": "Client",
+      "roles": "STYLIST|FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Client",
+      "about": "Client contact, colour formula and allergy notes, no-show count, appointment history"
+    },
+    {
+      "id": "client-new",
+      "surface": "desk",
+      "path": "/desk/clients/new",
+      "title": "New client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Add a walk-in or phone client"
+    },
+    {
+      "id": "client-edit",
+      "surface": "desk",
+      "path": "/desk/clients/[id]/edit",
+      "title": "Edit client",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Edit contact details and notes"
+    },
+    {
+      "id": "services",
+      "surface": "desk",
+      "path": "/desk/services",
+      "title": "Services",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Manage services, categories, durations, prices and bookable switch"
+    },
+    {
+      "id": "service-new",
+      "surface": "desk",
+      "path": "/desk/services/new",
+      "title": "New service",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Create a service"
+    },
+    {
+      "id": "service-edit",
+      "surface": "desk",
+      "path": "/desk/services/[id]/edit",
+      "title": "Edit service",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Change duration, price or hide from booking"
+    },
+    {
+      "id": "stylists",
+      "surface": "desk",
+      "path": "/desk/stylists",
+      "title": "Stylists",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "Stylist",
+      "about": "Stylists with specialties and working days"
+    },
+    {
+      "id": "stylist",
+      "surface": "desk",
+      "path": "/desk/stylists/[id]",
+      "title": "Stylist",
+      "roles": "STYLIST|FRONT_DESK|ADMIN",
+      "kind": "record",
+      "entity": "Stylist",
+      "about": "Stylist profile, working days, upcoming appointments and time off"
+    },
+    {
+      "id": "stylist-new",
+      "surface": "desk",
+      "path": "/desk/stylists/new",
+      "title": "New stylist",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Stylist",
+      "about": "Add a stylist"
+    },
+    {
+      "id": "stylist-edit",
+      "surface": "desk",
+      "path": "/desk/stylists/[id]/edit",
+      "title": "Edit",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "Stylist",
+      "about": "Edit specialties, working days, photo, active"
+    },
+    {
+      "id": "time-off",
+      "surface": "desk",
+      "path": "/desk/time-off",
+      "title": "Time off",
+      "roles": "STYLIST|FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "StylistTimeOff",
+      "about": "Sick days, holidays and training by stylist and dates"
+    },
+    {
+      "id": "time-off-new",
+      "surface": "desk",
+      "path": "/desk/time-off/new",
+      "title": "Record time off",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "form",
+      "entity": "StylistTimeOff",
+      "about": "Log a stylist's absence so bookings can be moved"
+    },
+    {
+      "id": "activity",
+      "surface": "desk",
+      "path": "/desk/activity",
+      "title": "Activity log",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "list",
+      "entity": "AppointmentEvent",
+      "about": "Every booking, check-in, cancel, no-show, reschedule and move with who and when"
+    },
+    {
+      "id": "weekly-summary",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Weekly salon summary",
+      "roles": "FRONT_DESK|ADMIN",
+      "kind": "dashboard",
+      "about": "Bookings per stylist, no-shows, cancellations and revenue by service charts for the week"
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Alerts",
+      "roles": "STYLIST|FRONT_DESK|ADMIN",
+      "kind": "inbox",
+      "about": "Late arrivals, overrunning appointments and other alerts"
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Settings",
+      "roles": "STYLIST|FRONT_DESK|ADMIN",
+      "kind": "settings",
+      "about": "Own profile, password, theme and notification preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/my",
+      "home": "client-home",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "STYLIST|FRONT_DESK|ADMIN",
+      "basePath": "/desk",
+      "home": "today-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Services",
+        "page": "services-menu"
+      },
+      {
+        "label": "Stylists",
+        "page": "team"
+      },
+      {
+        "label": "Policies",
+        "page": "policies"
+      }
+    ],
+    "notifications": {
+      "roles": "CLIENT",
+      "page": "my-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to book",
+          "page": "login",
+          "icon": "Scissors"
+        }
+      ],
+      "byRole": {
+        "CLIENT": [
+          {
+            "label": "My appointments",
+            "page": "client-home",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Book a chair",
+            "page": "book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Past visits",
+            "page": "my-appointments",
+            "icon": "History"
+          },
+          {
+            "label": "My details",
+            "page": "my-details",
+            "icon": "Contact"
+          }
+        ],
+        "STYLIST": [
+          {
+            "label": "My day",
+            "page": "my-schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Alerts",
+            "page": "desk-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Today's board",
+            "page": "today-board",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Book by phone",
+            "page": "desk-book",
+            "icon": "PhoneCall"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "BookUser"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Today's board",
+            "page": "today-board",
+            "icon": "ConciergeBell"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Services",
+            "page": "services",
+            "icon": "Sparkles"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Slotwise Salon",
+    "about": "A boutique salon where your chair is always waiting.",
+    "columns": [
+      {
+        "title": "Visit",
+        "links": [
+          {
+            "label": "Services",
+            "page": "services-menu"
+          },
+          {
+            "label": "Our stylists",
+            "page": "team"
+          },
+          {
+            "label": "Booking policies",
+            "page": "policies"
+          }
+        ]
+      },
+      {
+        "title": "Your account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "join"
+          }
+        ]
+      }
+    ],
+    "social": [
+      {
+        "network": "instagram",
+        "href": "https://instagram.com"
+      },
+      {
+        "network": "facebook",
+        "href": "https://facebook.com"
+      }
+    ],
+    "trust": [
+      {
+        "icon": "CalendarCheck",
+        "title": "Free cancellation",
+        "text": "Up to 24 hours before"
+      },
+      {
+        "icon": "Wallet",
+        "title": "Pay at the desk",
+        "text": "No deposits online"
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Appointments",
+        "items": [
+          {
+            "label": "My appointments",
+            "page": "client-home",
+            "icon": "CalendarHeart"
+          },
+          {
+            "label": "Book a chair",
+            "page": "book",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "All visits",
+            "page": "my-appointments",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Salon messages",
+            "page": "my-inbox",
+            "icon": "Mail",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "my-details",
+            "icon": "Contact"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Front of house",
+        "items": [
+          {
+            "label": "Today's board",
+            "page": "today-board",
+            "icon": "ConciergeBell",
+            "roles": "FRONT_DESK|ADMIN",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "CHECKED_IN",
+                "IN_PROGRESS"
+              ]
+            }
+          },
+          {
+            "label": "My schedule",
+            "page": "my-schedule",
+            "icon": "CalendarClock",
+            "roles": "STYLIST"
+          },
+          {
+            "label": "Book by phone",
+            "page": "desk-book",
+            "icon": "PhoneCall",
+            "roles": "FRONT_DESK|ADMIN"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "ListChecks",
+            "roles": "STYLIST|FRONT_DESK|ADMIN",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Alerts",
+            "page": "desk-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "BookUser",
+            "roles": "STYLIST|FRONT_DESK|ADMIN"
+          },
+          {
+            "label": "Stylists",
+            "page": "stylists",
+            "icon": "Scissors",
+            "roles": "FRONT_DESK|ADMIN"
+          },
+          {
+            "label": "Time off",
+            "page": "time-off",
+            "icon": "PlaneTakeoff",
+            "roles": "STYLIST|FRONT_DESK|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Salon",
+        "items": [
+          {
+            "label": "Services",
+            "page": "services",
+            "icon": "Sparkles",
+            "roles": "FRONT_DESK|ADMIN"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartNoAxesCombined",
+            "roles": "FRONT_DESK|ADMIN"
+          },
+          {
+            "label": "Activity log",
+            "page": "activity",
+            "icon": "ScrollText",
+            "roles": "FRONT_DESK|ADMIN"
+          },
+          {
+            "label": "Settings",
+            "page": "desk-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Service": {
+        "name": "Service",
+        "plural": "Services",
+        "icon": "Sparkles"
+      },
+      "Stylist": {
+        "name": "Stylist",
+        "plural": "Stylists",
+        "icon": "Scissors"
+      },
+      "Client": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "BookUser"
+      },
+      "StylistTimeOff": {
+        "name": "Time off",
+        "plural": "Time off",
+        "icon": "PlaneTakeoff"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarHeart"
+      },
+      "AppointmentEvent": {
+        "name": "Activity",
+        "plural": "Activity",
+        "icon": "ScrollText"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "You're booked in",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "customerText": "Arrived",
+          "icon": "DoorOpen"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "warning",
+          "customerText": "In the chair",
+          "icon": "Scissors"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Done",
+          "icon": "BadgeCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CalendarX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Service.category": {
+        "CUT": {
+          "text": "Cut",
+          "icon": "Scissors"
+        },
+        "COLOUR": {
+          "text": "Colour",
+          "icon": "Palette"
+        },
+        "STYLING": {
+          "text": "Styling",
+          "icon": "Wand"
+        },
+        "TREATMENT": {
+          "text": "Treatment",
+          "icon": "Droplets"
+        }
+      },
+      "Stylist.specialties": {
+        "CUTS": {
+          "text": "Cuts"
+        },
+        "COLOUR": {
+          "text": "Colour"
+        },
+        "STYLING": {
+          "text": "Styling"
+        },
+        "TREATMENTS": {
+          "text": "Treatments"
+        }
+      },
+      "StylistTimeOff.reason": {
+        "SICK": {
+          "text": "Sick",
+          "icon": "Thermometer"
+        },
+        "HOLIDAY": {
+          "text": "Holiday",
+          "icon": "Palmtree"
+        },
+        "TRAINING": {
+          "text": "Training",
+          "icon": "GraduationCap"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "AppointmentEvent.kind": {
+        "BOOKED": {
+          "text": "Booked"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in"
+        },
+        "STARTED": {
+          "text": "Started"
+        },
+        "COMPLETED": {
+          "text": "Completed"
+        },
+        "CANCELLED": {
+          "text": "Cancelled"
+        },
+        "NO_SHOW": {
+          "text": "No-show"
+        },
+        "RESCHEDULED": {
+          "text": "Rescheduled"
+        },
+        "REASSIGNED": {
+          "text": "Moved to another stylist"
+        }
+      }
+    },
+    "fields": {
+      "Appointment.paid": "Paid at desk",
+      "Appointment.startsAt": "Starts",
+      "Appointment.endsAt": "Ends",
+      "Service.durationMinutes": "Duration (minutes)",
+      "Service.active": "Bookable",
+      "Stylist.active": "Taking bookings",
+      "Client.noShowCount": "No-shows"
+    },
+    "formats": {
+      "Stylist.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "Appointment.client": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "CLIENT": "client-home",
+      "STYLIST": "my-schedule",
+      "FRONT_DESK": "today-board",
+      "ADMIN": "today-board",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Service": {
+      "api": {
+        "list": "CLIENT|STYLIST|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|STYLIST|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "form": [
+          "name",
+          "category",
+          "description",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "category",
+          "description",
+          "durationMinutes",
+          "price"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Stylist": {
+      "api": {
+        "list": "CLIENT|STYLIST|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|STYLIST|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "specialties",
+          "workingDays",
+          "active"
+        ],
+        "form": [
+          "name",
+          "specialties",
+          "workingDays",
+          "photo",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "specialties",
+          "workingDays",
+          "photo"
+        ],
+        "filters": {
+          "specialty": {
+            "field": "specialties",
+            "op": "eq"
+          },
+          "takingBookings": {
+            "field": "active",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Client": {
+      "api": {
+        "list": "STYLIST|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|STYLIST|FRONT_DESK|ADMIN",
+        "create": "CLIENT|FRONT_DESK|ADMIN",
+        "update": "CLIENT|FRONT_DESK|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "email",
+          "noShowCount"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "phone",
+          "email"
+        ],
+        "filters": {
+          "noShowMin": {
+            "field": "noShowCount",
+            "op": "gte"
+          }
+        }
+      }
+    },
+    "StylistTimeOff": {
+      "api": {
+        "list": "STYLIST|FRONT_DESK|ADMIN",
+        "detail": "STYLIST|FRONT_DESK|ADMIN",
+        "create": "FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN",
+        "delete": "FRONT_DESK|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "stylist",
+          "startsOn",
+          "endsOn",
+          "reason"
+        ],
+        "form": [
+          "stylist",
+          "startsOn",
+          "endsOn",
+          "reason",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "startsOn"
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "CLIENT|STYLIST|FRONT_DESK|ADMIN",
+        "detail": "CLIENT|STYLIST|FRONT_DESK|ADMIN",
+        "create": "CLIENT|FRONT_DESK|ADMIN",
+        "update": "FRONT_DESK|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "client",
+          "stylist",
+          "service",
+          "startsAt",
+          "price",
+          "paid"
+        ],
+        "form": [
+          "client",
+          "stylist",
+          "service",
+          "startsAt",
+          "notes",
+          "paid"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "startsAfter": {
+            "field": "startsAt",
+            "op": "gte"
+          },
+          "startsBefore": {
+            "field": "startsAt",
+            "op": "lte"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "events": [
+            "kind",
+            "note",
+            "occurredAt"
+          ]
+        }
+      }
+    },
+    "AppointmentEvent": {
+      "api": {
+        "list": "STYLIST|FRONT_DESK|ADMIN",
+        "detail": "STYLIST|FRONT_DESK|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "appointment",
+          "kind",
+          "note",
+          "occurredAt"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "occurredAt"
+      }
+    }
+  }
+}

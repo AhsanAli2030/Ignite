@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "courseFlow", "subject": "Course", "initial": "DRAFT", "states": ["DRAFT", "PUBLISHED", "ARCHIVED"], "final": ["ARCHIVED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "INSTRUCTOR|ADMIN"},
+  {"action": "archive", "label": "Archive", "from": ["PUBLISHED"], "to": "ARCHIVED", "roles": "ADMIN", "pre": {"requireNote": "Why is this course being archived?"}, "ui": {"confirm": "Archive this course?", "danger": true}}
+]}

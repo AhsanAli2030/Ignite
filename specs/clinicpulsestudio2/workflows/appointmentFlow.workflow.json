@@ -1,0 +1,87 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "BOOKED", "CHECKED_IN", "IN_CONSULTATION", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {
+      "action": "confirm",
+      "label": "Confirm booking",
+      "from": "REQUESTED",
+      "to": "BOOKED",
+      "roles": "RECEPTIONIST|DOCTOR",
+      "pre": {"where": [
+        {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "The appointment must end after it starts."}
+      ]},
+      "effects": [
+        {"adjust": "DoctorProfile", "id": "$row.doctor", "field": "bookingSeq", "by": 1, "min": 0, "message": "Could not reserve this doctor's calendar, try again.", "as": "lock"},
+        {
+          "find": "Appointment",
+          "where": {"doctor": "$row.doctor", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash.id": {"isNull": true}}, "message": "This doctor already has an appointment that overlaps this time."},
+        {"notify": {
+          "to": "$row.patient.user",
+          "title": "Your visit on {datetime:startsAt} is confirmed",
+          "kind": "appointments"
+        }}
+      ]
+    },
+    {"action": "checkIn", "label": "Check in", "from": "BOOKED", "to": "CHECKED_IN", "roles": "RECEPTIONIST", "effects": [{"set": {"checkedInAt": "$now"}}]},
+    {"action": "startConsultation", "label": "Start consultation", "from": "CHECKED_IN", "to": "IN_CONSULTATION", "roles": "DOCTOR"},
+    {"action": "complete", "label": "Complete", "from": "IN_CONSULTATION", "to": "COMPLETED", "roles": "DOCTOR"},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["REQUESTED", "BOOKED"],
+      "to": "CANCELLED",
+      "roles": "RECEPTIONIST|DOCTOR|PATIENT",
+      "pre": {"requireNote": "Please tell us why you are cancelling"},
+      "effects": [
+        {"set": {"cancelReason": "$note"}},
+        {"notify": {
+          "to": "$row.patient.user",
+          "title": "Your visit on {datetime:startsAt} was cancelled",
+          "body": "{$note}",
+          "kind": "appointments"
+        }}
+      ],
+      "ui": {"danger": true, "noteLabel": "Reason"}
+    },
+    {"action": "markNoShow", "label": "Mark no-show", "from": "BOOKED", "to": "NO_SHOW", "roles": "RECEPTIONIST"}
+  ],
+  "procedures": [
+    {
+      "name": "requestAppointment",
+      "label": "Request an appointment",
+      "roles": "PATIENT",
+      "input": {"doctor": {"type": "ref", "entity": "DoctorProfile", "required": true, "label": "Doctor"}, "startsAt": {"type": "datetime", "required": true, "label": "Preferred start"}, "endsAt": {"type": "datetime", "required": true, "label": "Preferred end"}, "visitType": {"type": "enumOf", "of": "Appointment.visitType", "required": true, "label": "Visit type"}, "reason": {
+        "type": "text",
+        "label": "Reason for visit"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "The end must be after the start."},
+        {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}
+      ]},
+      "steps": [
+        {
+          "create": "Appointment",
+          "data": {"patient": "$actor.patient.id", "doctor": "$input.doctor", "startsAt": "$input.startsAt", "endsAt": "$input.endsAt", "visitType": "$input.visitType", "reason": "$input.reason"},
+          "as": "a"
+        },
+        {"notify": {
+          "to": {"roles": ["RECEPTIONIST"]},
+          "title": "New appointment request for {datetime:$input.startsAt}",
+          "link": "requests",
+          "kind": "requests"
+        }}
+      ],
+      "returns": {"id": "$a.id", "message": "Request sent. The receptionist will confirm it."}
+    }
+  ]
+}

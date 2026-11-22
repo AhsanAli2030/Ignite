@@ -1,0 +1,2054 @@
+{
+  "version": 2,
+  "app": {"name": "fadeline", "title": "Fade & Co", "description": "Online booking for a barbershop: clients book barbers for appointments", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5358, "apiPort": 5359}},
+  "backend": {
+    "roles": [
+      {"name": "CLIENT", "label": "Client", "staff": false, "description": "Books and manages own appointments"},
+      {"name": "BARBER", "label": "Barber", "staff": true, "description": "Sees own schedule and completes appointments"},
+      {"name": "FRONT_DESK", "label": "Front desk", "staff": true, "description": "Manages all bookings and check-in"}
+    ],
+    "scopes": [
+      {"role": "CLIENT", "principal": "Client", "userField": "user", "entities": [{"entity": "Appointment", "via": "client"}]}
+    ],
+    "entities": [
+      {
+        "model": "Service",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "category": {"values": ["SKIN_FADE", "CLASSIC_CUT", "BEARD", "HOT_SHAVES"]}, "description": "text?", "durationMinutes": "int", "price": "money", "active": "boolean=true"},
+        "invariants": [{"test": {"$row.durationMinutes": {"gt": 0}}, "message": "Duration must be positive"}],
+        "api": {"list": "CLIENT|BARBER|FRONT_DESK|ADMIN", "detail": "CLIENT|BARBER|FRONT_DESK|ADMIN", "create": "FRONT_DESK|ADMIN", "update": "FRONT_DESK|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "category", "durationMinutes", "price", "active"], "form": ["name", "category", "description", "durationMinutes", "price", "active"], "search": ["name"], "public": ["name", "category", "description", "durationMinutes", "price"]},
+        "publicWhere": {"active": [true]}
+      },
+      {
+        "model": "Barber",
+        "label": ["name"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true},
+          "name": "string",
+          "specialties": {"values": ["SKIN_FADES", "CLASSIC_CUTS", "BEARDS", "HOT_SHAVES"], "optional": true},
+          "workingDays": "string",
+          "photo": "string?",
+          "active": "boolean=true"
+        },
+        "api": {"list": "CLIENT|BARBER|FRONT_DESK|ADMIN", "detail": "CLIENT|BARBER|FRONT_DESK|ADMIN", "create": "FRONT_DESK|ADMIN", "update": "FRONT_DESK|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["name", "specialties", "workingDays", "active"], "form": ["name", "specialties", "workingDays", "photo", "active"], "search": ["name"], "public": ["name", "specialties", "workingDays", "photo"]},
+        "publicWhere": {"active": [true]},
+        "detail": {"include": {"appointments": ["reference", "startsAt", "client", "service", "state"]}}
+      },
+      {
+        "model": "Client",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "code": "string!unique", "name": "string", "phone": "string", "email": "string?", "notes": "text?", "noShowCount": "int=0"},
+        "system": ["code", "noShowCount"],
+        "numbering": {"field": "code", "prefix": "CL-", "pad": 4, "start": 1},
+        "api": {"list": "BARBER|FRONT_DESK|ADMIN", "detail": "CLIENT|BARBER|FRONT_DESK|ADMIN", "create": "FRONT_DESK|ADMIN", "update": "CLIENT|BARBER|FRONT_DESK|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["code", "name", "phone", "email", "noShowCount"], "form": ["name", "phone", "email", "notes"], "search": ["name", "phone", "code"]},
+        "detail": {"include": {"appointments": ["reference", "startsAt", "barber", "service", "state"]}}
+      },
+      {
+        "model": "Appointment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "client": {"relation": "Client", "onDelete": "Restrict", "inverse": "appointments"}, "barber": {"relation": "Barber", "onDelete": "Restrict", "inverse": "appointments"}, "service": {"relation": "Service", "onDelete": "Restrict", "inverse": "appointments"}, "startsAt": "datetime", "endsAt": "datetime?", "price": "money?", "notes": "text?", "paid": "boolean=false", "checkedInAt": "datetime?", "startedAt": "datetime?", "completedAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?", "noShowAt": "datetime?", "noShowNote": "text?", "reassignNote": "text?", "rescheduledCount": "int=0", "overrunAlertedAt": "datetime?", "lateAlertedAt": "datetime?"},
+        "system": ["reference", "endsAt", "price", "checkedInAt", "startedAt", "completedAt", "cancelledAt", "noShowAt", "rescheduledCount", "overrunAlertedAt", "lateAlertedAt"],
+        "numbering": {"field": "reference", "prefix": "FD-", "pad": 5, "start": 1},
+        "hooks": {"afterWrite": [
+          {"set": {"endsAt": {"shift": ["$row.startsAt", {"minutes": "$row.service.durationMinutes"}]}}},
+          {
+            "find": "Appointment",
+            "where": {"barber": "$row.barber", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+            "as": "clash",
+            "require": false
+          },
+          {"assert": {"$clash": {"isNull": true}}, "message": "That slot has just gone.", "status": 409}
+        ]},
+        "api": {"list": "CLIENT|BARBER|FRONT_DESK|ADMIN", "detail": "CLIENT|BARBER|FRONT_DESK|ADMIN", "create": "FRONT_DESK|ADMIN", "update": "FRONT_DESK|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["reference", "startsAt", "client", "barber", "service", "price", "state"], "form": ["client", "barber", "service", "startsAt", "notes", "paid"], "search": ["reference"], "dateField": "startsAt"}
+      },
+      {
+        "model": "BarberTimeOff",
+        "label": ["barber", "startsOn"],
+        "fields": {"barber": {"relation": "Barber", "onDelete": "Cascade", "inverse": "timeOff"}, "startsOn": "date", "endsOn": "date", "reason": "string?"},
+        "invariants": [
+          {"test": {"$row.endsOn": {"gte": "$row.startsOn"}}, "message": "The end date can't be before the start"}
+        ],
+        "api": {"list": "BARBER|FRONT_DESK|ADMIN", "detail": "BARBER|FRONT_DESK|ADMIN", "create": "FRONT_DESK|ADMIN", "update": "FRONT_DESK|ADMIN", "delete": "FRONT_DESK|ADMIN"},
+        "ui": {"list": ["barber", "startsOn", "endsOn", "reason"], "form": ["barber", "startsOn", "endsOn", "reason"], "dateField": "startsOn"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "schibsted-grotesk", "mode": "light", "radius": "md"},
+    "brand": {"name": "Fade & Co", "tagline": "Your chair, booked without the phone call.", "logoIcon": "Scissors"},
+    "design": {
+      "colors": {"background": "#CFCDB0", "foreground": "#1C2215", "primary": "#33491C", "primaryForeground": "#F1EFDC", "card": "#F1EFDC", "muted": "#BFBD9F", "mutedForeground": "#474B3C", "accent": "#157D2F", "border": "#A09F82", "dark": {
+        "background": "#141C16",
+        "foreground": "#ECE9D8",
+        "primary": "#86B98A",
+        "primaryForeground": "#102015",
+        "card": "#1F2A21",
+        "muted": "#2A362C",
+        "mutedForeground": "#B0B3A0",
+        "accent": "#38C98A",
+        "border": "#3D4A3E"
+      }},
+      "typography": {"heading": "young-serif", "body": "schibsted-grotesk", "headingWeight": 400, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "styles": {"shopWindow": "relative w-full min-h-[70vh] overflow-hidden bg-muted", "windowCaption": "absolute bottom-0 left-0 max-w-md rounded-tr-lg bg-primary p-6 text-primary-foreground sm:p-8", "windowHeadline": "font-heading text-display tracking-tight leading-none", "shopFloor": "flex flex-col gap-10 lg:gap-14", "guardRule": "guard-fade block h-2 w-full rounded-sm text-primary", "guardTag": "inline-flex items-center gap-2 text-sm font-medium text-primary", "chairBlock": "rounded-lg bg-primary p-6 text-primary-foreground sm:p-8", "stoneSlab": "rounded-lg bg-card p-5 sm:p-6", "slotTime": "font-heading text-2xl leading-none tracking-tight tabular-nums", "slotRow": "flex items-baseline justify-between gap-4 border-b border-border py-3 leading-7", "slotPick": "rounded-md border border-border bg-card px-3 py-2 font-medium tabular-nums hover:border-primary", "slotGone": "rounded-md bg-muted px-3 py-2 tabular-nums text-muted-foreground line-through", "deskLayout": "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]", "deskColumn": "flex flex-col gap-3", "overrunFlag": "clay-flag rounded-lg border-l-4 bg-card p-4 text-sm", "tillChart": "min-h-96 rounded-lg bg-card p-5 lg:p-8", "bookingLayout": "grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]", "nextStepsNote": "rounded-lg bg-muted p-5 text-sm leading-6 text-foreground", "chairTicketBand": "flex flex-wrap items-end justify-between gap-6", "signInStatement": "font-heading text-display max-w-2xl tracking-tight leading-none", "deskStatusStrip": "flex flex-wrap items-center gap-4 text-xs text-muted-foreground", "clayLine": "clay-text text-sm font-medium", "deskPickRow": "flex cursor-pointer items-baseline justify-between gap-4 rounded-md border border-border bg-card px-4 py-3 hover:border-primary aria-checked:border-primary aria-checked:bg-primary aria-checked:text-primary-foreground", "deskStepNext": "inline-flex items-center justify-center rounded-md bg-primary px-5 py-2.5 font-medium text-primary-foreground hover:bg-primary/90", "deskStepBack": "inline-flex items-center justify-center rounded-md border border-border px-5 py-2.5 font-medium hover:bg-muted", "bookButton": "inline-flex w-fit items-center justify-center gap-2 rounded-md bg-primary px-5 py-3 font-medium text-primary-foreground hover:bg-primary/90", "bookOnMoss": "@bookButton bg-primary-foreground text-primary hover:bg-primary-foreground/90", "siteColumn": "mx-auto flex w-full max-w-7xl flex-col gap-16 px-4 py-12 sm:px-8 lg:gap-24 lg:py-20", "deskMove": "rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90", "deskMoveQuiet": "rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:border-primary", "deskHeading": "font-heading text-title tracking-tight leading-none", "chairButton": "inline-flex items-center justify-center gap-2 rounded-md bg-card px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted", "chairButtonQuiet": "inline-flex items-center justify-center gap-2 rounded-md border border-current px-4 py-2 text-sm font-medium hover:bg-card hover:text-foreground", "quietLink": "text-sm font-medium underline underline-offset-4 hover:text-primary", "chairSubmit": "inline-flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "eyebrow": "text-sm font-medium text-primary",
+          "title": "text-title font-heading tracking-tight leading-none",
+          "lead": "text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-medium text-foreground",
+          "optional": "text-xs text-muted-foreground",
+          "control": "rounded-md border-border bg-card",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "rounded-lg border-0 bg-card",
+          "title": "font-heading text-lg tracking-tight",
+          "subtitle": "text-sm text-muted-foreground",
+          "meta": "text-sm text-muted-foreground",
+          "price": "font-semibold tabular-nums"
+        }},
+        "facts": {"variant": "inline", "parts": {"label": "text-xs opacity-80", "value": "font-semibold tabular-nums"}},
+        "status": {"variant": "text", "parts": {"text": "text-sm font-medium"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "icon": "text-primary",
+          "title": "font-heading text-xl tracking-tight",
+          "text": "text-sm text-muted-foreground"
+        }},
+        "dataTable": {"variant": "rows", "parts": {
+          "head": "text-xs font-medium text-muted-foreground",
+          "row": "border-b border-border hover:bg-muted",
+          "cell": "py-3 leading-7 tabular-nums",
+          "empty": "text-muted-foreground"
+        }},
+        "siteFooter": {"variant": "columns", "parts": {
+          "wordmark": "font-heading tracking-tight",
+          "about": "text-sm opacity-80",
+          "title": "text-sm font-semibold",
+          "note": "text-xs opacity-80"
+        }},
+        "avatar": {"variant": "rounded"},
+        "tabs": {"variant": "underline", "parts": {
+          "tab": "font-medium text-muted-foreground data-[state=active]:text-primary",
+          "count": "tabular-nums"
+        }},
+        "dialog": {"variant": "modal", "parts": {
+          "title": "font-heading text-xl tracking-tight",
+          "description": "text-sm text-muted-foreground"
+        }},
+        "steps": {"variant": "bar", "parts": {"label": "text-sm font-medium"}},
+        "calendar": {"variant": "inline", "parts": {
+          "month": "font-heading text-lg tracking-tight",
+          "weekday": "text-xs text-muted-foreground",
+          "day": "rounded-md tabular-nums"
+        }},
+        "chart": {"variant": "column", "parts": {
+          "root": "rounded-lg bg-card",
+          "title": "font-heading text-xl tracking-tight",
+          "total": "font-heading tabular-nums",
+          "bar": "fill-primary bg-primary",
+          "axis": "text-xs text-muted-foreground"
+        }},
+        "figures": {"variant": "lead", "parts": {
+          "label": "text-sm text-muted-foreground",
+          "value": "font-heading tracking-tight tabular-nums",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {
+          "wordmark": "font-heading tracking-tight text-current",
+          "mark": "text-current",
+          "tagline": "text-xs opacity-80"
+        }},
+        "navLinks": {"variant": "list", "parts": {
+          "link": "font-medium text-current opacity-80 hover:opacity-100 aria-[current=page]:opacity-100 aria-[current=page]:font-semibold aria-[current=page]:underline decoration-2 underline-offset-4",
+          "icon": "text-current",
+          "badge": "font-semibold tabular-nums"
+        }},
+        "accountMenu": {
+          "variant": "icon",
+          "parts": {"trigger": "text-current", "icon": "text-current", "panel": "bg-card text-foreground", "item": "text-sm font-medium", "who": "text-sm text-muted-foreground"},
+          "face": "none",
+          "panel": "dropdown",
+          "signedOut": "menu"
+        },
+        "themeToggle": {"variant": "icon", "parts": {"root": "text-current"}},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "trigger": "text-current",
+          "panel": "bg-card text-foreground",
+          "link": "font-heading text-xl text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-primary text-primary-foreground"}},
+        "sideBar": {"variant": "open", "parts": {
+          "root": "text-primary-foreground",
+          "panel": "bg-primary text-primary-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-7xl px-4 sm:px-8 py-6 lg:py-10", "narrow": "max-w-3xl px-4 sm:px-6 py-6 lg:py-10"},
+      "customCss": ".guard-fade { background-image: linear-gradient(90deg, currentColor 0 40%, color-mix(in srgb, currentColor 62%, transparent) 40% 62%, color-mix(in srgb, currentColor 34%, transparent) 62% 82%, color-mix(in srgb, currentColor 14%, transparent) 82% 100%); } :root { --clay-status: #A5492A; } .dark { --clay-status: #E28A63; } .clay-flag { border-color: var(--clay-status); } .clay-text { color: var(--clay-status); }"
+    },
+    "auth": {
+      "signInPage": "login",
+      "registerPage": "register",
+      "landing": {"CLIENT": "client-home", "BARBER": "my-schedule", "FRONT_DESK": "today-board", "ADMIN": "today-board", "*": "home"},
+      "demoAccounts": [
+        {"label": "Anya Eriksen · Admin", "email": "anyaeriksen@fadeline.dev", "password": "demo1234"},
+        {"label": "Priya Adeyemi · Client", "email": "priyaadeyemi@fadeline.dev", "password": "demo1234"},
+        {"label": "Marcus Doyle · Barber", "email": "marcusdoyle@fadeline.dev", "password": "demo1234"},
+        {"label": "Hannah Hughes · Front desk", "email": "hannahhughes@fadeline.dev", "password": "demo1234"}
+      ]
+    },
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "open", "label": "Fade & Co", "children": [
+            {"el": "brand"},
+            {"el": "navLinks", "variant": "list", "label": "The shop", "class": "mt-10", "parts": {"link": "font-heading text-lg"}, "links": [
+              {"label": "Services & prices", "to": "services"},
+              {"label": "Barbers", "to": "barbers"},
+              {"label": "Find us", "to": "visit"}
+            ]},
+            {"el": "div", "class": "mt-auto flex flex-col gap-4 pt-10", "children": [
+              {"el": "a", "to": "account-book", "class": "@bookButton w-full", "text": "Book a chair"},
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "accountMenu", "variant": "icon", "icon": "Armchair", "panel": "dropdown", "align": "start", "signedOut": "menu"},
+                {"el": "themeToggle", "variant": "icon"}
+              ]}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background md:hidden", "children": [
+            {"el": "div", "class": "flex h-14 items-center justify-between gap-3 border-b border-border px-4", "children": [
+              {
+                "el": "mobileNav",
+                "theme": true,
+                "links": [
+                  {"label": "Services & prices", "to": "services"},
+                  {"label": "Barbers", "to": "barbers"},
+                  {"label": "Find us", "to": "visit"}
+                ],
+                "actions": [{"label": "Book a chair", "to": "account-book", "icon": "Armchair", "variant": "primary"}],
+                "notes": [{"label": "41 Tanner Street, London SE1 3LE"}, {"label": "020 7946 0123"}]
+              },
+              {"el": "brand"},
+              {"el": "accountMenu", "variant": "icon", "icon": "Armchair", "panel": "dropdown", "signedOut": "menu"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-12 sm:px-8", "children": [
+            {"el": "div", "class": "@guardRule"},
+            {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-x-10 gap-y-2", "children": [
+              {"el": "brand", "variant": "name", "parts": {"wordmark": "text-title text-foreground"}},
+              {"el": "p", "class": "font-heading text-lg tracking-tight", "text": "A small barbershop on Tanner Street, cutting by appointment."}
+            ]},
+            {"el": "footerLinks", "variant": "columns", "columns": [
+              {"title": "Book", "lines": [
+                {"label": "Book a chair", "to": "account-book"},
+                {"label": "Services & prices", "to": "services"}
+              ]},
+              {"title": "The shop", "lines": [{"label": "Our barbers", "to": "barbers"}, {"label": "Find us", "to": "visit"}]},
+              {"title": "Your visits", "lines": [
+                {"label": "Sign in", "to": "login", "when": "signedOut"},
+                {"label": "Join Fade & Co", "to": "register", "when": "signedOut"},
+                {"label": "My appointments", "to": "client-home", "roles": "CLIENT"},
+                {"label": "My details", "to": "account-profile", "roles": "CLIENT"}
+              ]},
+              {"title": "Open", "lines": [
+                {"label": "Tuesday to Saturday"},
+                {"label": "09:00–17:30"},
+                {"label": "020 7946 0123", "href": "tel:+442079460123"}
+              ]}
+            ]},
+            {"el": "smallPrint", "variant": "inline", "note": "Pay at the desk after your cut."}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CLIENT", "basePath": "/account", "home": "client-home", "menu": "account", "chrome": {
+        "class": "bg-background",
+        "header": [
+          {"el": "sideBar", "variant": "open", "label": "Your visits", "parts": {"panel": "bg-muted"}, "children": [
+            {"el": "div", "class": "@chairBlock flex flex-col gap-3 p-4 sm:p-4", "children": [
+              {"el": "brand", "variant": "name", "tagline": true, "class": "min-w-0", "parts": {
+                "link": "text-primary-foreground whitespace-normal",
+                "wordmark": "text-primary-foreground",
+                "tagline": "text-primary-foreground whitespace-normal break-words overflow-visible text-clip"
+              }},
+              {"el": "span", "class": "@guardRule text-primary-foreground"}
+            ]},
+            {"el": "navLinks", "variant": "list", "menu": "account", "label": "Your visits", "class": "mt-6", "parts": {"link": "text-foreground hover:text-foreground", "icon": "text-foreground"}},
+            {"el": "div", "class": "mt-auto flex items-center justify-between gap-2 pt-6", "children": [
+              {"el": "accountMenu", "variant": "icon", "icon": "Armchair", "panel": "dropdown", "signedOut": "menu", "align": "start"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2", "children": [
+              {"el": "mobileNav", "menu": "account", "label": "Menu", "theme": true, "parts": {
+                "trigger": "text-foreground",
+                "label": "text-foreground",
+                "icon": "text-foreground"
+              }},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "icon", "icon": "Armchair", "panel": "dropdown", "signedOut": "menu"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16 bg-muted px-4 py-10 sm:px-8", "children": [
+            {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]", "children": [
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm leading-6 text-muted-foreground", "text": "A barbershop you can book without ringing. You pay at the desk, after the cut."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "parts": {"line": "text-foreground", "title": "text-foreground"}, "columns": [
+                {"title": "Your visits", "lines": [
+                  {"label": "My appointments", "to": "client-home"},
+                  {"label": "Book a chair", "to": "account-book"},
+                  {"label": "All appointments", "to": "account-appointments"}
+                ]},
+                {"title": "You", "lines": [
+                  {"label": "My details", "to": "account-profile"},
+                  {"label": "Messages", "to": "account-inbox"}
+                ]},
+                {"title": "The shop", "lines": [
+                  {"label": "Services & prices", "to": "services"},
+                  {"label": "Barbers", "to": "barbers"},
+                  {"label": "Find us", "to": "visit"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mt-10 border-t border-border pt-4", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Free to cancel up to 24 hours before your visit."}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "BARBER|FRONT_DESK|ADMIN", "basePath": "/desk", "home": "today-board", "menu": "desk", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Shop floor", "parts": {"panel": "bg-background text-foreground"}, "children": [
+            {"el": "brand", "label": "Desk", "home": "today-board", "parts": {
+              "link": "text-foreground",
+              "wordmark": "text-foreground",
+              "label": "text-foreground"
+            }},
+            {"el": "navLinks", "variant": "list", "menu": "desk", "label": "Shop floor", "class": "flex-1"},
+            {"el": "div", "class": "flex items-center gap-2 pt-4", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "none"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-2", "children": [
+              {"el": "mobileNav", "menu": "desk"},
+              {"el": "brand", "label": "Desk", "home": "today-board", "parts": {
+                "link": "text-foreground",
+                "wordmark": "text-foreground",
+                "label": "text-foreground"
+              }},
+              {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "none"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@deskStatusStrip border-t border-border px-4 py-3 sm:px-8", "children": [
+            {"el": "span", "text": "On shift: {$user.fullName}"},
+            {"el": "span", "text": "Clients pay at the desk after the cut"},
+            {"el": "smallPrint", "class": "ml-auto"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Services & prices", "page": "services"},
+        {"label": "Barbers", "page": "barbers"},
+        {"label": "Find us", "page": "visit"}
+      ],
+      "account": {
+        "signedOut": [
+          {"label": "Sign in", "page": "login", "icon": "Scissors"},
+          {"label": "Join Fade & Co", "page": "register", "icon": "BadgePlus"}
+        ],
+        "byRole": {
+          "CLIENT": [
+            {"label": "My appointments", "page": "client-home", "icon": "CalendarCheck"},
+            {"label": "Book a chair", "page": "account-book", "icon": "Armchair"},
+            {"label": "My details", "page": "account-profile", "icon": "IdCard"}
+          ],
+          "BARBER": [
+            {"label": "My schedule", "page": "my-schedule", "icon": "CalendarDays"},
+            {"label": "Clients", "page": "clients", "icon": "Users"}
+          ],
+          "FRONT_DESK": [
+            {"label": "Today's board", "page": "today-board", "icon": "ClipboardList"},
+            {"label": "Book for a client", "page": "desk-book", "icon": "PhoneCall"}
+          ],
+          "ADMIN": [
+            {"label": "Today's board", "page": "today-board", "icon": "ClipboardList"},
+            {"label": "Weekly summary", "page": "reports", "icon": "ChartColumn"}
+          ]
+        }
+      }
+    },
+    "footer": {"note": "© Fade & Co", "about": "Skin fades, classic cuts, beards and hot shaves. Pay at the desk after your appointment.", "columns": [
+      {"title": "Shop", "links": [
+        {"label": "Services & prices", "page": "services"},
+        {"label": "Our barbers", "page": "barbers"},
+        {"label": "Find us", "page": "visit"}
+      ]},
+      {"title": "Account", "links": [{"label": "Sign in", "page": "login"}, {"label": "Join", "page": "register"}]}
+    ]},
+    "menus": {
+      "account": [
+        {"label": "Your visits", "items": [
+          {"label": "My appointments", "page": "client-home", "icon": "CalendarCheck"},
+          {"label": "Book a chair", "page": "account-book", "icon": "Armchair"},
+          {"label": "All appointments", "page": "account-appointments", "icon": "History"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "My details", "page": "account-profile", "icon": "IdCard"},
+          {"label": "Messages", "page": "account-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "desk": [
+        {"label": "Shop floor", "items": [
+          {"label": "Today", "page": "today-board", "icon": "ClipboardList", "roles": "FRONT_DESK|ADMIN", "badge": {"entity": "Appointment", "states": ["CHECKED_IN"]}},
+          {"label": "My schedule", "page": "my-schedule", "icon": "CalendarDays", "roles": "BARBER"},
+          {"label": "Book for a client", "page": "desk-book", "icon": "PhoneCall", "roles": "FRONT_DESK|ADMIN"},
+          {"label": "Appointments", "page": "appointments", "icon": "Calendar", "badge": {"entity": "Appointment", "states": ["BOOKED"]}},
+          {"label": "Alerts", "page": "desk-inbox", "icon": "BellRing", "badge": "unread"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Clients", "page": "clients", "icon": "Users"},
+          {"label": "Barbers", "page": "barbers-admin", "icon": "Scissors", "roles": "FRONT_DESK|ADMIN"},
+          {"label": "Time off", "page": "time-off", "icon": "PlaneTakeoff"}
+        ]},
+        {"label": "Menu & numbers", "items": [
+          {"label": "Services", "page": "services-admin", "icon": "SprayCan", "roles": "FRONT_DESK|ADMIN"},
+          {"label": "Weekly summary", "page": "reports", "icon": "ChartColumn", "roles": "FRONT_DESK|ADMIN"},
+          {"label": "Settings", "page": "desk-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Service": {"name": "Service", "plural": "Services", "icon": "SprayCan"}, "Barber": {"name": "Barber", "plural": "Barbers", "icon": "Scissors"}, "Client": {"name": "Client", "plural": "Clients", "icon": "Users"}, "Appointment": {"name": "Appointment", "plural": "Appointments", "icon": "CalendarCheck"}, "BarberTimeOff": {"name": "Time off", "plural": "Time off", "icon": "PlaneTakeoff"}},
+      "states": {"appointmentFlow": {
+        "BOOKED": {"text": "Booked", "tone": "info", "customerText": "Booked in", "icon": "CalendarCheck"},
+        "CHECKED_IN": {"text": "Checked in", "tone": "primary", "customerText": "Waiting for your barber", "icon": "UserCheck"},
+        "IN_PROGRESS": {"text": "In progress", "tone": "warning", "customerText": "In the chair", "icon": "Scissors"},
+        "COMPLETED": {"text": "Completed", "tone": "success", "customerText": "Done", "icon": "CircleCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "CircleX"},
+        "NO_SHOW": {"text": "No-show", "tone": "danger", "customerText": "Missed", "icon": "UserX"}
+      }},
+      "enums": {
+        "Service.category": {"SKIN_FADE": {"text": "Skin fade"}, "CLASSIC_CUT": {"text": "Classic cut"}, "BEARD": {"text": "Beard"}, "HOT_SHAVES": {"text": "Hot shaves"}},
+        "Barber.specialties": {"SKIN_FADES": {"text": "Skin fades"}, "CLASSIC_CUTS": {"text": "Classic cuts"}, "BEARDS": {"text": "Beards"}, "HOT_SHAVES": {"text": "Hot shaves"}}
+      },
+      "fields": {"Appointment.paid": "Paid at desk", "Appointment.startsAt": "Starts", "Appointment.endsAt": "Ends", "Service.durationMinutes": "Duration (minutes)", "Client.noShowCount": "No-shows"},
+      "formats": {"Barber.photo": {"image": {"size": "sm", "shape": "circle"}}, "Client.name": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Fade & Co", "layout": "full", "view": [
+        {"el": "section", "class": "@shopWindow", "children": [
+          {"el": "img", "src": "unsplash:1585747860715-2ba37e788b70", "alt": "Inside the barbershop, chairs and mirrors along the wall", "eager": true, "width": 1800, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@windowCaption flex flex-col gap-5", "children": [
+            {"el": "h1", "class": "@windowHeadline", "text": "Next chair's yours."},
+            {"el": "p", "class": "leading-7", "text": "Pick your barber and your time online, then pay at the desk after the cut."},
+            {"el": "a", "to": "account-book", "class": "@bookOnMoss", "text": "Book a chair"},
+            {"el": "div", "class": "pt-1", "children": [{"el": "div", "class": "@guardRule text-primary-foreground"}]}
+          ]}
+        ]},
+        {"el": "div", "class": "@siteColumn", "children": [
+          {"el": "section", "class": "grid items-start gap-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]", "children": [
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "What we cut"},
+              {"el": "p", "class": "max-w-xs leading-7 text-muted-foreground", "text": "The price you see is the price you pay at the desk."},
+              {"el": "a", "to": "services", "class": "@guardTag underline underline-offset-4", "text": "The full menu"}
+            ]},
+            {
+              "el": "each",
+              "class": "grid gap-6 sm:grid-cols-2",
+              "as": "s",
+              "source": {"entity": "Service", "public": true, "sort": "name:asc", "limit": 4},
+              "children": [
+                {"el": "card", "title": "{$s.name}", "subtitle": "{$s.category}", "meta": "{$s.durationMinutes} minutes in the chair", "price": "$s.price", "to": {"page": "service-detail", "params": {"id": "$s.id"}}, "class": "@stoneSlab", "parts": {"body": "p-0", "title": "font-heading text-2xl tracking-tight"}}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Scissors", "title": "The menu is being rewritten", "text": "Ring the shop on 020 7946 0123 and we'll tell you what's on today."}
+              ]
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "rail", "title": "Who's on the floor", "action": {"label": "Meet every barber", "to": "barbers"}, "parts": {"title": "font-heading text-title tracking-tight"}, "children": [
+              {
+                "el": "each",
+                "as": "b",
+                "source": {"entity": "Barber", "public": true, "sort": "name:asc", "limit": 8},
+                "children": [
+                  {"el": "div", "class": "w-60 shrink-0 sm:w-72", "children": [{"el": "use", "view": "siteBarberCard", "with": {"b": "$b"}}]}
+                ],
+                "empty": [
+                  {"el": "emptyState", "icon": "Scissors", "title": "No barbers listed just now", "text": "Call in at 41 Tanner Street and see who's cutting."}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "label": "Opening hours and address", "children": [
+          {"el": "div", "class": "grid items-start gap-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "font-heading text-title mb-6 tracking-tight", "text": "When we're open"},
+              {"el": "dl", "children": [
+                {"el": "div", "class": "@slotRow", "children": [
+                  {"el": "dt", "text": "Tuesday to Saturday"},
+                  {"el": "dd", "class": "@slotTime", "text": "09:00–17:30"}
+                ]},
+                {"el": "div", "class": "@slotRow", "children": [
+                  {"el": "dt", "text": "Sunday and Monday"},
+                  {"el": "dd", "class": "text-muted-foreground", "text": "Closed"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "div", "class": "@guardRule"},
+              {"el": "p", "class": "font-heading text-title tracking-tight", "text": "41 Tanner Street"},
+              {"el": "p", "class": "leading-7 text-muted-foreground", "text": "London SE1 3LE. Green door, striped pole, two minutes from Bermondsey station."},
+              {"el": "div", "class": "flex flex-wrap items-center gap-x-6 gap-y-2", "children": [
+                {"el": "a", "to": "visit", "class": "font-medium underline underline-offset-4", "text": "How to find us"},
+                {"el": "a", "href": "tel:+442079460123", "class": "font-medium tabular-nums underline underline-offset-4", "text": "020 7946 0123"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "services", "surface": "site", "path": "/services", "title": "Services & prices", "layout": "wide", "class": "@shopFloor", "view": [
+        {"el": "pageHeader", "title": "Services & prices", "lead": "What each cut takes and what it costs, before you pick a time.", "actions": [{"label": "Book a chair", "to": "account-book", "icon": "Armchair"}]},
+        {"el": "section", "class": "@stoneSlab grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Skin fade"},
+            {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Graded from the guard down to bare skin."}
+          ]},
+          {"el": "use", "view": "siteServiceRows", "with": {"category": "SKIN_FADE"}}
+        ]},
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "rounded-lg", "label": "How paying and cancelling work", "children": [
+          {"el": "p", "class": "font-heading text-title max-w-3xl tracking-tight", "text": "Nothing to pay online. Settle up at the desk after the cut, and cancel free up to 24 hours before."},
+          {"el": "div", "class": "mt-8", "children": [{"el": "div", "class": "@guardRule text-current"}]}
+        ]},
+        {"el": "section", "class": "@stoneSlab grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-10", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Classic cut"},
+            {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Scissors and comb, shaped to how you wear it."}
+          ]},
+          {"el": "use", "view": "siteServiceRows", "with": {"category": "CLASSIC_CUT"}}
+        ]},
+        {"el": "div", "class": "grid items-start gap-10 lg:grid-cols-2 lg:gap-14", "children": [
+          {"el": "section", "class": "@stoneSlab", "children": [
+            {"el": "h2", "class": "font-heading text-title mb-4 tracking-tight", "text": "Beard"},
+            {"el": "use", "view": "siteServiceRows", "with": {"category": "BEARD"}}
+          ]},
+          {"el": "section", "class": "@stoneSlab", "children": [
+            {"el": "h2", "class": "font-heading text-title mb-4 tracking-tight", "text": "Hot shaves"},
+            {"el": "use", "view": "siteServiceRows", "with": {"category": "HOT_SHAVES"}}
+          ]}
+        ]}
+      ]},
+      {"id": "service-detail", "surface": "site", "path": "/services/[id]", "title": "{$page.s.name}", "layout": "full", "load": {"s": {"entity": "Service", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "class": "pb-0", "children": [
+          {"el": "div", "class": "flex flex-col gap-8", "children": [
+            {"el": "a", "to": "services", "class": "inline-flex w-fit items-center gap-2 text-sm font-medium", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All services & prices"]},
+            {"el": "h1", "class": "@windowHeadline max-w-4xl", "text": "{$page.s.name}"},
+            {"el": "div", "class": "@chairTicketBand", "children": [
+              {"el": "facts", "variant": "inline", "items": [
+                {"label": "In the chair", "value": "{$page.s.durationMinutes} minutes"},
+                {"label": "At the desk", "value": "{money:$page.s.price}"}
+              ]},
+              {"el": "a", "to": "account-book", "class": "@bookButton", "text": "Book this"}
+            ]},
+            {"el": "div", "class": "@guardRule"}
+          ]}
+        ]},
+        {"el": "div", "class": "@siteColumn", "children": [
+          {"el": "section", "class": "@bookingLayout", "children": [
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "What's included"},
+              {"el": "p", "class": "text-lede max-w-2xl", "when": {"$page.s.description": {"isNull": false}}, "text": "{$page.s.description}"},
+              {"el": "p", "class": "text-lede max-w-2xl", "when": {"$page.s.description": {"isNull": true}}, "text": "Your barber will talk it through with you before the clippers come out."},
+              {"el": "p", "class": "@guardTag", "text": "{$page.s.category}"}
+            ]},
+            {"el": "aside", "class": "@nextStepsNote", "text": "You pay at the desk after the cut. It's free to cancel up to 24 hours before; closer than that, ring us on 020 7946 0123."}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-8", "children": [
+            {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Who does it"},
+            {"el": "use", "view": "siteBarbersWho", "with": {"specialty": "SKIN_FADES"}, "when": {"$page.s.category": "SKIN_FADE"}},
+            {"el": "use", "view": "siteBarbersWho", "with": {"specialty": "CLASSIC_CUTS"}, "when": {"$page.s.category": "CLASSIC_CUT"}},
+            {"el": "use", "view": "siteBarbersWho", "with": {"specialty": "BEARDS"}, "when": {"$page.s.category": "BEARD"}},
+            {"el": "use", "view": "siteBarbersWho", "with": {"specialty": "HOT_SHAVES"}, "when": {"$page.s.category": "HOT_SHAVES"}}
+          ]}
+        ]}
+      ]},
+      {"id": "barbers", "surface": "site", "path": "/barbers", "title": "Our barbers", "layout": "wide", "class": "@shopFloor", "view": [
+        {"el": "pageHeader", "title": "Our barbers", "lead": "See who does what and which days they're on, then book the chair you want."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-10 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "Barber", "public": true, "sort": "name:asc", "limit": 24},
+          "as": "b",
+          "empty": [
+            {"el": "emptyState", "icon": "Scissors", "title": "No barbers listed right now", "text": "Ring the shop and we'll tell you who's in.", "action": {"label": "Find our number", "to": "visit"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "card", "image": "$b.photo", "alt": "{$b.name}", "title": "{$b.name}", "subtitle": "{$b.specialties}", "meta": "{$b.workingDays}", "ratio": "portrait", "children": [
+              {"el": "div", "class": "mt-3 flex flex-wrap items-center gap-4", "children": [
+                {"el": "a", "to": "account-book", "class": "inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90", "text": "Book with {$b.name}"},
+                {"el": "a", "to": {"page": "barber-profile", "params": {"id": "$b.id"}}, "label": "More about {$b.name}", "class": "text-sm font-medium underline underline-offset-4", "text": "More"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "@chairBlock", "children": [
+          {"el": "h2", "class": "font-heading text-title max-w-2xl tracking-tight", "text": "Not fussed who cuts it? Pick the service and see who's free."},
+          {"el": "a", "to": "account-book", "class": "mt-6 inline-flex rounded-md bg-background px-4 py-2 text-sm font-medium text-foreground hover:opacity-90", "text": "Start with the service"},
+          {"el": "div", "class": "mt-8", "children": [{"el": "div", "class": "@guardRule"}]}
+        ]}
+      ]},
+      {"id": "barber-profile", "surface": "site", "path": "/barbers/[id]", "title": "{$page.b.name}", "layout": "full", "load": {"b": {"entity": "Barber", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "class": "pb-0", "children": [
+          {"el": "div", "class": "flex flex-col gap-10", "children": [
+            {"el": "div", "class": "grid items-end gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]", "children": [
+              {"el": "div", "class": "flex flex-col gap-8", "children": [
+                {"el": "a", "to": "barbers", "class": "inline-flex w-fit items-center gap-2 text-sm font-medium", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All the barbers"]},
+                {"el": "h1", "class": "@windowHeadline", "text": "{$page.b.name}"},
+                {"el": "facts", "variant": "inline", "record": "$page.b", "fields": ["specialties", "workingDays"]},
+                {"el": "a", "to": "account-book", "class": "@bookButton", "text": "Book a chair with {$page.b.name}"}
+              ]},
+              {"el": "img", "when": {"$page.b.photo": {"isNull": false}}, "src": "{$page.b.photo}", "alt": "{$page.b.name}", "eager": true, "width": 480, "class": "aspect-[4/5] w-full rounded-lg object-cover"},
+              {"el": "avatar", "when": {"$page.b.photo": {"isNull": true}}, "name": "{$page.b.name}", "size": "xl"}
+            ]},
+            {"el": "div", "class": "@guardRule"}
+          ]}
+        ]},
+        {"el": "div", "class": "@siteColumn", "children": [
+          {"el": "p", "class": "font-heading text-title max-w-4xl tracking-tight", "text": "You pay at the desk after the cut, and you can cancel free up to 24 hours before."},
+          {"el": "section", "class": "flex flex-col gap-6", "children": [
+            {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "What you can book"},
+            {"el": "use", "view": "siteServicesIn", "with": {"category": "SKIN_FADE"}, "when": {"$page.b.specialties": "SKIN_FADES"}},
+            {"el": "use", "view": "siteServicesIn", "with": {"category": "CLASSIC_CUT"}, "when": {"$page.b.specialties": "CLASSIC_CUTS"}},
+            {"el": "use", "view": "siteServicesIn", "with": {"category": "BEARD"}, "when": {"$page.b.specialties": "BEARDS"}},
+            {"el": "use", "view": "siteServicesIn", "with": {"category": "HOT_SHAVES"}, "when": {"$page.b.specialties": "HOT_SHAVES"}},
+            {"el": "emptyState", "when": {"$page.b.specialties": {"isNull": true}}, "icon": "Scissors", "title": "Takes a bit of everything", "text": "Look through the menu and pick what you're after.", "action": {"label": "See services & prices", "to": "services"}}
+          ]}
+        ]}
+      ]},
+      {"id": "visit", "surface": "site", "path": "/visit", "title": "Find us", "layout": "wide", "view": [
+        {"el": "div", "class": "@shopFloor", "children": [
+          {"el": "div", "class": "grid items-stretch gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]", "children": [
+            {"el": "section", "class": "@chairBlock flex flex-col justify-between gap-12", "children": [
+              {"el": "div", "class": "flex flex-col gap-4", "children": [
+                {"el": "p", "class": "text-lede", "text": "Find us at"},
+                {"el": "h1", "class": "@windowHeadline", "text": "41 Tanner Street"},
+                {"el": "p", "class": "text-lede", "text": "London SE1 3LE. Green door, striped pole, two minutes from Bermondsey station."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-6", "children": [
+                {"el": "div", "class": "flex flex-wrap items-center gap-x-6 gap-y-3", "children": [
+                  {"el": "a", "to": "account-book", "class": "inline-flex items-center gap-2 rounded-md bg-card px-5 py-3 font-medium text-foreground", "children": [{"el": "icon", "icon": "Armchair"}, "Book a chair"]},
+                  {"el": "a", "href": "tel:+442079460123", "class": "inline-flex items-center gap-2 font-medium underline underline-offset-4", "children": [{"el": "icon", "icon": "Phone"}, "020 7946 0123"]}
+                ]},
+                {"el": "drawing", "viewBox": "0 0 240 16", "class": "w-full", "shapes": [
+                  {"kind": "rect", "x": 0, "y": 0, "width": 12, "height": 16, "fill": "current"},
+                  {"kind": "rect", "x": 20, "y": 0, "width": 12, "height": 15, "fill": "current"},
+                  {"kind": "rect", "x": 40, "y": 0, "width": 12, "height": 14, "fill": "current"},
+                  {"kind": "rect", "x": 60, "y": 0, "width": 12, "height": 13, "fill": "current"},
+                  {"kind": "rect", "x": 80, "y": 0, "width": 12, "height": 12, "fill": "current"},
+                  {"kind": "rect", "x": 100, "y": 0, "width": 12, "height": 11, "fill": "current"},
+                  {"kind": "rect", "x": 120, "y": 0, "width": 12, "height": 10, "fill": "current"},
+                  {"kind": "rect", "x": 140, "y": 0, "width": 12, "height": 8, "fill": "current"},
+                  {"kind": "rect", "x": 160, "y": 0, "width": 12, "height": 7, "fill": "current"},
+                  {"kind": "rect", "x": 180, "y": 0, "width": 12, "height": 5, "fill": "current"},
+                  {"kind": "rect", "x": 200, "y": 0, "width": 12, "height": 4, "fill": "current"},
+                  {"kind": "rect", "x": 220, "y": 0, "width": 12, "height": 2, "fill": "current"}
+                ]}
+              ]}
+            ]},
+            {"el": "figure", "class": "@stoneSlab flex flex-col justify-center gap-3", "children": [
+              {"el": "drawing", "viewBox": "0 0 480 340", "label": "Street plan: Fade & Co on Tanner Street, near Bermondsey station", "class": "w-full", "shapes": [
+                {"kind": "line", "x1": 0, "y1": 120, "x2": 480, "y2": 120, "stroke": "border", "strokeWidth": 22},
+                {"kind": "line", "x1": 0, "y1": 270, "x2": 480, "y2": 250, "stroke": "border", "strokeWidth": 14},
+                {"kind": "line", "x1": 130, "y1": 0, "x2": 160, "y2": 340, "stroke": "border", "strokeWidth": 14},
+                {"kind": "line", "x1": 370, "y1": 0, "x2": 350, "y2": 340, "stroke": "border", "strokeWidth": 14},
+                {"kind": "text", "x": 205, "y": 106, "text": "Tanner Street", "size": 14, "fill": "foreground"},
+                {"kind": "circle", "cx": 262, "cy": 120, "r": 15, "fill": "primary"},
+                {"kind": "circle", "cx": 262, "cy": 120, "r": 5, "fill": "primary-foreground"},
+                {"kind": "rect", "x": 34, "y": 290, "width": 18, "height": 18, "fill": "foreground"},
+                {"kind": "text", "x": 60, "y": 304, "text": "Bermondsey station", "size": 14, "fill": "foreground"}
+              ]},
+              {"el": "figcaption", "class": "text-sm text-muted-foreground", "text": "Not to scale. Look for the striped pole."}
+            ]}
+          ]},
+          {"el": "section", "class": "grid items-start gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]", "children": [
+            {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "When we're open"},
+            {"el": "dl", "children": [
+              {"el": "div", "class": "@slotRow", "children": [
+                {"el": "dt", "text": "Tuesday to Friday"},
+                {"el": "dd", "class": "@slotTime", "text": "09:00–17:30"}
+              ]},
+              {"el": "div", "class": "@slotRow", "children": [
+                {"el": "dt", "text": "Saturday"},
+                {"el": "dd", "class": "@slotTime", "text": "09:00–17:30"}
+              ]},
+              {"el": "div", "class": "@slotRow", "children": [
+                {"el": "dt", "text": "Sunday and Monday"},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Closed"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "flex max-w-4xl flex-col gap-6", "children": [
+            {"el": "div", "class": "@guardRule"},
+            {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Change your mind for free, up to 24 hours before your cut."},
+            {"el": "div", "class": "grid gap-6 sm:grid-cols-2", "children": [
+              {"el": "p", "class": "leading-7", "text": "Closer than 24 hours, ring the shop and the desk will move or cancel it for you."},
+              {"el": "p", "class": "leading-7", "text": "No deposit and nothing to pay online. You settle up at the desk after the appointment."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "mx-auto flex min-h-screen w-full max-w-5xl flex-col justify-center gap-10 px-4 py-10 sm:px-8", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+            {"el": "a", "to": "home", "class": "font-heading text-xl tracking-tight", "text": "Fade & Co"},
+            {"el": "div", "class": "flex items-end gap-1 text-primary", "label": "Guard lengths", "children": [
+              {"el": "div", "class": "h-8 w-2 rounded-sm bg-primary"},
+              {"el": "div", "class": "h-6 w-2 rounded-sm bg-primary"},
+              {"el": "div", "class": "h-5 w-2 rounded-sm bg-primary"},
+              {"el": "div", "class": "h-3 w-2 rounded-sm bg-primary"},
+              {"el": "div", "class": "h-2 w-2 rounded-sm bg-primary"}
+            ]}
+          ]},
+          {"el": "h1", "class": "@signInStatement", "text": "Back for another fade?"},
+          {"el": "div", "class": "grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-14", "children": [
+            {"el": "div", "class": "max-w-md", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-4", "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "rounded-md bg-primary px-5 py-3 font-medium text-primary-foreground hover:opacity-90", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "mt-6 text-sm text-muted-foreground", "children": [
+                "First time here? ",
+                {"el": "a", "to": "register", "class": "font-medium text-foreground underline underline-offset-4", "text": "Join Fade & Co"},
+                " to book and move your own appointments."
+              ]}
+            ]},
+            {"el": "aside", "class": "@deskColumn", "children": [
+              {"el": "h2", "class": "font-heading text-xl tracking-tight", "text": "Just looking round? Walk in as one of us."},
+              {"el": "each", "tag": "div", "class": "@deskColumn", "source": "$auth.demoAccounts", "as": "d", "children": [
+                {"el": "button", "action": {"signInAs": "$d"}, "class": "@stoneSlab w-full text-left hover:bg-muted", "children": [
+                  {"el": "span", "class": "block font-semibold", "text": "{$d.label}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$d.description}"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "main", "class": "flex w-full flex-col gap-8 px-4 sm:px-6 py-10", "children": [
+          {"el": "a", "to": "home", "class": "font-heading text-xl tracking-tight", "text": "Fade & Co"},
+          {"el": "h1", "class": "@signInStatement", "text": "Put your name in the book."},
+          {"el": "p", "class": "text-lede text-muted-foreground", "text": "Give the desk a name, a number we can ring and an email, and they will set up your account. Then pick your barber and a time."},
+          {"el": "a", "to": "login", "class": "inline-flex w-fit items-center rounded-md bg-primary px-5 py-3 font-medium text-primary-foreground", "text": "Sign in"},
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "@guardRule"},
+            {"el": "p", "class": "text-sm leading-6 text-muted-foreground", "text": "No card needed. You pay at the desk after your cut."},
+            {"el": "p", "class": "text-sm", "children": [
+              "Already in the book? ",
+              {"el": "a", "to": "login", "class": "font-medium text-primary underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "client-home", "surface": "account", "path": "/account", "title": "My appointments", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "div", "class": "@shopFloor", "children": [
+          {"el": "pageHeader", "lead": "Hello {$user.firstName}. Here is when you're next in the chair.", "actions": [{"label": "Book a chair", "to": "account-book", "icon": "Armchair"}]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "@shopFloor",
+            "as": "a",
+            "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"]}, "range": {"days": 180}, "sort": "startsAt:asc", "limit": 1},
+            "empty": [
+              {"el": "div", "class": "@stoneSlab flex flex-col gap-4", "children": [
+                {"el": "div", "class": "flex w-24 flex-col gap-1 text-primary", "children": [
+                  {"el": "div", "class": "h-2 w-full rounded-sm bg-primary"},
+                  {"el": "div", "class": "h-2 w-4/5 rounded-sm bg-primary"},
+                  {"el": "div", "class": "h-2 w-3/5 rounded-sm bg-primary"},
+                  {"el": "div", "class": "h-2 w-2/5 rounded-sm bg-primary"},
+                  {"el": "div", "class": "h-2 w-1/5 rounded-sm bg-primary"}
+                ]},
+                {"el": "emptyState", "title": "No chair booked yet", "text": "Pick a service and a barber, and we'll keep the chair for you.", "action": {"label": "Book a chair", "to": "account-book"}}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "grid items-stretch gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]", "children": [
+                {"el": "article", "class": "@chairBlock flex flex-col gap-8", "children": [
+                  {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+                    {"el": "p", "class": "text-lede", "text": "Your next visit"},
+                    {"el": "div", "children": [
+                      {"el": "status", "value": "$a.state", "audience": "customer", "parts": {
+                        "root": "text-primary-foreground",
+                        "icon": "text-primary-foreground",
+                        "text": "text-primary-foreground"
+                      }}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "@chairTicketBand", "children": [
+                    {"el": "div", "class": "flex flex-col gap-3", "children": [
+                      {"el": "time", "class": "@windowHeadline tabular-nums", "text": "{time:$a.startsAt}"},
+                      {"el": "p", "class": "text-lede", "text": "{weekday:$a.startsAt}, {date:$a.startsAt}"}
+                    ]},
+                    {"el": "div", "class": "flex flex-col gap-1", "children": [
+                      {"el": "p", "class": "font-heading text-title tracking-tight", "text": "{$a.service.name}"},
+                      {"el": "p", "text": "with {$a.barber.name}"},
+                      {"el": "p", "class": "font-semibold", "when": {"$a.price": {"isNull": false}}, "text": "{money:$a.price} at the desk, after the cut"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap items-center gap-3", "when": {"$a.state": "BOOKED", "$a.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}, "children": [
+                    {"el": "a", "class": "@chairButton", "to": {"page": "account-reschedule", "params": {"id": "$a.id"}}, "text": "Move this visit"},
+                    {"el": "button", "class": "@chairButtonQuiet", "action": {"transition": "appointmentFlow.cancel", "record": "$a"}, "text": "Cancel it", "pendingText": "Cancelling…"}
+                  ]},
+                  {"el": "p", "class": "leading-7", "when": {"$a.state": "BOOKED", "$a.startsAt": {"lte": {"shift": ["$now", "PT24H"]}}}, "children": [
+                    "Less than 24 hours to go, so changes are by phone: ",
+                    {"el": "a", "class": "font-semibold underline underline-offset-4", "href": "tel:+442079460123", "text": "020 7946 0123"},
+                    "."
+                  ]},
+                  {"el": "div", "class": "@guardRule"}
+                ]},
+                {"el": "aside", "class": "@nextStepsNote flex flex-col gap-4", "children": [
+                  {"el": "div", "class": "flex w-24 flex-col gap-1 text-primary", "children": [
+                    {"el": "div", "class": "h-2 w-full rounded-sm bg-primary"},
+                    {"el": "div", "class": "h-2 w-4/5 rounded-sm bg-primary"},
+                    {"el": "div", "class": "h-2 w-3/5 rounded-sm bg-primary"},
+                    {"el": "div", "class": "h-2 w-2/5 rounded-sm bg-primary"},
+                    {"el": "div", "class": "h-2 w-1/5 rounded-sm bg-primary"}
+                  ]},
+                  {"el": "p", "text": "Nothing to pay now. You settle up at the desk once you're out of the chair."},
+                  {"el": "p", "text": "Plans change? Moving or cancelling is free until 24 hours before."},
+                  {"el": "a", "class": "@quietLink", "to": {"page": "account-appointment", "params": {"id": "$a.id"}}, "text": "See this appointment"}
+                ]}
+              ]},
+              {"el": "section", "class": "flex flex-col gap-2", "children": [
+                {
+                  "el": "each",
+                  "as": "h",
+                  "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"]}, "range": {"days": 180}, "sort": "startsAt:asc", "limit": 2},
+                  "children": [
+                    {"el": "h2", "class": "font-heading text-title tracking-tight", "when": {"$h.id": {"ne": "$a.id"}}, "text": "Also coming up"}
+                  ]
+                },
+                {
+                  "el": "each",
+                  "tag": "ul",
+                  "as": "u",
+                  "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"]}, "range": {"days": 180}, "sort": "startsAt:asc", "limit": 20},
+                  "children": [
+                    {"el": "li", "class": "@slotRow", "when": {"$u.id": {"ne": "$a.id"}}, "children": [
+                      {"el": "a", "class": "flex min-w-0 flex-1 flex-wrap items-baseline gap-x-5", "to": {"page": "account-appointment", "params": {"id": "$u.id"}}, "children": [
+                        {"el": "span", "class": "@slotTime", "text": "{time:$u.startsAt}"},
+                        {"el": "span", "text": "{weekday:$u.startsAt}, {date:$u.startsAt}"},
+                        {"el": "span", "class": "text-muted-foreground", "text": "{$u.service.name} with {$u.barber.name}"}
+                      ]},
+                      {"el": "div", "children": [{"el": "status", "value": "$u.state", "audience": "customer"}]}
+                    ]}
+                  ]
+                }
+              ]}
+            ]
+          },
+          {"el": "section", "class": "flex flex-col gap-2", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Past cuts"},
+              {"el": "a", "class": "@quietLink", "to": "account-appointments", "text": "All appointments"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "as": "p",
+              "source": {"entity": "Appointment", "filter": {"state": ["COMPLETED"]}, "sort": "startsAt:desc", "limit": 6},
+              "empty": [
+                {"el": "p", "class": "leading-7 text-muted-foreground", "text": "Your cuts will collect here after your first visit, ready to book again."}
+              ],
+              "children": [
+                {"el": "li", "class": "@slotRow", "children": [
+                  {"el": "a", "class": "flex min-w-0 flex-1 flex-wrap items-baseline gap-x-5", "to": {"page": "account-appointment", "params": {"id": "$p.id"}}, "children": [
+                    {"el": "span", "class": "@slotTime", "text": "{date:$p.startsAt}"},
+                    {"el": "span", "text": "{$p.service.name} with {$p.barber.name}"},
+                    {"el": "span", "class": "font-semibold", "when": {"$p.price": {"isNull": false}}, "text": "{money:$p.price}"}
+                  ]},
+                  {
+                    "el": "a",
+                    "class": "@quietLink shrink-0",
+                    "to": {"page": "account-book", "query": {"service": "$p.service.id", "barber": "$p.barber.id"}},
+                    "text": "Book again"
+                  }
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "account-book", "surface": "account", "path": "/account/book", "title": "Book an appointment", "roles": "CLIENT", "layout": "wide", "query": {"service": "string", "barber": "string"}, "view": [
+        {"el": "div", "class": "@shopFloor", "children": [
+          {"el": "pageHeader", "lead": "Service first, then your barber, then a time."},
+          {"el": "div", "class": "@bookingLayout", "children": [
+            {"el": "section", "class": "flex min-w-0 flex-col gap-8", "children": [
+              {"el": "steps", "when": {"$query.service": {"isNull": true}}, "current": 1, "items": [{"label": "Service"}, {"label": "Barber"}, {"label": "Time"}]},
+              {"el": "steps", "when": {"$query.service": {"isNull": false}, "$query.barber": {"isNull": true}}, "current": 2, "items": [{"label": "Service"}, {"label": "Barber"}, {"label": "Time"}]},
+              {"el": "steps", "when": {"$query.service": {"isNull": false}, "$query.barber": {"isNull": false}}, "current": 3, "items": [{"label": "Service"}, {"label": "Barber"}, {"label": "Time"}]},
+              {"el": "div", "class": "flex flex-col gap-2", "when": {"$query.service": {"isNull": true}}, "children": [
+                {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "What are we doing today?"},
+                {
+                  "el": "each",
+                  "tag": "ul",
+                  "as": "s",
+                  "source": {"entity": "Service", "filter": {"where": {"active": true}}, "sort": "category:asc", "limit": 50},
+                  "empty": [
+                    {"el": "p", "class": "leading-7 text-muted-foreground", "text": "Nothing is open to book just now. Ring the shop on 020 7946 0123 and the desk will fit you in."}
+                  ],
+                  "children": [
+                    {"el": "li", "class": "@slotRow", "children": [
+                      {"el": "a", "class": "flex min-w-0 flex-1 flex-wrap items-baseline gap-x-5 hover:text-primary", "to": {"page": "account-book", "query": {"service": "$s.id", "barber": "$query.barber"}}, "children": [
+                        {"el": "span", "class": "font-heading text-2xl leading-none tracking-tight", "text": "{$s.name}"},
+                        {"el": "span", "class": "text-muted-foreground", "text": "{$s.category}, {$s.durationMinutes} min"}
+                      ]},
+                      {"el": "span", "class": "font-semibold", "text": "{money:$s.price}"}
+                    ]}
+                  ]
+                }
+              ]},
+              {"el": "each", "as": "s", "when": {"$query.service": {"isNull": false}, "$query.barber": {"isNull": true}}, "source": {"entity": "Service", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 100}, "children": [
+                {"el": "div", "class": "flex flex-col gap-6", "when": {"$s.id": {"eq": "$query.service"}}, "children": [
+                  {"el": "div", "class": "@slotRow", "children": [
+                    {"el": "p", "class": "font-medium", "text": "{$s.name}, {$s.durationMinutes} min, {money:$s.price}"},
+                    {"el": "a", "class": "@quietLink", "to": "account-book", "text": "Change service"}
+                  ]},
+                  {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Who's cutting?"},
+                  {
+                    "el": "each",
+                    "tag": "div",
+                    "class": "grid gap-4 sm:grid-cols-2",
+                    "as": "b",
+                    "when": {"$s.category": "SKIN_FADE"},
+                    "source": {"entity": "Barber", "filter": {"where": {"specialties": "SKIN_FADES", "active": true}}, "sort": "name:asc", "limit": 50},
+                    "empty": [
+                      {"el": "p", "class": "leading-7 text-muted-foreground", "text": "No barber is taking skin fades just now. Choose another service, or ring 020 7946 0123."}
+                    ],
+                    "children": [{"el": "use", "view": "bookBarberCard", "with": {"b": "$b"}}]
+                  },
+                  {
+                    "el": "each",
+                    "tag": "div",
+                    "class": "grid gap-4 sm:grid-cols-2",
+                    "as": "b",
+                    "when": {"$s.category": "CLASSIC_CUT"},
+                    "source": {"entity": "Barber", "filter": {"where": {"specialties": "CLASSIC_CUTS", "active": true}}, "sort": "name:asc", "limit": 50},
+                    "empty": [
+                      {"el": "p", "class": "leading-7 text-muted-foreground", "text": "No barber is taking classic cuts just now. Choose another service, or ring 020 7946 0123."}
+                    ],
+                    "children": [{"el": "use", "view": "bookBarberCard", "with": {"b": "$b"}}]
+                  },
+                  {
+                    "el": "each",
+                    "tag": "div",
+                    "class": "grid gap-4 sm:grid-cols-2",
+                    "as": "b",
+                    "when": {"$s.category": "BEARD"},
+                    "source": {"entity": "Barber", "filter": {"where": {"specialties": "BEARDS", "active": true}}, "sort": "name:asc", "limit": 50},
+                    "empty": [
+                      {"el": "p", "class": "leading-7 text-muted-foreground", "text": "No barber is taking beards just now. Choose another service, or ring 020 7946 0123."}
+                    ],
+                    "children": [{"el": "use", "view": "bookBarberCard", "with": {"b": "$b"}}]
+                  },
+                  {
+                    "el": "each",
+                    "tag": "div",
+                    "class": "grid gap-4 sm:grid-cols-2",
+                    "as": "b",
+                    "when": {"$s.category": "HOT_SHAVES"},
+                    "source": {"entity": "Barber", "filter": {"where": {"specialties": "HOT_SHAVES", "active": true}}, "sort": "name:asc", "limit": 50},
+                    "empty": [
+                      {"el": "p", "class": "leading-7 text-muted-foreground", "text": "No barber is taking hot shaves just now. Choose another service, or ring 020 7946 0123."}
+                    ],
+                    "children": [{"el": "use", "view": "bookBarberCard", "with": {"b": "$b"}}]
+                  }
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-6", "when": {"$query.service": {"isNull": false}, "$query.barber": {"isNull": false}}, "children": [
+                {"el": "div", "children": [
+                  {"el": "each", "as": "s", "source": {"entity": "Service", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 100}, "children": [
+                    {"el": "div", "class": "@slotRow", "when": {"$s.id": {"eq": "$query.service"}}, "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$s.name}, {$s.durationMinutes} min, {money:$s.price}"},
+                      {"el": "a", "class": "@quietLink", "to": {"page": "account-book", "query": {"barber": "$query.barber"}}, "text": "Change service"}
+                    ]}
+                  ]},
+                  {"el": "each", "as": "b", "source": {"entity": "Barber", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 100}, "children": [
+                    {"el": "div", "class": "@slotRow", "when": {"$b.id": {"eq": "$query.barber"}}, "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$b.name}, {$b.workingDays}"},
+                      {"el": "a", "class": "@quietLink", "to": {"page": "account-book", "query": {"service": "$query.service"}}, "text": "Change barber"}
+                    ]}
+                  ]}
+                ]},
+                {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "When suits you?"},
+                {"el": "form", "name": "bookChairForm", "class": "flex flex-col gap-5", "action": {"procedure": "bookAppointment"}, "initial": {"service": "$query.service", "barber": "$query.barber"}, "onDone": {"to": "client-home"}, "children": [
+                  {"el": "field", "name": "startsAt", "label": "Day and time", "hint": "If someone takes that time first, we'll say so and give you the nearest free times."},
+                  {"el": "field", "name": "notes", "label": "Anything your barber should know?", "type": "textarea", "rows": 3},
+                  {"el": "error", "class": "@clayLine"},
+                  {"el": "div", "children": [
+                    {"el": "button", "class": "@chairSubmit", "action": "submit", "text": "Book this chair", "pendingText": "Booking…"}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"el": "aside", "class": "@nextStepsNote flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "font-heading text-lede tracking-tight", "text": "What happens next"},
+              {"el": "p", "text": "We hold the chair and your visit appears under My appointments."},
+              {"el": "p", "text": "You pay at the desk after the cut. No deposit, nothing online."},
+              {"el": "p", "text": "Moving or cancelling is free up to 24 hours before."},
+              {"el": "p", "children": [
+                "Closer than that, ring the shop on ",
+                {"el": "a", "class": "font-semibold underline underline-offset-4", "href": "tel:+442079460123", "text": "020 7946 0123"},
+                "."
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "account-appointments", "surface": "account", "path": "/account/appointments", "title": "All appointments", "roles": "CLIENT", "layout": "wide", "class": "@shopFloor", "view": [
+        {"el": "pageHeader", "title": "Every visit, next one first", "actions": [{"label": "Book a chair", "to": "account-book", "icon": "Armchair"}]},
+        {"el": "tabs", "param": "show", "tabs": [
+          {"id": "upcoming", "label": "Coming up", "count": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"]}, "sort": "startsAt:asc", "limit": 50},
+              "as": "r",
+              "caption": "Appointments coming up",
+              "columns": [
+                {"label": "When", "value": "{datetime:$r.startsAt}"},
+                {"label": "Service", "value": "{$r.service.name}"},
+                {"label": "Barber", "value": "{$r.barber.name}", "hide": "sm"},
+                {"label": "Price", "value": "{money:$r.price}", "align": "end", "hide": "md"},
+                {"label": "State", "status": "$r.state"}
+              ],
+              "to": {"page": "account-appointment", "params": {"id": "$r.id"}},
+              "empty": "Nothing booked yet. Book a chair and your next visit will show here."
+            }
+          ]},
+          {"id": "past", "label": "Past cuts", "count": {"entity": "Appointment", "filter": {"state": ["COMPLETED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Appointment", "filter": {"state": ["COMPLETED"]}, "sort": "startsAt:desc", "limit": 50},
+              "as": "r",
+              "caption": "Past cuts",
+              "columns": [
+                {"label": "When", "value": "{datetime:$r.startsAt}"},
+                {"label": "Service", "value": "{$r.service.name}"},
+                {"label": "Barber", "value": "{$r.barber.name}", "hide": "sm"},
+                {"label": "Price", "value": "{money:$r.price}", "align": "end", "hide": "md"},
+                {"label": "State", "status": "$r.state"}
+              ],
+              "to": {"page": "account-appointment", "params": {"id": "$r.id"}},
+              "empty": "No finished cuts yet. They will appear here after your first visit."
+            }
+          ]},
+          {"id": "missed", "label": "Cancelled or missed", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Appointment", "filter": {"state": ["CANCELLED", "NO_SHOW"]}, "sort": "startsAt:desc", "limit": 50},
+              "as": "r",
+              "caption": "Cancelled or missed appointments",
+              "columns": [
+                {"label": "When", "value": "{datetime:$r.startsAt}"},
+                {"label": "Service", "value": "{$r.service.name}"},
+                {"label": "Barber", "value": "{$r.barber.name}", "hide": "sm"},
+                {"label": "State", "status": "$r.state"}
+              ],
+              "to": {"page": "account-appointment", "params": {"id": "$r.id"}},
+              "empty": "Nothing cancelled or missed. Long may it last."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "account-appointment", "surface": "account", "path": "/account/appointments/[id]", "title": "Appointment {$page.a.reference}", "roles": "CLIENT", "layout": "wide", "load": {"a": {"entity": "Appointment", "by": {"id": "$param.id"}}, "me": {"principal": "Client"}}, "view": [
+        {"el": "div", "class": "@shopFloor", "children": [
+          {"el": "band", "tone": "ink", "class": "rounded-lg pb-0", "children": [
+            {"el": "pageHeader", "back": {"to": "account-appointments", "label": "All appointments"}, "title": "{$page.a.service.name}", "size": "lg", "children": [
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.a.state", "audience": "customer", "size": "lg"}
+              ]}
+            ]},
+            {"el": "div", "class": "@chairTicketBand mt-6", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "time", "class": "font-heading text-title leading-none tracking-tight tabular-nums", "text": "{time:$page.a.startsAt}"},
+                {"el": "p", "text": "{weekday:$page.a.startsAt}, {date:$page.a.startsAt}"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "p", "class": "font-heading text-title leading-none tracking-tight", "text": "{$page.a.barber.name}"},
+                {"el": "p", "text": "Your barber"}
+              ]}
+            ]},
+            {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-3", "when": {"$page.a.state": "BOOKED", "$page.a.startsAt": {"gt": {"shift": ["$now", "PT24H"]}}}, "children": [
+              {"el": "a", "class": "@chairButton", "to": {"page": "account-reschedule", "params": {"id": "$page.a.id"}}, "text": "Move this visit"},
+              {"el": "button", "class": "@chairButtonQuiet", "action": {"transition": "appointmentFlow.cancel", "record": "$page.a"}, "text": "Cancel it", "pendingText": "Cancelling…"}
+            ]},
+            {"el": "p", "class": "mt-6 leading-7", "when": {"$page.a.state": "BOOKED", "$page.a.startsAt": {"lte": {"shift": ["$now", "PT24H"]}}}, "children": [
+              "Less than 24 hours to go, so the desk makes any change: ",
+              {"el": "a", "class": "font-semibold underline underline-offset-4", "href": "tel:+442079460123", "text": "020 7946 0123"},
+              "."
+            ]},
+            {"el": "div", "class": "mt-6", "when": {"$page.a.state": "COMPLETED"}, "children": [
+              {
+                "el": "a",
+                "class": "@chairButton",
+                "to": {"page": "account-book", "query": {"service": "$page.a.service.id", "barber": "$page.a.barber.id"}},
+                "text": "Book this again"
+              }
+            ]},
+            {"el": "div", "class": "mt-8", "children": [{"el": "div", "class": "@guardRule"}]}
+          ]},
+          {"el": "div", "class": "@bookingLayout", "children": [
+            {"el": "section", "class": "@stoneSlab flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "So far"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "a",
+                "workflow": "appointmentFlow",
+                "audience": "customer"
+              }}
+            ]},
+            {"el": "aside", "class": "flex flex-col gap-6", "children": [
+              {"el": "section", "class": "@stoneSlab flex flex-col gap-3", "children": [
+                {"el": "h2", "class": "font-heading text-lede tracking-tight", "text": "Your usual cut"},
+                {"el": "p", "class": "whitespace-pre-line leading-7", "when": {"$page.me.notes": {"isNull": false}}, "text": "{$page.me.notes}"},
+                {"el": "p", "class": "leading-7 text-muted-foreground", "when": {"$page.me.notes": {"isNull": true}}, "text": "Nothing noted yet. Add your guard lengths and anything about your skin, and your barber will see it."},
+                {"el": "a", "class": "@quietLink", "to": "account-profile", "text": "Update my details"}
+              ]},
+              {"el": "section", "class": "@stoneSlab flex flex-col gap-3", "when": {"$page.a.notes": {"isNull": false}}, "children": [
+                {"el": "h2", "class": "font-heading text-lede tracking-tight", "text": "For this visit"},
+                {"el": "p", "class": "whitespace-pre-line leading-7", "text": "{$page.a.notes}"}
+              ]},
+              {"el": "section", "class": "@stoneSlab flex flex-col gap-3", "when": {"$page.a.cancelReason": {"isNull": false}}, "children": [
+                {"el": "h2", "class": "font-heading text-lede tracking-tight", "text": "Why it was cancelled"},
+                {"el": "p", "class": "whitespace-pre-line leading-7", "text": "{$page.a.cancelReason}"}
+              ]},
+              {"el": "div", "class": "@nextStepsNote flex flex-col gap-2", "children": [
+                {"el": "p", "class": "font-semibold", "when": {"$page.a.price": {"isNull": false}}, "text": "{money:$page.a.price}"},
+                {"el": "p", "text": "You pay at the desk after the cut. Nothing is taken online."},
+                {"el": "p", "class": "text-muted-foreground", "text": "Reference {$page.a.reference}"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "account-reschedule", "surface": "account", "path": "/account/appointments/[id]/reschedule", "title": "Reschedule", "roles": "CLIENT", "layout": "wide", "load": {"a": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "account-appointment", "params": {"id": "$params.id"}}, "label": "Back to this appointment"},
+          "title": "Move your {$page.a.service.name}"
+        },
+        {"el": "emptyState", "when": {"not": {"$page.a.state": "BOOKED"}}, "icon": "CalendarX", "title": "This appointment can't be moved", "text": "Only a booked visit can change time. You can book a new one instead.", "action": {"label": "Book a chair", "to": "account-book"}},
+        {"el": "div", "when": {"$page.a.state": "BOOKED"}, "class": "@bookingLayout", "children": [
+          {"el": "div", "class": "@shopFloor", "children": [
+            {"el": "div", "class": "@chairBlock", "children": [
+              {"el": "p", "class": "text-sm", "text": "Booked for now"},
+              {"el": "p", "class": "font-heading text-title mt-2 tracking-tight tabular-nums", "text": "{datetime:$page.a.startsAt}"},
+              {"el": "p", "class": "mt-2 text-sm", "text": "With {$page.a.barber.name}"}
+            ]},
+            {"el": "form", "name": "rescheduleForm", "class": "flex flex-col gap-8", "action": {"transition": "appointmentFlow.reschedule", "record": "$page.a"}, "initial": {"barber": "$page.a.barber"}, "onDone": {"to": {"page": "account-appointment", "params": {"id": "$page.a.id"}}}, "children": [
+              {"el": "field", "name": "startsAt", "label": "New day and time", "hint": "If that time is taken, we'll say so and you can pick another."},
+              {"el": "div", "class": "flex flex-col gap-3", "children": [
+                {"el": "h2", "class": "font-heading text-2xl tracking-tight", "text": "Who's cutting?"},
+                {"el": "choice", "name": "barber", "as": "b", "class": "grid gap-3 sm:grid-cols-2", "source": {"entity": "Barber", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 50}, "option": {
+                  "class": "@stoneSlab flex items-center gap-3 border border-border hover:border-primary aria-checked:border-primary aria-checked:bg-muted",
+                  "children": [
+                    {"el": "avatar", "name": "{$b.name}", "src": "$b.photo", "size": "md"},
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "text": "{$b.name}"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$b.workingDays}"}
+                    ]}
+                  ]
+                }}
+              ]},
+              {"el": "error", "class": "@clayLine"},
+              {"el": "button", "action": "submit", "class": "self-start rounded-md bg-primary px-5 py-3 font-medium text-primary-foreground", "text": "Move my appointment", "pendingText": "Moving…"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@nextStepsNote flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "font-heading text-xl tracking-tight", "text": "What happens next"},
+            {"el": "p", "text": "Your old time is released as soon as the new one is confirmed, and it shows in My appointments straight away."},
+            {"el": "p", "text": "You can move a visit online up to 24 hours before it starts. Inside that, phone the shop and the desk will sort it."},
+            {"el": "p", "text": "Moving costs nothing. You still pay at the desk after your cut."}
+          ]}
+        ]}
+      ]},
+      {"id": "account-profile", "surface": "account", "path": "/account/profile", "title": "My details", "roles": "CLIENT", "layout": "narrow", "load": {"me": {"principal": "Client"}}, "view": [
+        {"el": "pageHeader", "lead": "How we reach you and what you usually have done"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Client",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["name", "phone", "email", "notes"]
+        }}
+      ]},
+      {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Messages from the shop", "roles": "CLIENT", "layout": "narrow", "view": [
+        {"el": "pageHeader"},
+        {"el": "block", "block": {"type": "notifications", "limit": 30}}
+      ]},
+      {"id": "today-board", "surface": "desk", "path": "/desk", "title": "Today", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "@shopFloor", "roles": "FRONT_DESK|ADMIN", "children": [
+          {"el": "band", "tone": "ink", "pad": "md", "class": "rounded-lg", "children": [
+            {"el": "pageHeader", "lead": "Who is in the chair, who is due and who needs a phone call.", "actions": [{"label": "Book for a client", "to": "desk-book", "icon": "PhoneCall"}]},
+            {"el": "figures", "variant": "lead", "class": "mt-6", "items": [
+              {"label": "Booked in today", "entity": "Appointment", "period": "today"},
+              {"label": "Waiting in the shop", "entity": "Appointment", "state": ["CHECKED_IN"]},
+              {"label": "In the chair", "entity": "Appointment", "state": ["IN_PROGRESS"]},
+              {"label": "No-shows today", "entity": "Appointment", "state": ["NO_SHOW"], "period": "today"},
+              {"label": "Taken at the desk today", "entity": "Appointment", "state": ["COMPLETED"], "metric": "sum.price", "period": "today", "format": "money"}
+            ]},
+            {"el": "span", "class": "@guardRule mt-6"}
+          ]},
+          {"el": "div", "class": "@deskLayout", "children": [
+            {"el": "div", "class": "@tillChart", "children": [
+              {"el": "chart", "type": "bars", "group": "barber", "field": "count", "format": "number", "title": "Bookings on each chair today", "source": {
+                "entity": "Appointment",
+                "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED", "NO_SHOW"]},
+                "range": {"days": 1},
+                "limit": 100
+              }}
+            ]},
+            {"el": "aside", "class": "@deskColumn", "label": "Needs you now", "children": [
+              {"el": "h2", "class": "@deskHeading", "text": "Needs you now"},
+              {"el": "p", "class": "text-sm leading-6 text-muted-foreground", "text": "Late clients and overrunning cuts appear here the moment they happen."},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "@deskColumn",
+                "live": 30,
+                "as": "a",
+                "source": {"entity": "Appointment", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 30},
+                "children": [
+                  {"el": "div", "class": "@overrunFlag", "when": {"$a.lateAlertedAt": {"isNull": false}}, "children": [
+                    {"el": "p", "class": "@clayLine", "text": "Late since {time:$a.startsAt}. Phone them"},
+                    {"el": "p", "class": "mt-1 font-medium", "children": [
+                      {"el": "a", "class": "hover:underline", "to": {"page": "appointment", "params": {"id": "$a.id"}}, "text": "{$a.client}"}
+                    ]},
+                    {"el": "p", "class": "text-muted-foreground", "text": "{$a.service} with {$a.barber}"},
+                    {"el": "div", "class": "mt-3", "children": [
+                      {"el": "button", "class": "@deskMoveQuiet", "action": {"transition": "appointmentFlow.markNoShow", "record": "$a"}, "text": "Mark no-show", "pendingText": "Saving…"}
+                    ]}
+                  ]}
+                ]
+              },
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "@deskColumn",
+                "live": 30,
+                "as": "a",
+                "source": {"entity": "Appointment", "filter": {"state": ["IN_PROGRESS"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 30},
+                "children": [
+                  {"el": "div", "class": "@overrunFlag", "when": {"$a.endsAt": {"lt": "$now"}}, "children": [
+                    {"el": "p", "class": "@clayLine", "text": "Running over since {time:$a.endsAt}"},
+                    {"el": "p", "class": "mt-1 font-medium", "children": [
+                      {"el": "a", "class": "hover:underline", "to": {"page": "appointment", "params": {"id": "$a.id"}}, "text": "{$a.client}"}
+                    ]},
+                    {"el": "p", "class": "text-muted-foreground", "text": "{$a.barber}'s chair. Tell whoever is waiting"}
+                  ]}
+                ]
+              },
+              {"el": "h3", "class": "mt-4 font-semibold", "text": "Check in next"},
+              {
+                "el": "each",
+                "tag": "div",
+                "live": 30,
+                "as": "a",
+                "source": {"entity": "Appointment", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 5},
+                "empty": [
+                  {"el": "emptyState", "variant": "plain", "title": "Everyone due today is in", "text": "A phone booking can go on any free chair.", "action": {"label": "Book for a client", "to": "desk-book"}}
+                ],
+                "children": [
+                  {"el": "div", "class": "@slotRow items-center", "children": [
+                    {"el": "a", "class": "min-w-0 hover:underline", "to": {"page": "appointment", "params": {"id": "$a.id"}}, "children": [
+                      {"el": "span", "class": "@slotTime block", "text": "{time:$a.startsAt}"},
+                      {"el": "span", "class": "block text-sm", "text": "{$a.client}"}
+                    ]},
+                    {"el": "button", "class": "@deskMove shrink-0", "action": {"transition": "appointmentFlow.checkIn", "record": "$a"}, "text": "Check in", "pendingText": "Checking in…"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "span", "class": "@guardRule"},
+          {"el": "section", "class": "flex flex-col gap-6", "children": [
+            {"el": "h2", "class": "@deskHeading", "text": "The chairs"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-10 sm:grid-cols-2 xl:grid-cols-4",
+              "as": "b",
+              "source": {"entity": "Barber", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 20},
+              "empty": [
+                {"el": "emptyState", "variant": "plain", "title": "No barbers on the books", "text": "Add a barber and their chair shows up here.", "action": {"label": "Add a barber", "to": "barber-new"}}
+              ],
+              "children": [
+                {"el": "div", "class": "min-w-0", "children": [
+                  {"el": "h3", "class": "font-heading text-xl tracking-tight", "children": [
+                    {"el": "a", "class": "hover:underline", "to": {"page": "barber-record", "params": {"id": "$b.id"}}, "text": "{$b.name}"}
+                  ]},
+                  {"el": "p", "class": "mb-1 text-sm text-muted-foreground", "text": "{$b.workingDays}"},
+                  {
+                    "el": "each",
+                    "tag": "div",
+                    "live": 30,
+                    "as": "a",
+                    "source": {
+                      "entity": "Appointment",
+                      "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED", "NO_SHOW"], "where": {"barber": "$b"}},
+                      "range": {"days": 1},
+                      "sort": "startsAt:asc",
+                      "limit": 30
+                    },
+                    "empty": [
+                      {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "Nothing booked on this chair today."}
+                    ],
+                    "children": [{"el": "use", "view": "deskSlot", "with": {"slot": "$a"}}]
+                  }
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-schedule", "surface": "desk", "path": "/desk/my-schedule", "title": "My schedule", "roles": "BARBER", "layout": "wide", "load": {"me": {"principal": "Barber"}}, "view": [
+        {"el": "div", "class": "@shopFloor", "roles": "BARBER", "children": [
+          {"el": "band", "tone": "ink", "pad": "md", "class": "rounded-lg", "children": [
+            {"el": "pageHeader", "size": "sm", "lead": "Your next client first, then the rest of your day and week."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-8",
+              "live": 30,
+              "as": "n",
+              "source": {
+                "entity": "Appointment",
+                "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "where": {"barber": "$page.me"}},
+                "range": {"days": 1},
+                "sort": "startsAt:asc",
+                "limit": 1
+              },
+              "empty": [
+                {"el": "div", "class": "flex flex-col gap-1.5", "label": "Guard lengths", "children": [
+                  {"el": "span", "class": "block h-2 w-full rounded-sm bg-current"},
+                  {"el": "span", "class": "block h-2 w-4/5 rounded-sm bg-current"},
+                  {"el": "span", "class": "block h-2 w-3/5 rounded-sm bg-current"},
+                  {"el": "span", "class": "block h-2 w-2/5 rounded-sm bg-current"},
+                  {"el": "span", "class": "block h-2 w-1/5 rounded-sm bg-current"}
+                ]},
+                {"el": "p", "class": "mt-4 text-lede", "text": "Your chair is clear for the rest of today."}
+              ],
+              "children": [
+                {"el": "div", "class": "@chairTicketBand", "children": [
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "p", "class": "text-sm font-medium", "text": "Next in your chair"},
+                    {"el": "p", "class": "font-heading text-display tabular-nums leading-none tracking-tight", "text": "{time:$n.startsAt}"},
+                    {"el": "p", "class": "mt-3 text-lede", "text": "{$n.client}, {$n.service}"},
+                    {"el": "div", "class": "mt-2 text-sm", "children": [{"el": "status", "value": "$n.state"}]}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                    {"el": "button", "class": "@deskMove", "action": {"transition": "appointmentFlow.start", "record": "$n"}, "text": "Start the cut", "pendingText": "Starting…"},
+                    {"el": "button", "class": "@deskMove", "action": {"transition": "appointmentFlow.complete", "record": "$n"}, "text": "Finish", "pendingText": "Finishing…"},
+                    {"el": "a", "class": "@deskMoveQuiet", "to": {"page": "client-record", "params": {"id": "$n.client.id"}}, "text": "Usual cut and guard lengths"}
+                  ]}
+                ]},
+                {"el": "p", "class": "mt-6 max-w-2xl leading-7", "when": {"$n.notes": {"isNull": false}}, "text": "Note for this visit: {$n.notes}"},
+                {"el": "div", "class": "@overrunFlag mt-6 max-w-md text-foreground", "when": {"$n.state": "IN_PROGRESS", "$n.endsAt": {"lt": "$now"}}, "children": [
+                  {"el": "p", "class": "@clayLine", "text": "Running over since {time:$n.endsAt}. The desk knows, so finish when you can."}
+                ]}
+              ]
+            },
+            {"el": "span", "class": "@guardRule mt-6"}
+          ]},
+          {"el": "div", "class": "@deskLayout", "children": [
+            {"el": "div", "class": "@tillChart", "children": [
+              {"el": "chart", "type": "bars", "group": "service", "field": "count", "format": "number", "title": "What is on your chair in the next seven days", "source": {
+                "entity": "Appointment",
+                "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "where": {"barber": "$page.me"}},
+                "range": {"days": 7},
+                "limit": 100
+              }}
+            ]},
+            {"el": "aside", "class": "@deskColumn", "label": "Still to come today", "children": [
+              {"el": "h2", "class": "@deskHeading", "text": "Still to come today"},
+              {
+                "el": "each",
+                "tag": "div",
+                "live": 30,
+                "as": "a",
+                "source": {
+                  "entity": "Appointment",
+                  "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "where": {"barber": "$page.me"}},
+                  "range": {"days": 1},
+                  "sort": "startsAt:asc",
+                  "limit": 30
+                },
+                "empty": [
+                  {"el": "p", "class": "py-3 text-sm leading-6 text-muted-foreground", "text": "Nothing else today. The desk will add walk-ins here as they come in."}
+                ],
+                "children": [{"el": "use", "view": "deskSlot", "with": {"slot": "$a"}}]
+              }
+            ]}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-6", "children": [
+            {"el": "span", "class": "@guardRule"},
+            {"el": "h2", "class": "@deskHeading", "text": "Your week"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-10 sm:grid-cols-2 xl:grid-cols-4",
+              "as": "day",
+              "groupBy": {"day": "startsAt"},
+              "source": {
+                "entity": "Appointment",
+                "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS", "COMPLETED"], "where": {"barber": "$page.me"}},
+                "range": {"days": 7},
+                "sort": "startsAt:asc",
+                "limit": 100
+              },
+              "empty": [
+                {"el": "emptyState", "variant": "plain", "title": "No bookings in the next seven days", "text": "Check your time off is right, or ask the desk to open your diary.", "action": {"label": "See time off", "to": "time-off"}}
+              ],
+              "children": [
+                {"el": "div", "class": "min-w-0", "children": [
+                  {"el": "h3", "class": "font-heading text-xl tracking-tight", "text": "{weekday:$day.date}"},
+                  {"el": "p", "class": "mb-1 text-sm text-muted-foreground", "text": "{date:$day.date}"},
+                  {"el": "each", "source": "$day.items", "as": "a", "tag": "div", "children": [
+                    {"el": "a", "class": "@slotRow hover:underline", "to": {"page": "appointment", "params": {"id": "$a.id"}}, "children": [
+                      {"el": "span", "class": "@slotTime text-xl", "text": "{time:$a.startsAt}"},
+                      {"el": "span", "class": "min-w-0 truncate text-sm", "text": "{$a.client}"}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "desk-book", "surface": "desk", "path": "/desk/book", "title": "Book for a client", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Book for a client", "lead": "For the phone and the walk-in who wants next Thursday.", "actions": [
+          {"label": "Add a new client", "to": "client-new", "icon": "UserPlus", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "@bookingLayout", "children": [
+          {"el": "wizard", "class": "flex flex-col gap-6", "onDone": {"to": "today-board"}, "header": [{"el": "steps"}], "steps": [
+            {"id": "client", "title": "Client", "class": "flex flex-col gap-5", "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Who's on the phone?"},
+              {"el": "choice", "name": "client", "as": "c", "class": "grid gap-2 sm:grid-cols-2", "source": {"entity": "Client", "sort": "name:asc", "limit": 100}, "option": {
+                "class": "@deskPickRow",
+                "children": [
+                  {"el": "strong", "text": "{$c.name}"},
+                  {"el": "span", "class": "text-sm tabular-nums", "text": "{$c.phone}"}
+                ]
+              }},
+              {"el": "div", "children": [
+                {"el": "button", "class": "@deskStepNext", "action": "submit", "text": "Next: service"}
+              ]}
+            ]},
+            {"id": "service", "title": "Service", "class": "flex flex-col gap-5", "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "What are they having?"},
+              {"el": "choice", "name": "service", "as": "s", "class": "grid gap-2 sm:grid-cols-2", "source": {"entity": "Service", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 100}, "option": {
+                "class": "@deskPickRow",
+                "children": [
+                  {"el": "strong", "text": "{$s.name}"},
+                  {"el": "span", "class": "shrink-0 text-sm font-semibold", "text": "{$s.durationMinutes} min, {money:$s.price}"}
+                ]
+              }},
+              {"el": "div", "class": "flex gap-3", "children": [
+                {"el": "button", "class": "@deskStepBack", "action": "back", "text": "Back"},
+                {"el": "button", "class": "@deskStepNext", "action": "submit", "text": "Next: barber"}
+              ]}
+            ]},
+            {"id": "barber", "title": "Barber", "class": "flex flex-col gap-5", "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Whose chair?"},
+              {"el": "choice", "name": "barber", "as": "b", "class": "grid gap-2 sm:grid-cols-2", "source": {"entity": "Barber", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 100}, "option": {
+                "class": "@deskPickRow flex-col gap-1",
+                "children": [
+                  {"el": "strong", "text": "{$b.name}"},
+                  {"el": "span", "class": "text-sm", "text": "{$b.specialties}"},
+                  {"el": "span", "class": "text-sm", "text": "{$b.workingDays}"}
+                ]
+              }},
+              {"el": "div", "class": "flex gap-3", "children": [
+                {"el": "button", "class": "@deskStepBack", "action": "back", "text": "Back"},
+                {"el": "button", "class": "@deskStepNext", "action": "submit", "text": "Next: time"}
+              ]}
+            ]},
+            {"id": "time", "title": "Time", "class": "flex flex-col gap-5", "run": {"procedure": "bookAppointment"}, "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "When can they come in?"},
+              {"el": "field", "name": "startsAt", "label": "Date and time", "hint": "Check it against the taken times below before you read it back."},
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h3", "class": "font-medium", "text": "Already taken in this chair"},
+                {
+                  "el": "each",
+                  "source": {
+                    "entity": "Appointment",
+                    "filter": {"state": ["BOOKED", "CHECKED_IN", "IN_PROGRESS"], "where": {"barber": "$form.barber"}},
+                    "range": {"days": 14},
+                    "sort": "startsAt:asc",
+                    "limit": 24
+                  },
+                  "as": "a",
+                  "class": "grid grid-cols-2 gap-2 sm:grid-cols-3",
+                  "empty": [
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing booked with this barber in the next two weeks. Any time in their working days is free."}
+                  ],
+                  "children": [
+                    {"el": "span", "class": "@slotGone", "text": "{weekday:$a.startsAt} {date:$a.startsAt}, {time:$a.startsAt}"}
+                  ]
+                }
+              ]},
+              {"el": "field", "name": "notes", "label": "Note for the barber", "rows": 3},
+              {"el": "error", "class": "@clayLine"},
+              {"el": "div", "class": "flex gap-3", "children": [
+                {"el": "button", "class": "@deskStepBack", "action": "back", "text": "Back"},
+                {"el": "button", "class": "@deskStepNext", "action": "submit", "text": "Book the chair", "pendingText": "Booking…"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "@nextStepsNote flex flex-col gap-3", "children": [
+            {"el": "span", "class": "@guardRule"},
+            {"el": "h2", "class": "font-medium", "text": "Before you hang up"},
+            {"el": "p", "text": "Tell them they pay at the desk after the cut. There's no deposit."},
+            {"el": "p", "text": "They can cancel or move it free online up to 24 hours before. Inside that, they phone us."},
+            {"el": "p", "text": "If the time has gone, the booking stops here and says so. Offer the next free one."}
+          ]}
+        ]}
+      ]},
+      {"id": "appointments", "surface": "desk", "path": "/desk/appointments", "title": "Appointments", "roles": "BARBER|FRONT_DESK|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every booking in the diary"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "appointments"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search appointments", "placeholder": "Search appointments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Appointment", "sort": "startsAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Starts", "value": "{date:$r.startsAt}"},
+              {"label": "Client", "value": "{$r.client}", "hide": "sm"},
+              {"label": "Barber", "value": "{$r.barber}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "appointment", "params": {"id": "$r.id"}},
+            "caption": "Appointments",
+            "empty": "No appointments match. Clear the filters or book one."
+          }
+        ]}
+      ]},
+      {"id": "appointment", "surface": "desk", "path": "/desk/appointments/[id]", "title": "Appointment", "roles": "BARBER|FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": "appointments", "label": "Appointments"},
+            "title": "{$page.r.reference}",
+            "actions": [
+              {"label": "Edit", "to": {"page": "appointment-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+            ],
+            "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+          },
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "appointmentFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "appointmentFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "appointment-edit", "surface": "desk", "path": "/desk/appointments/[id]/edit", "title": "Edit appointment", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "appointments", "label": "Appointments"}, "lead": "Notes and payment for this visit"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Notes and payment for this visit"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Appointment",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["client", "barber", "service", "startsAt", "notes", "paid"],
+              "onSuccess": {"page": "appointments"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "clients", "surface": "desk", "path": "/desk/clients", "title": "Clients", "roles": "BARBER|FRONT_DESK|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Everyone who has booked with us", "actions": [{"label": "New client", "to": "client-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "clients"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search clients", "placeholder": "Search clients"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Client", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Code", "value": "{$r.code}"},
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Phone", "value": "{$r.phone}", "hide": "sm"},
+              {"label": "Email", "value": "{$r.email}", "hide": "sm"},
+              {"label": "No-shows", "value": "{$r.noShowCount}", "hide": "sm"}
+            ],
+            "to": {"page": "client-record", "params": {"id": "$r.id"}},
+            "caption": "Clients",
+            "empty": "No clients yet. They appear when someone books or you add one."
+          }
+        ]}
+      ]},
+      {"id": "client-record", "surface": "desk", "path": "/desk/clients/[id]", "title": "Client", "roles": "BARBER|FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "title": "{$page.r.name}", "actions": [
+            {"label": "Edit", "to": {"page": "client-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "appointments",
+            "columns": ["reference", "startsAt", "barber", "service", "state"],
+            "title": "Appointments"
+          }}
+        ]}
+      ]},
+      {"id": "client-new", "surface": "desk", "path": "/desk/clients/new", "title": "Add client", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Name, phone and anything we should remember"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Name, phone and anything we should remember"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "create",
+              "fields": ["name", "phone", "email", "notes"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "client-edit", "surface": "desk", "path": "/desk/clients/[id]/edit", "title": "Edit client", "roles": "BARBER|FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Keep the usual cut and skin notes current"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Keep the usual cut and skin notes current"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "phone", "email", "notes"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "services-admin", "surface": "desk", "path": "/desk/services", "title": "Services", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "The menu clients can book", "actions": [{"label": "New service", "to": "service-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "services-admin"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search services", "placeholder": "Search services"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Service", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Category", "value": "{$r.category}"},
+              {"label": "Duration (minutes)", "value": "{$r.durationMinutes}", "hide": "sm"},
+              {"label": "Price", "value": "{money:$r.price}", "hide": "sm", "align": "end"},
+              {"label": "Active", "value": "{$r.active}", "hide": "sm"}
+            ],
+            "caption": "Services",
+            "empty": "No services yet. Add the first one."
+          }
+        ]}
+      ]},
+      {"id": "service-new", "surface": "desk", "path": "/desk/services/new", "title": "Add service", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "services-admin", "label": "Services"}, "lead": "What can clients book, for how long and how much"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "What can clients book, for how long and how much"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Service",
+              "mode": "create",
+              "fields": ["name", "category", "description", "durationMinutes", "price", "active"],
+              "onSuccess": {"page": "services-admin"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "service-edit", "surface": "desk", "path": "/desk/services/[id]", "title": "Edit service", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "load": {"service": {"entity": "Service", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "services-admin", "label": "All services"}, "title": "{$page.service.name}", "lead": "{$page.service.durationMinutes} minutes, {money:$page.service.price}"},
+        {"el": "div", "class": "@bookingLayout", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Service",
+            "mode": "edit",
+            "record": "service",
+            "fields": ["name", "category", "description", "durationMinutes", "price", "active"],
+            "onSuccess": {"page": "services-admin", "toast": "Service saved"}
+          }},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "@chairBlock", "children": [
+              {"el": "stat", "class": "font-heading text-display leading-none tabular-nums", "source": {
+                "entity": "Appointment",
+                "filter": {"state": ["BOOKED"], "where": {"service": "$page.service"}}
+              }},
+              {"el": "p", "class": "mt-2 text-sm", "text": "booked in for this service right now"}
+            ]},
+            {"el": "div", "class": "@nextStepsNote flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "font-medium", "text": "Retiring a service"},
+              {"el": "p", "text": "Switch off Bookable and it comes off the public menu. Past appointments keep their history."},
+              {"el": "p", "text": "Anyone already booked in stays booked. Phone them if the service is really going."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "barbers-admin", "surface": "desk", "path": "/desk/barbers", "title": "Barbers", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Who is in the shop and when", "actions": [{"label": "New barber", "to": "barber-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "barbers-admin"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search barbers", "placeholder": "Search barbers"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Barber", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Specialties", "value": "{$r.specialties}"},
+              {"label": "Working days", "value": "{$r.workingDays}", "hide": "sm"},
+              {"label": "Active", "value": "{$r.active}", "hide": "sm"}
+            ],
+            "to": {"page": "barber-record", "params": {"id": "$r.id"}},
+            "caption": "Barbers",
+            "empty": "No barbers yet. Add the first one."
+          }
+        ]}
+      ]},
+      {"id": "barber-record", "surface": "desk", "path": "/desk/barbers/[id]", "title": "Barber", "roles": "BARBER|FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "Barber", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "barbers-admin", "label": "Barbers"}, "title": "{$page.r.name}", "actions": [
+            {"label": "Edit", "to": {"page": "barber-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "appointments",
+            "columns": ["reference", "startsAt", "client", "service", "state"],
+            "title": "Appointments"
+          }}
+        ]}
+      ]},
+      {"id": "barber-new", "surface": "desk", "path": "/desk/barbers/new", "title": "Add barber", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "barbers-admin", "label": "Barbers"}, "lead": "Add someone who takes bookings"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add someone who takes bookings"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Barber",
+              "mode": "create",
+              "fields": ["name", "specialties", "workingDays", "photo", "active"],
+              "onSuccess": {"page": "barbers-admin"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "barber-edit", "surface": "desk", "path": "/desk/barbers/[id]/edit", "title": "Edit barber", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "Barber", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "barbers-admin", "label": "Barbers"}, "lead": "Keep hours and skills up to date"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Keep hours and skills up to date"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Barber",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "specialties", "workingDays", "photo", "active"],
+              "onSuccess": {"page": "barbers-admin"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "time-off", "surface": "desk", "path": "/desk/time-off", "title": "Time off", "roles": "BARBER|FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "When barbers are away", "actions": [{"label": "New barber time off", "to": "time-off-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "BarberTimeOff", "sort": "startsOn:desc", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Barber", "value": "{$r.barber}"},
+              {"label": "Starts on", "value": "{date:$r.startsOn}"},
+              {"label": "Ends on", "value": "{date:$r.endsOn}", "hide": "sm"},
+              {"label": "Reason", "value": "{$r.reason}", "hide": "sm"}
+            ],
+            "caption": "Time off",
+            "empty": "No time off booked."
+          }
+        ]}
+      ]},
+      {"id": "time-off-new", "surface": "desk", "path": "/desk/time-off/new", "title": "Add time off", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "time-off", "label": "Time off"}, "lead": "Pick the barber and the dates they are away"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Pick the barber and the dates they are away"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "BarberTimeOff",
+              "mode": "create",
+              "fields": ["barber", "startsOn", "endsOn", "reason"],
+              "onSuccess": {"page": "time-off"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "reports", "surface": "desk", "path": "/desk/reports", "title": "Weekly summary", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "@shopFloor", "roles": "FRONT_DESK|ADMIN", "children": [
+          {"el": "band", "tone": "ink", "pad": "md", "class": "rounded-lg", "children": [
+            {"el": "pageHeader", "lead": "The last seven days at the shop, measured against the seven before."},
+            {"el": "figures", "variant": "lead", "class": "mt-6", "items": [
+              {"label": "Taken for finished cuts", "entity": "Appointment", "state": ["COMPLETED"], "metric": "sum.price", "period": "7d", "format": "money", "compare": true},
+              {"label": "Bookings", "entity": "Appointment", "period": "7d", "compare": true},
+              {"label": "No-shows", "entity": "Appointment", "state": ["NO_SHOW"], "period": "7d", "compare": true},
+              {"label": "Cancellations", "entity": "Appointment", "state": ["CANCELLED"], "period": "7d", "compare": true}
+            ]},
+            {"el": "drawing", "viewBox": "0 0 240 12", "height": 12, "class": "mt-6 w-full", "shapes": [
+              {"kind": "rect", "x": 0, "y": 0, "width": 16, "height": 12, "fill": "current"},
+              {"kind": "rect", "x": 20, "y": 0, "width": 16, "height": 11, "fill": "current"},
+              {"kind": "rect", "x": 40, "y": 0, "width": 16, "height": 10, "fill": "current"},
+              {"kind": "rect", "x": 60, "y": 0, "width": 16, "height": 9, "fill": "current"},
+              {"kind": "rect", "x": 80, "y": 0, "width": 16, "height": 8, "fill": "current"},
+              {"kind": "rect", "x": 100, "y": 0, "width": 16, "height": 7, "fill": "current"},
+              {"kind": "rect", "x": 120, "y": 0, "width": 16, "height": 6, "fill": "current"},
+              {"kind": "rect", "x": 140, "y": 0, "width": 16, "height": 5, "fill": "current"},
+              {"kind": "rect", "x": 160, "y": 0, "width": 16, "height": 4, "fill": "current"},
+              {"kind": "rect", "x": 180, "y": 0, "width": 16, "height": 3, "fill": "current"},
+              {"kind": "rect", "x": 200, "y": 0, "width": 16, "height": 2, "fill": "current"},
+              {"kind": "rect", "x": 220, "y": 0, "width": 16, "height": 1, "fill": "current"}
+            ]}
+          ]},
+          {"el": "div", "class": "@deskLayout", "children": [
+            {"el": "div", "class": "@tillChart", "children": [
+              {"el": "chart", "type": "bars", "group": "service", "field": "price", "format": "money", "title": "Takings by service, all finished cuts to date", "source": {"entity": "Appointment", "filter": {"state": ["COMPLETED"]}, "limit": 100}}
+            ]},
+            {"el": "aside", "class": "@deskColumn", "label": "Bookings per barber", "children": [
+              {"el": "div", "class": "@stoneSlab", "children": [
+                {"el": "chart", "type": "bars", "group": "barber", "field": "count", "format": "number", "title": "Bookings per barber, to date", "source": {"entity": "Appointment", "limit": 100}}
+              ]},
+              {"el": "p", "class": "@nextStepsNote", "text": "Takings count finished cuts only. Clients pay at the desk, so a booking is not money until the cut is done."}
+            ]}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "span", "class": "@guardRule"},
+            {"el": "h2", "class": "@deskHeading", "text": "Chairs that sat empty"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "caption": "Latest no-shows and cancellations",
+              "as": "r",
+              "source": {"entity": "Appointment", "filter": {"state": ["NO_SHOW", "CANCELLED"]}, "sort": "startsAt:desc", "limit": 12},
+              "to": {"page": "appointment", "params": {"id": "$r.id"}},
+              "empty": "No no-shows or cancellations yet. Every booked chair has been filled.",
+              "columns": [
+                {"label": "When", "value": "{weekday:$r.startsAt} {time:$r.startsAt}"},
+                {"label": "Client", "value": "{$r.client}"},
+                {"label": "Barber", "value": "{$r.barber}", "hide": "sm"},
+                {"label": "Service", "value": "{$r.service}", "hide": "md"},
+                {"label": "What happened", "status": "$r.state", "align": "end"}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Alerts", "roles": "BARBER|FRONT_DESK|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader"},
+        {"el": "block", "block": {"type": "notifications", "limit": 30}}
+      ]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Settings", "roles": "BARBER|FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "{$user.fullName}", "lead": "Your sign-in, how the desk looks, and what you've been told lately."},
+        {"el": "div", "class": "@deskLayout", "children": [
+          {"el": "section", "class": "@shopFloor", "children": [
+            {"el": "div", "class": "@stoneSlab flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Your account"},
+              {"el": "facts", "variant": "list", "items": [
+                {"label": "Name", "value": "{$user.fullName}", "icon": "Scissors"},
+                {"label": "Sign-in email", "value": "{$user.email}", "icon": "Mail"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "To change your name or password, ask the shop owner."}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-title tracking-tight", "text": "Latest alerts"},
+              {"el": "block", "block": {"type": "notifications", "limit": 5}},
+              {"el": "a", "class": "@guardTag", "to": "desk-inbox", "text": "See every alert"}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "@stoneSlab flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "font-medium", "text": "Light or dark"},
+              {"el": "themeToggle", "variant": "segmented"}
+            ]},
+            {"el": "div", "class": "@nextStepsNote flex flex-col gap-3", "children": [
+              {"el": "h2", "class": "font-medium", "text": "What sends an alert"},
+              {"el": "p", "roles": "FRONT_DESK|ADMIN", "text": "You're told when a client is 15 minutes late and when a cut runs past its end time. These are always on, so nobody gets missed."},
+              {"el": "p", "roles": "BARBER", "text": "Late arrivals and overruns go to the front desk, who'll come and find you."}
+            ]},
+            {"el": "button", "class": "@deskStepBack", "action": "signOut", "text": "Sign out"}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "siteServiceRows": {"params": {"category": {}}, "children": [
+        {
+          "el": "each",
+          "tag": "div",
+          "source": {"entity": "Service", "public": true, "filter": {"where": {"category": "{@category}"}}, "sort": "price:asc", "limit": 50},
+          "as": "s",
+          "empty": [
+            {"el": "emptyState", "title": "Nothing on this part of the menu just now", "text": "Ring the shop and ask, or see what else we do.", "action": {"label": "Find our number", "to": "visit"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@slotRow flex-wrap", "children": [
+              {"el": "div", "class": "min-w-40 flex-1", "children": [
+                {"el": "a", "to": {"page": "service-detail", "params": {"id": "$s.id"}}, "class": "font-heading text-xl tracking-tight hover:underline", "text": "{$s.name}"},
+                {"el": "p", "when": {"$s.description": {"isNull": false}}, "class": "text-sm text-muted-foreground", "text": "{$s.description}"}
+              ]},
+              {"el": "span", "class": "whitespace-nowrap text-sm text-muted-foreground tabular-nums", "text": "{$s.durationMinutes} min"},
+              {"el": "span", "class": "font-semibold tabular-nums", "text": "{money:$s.price}"},
+              {"el": "a", "to": "account-book", "label": "Book {$s.name}", "class": "font-medium underline underline-offset-4", "text": "Book"}
+            ]}
+          ]
+        }
+      ]},
+      "siteBarberCard": {"params": {"b": {}}, "children": [
+        {"el": "card", "image": "$b.photo", "alt": "{$b.name}", "title": "{$b.name}", "subtitle": "{$b.specialties}", "meta": "{$b.workingDays}", "ratio": "portrait", "to": {"page": "barber-profile", "params": {"id": "$b.id"}}, "parts": {"title": "font-heading text-2xl tracking-tight"}}
+      ]},
+      "siteBarbersWho": {"params": {"specialty": {}}, "children": [
+        {
+          "el": "each",
+          "class": "grid gap-8 sm:grid-cols-2 lg:grid-cols-4",
+          "as": "b",
+          "source": {"entity": "Barber", "public": true, "filter": {"where": {"specialties": "{@specialty}"}}, "sort": "name:asc", "limit": 8},
+          "children": [{"el": "use", "view": "siteBarberCard", "with": {"b": "$b"}}],
+          "empty": [
+            {"el": "emptyState", "icon": "Scissors", "title": "Nobody has this as their speciality right now", "text": "Have a look at who is cutting and ask for them by name.", "action": {"label": "See the barbers", "to": "barbers"}}
+          ]
+        }
+      ]},
+      "siteServicesIn": {"params": {"category": {}}, "children": [
+        {
+          "el": "dataTable",
+          "source": {"entity": "Service", "public": true, "filter": {"where": {"category": "{@category}"}}, "sort": "name:asc", "limit": 20},
+          "as": "s",
+          "columns": [
+            {"label": "Service", "value": "{$s.name}"},
+            {"label": "Time in the chair", "value": "{$s.durationMinutes} min", "align": "end"},
+            {"label": "Price", "value": "{money:$s.price}", "align": "end"}
+          ],
+          "to": {"page": "service-detail", "params": {"id": "$s.id"}},
+          "empty": "Nothing from this part of the menu is bookable right now. Ring the shop and we will sort you out.",
+          "caption": "Services"
+        }
+      ]},
+      "deskSlot": {"params": {"slot": {}}, "children": [
+        {"el": "div", "class": "@slotRow block", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "a", "to": {"page": "appointment", "params": {"id": "$slot.id"}}, "class": "min-w-0 hover:underline", "children": [
+              {"el": "span", "class": "@slotTime block", "text": "{time:$slot.startsAt}"},
+              {"el": "span", "class": "block font-medium", "text": "{$slot.client}"},
+              {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$slot.service}"}
+            ]},
+            {"el": "div", "class": "shrink-0 text-sm", "children": [{"el": "status", "value": "$slot.state"}]}
+          ]},
+          {"el": "p", "class": "@clayLine mt-1", "when": {"$slot.state": "IN_PROGRESS", "$slot.endsAt": {"lt": "$now"}}, "text": "Running over since {time:$slot.endsAt}"},
+          {"el": "p", "class": "@clayLine mt-1", "when": {"$slot.state": "BOOKED", "$slot.lateAlertedAt": {"isNull": false}}, "text": "Late. Phone them first"},
+          {"el": "div", "class": "mt-3 flex flex-wrap gap-2", "children": [
+            {"el": "button", "class": "@deskMove", "action": {"transition": "appointmentFlow.checkIn", "record": "$slot"}, "text": "Check in", "pendingText": "Checking in…"},
+            {"el": "button", "class": "@deskMove", "action": {"transition": "appointmentFlow.start", "record": "$slot"}, "text": "Start the cut", "pendingText": "Starting…"},
+            {"el": "button", "class": "@deskMove", "action": {"transition": "appointmentFlow.complete", "record": "$slot"}, "text": "Finish", "pendingText": "Finishing…"},
+            {"el": "button", "class": "@deskMoveQuiet", "when": {"$slot.lateAlertedAt": {"isNull": false}}, "action": {"transition": "appointmentFlow.markNoShow", "record": "$slot"}, "text": "No-show", "pendingText": "Saving…"},
+            {"el": "a", "class": "@deskMoveQuiet", "roles": "FRONT_DESK", "when": {"$slot.state": "BOOKED"}, "to": {"page": "appointment", "params": {"id": "$slot.id"}}, "text": "Move chair"}
+          ]}
+        ]}
+      ]},
+      "bookBarberCard": {"params": {"b": {}}, "children": [
+        {
+          "el": "card",
+          "variant": "horizontal",
+          "image": "$b.photo",
+          "title": "{$b.name}",
+          "subtitle": "{$b.specialties}",
+          "meta": "{$b.workingDays}",
+          "to": {"page": "account-book", "query": {"service": "$query.service", "barber": "$b.id"}},
+          "class": "@stoneSlab"
+        }
+      ]}
+    },
+    "notFound": [
+      {"el": "div", "class": "mx-auto flex min-h-[60vh] w-full max-w-3xl flex-col justify-center gap-6 px-4 py-16 sm:px-8", "children": [
+        {"el": "drawing", "viewBox": "0 0 100 48", "height": 48, "class": "text-primary", "shapes": [
+          {"kind": "rect", "x": 0, "y": 0, "width": 14, "height": 48, "fill": "current"},
+          {"kind": "rect", "x": 20, "y": 0, "width": 14, "height": 38, "fill": "current"},
+          {"kind": "rect", "x": 40, "y": 0, "width": 14, "height": 28, "fill": "current"},
+          {"kind": "rect", "x": 60, "y": 0, "width": 14, "height": 18, "fill": "current"},
+          {"kind": "rect", "x": 80, "y": 0, "width": 14, "height": 8, "fill": "current"}
+        ]},
+        {"el": "h1", "class": "@windowHeadline", "text": "Nobody's sat in this chair."},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "That page isn't here. It may have moved, or the link had a typo in it."},
+        {"el": "div", "class": "flex flex-wrap items-center gap-6", "children": [
+          {"el": "a", "to": "services", "class": "@bookButton", "text": "See services & prices"},
+          {"el": "a", "to": "home", "class": "font-medium underline underline-offset-4", "text": "Back to the shop"}
+        ]}
+      ]}
+    ]
+  }
+}

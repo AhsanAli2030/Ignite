@@ -1,0 +1,80 @@
+{
+  "kind": "stateMachine",
+  "name": "planAssignmentFlow",
+  "label": "Assigned plan",
+  "subject": "PlanAssignment",
+  "initial": "ASSIGNED",
+  "states": ["ASSIGNED", "ACTIVE", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {"action": "start", "label": "Start plan", "from": "ASSIGNED", "to": "ACTIVE", "roles": "CLIENT|TRAINER", "effects": [{"set": {"startedAt": "$now"}}]},
+    {"action": "autoStart", "label": "Start on start date", "from": "ASSIGNED", "to": "ACTIVE", "roles": "system", "effects": [{"set": {"startedAt": "$now"}}], "timeout": {"after": "PT0S", "since": "startDate"}},
+    {"action": "complete", "label": "Mark complete", "from": "ACTIVE", "to": "COMPLETED", "roles": "TRAINER", "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"notify": {"to": "$row.client.user", "title": "Your plan has completed", "link": "assignmentDetail"}}
+    ]},
+    {
+      "action": "autoComplete",
+      "label": "Complete at end date",
+      "from": "ACTIVE",
+      "to": "COMPLETED",
+      "roles": "system",
+      "effects": [
+        {"set": {"completedAt": "$now"}},
+        {"notify": {"to": "$row.client.user", "title": "Your plan has completed", "link": "assignmentDetail"}}
+      ],
+      "timeout": {"after": "P1D", "since": "endDate"}
+    },
+    {"action": "cancel", "label": "Cancel", "from": ["ASSIGNED", "ACTIVE"], "to": "CANCELLED", "roles": "TRAINER", "pre": {"requireNote": "Why cancel this plan?"}, "ui": {"confirm": "Cancel this plan?", "danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "assignPlan",
+      "label": "Assign plan to client",
+      "subject": "Plan",
+      "roles": "TRAINER",
+      "input": {"client": {"type": "ref", "entity": "ClientProfile", "required": true, "label": "Client"}, "startDate": {"type": "date", "required": true, "label": "Start date"}, "endDate": {"type": "date", "required": true, "label": "End date"}, "sessionsPerWeek": {
+        "type": "int",
+        "required": true,
+        "min": 1,
+        "max": 14,
+        "label": "Sessions per week"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.endDate": {"gt": "$input.startDate"}}, "message": "The end date must be after the start date."}
+      ]},
+      "steps": [
+        {
+          "create": "Plan",
+          "data": {"name": "$row.name", "goal": "$row.goal", "weeks": "$row.weeks", "description": "$row.description", "sourcePlan": "$row.id"},
+          "as": "copy"
+        },
+        {"each": "$row.days", "as": "d", "do": [
+          {
+            "create": "PlanDay",
+            "data": {"plan": "$copy.id", "label": "$d.label", "position": "$d.position", "focus": "$d.focus"},
+            "as": "nd"
+          },
+          {"each": "$d.exercises", "as": "e", "do": [
+            {"create": "PlanExercise", "data": {
+              "day": "$nd.id",
+              "exercise": "$e.exercise",
+              "position": "$e.position",
+              "sets": "$e.sets",
+              "reps": "$e.reps",
+              "coachingNote": "$e.coachingNote"
+            }}
+          ]}
+        ]},
+        {
+          "create": "PlanAssignment",
+          "data": {"client": "$input.client", "plan": "$copy.id", "startDate": "$input.startDate", "endDate": "$input.endDate", "sessionsPerWeek": "$input.sessionsPerWeek"},
+          "as": "a"
+        },
+        {"find": "ClientProfile", "id": "$input.client", "as": "cl"},
+        {"notify": {"to": "$cl.user", "title": "New plan assigned: {$row.name}", "link": "assignmentDetail"}}
+      ],
+      "returns": {"id": "$a.id", "message": "Plan assigned with its own copy."}
+    }
+  ]
+}

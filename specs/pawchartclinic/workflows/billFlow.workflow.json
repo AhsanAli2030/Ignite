@@ -1,0 +1,57 @@
+{
+  "kind": "stateMachine",
+  "name": "billFlow",
+  "label": "Bill",
+  "subject": "Bill",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "ISSUED", "PAID", "VOID"],
+  "final": ["PAID", "VOID"],
+  "transitions": [
+    {
+      "action": "issue",
+      "label": "Issue bill",
+      "from": "DRAFT",
+      "to": "ISSUED",
+      "roles": "FRONT_DESK",
+      "pre": {"exists": [
+        {"entity": "BillLine", "where": {"bill": "$row.id"}, "message": "Add at least one line first."}
+      ]},
+      "effects": [
+        {"set": {"issuedOn": "$now"}},
+        {"notify": {
+          "to": "$row.owner.user",
+          "title": "Your bill is ready: {money:totalAmount}",
+          "link": "/app/bills/{id}",
+          "kind": "bills"
+        }}
+      ],
+      "implements": ["R18", "R19", "R22", "R25"]
+    },
+    {"action": "markPaid", "label": "Mark paid", "from": "ISSUED", "to": "PAID", "roles": "FRONT_DESK", "effects": [{"set": {"paidOn": "$now"}}], "implements": ["R19", "R22"]},
+    {"action": "void", "label": "Void", "from": ["DRAFT", "ISSUED"], "to": "VOID", "roles": "FRONT_DESK", "pre": {"requireNote": "Why is this bill void?"}, "ui": {"danger": true}, "implements": ["R20", "R22"]}
+  ],
+  "procedures": [
+    {
+      "name": "addLine",
+      "label": "Add line",
+      "subject": "Bill",
+      "roles": "FRONT_DESK",
+      "when": ["DRAFT"],
+      "input": {"description": {"type": "string", "required": true, "max": 200, "label": "Description"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity"}, "unitPrice": {"type": "money", "required": true, "min": 0, "label": "Unit price"}, "vaccination": {"type": "ref", "entity": "Vaccination", "label": "Vaccination"}},
+      "steps": [
+        {
+          "create": "BillLine",
+          "data": {"bill": "$row.id", "description": "$input.description", "quantity": "$input.quantity", "unitPrice": "$input.unitPrice", "amount": {"mul": ["$input.quantity", "$input.unitPrice"]}, "vaccination": "$input.vaccination"},
+          "as": "l"
+        },
+        {"aggregate": {
+          "entity": "Bill",
+          "id": "$row.id",
+          "set": {"totalAmount": {"fn": "sum", "of": "BillLine.amount", "via": "bill"}}
+        }}
+      ],
+      "returns": {"id": "$l.id", "message": "Line added."},
+      "implements": ["R15", "R18", "R24"]
+    }
+  ]
+}

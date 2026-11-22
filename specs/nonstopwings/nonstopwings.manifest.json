@@ -1,0 +1,1623 @@
+{
+  "version": 2,
+  "app": {
+    "name": "nonstopwings",
+    "title": "SkyFare",
+    "description": "Direct flight booking for a single airline",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5304,
+      "apiPort": 5305
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "TRAVELLER",
+        "label": "Traveller",
+        "staff": false,
+        "description": "Searches flights, books, pays, manages and cancels own trips, checks in online"
+      },
+      {
+        "name": "RESERVATIONS_AGENT",
+        "label": "Reservations agent",
+        "staff": true,
+        "description": "Creates, changes and cancels bookings for customers by phone"
+      },
+      {
+        "name": "CHECK_IN_AGENT",
+        "label": "Check-in agent",
+        "staff": true,
+        "description": "Checks in passengers at the airport and assigns seats"
+      },
+      {
+        "name": "OPERATIONS_MANAGER",
+        "label": "Operations manager",
+        "staff": true,
+        "description": "Creates flights, sets fares and capacity, oversees bookings and revenue"
+      }
+    ],
+    "entities": [
+      {
+        "model": "Traveller",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "string!unique",
+          "phone": "string?"
+        },
+        "api": {
+          "list": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN",
+          "detail": "TRAVELLER|RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN",
+          "update": "TRAVELLER|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "fullName",
+            "email",
+            "phone"
+          ],
+          "form": [
+            "fullName",
+            "phone"
+          ],
+          "search": [
+            "fullName",
+            "email"
+          ]
+        }
+      },
+      {
+        "model": "Flight",
+        "label": [
+          "flightNumber",
+          "departureTime"
+        ],
+        "fields": {
+          "flightNumber": "string",
+          "origin": "string",
+          "destination": "string",
+          "departureTime": "datetime",
+          "arrivalTime": "datetime",
+          "aircraft": "string?",
+          "capacity": "int",
+          "baseFare": "money",
+          "seatsBooked": "int=0",
+          "cancelReason": "text?",
+          "cancelledAt": "datetime?",
+          "departedAt": "datetime?"
+        },
+        "system": [
+          "seatsBooked",
+          "cancelReason",
+          "cancelledAt",
+          "departedAt"
+        ],
+        "unique": [
+          [
+            "flightNumber",
+            "departureTime"
+          ]
+        ],
+        "invariants": [
+          {
+            "test": {
+              "$row.capacity": {
+                "gte": 1
+              }
+            },
+            "message": "Capacity must be at least 1"
+          }
+        ],
+        "api": {
+          "list": "TRAVELLER|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+          "detail": "TRAVELLER|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+          "create": "OPERATIONS_MANAGER|ADMIN",
+          "update": "OPERATIONS_MANAGER|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "flightNumber",
+            "origin",
+            "destination",
+            "departureTime",
+            "baseFare",
+            "capacity",
+            "seatsBooked",
+            "state"
+          ],
+          "form": [
+            "flightNumber",
+            "origin",
+            "destination",
+            "departureTime",
+            "arrivalTime",
+            "aircraft",
+            "capacity",
+            "baseFare"
+          ],
+          "search": [
+            "flightNumber",
+            "origin",
+            "destination"
+          ],
+          "dateField": "departureTime",
+          "public": [
+            "flightNumber",
+            "origin",
+            "destination",
+            "departureTime",
+            "arrivalTime",
+            "aircraft",
+            "capacity",
+            "baseFare",
+            "seatsBooked"
+          ],
+          "filters": {
+            "origin": {
+              "field": "origin",
+              "op": "eq"
+            },
+            "destination": {
+              "field": "destination",
+              "op": "eq"
+            },
+            "departAfter": {
+              "field": "departureTime",
+              "op": "gte"
+            },
+            "departBefore": {
+              "field": "departureTime",
+              "op": "lte"
+            }
+          }
+        },
+        "publicWhere": {
+          "state": [
+            "SCHEDULED"
+          ]
+        },
+        "detail": {
+          "include": {
+            "bookings": [
+              "reference",
+              "contactName",
+              "totalFare",
+              "state"
+            ],
+            "passengers": [
+              "fullName",
+              "seat",
+              "checkedInAt"
+            ]
+          }
+        }
+      },
+      {
+        "model": "Booking",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "flight": {
+            "relation": "Flight",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "traveller": {
+            "relation": "Traveller",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "bookings"
+          },
+          "user": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true
+          },
+          "contactName": "string",
+          "contactEmail": "string",
+          "contactPhone": "string?",
+          "channel": {
+            "values": [
+              "WEB",
+              "PHONE"
+            ],
+            "default": "WEB"
+          },
+          "totalFare": "money",
+          "bookedAt": "datetime=now",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?",
+          "checkedInAt": "datetime?"
+        },
+        "system": [
+          "reference",
+          "totalFare",
+          "bookedAt",
+          "cancelledAt",
+          "checkedInAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "",
+          "pad": 6,
+          "start": 100001
+        },
+        "detail": {
+          "include": {
+            "passengers": [
+              "fullName",
+              "seat",
+              "checkedInAt"
+            ],
+            "payments": [
+              "amount",
+              "method",
+              "paidAt",
+              "state"
+            ]
+          }
+        },
+        "api": {
+          "list": "TRAVELLER|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+          "detail": "TRAVELLER|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+          "create": "TRAVELLER|RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "reference",
+            "flight",
+            "contactName",
+            "channel",
+            "totalFare",
+            "bookedAt",
+            "state"
+          ],
+          "form": [
+            "flight",
+            "contactName",
+            "contactEmail",
+            "contactPhone",
+            "channel"
+          ],
+          "search": [
+            "reference",
+            "contactName",
+            "contactEmail"
+          ],
+          "dateField": "bookedAt",
+          "filters": {
+            "minFare": {
+              "field": "totalFare",
+              "op": "gte"
+            }
+          }
+        }
+      },
+      {
+        "model": "Passenger",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "booking": {
+            "relation": "Booking",
+            "onDelete": "Restrict",
+            "inverse": "passengers"
+          },
+          "flight": {
+            "relation": "Flight",
+            "onDelete": "Restrict",
+            "optional": true,
+            "inverse": "passengers"
+          },
+          "fullName": "string",
+          "dateOfBirth": "date",
+          "passportNumber": "string?",
+          "seat": "string?",
+          "checkedInAt": "datetime?"
+        },
+        "system": [
+          "flight",
+          "checkedInAt"
+        ],
+        "unique": [
+          [
+            "flight",
+            "seat"
+          ]
+        ],
+        "api": {
+          "list": "CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN|RESERVATIONS_AGENT|TRAVELLER",
+          "detail": "CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN|RESERVATIONS_AGENT|TRAVELLER",
+          "create": "TRAVELLER|RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN",
+          "update": "TRAVELLER|CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "fullName",
+            "booking",
+            "flight",
+            "seat",
+            "checkedInAt"
+          ],
+          "form": [
+            "booking",
+            "fullName",
+            "dateOfBirth",
+            "passportNumber",
+            "seat"
+          ],
+          "search": [
+            "fullName",
+            "seat"
+          ],
+          "dateField": "checkedInAt",
+          "filters": {
+            "seatIn": {
+              "field": "seat",
+              "op": "in"
+            }
+          }
+        }
+      },
+      {
+        "model": "Payment",
+        "label": [
+          "amount",
+          "paidAt"
+        ],
+        "fields": {
+          "booking": {
+            "relation": "Booking",
+            "onDelete": "Restrict",
+            "inverse": "payments"
+          },
+          "amount": "money",
+          "method": {
+            "values": [
+              "CARD",
+              "CASH_AT_DESK"
+            ],
+            "default": "CARD"
+          },
+          "paidAt": "datetime=now",
+          "refundedAt": "datetime?"
+        },
+        "system": [
+          "paidAt",
+          "refundedAt"
+        ],
+        "api": {
+          "list": "OPERATIONS_MANAGER|ADMIN",
+          "detail": "OPERATIONS_MANAGER|ADMIN|TRAVELLER|RESERVATIONS_AGENT",
+          "create": "TRAVELLER|RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN"
+        },
+        "ui": {
+          "list": [
+            "booking",
+            "amount",
+            "method",
+            "paidAt",
+            "state"
+          ],
+          "form": [
+            "booking",
+            "amount",
+            "method"
+          ],
+          "search": [
+            "booking"
+          ],
+          "dateField": "paidAt",
+          "filters": {
+            "minAmount": {
+              "field": "amount",
+              "op": "gte"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {
+      "preset": "bold-tech",
+      "font": "jost",
+      "mode": "dark",
+      "radius": "md"
+    },
+    "brand": {
+      "name": "SkyFare",
+      "tagline": "One airline. Straight there.",
+      "logoIcon": "PlaneTakeoff"
+    },
+    "design": {
+      "colors": {
+        "background": "#CFC8B6",
+        "foreground": "#1C1A15",
+        "primary": "#3B3226",
+        "primaryForeground": "#F7F0E2",
+        "card": "#E2DCCD",
+        "muted": "#C3BBA8",
+        "mutedForeground": "#4A4337",
+        "accent": "#006B66",
+        "border": "#ABA38F",
+        "dark": {
+          "background": "#121812",
+          "foreground": "#EFE9DA",
+          "primary": "#E5DBC3",
+          "primaryForeground": "#161C15",
+          "card": "#1A211B",
+          "muted": "#252E26",
+          "mutedForeground": "#AFB4A2",
+          "accent": "#45CFB7",
+          "border": "#38423A"
+        }
+      },
+      "typography": {
+        "heading": "jost",
+        "body": "jost",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "rounded",
+        "shadows": "none"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "topbar",
+        "sidebar": "dark"
+      },
+      "styles": {
+        "nightPlate": "relative isolate flex min-h-[88vh] flex-col justify-end overflow-hidden bg-background text-foreground",
+        "nightPlateImage": "absolute inset-0 -z-20 h-full w-full object-cover",
+        "nightPlateVeil": "absolute inset-0 -z-10 bg-gradient-to-t from-background via-background/70 to-background/25",
+        "openingLine": "max-w-5xl text-display font-light leading-[1.02] tracking-tight text-foreground",
+        "openingAction": "inline-flex items-center gap-2 border-b border-accent pb-1 text-lg font-medium text-foreground hover:text-accent",
+        "dockBar": "fixed inset-x-3 top-3 z-40 mx-auto flex max-w-6xl items-center justify-between gap-6 rounded-lg border border-border bg-card px-4 py-2.5 md:inset-x-6",
+        "staffDeckBar": "sticky top-0 z-40 flex items-center justify-between gap-6 border-b border-border bg-card px-5 py-3 md:px-8",
+        "boardingPass": "ds-pass-notched grid grid-cols-1 rounded-lg border border-border bg-card md:grid-cols-[72%_28%]",
+        "passMain": "flex flex-col gap-6 p-6 md:p-8",
+        "passStub": "flex flex-col gap-4 border-t border-dashed border-border p-6 md:border-l md:border-t-0 md:p-8",
+        "passLabel": "text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground",
+        "passValue": "text-lg font-semibold tabular-nums tracking-tight text-foreground",
+        "airportCode": "text-display font-bold leading-none tracking-tight tabular-nums text-foreground",
+        "legSection": "grid grid-cols-1 gap-6 border-t border-border py-12 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-12 md:py-16",
+        "legRail": "flex flex-col gap-2",
+        "legNumber": "text-sm font-bold tabular-nums tracking-[0.14em] text-accent",
+        "legHeading": "text-2xl font-semibold leading-tight tracking-tight text-foreground",
+        "departureRow": "grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-x-6 gap-y-1 border-b border-border py-5 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,16rem)]",
+        "departureClock": "text-2xl font-bold tabular-nums tracking-tight text-foreground",
+        "departureNext": "text-sm font-light text-muted-foreground md:text-right",
+        "departureUnderfilled": "text-sm font-medium tabular-nums text-accent",
+        "laterDeparture": "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-6 border-b border-border py-2 text-sm font-light text-muted-foreground md:grid-cols-[6rem_minmax(0,1fr)]",
+        "manifestSearch": "mb-5 w-full max-w-xl",
+        "journeySpine": "relative mx-auto flex max-w-3xl flex-col before:absolute before:inset-y-0 before:left-3 before:w-px before:bg-border md:before:left-1/2",
+        "journeyStep": "relative grid grid-cols-1 gap-3 py-8 pl-10 md:grid-cols-2 md:gap-14 md:pl-0",
+        "journeyStop": "absolute left-1.5 top-9 h-3 w-3 rounded-full border border-accent bg-background md:left-[calc(50%-0.375rem)]",
+        "journeyStopReached": "absolute left-1.5 top-9 h-3 w-3 rounded-full bg-accent md:left-[calc(50%-0.375rem)]",
+        "journeyWhen": "text-sm font-light tabular-nums text-muted-foreground md:text-right",
+        "formApron": "bg-muted px-5 py-12 md:py-20",
+        "formPass": "mx-auto w-full max-w-xl rounded-lg border border-border bg-card p-6 md:p-10",
+        "signInCard": "relative mx-auto w-full max-w-md rounded-lg border border-border bg-card p-8 md:p-10",
+        "reachPanel": "grid grid-cols-1 gap-8 rounded-lg border border-border bg-card p-8 md:grid-cols-3 md:p-12",
+        "reachLine": "text-title font-light tracking-tight text-foreground",
+        "reachLink": "border-b border-accent pb-0.5 font-medium text-foreground hover:text-accent",
+        "towerStrip": "flex items-center justify-between gap-6 border-t border-border px-5 py-2.5 text-xs font-light tabular-nums text-muted-foreground md:px-8",
+        "authPlate": "@nightPlate min-h-screen justify-center px-5 py-16 md:px-8",
+        "authLayout": "mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,1fr)_28rem] lg:gap-16"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "root": "border-b border-border pb-6",
+            "eyebrow": "@passLabel text-accent",
+            "title": "text-title font-semibold tracking-tight",
+            "emphasis": "font-light",
+            "lead": "max-w-2xl font-light text-muted-foreground"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "@passLabel",
+            "control": "border-border bg-background text-foreground",
+            "hint": "text-sm font-light text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "stacked",
+          "parts": {
+            "root": "border border-border bg-card shadow-none",
+            "title": "font-semibold tracking-tight",
+            "meta": "text-sm text-muted-foreground",
+            "price": "font-semibold tabular-nums"
+          }
+        },
+        "status": {
+          "variant": "dot",
+          "parts": {
+            "text": "text-xs font-medium uppercase tracking-[0.12em]"
+          }
+        },
+        "emptyState": {
+          "variant": "plain",
+          "parts": {
+            "root": "border-t border-dashed border-border py-14",
+            "icon": "text-accent",
+            "title": "font-semibold tracking-tight",
+            "text": "font-light text-muted-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "lined",
+          "parts": {
+            "head": "text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground",
+            "row": "border-b border-border hover:bg-muted",
+            "cell": "py-3 tabular-nums"
+          }
+        },
+        "tabs": {
+          "variant": "underline",
+          "parts": {
+            "list": "border-b border-border",
+            "tab": "text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground data-[state=active]:text-foreground",
+            "count": "tabular-nums text-accent"
+          }
+        },
+        "steps": {
+          "variant": "vertical",
+          "parts": {
+            "marker": "border-border text-accent",
+            "label": "font-medium",
+            "connector": "bg-border"
+          }
+        },
+        "priceSummary": {
+          "variant": "receipt",
+          "parts": {
+            "label": "text-muted-foreground",
+            "amount": "tabular-nums",
+            "total": "font-semibold tabular-nums"
+          }
+        },
+        "figures": {
+          "variant": "ruled",
+          "parts": {
+            "label": "@passLabel",
+            "value": "text-title font-semibold tabular-nums tracking-tight",
+            "hint": "text-sm font-light text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "mark": "text-accent",
+            "wordmark": "font-semibold tracking-tight text-foreground",
+            "tagline": "font-light text-muted-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "underline",
+          "parts": {
+            "link": "text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground",
+            "badge": "tabular-nums text-accent"
+          }
+        },
+        "accountMenu": {
+          "variant": "icon",
+          "parts": {
+            "trigger": "text-foreground hover:text-accent",
+            "icon": "text-foreground",
+            "panel": "border-border bg-card text-foreground",
+            "who": "text-sm text-muted-foreground",
+            "item": "text-sm",
+            "signOut": "text-sm text-muted-foreground"
+          },
+          "panel": "dropdown",
+          "signedOut": "menu"
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "panel": "bg-card text-foreground",
+            "link": "text-lg font-light text-foreground",
+            "badge": "tabular-nums text-accent",
+            "note": "text-sm text-muted-foreground"
+          }
+        },
+        "headerBar": {
+          "variant": "sticky",
+          "parts": {
+            "root": "bg-card text-foreground"
+          }
+        }
+      },
+      "page": {
+        "wide": "mx-auto w-full max-w-6xl px-5 py-10 md:px-8 md:py-14",
+        "narrow": "mx-auto w-full max-w-2xl px-5 py-10 md:px-8 md:py-14"
+      },
+      "customCss": "@media (min-width: 768px) { .ds-pass-notched { -webkit-mask-image: radial-gradient(circle 9px at 72% 0, transparent 98%, #000 100%), radial-gradient(circle 9px at 72% 100%, transparent 98%, #000 100%); -webkit-mask-composite: source-in; mask-image: radial-gradient(circle 9px at 72% 0, transparent 98%, #000 100%), radial-gradient(circle 9px at 72% 100%, transparent 98%, #000 100%); mask-composite: intersect; } }"
+    },
+    "auth": {
+      "signInPage": "login",
+      "registerPage": "register",
+      "landing": {
+        "TRAVELLER": "flights",
+        "RESERVATIONS_AGENT": "bookings",
+        "CHECK_IN_AGENT": "check-in-desk",
+        "OPERATIONS_MANAGER": "ops-dashboard",
+        "ADMIN": "ops-dashboard",
+        "*": "home"
+      },
+      "demoAccounts": [
+        {
+          "label": "Felipe Patel · Admin",
+          "email": "felipepatel@nonstopwings.dev",
+          "password": "demo1234"
+        },
+        {
+          "label": "Amira Khan · Traveller",
+          "email": "amirakhan@nonstopwings.dev",
+          "password": "demo1234"
+        },
+        {
+          "label": "Daniel Osei · Reservations agent",
+          "email": "danielosei@nonstopwings.dev",
+          "password": "demo1234"
+        },
+        {
+          "label": "Priya Nair · Check-in agent",
+          "email": "priyanair@nonstopwings.dev",
+          "password": "demo1234"
+        },
+        {
+          "label": "Marcus Webb · Operations manager",
+          "email": "marcuswebb@nonstopwings.dev",
+          "password": "demo1234"
+        }
+      ]
+    },
+    "surfaces": {
+      "site": {
+        "layout": "storefront",
+        "access": "public",
+        "basePath": "/",
+        "home": "home"
+      },
+      "trips": {
+        "layout": "account",
+        "access": "TRAVELLER",
+        "basePath": "/trips",
+        "home": "trips-home",
+        "menu": "trips"
+      },
+      "ops": {
+        "layout": "console",
+        "access": "ADMIN|RESERVATIONS_AGENT|CHECK_IN_AGENT|OPERATIONS_MANAGER",
+        "basePath": "/ops",
+        "home": "ops-dashboard",
+        "menu": "ops"
+      }
+    },
+    "navbar": {
+      "links": [
+        {
+          "label": "Flights",
+          "page": "flights"
+        },
+        {
+          "label": "Help",
+          "page": "help"
+        }
+      ],
+      "account": {
+        "signedOut": [
+          {
+            "label": "Sign in",
+            "page": "login",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Create account",
+            "page": "register",
+            "icon": "PlaneTakeoff"
+          }
+        ],
+        "byRole": {
+          "TRAVELLER": [
+            {
+              "label": "My journey",
+              "page": "trips-home",
+              "icon": "Compass"
+            },
+            {
+              "label": "My trips",
+              "page": "my-trips",
+              "icon": "Ticket"
+            },
+            {
+              "label": "Profile",
+              "page": "trips-profile",
+              "icon": "IdCard"
+            }
+          ],
+          "RESERVATIONS_AGENT": [
+            {
+              "label": "Phone bookings",
+              "page": "bookings",
+              "icon": "Headset"
+            },
+            {
+              "label": "New booking",
+              "page": "booking-new",
+              "icon": "PhoneCall"
+            }
+          ],
+          "CHECK_IN_AGENT": [
+            {
+              "label": "Check-in desk",
+              "page": "check-in-desk",
+              "icon": "ScanLine"
+            },
+            {
+              "label": "Manifest",
+              "page": "passengers",
+              "icon": "ClipboardList"
+            }
+          ],
+          "OPERATIONS_MANAGER": [
+            {
+              "label": "Operations",
+              "page": "ops-dashboard",
+              "icon": "RadioTower"
+            },
+            {
+              "label": "Flights",
+              "page": "flights-admin",
+              "icon": "Plane"
+            }
+          ],
+          "ADMIN": [
+            {
+              "label": "Operations",
+              "page": "ops-dashboard",
+              "icon": "RadioTower"
+            },
+            {
+              "label": "Payments",
+              "page": "payments",
+              "icon": "CreditCard"
+            }
+          ]
+        }
+      }
+    },
+    "footer": {
+      "note": "© SkyFare",
+      "about": "Book direct with the airline: the best fare, no middlemen.",
+      "columns": [
+        {
+          "title": "Travel",
+          "links": [
+            {
+              "label": "Find flights",
+              "page": "flights"
+            },
+            {
+              "label": "Fare rules",
+              "page": "help"
+            }
+          ]
+        },
+        {
+          "title": "Account",
+          "links": [
+            {
+              "label": "Sign in",
+              "page": "login"
+            },
+            {
+              "label": "Create account",
+              "page": "register"
+            }
+          ]
+        }
+      ],
+      "trust": [
+        {
+          "icon": "ShieldCheck",
+          "title": "Full refund",
+          "text": "Cancel up to 24 hours before departure"
+        },
+        {
+          "icon": "Zap",
+          "title": "Book in minutes",
+          "text": "Pay by card and get your reference at once"
+        }
+      ]
+    },
+    "menus": {
+      "trips": [
+        {
+          "label": "Travel",
+          "items": [
+            {
+              "label": "My journey",
+              "page": "trips-home",
+              "icon": "Compass"
+            },
+            {
+              "label": "My trips",
+              "page": "my-trips",
+              "icon": "Ticket"
+            },
+            {
+              "label": "Find flights",
+              "page": "flights",
+              "icon": "Search"
+            }
+          ]
+        },
+        {
+          "label": "Account",
+          "items": [
+            {
+              "label": "Notifications",
+              "page": "trips-inbox",
+              "icon": "Bell",
+              "badge": "unread"
+            },
+            {
+              "label": "Profile",
+              "page": "trips-profile",
+              "icon": "IdCard"
+            }
+          ]
+        }
+      ],
+      "ops": [
+        {
+          "label": "Today",
+          "items": [
+            {
+              "label": "Operations",
+              "page": "ops-dashboard",
+              "icon": "RadioTower",
+              "roles": "ADMIN|OPERATIONS_MANAGER"
+            },
+            {
+              "label": "Agent desk",
+              "page": "agent-home",
+              "icon": "Headset",
+              "roles": "RESERVATIONS_AGENT"
+            },
+            {
+              "label": "Check-in desk",
+              "page": "check-in-desk",
+              "icon": "ScanLine",
+              "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN"
+            }
+          ]
+        },
+        {
+          "label": "Sales",
+          "items": [
+            {
+              "label": "Bookings",
+              "page": "bookings",
+              "icon": "Ticket",
+              "badge": {
+                "entity": "Booking",
+                "states": [
+                  "CONFIRMED"
+                ]
+              }
+            },
+            {
+              "label": "New phone booking",
+              "page": "booking-new",
+              "icon": "PhoneCall",
+              "roles": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN"
+            },
+            {
+              "label": "Travellers",
+              "page": "travellers",
+              "icon": "Users",
+              "roles": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN"
+            },
+            {
+              "label": "Payments",
+              "page": "payments",
+              "icon": "CreditCard",
+              "roles": "OPERATIONS_MANAGER|ADMIN"
+            }
+          ]
+        },
+        {
+          "label": "Flights",
+          "items": [
+            {
+              "label": "Flights",
+              "page": "flights-admin",
+              "icon": "Plane"
+            },
+            {
+              "label": "Passengers",
+              "page": "passengers",
+              "icon": "ClipboardList",
+              "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN"
+            },
+            {
+              "label": "Weekly performance",
+              "page": "reports",
+              "icon": "ChartLine",
+              "roles": "OPERATIONS_MANAGER|ADMIN"
+            }
+          ]
+        },
+        {
+          "label": "You",
+          "items": [
+            {
+              "label": "Notifications",
+              "page": "ops-inbox",
+              "icon": "Bell",
+              "badge": "unread"
+            },
+            {
+              "label": "Settings",
+              "page": "ops-settings",
+              "icon": "Settings"
+            }
+          ]
+        }
+      ]
+    },
+    "labels": {
+      "entities": {
+        "Flight": {
+          "name": "Flight",
+          "plural": "Flights",
+          "icon": "Plane"
+        },
+        "Booking": {
+          "name": "Booking",
+          "plural": "Bookings",
+          "icon": "Ticket"
+        },
+        "Passenger": {
+          "name": "Passenger",
+          "plural": "Passengers",
+          "icon": "User"
+        },
+        "Payment": {
+          "name": "Payment",
+          "plural": "Payments",
+          "icon": "CreditCard"
+        },
+        "Traveller": {
+          "name": "Traveller",
+          "plural": "Travellers",
+          "icon": "Users"
+        }
+      },
+      "states": {
+        "bookingFlow": {
+          "CONFIRMED": {
+            "text": "Confirmed",
+            "tone": "info",
+            "customerText": "You're booked",
+            "icon": "BadgeCheck"
+          },
+          "CHECKED_IN": {
+            "text": "Checked in",
+            "tone": "success",
+            "customerText": "Checked in",
+            "icon": "ScanLine"
+          },
+          "FLOWN": {
+            "text": "Flown",
+            "tone": "muted",
+            "customerText": "Flown",
+            "icon": "PlaneLanding"
+          },
+          "CANCELLED": {
+            "text": "Cancelled",
+            "tone": "danger",
+            "customerText": "Cancelled",
+            "icon": "Ban"
+          }
+        },
+        "flightFlow": {
+          "SCHEDULED": {
+            "text": "Scheduled",
+            "tone": "info",
+            "icon": "CalendarClock"
+          },
+          "DEPARTED": {
+            "text": "Departed",
+            "tone": "muted",
+            "icon": "PlaneTakeoff"
+          },
+          "CANCELLED": {
+            "text": "Cancelled",
+            "tone": "danger",
+            "icon": "Ban"
+          }
+        },
+        "paymentFlow": {
+          "PAID": {
+            "text": "Paid",
+            "tone": "success",
+            "icon": "CircleCheck"
+          },
+          "REFUNDED": {
+            "text": "Refunded",
+            "tone": "warning",
+            "icon": "Undo2"
+          }
+        }
+      },
+      "enums": {
+        "Booking.channel": {
+          "WEB": {
+            "text": "Website",
+            "icon": "Globe"
+          },
+          "PHONE": {
+            "text": "Phone",
+            "icon": "Phone"
+          }
+        },
+        "Payment.method": {
+          "CARD": {
+            "text": "Card",
+            "icon": "CreditCard"
+          },
+          "CASH_AT_DESK": {
+            "text": "Cash at desk",
+            "icon": "Banknote"
+          }
+        }
+      },
+      "fields": {
+        "Flight.baseFare": "Base fare",
+        "Flight.seatsBooked": "Seats booked",
+        "Booking.totalFare": "Total fare"
+      }
+    },
+    "pages": [
+      {
+        "id": "home",
+        "surface": "site",
+        "path": "/",
+        "title": "SkyFare",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "flights",
+        "surface": "site",
+        "path": "/flights",
+        "title": "Find flights",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "flight-detail",
+        "surface": "site",
+        "path": "/flights/[id]",
+        "title": "Flight",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "help",
+        "surface": "site",
+        "path": "/help",
+        "title": "Help and fare rules",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "login",
+        "surface": "site",
+        "path": "/sign-in",
+        "title": "Sign in",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "register",
+        "surface": "site",
+        "path": "/join",
+        "title": "Create account",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "trips-home",
+        "surface": "trips",
+        "path": "/trips",
+        "title": "My journey",
+        "roles": "TRAVELLER",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "my-trips",
+        "surface": "trips",
+        "path": "/trips/bookings",
+        "title": "My trips",
+        "roles": "TRAVELLER",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "my-trip",
+        "surface": "trips",
+        "path": "/trips/bookings/[id]",
+        "title": "Trip",
+        "roles": "TRAVELLER",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "book-flight",
+        "surface": "trips",
+        "path": "/trips/book/[id]",
+        "title": "Book flight",
+        "roles": "TRAVELLER",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "my-check-in",
+        "surface": "trips",
+        "path": "/trips/bookings/[id]/check-in",
+        "title": "Online check-in",
+        "roles": "TRAVELLER",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "trips-inbox",
+        "surface": "trips",
+        "path": "/trips/notifications",
+        "title": "Notifications",
+        "roles": "TRAVELLER",
+        "layout": "narrow",
+        "view": [
+          {
+            "el": "pageHeader",
+            "title": "Notifications",
+            "lead": "Booking confirmations, refunds and any change to a flight you're on."
+          },
+          {
+            "el": "block",
+            "block": {
+              "type": "notifications",
+              "limit": 50
+            }
+          },
+          {
+            "el": "p",
+            "class": "mt-10 border-t border-border pt-5 text-sm font-light text-muted-foreground",
+            "children": [
+              "Looking for a booking? ",
+              {
+                "el": "a",
+                "class": "@reachLink",
+                "to": "my-trips",
+                "text": "Go to my trips"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "trips-profile",
+        "surface": "trips",
+        "path": "/trips/profile",
+        "title": "Profile",
+        "roles": "TRAVELLER",
+        "layout": "narrow",
+        "load": {
+          "me": {
+            "principal": "Traveller"
+          }
+        },
+        "view": [
+          {
+            "el": "h1",
+            "class": "text-title mb-10 font-light tracking-tight text-foreground",
+            "children": [
+              {
+                "el": "strong",
+                "class": "font-semibold",
+                "text": "{$page.me.fullName}"
+              },
+              ", as we have you on file"
+            ]
+          },
+          {
+            "el": "block",
+            "block": {
+              "type": "record",
+              "record": "me",
+              "sections": [
+                {
+                  "title": "Your details",
+                  "icon": "IdCard",
+                  "fields": [
+                    "fullName",
+                    "email",
+                    "phone"
+                  ]
+                }
+              ],
+              "edit": true
+            }
+          },
+          {
+            "el": "section",
+            "class": "mt-12 flex flex-wrap items-center justify-between gap-6 border-t border-border pt-6",
+            "children": [
+              {
+                "el": "div",
+                "children": [
+                  {
+                    "el": "p",
+                    "class": "@passLabel",
+                    "text": "Cabin lights"
+                  },
+                  {
+                    "el": "p",
+                    "class": "text-sm font-light text-muted-foreground",
+                    "text": "Dark or light, on this device."
+                  }
+                ]
+              },
+              {
+                "el": "themeToggle",
+                "variant": "segmented"
+              }
+            ]
+          },
+          {
+            "el": "section",
+            "class": "mt-6 flex items-center justify-between gap-6 border-t border-border pt-6",
+            "children": [
+              {
+                "el": "p",
+                "class": "text-sm font-light text-muted-foreground",
+                "text": "Finished for now?"
+              },
+              {
+                "el": "button",
+                "action": "signOut",
+                "text": "Sign out"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ops-dashboard",
+        "surface": "ops",
+        "path": "/ops",
+        "title": "Operations dashboard",
+        "roles": "ADMIN|OPERATIONS_MANAGER",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "agent-home",
+        "surface": "ops",
+        "path": "/ops/agent",
+        "title": "Agent desk",
+        "roles": "RESERVATIONS_AGENT",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "check-in-desk",
+        "surface": "ops",
+        "path": "/ops/check-in",
+        "title": "Check-in desk",
+        "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "bookings",
+        "surface": "ops",
+        "path": "/ops/bookings",
+        "title": "Bookings",
+        "roles": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN|CHECK_IN_AGENT",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "booking",
+        "surface": "ops",
+        "path": "/ops/bookings/[id]",
+        "title": "Booking",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "booking-new",
+        "surface": "ops",
+        "path": "/ops/bookings/new",
+        "title": "New phone booking",
+        "roles": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "flights-admin",
+        "surface": "ops",
+        "path": "/ops/flights",
+        "title": "Flights",
+        "roles": "OPERATIONS_MANAGER|RESERVATIONS_AGENT|ADMIN|CHECK_IN_AGENT",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "flight-new",
+        "surface": "ops",
+        "path": "/ops/flights/new",
+        "title": "New flight",
+        "roles": "OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "flight-edit",
+        "surface": "ops",
+        "path": "/ops/flights/[id]/edit",
+        "title": "Edit flight",
+        "roles": "OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "flight",
+        "surface": "ops",
+        "path": "/ops/flights/[id]",
+        "title": "Flight",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "passengers",
+        "surface": "ops",
+        "path": "/ops/passengers",
+        "title": "Passengers",
+        "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "passenger",
+        "surface": "ops",
+        "path": "/ops/passengers/[id]",
+        "title": "Passenger",
+        "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "passenger-seat",
+        "surface": "ops",
+        "path": "/ops/passengers/[id]/seat",
+        "title": "Assign seat",
+        "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "payments",
+        "surface": "ops",
+        "path": "/ops/payments",
+        "title": "Payments",
+        "roles": "OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "payment",
+        "surface": "ops",
+        "path": "/ops/payments/[id]",
+        "title": "Payment",
+        "roles": "OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "travellers",
+        "surface": "ops",
+        "path": "/ops/travellers",
+        "title": "Travellers",
+        "roles": "RESERVATIONS_AGENT|OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "reports",
+        "surface": "ops",
+        "path": "/ops/reports",
+        "title": "Weekly performance",
+        "roles": "OPERATIONS_MANAGER|ADMIN",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "ops-inbox",
+        "surface": "ops",
+        "path": "/ops/notifications",
+        "title": "Notifications",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      },
+      {
+        "id": "ops-settings",
+        "surface": "ops",
+        "path": "/ops/settings",
+        "title": "Settings",
+        "view": [
+          {
+            "el": "p",
+            "text": "This page is being written."
+          }
+        ]
+      }
+    ]
+  }
+}

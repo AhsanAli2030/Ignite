@@ -1,0 +1,45 @@
+{"kind": "stateMachine", "name": "submissionFlow", "subject": "Submission", "initial": "SUBMITTED", "states": ["SUBMITTED", "GRADED", "RETURNED"], "final": ["GRADED"], "transitions": [
+  {
+    "action": "grade",
+    "label": "Grade",
+    "from": ["SUBMITTED"],
+    "to": "GRADED",
+    "roles": "TEACHER",
+    "input": {"score": {"type": "int", "required": true, "min": 0, "label": "Score"}, "feedback": {"type": "text", "required": true, "label": "Feedback"}},
+    "pre": {"where": [
+      {"test": {"$input.score": {"lte": "$row.assignment.maxScore"}}, "message": "The score can't be more than the assignment's maximum score."}
+    ]},
+    "effects": [
+      {"set": {"score": "$input.score", "feedback": "$input.feedback", "gradedAt": "$now"}},
+      {"find": "Enrolment", "id": "$row.enrolment", "as": "en"},
+      {"find": "Student", "id": "$en.student", "as": "st"},
+      {"notify": {"to": "$st.user", "title": "Your work was graded", "kind": "grades"}}
+    ]
+  },
+  {"action": "returnForRevision", "label": "Return for revision", "from": ["SUBMITTED"], "to": "RETURNED", "roles": "TEACHER", "pre": {"requireNote": "What needs revising?"}, "effects": [
+    {"set": {"returnNote": "$note", "returnedAt": "$now"}},
+    {"find": "Enrolment", "id": "$row.enrolment", "as": "en"},
+    {"find": "Student", "id": "$en.student", "as": "st"},
+    {"notify": {"to": "$st.user", "title": "Your work was returned for revision", "body": "{$note}", "kind": "grades"}}
+  ]},
+  {
+    "action": "resubmit",
+    "label": "Hand in again",
+    "from": ["RETURNED"],
+    "to": "SUBMITTED",
+    "roles": "STUDENT",
+    "input": {"answerText": {"type": "text", "label": "Answer"}, "fileUrl": {
+      "type": "string",
+      "pattern": "(?i)\\.(pdf|docx?)$",
+      "label": "File (PDF or Word)"
+    }},
+    "effects": [
+      {"set": {
+        "answerText": "$input.answerText",
+        "fileUrl": "$input.fileUrl",
+        "submittedAt": "$now",
+        "isLate": {"if": {"$now": {"gt": "$row.assignment.dueDate"}}, "then": true, "else": false}
+      }}
+    ]
+  }
+]}

@@ -4,6 +4,7 @@
  */
 import type { Brief, DEPTHS } from './brief';
 import { isBlocked, lint } from './lint';
+import { componentsIn } from './components';
 
 export const DIMENSIONS = [
   { key: 'purpose', label: 'Purpose', weight: 8 },
@@ -12,6 +13,7 @@ export const DIMENSIONS = [
   { key: 'lifecycles', label: 'Lifecycles', weight: 12 },
   { key: 'rules', label: 'Rules', weight: 10 },
   { key: 'screens', label: 'Screens', weight: 12 },
+  { key: 'components', label: 'Components', weight: 6 },
   { key: 'notifications', label: 'Notifications', weight: 6 },
   { key: 'reports', label: 'Reports', weight: 6 },
   { key: 'design', label: 'Design', weight: 10 },
@@ -40,7 +42,7 @@ export const STAGES = [
   { key: 'people', label: 'People and access', dims: ['roles'] },
   { key: 'work', label: 'The work itself', dims: ['records', 'lifecycles'] },
   { key: 'rules', label: 'Rules and edge cases', dims: ['rules'] },
-  { key: 'signals', label: 'Screens, alerts and reports', dims: ['screens', 'notifications', 'reports'] },
+  { key: 'signals', label: 'Screens, alerts and reports', dims: ['screens', 'components', 'notifications', 'reports'] },
   { key: 'finish', label: 'Look, feel and demo', dims: ['design', 'demo'] },
   { key: 'review', label: 'Review', dims: [] },
 ] as const satisfies readonly { key: string; label: string; dims: readonly DimensionKey[] }[];
@@ -93,6 +95,30 @@ export function questionsLeft(b: Brief, answered: number): number {
   return Math.max(1, need, DEPTH_QUESTIONS[b.context.depth][0] - done);
 }
 
+/**
+ * The UI components the person asked for, as the interview recorded them. Full when every ask found in the Brief's own
+ * words (field notes, screen purposes, rules, the design direction) is recorded as a component, and every component
+ * says the screen it lives on. A Brief that asks for no particular component is full.
+ */
+export function unrecordedComponents(b: Brief): string[] {
+  const prose = [
+    ...b.records.flatMap((r) => [r.description, ...r.fields.map((f) => `${f.label} ${f.notes ?? ''}`)]),
+    ...b.screens.map((s) => `${s.title} ${s.purpose}`),
+    ...b.rules.map((r) => r.text),
+    b.app.oneLiner,
+  ].join('\n');
+  const have = new Set(b.components.map((c) => c.id));
+  return [...new Set(componentsIn(prose))].filter((id) => !have.has(id));
+}
+
+function componentScore(b: Brief): number {
+  const missing = unrecordedComponents(b).length;
+  const placed = b.components.filter((c) => !!c.screen).length;
+  const want = b.components.length + missing;
+  // half for recording each ask, half for saying where it lives
+  return want === 0 ? 1 : (b.components.length + placed) / (2 * want);
+}
+
 export function coverage(b: Brief): Coverage {
   const statusRecords = b.records.filter((r) => r.fields.some((f) => f.key === 'status' || f.type === 'enum'));
   const roleLanding = b.roles.filter((r) => b.screens.some((s) => s.roles.includes(r.key))).length;
@@ -102,18 +128,22 @@ export function coverage(b: Brief): Coverage {
 
   const score: Record<DimensionKey, number> = {
     purpose: part(filled(b.app.name, b.app.oneLiner, b.app.audience), 3),
-    roles: b.roles.length < 2 ? part(b.roles.length, 2) * 0.6 : part(b.roles.filter((r) => r.description).length, b.roles.length),
+    // one kind of person is a whole app when it is one (a private journal, a personal tracker): described, it counts in full
+    roles: b.roles.length === 0 ? 0 : part(b.roles.filter((r) => r.description).length, b.roles.length),
     records: (part(b.records.length, 3) + part(b.records.filter((r) => r.fields.length >= 3).length, Math.max(3, b.records.length))) / 2,
     lifecycles: statusRecords.length === 0
       ? part(b.lifecycles.length, 1)
       : part(b.lifecycles.filter((l) => l.states.length >= 2 && l.moves.length >= 1).length, statusRecords.length),
-    rules: part(b.rules.length, 3),
+    // one real rule is enough: more come from the person, never padded to a count
+    rules: part(b.rules.length, 1),
     screens: b.roles.length === 0 ? 0 : (part(roleLanding, b.roles.length) + part(recordScreens, Math.max(1, b.records.length))) / 2,
-    notifications: part(b.notifications.length, 1),
-    reports: part(b.reports.length, 1),
+    components: componentScore(b),
+    // optional parts: full when there is one, or when the interview decided the app doesn't need any
+    notifications: b.notifications.length || (b.notNeeded ?? []).includes('notifications') ? 1 : 0,
+    reports: b.reports.length || (b.notNeeded ?? []).includes('reports') ? 1 : 0,
     // the look is designed at build time; the brief only needs to know whether the person has one in mind
     design: part(filled(b.design.direction), 1),
-    demo: part(b.demo.personas.length, 2),
+    demo: part(b.demo.personas.length, Math.max(1, Math.min(2, b.roles.length))),
   };
 
   // The weakest dimension is the one with the most weight still missing, so the interview asks
@@ -121,8 +151,9 @@ export function coverage(b: Brief): Coverage {
   let total = 0;
   let weakest: DimensionKey | null = null;
   let missingMost = 0;
+  const weights = DIMENSIONS.reduce((s, d) => s + d.weight, 0);
   for (const d of DIMENSIONS) {
-    total += score[d.key] * d.weight;
+    total += (score[d.key] * d.weight * 100) / weights;
     const missing = (1 - score[d.key]) * d.weight;
     if (missing > missingMost) [weakest, missingMost] = [d.key, missing];
   }

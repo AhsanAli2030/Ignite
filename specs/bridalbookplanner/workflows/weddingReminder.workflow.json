@@ -1,0 +1,13 @@
+{"kind": "schedule", "name": "weddingReminder", "every": "day at 08:00", "steps": [
+  {"forEach": {"entity": "Wedding", "where": {"state": ["BOOKED", "PLANNING"], "reminderSentAt": {"isNull": true}}}, "as": "w", "do": [
+    {"if": {"$w.weddingDate": {"lte": {"shift": ["$now", "P7D"]}, "gte": {"shift": ["$now", "-P1D"]}}}, "then": [
+      {"notify": {
+        "to": {"roles": ["PLANNER", "COORDINATOR"]},
+        "title": "Wedding {$w.title} is within a week: start final preparation",
+        "body": "Wedding date {date:$w.weddingDate}",
+        "kind": "reminders"
+      }},
+      {"set": {"reminderSentAt": "$now"}, "on": "$w"}
+    ]}
+  ]}
+]}

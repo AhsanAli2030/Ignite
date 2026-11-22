@@ -1,0 +1,1643 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to SquadBoard with email and password; players without an account can go to sign-up.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to SquadBoard",
+            "intent": "Enter email and password to sign in; Executives land on the match list, players on their selections.",
+            "links": [
+              "matches",
+              "my-selection"
+            ]
+          },
+          {
+            "id": "new-player",
+            "title": "New to the club?",
+            "intent": "Players without an account are pointed to sign-up to register and wait for approval.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the club",
+      "kind": "auth",
+      "about": "A player registers with name and email; the account waits for the Executive's approval.",
+      "map": {
+        "sections": [
+          {
+            "id": "player-details",
+            "title": "Your details",
+            "intent": "A new player enters their name and email, and chooses a password, to register an account.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ]
+            }
+          },
+          {
+            "id": "approval-notice",
+            "title": "What happens next",
+            "intent": "Explains that the account stays awaiting approval until an Executive approves it, and that the player can sign in once approved.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "matches",
+      "surface": "desk",
+      "path": "/desk/matches",
+      "title": "Matches",
+      "roles": "EXECUTIVE",
+      "kind": "list",
+      "entity": "Match",
+      "about": "All fixtures grouped by state with team, opponent, venue and date; filter by team and state, search by opponent, open one, schedule a new match, mark completed or cancel.",
+      "lead": "Every fixture the club plays, grouped Upcoming and Completed",
+      "empty": "No fixtures yet. Schedule the first match to start picking squads.",
+      "map": {
+        "sections": [
+          {
+            "id": "match-filters",
+            "title": "Find a match",
+            "intent": "Narrow the fixtures by team and state, or search by opponent.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "team.name",
+                "opponent",
+                "reference"
+              ],
+              "filter": "filter by team and by state (Scheduled, Completed, Cancelled); search by opponent"
+            },
+            "links": []
+          },
+          {
+            "id": "fixtures",
+            "title": "Fixtures",
+            "intent": "See all fixtures grouped by state, open one, and mark a scheduled match completed or cancel it.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "reference",
+                "team.name",
+                "opponent",
+                "venue",
+                "startsAt",
+                "format",
+                "result",
+                "ourScore",
+                "theirScore"
+              ],
+              "filter": "all matches grouped by state (Scheduled, Completed, Cancelled), soonest first within scheduled, latest first otherwise"
+            },
+            "actions": [
+              "complete",
+              "cancel"
+            ],
+            "links": [
+              "match",
+              "match-new"
+            ]
+          },
+          {
+            "id": "no-matches",
+            "title": "No matches yet",
+            "intent": "When no fixture matches the filters or none exist, invite the Executive to schedule the first match.",
+            "actions": [],
+            "links": [
+              "match-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "match-new",
+      "surface": "desk",
+      "path": "/desk/matches/new",
+      "title": "Schedule a match",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "Match",
+      "about": "Create a fixture with team, opponent, venue, start time and format.",
+      "lead": "Set the team, opponent, venue, start and format"
+    },
+    {
+      "id": "match",
+      "surface": "desk",
+      "path": "/desk/matches/[id]",
+      "title": "Match",
+      "roles": "EXECUTIVE",
+      "kind": "record",
+      "entity": "Match",
+      "about": "One match: key facts, result and score, the squad with each player's state, the scorecard of player stats, and moves to mark completed (needs a result) or cancel.",
+      "lead": "The fixture, its squad and the scorecard"
+    },
+    {
+      "id": "match-edit",
+      "surface": "desk",
+      "path": "/desk/matches/[id]/edit",
+      "title": "Edit match",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "Match",
+      "about": "Edit fixture details, enter scores, the result and the match report.",
+      "lead": "Change the details, scores, result or match report"
+    },
+    {
+      "id": "fixtures-calendar",
+      "surface": "desk",
+      "path": "/desk/calendar",
+      "title": "Fixtures calendar",
+      "roles": "EXECUTIVE",
+      "kind": "content",
+      "about": "Calendar of upcoming and past matches (eventCalendar) with a panel for the chosen day; open a match from it.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "match-calendar",
+            "title": "Match calendar",
+            "intent": "Browse upcoming and past matches by month and pick a day.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "startsAt",
+                "team.name",
+                "opponent",
+                "result"
+              ],
+              "filter": "all matches, placed on their start date, cancelled ones marked"
+            },
+            "links": [
+              "match"
+            ]
+          },
+          {
+            "id": "day-panel",
+            "title": "Matches on this day",
+            "intent": "See the matches on the chosen day and open one.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "startsAt",
+                "team.name",
+                "opponent",
+                "venue",
+                "format",
+                "result"
+              ],
+              "filter": "matches starting on the chosen day, by start time"
+            },
+            "links": [
+              "match",
+              "match-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "squad-selection",
+      "surface": "desk",
+      "path": "/desk/selection",
+      "title": "Squad selection",
+      "roles": "EXECUTIVE",
+      "kind": "dashboard",
+      "entity": "Selection",
+      "about": "Board for picking a squad: choose a scheduled match, pick players for Playing XI or Reserve, set batting order and captain, announce, and see lanes of Draft, Announced, Confirmed and Declined.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "pick-match",
+            "title": "Match to pick for",
+            "intent": "Choose the scheduled match whose squad you are picking.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "reference",
+                "team.name",
+                "opponent",
+                "venue",
+                "startsAt",
+                "format"
+              ],
+              "filter": "scheduled matches, soonest first"
+            },
+            "links": [
+              "match",
+              "matches"
+            ]
+          },
+          {
+            "id": "pick-squad",
+            "title": "Pick the squad",
+            "intent": "Add approved players to the chosen match as Playing XI or Reserve, set batting order and captain, then announce.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "player.fullName",
+                "player.primaryRole",
+                "squadRole",
+                "battingOrder",
+                "isCaptain",
+                "note"
+              ],
+              "filter": "selections for the chosen match, Playing XI first by batting order, then Reserve"
+            },
+            "actions": [
+              "announce"
+            ],
+            "links": [
+              "selection",
+              "players"
+            ]
+          },
+          {
+            "id": "squad-lanes",
+            "title": "Squad status",
+            "intent": "See where each selection stands in Draft, Announced, Confirmed and Declined lanes, and withdraw where needed.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "player.fullName",
+                "match.reference",
+                "squadRole",
+                "battingOrder",
+                "isCaptain",
+                "stateNote"
+              ],
+              "filter": "selections for the chosen match, grouped into Draft, Announced, Confirmed and Declined lanes"
+            },
+            "actions": [
+              "announce",
+              "withdraw"
+            ],
+            "links": [
+              "selection"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "selection",
+      "surface": "desk",
+      "path": "/desk/selection/[id]",
+      "title": "Selection",
+      "roles": "EXECUTIVE",
+      "kind": "record",
+      "entity": "Selection",
+      "about": "A selection: player, match, squad place, batting order, captain, note, and the player's decline note, with announce and withdraw buttons.",
+      "lead": "One player's place in a match squad",
+      "empty": "Nothing here yet."
+    },
+    {
+      "id": "stats",
+      "surface": "desk",
+      "path": "/desk/stats",
+      "title": "Match stats",
+      "roles": "EXECUTIVE",
+      "kind": "list",
+      "entity": "Performance",
+      "about": "Every stat line with match, player, runs, wickets and catches; filter by match or player.",
+      "lead": "Batting, bowling and fielding figures per player per match",
+      "empty": "No figures entered. Add a player's stats after a match."
+    },
+    {
+      "id": "stats-new",
+      "surface": "desk",
+      "path": "/desk/stats/new",
+      "title": "Enter match stats",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "Performance",
+      "about": "Enter batting, bowling and fielding figures for a player in a match.",
+      "lead": "Record one player's figures for one match"
+    },
+    {
+      "id": "stats-edit",
+      "surface": "desk",
+      "path": "/desk/stats/[id]/edit",
+      "title": "Edit match stats",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "Performance",
+      "about": "Edit an existing stat line.",
+      "lead": "Correct a stat line"
+    },
+    {
+      "id": "players",
+      "surface": "desk",
+      "path": "/desk/players",
+      "title": "Players",
+      "roles": "EXECUTIVE",
+      "kind": "list",
+      "entity": "PlayerProfile",
+      "about": "Directory grouped by Awaiting approval, Approved and Rejected with role, styles and career totals; approve or reject from the row.",
+      "lead": "The club directory; approve new players here",
+      "empty": "No players yet. Players appear here after they sign up."
+    },
+    {
+      "id": "player",
+      "surface": "desk",
+      "path": "/desk/players/[id]",
+      "title": "Player profile",
+      "roles": "EXECUTIVE",
+      "kind": "record",
+      "entity": "PlayerProfile",
+      "about": "One player: details, career runs, wickets, catches and matches, their selections and stats by match, approve or reject.",
+      "lead": "Details, career totals and match-by-match figures"
+    },
+    {
+      "id": "player-edit",
+      "surface": "desk",
+      "path": "/desk/players/[id]/edit",
+      "title": "Edit player",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "PlayerProfile",
+      "about": "Edit a player's details, roles, styles and shirt number.",
+      "lead": "Update a player's details"
+    },
+    {
+      "id": "leaderboard",
+      "surface": "desk",
+      "path": "/desk/leaderboard",
+      "title": "Leaderboard",
+      "roles": "EXECUTIVE",
+      "kind": "dashboard",
+      "about": "Season leaders (leaderboard) by runs, with wickets and catches in columns, plus a narrow list of squads not yet announced and completed matches with no stats.",
+      "custom": true,
+      "components": [
+        "leaderboard"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "season-leaders",
+            "title": "Season leaders",
+            "intent": "See who leads the season by runs, with wickets and catches beside.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "primaryRole",
+                "matchesPlayed",
+                "totalRuns",
+                "totalWickets",
+                "totalCatches"
+              ],
+              "filter": "approved players, by total runs highest first"
+            },
+            "links": [
+              "player"
+            ]
+          },
+          {
+            "id": "squads-not-announced",
+            "title": "Squads not yet announced",
+            "intent": "Spot scheduled matches whose squad is still draft or missing, and go pick it.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "reference",
+                "team.name",
+                "opponent",
+                "startsAt"
+              ],
+              "filter": "scheduled matches with no announced selections, soonest first"
+            },
+            "links": [
+              "squad-selection",
+              "match"
+            ]
+          },
+          {
+            "id": "matches-without-stats",
+            "title": "Completed matches with no stats",
+            "intent": "Find completed matches that still need stat lines entered.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "reference",
+                "opponent",
+                "startsAt",
+                "result"
+              ],
+              "filter": "completed matches with no performances, most recent first"
+            },
+            "links": [
+              "stats-new",
+              "match"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teams",
+      "surface": "desk",
+      "path": "/desk/teams",
+      "title": "Teams",
+      "roles": "EXECUTIVE",
+      "kind": "list",
+      "entity": "Team",
+      "about": "All teams with grade and home ground; open or add one.",
+      "lead": "The sides the club fields and their grounds",
+      "empty": "No teams yet. Add the 1st XI to begin."
+    },
+    {
+      "id": "team-new",
+      "surface": "desk",
+      "path": "/desk/teams/new",
+      "title": "Add a team",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "Team",
+      "about": "Create a team.",
+      "lead": "Name the side, its grade and home ground"
+    },
+    {
+      "id": "team-edit",
+      "surface": "desk",
+      "path": "/desk/teams/[id]",
+      "title": "Edit",
+      "roles": "EXECUTIVE",
+      "kind": "form",
+      "entity": "Team",
+      "about": "Edit a team and see its matches.",
+      "lead": "Change the team's name, grade or ground",
+      "map": {
+        "sections": [
+          {
+            "id": "team-details",
+            "title": "Team details",
+            "intent": "Edit the team's name, grade and home ground and save.",
+            "shows": {
+              "entity": "Team",
+              "fields": [
+                "name",
+                "grade",
+                "homeGround"
+              ]
+            },
+            "links": [
+              "teams"
+            ]
+          },
+          {
+            "id": "team-matches",
+            "title": "Matches for this team",
+            "intent": "See this team's fixtures, newest first, and open one.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "reference",
+                "opponent",
+                "venue",
+                "startsAt",
+                "format",
+                "result"
+              ],
+              "filter": "matches of this team, by start time, latest first"
+            },
+            "links": [
+              "match",
+              "match-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "EXECUTIVE",
+      "kind": "content",
+      "about": "Club accounts and invitations (userAdmin): invite Executive members, see player accounts, close accounts.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "club-accounts",
+            "title": "Club accounts",
+            "intent": "See every player account and Executive member, and close an account that should no longer have access.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "primaryRole",
+                "approvedAt",
+                "rejectedAt"
+              ],
+              "filter": "all player accounts, awaiting approval first, then approved, then rejected"
+            },
+            "links": [
+              "players",
+              "player"
+            ]
+          },
+          {
+            "id": "invitations",
+            "title": "Invite an Executive member",
+            "intent": "Invite a new committee member by email and keep track of invitations sent.",
+            "links": [
+              "desk-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Inbox",
+      "roles": "EXECUTIVE",
+      "kind": "inbox",
+      "about": "Notifications grouped by day: players confirming or declining selections."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "EXECUTIVE",
+      "kind": "settings",
+      "about": "Account settings (accountSettings) and active sessions (sessions).",
+      "lead": "Password, email, two-step sign-in and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Account settings",
+            "intent": "Review and update your own account details and password."
+          },
+          {
+            "id": "active-sessions",
+            "title": "Active sessions",
+            "intent": "See where you are signed in and sign out other sessions."
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-selection",
+      "surface": "club",
+      "path": "/club",
+      "title": "My selection",
+      "kind": "list",
+      "entity": "Selection",
+      "about": "The player's announced selections for upcoming matches as stamped cards with match, squad place, batting order, captain and note, with Confirm and Decline (decline needs a note) buttons.",
+      "lead": "The matches you have been picked for",
+      "empty": "You have not been selected yet. The Executive announces squads before each match.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "my-selections",
+            "title": "Your selections",
+            "intent": "See the matches you have been picked for and confirm or decline each one; declining needs a note.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "match.opponent",
+                "match.startsAt",
+                "match.venue",
+                "match.format",
+                "squadRole",
+                "battingOrder",
+                "isCaptain",
+                "note",
+                "confirmedAt",
+                "declinedAt"
+              ],
+              "filter": "this player's own announced selections for upcoming matches, soonest first; drafts never shown"
+            },
+            "actions": [
+              "confirm",
+              "decline"
+            ],
+            "links": [
+              "club-match"
+            ]
+          },
+          {
+            "id": "no-selections",
+            "title": "Nothing yet",
+            "intent": "Shown when no selection has been announced; points the player to the fixtures calendar.",
+            "links": [
+              "club-calendar"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "club-calendar",
+      "surface": "club",
+      "path": "/club/calendar",
+      "title": "Fixtures calendar",
+      "kind": "content",
+      "about": "Calendar of upcoming and past matches (eventCalendar); open a match.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "match-calendar",
+            "title": "Match calendar",
+            "intent": "Browse upcoming and past club matches on a calendar and pick a day to see what is on.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "reference",
+                "team.name",
+                "opponent",
+                "venue",
+                "startsAt",
+                "format",
+                "result"
+              ],
+              "filter": "all matches, upcoming and past, placed by start date"
+            },
+            "links": [
+              "club-match"
+            ]
+          },
+          {
+            "id": "chosen-day",
+            "title": "On this day",
+            "intent": "Show the matches on the chosen day and open one to see its details.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "startsAt",
+                "team.name",
+                "opponent",
+                "venue",
+                "format",
+                "result",
+                "ourScore",
+                "theirScore"
+              ],
+              "filter": "matches starting on the day chosen in the calendar, by start time"
+            },
+            "links": [
+              "club-match"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "club-match",
+      "surface": "club",
+      "path": "/club/matches/[id]",
+      "title": "v",
+      "roles": "PLAYER",
+      "kind": "record",
+      "entity": "Match",
+      "about": "One match with venue, start, format, result and the scorecard of player stats; the player's own selection shown if announced.",
+      "lead": "Fixture details and the scorecard",
+      "map": {
+        "sections": [
+          {
+            "id": "match-facts",
+            "title": "Match details",
+            "intent": "See who we play, where and when, the format, and the result and scores once played.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "reference",
+                "team.name",
+                "opponent",
+                "venue",
+                "startsAt",
+                "format",
+                "ourScore",
+                "theirScore",
+                "result",
+                "report"
+              ],
+              "filter": "this match only"
+            },
+            "links": [
+              "club-calendar"
+            ]
+          },
+          {
+            "id": "my-selection",
+            "title": "Your selection",
+            "intent": "See your own place in this match's squad once the Executive has announced it, and confirm or decline.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "squadRole",
+                "battingOrder",
+                "isCaptain",
+                "note",
+                "announcedAt",
+                "confirmedAt",
+                "declinedAt"
+              ],
+              "filter": "this player's own selection for this match, only if announced (not drafts)"
+            },
+            "actions": [
+              "confirm",
+              "decline"
+            ],
+            "links": [
+              "my-selection"
+            ]
+          },
+          {
+            "id": "scorecard",
+            "title": "Scorecard",
+            "intent": "Read every player's batting, bowling and fielding figures for this match.",
+            "shows": {
+              "entity": "Performance",
+              "fields": [
+                "player.fullName",
+                "runs",
+                "ballsFaced",
+                "fours",
+                "sixes",
+                "howOut",
+                "overs",
+                "maidens",
+                "runsConceded",
+                "wickets",
+                "catches",
+                "stumpings",
+                "runOuts"
+              ],
+              "filter": "stat lines for this match, by player name"
+            },
+            "links": [
+              "club-player"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "club-stats",
+      "surface": "club",
+      "path": "/club/stats",
+      "title": "Match stats",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Performance",
+      "about": "Read-only batting, bowling and fielding figures per match and player.",
+      "lead": "Figures from every match, yours first",
+      "empty": "No figures have been entered yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "stats-filters",
+            "title": "Find figures",
+            "intent": "Narrow the stat lines by match or by player.",
+            "links": [
+              "club-leaderboard"
+            ]
+          },
+          {
+            "id": "stats-list",
+            "title": "Match figures",
+            "intent": "Read batting, bowling and fielding figures for each player in each match; open a match or a player.",
+            "shows": {
+              "entity": "Performance",
+              "fields": [
+                "match.reference",
+                "match.opponent",
+                "player.fullName",
+                "runs",
+                "ballsFaced",
+                "fours",
+                "sixes",
+                "howOut",
+                "overs",
+                "maidens",
+                "runsConceded",
+                "wickets",
+                "catches"
+              ],
+              "filter": "all stat lines, latest match first, narrowed by the chosen match or player; if none, say no figures have been recorded yet"
+            },
+            "links": [
+              "club-match",
+              "club-player"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "club-players",
+      "surface": "club",
+      "path": "/club/players",
+      "title": "Players",
+      "kind": "list",
+      "entity": "PlayerProfile",
+      "about": "Read-only directory of approved players with role, styles and career totals.",
+      "lead": "Your club-mates and their career totals",
+      "empty": "No players yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-a-player",
+            "title": "Find a player",
+            "intent": "Narrow the directory by search on name and by primary role.",
+            "links": []
+          },
+          {
+            "id": "player-directory",
+            "title": "Club players",
+            "intent": "Browse approved players with their role, styles and career totals, and open one.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "photo",
+                "fullName",
+                "shirtNumber",
+                "primaryRole",
+                "battingStyle",
+                "bowlingStyle",
+                "matchesPlayed",
+                "totalRuns",
+                "totalWickets",
+                "totalCatches"
+              ],
+              "filter": "approved players only, by name"
+            },
+            "links": [
+              "club-player"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "club-player",
+      "surface": "club",
+      "path": "/club/players/[id]",
+      "title": "Player profile",
+      "roles": "PLAYER",
+      "kind": "record",
+      "entity": "PlayerProfile",
+      "about": "One player's details, career totals and figures by match.",
+      "lead": "Career totals and match-by-match figures",
+      "map": {
+        "sections": [
+          {
+            "id": "player-details",
+            "title": "Player details",
+            "intent": "Read who the player is: photo, role, styles, shirt number and bio.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "photo",
+                "fullName",
+                "shirtNumber",
+                "primaryRole",
+                "battingStyle",
+                "bowlingStyle",
+                "bio"
+              ],
+              "filter": "this player"
+            }
+          },
+          {
+            "id": "career-totals",
+            "title": "Career totals",
+            "intent": "See the player's career matches, runs, wickets and catches.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "matchesPlayed",
+                "totalRuns",
+                "totalWickets",
+                "totalCatches"
+              ],
+              "filter": "this player"
+            }
+          },
+          {
+            "id": "figures-by-match",
+            "title": "Figures by match",
+            "intent": "Read the player's batting, bowling and fielding figures match by match and open a match.",
+            "shows": {
+              "entity": "Performance",
+              "fields": [
+                "match.startsAt",
+                "match.opponent",
+                "runs",
+                "ballsFaced",
+                "fours",
+                "sixes",
+                "howOut",
+                "overs",
+                "maidens",
+                "runsConceded",
+                "wickets",
+                "catches",
+                "stumpings",
+                "runOuts"
+              ],
+              "filter": "this player's stat lines, latest match first"
+            },
+            "links": [
+              "club-match"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "club-leaderboard",
+      "surface": "club",
+      "path": "/club/leaderboard",
+      "title": "Leaderboard",
+      "roles": "PLAYER",
+      "kind": "dashboard",
+      "about": "Season leaders (leaderboard) by runs, with wickets and catches beside, your own rank highlighted.",
+      "custom": true,
+      "components": [
+        "leaderboard"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "season-leaders",
+            "title": "Season leaders",
+            "intent": "See who leads the season by runs, with wickets and catches beside, and find your own rank highlighted.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "shirtNumber",
+                "primaryRole",
+                "matchesPlayed",
+                "totalRuns",
+                "totalWickets",
+                "totalCatches"
+              ],
+              "filter": "approved players, ranked by total runs highest first, the signed-in player's own row highlighted"
+            },
+            "links": [
+              "club-player"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile",
+      "surface": "club",
+      "path": "/club/profile",
+      "title": "Your details",
+      "roles": "PLAYER",
+      "kind": "form",
+      "entity": "PlayerProfile",
+      "about": "The player edits their own details, photo, role, styles, shirt number and bio, and sees their career totals and approval status.",
+      "lead": "Keep your own details and playing styles up to date",
+      "map": {
+        "sections": [
+          {
+            "id": "approval-status",
+            "title": "Your membership",
+            "intent": "Show the player whether the Executive has approved their account yet.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "approvedAt",
+                "rejectedAt"
+              ],
+              "filter": "the signed-in player's own profile"
+            }
+          },
+          {
+            "id": "career-totals",
+            "title": "Your career so far",
+            "intent": "Let the player read their career matches, runs, wickets and catches, totalled from their match stats.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "matchesPlayed",
+                "totalRuns",
+                "totalWickets",
+                "totalCatches"
+              ],
+              "filter": "the signed-in player's own profile"
+            }
+          },
+          {
+            "id": "personal-details",
+            "title": "Your details",
+            "intent": "The player edits their name, photo, contact details and bio.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "fullName",
+                "photo",
+                "email",
+                "phone",
+                "dateOfBirth",
+                "bio"
+              ],
+              "filter": "the signed-in player's own profile"
+            }
+          },
+          {
+            "id": "cricket-details",
+            "title": "Your cricket",
+            "intent": "The player sets their main role, batting and bowling styles and shirt number, then saves.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "primaryRole",
+                "battingStyle",
+                "bowlingStyle",
+                "shirtNumber"
+              ],
+              "filter": "the signed-in player's own profile"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "club-inbox",
+      "surface": "club",
+      "path": "/club/notifications",
+      "title": "Inbox",
+      "roles": "PLAYER",
+      "kind": "inbox",
+      "about": "Notifications grouped by day: selections announced, changed or withdrawn, and account approval."
+    },
+    {
+      "id": "club-settings",
+      "surface": "club",
+      "path": "/club/settings",
+      "title": "Account settings",
+      "roles": "PLAYER",
+      "kind": "settings",
+      "about": "Account settings (accountSettings) and active sessions (sessions).",
+      "lead": "Password, email, two-step sign-in and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Your account",
+            "intent": "The player manages their account settings such as name, email and password."
+          },
+          {
+            "id": "active-sessions",
+            "title": "Where you're signed in",
+            "intent": "The player reviews active sessions and signs out of devices they don't recognise."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "EXECUTIVE",
+      "basePath": "/desk",
+      "home": "matches",
+      "menu": "desk"
+    },
+    "club": {
+      "layout": "account",
+      "access": "PLAYER",
+      "basePath": "/club",
+      "home": "my-selection",
+      "menu": "club"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "EXECUTIVE|PLAYER",
+      "page": "desk-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Trophy"
+        }
+      ],
+      "byRole": {
+        "EXECUTIVE": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "PLAYER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "club-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© SquadBoard",
+    "about": "Pick the XI. Keep the book.",
+    "columns": []
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Fixtures",
+        "items": [
+          {
+            "label": "Matches",
+            "page": "matches",
+            "icon": "Swords",
+            "badge": {
+              "entity": "Match",
+              "states": [
+                "SCHEDULED"
+              ]
+            }
+          },
+          {
+            "label": "Calendar",
+            "page": "fixtures-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Teams",
+            "page": "teams",
+            "icon": "Shield"
+          }
+        ]
+      },
+      {
+        "label": "Selection",
+        "items": [
+          {
+            "label": "Squad board",
+            "page": "squad-selection",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Selection",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Scorebook",
+        "items": [
+          {
+            "label": "Match stats",
+            "page": "stats",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "leaderboard",
+            "icon": "Medal"
+          }
+        ]
+      },
+      {
+        "label": "Club",
+        "items": [
+          {
+            "label": "Players",
+            "page": "players",
+            "icon": "UsersRound",
+            "badge": {
+              "entity": "PlayerProfile",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Inbox",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "club": [
+      {
+        "label": "My cricket",
+        "items": [
+          {
+            "label": "My selection",
+            "page": "my-selection",
+            "icon": "BadgeCheck"
+          },
+          {
+            "label": "Fixtures",
+            "page": "club-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Match stats",
+            "page": "club-stats",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "club-leaderboard",
+            "icon": "Medal"
+          },
+          {
+            "label": "Players",
+            "page": "club-players",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Inbox",
+            "page": "club-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Team": {
+        "name": "Team",
+        "plural": "Teams",
+        "icon": "Shield"
+      },
+      "PlayerProfile": {
+        "name": "Player",
+        "plural": "Players",
+        "icon": "UserRound"
+      },
+      "Match": {
+        "name": "Match",
+        "plural": "Matches",
+        "icon": "Swords"
+      },
+      "Selection": {
+        "name": "Selection",
+        "plural": "Selections",
+        "icon": "ClipboardList"
+      },
+      "Performance": {
+        "name": "Match stats",
+        "plural": "Match stats",
+        "icon": "NotebookPen"
+      }
+    },
+    "states": {
+      "playerProfileFlow": {
+        "PENDING": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "matchFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "Flag"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      },
+      "selectionFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "ANNOUNCED": {
+          "text": "Announced",
+          "tone": "info",
+          "icon": "Megaphone"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "danger",
+          "icon": "CircleMinus"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "neutral",
+          "icon": "Undo2"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "EXECUTIVE": "matches",
+      "PLAYER": "my-selection"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Team": {
+      "api": {
+        "list": "EXECUTIVE",
+        "detail": "EXECUTIVE",
+        "create": "EXECUTIVE",
+        "update": "EXECUTIVE",
+        "delete": "EXECUTIVE"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "grade",
+          "homeGround"
+        ],
+        "form": [
+          "name",
+          "grade",
+          "homeGround"
+        ],
+        "search": [
+          "name",
+          "grade"
+        ]
+      },
+      "detail": {
+        "include": {
+          "matches": [
+            "reference",
+            "opponent",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "PlayerProfile": {
+      "api": {
+        "list": "EXECUTIVE|PLAYER",
+        "detail": "EXECUTIVE|PLAYER",
+        "create": "EXECUTIVE",
+        "update": "EXECUTIVE|PLAYER",
+        "delete": "EXECUTIVE"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "primaryRole",
+          "battingStyle",
+          "bowlingStyle",
+          "matchesPlayed",
+          "totalRuns",
+          "totalWickets",
+          "totalCatches",
+          "state"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "photo",
+          "primaryRole",
+          "battingStyle",
+          "bowlingStyle",
+          "shirtNumber",
+          "bio"
+        ],
+        "search": [
+          "fullName"
+        ],
+        "filters": {
+          "roleIs": {
+            "field": "primaryRole",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "performances": [
+            "match",
+            "runs",
+            "wickets",
+            "catches"
+          ],
+          "selections": [
+            "match",
+            "squadRole",
+            "state"
+          ]
+        }
+      }
+    },
+    "Match": {
+      "api": {
+        "list": "EXECUTIVE|PLAYER",
+        "detail": "EXECUTIVE|PLAYER",
+        "create": "EXECUTIVE",
+        "update": "EXECUTIVE",
+        "delete": "EXECUTIVE"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "team",
+          "opponent",
+          "venue",
+          "startsAt",
+          "format",
+          "result",
+          "state"
+        ],
+        "form": [
+          "team",
+          "opponent",
+          "venue",
+          "startsAt",
+          "format",
+          "ourScore",
+          "theirScore",
+          "result",
+          "report"
+        ],
+        "search": [
+          "opponent",
+          "venue",
+          "reference"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "formatIs": {
+            "field": "format",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "selections": [
+            "player",
+            "squadRole",
+            "battingOrder",
+            "isCaptain",
+            "state"
+          ],
+          "performances": [
+            "player",
+            "runs",
+            "wickets",
+            "catches"
+          ]
+        }
+      }
+    },
+    "Selection": {
+      "api": {
+        "list": "EXECUTIVE|PLAYER",
+        "detail": "EXECUTIVE|PLAYER",
+        "create": "EXECUTIVE",
+        "update": "EXECUTIVE|PLAYER",
+        "delete": "EXECUTIVE"
+      },
+      "ui": {
+        "list": [
+          "match",
+          "player",
+          "squadRole",
+          "battingOrder",
+          "isCaptain",
+          "state"
+        ],
+        "form": [
+          "match",
+          "player",
+          "squadRole",
+          "battingOrder",
+          "isCaptain",
+          "note"
+        ],
+        "search": [
+          "note"
+        ]
+      }
+    },
+    "Performance": {
+      "api": {
+        "list": "EXECUTIVE|PLAYER",
+        "detail": "EXECUTIVE|PLAYER",
+        "create": "EXECUTIVE",
+        "update": "EXECUTIVE",
+        "delete": "EXECUTIVE"
+      },
+      "ui": {
+        "list": [
+          "match",
+          "player",
+          "runs",
+          "ballsFaced",
+          "wickets",
+          "catches"
+        ],
+        "form": [
+          "match",
+          "player",
+          "runs",
+          "ballsFaced",
+          "fours",
+          "sixes",
+          "howOut",
+          "overs",
+          "maidens",
+          "runsConceded",
+          "wickets",
+          "catches",
+          "stumpings",
+          "runOuts"
+        ],
+        "search": []
+      }
+    }
+  }
+}

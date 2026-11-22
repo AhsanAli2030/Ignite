@@ -97,8 +97,11 @@ export class AuthService {
     return this.issueSession(user);
   }
 
-  /** Sign a fresh access+refresh pair and persist the refresh token (by jti) for rotation/revocation. */
-  private async issueSession(user: User): Promise<IssuedSession> {
+  /**
+   * Sign a fresh access+refresh pair and persist the refresh token (by jti) for rotation/revocation. Public so a
+   * generated app's account flows (a reset link, a two-factor code, an invitation) end in this one way to sign in.
+   */
+  async issueSession(user: User): Promise<IssuedSession> {
     const accessTtl = this.accessTtl();
     const refreshTtl = this.refreshTtl();
     const accessMaxAge = durationMs(accessTtl);

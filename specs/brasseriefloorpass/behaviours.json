@@ -1,0 +1,175 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A guest's online booking is confirmed straight away with no staff approval: it is saved as Confirmed with source Online.", "kind": "automation", "mechanism": "workflow", "why": "Brief: online bookings are confirmed instantly."},
+    {"id": "R2", "text": "Guests can only book tables marked 'Bookable online'; other tables show on the plan but cannot be picked.", "kind": "validation", "mechanism": "workflow", "why": "The bookable-online flag on a table has to stop online bookings, or it means nothing."},
+    {"id": "R3", "text": "An online booking must be for a time later than now.", "kind": "validation", "mechanism": "workflow", "why": "A guest cannot book a table in the past."},
+    {"id": "R4", "text": "A reservation's party size must be at least 1 and cannot exceed the table's seats.", "kind": "validation", "mechanism": "workflow", "why": "Brief: party size cannot exceed the table's seats."},
+    {"id": "R5", "text": "A table cannot have two Confirmed or Seated reservations whose times overlap; a booking runs from its booking time for its duration, back-to-back bookings are allowed, and Cancelled, No-show and Completed bookings do not block the table.", "kind": "validation", "mechanism": "workflow", "why": "Brief: a table cannot have two overlapping reservations."},
+    {"id": "R6", "text": "On the evening timeline staff can drag a booking to another table's row or another time; the move is refused if it would overlap another Confirmed or Seated booking on that table or the party exceeds that table's seats, and a refused move leaves the booking on its original table and time.", "kind": "validation", "mechanism": "workflow", "why": "Brief: timeline rebooking with overlap and seat checks."},
+    {"id": "R7", "text": "A Confirmed booking can be marked No-show only 15 minutes or more after its booking time; once marked No-show the table is free for other bookings in that slot.", "kind": "validation", "mechanism": "workflow", "why": "Brief: a table is held for 15 minutes after the booking time."},
+    {"id": "R8", "text": "Reservations move Confirmed → Seated → Completed, and a Confirmed booking can be Cancelled or marked No-show; Completed, No-show and Cancelled bookings cannot be changed again; only floor staff and the owner seat, complete or mark no-show.", "kind": "permission", "mechanism": "workflow", "why": "Brief reservation lifecycle."},
+    {"id": "R9", "text": "A guest can see and cancel only their own Confirmed reservations; they cannot seat, complete or mark a booking no-show, and cannot see other guests' bookings.", "kind": "permission", "mechanism": "workflow", "why": "Guests may cancel per the brief, but only their own booking."},
+    {"id": "R10", "text": "An order can only be taken for a table that has a Seated reservation.", "kind": "validation", "mechanism": "workflow", "why": "Brief: orders only for a table with a seated reservation."},
+    {"id": "R11", "text": "Sending an order creates exactly one kitchen ticket for that table, holding every dish in the order, linked to the table's seated reservation, starting as New with its ordered time set to now.", "kind": "automation", "mechanism": "workflow", "why": "Brief: one ticket covers the whole table."},
+    {"id": "R12", "text": "Every dish on a ticket must have a quantity of at least 1, and a ticket must have at least one dish.", "kind": "validation", "mechanism": "workflow", "why": "An empty ticket or a zero-quantity dish means nothing to the kitchen."},
+    {"id": "R13", "text": "Only menu items marked 'Available tonight' can be added to an order, and unavailable items are hidden from the guest QR menu.", "kind": "validation", "mechanism": "workflow", "why": "The owner marks dishes unavailable so they cannot be sold."},
+    {"id": "R14", "text": "Each ordered dish copies the menu item's price as its unit price when ordered, and later price changes on the menu do not change it.", "kind": "automation", "mechanism": "workflow", "why": "Brief: unit price is copied so sales stay correct if prices change."},
+    {"id": "R15", "text": "Kitchen tickets move New → Cooking → Ready → Served one step at a time; only the kitchen starts cooking and marks ready, and only floor staff or the owner mark a ticket served.", "kind": "permission", "mechanism": "workflow", "why": "Brief ticket lifecycle and roles."},
+    {"id": "R16", "text": "When a ticket is marked Ready its ready time is recorded as now.", "kind": "automation", "mechanism": "workflow", "why": "Brief: ready time is used for average ticket time."},
+    {"id": "R17", "text": "Each ticket on the kitchen board shows a live timer counting up in minutes and seconds from the time it was ordered.", "kind": "computation", "mechanism": "capability", "why": "Brief: live count-up timer so slow tickets stand out."},
+    {"id": "R18", "text": "Floor staff or the owner can cancel an Ordered dish only by giving a note saying why; a cancelled dish cannot be un-cancelled.", "kind": "validation", "mechanism": "workflow", "why": "Brief: cancel dish needs a note."},
+    {"id": "R19", "text": "Tonight's sales by category is the sum of quantity times unit price of every dish ordered since service began (midnight London time today) that is not cancelled, grouped as Food (starters, mains, sides), Wine, Beer, Desserts and Other drinks (soft drinks); it updates as orders go in, a cancelled dish drops out immediately, and payment is not tracked.", "kind": "computation", "mechanism": "capability", "why": "Brief sales donut rule."},
+    {"id": "R20", "text": "Each table has its own printable QR code, and scanning it opens the guest menu for that table.", "kind": "automation", "mechanism": "capability", "why": "Brief: QR menus per table."},
+    {"id": "R21", "text": "The guest menu shows available dishes grouped by category with name, description, price, allergens and photo, and guests cannot place orders from it.", "kind": "permission", "mechanism": "capability", "why": "Orders are taken by floor staff; the QR menu is read-only."},
+    {"id": "R22", "text": "When a kitchen ticket turns Ready, floor staff are notified.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R23", "text": "When a ticket has waited more than 20 minutes (1,200 seconds) since it was ordered without being served, the owner and floor staff are notified once for that ticket.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification for slow tickets."},
+    {"id": "R24", "text": "When a guest books a table online, the owner and floor staff are notified.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R25", "text": "When a reservation is cancelled, the owner and floor staff are notified.", "kind": "automation", "mechanism": "workflow", "why": "Brief notification."},
+    {"id": "R26", "text": "Only the owner can edit the floor plan, manage menu items, print table QR codes, and see the dashboard and reports.", "kind": "permission", "mechanism": "capability", "why": "Brief screen roles."},
+    {"id": "R27", "text": "The kitchen sees the kitchen board and ticket list only; it cannot see reservations, take orders or cancel dishes.", "kind": "permission", "mechanism": "capability", "why": "Brief screen roles."},
+    {"id": "R28", "text": "A table needs a name unique on the plan, at least 1 seat, and a plan width and height greater than 0.", "kind": "validation", "mechanism": "capability", "why": "A table with no seats or no size cannot be placed or booked."},
+    {"id": "R29", "text": "Covers for a night are the total party size of that night's reservations that were seated (Seated or Completed); No-show and Cancelled bookings are not covers.", "kind": "computation", "mechanism": "capability", "why": "Brief: covers on dashboard and weekly summary."},
+    {"id": "R30", "text": "Average ticket time is the average time from ordered to ready over tickets that reached Ready in the period, rounded to the nearest whole minute; tickets never marked ready are left out, and with none it shows no figure.", "kind": "computation", "mechanism": "capability", "why": "Brief weekly report measure."},
+    {"id": "R31", "text": "The weekly floor summary shows, for each night of the week, covers, the number of bookings marked No-show, and the average ticket time.", "kind": "computation", "mechanism": "capability", "why": "Brief weekly report."},
+    {"id": "R32", "text": "Guest name and guest phone are required on every reservation, and its duration must be more than 0 minutes; new bookings default to 90 minutes.", "kind": "validation", "mechanism": "capability", "why": "Staff need a name and number to reach the guest, and a booking must occupy time."},
+    {"id": "R33", "text": "A table that has a Confirmed or Seated reservation from now on cannot be deleted from the floor plan.", "kind": "validation", "mechanism": "workflow", "why": "Deleting it would orphan guests' bookings."},
+    {"id": "R34", "text": "Moving and resizing a table in the floor plan editor saves its position and size, and the guest booking plan and Floor now show the same layout.", "kind": "automation", "mechanism": "capability", "why": "Brief: the plan must match the room."},
+    {"id": "R35", "text": "Floor now shows each table as Seated if it has a Seated reservation, otherwise Booked if it has a Confirmed reservation later tonight, otherwise Free.", "kind": "computation", "mechanism": "capability", "why": "Brief: live floor plan with table status."},
+    {"id": "R36", "text": "The dashboard shows tonight's covers, tonight's bookings (Confirmed, Seated or Completed), open tickets (New, Cooking or Ready) and the sales-by-category donut.", "kind": "computation", "mechanism": "capability", "why": "Brief dashboard purpose."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Dish line value", "formula": "quantity * unitPrice", "examples": [
+      {"given": {"quantity": 2, "unitPrice": 2450}, "expect": 4900},
+      {"given": {"quantity": 1, "unitPrice": 380}, "expect": 380}
+    ]},
+    {"id": "K2", "name": "Category sales tonight", "formula": "orderedValue - cancelledValue", "examples": [
+      {"given": {"orderedValue": 12380, "cancelledValue": 3200}, "expect": 9180},
+      {"given": {"orderedValue": 3200, "cancelledValue": 3200}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Food sales", "formula": "starterSales + mainSales + sideSales", "examples": [
+      {"given": {"starterSales": 850, "mainSales": 4900, "sideSales": 450}, "expect": 6200},
+      {"given": {"starterSales": 0, "mainSales": 0, "sideSales": 0}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Booking end (minutes after midnight)", "formula": "startMinute + durationMinutes", "examples": [
+      {"given": {"startMinute": 1170, "durationMinutes": 90}, "expect": 1260},
+      {"given": {"startMinute": 1200, "durationMinutes": 90}, "expect": 1290}
+    ]},
+    {"id": "K5", "name": "Overlap minutes between two bookings on a table (more than 0 means refused)", "formula": "max(0, min(newEnd, existingEnd) - max(newStart, existingStart))", "examples": [
+      {"given": {"newStart": 1230, "newEnd": 1320, "existingStart": 1170, "existingEnd": 1260}, "expect": 30},
+      {"given": {"newStart": 1260, "newEnd": 1350, "existingStart": 1170, "existingEnd": 1260}, "expect": 0},
+      {"given": {"newStart": 1320, "newEnd": 1410, "existingStart": 1170, "existingEnd": 1260}, "expect": 0}
+    ]},
+    {"id": "K6", "name": "Spare seats (below 0 means refused)", "formula": "seats - partySize", "examples": [
+      {"given": {"seats": 4, "partySize": 4}, "expect": 0},
+      {"given": {"seats": 4, "partySize": 2}, "expect": 2},
+      {"given": {"seats": 2, "partySize": 4}, "expect": -2}
+    ]},
+    {"id": "K7", "name": "Earliest no-show time (minutes after midnight)", "formula": "startMinute + 15", "examples": [
+      {"given": {"startMinute": 1170}, "expect": 1185},
+      {"given": {"startMinute": 1260}, "expect": 1275}
+    ]},
+    {"id": "K8", "name": "Ticket timer (seconds since ordered)", "formula": "nowSeconds - orderedSeconds", "examples": [
+      {"given": {"nowSeconds": 70200, "orderedSeconds": 69300}, "expect": 900},
+      {"given": {"nowSeconds": 69300, "orderedSeconds": 69300}, "expect": 0},
+      {"given": {"nowSeconds": 70501, "orderedSeconds": 69300}, "expect": 1201}
+    ]},
+    {"id": "K9", "name": "Covers for a night", "formula": "seatedPartySizes + completedPartySizes", "examples": [
+      {"given": {"seatedPartySizes": 6, "completedPartySizes": 48}, "expect": 54},
+      {"given": {"seatedPartySizes": 0, "completedPartySizes": 0}, "expect": 0}
+    ]},
+    {"id": "K10", "name": "Average ticket time (minutes)", "formula": "round(totalTicketSeconds / readyTickets / 60)", "examples": [
+      {"given": {"totalTicketSeconds": 2220, "readyTickets": 3}, "expect": 12},
+      {"given": {"totalTicketSeconds": 540, "readyTickets": 1}, "expect": 9},
+      {"given": {"totalTicketSeconds": 9000, "readyTickets": 10}, "expect": 15}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "guest",
+      "title": "Book a table online",
+      "steps": ["Open Book a table", "Choose a date, time and party size", "Click a bookable table on the floor plan", "Enter name, phone and optional email and notes", "Book and see it confirmed"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"]
+    },
+    {"id": "J2", "role": "guest", "title": "Manage my booking", "steps": ["Open my reservations", "Cancel a confirmed booking"], "cases": ["C9", "C10"]},
+    {"id": "J3", "role": "guest", "title": "Read the menu at the table", "steps": ["Scan the QR code on the table", "Browse dishes by category"], "cases": ["C11", "C12"]},
+    {
+      "id": "J4",
+      "role": "floorStaff",
+      "title": "Run the evening's bookings",
+      "steps": ["Open the evening timeline", "Take a phone or walk-in booking", "Drag a booking to another table or time", "Seat guests on arrival", "Mark late bookings no-show", "Complete the table when guests leave"],
+      "cases": ["C13", "C14", "C15", "C16", "C17", "C18", "C19", "C20", "C21"]
+    },
+    {
+      "id": "J5",
+      "role": "floorStaff",
+      "title": "Take an order and serve it",
+      "steps": ["Open Take order", "Pick a seated table", "Add dishes with quantities and notes", "Send one ticket to the kitchen", "Serve when ready", "Cancel a dish ordered by mistake"],
+      "cases": ["C22", "C23", "C24", "C25", "C26", "C27", "C28"]
+    },
+    {
+      "id": "J6",
+      "role": "kitchen",
+      "title": "Work the kitchen tickets",
+      "steps": ["Watch new tickets arrive on the board", "Drag a ticket to Cooking", "Drag it to Ready when done", "Watch timers for slow tickets"],
+      "cases": ["C29", "C30", "C31", "C32", "C33"]
+    },
+    {
+      "id": "J7",
+      "role": "owner",
+      "title": "Set up the room and menu",
+      "steps": ["Drag and resize tables on the floor plan editor", "Mark tables bookable online", "Print table QR codes", "Add and edit menu items and mark them unavailable"],
+      "cases": ["C34", "C35", "C36", "C37", "C38"]
+    },
+    {"id": "J8", "role": "owner", "title": "Watch tonight and the week", "steps": ["Open the dashboard", "Read covers, bookings, open tickets and the sales donut", "Open the weekly floor summary"], "cases": [
+      "C39",
+      "C40",
+      "C41",
+      "C42"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Priya books table 12 online", "rules": ["R1", "R24", "R32", "R4"], "kind": "happy", "expect": "Priya books table 12 (4 seats, bookable online) for 2 people tonight at 19:30. The reservation is Confirmed straight away with source Online and duration 90 minutes, so it runs 19:30–21:00. The owner and floor staff each get a new-booking notification."},
+    {"id": "C2", "title": "Guest picks a table not bookable online", "rules": ["R2"], "kind": "refusal", "expect": "Table 3 is not marked bookable online. A guest's booking for it is refused and no reservation is created."},
+    {"id": "C3", "title": "Guest books a time in the past", "rules": ["R3"], "kind": "refusal", "expect": "At 18:00 a guest tries to book for 17:30 today. The booking is refused and no reservation is created."},
+    {"id": "C4", "title": "Party too big for the table", "rules": ["R4"], "kind": "refusal", "expect": "A booking for 5 on table 12 (4 seats) is refused. A booking for 0 people is also refused."},
+    {"id": "C5", "title": "Party exactly fills the table", "rules": ["R4"], "kind": "edge", "expect": "A booking for 4 on table 12 (4 seats) at 21:00 is accepted and Confirmed."},
+    {"id": "C6", "title": "Overlapping booking refused", "rules": ["R5"], "kind": "refusal", "expect": "Table 12 has Priya's Confirmed booking 19:30–21:00. A new booking on table 12 at 20:30 for 90 minutes overlaps by 30 minutes and is refused; table 12 still has only Priya's booking in that window."},
+    {"id": "C7", "title": "Back-to-back booking accepted", "rules": ["R5"], "kind": "edge", "expect": "With Priya's booking 19:30–21:00 on table 12, a new booking on table 12 at 21:00 is accepted (0 minutes overlap)."},
+    {"id": "C8", "title": "Cancelled booking does not block the table", "rules": ["R5", "R25"], "kind": "edge", "expect": "Priya's 19:30 booking on table 12 is cancelled and the owner and floor staff get a cancellation notification. A new booking on table 12 at 19:30 is then accepted."},
+    {"id": "C9", "title": "Guest cancels her own booking", "rules": ["R9", "R25", "R8"], "kind": "happy", "expect": "Priya cancels her Confirmed booking; it becomes Cancelled and the owner and floor staff are notified. Trying to cancel it again is refused because Cancelled is final."},
+    {"id": "C10", "title": "Guest cannot touch another guest's booking", "rules": ["R9"], "kind": "refusal", "expect": "Priya cannot see another guest's reservation, and her attempt to cancel it is refused; it stays Confirmed. Priya's attempt to seat her own booking is refused."},
+    {"id": "C11", "title": "Scanning table 12's QR opens its menu", "rules": ["R20", "R21"], "kind": "happy", "expect": "Table 12's QR code opens the guest menu for table 12, showing available dishes grouped by category with name, description, price, allergens and photo, and no way to place an order."},
+    {"id": "C12", "title": "Unavailable dish hidden from the QR menu", "rules": ["R13"], "kind": "edge", "expect": "The owner marks Bouillabaisse not available tonight; it no longer appears on the guest menu and cannot be added to an order."},
+    {"id": "C13", "title": "Staff take a phone booking", "rules": ["R4", "R5", "R32"], "kind": "happy", "expect": "Sofia books table 8 (4 seats) for 3 at 20:00 with source Phone; it is Confirmed. A phone booking without a guest phone number is refused, and one with duration 0 minutes is refused."},
+    {"id": "C14", "title": "Drag a booking to a free table", "rules": ["R6"], "kind": "happy", "expect": "Sofia drags a party of 4 from table 12 at 19:30 to table 8 (4 seats, free) at 20:00. The booking is now on table 8, 20:00–21:30."},
+    {"id": "C15", "title": "Drag onto a table that is too small", "rules": ["R6"], "kind": "refusal", "expect": "Dragging a party of 4 onto table 7 (2 seats) is refused; the booking stays on table 12 at 19:30."},
+    {"id": "C16", "title": "Drag onto an overlapping booking", "rules": ["R6"], "kind": "refusal", "expect": "Table 8 has a Confirmed booking 20:00–21:30. Dragging a 90-minute booking to table 8 at 19:00 (overlap 30 minutes) is refused; the booking keeps its original table and time."},
+    {"id": "C17", "title": "No-show too early", "rules": ["R7"], "kind": "refusal", "expect": "At 19:40 Sofia tries to mark the 19:30 Confirmed booking no-show. It is refused (allowed from 19:45) and stays Confirmed."},
+    {"id": "C18", "title": "No-show at 15 minutes frees the table", "rules": ["R7", "R5"], "kind": "edge", "expect": "At 19:45 Sofia marks the 19:30 booking on table 12 No-show; it is accepted. A walk-in for 2 on table 12 at 19:50 is then accepted."},
+    {"id": "C19", "title": "Seat and complete a booking", "rules": ["R8", "R35"], "kind": "happy", "expect": "Sofia seats Priya's Confirmed booking; it becomes Seated and table 12 shows Seated on Floor now. When she completes it, it becomes Completed; table 12 then shows Free if it has no other Confirmed booking later tonight."},
+    {"id": "C20", "title": "Finished bookings cannot move", "rules": ["R8"], "kind": "refusal", "expect": "Cancelling a Completed booking is refused, and seating a No-show booking is refused; both keep their state."},
+    {"id": "C21", "title": "Floor now statuses", "rules": ["R35"], "kind": "happy", "expect": "At 19:00, table 12 with a Seated reservation shows Seated, table 8 with a Confirmed 20:00 booking shows Booked, and table 5 with no booking tonight shows Free."},
+    {"id": "C22", "title": "Take an order for a seated table", "rules": ["R10", "R11", "R14"], "kind": "happy", "expect": "Table 12 is Seated. Sofia adds 2 Steak frites (24.50) and 1 Crème brûlée (7.50) and sends. Exactly one ticket is created for table 12, linked to its reservation, state New, ordered at now, with 2 dish lines whose unit prices are 2450 and 750; the dish values are 4900 and 750."},
+    {"id": "C23", "title": "Order refused for a table not seated", "rules": ["R10"], "kind": "refusal", "expect": "Table 8 has only a Confirmed booking. Sending an order for table 8 is refused and no ticket is created. A table with no reservation at all is also refused."},
+    {"id": "C24", "title": "Empty or zero-quantity order refused", "rules": ["R12"], "kind": "refusal", "expect": "Sending an order with no dishes is refused, and a dish with quantity 0 is refused; no ticket is created."},
+    {"id": "C25", "title": "Unavailable dish cannot be ordered", "rules": ["R13"], "kind": "refusal", "expect": "Adding Bouillabaisse (not available tonight) to table 12's order is refused."},
+    {"id": "C26", "title": "Menu price change does not alter ordered dishes", "rules": ["R14"], "kind": "edge", "expect": "After the order, the owner changes Steak frites to 26.00. The ticket's dish keeps unit price 2450 and tonight's Food sales from it stay 49.00."},
+    {"id": "C27", "title": "Cancel a dish ordered by mistake", "rules": ["R18", "R19"], "kind": "happy", "expect": "Sofia cancels the bottle of Côtes du Rhône (32.00) with note 'ordered by mistake'; it becomes Cancelled and tonight's Wine sales fall from 32.00 to 0.00 immediately. Cancelling it again is refused."},
+    {"id": "C28", "title": "Cancel a dish without a note", "rules": ["R18"], "kind": "refusal", "expect": "Cancelling an Ordered dish with no note is refused; the dish stays Ordered and still counts in sales."},
+    {"id": "C29", "title": "Kitchen works a ticket through", "rules": ["R15", "R16", "R22"], "kind": "happy", "expect": "Dev drags table 12's ticket New → Cooking → Ready. At Ready its ready time is set to now and floor staff get a ticket-ready notification. Sofia marks it Served."},
+    {"id": "C30", "title": "Tickets cannot skip steps or be moved by the wrong role", "rules": ["R15"], "kind": "refusal", "expect": "Dev dragging a New ticket straight to Ready is refused. Sofia starting cooking is refused. Dev marking a Ready ticket Served is refused. Each ticket keeps its state."},
+    {"id": "C31", "title": "Live ticket timer", "rules": ["R17"], "kind": "happy", "expect": "A ticket ordered at 19:15:00 shows 15:00 on the kitchen board at 19:30:00, and 00:00 at the moment it is ordered."},
+    {"id": "C32", "title": "Slow ticket alert", "rules": ["R23"], "kind": "happy", "expect": "A ticket ordered at 19:15:00 is still Cooking at 19:35:01 (1,201 seconds). The owner and floor staff each get one slow-ticket notification for it, and no second one later."},
+    {"id": "C33", "title": "No slow alert at exactly 20 minutes or once served", "rules": ["R23", "R27"], "kind": "edge", "expect": "At 19:35:00 exactly a ticket ordered at 19:15:00 triggers no alert. A ticket ordered at 19:15:00 and served at 19:34:00 never triggers one. Dev cannot open reservations or Take order."},
+    {"id": "C34", "title": "Owner lays out the floor", "rules": ["R34", "R28"], "kind": "happy", "expect": "Marc drags table 12 to x 420, y 180 and resizes it to 120 by 80; these values are saved and the guest booking plan and Floor now show table 12 there at that size."},
+    {"id": "C35", "title": "Invalid tables refused", "rules": ["R28"], "kind": "refusal", "expect": "A table with 0 seats is refused, a table with width 0 is refused, and a second table named 'Table 12' is refused."},
+    {"id": "C36", "title": "Table with upcoming bookings cannot be deleted", "rules": ["R33"], "kind": "refusal", "expect": "Deleting table 12 while Priya's Confirmed booking for tonight exists is refused; table 12 stays on the plan. A table with only past Completed bookings can be deleted."},
+    {"id": "C37", "title": "Floor staff cannot edit the room or menu", "rules": ["R26"], "kind": "refusal", "expect": "Sofia cannot open the floor plan editor, menu items, table QR codes, dashboard or reports, and her edits to a table or menu item are refused."},
+    {"id": "C38", "title": "Owner prints table QR codes", "rules": ["R20", "R26"], "kind": "happy", "expect": "Marc sees one printable QR code for each of the 30 tables, each opening the guest menu for its own table."},
+    {"id": "C39", "title": "Tonight's sales donut", "rules": ["R19", "R36"], "kind": "happy", "expect": "Tonight's not-cancelled dishes: 2 Steak frites at 24.50 (main), 1 Soupe à l'oignon 8.50 (starter), 1 Frites 4.50 (side), 1 Côtes du Rhône 32.00 (wine), 2 Kronenbourg 5.50 (beer), 2 Crème brûlée 7.50 (dessert), 1 Orangina 3.80 (soft drink). Donut: Food 62.00, Wine 32.00, Beer 11.00, Desserts 15.00, Other drinks 3.80; total 123.80. Dishes ordered yesterday are not counted."},
+    {"id": "C40", "title": "Cancelled dish leaves the donut", "rules": ["R19"], "kind": "edge", "expect": "After the Côtes du Rhône is cancelled, the donut shows Wine 0.00 and total 91.80; the other categories are unchanged."},
+    {"id": "C41", "title": "Dashboard counts tonight", "rules": ["R36", "R29"], "kind": "happy", "expect": "Tonight: Seated parties of 2 and 4, Completed parties totalling 48, one Confirmed booking, one No-show and one Cancelled. Covers show 54, bookings show 9 if there are 2 Seated, 6 Completed and 1 Confirmed reservations, and open tickets count tickets in New, Cooking or Ready but not Served."},
+    {"id": "C42", "title": "Weekly floor summary", "rules": ["R31", "R29", "R30"], "kind": "happy", "expect": "For Friday: Completed parties total 54 covers, 2 bookings were No-show (not counted as covers), and three tickets took 10:00, 12:00 and 15:00 from ordered to ready, so average ticket time is 12 minutes (2,220 seconds / 3). A ticket never marked ready is left out. A night with no ready tickets shows no average."}
+  ]
+}

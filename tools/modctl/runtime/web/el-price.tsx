@@ -61,7 +61,7 @@ function Tip({ text }: { text: string }) {
         <InfoIcon aria-hidden className="size-3.5" />
       </button>
       {open ? (
-        <span role="tooltip" className="absolute bottom-full start-1/2 z-20 mb-2 w-56 -translate-x-1/2 rounded-xl bg-foreground px-3 py-2 text-xs text-background shadow-lg rtl:translate-x-1/2">
+        <span role="tooltip" className="absolute bottom-full start-1/2 z-20 mb-2 w-56 -translate-x-1/2 rounded-xl bg-[var(--sel,var(--foreground))] px-3 py-2 text-xs text-[var(--sel-fg,var(--background))] shadow-lg rtl:translate-x-1/2">
           {text}
         </span>
       ) : null}
@@ -78,7 +78,7 @@ export function ElPriceSummary({
   note,
   payout = false,
   variant = 'full',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & { listing?: unknown; checkIn?: unknown; checkOut?: unknown; guests?: unknown; record?: unknown; note?: string; payout?: boolean }) {
@@ -94,18 +94,18 @@ export function ElPriceSummary({
     placeholderData: (prev) => prev,
     staleTime: 15_000,
   });
-  const [open, setOpen] = React.useState(variant !== 'compact');
+  const [open, setOpen] = React.useState(variant !== 'compact' && variant !== 'inline');
   const data = (record ?? q.data) as (Partial<StayQuote> & Record<string, unknown>) | undefined;
   if (live && (!a || !b)) {
     return (
-      <p {...part('price', 'note', parts, cn('text-sm text-muted-foreground', className), 'empty')} data-studio={mark}>
+      <p {...part('price', 'note', parts, cn('text-sm text-muted-foreground', className), 'empty')} data-studio={studio}>
         {t('el.price.addDates')}
       </p>
     );
   }
   if (live && q.isLoading) {
     return (
-      <div aria-busy {...part('price', 'root', parts, cn('grid gap-3', className), 'loading')} data-studio={mark}>
+      <div aria-busy data-variant={variant} {...part('price', 'root', parts, cn('grid gap-3', className), 'loading')} data-studio={studio}>
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex justify-between gap-4">
             <span className="h-4 w-2/5 animate-pulse rounded bg-muted" />
@@ -117,7 +117,7 @@ export function ElPriceSummary({
   }
   if (live && q.data && !q.data.ok) {
     return (
-      <p role="status" {...part('price', 'problem', parts, cn('rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning', className), 'problem')} data-studio={mark}>
+      <p role="status" {...part('price', 'problem', parts, cn('rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning', className), 'problem')} data-studio={studio}>
         {q.data.problem}
       </p>
     );
@@ -125,8 +125,58 @@ export function ElPriceSummary({
   if (!data) return null;
   const { lines, total, totalLabel } = linesOf(data, payout);
   const receipt = variant === 'receipt';
+  const rows = (
+    <dl className={cn('grid', receipt ? 'gap-2 font-mono text-[13px]' : 'gap-3')}>
+      {lines.map((l) => (
+        <div key={l.key} {...part('price', l.discount ? 'discount' : 'row', parts, cn('flex items-start justify-between text-sm', receipt ? 'items-baseline gap-0' : 'gap-4'))}>
+          <dt {...part('price', 'label', parts, cn('flex items-center gap-1', l.discount ? 'text-success' : 'text-foreground', !receipt && 'underline decoration-border underline-offset-4'))}>
+            {l.label}
+            {l.tip ? <Tip text={l.tip} /> : null}
+          </dt>
+          {receipt ? <span aria-hidden className="mx-2 min-w-6 flex-1 border-b border-dotted border-border-strong" /> : null}
+          <dd {...part('price', 'amount', parts, cn('shrink-0 tabular-nums', l.discount ? 'text-success' : 'text-foreground'))}>
+            {l.amount < 0 ? `−${money(-l.amount)}` : money(l.amount)}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+  if (variant === 'inline') {
+    // one line: the total, and the breakdown behind a button
+    return (
+      <div data-variant={variant} {...part('price', 'root', parts, cn('relative flex flex-wrap items-baseline gap-x-3 gap-y-1', className), q.isFetching ? 'updating' : 'ready')}>
+        <span aria-live="polite" {...part('price', 'total', parts, 'inline-flex items-baseline gap-2 text-foreground')}>
+          <span className="text-sm text-muted-foreground">{totalLabel}</span>
+          <span className="text-xl font-semibold tabular-nums ds-display">{money(total)}</span>
+        </span>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          {...part('price', 'details', parts, 'inline-flex items-center gap-1 text-sm font-medium text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring')}
+        >
+          {open ? t('el.price.hideDetails') : t('el.price.showDetails')}
+          <ChevronDownIcon aria-hidden className={cn('size-4 transition-transform', open && 'rotate-180')} />
+        </button>
+        {open ? <div className="absolute start-0 top-full z-20 mt-2 w-[min(22rem,90vw)] rounded-2xl border border-border bg-popover p-4 shadow-lg">{rows}</div> : null}
+      </div>
+    );
+  }
+  if (receipt) {
+    // a till receipt: dotted leaders to each amount, the total on its own band at the foot
+    return (
+      <div data-variant={variant} {...part('price', 'root', parts, cn('grid gap-4 overflow-hidden rounded-xl border border-dashed border-border-strong bg-card px-5 pt-5', className), q.isFetching ? 'updating' : 'ready')}>
+        {rows}
+        <div aria-live="polite" {...part('price', 'total', parts, '-mx-5 flex items-center justify-between gap-4 bg-[var(--sel,var(--foreground))] px-5 py-3 font-mono text-base font-semibold text-[var(--sel-fg,var(--background))]')}>
+          <span>{totalLabel}</span>
+          <span className="tabular-nums">{money(total)}</span>
+        </div>
+        {note ? <p {...part('price', 'note', parts, 'pb-4 text-center text-sm text-muted-foreground')}>{note}</p> : null}
+      </div>
+    );
+  }
   return (
-    <div {...part('price', 'root', parts, cn('grid gap-4', receipt && 'rounded-2xl border border-border p-5', className), q.isFetching ? 'updating' : 'ready')} data-studio={mark}>
+    <div data-variant={variant} {...part('price', 'root', parts, cn('grid gap-4', className), q.isFetching ? 'updating' : 'ready')} data-studio={studio}>
       {variant === 'compact' ? (
         <button
           type="button"
@@ -138,21 +188,7 @@ export function ElPriceSummary({
           <ChevronDownIcon aria-hidden className={cn('size-4 transition-transform', open && 'rotate-180')} />
         </button>
       ) : null}
-      {open ? (
-        <dl className="grid gap-3">
-          {lines.map((l) => (
-            <div key={l.key} {...part('price', l.discount ? 'discount' : 'row', parts, 'flex items-start justify-between gap-4 text-sm')}>
-              <dt {...part('price', 'label', parts, cn('flex items-center gap-1', l.discount ? 'text-success' : 'text-foreground', !receipt && 'underline decoration-border underline-offset-4'))}>
-                {l.label}
-                {l.tip ? <Tip text={l.tip} /> : null}
-              </dt>
-              <dd {...part('price', 'amount', parts, cn('shrink-0 tabular-nums', l.discount ? 'text-success' : 'text-foreground'))}>
-                {l.amount < 0 ? `−${money(-l.amount)}` : money(l.amount)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+      {open ? rows : null}
       <div aria-live="polite" {...part('price', 'total', parts, cn('flex items-center justify-between gap-4 text-base font-semibold text-foreground', open && 'border-t border-border pt-4'))}>
         <span>{totalLabel}</span>
         <span className="tabular-nums">{money(total)}</span>

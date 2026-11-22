@@ -1,0 +1,184 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "larchmont", "title": "Larchmont Library", "description": "A small lending library: the books, the members, who has what and what is overdue.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 4985, "apiPort": 4986}},
+  "backend": {
+    "roles": [
+      {"name": "LIBRARIAN", "label": "Librarian", "staff": true},
+      {"name": "VOLUNTEER", "label": "Volunteer", "staff": true}
+    ],
+    "groups": {"DESK": "ADMIN|LIBRARIAN|VOLUNTEER", "LIBS": "ADMIN|LIBRARIAN"},
+    "auth": {"magicLink": true},
+    "entities": [
+      {
+        "model": "Book",
+        "label": ["title"],
+        "fields": {"title": "string", "author": "string", "isbn": "string?", "shelf": "string", "copies": "int=1", "onLoan": {"count": "loans", "where": {"state": ["OUT"]}}},
+        "invariants": [{"test": {"$row.copies": {"gte": 1}}, "message": "A book has at least one copy"}],
+        "search": {"fulltext": ["title", "author"]},
+        "api": {"list": "@DESK", "detail": "@DESK", "create": "@LIBS", "update": "@LIBS", "delete": "@LIBS"},
+        "ui": {"list": ["title", "author", "shelf", "copies", "onLoan"]},
+        "import": true,
+        "trash": true
+      },
+      {
+        "model": "Member",
+        "label": ["name"],
+        "fields": {"name": "string", "email": "email?", "card": "code(6)", "joinedOn": "date=today", "loansOut": {"count": "loans", "where": {"state": ["OUT"]}}},
+        "api": {"list": "@DESK", "detail": "@DESK", "create": "@DESK", "update": "@DESK", "delete": "@LIBS"},
+        "ui": {"list": ["name", "card", "email", "loansOut"]}
+      },
+      {
+        "model": "Loan",
+        "label": ["outOn"],
+        "audit": "log",
+        "fields": {"book": {"relation": "Book", "onDelete": "Restrict", "inverse": "loans"}, "member": {"relation": "Member", "onDelete": "Restrict", "inverse": "loans"}, "outOn": "date=today", "dueOn": "date", "overdue": "boolean=false", "returnedOn": "date?"},
+        "system": ["returnedOn"],
+        "invariants": [
+          {"test": {"$row.dueOn": {"gte": "$row.outOn"}}, "message": "A loan falls due after it goes out"}
+        ],
+        "api": {"list": "@DESK", "detail": "@DESK", "create": "@DESK", "update": "@DESK", "delete": "@LIBS"},
+        "ui": {"list": ["book", "member", "dueOn", "overdue", "state"], "form": ["book", "member", "dueOn"], "dateField": "dueOn"},
+        "comments": true
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "eb-garamond"},
+    "brand": {"name": "Larchmont Library", "logoIcon": "Library"},
+    "console": {"roles": "@LIBS"},
+    "auth": {"signInPage": "login", "landing": {"*": "desk"}, "demoAccounts": [
+      {"label": "Librarian", "email": "librarian@larchmont.dev", "password": "library12345", "icon": "BookOpen", "description": "Runs the library; sees the console"},
+      {"label": "Volunteer", "email": "volunteer@larchmont.dev", "password": "volunteer12345", "icon": "HandHeart", "description": "Lends and takes back books"}
+    ]},
+    "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "desk": {
+      "layout": "console",
+      "access": "@DESK",
+      "basePath": "/desk",
+      "home": "desk",
+      "menu": "desk"
+    }},
+    "navbar": {"account": {"signedOut": [{"label": "Sign in", "page": "login"}], "byRole": {}}},
+    "menus": {"desk": [
+      {"label": "Library", "items": [
+        {"label": "Loans", "page": "desk", "icon": "ArrowLeftRight"},
+        {"label": "Books", "page": "books", "icon": "BookMarked"},
+        {"label": "Members", "page": "members", "icon": "IdCard"}
+      ]}
+    ]},
+    "design": {"styles": {"panel": "rounded-2xl border border-border bg-card p-5"}},
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Larchmont Library", "content": [
+        {"type": "hero", "heading": "A good book, a little longer", "cta": {"label": "Staff sign in", "page": "login"}}
+      ]},
+      {"id": "login", "surface": "site", "path": "/login", "title": "Sign in", "content": [{"type": "authForm", "mode": "signIn"}]},
+      {"id": "desk", "surface": "desk", "path": "/desk", "title": "Loans", "layout": "wide", "load": {"loan": {"entity": "Loan", "by": {"id": "$query.loan"}}}, "view": [
+        {"el": "pageHeader", "title": "Loans", "lead": "What is out, with whom, and when it is due back.", "actions": [{"label": "Lend a book", "to": "loan-new", "icon": "Plus"}]},
+        {"el": "div", "class": "flex flex-wrap items-center gap-2", "children": [
+          {"el": "jobProgress", "job": "markOverdue", "label": "Check for overdue loans", "roles": "@LIBS"},
+          {"el": "div", "class": "flex flex-1 flex-wrap items-center justify-end gap-2", "children": [
+            {"el": "tour", "id": "desk", "variant": "sheet", "steps": [
+              {"target": "[data-el=\"splitView\"]", "title": "Every loan", "text": "Choose a loan to see it beside the list; Take back and Lost are one press."},
+              {"target": "[data-el=\"commandPalette\"]", "title": "Find a book or a member", "text": "⌘K (Ctrl+K) searches titles, authors and names."}
+            ]},
+            {"el": "commandPalette"}
+          ]}
+        ]},
+        {"el": "splitView", "param": "loan", "record": "$page.loan", "size": 45, "empty": "Choose a loan to see it here", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Loan", "filter": {"state": ["OUT", "LOST"]}, "sort": "dueOn:asc"},
+            "as": "l",
+            "columns": [
+              {"label": "Book", "value": "{$l.book.title}"},
+              {"label": "Member", "value": "{$l.member.name} · due {date:$l.dueOn}"},
+              {"label": "Status", "status": "$l.state"}
+            ],
+            "to": {"page": "desk", "query": {"loan": "$l.id"}},
+            "rowActions": ["moves"],
+            "caption": "Loans out",
+            "empty": "Every book is home."
+          },
+          {"el": "div", "class": "grid gap-5", "children": [
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "p", "text": "On loan", "class": "text-xs font-semibold uppercase tracking-wider text-muted-foreground"},
+              {"el": "h2", "text": "{$page.loan.book.title}", "class": "text-2xl font-semibold"},
+              {"el": "p", "text": "With {$page.loan.member.name}", "class": "text-sm text-muted-foreground"}
+            ]},
+            {"el": "rowActions", "variant": "inline", "record": "$page.loan", "shown": 2},
+            {"el": "facts", "record": "$page.loan", "fields": ["outOn", "dueOn", "overdue"], "edit": true},
+            {"el": "comments", "record": "$page.loan", "variant": "flat"},
+            {"el": "activityLog", "record": "$page.loan", "variant": "compact", "comments": false}
+          ]}
+        ]}
+      ]},
+      {"id": "loan-new", "surface": "desk", "path": "/desk/loans/new", "title": "Lend a book", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Lend a book", "back": {"to": "desk", "label": "Loans"}},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "form", "create": "Loan", "fields": ["book", "member", "dueOn"], "submit": "Lend it", "onDone": {"to": {"page": "desk", "query": {"loan": "$result.id"}}, "toast": "Lent"}}
+        ]}
+      ]},
+      {"id": "books", "surface": "desk", "path": "/desk/books", "title": "Books", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Books", "lead": "The shelves, and how many copies of each are out.", "actions": [
+          {"label": "Import", "to": "books-import", "icon": "Upload", "variant": "outline"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Book", "sort": "title:asc"},
+          "as": "b",
+          "columns": [
+            {"label": "Title", "value": "{$b.title}", "sort": "title"},
+            {"label": "Author", "value": "{$b.author}", "sort": "author"},
+            {"label": "Shelf", "value": "{$b.shelf}", "hide": "sm"},
+            {"label": "Copies", "value": "{$b.copies}", "align": "end", "edit": "copies"},
+            {"label": "Out", "value": "{$b.onLoan}", "align": "end", "total": "sum:onLoan"}
+          ],
+          "search": true,
+          "export": true,
+          "pageSize": 25,
+          "rowActions": ["edit", "delete"],
+          "caption": "Books"
+        }
+      ]},
+      {"id": "books-import", "surface": "desk", "path": "/desk/books/import", "title": "Import books", "layout": "narrow", "roles": "@LIBS", "view": [
+        {"el": "pageHeader", "title": "Import books", "back": {"to": "books", "label": "Books"}},
+        {"el": "importWizard", "entity": "Book"}
+      ]},
+      {"id": "members", "surface": "desk", "path": "/desk/members", "title": "Members", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Members", "lead": "Everyone with a library card."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Member", "sort": "name:asc"},
+          "as": "mb",
+          "columns": [
+            {"label": "Name", "value": "{$mb.name}", "sort": "name"},
+            {"label": "Card", "value": "{$mb.card}"},
+            {"label": "Email", "value": "{$mb.email}", "hide": "sm"},
+            {"label": "Books out", "value": "{$mb.loansOut}", "align": "end"}
+          ],
+          "to": {"page": "member", "params": {"id": "$mb.id"}},
+          "search": true,
+          "rowActions": ["edit"],
+          "caption": "Members"
+        }
+      ]},
+      {"id": "member", "surface": "desk", "path": "/desk/members/[id]", "title": "{$page.member.name}", "layout": "wide", "load": {"member": {"entity": "Member", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.member.name}", "eyebrow": "Member", "back": {"to": "members", "label": "Members"}},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+          {"el": "div", "class": "@panel", "children": [
+            {"el": "facts", "record": "$page.member", "fields": ["card", "email", "joinedOn", "loansOut"]}
+          ]},
+          {"el": "document", "variant": "badge", "title": "Library card", "children": [
+            {"el": "p", "text": "{$page.member.name}", "class": "text-[15px] font-semibold"},
+            {"el": "p", "text": "Card {$page.member.card}", "class": "font-mono tracking-[0.2em]"},
+            {"el": "p", "text": "Member since {date:$page.member.joinedOn}", "class": "text-[#6b7280]"}
+          ]}
+        ]}
+      ]}
+    ],
+    "labels": {"states": {
+      "loanFlow": {"OUT": {"text": "Out", "tone": "info"}, "RETURNED": {"text": "Returned", "tone": "success"}, "LOST": {"text": "Lost", "tone": "danger"}}
+    }}
+  }
+}

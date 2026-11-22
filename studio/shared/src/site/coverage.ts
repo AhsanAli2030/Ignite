@@ -55,7 +55,8 @@ export function siteCoverage(b: SiteBrief): SiteCoverage {
   ].filter(Boolean).length;
   const hasHome = b.pages.some((p) => p.path === '/');
   const goodPages = b.pages.filter((p) => p.purpose.trim() && p.sections.length >= 2).length;
-  const goodForms = b.contact.forms.filter((f) => f.fields.length > 0 && f.sendTo.trim()).length;
+  // a form's address isn't needed for coverage: the interview asks for it, and Approve fills the account's email
+  const goodForms = b.contact.forms.filter((f) => f.fields.length > 0).length;
 
   const score: Record<SiteDimensionKey, number> = {
     purpose: part(filled(b.site.name, b.site.oneLiner, b.site.primaryAction.label) + (b.site.type !== 'other' ? 1 : 0), 4),

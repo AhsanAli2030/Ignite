@@ -18,6 +18,7 @@ import './usage-sheet.css';
 /** The stages in their fixed order and colours (globals.css --usage-*: a validated categorical set). */
 const STAGE: Record<UsageStage, { label: string; color: string }> = {
   INTERVIEW: { label: 'Interview', color: 'var(--usage-1)' },
+  EXPLORE: { label: 'Reading the site', color: 'var(--usage-1)' },   // a website from a URL has this where the others have the interview: the one colour
   SPEC: { label: 'Plan', color: 'var(--usage-2)' },
   BUILD: { label: 'Build', color: 'var(--usage-3)' },
   CHANGE: { label: 'Changes', color: 'var(--usage-4)' },

@@ -24,6 +24,8 @@ const SPEC = join(REPO, 'specs', 'volt');
 const M = 'volt.manifest.json';
 const page = (doc: Json, id: string) => doc.frontend.pages.find((p: Json) => p.id === id);
 const add = (doc: Json, id: string, node: Json) => page(doc, id).view.push(node);
+/** A place on each class session: an optional geo field, `venue`. */
+const withGeo = (doc: Json) => { doc.backend.entities.find((e: Json) => e.model === 'ClassSession').fields.venue = 'geo?'; };
 /** The first node (depth-first) that `hit` accepts. */
 function find(node: Json, hit: (n: Json) => boolean): Json {
   if (Array.isArray(node)) for (const x of node) {
@@ -48,6 +50,7 @@ function remove(node: Json, hit: (n: Json) => boolean): boolean {
   }
   return !!node && typeof node === 'object' && Object.values(node).some((v) => remove(v, hit));
 }
+const LINKS9 = Array.from({ length: 9 }, (_, i) => ({ label: `Page ${i + 1}`, to: 'home' }));
 const at = (pageId: string, rest = '') => new RegExp(`volt\\.manifest\\.json#/frontend/pages/${pageId}/view/\\d+${rest}`);
 
 const cases: Case[] = [
@@ -274,6 +277,31 @@ const cases: Case[] = [
     where: at('schedule', '/lat'),
     message: /ClassSession\.title is string; this needs int/,
   },
+  // a geo field ({ lat, lng }) goes on a map as `geo`: a fixer once guessed lat/lng over one for a whole build
+  {
+    name: 'a geo field named as lat / lng: the message says `geo`',
+    mutate: (d) => {
+      withGeo(d);
+      add(d, 'schedule', { el: 'map', source: { entity: 'ClassSession', public: true }, lat: 'venue.lat', lng: 'venue.lng' });
+    },
+    where: at('schedule', '/lat'),
+    message: /ClassSession\.venue is a geo field: show it with `geo: "venue"`/,
+  },
+  {
+    name: 'a map with `geo` and `lat` / `lng` too',
+    mutate: (d) => {
+      withGeo(d);
+      add(d, 'schedule', { el: 'map', source: { entity: 'ClassSession', public: true }, geo: 'venue', lat: 'spotsLeft', lng: 'spotsLeft' });
+    },
+    where: at('schedule', '/geo'),
+    message: /not both/,
+  },
+  {
+    name: 'a map whose `geo` is not a geo field',
+    mutate: (d) => add(d, 'schedule', { el: 'map', source: { entity: 'ClassSession', public: true }, geo: 'title' }),
+    where: at('schedule', '/geo'),
+    message: /ClassSession\.title is string; this needs geo/,
+  },
   {
     name: 'a search bar writing a param its page never declares',
     mutate: (d) => {
@@ -394,6 +422,101 @@ const cases: Case[] = [
     where: /volt\.manifest\.json#\/frontend\/surfaces\/site\/chrome\/header\/\d+$/,
     message: /a pageHeader outside a page needs a "title"/,
   },
+  {
+    name: 'a header row of nine links in a staff area (a side menu is what holds that many)',
+    mutate: (d) => d.frontend.surfaces.desk.chrome.header.push({ el: 'navLinks', links: LINKS9 }),
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/header\/\d+/,
+    message: /desk: \S+ sees 9 links in this header row, and it holds at most 7/,
+  },
+  // ── frames: a signed-in area drawn in the shape it names ─────────────────
+  {
+    name: 'a "tabbar" frame with no tabBar in its header',
+    mutate: (d) => { d.frontend.surfaces.desk.chrome.frame = 'tabbar'; },
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/frame$/,
+    message: /a "tabbar" frame \(.*\) has a `tabBar` \(variant "bottom" or "side"\) at the top level of its header/,
+  },
+  {
+    name: 'a "dual" frame that also has a sideBar (that is another frame)',
+    mutate: (d) => {
+      d.frontend.surfaces.desk.chrome = { frame: 'dual', header: [{ el: 'dualSide', children: [{ el: 'accountMenu' }] }, { el: 'sideBar', children: [{ el: 'brand' }] }, { el: 'headerBar', children: [{ el: 'mobileNav', links: [{ label: 'Today', to: 'desk-today' }] }] }] };
+    },
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/frame$/,
+    message: /a "dual" frame \(.*\) has no `sideBar`: that is another frame/,
+  },
+  {
+    name: 'a "launcher" frame whose home page has no launcher',
+    mutate: (d) => {
+      d.frontend.surfaces.desk.chrome = { frame: 'launcher', header: [{ el: 'headerBar', children: [{ el: 'brand' }, { el: 'breadcrumbs' }, { el: 'accountMenu' }] }] };
+    },
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/frame$/,
+    message: /a "launcher" frame starts from a page of its sections: put a `launcher` on its home page "desk-today"/,
+  },
+  {
+    name: 'a "column" frame with a row of eight links (it holds 6)',
+    mutate: (d) => {
+      d.frontend.surfaces.desk.chrome = { frame: 'column', header: [{ el: 'headerBar', children: [{ el: 'brand' }, { el: 'navLinks', variant: 'pill', phone: 'scroll', links: LINKS9.slice(0, 8) }, { el: 'accountMenu' }] }] };
+    },
+    where: /volt\.manifest\.json#\/frontend\/surfaces\/desk\/chrome\/header\/\d+/,
+    message: /desk: \S+ sees 8 links in this header row, and it holds at most 6/,
+  },
+  // ── complex elements: board, gantt, files, chat ───────────────────────────
+  {
+    name: 'a board over an entity with no workflow and no enum to make columns of',
+    mutate: (d) => add(d, 'desk-today', { el: 'board', source: { entity: 'Coach' } }),
+    where: at('desk-today'),
+    message: /Coach has no workflow: say which enum field the columns are/,
+  },
+  {
+    name: 'a board column that is not a state',
+    mutate: (d) => add(d, 'desk-today', { el: 'board', source: { entity: 'ClassSession' }, columns: ['NOPE'] }),
+    where: at('desk-today', '/columns/0'),
+    message: /"NOPE" is not one of/,
+  },
+  {
+    name: 'a gantt that starts on a text field',
+    mutate: (d) => add(d, 'desk-today', { el: 'gantt', source: { entity: 'Coach' }, start: 'name' }),
+    where: at('desk-today', '/start'),
+    message: /Coach\.name is not a date field/,
+  },
+  {
+    name: 'gantt lanes with nothing to name a lane',
+    mutate: (d) => add(d, 'desk-today', { el: 'gantt', variant: 'lanes', source: { entity: 'ClassSession' }, start: 'startsAt', end: 'endsAt' }),
+    where: at('desk-today'),
+    message: /lanes need `group`/,
+  },
+  {
+    name: 'files on a record whose entity takes none',
+    mutate: (d) => add(d, 'desk-session', { el: 'attachments', record: '$page.session' }),
+    where: at('desk-session'),
+    message: /ClassSession takes no files/,
+  },
+  {
+    name: 'a chat in an app that has no chat',
+    mutate: (d) => add(d, 'desk-today', { el: 'chat' }),
+    where: at('desk-today'),
+    message: /this app has no chat: add `backend\.chat`/,
+  },
+  {
+    name: 'a hand-kept order on a number field',
+    mutate: (d) => (d.backend.entities.find((e: Json) => e.model === 'ClassSession').ui = { ...(d.backend.entities.find((e: Json) => e.model === 'ClassSession').ui ?? {}), rank: 'capacity' }),
+    where: /volt\.manifest\.json#\/backend\/entities\/\d+\/ui\/rank$/,
+    message: /must be an optional string field/,
+  },
+  {
+    name: 'a loop check on a field that is not a relation',
+    mutate: (d) => (d.backend.entities.find((e: Json) => e.model === 'Booking').invariants = [{ acyclic: { from: 'className', to: 'session' } }]),
+    where: /volt\.manifest\.json#\/backend\/entities\/\d+\/invariants\/0\/acyclic\/from$/,
+    message: /Booking has no relation "className"/,
+  },
+  {
+    name: 'a record chat for an entity the chat doesn\'t cover',
+    mutate: (d) => {
+      d.backend.chat = { direct: ['@STAFF'], records: [{ entity: 'Booking', members: ['$row.member.user'] }] };
+      add(d, 'desk-session', { el: 'chat', record: '$page.session' });
+    },
+    where: at('desk-session', '/record'),
+    message: /ClassSession has no chat/,
+  },
   // ── new elements ───────────────────────────────────────────────────────────
   {
     name: 'a site header whose tabs name a menu that does not exist',
@@ -440,6 +563,256 @@ const cases: Case[] = [
     where: at('home', '/src'),
     message: /an image src is unsplash:<photo id>, an https:\/\/ URL, a \/path, or a template/,
   },
+  {
+    name: 'a guarded node that compiles to nothing is reported, and stops nothing else',
+    mutate: (d) => add(d, 'home', { el: 'use', view: 'noSuchFragment', when: 'signedIn' }),
+    where: at('home', '/view'),
+    message: /unknown view fragment/,
+  },
+  {
+    name: 'a load that reads a record the page does not load',
+    mutate: (d) => { page(d, 'desk-session').load.other = { entity: 'Coach', by: { id: '$page.nothing.coach.id' } }; },
+    where: /volt\.manifest\.json#\/frontend\/pages\/desk-session\/load\/other/,
+    message: /doesn't load first/,
+  },
+  {
+    name: 'a load that reads something no load can',
+    mutate: (d) => { page(d, 'desk-session').load.other = { entity: 'Coach', by: { id: '$user.id' } }; },
+    where: /volt\.manifest\.json#\/frontend\/pages\/desk-session\/load\/other/,
+    message: /a load reads/,
+  },
+  // ── Wave 2: a record's richer fields, and a page's own state ─────────────────
+  {
+    name: 'a richText over a field that is not rich text',
+    mutate: (d) => {
+      d.backend.entities.find((e: Json) => e.model === 'Member').fields.bio = 'text?';
+      add(d, 'desk-member', { el: 'richText', record: '$page.member', field: 'bio' });
+    },
+    where: at('desk-member', '/field'),
+    message: /Member\.bio is text; a richText takes a richtext field/,
+  },
+  // ── the element families: each refuses what it can't do, by name ──────────────────────
+  {
+    name: 'a signaturePad over a text field',
+    mutate: (d) => add(d, 'desk-member', { el: 'signaturePad', record: '$page.member', field: 'firstName' }),
+    where: at('desk-member', '/field'),
+    message: /Member\.firstName is string; a signaturePad takes/,
+  },
+  {
+    name: 'a mediaPlayer over a field that holds no film or recording',
+    mutate: (d) => add(d, 'desk-member', { el: 'mediaPlayer', record: '$page.member', field: 'firstName' }),
+    where: at('desk-member', '/field'),
+    message: /Member\.firstName is string; this takes file/,
+  },
+  {
+    name: 'a plan placed by fields its rows lack',
+    mutate: (d) => add(d, 'desk-member', { el: 'plan', source: { entity: 'Member' }, x: 'posX', y: 'posY', label: '{$p.firstName}' }),
+    where: at('desk-member', '/x'),
+    message: /Member has no field "posX"/,
+  },
+  {
+    name: 'a formRenderer keeping answers on an entity with no json field',
+    mutate: (d) => add(d, 'desk-member', { el: 'formRenderer', form: '$page.member.firstName', create: 'Member', answers: 'firstName' }),
+    where: at('desk-member', '/answers'),
+    message: /firstName/,
+  },
+  {
+    name: 'a colorPicker given both a field and a form input',
+    mutate: (d) => {
+      d.backend.entities.find((e: Json) => e.model === 'Member').fields.colour = 'color?';
+      add(d, 'desk-member', { el: 'colorPicker', record: '$page.member', field: 'colour', input: 'colour' });
+    },
+    where: at('desk-member'),
+    message: /keeps a record's `field` or fills a form `input`, not both/,
+  },
+  {
+    name: 'a fileInput over a field that holds no file',
+    mutate: (d) => add(d, 'desk-member', { el: 'fileInput', record: '$page.member', field: 'firstName' }),
+    where: at('desk-member', '/field'),
+    message: /a fileInput takes a file field/,
+  },
+  {
+    name: 'a keyValue given both a field and a value',
+    mutate: (d) => {
+      d.backend.entities.find((e: Json) => e.model === 'Member').fields.prefs = 'json?';
+      add(d, 'desk-member', { el: 'keyValue', record: '$page.member', field: 'prefs', value: '$page.member' });
+    },
+    where: at('desk-member'),
+    message: /a record's `field` or a `value`, not both/,
+  },
+  {
+    name: "a prose field with no record to read it from",
+    mutate: (d) => add(d, 'desk-member', { el: 'prose', field: 'notes' }),
+    where: at('desk-member', '/record'),
+    message: /say which \("record": "\$page\.x"\)/,
+  },
+  {
+    name: '$state on a page that remembers nothing',
+    mutate: (d) => add(d, 'desk-member', { el: 'p', when: { '$state.open': true }, text: 'Open' }),
+    where: at('desk-member'),
+    message: /\$state needs the page to say what it remembers/,
+  },
+  {
+    name: 'a toggle of a state value that is not yes/no',
+    mutate: (d) => {
+      page(d, 'desk-member').state = { panel: 'list' };
+      add(d, 'desk-member', { el: 'button', action: { toggle: 'panel' }, text: 'Flip' });
+    },
+    where: at('desk-member', '/action/toggle'),
+    message: /only a yes\/no value toggles/,
+  },
+  {
+    name: 'a set of a state value the page never declared',
+    mutate: (d) => {
+      page(d, 'desk-member').state = { panel: 'list' };
+      add(d, 'desk-member', { el: 'button', action: { set: { pane: 'map' } }, text: 'Map' });
+    },
+    where: at('desk-member', '/action/set/pane'),
+    message: /the page's state has no "pane"/,
+  },
+  // ── Wave 3: forms that make and change records, values worked out on the page, wizards ──
+  {
+    name: 'a form that both runs an action and changes a record',
+    mutate: (d) => add(d, 'desk-member', { el: 'form', edit: '$page.member', action: { procedure: 'bookSession', record: '$page.member' } }),
+    where: at('desk-member'),
+    message: /a form does one thing: an `action`, `create` \(a new record\) or `edit` \(a record\)/,
+  },
+  {
+    name: 'a form that makes an entity that does not exist',
+    mutate: (d) => add(d, 'desk-member', { el: 'form', create: 'Membr' }),
+    where: at('desk-member', '/create'),
+    message: /unknown entity "Membr"/,
+  },
+  {
+    name: 'an edit form over a value, not a record',
+    mutate: (d) => add(d, 'desk-member', { el: 'form', edit: '$user.email' }),
+    where: at('desk-member', '/edit'),
+    message: /\$user\.email is not a record the page holds/,
+  },
+  {
+    name: 'an edit form listing a field the server works out',
+    mutate: (d) => {
+      d.backend.entities.find((e: Json) => e.model === 'Member').fields.fullName = { computed: '{firstName} {lastName}' };
+      add(d, 'desk-member', { el: 'form', edit: '$page.member', fields: ['firstName', 'fullName'] });
+    },
+    where: at('desk-member', '/fields/1'),
+    message: /Member\.fullName is worked out by the server/,
+  },
+  {
+    name: "a picker's condition on a field that picks nothing",
+    mutate: (d) => add(d, 'desk-member', { el: 'form', edit: '$page.member', fields: [{ name: 'firstName', where: { active: true } }] }),
+    where: at('desk-member', '/fields/0/where'),
+    message: /"where" narrows the rows a record picker offers; "firstName" is not one/,
+  },
+  {
+    name: 'a value only the server can make, worked out on a page',
+    mutate: (d) => add(d, 'desk-member', { el: 'p', let: { roll: { random: [1, 6] } }, text: '{$roll}' }),
+    where: at('desk-member', '/let/roll/random'),
+    message: /"random" is made by the server/,
+  },
+  {
+    name: 'a wizard step that lists fields in a wizard that makes nothing',
+    mutate: (d) =>
+      add(d, 'desk-member', {
+        el: 'wizard',
+        steps: [
+          { id: 'one', title: 'One', fields: ['firstName'] },
+          { id: 'two', title: 'Two', children: [{ el: 'p', text: 'Done' }] },
+        ],
+      }),
+    where: at('desk-member', '/steps/0/fields'),
+    message: /a step lists `fields` in a wizard that makes or changes a record/,
+  },
+  {
+    name: "a wizard's URL step named like the page's own query",
+    mutate: (d) => {
+      page(d, 'desk-member').query = { tab: 'string' };
+      add(d, 'desk-member', {
+        el: 'wizard',
+        edit: '$page.member',
+        param: 'tab',
+        steps: [
+          { id: 'name', title: 'Name', fields: ['firstName', 'lastName'] },
+          { id: 'goal', title: 'Goal', fields: ['goal'] },
+        ],
+      });
+    },
+    where: at('desk-member', '/param'),
+    message: /the page already reads "tab" from its URL/,
+  },
+  // ── the elements that came from Studio's kit ─────────────────────────────────
+  {
+    name: 'a figure that reads nothing',
+    mutate: (d) => add(d, 'desk-today', { el: 'figures', items: [{ label: 'Open' }] }),
+    where: at('desk-today', '/items/0'),
+    message: /reads an `entity` or shows a `value`/,
+  },
+  {
+    name: "a figure's metric that doesn't exist",
+    mutate: (d) => add(d, 'desk-today', { el: 'figures', items: [{ label: 'Open', entity: 'Session', metric: 'most.popular' }] }),
+    where: at('desk-today', '/items/0/metric'),
+    message: /isn't a metric/,
+  },
+  {
+    name: 'comparing a figure with no period',
+    mutate: (d) => add(d, 'desk-today', { el: 'figures', items: [{ label: 'Open', entity: 'Session', compare: true }] }),
+    where: at('desk-today', '/items/0/compare'),
+    message: /needs a `period`/,
+  },
+  {
+    name: 'a drawn chart with nothing to draw',
+    mutate: (d) => add(d, 'desk-today', { el: 'chart', type: 'donut' }),
+    where: at('desk-today'),
+    message: /draws `rows`, or a `source`/,
+  },
+  {
+    name: 'a chart with no type and no date',
+    mutate: (d) => add(d, 'desk-today', { el: 'chart', source: { entity: 'Session' }, field: 'count' }),
+    where: at('desk-today'),
+    message: /needs "date"/,
+  },
+  {
+    name: 'a drawing whose path holds something else',
+    mutate: (d) => add(d, 'desk-today', { el: 'drawing', viewBox: '0 0 10 10', shapes: [{ kind: 'path', d: 'url(#x)' }] }),
+    where: at('desk-today', '/shapes/0/d'),
+    message: /only path commands/,
+  },
+  {
+    name: 'a drawing in a colour that is not the app\'s',
+    mutate: (d) => add(d, 'desk-today', { el: 'drawing', viewBox: '0 0 10 10', shapes: [{ kind: 'circle', cx: 5, cy: 5, r: 4, fill: '#ff0000' }] }),
+    where: /volt\.manifest\.json#\/frontend\/pages\/\d+\/view\/\d+\/shapes\/0\/fill/,
+    message: /Invalid/,
+  },
+  {
+    name: 'motion on a staff page',
+    mutate: (d) => add(d, 'desk-today', { el: 'section', motion: 'reveal', text: 'Hello' }),
+    where: at('desk-today', '/motion'),
+    message: /public and customer pages/,
+  },
+  {
+    name: 'motion on a table cell',
+    mutate: (d) => add(d, 'home', { el: 'table', children: [{ el: 'tbody', children: [{ el: 'tr', motion: 'reveal', children: [{ el: 'td', text: 'x' }] }] }] }),
+    where: at('home', '/children/0/children/0/motion'),
+    message: /goes on a block/,
+  },
+  {
+    name: 'a section on a staff page',
+    mutate: (d) => add(d, 'desk-today', { el: 'ctaBand', heading: 'Join', cta: { label: 'Go', to: { page: 'home' } } }),
+    where: at('desk-today'),
+    message: /public and customer pages/,
+  },
+  {
+    name: 'a section with both items and a source',
+    mutate: (d) => add(d, 'home', { el: 'featureGrid', items: [{ title: 'A' }], source: { entity: 'ClassType', public: true }, as: 'c', item: { title: '{$c.name}' } }),
+    where: at('home'),
+    message: /lists its `items` or draws them/,
+  },
+  {
+    name: 'a section over a source with no item',
+    mutate: (d) => add(d, 'home', { el: 'testimonials', source: { entity: 'ClassType', public: true } }),
+    where: at('home'),
+    message: /says what each record shows/,
+  },
 ];
 
 /** Valid trees that must stay clean — and, where `expect` is given, compile as intended. */
@@ -451,13 +824,94 @@ interface Clean {
 }
 const valid: Clean[] = [
   {
+    name: 'a map over one geo field: `geo` reads each place\'s { lat, lng }',
+    mutate: (d) => {
+      withGeo(d);
+      add(d, 'schedule', { el: 'map', source: { entity: 'ClassSession', public: true }, geo: 'venue', as: 's', title: '{$s.title}' });
+    },
+    file: 'web/src/app-gen/views/pages/schedule.tsx',
+    expect: /<ElMap[^>]*geo=\{"venue"\}/,
+  },
+  {
+    name: 'fileInput, richText, prose and keyValue over fields of their kinds, and page state, compile to their kit elements',
+    mutate: (d) => {
+      Object.assign(d.backend.entities.find((e: Json) => e.model === 'Member').fields, { avatar: 'image?', bio: 'richtext?', notesMd: 'markdown?', prefs: 'json?' });
+      page(d, 'desk-member').state = { open: false, pane: 'about' };
+      add(d, 'desk-member', { el: 'fileInput', record: '$page.member', field: 'avatar', variant: 'avatar' });
+      add(d, 'desk-member', { el: 'richText', record: '$page.member', field: 'bio' });
+      add(d, 'desk-member', { el: 'prose', record: '$page.member', field: 'notesMd', toc: true });
+      add(d, 'desk-member', { el: 'keyValue', record: '$page.member', field: 'prefs', variant: 'tree' });
+      add(d, 'desk-member', { el: 'button', action: { toggle: 'open' }, text: 'More' });
+      add(d, 'desk-member', { el: 'button', action: { set: { pane: 'history' } }, text: 'History' });
+      add(d, 'desk-member', { el: 'p', when: { '$state.open': true }, text: 'Pane {$state.pane}' });
+    },
+    file: 'web/src/app-gen/views/pages/desk-member.tsx',
+    expect: /ElFileInput[\s\S]*ElRichText[\s\S]*ElProse[\s\S]*ElKeyValue[\s\S]*v\.setState\?\.\(\{ open: !v\.state\?\.open \}\)/,
+  },
+  {
+    name: 'an edit form and an edit wizard (branch, draft, URL step) save through the record route; let values compile for the browser',
+    mutate: (d) => {
+      add(d, 'desk-member', {
+        el: 'form',
+        edit: '$page.member',
+        fields: ['firstName', 'lastName', { name: 'phone', when: { '$form.goal': 'ENDURANCE' } }, { name: 'goal', requiredWhen: { '$form.phone': { isNull: false } } }],
+        onDone: { toast: 'Saved {$result.firstName}' },
+      });
+      add(d, 'desk-member', {
+        el: 'wizard',
+        edit: '$page.member',
+        draft: true,
+        param: 'step',
+        steps: [
+          { id: 'name', title: 'Name', fields: ['firstName', 'lastName'] },
+          { id: 'reach', title: 'Reach', when: { '$form.goal': 'ENDURANCE' }, fields: ['phone'] },
+          { id: 'goal', title: 'Goal', fields: ['goal'] },
+        ],
+      });
+      add(d, 'desk-member', { el: 'p', let: { visits: { add: ['$page.member.classesAttended', 1] }, loud: { upper: '$page.member.firstName' } }, text: '{$loud}: visit {$visits}' });
+    },
+    file: 'web/src/app-gen/views/pages/desk-member.tsx',
+    expect:
+      /^(?=[\s\S]*useSave\("Member", \{ edit: true \}\))(?=[\s\S]*resetKey: v\.page\.member\?\.id)(?=[\s\S]*hidden: !\()(?=[\s\S]*\(x: ViewRow\) => \(\{ firstName: "First name")(?=[\s\S]*when: \(x: ViewRow\) => x\.goal === "ENDURANCE")(?=[\s\S]*draft: "desk-member:wizard")(?=[\s\S]*param: "step")(?=[\s\S]*toast: \(r: ViewRow\) =>)(?=[\s\S]*vx\.add\(v\.page\.member\?\.classesAttended, 1\))(?=[\s\S]*vx\.upper\(v\.page\.member\?\.firstName\))/,
+  },
+  {
+    name: "a fragment's own `state` param (a board column's workflow state) hides the page's $state inside it",
+    mutate: (d) => {
+      d.frontend.views = {
+        ...(d.frontend.views ?? {}),
+        stateNote: { params: { state: {}, label: {} }, children: [{ el: 'p', text: '{@label}: {@state}' }] },
+        stateOf: { params: { state: {} }, children: [{ el: 'p', text: 'Goal {$state.goal}' }] },
+      };
+      page(d, 'desk-member').state = { open: false };
+      add(d, 'desk-member', { el: 'use', view: 'stateNote', with: { state: 'BOOKED', label: 'Booked' } });
+      add(d, 'desk-member', { el: 'use', view: 'stateOf', with: { state: '$page.member' } });
+      add(d, 'desk-member', { el: 'p', when: { '$state.open': true }, text: 'Open' });
+    },
+    file: 'web/src/app-gen/views/pages/desk-member.tsx',
+    expect: /^(?=[\s\S]*"Booked: BOOKED")(?=[\s\S]*v\.page\.member\?\.goal)(?=[\s\S]*v\.state\?\.open)/,
+  },
+  {
     name: 'widgets compile to one kit import each, with tokens-only props and the form they bind',
     mutate: (d) => {
       add(d, 'home', { el: 'meter', value: 7, max: 10, label: 'Spots', variant: 'segmented', parts: { fill: 'bg-primary' } });
       add(d, 'home', { el: 'accordion', type: 'multiple', items: [{ title: 'Lockers?', icon: 'Lock', children: ['Yes.'] }] });
     },
     file: 'web/src/app-gen/views/pages/home.tsx',
-    expect: /^(?=[\s\S]*import \{ ElMeter \} from '@\/appkit\/el-meter';)(?=[\s\S]*import \{ ElAccordion \} from '@\/appkit\/el-accordion';)(?=[\s\S]*<ElMeter v=\{v\} value=\{7\} max=\{10\} label=\{"Spots"\} variant="segmented" parts=\{\{"fill":"bg-primary"\}\} mark="[^"]+" \/>)(?=[\s\S]*icon: LockIcon)/,
+    expect: /^(?=[\s\S]*import \{ ElMeter \} from '@\/appkit\/el-meter';)(?=[\s\S]*import \{ ElAccordion \} from '@\/appkit\/el-accordion';)(?=[\s\S]*<ElMeter v=\{v\} value=\{7\} max=\{10\} label=\{"Spots"\} variant="segmented" parts=\{\{"fill":"bg-primary"\}\} studio="[^"]+" \/>)(?=[\s\S]*icon: LockIcon)/,
+  },
+  // A record form's start is one object, each key once: `{ ...own, ...initial }` wrote a key twice when `initial` set a
+  // field with a default (or any field of an edit), which TypeScript refuses (TS2783) — a whole Studio build stopped on it
+  {
+    name: "a new record's form: its `initial` replaces a field's default in one object, each key once",
+    mutate: (d) => add(d, 'desk-classes', { el: 'form', create: 'ClassType', initial: { intensity: 'HIGH' } }),
+    file: 'web/src/app-gen/views/pages/desk-classes.tsx',
+    expect: /initial: \{(?![^}]*\.\.\.)(?![^}]*\bintensity:[^}]*\bintensity:)[^}]*\bintensity: "HIGH"[^}]*\bminutes: 45[^}]*\}/,
+  },
+  {
+    name: "an edit form: its `initial` replaces the record's own value in one object, each key once",
+    mutate: (d) => add(d, 'desk-member', { el: 'form', edit: '$page.member', initial: { firstName: 'Sam' } }),
+    file: 'web/src/app-gen/views/pages/desk-member.tsx',
+    expect: /initial: \{(?![^}]*\.\.\.)(?![^}]*\bfirstName:[^}]*\bfirstName:)[^}]*\bfirstName: "Sam"[^}]*\}/,
   },
   {
     name: 'a search form fills its page\'s typed query, and a list reads it (empty params left out)',
@@ -518,7 +972,7 @@ const valid: Clean[] = [
       });
     },
     file: 'web/src/app-gen/views/pages/my-bookings.tsx',
-    expect: /useViewList\(\{ entity: "Booking", limit: 20, live: 15 \}\)[\s\S]*<ViewScroll mark="[^"]+" className="max-h-64 overflow-y-auto" watch=\{list\.rows\.length\}>/,
+    expect: /useViewList\(\{ entity: "Booking", limit: 20, live: 15 \}\)[\s\S]*<ViewScroll studio="[^"]+" className="max-h-64 overflow-y-auto" watch=\{list\.rows\.length\}>/,
   },
   {
     name: 'a tbody each holds table rows, and its empty slot is a row too',
@@ -551,7 +1005,7 @@ const valid: Clean[] = [
     },
     file: 'web/src/app-gen/views/pages/coaches.tsx',
     expect:
-      /^(?=[\s\S]*<div className="mx-auto max-w-6xl px-6 py-12 grid gap-8">)(?=[\s\S]*<ElPageHeader v=\{v\} title=\{"Coaches"\} eyebrow=\{"The team"\} variant="split" parts=\{\{"eyebrow":"text-primary"\}\} mark="[^"]+" \/>)(?=[\s\S]*className="rounded-2xl border border-border p-6 text-sm text-muted-foreground")/,
+      /^(?=[\s\S]*<div className="mx-auto max-w-6xl px-6 py-12 grid gap-8">)(?=[\s\S]*<ElPageHeader v=\{v\} title=\{"Coaches"\} eyebrow=\{"The team"\} variant="split" parts=\{\{"eyebrow":"text-primary"\}\} studio="[^"]+" \/>)(?=[\s\S]*className="rounded-2xl border border-border p-6 text-sm text-muted-foreground")/,
   },
   {
     name: 'a form with no children draws its own fields, error and submit button',
@@ -563,6 +1017,32 @@ const valid: Clean[] = [
     expect: /<ElFormFields v=\{v\} form=\{f\} fields=\{\[\{ name: "email", kind: "email", label: "Email", required: true \}, \{ name: "password", kind: "password", label: "Password", required: true \}\]\} submit=\{"Sign in"\} \/>/,
   },
   {
+    name: 'a board over a workflow and a gantt over a dated entity compile to their kit elements',
+    mutate: (d) => {
+      add(d, 'desk-today', { el: 'board', source: { entity: 'Booking' }, as: 'b', title: '{$b.className}', due: '$b.sessionStartsAt' });
+      add(d, 'desk-today', { el: 'gantt', source: { entity: 'ClassSession' }, start: 'startsAt', end: 'endsAt', group: 'room' });
+    },
+    file: 'web/src/app-gen/views/pages/desk-today.tsx',
+    expect: /^(?=[\s\S]*import \{ ElBoard \} from '@\/appkit\/el-board';)(?=[\s\S]*<ElBoard v=\{v\})(?=[\s\S]*import \{ ElGantt \} from '@\/appkit\/el-gantt';)/,
+  },
+  {
+    name: 'a "tabbar" frame: the tab bar beside the page, the page padded above it, the frame marked',
+    mutate: (d) => {
+      d.frontend.surfaces.desk.chrome = {
+        frame: 'tabbar',
+        header: [{ el: 'tabBar', variant: 'side', links: [{ label: 'Today', to: 'desk-today', icon: 'Sun' }, { label: 'Schedule', to: 'schedule', icon: 'CalendarDays' }] }, { el: 'headerBar', children: [{ el: 'brand' }, { el: 'breadcrumbs' }] }],
+      };
+    },
+    file: 'web/src/app-gen/views/chrome/desk.tsx',
+    expect: /^(?=[\s\S]*data-frame="tabbar")(?=[\s\S]*<ElTabBar v=\{v\})(?=[\s\S]*pb-\[var\(--frame-bottom,0px\)\])(?=[\s\S]*<ElBreadcrumbs v=\{v\})(?=[\s\S]*md:flex-row)/,
+  },
+  {
+    name: 'nine links in a side menu are fine (only a header row has a limit)',
+    mutate: (d) => d.frontend.surfaces.desk.chrome.header.push({ el: 'sideBar', variant: 'toggle', label: 'Menu', children: [{ el: 'navLinks', variant: 'list', links: LINKS9 }] }),
+    file: 'web/src/app-gen/views/chrome/desk.tsx',
+    expect: /variant="list"/,
+  },
+  {
     name: 'a chrome from data: a site header and footer',
     mutate: (d) => {
       d.frontend.surfaces.site.chrome = {
@@ -571,7 +1051,7 @@ const valid: Clean[] = [
       };
     },
     file: 'web/src/app-gen/views/chrome/site.tsx',
-    expect: /^(?=[\s\S]*<ElSiteHeader v=\{v\} links=\{\[\{ label: "Schedule", to: "\/schedule" \}\]\} actions=\{\[\{ label: "Join", to: "\/join", variant: "primary" \}\]\} theme=\{"bar"\} mark="[^"]+" \/>)(?=[\s\S]*<ElSiteFooter v=\{v\} about=\{"A studio\."\})/,
+    expect: /^(?=[\s\S]*<ElSiteHeader v=\{v\} links=\{\[\{ label: "Schedule", to: "\/schedule" \}\]\} actions=\{\[\{ label: "Join", to: "\/join", variant: "primary" \}\]\} theme=\{"bar"\} studio="[^"]+" \/>)(?=[\s\S]*<ElSiteFooter v=\{v\} about=\{"A studio\."\})/,
   },
   {
     name: "cards and status pills over a list: the state worded by the row's workflow",
@@ -583,7 +1063,7 @@ const valid: Clean[] = [
         children: [{ el: 'card', title: '{$s.title}', subtitle: '{$s.coachName}', image: 'unsplash:1571019613454-1cb2f99b2d8b', children: [{ el: 'status', value: '$s.state' }] }],
       }),
     file: 'web/src/app-gen/views/pages/schedule.tsx',
-    expect: /^(?=[\s\S]*<ElCard v=\{v\} title=\{fmt\.text\(\$s\?\.title\)\} image=\{"unsplash:1571019613454-1cb2f99b2d8b"\} subtitle=\{fmt\.text\(\$s\?\.coachName\)\} mark="[^"]+">)(?=[\s\S]*<ElStatus v=\{v\} value=\{\$s\?\.state\} workflow="sessionFlow" mark="[^"]+" \/>)/,
+    expect: /^(?=[\s\S]*<ElCard v=\{v\} title=\{fmt\.text\(\$s\?\.title\)\} image=\{"unsplash:1571019613454-1cb2f99b2d8b"\} subtitle=\{fmt\.text\(\$s\?\.coachName\)\}(?: variant="\w+")? studio="[^"]+">)(?=[\s\S]*<ElStatus v=\{v\} value=\{\$s\?\.state\} workflow="sessionFlow" studio="[^"]+" \/>)/,
   },
   {
     name: "a wizard step requires what a later step's action needs (not only the next one's)",

@@ -1,0 +1,562 @@
+{
+  "gaps": [
+    {
+      "need": "Contractor are invited by email",
+      "why": "each contractor has a record of their own, and the app can't invite people into a role that has one yet",
+      "closest": "Contractor accounts are set up by the people who run the app"
+    },
+    {
+      "need": "Test C3: Former tenant can't report",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Inactive contractor can't be assigned",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Unconfirmed job highlighted after 7 days",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C36: Only the office invites people",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C37: Tenancy end can't be before start",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C39: Repairs by property report",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C1: Tenant reports a leaking tap",
+      "why": "no route \"me/tenancy\": a person's own row is \"me/contractor\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C4: Tenant sees only their own flat's repairs",
+      "why": "no route \"me/tenancy\": a person's own row is \"me/contractor\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C31: Tenant confirms fixed",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C25: Tenant can't enter a cost",
+      "why": "no route \"me/tenancy\": a person's own row is \"me/contractor\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C14: Another contractor can't start someone else's job",
+      "why": "no route \"me/tenancy\": a person's own row is \"me/contractor\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C24: Tenant never sees costs",
+      "why": "no route \"me/tenancy\": a person's own row is \"me/contractor\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 31,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 907,
+        "error": "MANAGER GET properties: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list RepairRequest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/repair-requests?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list RepairRequest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/repair-requests?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C2",
+        "name": "Tenant can't report for someone else's flat",
+        "ok": false,
+        "ms": 8,
+        "error": "find Tenancy:tenantName=Priya Nair: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Priya%20Nair&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C5",
+        "name": "Contractor sees only their own jobs",
+        "ok": false,
+        "ms": 14,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C13",
+        "name": "Contractor starts a small job",
+        "ok": false,
+        "ms": 4,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C6",
+        "name": "Office sees everything",
+        "ok": false,
+        "ms": 4,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C15",
+        "name": "Contractor submits a quote",
+        "ok": false,
+        "ms": 14,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C7",
+        "name": "Office assigns a contractor",
+        "ok": false,
+        "ms": 7,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C8",
+        "name": "Can't assign without a contractor",
+        "ok": false,
+        "ms": 3,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C16",
+        "name": "Quote needs an amount",
+        "ok": false,
+        "ms": 5,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C26",
+        "name": "Updates visible to tenant unless hidden",
+        "ok": false,
+        "ms": 7,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C9",
+        "name": "Contractor can't assign or reassign",
+        "ok": false,
+        "ms": 6,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C17",
+        "name": "Can't start an unapproved quote above £250",
+        "ok": false,
+        "ms": 4,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C27",
+        "name": "Contractor can't hide an update",
+        "ok": false,
+        "ms": 11,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C11",
+        "name": "Contractor declines a job",
+        "ok": false,
+        "ms": 6,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C18",
+        "name": "Office approves a quote",
+        "ok": false,
+        "ms": 5,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C28",
+        "name": "Emergency goes to the top and alerts the office",
+        "ok": false,
+        "ms": 5,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C12",
+        "name": "Declining needs a note",
+        "ok": false,
+        "ms": 7,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C19",
+        "name": "Office sends a quote back",
+        "ok": false,
+        "ms": 4,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C20",
+        "name": "Exactly £250 needs no approval",
+        "ok": false,
+        "ms": 4,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C30",
+        "name": "Office closes an unconfirmed job",
+        "ok": false,
+        "ms": 6,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C21",
+        "name": "Put on hold and resume",
+        "ok": false,
+        "ms": 6,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C32",
+        "name": "Tenant reopens a repair",
+        "ok": false,
+        "ms": 6,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C22",
+        "name": "Contractor completes a job",
+        "ok": false,
+        "ms": 4,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C23",
+        "name": "Completing needs a note",
+        "ok": false,
+        "ms": 5,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C33",
+        "name": "Tenant cancels before work starts",
+        "ok": false,
+        "ms": 7,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C34",
+        "name": "Cancelled is final",
+        "ok": false,
+        "ms": 4,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C35",
+        "name": "Contractor can't post on someone else's job",
+        "ok": false,
+        "ms": 6,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C38",
+        "name": "Negative final cost refused",
+        "ok": false,
+        "ms": 5,
+        "error": "find RepairRequest:title=Leaking bathroom tap: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/repair-requests?q=Leaking%20bathroom%20tap&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C40",
+        "name": "Visit scheduled",
+        "ok": false,
+        "ms": 5,
+        "error": "find RepairRequest:title=Leaking bathroom tap: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/repair-requests?q=Leaking%20bathroom%20tap&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-17T17:32:19.985Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: MANAGER GET properties: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list RepairRequest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/repair-requests?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list RepairRequest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/repair-requests?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Tenant can't report for someone else's flat\" failed: find Tenancy:tenantName=Priya Nair: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Priya%20Nair&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Contractor sees only their own jobs\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Contractor starts a small job\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Office sees everything\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Contractor submits a quote\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Office assigns a contractor\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Can't assign without a contractor\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Quote needs an amount\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Updates visible to tenant unless hidden\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Contractor can't assign or reassign\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Can't start an unapproved quote above £250\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Contractor can't hide an update\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Contractor declines a job\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Office approves a quote\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Emergency goes to the top and alerts the office\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Declining needs a note\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Office sends a quote back\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Exactly £250 needs no approval\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Office closes an unconfirmed job\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Put on hold and resume\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Tenant reopens a repair\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Contractor completes a job\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Completing needs a note\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"Tenant cancels before work starts\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C34",
+      "message": "The test \"Cancelled is final\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C35",
+      "message": "The test \"Contractor can't post on someone else's job\" failed: find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/tenancies?q=Daniel%20Reyes&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C38",
+      "message": "The test \"Negative final cost refused\" failed: find RepairRequest:title=Leaking bathroom tap: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/repair-requests?q=Leaking%20bathroom%20tap&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C40",
+      "message": "The test \"Visit scheduled\" failed: find RepairRequest:title=Leaking bathroom tap: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/fixtrackflats/repair-requests?q=Leaking%20bathroom%20tap&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "fixtrackflats",
+    "database": "fixtrackflats_proof_mwkz2dp7rs",
+    "passed": 0,
+    "failed": 13,
+    "results": [
+      {
+        "id": "C13",
+        "name": "Contractor starts a small job",
+        "ok": false,
+        "ms": 764,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "Office sees everything",
+        "ok": false,
+        "ms": 16,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Contractor submits a quote",
+        "ok": false,
+        "ms": 24,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C7",
+        "name": "Office assigns a contractor",
+        "ok": false,
+        "ms": 19,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C26",
+        "name": "Updates visible to tenant unless hidden",
+        "ok": false,
+        "ms": 211,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Contractor declines a job",
+        "ok": false,
+        "ms": 17,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Office approves a quote",
+        "ok": false,
+        "ms": 14,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C28",
+        "name": "Emergency goes to the top and alerts the office",
+        "ok": false,
+        "ms": 8,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Office sends a quote back",
+        "ok": false,
+        "ms": 13,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Put on hold and resume",
+        "ok": false,
+        "ms": 13,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C32",
+        "name": "Tenant reopens a repair",
+        "ok": false,
+        "ms": 12,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Contractor completes a job",
+        "ok": false,
+        "ms": 12,
+        "error": "find Tenancy:tenantName=Daniel Reyes: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C40",
+        "name": "Visit scheduled",
+        "ok": false,
+        "ms": 11,
+        "error": "find RepairRequest:title=Leaking bathroom tap: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  }
+}

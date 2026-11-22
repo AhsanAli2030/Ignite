@@ -525,8 +525,11 @@ describe('the job view and the change request', () => {
     const buildJob = {
       findFirst: async (q: { where: { kind?: string; status?: unknown }; select?: unknown }) => (q.where.kind === 'BUILD' ? build : q.where.status ? null : q.select ? { number: 1 } : build),
       create: async ({ data }: { data: Record<string, unknown> }) => { made.push(data); return { ...row(data.assets ?? null), ...data, id: 'j2', createdAt: new Date() }; },
+      // the ports' own checks: the one build there is, and no other project on its ports
+      count: async (q: { where: { kind?: string } }) => (q.where.kind === 'BUILD' ? 1 : 0),
     };
-    return { made, prisma: { buildJob } };
+    // a website's change asks its brief which parts of the kit it was planned with: none here
+    return { made, prisma: { buildJob, brief: { findFirst: async () => null } } };
   };
   const projects = (kind: 'APP' | 'SITE') => ({ find: async () => ({ id: 'p1', slug: 'harbour', kind }), touch: async () => undefined });
   const asks = (kind: 'APP' | 'SITE', p: ReturnType<typeof prisma>, extra?: unknown) =>

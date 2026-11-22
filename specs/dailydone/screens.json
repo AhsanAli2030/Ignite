@@ -1,0 +1,80 @@
+{
+  "pages": [
+    {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "kind": "auth", "about": "Sign-in page for the owner; the app's front door. No sign-up."},
+    {"id": "today", "surface": "app", "path": "/app/today", "title": "Today", "kind": "dashboard", "entity": "Task", "about": "The day plan: overdue tasks first, then tasks due today, each with a one-tap Mark done and a quick-add box; done tasks tick off and can be reopened.", "custom": true},
+    {"id": "tomorrow", "surface": "app", "path": "/app/tomorrow", "title": "Tomorrow", "kind": "list", "entity": "Task", "about": "Open tasks due tomorrow, to plan ahead; tick off or open one.", "lead": "What is already lined up for tomorrow", "empty": "Nothing is due tomorrow. Add a task to get ahead."},
+    {"id": "week", "surface": "app", "path": "/app/week", "title": "This week", "kind": "dashboard", "entity": "Task", "about": "The next seven days laid out day by day with the open tasks due on each, so the owner can balance the week.", "custom": true},
+    {"id": "calendar", "surface": "app", "path": "/app/calendar", "title": "Calendar", "kind": "dashboard", "entity": "Task", "about": "A month calendar of tasks by due date; pick a day to see and add its tasks.", "custom": true},
+    {"id": "tasks", "surface": "app", "path": "/app/tasks", "title": "All tasks", "kind": "list", "entity": "Task", "about": "Every task, filterable by status, priority, category and due date, searchable by title; each row shows its repeat rule through the recurring editor, where a repeat (every day, every Mon and Wed) can be set; one-tap done.", "lead": "Every task you have, open or done", "empty": "No tasks yet. Add your first one.", "custom": true, "components": ["recurringEditor"]},
+    {"id": "overdue", "surface": "app", "path": "/app/overdue", "title": "Overdue", "kind": "list", "entity": "Task", "about": "Open tasks whose due date has passed, oldest first, with Mark done.", "lead": "Tasks that slipped past their day", "empty": "Nothing overdue. You are on top of it."},
+    {"id": "upcoming", "surface": "app", "path": "/app/upcoming", "title": "Upcoming", "kind": "list", "entity": "Task", "about": "Open tasks due after today, soonest first.", "lead": "What is coming up", "empty": "Nothing coming up. Plan something ahead."},
+    {"id": "no-date", "surface": "app", "path": "/app/someday", "title": "Someday", "kind": "list", "entity": "Task", "about": "Open tasks with no due date, to schedule when ready.", "lead": "Tasks waiting for a day", "empty": "No undated tasks."},
+    {"id": "high-priority", "surface": "app", "path": "/app/high-priority", "title": "High priority", "kind": "list", "entity": "Task", "about": "Open tasks marked High priority, soonest due first.", "lead": "The tasks that matter most", "empty": "No high-priority tasks open."},
+    {"id": "priority-board", "surface": "app", "path": "/app/board", "title": "Priority board", "kind": "dashboard", "entity": "Task", "about": "Open tasks in three columns, High, Normal and Low; change a task's priority and mark it done from its card.", "custom": true},
+    {"id": "repeating", "surface": "app", "path": "/app/repeating", "title": "Repeating tasks", "kind": "list", "entity": "Task", "about": "Tasks that repeat, with their repeat rule and next due date.", "lead": "Routines that come back on their own", "empty": "No repeating tasks. Set a repeat on a task to see it here."},
+    {"id": "recent", "surface": "app", "path": "/app/recent", "title": "Recently added", "kind": "list", "entity": "Task", "about": "Tasks in the order they were added, newest first.", "lead": "Latest additions", "empty": "Nothing added yet."},
+    {"id": "done", "surface": "app", "path": "/app/done", "title": "Done", "kind": "list", "entity": "Task", "about": "Completed tasks, latest completion first, with completion time and Reopen.", "lead": "Everything you have ticked off", "empty": "Nothing done yet. Finish a task and it lands here."},
+    {"id": "by-category", "surface": "app", "path": "/app/by-category", "title": "By category", "kind": "dashboard", "entity": "Task", "about": "Open tasks grouped under each category, with counts and uncategorised tasks last.", "custom": true},
+    {"id": "task-new", "surface": "app", "path": "/app/tasks/new", "title": "New task", "kind": "form", "entity": "Task", "about": "Create a task: title, notes, category, due date, priority and repeat rule.", "lead": "Add something to do"},
+    {"id": "task-detail", "surface": "app", "path": "/app/tasks/[id]", "title": "Task", "kind": "record", "entity": "Task", "about": "One task with its notes, category, due date, priority, repeat rule and completion time; Mark done or Reopen, edit, delete.", "lead": "Everything about this task"},
+    {"id": "task-edit", "surface": "app", "path": "/app/tasks/[id]/edit", "title": "Edit task", "kind": "form", "entity": "Task", "about": "Change a task's title, notes, category, due date, priority or repeat.", "lead": "Update this task"},
+    {"id": "categories", "surface": "app", "path": "/app/categories", "title": "Categories", "kind": "list", "entity": "Category", "about": "The owner's categories with colour; open or add one.", "lead": "Groups for your tasks", "empty": "No categories yet. Add one such as Home or Work."},
+    {"id": "category-new", "surface": "app", "path": "/app/categories/new", "title": "New category", "kind": "form", "entity": "Category", "about": "Create a category with a name and colour.", "lead": "Add a group for tasks"},
+    {"id": "category-detail", "surface": "app", "path": "/app/categories/[id]", "title": "Category", "kind": "record", "entity": "Category", "about": "One category with its colour; edit or delete it.", "lead": "A group of tasks"},
+    {"id": "category-edit", "surface": "app", "path": "/app/categories/[id]/edit", "title": "Edit category", "kind": "form", "entity": "Category", "about": "Rename a category or change its colour.", "lead": "Update this category"},
+    {"id": "inbox", "surface": "app", "path": "/app/notifications", "title": "Notifications", "kind": "inbox", "about": "The 07:00 morning summaries of tasks due today and overdue, newest first, read or unread."},
+    {"id": "profile", "surface": "app", "path": "/app/profile", "title": "Your account", "kind": "settings", "about": "Account settings: password, email, two-step sign-in, closing the account, and signed-in sessions.", "lead": "Your sign-in and security"}
+  ],
+  "surfaces": {"entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in"}, "app": {
+    "layout": "console",
+    "access": "OWNER",
+    "basePath": "/app",
+    "home": "today",
+    "menu": "app"
+  }},
+  "navbar": {"account": {
+    "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "ListChecks"}],
+    "byRole": {"OWNER": [{"label": "Your account", "page": "profile", "icon": "KeyRound"}]}
+  }},
+  "footer": {"note": "DailyDone · your day, ticked off"},
+  "menus": {"app": [
+    {"label": "Plan", "items": [
+      {"label": "Today", "page": "today", "icon": "Sun"},
+      {"label": "This week", "page": "week", "icon": "CalendarRange"},
+      {"label": "Calendar", "page": "calendar", "icon": "CalendarDays"},
+      {"label": "All tasks", "page": "tasks", "icon": "ListTodo"},
+      {"label": "Overdue", "page": "overdue", "icon": "AlarmClock", "badge": {"entity": "Task", "states": ["OPEN"]}},
+      {"label": "Categories", "page": "categories", "icon": "Tags"},
+      {"label": "Done", "page": "done", "icon": "CheckCheck"},
+      {"label": "Notifications", "page": "inbox", "icon": "Bell", "badge": "unread"}
+    ]}
+  ]},
+  "labels": {
+    "entities": {"Task": {"name": "Task", "plural": "Tasks", "icon": "ListTodo"}, "Category": {"name": "Category", "plural": "Categories", "icon": "Tags"}},
+    "states": {"taskFlow": {
+      "OPEN": {"text": "To do", "tone": "info", "icon": "Circle"},
+      "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}
+    }},
+    "enums": {"Task.priority": {
+      "LOW": {"text": "Low", "icon": "ArrowDown"},
+      "NORMAL": {"text": "Normal", "icon": "Minus"},
+      "HIGH": {"text": "High", "icon": "ArrowUp"}
+    }},
+    "fields": {"Task.dueDate": "Due date", "Task.repeat": "Repeats", "Task.completedAt": "Completed at", "Task.title": "Task"}
+  },
+  "auth": {"signInPage": "sign-in", "landing": {"OWNER": "today"}},
+  "entities": {
+    "Task": {"api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"}, "ui": {
+      "list": ["title", "dueDate", "priority", "category", "state"],
+      "form": ["title", "notes", "category", "dueDate", "priority", "repeat"],
+      "search": ["title", "notes"],
+      "dateField": "dueDate",
+      "filters": {"dueFrom": {"field": "dueDate", "op": "gte"}, "dueTo": {"field": "dueDate", "op": "lte"}}
+    }},
+    "Category": {"api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"}, "ui": {
+      "list": ["name", "color"],
+      "form": ["name", "color"],
+      "search": ["name"]
+    }}
+  }
+}

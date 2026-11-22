@@ -1,0 +1,341 @@
+{
+  "gaps": [
+    {
+      "need": "Test C2: Included plan hours are used first",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C4: Price is fixed when booked",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Monthly draft invoice",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Invoice numbers are unique",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Overdue only after the due date",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Only drafts can be changed",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Front desk can't change prices or staff",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Manager needs two-factor",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C37: Front desk told of new requests",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: Desk occupancy for a day",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C39: Room occupancy for a day",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C40: Revenue by month",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C42: Manager invites front desk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 31,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 1361,
+        "error": "MEMBER GET plans: expected 200, got 401"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 0,
+        "error": "list Booking: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 210
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 100
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C27",
+        "name": "Only the manager issues",
+        "ok": false,
+        "ms": 8,
+        "error": "find Invoice:id=seed-invoice-4: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C28",
+        "name": "Voiding needs a note",
+        "ok": false,
+        "ms": 5,
+        "error": "find Invoice:id=seed-invoice-2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C3",
+        "name": "Part-hours are charged pro rata",
+        "ok": false,
+        "ms": 104,
+        "error": "find Room:name=Irwell Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C29",
+        "name": "Front desk records a payment",
+        "ok": false,
+        "ms": 4,
+        "error": "find Invoice:id=seed-invoice-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Booking that ends before it starts is refused",
+        "ok": false,
+        "ms": 101,
+        "error": "find Room:name=Irwell Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C32",
+        "name": "Members see only their own",
+        "ok": false,
+        "ms": 205,
+        "error": "find Room:name=Cotton Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "Booking in the past is refused",
+        "ok": false,
+        "ms": 99,
+        "error": "find Room:name=Irwell Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C7",
+        "name": "Room booking without a room is refused",
+        "ok": false,
+        "ms": 102,
+        "error": "step 1 (bookRoom): expected 400, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C33",
+        "name": "Members can't confirm; front desk does",
+        "ok": false,
+        "ms": 104,
+        "error": "find Room:name=Cotton Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C36",
+        "name": "Member signs up",
+        "ok": false,
+        "ms": 124,
+        "error": "step 1 (GET me/member): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C8",
+        "name": "Desk booked for one day, free of charge",
+        "ok": false,
+        "ms": 114,
+        "error": "find Desk:code=DES-1003: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C9",
+        "name": "Overlapping room booking is refused",
+        "ok": false,
+        "ms": 212,
+        "error": "find Room:name=Canal Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Second desk on the same day is refused",
+        "ok": false,
+        "ms": 103,
+        "error": "find Desk:code=DES-1001: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Cancelled booking frees the slot",
+        "ok": false,
+        "ms": 219,
+        "error": "find Room:name=Ancoats Loft: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Room capacity is shown, not checked",
+        "ok": false,
+        "ms": 108,
+        "error": "find Room:name=Cotton Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Same desk twice on one day is refused",
+        "ok": false,
+        "ms": 224,
+        "error": "find Desk:code=DES-1003: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Member cancels in good time",
+        "ok": false,
+        "ms": 105,
+        "error": "find Room:name=Cotton Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C16",
+        "name": "Member cancels exactly 2 hours before",
+        "ok": false,
+        "ms": 120,
+        "error": "find Room:name=Canal Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Third future room booking is refused",
+        "ok": false,
+        "ms": 114,
+        "error": "find Room:name=Cotton Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Check-in for another day is refused",
+        "ok": false,
+        "ms": 286,
+        "error": "find Room:name=Irwell Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C41",
+        "name": "Member can't book for someone else",
+        "ok": false,
+        "ms": 112,
+        "error": "step 1 (GET me/member): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C18",
+        "name": "No-show only after 15 minutes",
+        "ok": false,
+        "ms": 122,
+        "error": "find Room:name=Ancoats Loft: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Checked-in booking can't be a no-show",
+        "ok": false,
+        "ms": 105,
+        "error": "find Room:name=Cotton Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Final bookings can't move",
+        "ok": false,
+        "ms": 452,
+        "error": "find Room:name=Cotton Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C20",
+        "name": "Check-in records the arrival time",
+        "ok": false,
+        "ms": 105,
+        "error": "find Room:name=Canal Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C25",
+        "name": "No duplicate monthly invoice",
+        "ok": true,
+        "ms": 13
+      },
+      {
+        "id": "C1",
+        "name": "Member books a room and is priced at the hourly rate",
+        "ok": false,
+        "ms": 135,
+        "error": "find Room:name=Irwell Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C17",
+        "name": "Late member cancellation is refused but front desk can cancel",
+        "ok": false,
+        "ms": 108,
+        "error": "find Room:name=Cotton Room: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C24",
+        "name": "Member with no plan and no rooms",
+        "ok": false,
+        "ms": 112,
+        "error": "step 1 (GET me/member): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      }
+    ]
+  },
+  "at": "2026-11-17T17:50:24.160Z"
+}

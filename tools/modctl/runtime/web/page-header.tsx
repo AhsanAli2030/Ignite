@@ -10,6 +10,9 @@ import type { ActionLink, PageHeaderSpec, PageSpec } from './types';
 import { Icon } from './ui';
 import { t } from './text';
 
+/** A page id as words: "job-detail" → "Job detail". */
+const plainName = (id: string) => id.replace(/[-_]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+
 /** Home → parent list page → this page, derived from the surface's page paths (no manifest wiring). */
 export function crumbsFor(page: PageSpec, title: string): { label: string; href?: string }[] {
   const surface = SPEC.surfaces[page.surface];
@@ -19,18 +22,19 @@ export function crumbsFor(page: PageSpec, title: string): { label: string; href?
   const parent = Object.values(SPEC.pages)
     .filter((p) => p.surface === page.surface && p.id !== page.id && p.id !== home?.id && !p.path.includes('[') && page.path.startsWith(`${p.path}/`))
     .sort((a, b) => b.path.length - a.path.length)[0];
-  if (parent) out.push({ label: parent.title, href: pathFor(parent.id) });
+  // a parent whose title is filled from its record ("{$page.job.reference}") has no record here: its plain name instead
+  if (parent) out.push({ label: parent.title.includes('{') ? plainName(parent.id) : parent.title, href: pathFor(parent.id) });
   out.push({ label: title });
   return out;
 }
 
-/** `mark` is the header's address in the manifest (`pages/<id>/header`): action `i` is marked `<mark>/actions/<i>`. */
-export function HeaderActions({ actions, mark, className }: { actions?: ActionLink[]; mark?: string; className?: string }) {
+/** `studio` is the header's address in the manifest (`pages/<id>/header`): action `i` is marked `<studio>/actions/<i>`. */
+export function HeaderActions({ actions, studio, className }: { actions?: ActionLink[]; studio?: string; className?: string }) {
   if (!actions?.length) return null;
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
       {actions.map((a, i) => (
-        <Button key={a.label} asChild data-studio={mark && `${mark}/actions/${i}`} size="sm" variant={a.variant === 'outline' ? 'outline' : a.variant === 'ghost' ? 'ghost' : i === 0 ? 'default' : 'outline'} className="gap-1.5">
+        <Button key={a.label} asChild data-studio={studio && `${studio}/actions/${i}`} size="sm" variant={a.variant === 'outline' ? 'outline' : a.variant === 'ghost' ? 'ghost' : i === 0 ? 'default' : 'outline'} className="gap-1.5">
           <Link href={pathFor(a.page, {}, a.query)}>
             {a.icon && <Icon name={a.icon} />}
             {a.label}
@@ -78,7 +82,7 @@ export function PageHeader({ title, subtitle, header, page, className }: { title
           </div>
         </div>
       </div>
-      <HeaderActions actions={header?.actions} mark={page && `pages/${page.id}/header`} />
+      <HeaderActions actions={header?.actions} studio={page && `pages/${page.id}/header`} />
     </div>
   );
 }

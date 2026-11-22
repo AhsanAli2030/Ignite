@@ -26,15 +26,21 @@ export function readSpecModel(slug: string, specs = SPECS) {
   const users = (read(path.join(root, 'seed', 'users.json'))?.users ?? []) as { email: string; password: string; role: string; firstName: string; lastName: string }[];
   const catalog = (read(path.join(root, 'seed', 'catalog.json')) ?? {}) as Record<string, unknown[]>;
   const counts = Object.fromEntries(Object.entries(catalog).filter(([k, v]) => k !== '$schema' && Array.isArray(v)).map(([k, v]) => [k, v.length]));
-  const look = read(path.join(root, 'look.json')) as { seed?: Record<string, string>; summary?: string; fromPerson?: boolean; facets?: { key: string; text: string }[] } | null;
+  const look = read(path.join(root, 'look.json')) as { seed?: Record<string, string>; summary?: string; fromPerson?: boolean; facets?: { key: string; text: string }[]; source?: { kind: 'reused' | 'new'; text: string }; library?: { id: string }; sharedLibrary?: { saved: boolean; text: string } } | null;
   return {
     roles: m?.backend?.roles ?? [],
     entities: m?.backend?.entities ?? [],
     workflows,
     hasFrontend: !!m?.frontend,
+    // what decides the built-in tables beyond entities and workflows: chat, and notifications shown on a page
+    chat: !!m?.backend?.chat,
+    ui: m?.frontend ? { navbar: m.frontend.navbar ?? null, pages: m.frontend.pages ?? null, views: m.frontend.views ?? null } : null,
     // the app's look (chosen in the Spec stage, or by an older build) and the direction it was drawn from
     look: m?.frontend?.design ? designTokens(m.frontend.design, m.frontend.theme, familiesOf()) : null,
     lookDirection: look?.summary ?? null,
+    // where the design came from, and whether it joined the shared library (a build from before these were recorded says less)
+    designSource: look?.source ?? (look?.library ? { kind: 'reused' as const, text: 'Reused a saved design.' } : look?.seed ? { kind: 'new' as const, text: 'New design, made for this app.' } : null),
+    sharedLibrary: look?.sharedLibrary ?? null,
     // the direction facet by facet (the person's own words first, when they described the look)
     direction: look?.seed ? { summary: look.summary ?? '', fromPerson: !!look.fromPerson, facets: look.facets ?? Object.entries(look.seed).map(([key, text]) => ({ key, text })) } : null,
     // every page and the way around them, as the screens agent planned them (and the app has them now)

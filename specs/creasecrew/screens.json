@@ -1,0 +1,2211 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Typographic sign-in: one large statement headline about the Saturday XI, the form beneath, stumps mark, link to join for players.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-statement",
+            "title": "Saturday's XI starts here",
+            "intent": "A large typographic statement about the Saturday XI with the stumps mark, setting the tone before sign-in."
+          },
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Member enters email and password to sign in and land on their own home.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "email"
+              ]
+            },
+            "links": [
+              "join"
+            ]
+          },
+          {
+            "id": "sign-in-join",
+            "title": "New to the club?",
+            "intent": "Players without an account are pointed to join.",
+            "links": [
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the club",
+      "kind": "auth",
+      "about": "Player self sign-up: name, email, password, playing role; creates the player's profile.",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Join the club",
+            "intent": "A new player fills in their name, email, password and playing role to create their profile.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "playingRole"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "player-home"
+            ]
+          },
+          {
+            "id": "join-existing",
+            "title": "Already a member?",
+            "intent": "Existing members go back to sign in.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "captain-dashboard",
+      "surface": "captain",
+      "path": "/captain",
+      "title": "Club overview",
+      "roles": "CAPTAIN",
+      "kind": "dashboard",
+      "about": "Search over matches and players on top, the next fixture as a wide card with reply over-strip, then a board of matches by state (Scheduled, Squad named, Live) and compact rows of fixtures without a published squad and players who haven't replied.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find",
+            "title": "Find a match or player",
+            "intent": "Search across matches and players and jump straight to one.",
+            "links": [
+              "captain-matches",
+              "captain-players"
+            ]
+          },
+          {
+            "id": "next-fixture",
+            "title": "Next fixture",
+            "intent": "See the coming match with how many players have replied, and open it to name the squad.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "opponent",
+                "venue",
+                "startsAt",
+                "format",
+                "homeAway",
+                "state"
+              ],
+              "filter": "the next upcoming match that is not cancelled or completed, soonest first"
+            },
+            "actions": [
+              "nameSquad"
+            ],
+            "links": [
+              "captain-match",
+              "captain-squad"
+            ]
+          },
+          {
+            "id": "match-board",
+            "title": "Matches by state",
+            "intent": "Scan matches grouped as Scheduled, Squad named and Live, and open one.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "opponent",
+                "startsAt",
+                "venue",
+                "format",
+                "homeAway"
+              ],
+              "filter": "matches that are scheduled, squad named or live, grouped by state, by start time"
+            },
+            "actions": [
+              "startMatch"
+            ],
+            "links": [
+              "captain-match",
+              "captain-matches",
+              "captain-match-new"
+            ]
+          },
+          {
+            "id": "no-squad",
+            "title": "Fixtures without a published squad",
+            "intent": "Spot upcoming fixtures still needing a squad and go pick one.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "opponent",
+                "startsAt",
+                "venue"
+              ],
+              "filter": "scheduled matches with no squad named, soonest first"
+            },
+            "actions": [
+              "nameSquad"
+            ],
+            "links": [
+              "captain-squad",
+              "captain-match"
+            ]
+          },
+          {
+            "id": "awaiting-replies",
+            "title": "Players yet to reply",
+            "intent": "See which players haven't given an availability answer for the next fixture.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "displayName",
+                "playingRole",
+                "email",
+                "phone"
+              ],
+              "filter": "players with no availability answer for the next upcoming match, by name"
+            },
+            "links": [
+              "captain-player",
+              "captain-availability"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "captain-matches",
+      "surface": "captain",
+      "path": "/captain/matches",
+      "title": "Fixtures",
+      "roles": "CAPTAIN",
+      "kind": "list",
+      "entity": "Match",
+      "about": "All matches with date, opponent, venue, state and result; filter by state, format, home or away, result; search by opponent; open one or add a fixture",
+      "lead": "Every fixture, past and to come.",
+      "empty": "No fixtures yet. Add the first match to start collecting availability."
+    },
+    {
+      "id": "captain-match-new",
+      "surface": "captain",
+      "path": "/captain/matches/new",
+      "title": "New fixture",
+      "roles": "CAPTAIN",
+      "kind": "form",
+      "entity": "Match",
+      "about": "Create a match: opponent, venue, start, format, home or away.",
+      "lead": "Set up a match and players can start saying if they're available."
+    },
+    {
+      "id": "captain-match",
+      "surface": "captain",
+      "path": "/captain/matches/[id]",
+      "title": "·",
+      "roles": "CAPTAIN",
+      "kind": "record",
+      "entity": "Match",
+      "about": "Match history as a dashed timeline: scheduled, availability in, squad named, live, completed. Shows availability replies, the Playing XI in batting order with reserves, scorecards; actions on their step: Publish squad, Start scoring, Complete match (needs result), Cancel match (needs note).",
+      "lead": "Everything about this fixture, from replies to the result.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "match-timeline",
+            "title": "Match history",
+            "intent": "Follow the match through scheduled, availability in, squad named, live and completed, and make each step's move where it falls.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "reference",
+                "opponent",
+                "venue",
+                "startsAt",
+                "format",
+                "homeAway",
+                "state",
+                "squadNamedAt",
+                "liveAt",
+                "completedAt",
+                "cancelledAt",
+                "result",
+                "stateNote"
+              ]
+            },
+            "actions": [
+              "nameSquad",
+              "startMatch",
+              "complete",
+              "cancel"
+            ],
+            "links": [
+              "captain-match-edit",
+              "captain-squad",
+              "live-scoring",
+              "captain-matches"
+            ]
+          },
+          {
+            "id": "availability-replies",
+            "title": "Availability replies",
+            "intent": "Read who is available, maybe or unavailable for this match.",
+            "shows": {
+              "entity": "Availability",
+              "fields": [
+                "player.displayName",
+                "answer",
+                "note"
+              ],
+              "filter": "this match's answers, by answer then player name"
+            },
+            "links": [
+              "captain-availability",
+              "captain-player"
+            ]
+          },
+          {
+            "id": "squad",
+            "title": "Playing XI and reserves",
+            "intent": "Review the named squad in batting order, with reserves after, and change it if needed.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "battingOrder",
+                "player.displayName",
+                "place",
+                "captaincy"
+              ],
+              "filter": "this match's picks, Playing XI by batting order then reserves"
+            },
+            "links": [
+              "captain-squad",
+              "captain-selections"
+            ]
+          },
+          {
+            "id": "scorecards",
+            "title": "Scorecards",
+            "intent": "Read each player's runs, wickets and catches once the match is played.",
+            "shows": {
+              "entity": "Performance",
+              "fields": [
+                "player.displayName",
+                "runs",
+                "ballsFaced",
+                "wickets",
+                "oversBowled",
+                "runsConceded",
+                "catches"
+              ],
+              "filter": "this match's performances, by player name"
+            },
+            "links": [
+              "captain-scorecards",
+              "captain-scorecard-new",
+              "captain-balls"
+            ]
+          },
+          {
+            "id": "match-report",
+            "title": "Result and report",
+            "intent": "Read the result and match report, and edit them.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "result",
+                "report"
+              ]
+            },
+            "links": [
+              "captain-match-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "captain-match-edit",
+      "surface": "captain",
+      "path": "/captain/matches/[id]/edit",
+      "title": "Edit fixture",
+      "roles": "CAPTAIN",
+      "kind": "form",
+      "entity": "Match",
+      "about": "Change a match's details, record the result and write the match report.",
+      "lead": "Change the details, result or report of this match."
+    },
+    {
+      "id": "captain-squad",
+      "surface": "captain",
+      "path": "/captain/matches/[id]/squad",
+      "title": "Pick the squad",
+      "roles": "CAPTAIN",
+      "kind": "form",
+      "entity": "Selection",
+      "about": "Pick squad for one match: players listed with their availability answer, add each as Playing XI or Reserve, set batting order 1 to 11 and duty (captain, vice-captain, wicketkeeper), remove picks, then publish the squad.",
+      "lead": "Choose who plays, in what order, with each player's reply beside them.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "match-summary",
+            "title": "The match",
+            "intent": "Remind the captain which fixture the squad is for.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "opponent",
+                "venue",
+                "startsAt",
+                "format",
+                "homeAway",
+                "state"
+              ]
+            },
+            "links": [
+              "captain-match"
+            ]
+          },
+          {
+            "id": "players-and-answers",
+            "title": "Players and their answers",
+            "intent": "Go through every player with their availability answer and add each as Playing XI or Reserve.",
+            "shows": {
+              "entity": "Availability",
+              "fields": [
+                "player.displayName",
+                "player.playingRole",
+                "answer",
+                "note"
+              ],
+              "filter": "every player for this match, available first, then maybe, then unavailable or no reply"
+            },
+            "links": [
+              "captain-player",
+              "captain-availability"
+            ]
+          },
+          {
+            "id": "picks",
+            "title": "Picked squad",
+            "intent": "Set place, batting order 1 to 11 and duty for each pick, and remove picks.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "player.displayName",
+                "place",
+                "battingOrder",
+                "captaincy"
+              ],
+              "filter": "this match's picks, Playing XI by batting order then reserves"
+            }
+          },
+          {
+            "id": "publish",
+            "title": "Publish squad",
+            "intent": "Publish the squad once at least one player is selected.",
+            "actions": [
+              "nameSquad"
+            ],
+            "links": [
+              "captain-match"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "captain-availability",
+      "surface": "captain",
+      "path": "/captain/availability",
+      "title": "Availability",
+      "roles": "CAPTAIN",
+      "kind": "list",
+      "entity": "Availability",
+      "about": "Who can play which match: filter by match and answer, search by player.",
+      "lead": "Who has said they can play, who maybe, who can't.",
+      "empty": "Nobody has replied yet. Replies appear here as players answer."
+    },
+    {
+      "id": "captain-selections",
+      "surface": "captain",
+      "path": "/captain/squads",
+      "title": "Squads",
+      "roles": "CAPTAIN",
+      "kind": "list",
+      "entity": "Selection",
+      "about": "Who is picked for each match, with place, batting order and duty; filter by match and place.",
+      "lead": "The squad for every match.",
+      "empty": "No squads picked yet. Open a fixture and pick the squad."
+    },
+    {
+      "id": "captain-players",
+      "surface": "captain",
+      "path": "/captain/players",
+      "title": "Players",
+      "roles": "CAPTAIN",
+      "kind": "list",
+      "entity": "PlayerProfile",
+      "about": "The club's players with playing role, styles and season runs, wickets, matches; filter by role, search by name.",
+      "lead": "Everyone in the club and their season so far.",
+      "empty": "No players yet. Players join themselves from the sign-in page."
+    },
+    {
+      "id": "captain-player",
+      "surface": "captain",
+      "path": "/captain/players/[id]",
+      "title": "Player",
+      "roles": "CAPTAIN",
+      "kind": "record",
+      "entity": "PlayerProfile",
+      "about": "One player: style, contact, season totals, their availability answers, selections and match performances.",
+      "lead": "A player's profile, form and history."
+    },
+    {
+      "id": "captain-scorecards",
+      "surface": "captain",
+      "path": "/captain/scorecards",
+      "title": "Scorecards",
+      "roles": "CAPTAIN",
+      "kind": "list",
+      "entity": "Performance",
+      "about": "Runs, wickets and catches per player per match with right-aligned figures; filter by match.",
+      "lead": "How every player did, match by match.",
+      "empty": "No scorecards yet. Add them once a match is played."
+    },
+    {
+      "id": "captain-scorecard-new",
+      "surface": "captain",
+      "path": "/captain/scorecards/new",
+      "title": "Add scorecard line",
+      "roles": "CAPTAIN",
+      "kind": "form",
+      "entity": "Performance",
+      "about": "Record one player's runs, balls, wickets, overs, runs conceded and catches for a match.",
+      "lead": "Enter how one player did in one match."
+    },
+    {
+      "id": "captain-balls",
+      "surface": "captain",
+      "path": "/captain/balls",
+      "title": "Ball by ball",
+      "roles": "CAPTAIN",
+      "kind": "list",
+      "entity": "Ball",
+      "about": "Every delivery of a match in order: innings, over, batter, bowler, runs, extras, wickets; filter by match and innings.",
+      "lead": "Each delivery, in the order it was bowled.",
+      "empty": "No balls scored yet. They appear once the scorer starts a match."
+    },
+    {
+      "id": "captain-people",
+      "surface": "captain",
+      "path": "/captain/people",
+      "title": "People",
+      "roles": "CAPTAIN",
+      "kind": "content",
+      "about": "Club accounts and invitations: invite scorers and coaches, see who has joined.",
+      "lead": "Who has an account and who is invited.",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "invite-member",
+            "title": "Invite a scorer or coach",
+            "intent": "The captain invites a scorer or coach to join the club by email."
+          },
+          {
+            "id": "club-accounts",
+            "title": "Who has joined",
+            "intent": "The captain sees club accounts and their playing details, and who has joined.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone",
+                "playingRole"
+              ],
+              "filter": "all club players, by name"
+            },
+            "links": [
+              "captain-players",
+              "captain-player"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "captain-settings",
+      "surface": "captain",
+      "path": "/captain/settings",
+      "title": "Account settings",
+      "roles": "CAPTAIN",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, signed-in devices and closing the account.",
+      "lead": "Your sign-in and security.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-password",
+            "title": "Password and email",
+            "intent": "The captain changes their sign-in password and the email address on their account.",
+            "links": []
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "The captain turns two-step sign-in on or off to protect the club account."
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "The captain reviews the devices signed in to their account and signs out any they don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close account",
+            "intent": "The captain closes their account after confirming."
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-home",
+      "surface": "player",
+      "path": "/me",
+      "title": "My matches",
+      "roles": "PLAYER",
+      "kind": "dashboard",
+      "about": "Search over matches and players, then matches waiting for my availability answer with three pill chips (Available, Maybe, Unavailable), my selections for upcoming matches, and my season runs and wickets as two score figures.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "find",
+            "title": "Find a match or player",
+            "intent": "Search across matches and players to jump straight to one.",
+            "links": [
+              "player-matches",
+              "player-players",
+              "player-match"
+            ]
+          },
+          {
+            "id": "awaiting-answer",
+            "title": "Waiting for your answer",
+            "intent": "Upcoming matches I haven't answered yet; tap Available, Maybe or Unavailable to reply.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "opponent",
+                "venue",
+                "startsAt",
+                "format",
+                "homeAway"
+              ],
+              "filter": "upcoming, not cancelled matches where I have no availability answer, by start time"
+            },
+            "links": [
+              "player-answer",
+              "player-match",
+              "player-matches"
+            ]
+          },
+          {
+            "id": "my-selections",
+            "title": "My selections",
+            "intent": "See where I'm picked for upcoming matches and my place, order and duty.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "match.opponent",
+                "match.startsAt",
+                "place",
+                "battingOrder",
+                "captaincy"
+              ],
+              "filter": "my selections for upcoming matches, by match start time"
+            },
+            "links": [
+              "player-squads",
+              "player-match"
+            ]
+          },
+          {
+            "id": "season-figures",
+            "title": "My season",
+            "intent": "Show my season runs and wickets as two score figures.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "totalRuns",
+                "totalWickets"
+              ],
+              "filter": "my own profile"
+            },
+            "links": [
+              "player-stats",
+              "player-profile"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-matches",
+      "surface": "player",
+      "path": "/me/matches",
+      "title": "Fixtures",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Match",
+      "about": "All matches with date, opponent, venue, state and result; filter by state and home or away.",
+      "lead": "The club's fixtures and results.",
+      "empty": "No fixtures yet. The captain will add them.",
+      "map": {
+        "sections": [
+          {
+            "id": "match-filters",
+            "title": "Filter matches",
+            "intent": "The player narrows the list by match state and by home or away."
+          },
+          {
+            "id": "all-matches",
+            "title": "All matches",
+            "intent": "The player scans every match and opens one to see details and answer availability.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "startsAt",
+                "opponent",
+                "venue",
+                "homeAway",
+                "format",
+                "result"
+              ],
+              "filter": "all matches, newest start first, narrowed by the chosen state and home or away"
+            },
+            "links": [
+              "player-match"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-match",
+      "surface": "player",
+      "path": "/me/matches/[id]",
+      "title": "Match",
+      "roles": "PLAYER",
+      "kind": "record",
+      "entity": "Match",
+      "about": "One match: opponent, venue, start, my availability answer with a link to change it, the named squad and, once played, the scorecards and report.",
+      "lead": "Details, squad and result for this match.",
+      "map": {
+        "sections": [
+          {
+            "id": "match-summary",
+            "title": "The match",
+            "intent": "The player sees who the match is against, where and when it starts, and its result once played.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "opponent",
+                "venue",
+                "startsAt",
+                "format",
+                "homeAway",
+                "result"
+              ],
+              "filter": "this match"
+            },
+            "links": [
+              "player-matches"
+            ]
+          },
+          {
+            "id": "my-availability",
+            "title": "My availability",
+            "intent": "The player sees their own answer for this match and follows the link to give or change it.",
+            "shows": {
+              "entity": "Availability",
+              "fields": [
+                "answer",
+                "note"
+              ],
+              "filter": "my answer for this match"
+            },
+            "links": [
+              "player-answer"
+            ]
+          },
+          {
+            "id": "named-squad",
+            "title": "The squad",
+            "intent": "Once the squad is named, the player sees who is in the Playing XI and who is reserve.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "player.displayName",
+                "place",
+                "battingOrder",
+                "captaincy"
+              ],
+              "filter": "selections for this match, Playing XI first by batting order, then reserves"
+            }
+          },
+          {
+            "id": "scorecards",
+            "title": "Scorecards",
+            "intent": "Once played, the player reads each player's runs, wickets and catches for this match.",
+            "shows": {
+              "entity": "Performance",
+              "fields": [
+                "player.displayName",
+                "runs",
+                "ballsFaced",
+                "wickets",
+                "oversBowled",
+                "runsConceded",
+                "catches"
+              ],
+              "filter": "performances for this match, shown once the match is completed"
+            }
+          },
+          {
+            "id": "match-report",
+            "title": "Match report",
+            "intent": "Once played, the player reads the captain's written report.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "report"
+              ],
+              "filter": "this match, shown once completed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-answer",
+      "surface": "player",
+      "path": "/me/matches/[id]/answer",
+      "title": "Can you play?",
+      "roles": "PLAYER",
+      "kind": "form",
+      "entity": "Availability",
+      "about": "Answer availability for one match with three pill chips and an optional note; one answer per match.",
+      "lead": "Tell the captain if you can play.",
+      "map": {
+        "sections": [
+          {
+            "id": "match-summary",
+            "title": "The match",
+            "intent": "Remind the player which fixture they are answering for.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "opponent",
+                "venue",
+                "startsAt",
+                "format",
+                "homeAway"
+              ],
+              "filter": "the match being answered"
+            },
+            "links": [
+              "player-match"
+            ]
+          },
+          {
+            "id": "your-answer",
+            "title": "Are you available?",
+            "intent": "Pick Available, Maybe or Unavailable with a pill chip and add an optional note; saving replaces any earlier answer for this match.",
+            "shows": {
+              "entity": "Availability",
+              "fields": [
+                "answer",
+                "note"
+              ],
+              "filter": "my answer for this match, if I have given one"
+            },
+            "links": [
+              "player-availability",
+              "player-match"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-availability",
+      "surface": "player",
+      "path": "/me/availability",
+      "title": "My availability",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Availability",
+      "about": "My answers per match; change or withdraw one.",
+      "lead": "Every match you have answered.",
+      "empty": "You haven't answered any match yet. Open a fixture to say if you can play.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-answers",
+            "title": "My answers",
+            "intent": "See my availability answer for each match, change one or withdraw it.",
+            "shows": {
+              "entity": "Availability",
+              "fields": [
+                "match.opponent",
+                "match.startsAt",
+                "match.venue",
+                "answer",
+                "note"
+              ],
+              "filter": "my own answers, by match date"
+            },
+            "links": [
+              "player-answer",
+              "player-match"
+            ]
+          },
+          {
+            "id": "awaiting-reply",
+            "title": "Still to answer",
+            "intent": "Show upcoming matches I haven't answered yet so I can reply; also the empty state when no answers exist.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "opponent",
+                "startsAt",
+                "venue",
+                "homeAway"
+              ],
+              "filter": "upcoming matches with no answer from me"
+            },
+            "links": [
+              "player-answer",
+              "player-matches"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-squads",
+      "surface": "player",
+      "path": "/me/squads",
+      "title": "Squads",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "Selection",
+      "about": "Who is picked for each match, with place, batting order and duty.",
+      "lead": "Who is in the team for each match.",
+      "empty": "No squads named yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "squads",
+            "title": "Squads",
+            "intent": "See who is picked for each match, with place, batting order and duty; narrow by match and place.",
+            "shows": {
+              "entity": "Selection",
+              "fields": [
+                "match.opponent",
+                "match.startsAt",
+                "player.displayName",
+                "place",
+                "battingOrder",
+                "captaincy"
+              ],
+              "filter": "selections for matches with a named squad, by match date then batting order; filterable by match and place"
+            },
+            "links": [
+              "player-match",
+              "player-players"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-stats",
+      "surface": "player",
+      "path": "/me/scorecards",
+      "title": "Scorecards",
+      "kind": "list",
+      "entity": "Performance",
+      "about": "Runs, wickets and catches per player per match; filter by match.",
+      "lead": "How everyone did, match by match.",
+      "empty": "No scorecards yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "match-filter",
+            "title": "Pick a match",
+            "intent": "Narrow the scorecard lines to one match or see every match.",
+            "links": [
+              "player-matches"
+            ]
+          },
+          {
+            "id": "scorecard-lines",
+            "title": "Scorecards",
+            "intent": "Read each player's runs, wickets and catches per match.",
+            "shows": {
+              "entity": "Performance",
+              "fields": [
+                "match.opponent",
+                "match.startsAt",
+                "player.displayName",
+                "runs",
+                "ballsFaced",
+                "wickets",
+                "oversBowled",
+                "runsConceded",
+                "catches"
+              ],
+              "filter": "all performances, newest match first, narrowed by the chosen match"
+            },
+            "links": [
+              "player-match"
+            ]
+          },
+          {
+            "id": "no-scorecards",
+            "title": "No scorecards yet",
+            "intent": "Shown when no performances are recorded: scorecards appear once a match has been played and scored.",
+            "links": [
+              "player-matches"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-players",
+      "surface": "player",
+      "path": "/me/players",
+      "title": "Players",
+      "roles": "PLAYER",
+      "kind": "list",
+      "entity": "PlayerProfile",
+      "about": "The club's players and their season totals; search by name.",
+      "lead": "Your team-mates and their season.",
+      "empty": "No players yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "find-player",
+            "title": "Find a player",
+            "intent": "Search the club's players by name.",
+            "links": []
+          },
+          {
+            "id": "club-players",
+            "title": "Club players",
+            "intent": "Read each player's role and season totals.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "displayName",
+                "playingRole",
+                "battingStyle",
+                "bowlingStyle",
+                "matchesPlayed",
+                "totalRuns",
+                "totalWickets"
+              ],
+              "filter": "all club players matching the search, by name"
+            }
+          },
+          {
+            "id": "no-players-found",
+            "title": "No players found",
+            "intent": "Shown when no player matches the search; clear the search to see everyone."
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-balls",
+      "surface": "player",
+      "path": "/me/balls",
+      "title": "Ball by ball",
+      "kind": "list",
+      "entity": "Ball",
+      "about": "Every delivery of a match in order with the running score.",
+      "lead": "Follow a match delivery by delivery.",
+      "empty": "No balls scored yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "choose-match",
+            "title": "Pick a match and innings",
+            "intent": "Choose which match and innings to follow ball by ball.",
+            "links": [
+              "player-matches"
+            ]
+          },
+          {
+            "id": "deliveries",
+            "title": "Ball by ball",
+            "intent": "Read every delivery in order with the running score.",
+            "shows": {
+              "entity": "Ball",
+              "fields": [
+                "innings",
+                "overNumber",
+                "ballInOver",
+                "batter.displayName",
+                "bowler.displayName",
+                "runsOffBat",
+                "extras",
+                "extraType",
+                "totalRuns",
+                "wicket",
+                "dismissal",
+                "commentary"
+              ],
+              "filter": "deliveries of the chosen match and innings, in the order bowled"
+            },
+            "links": [
+              "player-match"
+            ]
+          },
+          {
+            "id": "no-balls",
+            "title": "No deliveries yet",
+            "intent": "Shown when the chosen match has no recorded balls; they appear once scoring starts.",
+            "links": [
+              "player-matches"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-profile",
+      "surface": "player",
+      "path": "/me/profile",
+      "title": "Your profile",
+      "roles": "PLAYER",
+      "kind": "form",
+      "entity": "PlayerProfile",
+      "about": "Edit my name, phone, playing role, batting and bowling style.",
+      "lead": "How the club sees you.",
+      "map": {
+        "sections": [
+          {
+            "id": "about-me",
+            "title": "About me",
+            "intent": "Update my display name and phone so the captain can reach me.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "displayName",
+                "phone"
+              ],
+              "filter": "my own profile"
+            }
+          },
+          {
+            "id": "how-i-play",
+            "title": "How I play",
+            "intent": "Set my playing role, batting style and bowling style for squad selection.",
+            "shows": {
+              "entity": "PlayerProfile",
+              "fields": [
+                "playingRole",
+                "battingStyle",
+                "bowlingStyle"
+              ],
+              "filter": "my own profile"
+            },
+            "links": [
+              "player-home",
+              "player-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "player-inbox",
+      "surface": "player",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "roles": "PLAYER",
+      "kind": "inbox",
+      "about": "Squad named and match cancelled notices, list beside a reading pane."
+    },
+    {
+      "id": "player-settings",
+      "surface": "player",
+      "path": "/me/settings",
+      "title": "Account settings",
+      "roles": "PLAYER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, signed-in devices and closing the account.",
+      "lead": "Your sign-in and security.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Password, email and two-step sign-in",
+            "intent": "Change my password and email and turn two-step sign-in on or off."
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "See where I'm signed in and sign out other devices, or close my account."
+          }
+        ]
+      }
+    },
+    {
+      "id": "live-scoring",
+      "surface": "scorer",
+      "path": "/scoring",
+      "title": "Live scoring",
+      "roles": "SCORER",
+      "kind": "form",
+      "entity": "Ball",
+      "about": "Matches with squads named or live, start scoring, then a quick ball entry form: innings, over, ball, batter, bowler, runs off the bat, extras and type, wicket and dismissal, commentary; the current over as ball marks and the running score; complete the match with the result.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "matches-to-score",
+            "title": "Matches to score",
+            "intent": "Pick a match whose squad is named or that is live, and start scoring.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "reference",
+                "opponent",
+                "venue",
+                "startsAt",
+                "format"
+              ],
+              "filter": "matches with squad named or live, by start time"
+            },
+            "actions": [
+              "matchFlow.startMatch"
+            ],
+            "links": [
+              "scorer-matches",
+              "scorer-match"
+            ]
+          },
+          {
+            "id": "ball-entry",
+            "title": "Record a ball",
+            "intent": "Enter each delivery quickly: innings, over, ball, batter, bowler, runs off the bat, extras and type, wicket and dismissal, commentary.",
+            "shows": {
+              "entity": "Ball",
+              "fields": [
+                "innings",
+                "overNumber",
+                "ballInOver",
+                "batter.displayName",
+                "bowler.displayName",
+                "runsOffBat",
+                "extras",
+                "extraType",
+                "wicket",
+                "dismissal",
+                "commentary"
+              ]
+            },
+            "links": [
+              "scorer-players"
+            ]
+          },
+          {
+            "id": "current-over",
+            "title": "This over and the score",
+            "intent": "See the current over as ball marks and the running score, and check the last ball.",
+            "shows": {
+              "entity": "Ball",
+              "fields": [
+                "ballInOver",
+                "runsOffBat",
+                "extras",
+                "extraType",
+                "totalRuns",
+                "wicket"
+              ],
+              "filter": "balls of the current over of the live match and innings, in order"
+            },
+            "links": [
+              "scorer-balls"
+            ]
+          },
+          {
+            "id": "complete-match",
+            "title": "Complete the match",
+            "intent": "Once play is over, set the result and complete the match.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "result"
+              ],
+              "filter": "the live match being scored"
+            },
+            "actions": [
+              "matchFlow.complete"
+            ],
+            "links": [
+              "scorer-match",
+              "scorer-scorecard-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scorer-matches",
+      "surface": "scorer",
+      "path": "/scoring/matches",
+      "title": "Fixtures",
+      "roles": "SCORER",
+      "kind": "list",
+      "entity": "Match",
+      "about": "All matches with state and result; filter by state; open one.",
+      "lead": "Every fixture and where it stands.",
+      "empty": "No fixtures yet."
+    },
+    {
+      "id": "scorer-match",
+      "surface": "scorer",
+      "path": "/scoring/matches/[id]",
+      "title": "Match",
+      "roles": "SCORER",
+      "kind": "record",
+      "entity": "Match",
+      "about": "One match: details, squad, ball count, scorecards, with Start scoring and Complete match moves.",
+      "lead": "The match, its squad and its scoring."
+    },
+    {
+      "id": "scorer-balls",
+      "surface": "scorer",
+      "path": "/scoring/balls",
+      "title": "Ball by ball",
+      "roles": "SCORER",
+      "kind": "list",
+      "entity": "Ball",
+      "about": "Every delivery in order; filter by match and innings; correct or delete a ball.",
+      "lead": "Every delivery you've scored, in order.",
+      "empty": "No balls yet. Start scoring a live match."
+    },
+    {
+      "id": "scorer-scorecards",
+      "surface": "scorer",
+      "path": "/scoring/scorecards",
+      "title": "Scorecards",
+      "roles": "SCORER",
+      "kind": "list",
+      "entity": "Performance",
+      "about": "Final scorecard lines per player per match; add or correct.",
+      "lead": "The final figures for each player in each match.",
+      "empty": "No scorecards yet. Add them after a match."
+    },
+    {
+      "id": "scorer-scorecard-new",
+      "surface": "scorer",
+      "path": "/scoring/scorecards/new",
+      "title": "Add scorecard line",
+      "roles": "SCORER",
+      "kind": "form",
+      "entity": "Performance",
+      "about": "Record one player's final runs, balls, wickets, overs, runs conceded and catches for a match.",
+      "lead": "Enter one player's final figures."
+    },
+    {
+      "id": "scorer-players",
+      "surface": "scorer",
+      "path": "/scoring/players",
+      "title": "Players",
+      "roles": "SCORER",
+      "kind": "list",
+      "entity": "PlayerProfile",
+      "about": "Club players with role and season totals, for picking batter and bowler.",
+      "lead": "The club's players.",
+      "empty": "No players yet."
+    },
+    {
+      "id": "scorer-settings",
+      "surface": "scorer",
+      "path": "/scoring/settings",
+      "title": "Account settings",
+      "roles": "SCORER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, signed-in devices and closing the account.",
+      "lead": "Your sign-in and security.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-settings",
+            "title": "Password, email and two-step sign-in",
+            "intent": "Change my password and email and turn two-step sign-in on or off."
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "See where I'm signed in and sign out other devices, or close my account."
+          }
+        ]
+      }
+    },
+    {
+      "id": "coach-home",
+      "surface": "coach",
+      "path": "/coach",
+      "title": "Coach view",
+      "roles": "COACH",
+      "kind": "dashboard",
+      "about": "Upcoming matches with squad named or not and reply counts as over-strips, availability gaps, and player form: recent runs and wickets per player. Read-only.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-matches",
+            "title": "Upcoming matches",
+            "intent": "Check each upcoming match: whether the squad is named and how many have replied, as an over-strip.",
+            "shows": {
+              "entity": "Match",
+              "fields": [
+                "opponent",
+                "startsAt",
+                "format",
+                "squadNamedAt"
+              ],
+              "filter": "upcoming matches not cancelled or completed, by start time"
+            },
+            "links": [
+              "coach-match",
+              "coach-matches"
+            ]
+          },
+          {
+            "id": "availability-gaps",
+            "title": "Availability gaps",
+            "intent": "Spot players who haven't replied or are only maybe for upcoming matches, to advise the captain.",
+            "shows": {
+              "entity": "Availability",
+              "fields": [
+                "match.opponent",
+                "player.displayName",
+                "answer",
+                "note"
+              ],
+              "filter": "answers of Maybe or Unavailable for upcoming matches, by match start time"
+            },
+            "links": [
+              "coach-availability",
+              "coach-squads"
+            ]
+          },
+          {
+            "id": "player-form",
+            "title": "Player form",
+            "intent": "Read recent runs and wickets per player to judge form.",
+            "shows": {
+              "entity": "Performance",
+              "fields": [
+                "player.displayName",
+                "match.opponent",
+                "runs",
+                "ballsFaced",
+                "wickets",
+                "catches"
+              ],
+              "filter": "most recent matches' performances, newest first"
+            },
+            "links": [
+              "coach-scorecards",
+              "coach-players",
+              "coach-player"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "coach-matches",
+      "surface": "coach",
+      "path": "/coach/matches",
+      "title": "Fixtures",
+      "roles": "COACH",
+      "kind": "list",
+      "entity": "Match",
+      "about": "All matches with state and result; filter by state, format and result.",
+      "lead": "Every fixture and result.",
+      "empty": "No fixtures yet."
+    },
+    {
+      "id": "coach-match",
+      "surface": "coach",
+      "path": "/coach/matches/[id]",
+      "title": "Match",
+      "roles": "COACH",
+      "kind": "record",
+      "entity": "Match",
+      "about": "One match: availability, squad, scorecards and report, read-only.",
+      "lead": "Squad, replies and result for this match."
+    },
+    {
+      "id": "coach-availability",
+      "surface": "coach",
+      "path": "/coach/availability",
+      "title": "Availability",
+      "roles": "COACH",
+      "kind": "list",
+      "entity": "Availability",
+      "about": "Who can play which match; filter by match and answer.",
+      "lead": "Who can play which match.",
+      "empty": "No replies yet."
+    },
+    {
+      "id": "coach-squads",
+      "surface": "coach",
+      "path": "/coach/squads",
+      "title": "Squads",
+      "roles": "COACH",
+      "kind": "list",
+      "entity": "Selection",
+      "about": "Who is picked for each match.",
+      "lead": "The squad for every match.",
+      "empty": "No squads named yet."
+    },
+    {
+      "id": "coach-players",
+      "surface": "coach",
+      "path": "/coach/players",
+      "title": "Players",
+      "roles": "COACH",
+      "kind": "list",
+      "entity": "PlayerProfile",
+      "about": "Players with role, style and season totals.",
+      "lead": "Every player and their season totals.",
+      "empty": "No players yet."
+    },
+    {
+      "id": "coach-player",
+      "surface": "coach",
+      "path": "/coach/players/[id]",
+      "title": "Player",
+      "roles": "COACH",
+      "kind": "record",
+      "entity": "PlayerProfile",
+      "about": "One player's profile, season totals and match-by-match performances.",
+      "lead": "A player's form over the season."
+    },
+    {
+      "id": "coach-scorecards",
+      "surface": "coach",
+      "path": "/coach/scorecards",
+      "title": "Scorecards",
+      "roles": "COACH",
+      "kind": "list",
+      "entity": "Performance",
+      "about": "Runs, wickets and catches per player per match.",
+      "lead": "How every player did, match by match.",
+      "empty": "No scorecards yet."
+    },
+    {
+      "id": "coach-balls",
+      "surface": "coach",
+      "path": "/coach/balls",
+      "title": "Ball by ball",
+      "roles": "COACH",
+      "kind": "list",
+      "entity": "Ball",
+      "about": "Every delivery of a match in order.",
+      "lead": "Each delivery, in order.",
+      "empty": "No balls scored yet."
+    },
+    {
+      "id": "coach-settings",
+      "surface": "coach",
+      "path": "/coach/settings",
+      "title": "Account settings",
+      "roles": "COACH",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, signed-in devices and closing the account.",
+      "lead": "Your sign-in and security.",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "password-and-email",
+            "title": "Password and email",
+            "intent": "The coach changes their sign-in password and the email address used for their account."
+          },
+          {
+            "id": "two-step-sign-in",
+            "title": "Two-step sign-in",
+            "intent": "The coach turns two-step sign-in on or off for their account."
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "The coach sees where they are signed in and signs out devices they don't recognise."
+          },
+          {
+            "id": "close-account",
+            "title": "Close account",
+            "intent": "The coach closes their account after confirming."
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "captain": {
+      "layout": "console",
+      "access": "CAPTAIN",
+      "basePath": "/captain",
+      "home": "captain-dashboard",
+      "menu": "captain"
+    },
+    "player": {
+      "layout": "account",
+      "access": "PLAYER",
+      "basePath": "/me",
+      "home": "player-home",
+      "menu": "player"
+    },
+    "scorer": {
+      "layout": "console",
+      "access": "SCORER",
+      "basePath": "/scoring",
+      "home": "live-scoring",
+      "menu": "scorer"
+    },
+    "coach": {
+      "layout": "console",
+      "access": "COACH",
+      "basePath": "/coach",
+      "home": "coach-home",
+      "menu": "coach"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Volleyball"
+        },
+        {
+          "label": "Join the club",
+          "page": "join",
+          "icon": "Shirt"
+        }
+      ],
+      "byRole": {
+        "CAPTAIN": [
+          {
+            "label": "Account settings",
+            "page": "captain-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "PLAYER": [
+          {
+            "label": "Your player profile",
+            "page": "player-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "player-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "SCORER": [
+          {
+            "label": "Account settings",
+            "page": "scorer-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "COACH": [
+          {
+            "label": "Account settings",
+            "page": "coach-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Crease Crew",
+    "about": "Fixtures, availability and the Saturday XI."
+  },
+  "menus": {
+    "captain": [
+      {
+        "label": "Club",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "captain-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Fixtures",
+            "page": "captain-matches",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Match",
+              "states": [
+                "SCHEDULED"
+              ]
+            }
+          },
+          {
+            "label": "Availability",
+            "page": "captain-availability",
+            "icon": "CircleCheck"
+          },
+          {
+            "label": "Squads",
+            "page": "captain-selections",
+            "icon": "Users"
+          },
+          {
+            "label": "Players",
+            "page": "captain-players",
+            "icon": "Shirt"
+          },
+          {
+            "label": "Scorecards",
+            "page": "captain-scorecards",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Ball by ball",
+            "page": "captain-balls",
+            "icon": "Circle"
+          },
+          {
+            "label": "People",
+            "page": "captain-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ],
+    "player": [
+      {
+        "label": "My club",
+        "items": [
+          {
+            "label": "My matches",
+            "page": "player-home",
+            "icon": "Home"
+          },
+          {
+            "label": "Fixtures",
+            "page": "player-matches",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My availability",
+            "page": "player-availability",
+            "icon": "CircleCheck"
+          },
+          {
+            "label": "Squads",
+            "page": "player-squads",
+            "icon": "Users"
+          },
+          {
+            "label": "Scorecards",
+            "page": "player-stats",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Players",
+            "page": "player-players",
+            "icon": "Shirt"
+          },
+          {
+            "label": "Ball by ball",
+            "page": "player-balls",
+            "icon": "Circle"
+          },
+          {
+            "label": "Notifications",
+            "page": "player-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "scorer": [
+      {
+        "label": "Scoring",
+        "items": [
+          {
+            "label": "Live scoring",
+            "page": "live-scoring",
+            "icon": "Radio",
+            "badge": {
+              "entity": "Match",
+              "states": [
+                "LIVE"
+              ]
+            }
+          },
+          {
+            "label": "Fixtures",
+            "page": "scorer-matches",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Ball by ball",
+            "page": "scorer-balls",
+            "icon": "Circle"
+          },
+          {
+            "label": "Scorecards",
+            "page": "scorer-scorecards",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Players",
+            "page": "scorer-players",
+            "icon": "Shirt"
+          }
+        ]
+      }
+    ],
+    "coach": [
+      {
+        "label": "Coaching",
+        "items": [
+          {
+            "label": "Coach view",
+            "page": "coach-home",
+            "icon": "Binoculars"
+          },
+          {
+            "label": "Fixtures",
+            "page": "coach-matches",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Availability",
+            "page": "coach-availability",
+            "icon": "CircleCheck"
+          },
+          {
+            "label": "Squads",
+            "page": "coach-squads",
+            "icon": "Users"
+          },
+          {
+            "label": "Players",
+            "page": "coach-players",
+            "icon": "Shirt"
+          },
+          {
+            "label": "Scorecards",
+            "page": "coach-scorecards",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Ball by ball",
+            "page": "coach-balls",
+            "icon": "Circle"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PlayerProfile": {
+        "name": "Player",
+        "plural": "Players",
+        "icon": "Shirt"
+      },
+      "Match": {
+        "name": "Match",
+        "plural": "Fixtures",
+        "icon": "CalendarDays"
+      },
+      "Availability": {
+        "name": "Availability",
+        "plural": "Availability",
+        "icon": "CircleCheck"
+      },
+      "Selection": {
+        "name": "Pick",
+        "plural": "Squads",
+        "icon": "Users"
+      },
+      "Performance": {
+        "name": "Scorecard line",
+        "plural": "Scorecards",
+        "icon": "ClipboardList"
+      },
+      "Ball": {
+        "name": "Ball",
+        "plural": "Balls",
+        "icon": "Circle"
+      }
+    },
+    "states": {
+      "matchFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "muted",
+          "icon": "CalendarClock"
+        },
+        "SQUAD_NAMED": {
+          "text": "Squad named",
+          "tone": "info",
+          "icon": "Users"
+        },
+        "LIVE": {
+          "text": "Live",
+          "tone": "success",
+          "icon": "Radio"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "neutral",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Availability.answer": {
+        "AVAILABLE": {
+          "text": "Available",
+          "icon": "Check"
+        },
+        "MAYBE": {
+          "text": "Maybe",
+          "icon": "CircleHelp"
+        },
+        "UNAVAILABLE": {
+          "text": "Unavailable",
+          "icon": "X"
+        }
+      },
+      "Match.format": {
+        "T20": {
+          "text": "T20"
+        },
+        "OVERS_40": {
+          "text": "40 overs"
+        },
+        "OVERS_50": {
+          "text": "50 overs"
+        },
+        "FRIENDLY": {
+          "text": "Friendly"
+        },
+        "TWO_DAY": {
+          "text": "Two-day"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "CAPTAIN": "captain-dashboard",
+      "PLAYER": "player-home",
+      "SCORER": "live-scoring",
+      "COACH": "coach-home"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "PlayerProfile": {
+      "api": {
+        "list": "CAPTAIN|PLAYER|SCORER|COACH",
+        "detail": "CAPTAIN|PLAYER|SCORER|COACH",
+        "create": "CAPTAIN",
+        "update": "CAPTAIN|PLAYER",
+        "delete": "CAPTAIN"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "playingRole",
+          "battingStyle",
+          "bowlingStyle",
+          "matchesPlayed",
+          "totalRuns",
+          "totalWickets"
+        ],
+        "form": [
+          "user",
+          "displayName",
+          "email",
+          "phone",
+          "playingRole",
+          "battingStyle",
+          "bowlingStyle"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "performances": [
+            "match",
+            "runs",
+            "wickets",
+            "catches"
+          ],
+          "availabilities": [
+            "match",
+            "answer"
+          ],
+          "selections": [
+            "match",
+            "place",
+            "battingOrder"
+          ]
+        }
+      }
+    },
+    "Match": {
+      "api": {
+        "list": "CAPTAIN|PLAYER|SCORER|COACH",
+        "detail": "CAPTAIN|PLAYER|SCORER|COACH",
+        "create": "CAPTAIN",
+        "update": "CAPTAIN",
+        "delete": "CAPTAIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "opponent",
+          "startsAt",
+          "venue",
+          "format",
+          "homeAway",
+          "state",
+          "result"
+        ],
+        "form": [
+          "opponent",
+          "venue",
+          "startsAt",
+          "format",
+          "homeAway",
+          "result",
+          "report"
+        ],
+        "search": [
+          "opponent",
+          "venue"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "availabilities": [
+            "player",
+            "answer",
+            "note"
+          ],
+          "selections": [
+            "player",
+            "place",
+            "battingOrder",
+            "captaincy"
+          ],
+          "performances": [
+            "player",
+            "runs",
+            "wickets",
+            "catches"
+          ]
+        }
+      }
+    },
+    "Availability": {
+      "api": {
+        "list": "CAPTAIN|PLAYER|SCORER|COACH",
+        "detail": "CAPTAIN|PLAYER|SCORER|COACH",
+        "create": "PLAYER",
+        "update": "PLAYER",
+        "delete": "PLAYER"
+      },
+      "ui": {
+        "list": [
+          "match",
+          "player",
+          "answer",
+          "note"
+        ],
+        "form": [
+          "match",
+          "player",
+          "answer",
+          "note"
+        ],
+        "search": [
+          "note"
+        ]
+      }
+    },
+    "Selection": {
+      "api": {
+        "list": "CAPTAIN|PLAYER|SCORER|COACH",
+        "detail": "CAPTAIN|PLAYER|SCORER|COACH",
+        "create": "CAPTAIN",
+        "update": "CAPTAIN",
+        "delete": "CAPTAIN"
+      },
+      "ui": {
+        "list": [
+          "match",
+          "player",
+          "place",
+          "battingOrder",
+          "captaincy"
+        ],
+        "form": [
+          "match",
+          "player",
+          "place",
+          "battingOrder",
+          "captaincy"
+        ]
+      }
+    },
+    "Performance": {
+      "api": {
+        "list": "CAPTAIN|PLAYER|SCORER|COACH",
+        "detail": "CAPTAIN|PLAYER|SCORER|COACH",
+        "create": "CAPTAIN|SCORER",
+        "update": "CAPTAIN|SCORER",
+        "delete": "CAPTAIN|SCORER"
+      },
+      "ui": {
+        "list": [
+          "match",
+          "player",
+          "runs",
+          "ballsFaced",
+          "wickets",
+          "oversBowled",
+          "runsConceded",
+          "catches"
+        ],
+        "form": [
+          "match",
+          "player",
+          "runs",
+          "ballsFaced",
+          "wickets",
+          "oversBowled",
+          "runsConceded",
+          "catches"
+        ]
+      }
+    },
+    "Ball": {
+      "api": {
+        "list": "CAPTAIN|PLAYER|SCORER|COACH",
+        "detail": "CAPTAIN|PLAYER|SCORER|COACH",
+        "create": "SCORER|CAPTAIN",
+        "update": "SCORER|CAPTAIN",
+        "delete": "SCORER|CAPTAIN"
+      },
+      "ui": {
+        "list": [
+          "match",
+          "innings",
+          "overNumber",
+          "ballInOver",
+          "batter",
+          "bowler",
+          "runsOffBat",
+          "extras",
+          "totalRuns",
+          "wicket"
+        ],
+        "form": [
+          "match",
+          "innings",
+          "overNumber",
+          "ballInOver",
+          "batter",
+          "bowler",
+          "runsOffBat",
+          "extras",
+          "extraType",
+          "wicket",
+          "dismissal",
+          "commentary"
+        ],
+        "search": [
+          "commentary"
+        ]
+      }
+    }
+  }
+}

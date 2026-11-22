@@ -1,0 +1,374 @@
+{"actors": {}, "cases": [
+  {"id": "C25", "title": "Members only see their own records", "rules": ["R22"], "actors": {"a": {"register": true}, "b": {"register": true}, "tom": {"role": "FRONT_DESK"}}, "steps": [
+    {
+      "as": "a",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+{n}d@09:00", "endsAt": "now+{n}d@10:00"},
+      "save": "bk"
+    },
+    {"list": "Booking", "query": {}, "as": "a", "save": "mine", "check": [{"path": "$mine.total", "equals": 1}]},
+    {"list": "Booking", "query": {}, "as": "b", "save": "theirs", "check": [{"path": "$theirs.total", "equals": 0}]},
+    {"read": "Booking", "on": "$bk", "as": "b", "expect": 403},
+    {"list": "Invoice", "query": {}, "as": "b", "save": "inv", "check": [{"path": "$inv.total", "equals": 0}]},
+    {"read": "Booking", "on": "$bk", "as": "tom", "save": "seen", "check": [{"path": "$seen.id", "equals": "$bk.id"}]}
+  ]},
+  {"id": "C27", "title": "A member cannot pay someone else's invoice", "rules": ["R23", "R22"], "actors": {"m": {"register": true}, "hannah": {"role": "MANAGER"}}, "steps": [
+    {"read": "Invoice", "on": "ref:Invoice:id=seed-invoice-3", "as": "hannah", "save": "inv"},
+    {"as": "m", "do": "invoiceFlow.pay", "on": "$inv", "expect": 403},
+    {"read": "Invoice", "on": "$inv", "as": "hannah", "save": "after", "check": [{"path": "$after.state", "equals": "ISSUED"}]}
+  ]},
+  {
+    "id": "C28",
+    "title": "Front desk records a payment",
+    "rules": ["R24"],
+    "actors": {"tom": {"role": "FRONT_DESK"}},
+    "steps": [
+      {"read": "Invoice", "on": "ref:Invoice:id=seed-invoice-2", "as": "tom", "save": "inv"},
+      {"as": "tom", "do": "invoiceFlow.markPaid", "on": "$inv"},
+      {"read": "Invoice", "on": "$inv", "as": "tom", "save": "after", "check": [
+        {"path": "$after.state", "equals": "PAID"},
+        {"path": "$after.paidOn", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C29", "title": "Issued invoices are locked; manager voids with a note", "rules": ["R25"], "actors": {"tom": {"role": "FRONT_DESK"}, "hannah": {"role": "MANAGER"}}, "steps": [
+    {"read": "Invoice", "on": "ref:Invoice:id=seed-invoice-1", "as": "hannah", "save": "inv"},
+    {"as": "tom", "do": "invoiceFlow.void", "on": "$inv", "with": {"note": "Wrong plan applied"}, "expect": 403},
+    {"as": "hannah", "do": "invoiceFlow.void", "on": "$inv", "with": {}, "expect": "refused"},
+    {"as": "hannah", "do": "invoiceFlow.void", "on": "$inv", "with": {"note": "Wrong plan applied"}},
+    {"read": "Invoice", "on": "$inv", "as": "hannah", "save": "after", "check": [{"path": "$after.state", "equals": "VOID"}]}
+  ]},
+  {
+    "id": "C1",
+    "title": "A member books a room for 90 minutes",
+    "rules": ["R5", "R6", "R9", "R14"],
+    "actors": {"m": {"register": true}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "requestBooking",
+        "with": {"kind": "ROOM", "room": "ref:Room:name=Bobbin", "startsAt": "now+{n}d@10:00", "endsAt": "now+{n}d@11:30"},
+        "save": "b"
+      },
+      {"read": "Booking", "on": "$b", "as": "m", "save": "row", "check": [
+        {"path": "$row.kind", "equals": "ROOM"},
+        {"path": "$row.deskId", "isNull": true},
+        {"path": "$row.roomId", "isNull": false},
+        {"path": "$row.state", "equals": "REQUESTED"},
+        {"path": "$row.price", "equals": 14550}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C14", "title": "Member cannot confirm or check in their own booking", "rules": ["R10"], "actors": {"m": {"register": "memberSignup"}}, "steps": [
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+5h", "endsAt": "now+6h"},
+      "save": "b"
+    },
+    {"as": "m", "do": "bookingFlow.confirm", "on": "$b", "expect": 403},
+    {"as": "m", "do": "bookingFlow.checkIn", "on": "$b", "expect": 403},
+    {"read": "Booking", "on": "$b", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "REQUESTED"}]}
+  ]},
+  {"id": "C31", "title": "Paid invoices are final", "rules": ["R27"], "actors": {"tom": {"role": "FRONT_DESK"}, "hannah": {"role": "MANAGER"}}, "steps": [
+    {"read": "Invoice", "on": "ref:Invoice:id=seed-invoice-4", "as": "hannah", "save": "inv"},
+    {"as": "tom", "do": "invoiceFlow.markPaid", "on": "$inv"},
+    {"read": "Invoice", "on": "$inv", "as": "tom", "save": "paid", "check": [{"path": "$paid.state", "equals": "PAID"}]},
+    {"as": "hannah", "do": "invoiceFlow.void", "on": "$inv", "with": {"note": "Too late"}, "expect": "refused"},
+    {"as": "tom", "do": "invoiceFlow.markOverdue", "on": "$inv", "expect": "refused"},
+    {"as": "tom", "do": "invoiceFlow.markPaid", "on": "$inv", "expect": "refused"},
+    {"read": "Invoice", "on": "$inv", "as": "tom", "save": "after", "check": [
+      {"path": "$after.state", "equals": "PAID"},
+      {"path": "$after.paidOn", "equals": "$paid.paidOn"}
+    ]}
+  ]},
+  {
+    "id": "C34",
+    "title": "A visitor signs up",
+    "rules": ["R30"],
+    "actors": {"v": {"register": true}},
+    "steps": [{"get": "me/member", "as": "v", "save": "me", "check": [{"path": "$me.joinedOn", "isNull": false}]}],
+    "browser": true
+  },
+  {"id": "C2", "title": "A third future room booking is refused", "rules": ["R1"], "actors": {"m": {"register": true}}, "steps": [
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Bobbin", "startsAt": "now+{n}d@10:00", "endsAt": "now+{n}d@11:00"},
+      "save": "b1"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Shuttle", "startsAt": "now+{n}d@12:00", "endsAt": "now+{n}d@13:00"},
+      "save": "b2"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Warp", "startsAt": "now+{n}d@14:00", "endsAt": "now+{n}d@15:00"},
+      "expect": "refused"
+    },
+    {"get": "me/member", "as": "m", "save": "me", "check": [{"path": "$me.openRoomBookings", "equals": 2}]}
+  ]},
+  {"id": "C3", "title": "Cancelling one frees a room booking slot", "rules": ["R1"], "actors": {"m": {"register": true}}, "steps": [
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Bobbin", "startsAt": "now+{n}d@10:00", "endsAt": "now+{n}d@11:00"},
+      "save": "b1"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Shuttle", "startsAt": "now+{n}d@12:00", "endsAt": "now+{n}d@13:00"},
+      "save": "b2"
+    },
+    {"as": "m", "do": "bookingFlow.cancel", "on": "$b1"},
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Warp", "startsAt": "now+{n}d@14:00", "endsAt": "now+{n}d@15:00"},
+      "save": "b3"
+    },
+    {"get": "me/member", "as": "m", "save": "me", "check": [{"path": "$me.openRoomBookings", "equals": 2}]}
+  ]},
+  {
+    "id": "C16",
+    "title": "Member cancels in good time",
+    "rules": ["R11"],
+    "actors": {"m": {"register": "memberSignup"}, "t": {"role": "FRONT_DESK"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "requestBooking",
+        "with": {"kind": "ROOM", "room": "ref:Room:name=Bobbin", "startsAt": "now+5h", "endsAt": "now+6h"},
+        "save": "b"
+      },
+      {"as": "t", "do": "bookingFlow.confirm", "on": "$b"},
+      {"clock": "+3h"},
+      {"as": "m", "do": "bookingFlow.cancel", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C4", "title": "Overlapping room booking is refused", "rules": ["R2"], "actors": {"a": {"register": true}, "m": {"register": true}, "fd": {"role": "FRONT_DESK"}}, "steps": [
+    {
+      "as": "a",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+{n}d@10:00", "endsAt": "now+{n}d@11:00"},
+      "save": "b"
+    },
+    {"as": "fd", "do": "bookingFlow.confirm", "on": "$b"},
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+{n}d@10:30", "endsAt": "now+{n}d@11:30"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C5", "title": "Back-to-back room booking is allowed", "rules": ["R2"], "actors": {"a": {"register": true}, "m": {"register": true}}, "steps": [
+    {
+      "as": "a",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+{n}d@10:00", "endsAt": "now+{n}d@11:00"},
+      "save": "b1"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+{n}d@11:00", "endsAt": "now+{n}d@12:00"},
+      "save": "b2"
+    },
+    {"read": "Booking", "on": "$b2", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "REQUESTED"}]}
+  ]},
+  {"id": "C6", "title": "A cancelled booking frees the room", "rules": ["R2"], "actors": {"a": {"register": true}, "m": {"register": true}}, "steps": [
+    {
+      "as": "a",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+{n}d@14:00", "endsAt": "now+{n}d@15:00"},
+      "save": "b1"
+    },
+    {"as": "a", "do": "bookingFlow.cancel", "on": "$b1"},
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+{n}d@14:00", "endsAt": "now+{n}d@15:00"},
+      "save": "b2"
+    }
+  ]},
+  {"id": "C7", "title": "Overlapping desk booking is refused", "rules": ["R3"], "actors": {"a": {"register": true}, "m": {"register": true}}, "steps": [
+    {
+      "as": "a",
+      "do": "requestBooking",
+      "with": {"kind": "DESK", "desk": "ref:Desk:code=DES-1001", "startsAt": "now+{n}d@09:00", "endsAt": "now+{n}d@17:00"},
+      "save": "b1"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "DESK", "desk": "ref:Desk:code=DES-1001", "startsAt": "now+{n}d@13:00", "endsAt": "now+{n}d@15:00"},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "DESK", "desk": "ref:Desk:code=DES-1001", "startsAt": "now+{n}d@17:00", "endsAt": "now+{n}d@18:00"},
+      "save": "b2"
+    }
+  ]},
+  {
+    "id": "C20",
+    "title": "Desk bookings are free",
+    "rules": ["R15"],
+    "actors": {"m": {"register": "memberSignup"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "requestBooking",
+        "with": {"kind": "DESK", "desk": "ref:Desk:code=DES-1001", "startsAt": "now+{n}d@09:00", "endsAt": "now+{n}d@17:00"},
+        "save": "b"
+      },
+      {"read": "Booking", "on": "$b", "as": "m", "save": "row", "check": [{"path": "$row.price", "equals": 0}]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "No invoice without a plan", "rules": ["R16"], "actors": {"m": {"register": "memberSignup"}}, "steps": [
+    {"get": "me/member", "as": "m", "save": "mrow"},
+    {"clock": "+14d"},
+    {"do": "timers"},
+    {"list": "Invoice", "query": {"member": "$mrow.id"}, "as": "m", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C8", "title": "A member cannot hold two desks at once", "rules": ["R4"], "actors": {"m": {"register": true}}, "steps": [
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "DESK", "desk": "ref:Desk:code=DES-1002", "startsAt": "now+{n}d@09:00", "endsAt": "now+{n}d@17:00"},
+      "save": "b1"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "DESK", "desk": "ref:Desk:code=DES-1003", "startsAt": "now+{n}d@12:00", "endsAt": "now+{n}d@14:00"},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "DESK", "desk": "ref:Desk:code=DES-1003", "startsAt": "now+1{n}d@12:00", "endsAt": "now+1{n}d@14:00"},
+      "save": "b2"
+    }
+  ]},
+  {"id": "C9", "title": "Bad booking times are refused", "rules": ["R5", "R14"], "actors": {"m": {"register": true}}, "steps": [
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Bobbin", "startsAt": "now+{n}d@11:00", "endsAt": "now+{n}d@10:00"},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Bobbin", "startsAt": "now+{n}d@10:00", "endsAt": "now+{n}d@10:45"},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Bobbin", "startsAt": "now+{n}d@10:00", "endsAt": "now+{n}d@10:30"},
+      "save": "b"
+    },
+    {"read": "Booking", "on": "$b", "as": "m", "save": "row", "check": [{"path": "$row.price", "equals": 4850}]}
+  ]},
+  {"id": "C10", "title": "Room booking with a desk is refused", "rules": ["R6"], "actors": {"m": {"register": true}}, "steps": [
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "desk": "ref:Desk:code=DES-1004", "startsAt": "now+{n}d@10:00", "endsAt": "now+{n}d@11:00"},
+      "expect": "refused"
+    },
+    {"as": "m", "do": "requestBooking", "with": {"kind": "DESK", "startsAt": "now+{n}d@10:00", "endsAt": "now+{n}d@11:00"}, "expect": "refused"}
+  ]},
+  {"id": "C12", "title": "Booking in the past is refused", "rules": ["R8"], "actors": {"m": {"register": true}}, "steps": [
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now-1h", "endsAt": "now"},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+{n}d@13:00", "endsAt": "now+{n}d@14:00"},
+      "save": "b"
+    }
+  ]},
+  {
+    "id": "C15",
+    "title": "Tom confirms, checks in and completes",
+    "rules": ["R10", "R13", "R27"],
+    "actors": {"m": {"register": "memberSignup"}, "t": {"role": "FRONT_DESK"}},
+    "steps": [
+      {"as": "m", "do": "requestBooking", "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+5h", "endsAt": "now+6h"}, "save": "b", "check": [
+        {"path": "$b.price", "equals": 11399}
+      ]},
+      {"as": "t", "do": "bookingFlow.confirm", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "t", "save": "r1", "check": [{"path": "$r1.state", "equals": "CONFIRMED"}]},
+      {"clock": "+298m"},
+      {"as": "t", "do": "bookingFlow.checkIn", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "t", "save": "r2", "check": [
+        {"path": "$r2.state", "equals": "CHECKED_IN"},
+        {"path": "$r2.checkedInAt", "isNull": false}
+      ]},
+      {"as": "t", "do": "bookingFlow.complete", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "t", "save": "r3", "check": [{"path": "$r3.state", "equals": "COMPLETED"}]},
+      {"as": "t", "do": "bookingFlow.cancel", "on": "$b", "expect": "refused"},
+      {"as": "m", "do": "bookingFlow.cancel", "on": "$b", "expect": "refused"}
+    ],
+    "browser": true
+  },
+  {"id": "C17", "title": "Late member cancellation is refused but staff can cancel", "rules": ["R11"], "actors": {"m": {"register": "memberSignup"}, "t": {"role": "FRONT_DESK"}}, "steps": [
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Shuttle", "startsAt": "now+5h", "endsAt": "now+6h"},
+      "save": "b"
+    },
+    {"as": "t", "do": "bookingFlow.confirm", "on": "$b"},
+    {"clock": "+181m"},
+    {"as": "m", "do": "bookingFlow.cancel", "on": "$b", "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "m", "save": "r1", "check": [{"path": "$r1.state", "equals": "CONFIRMED"}]},
+    {"as": "t", "do": "bookingFlow.cancel", "on": "$b"},
+    {"read": "Booking", "on": "$b", "as": "m", "save": "r2", "check": [{"path": "$r2.state", "equals": "CANCELLED"}]}
+  ]},
+  {"id": "C18", "title": "No-show only after 15 minutes", "rules": ["R12"], "actors": {"m": {"register": "memberSignup"}, "t": {"role": "FRONT_DESK"}}, "steps": [
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Warp", "startsAt": "now+5h", "endsAt": "now+6h"},
+      "save": "b"
+    },
+    {"as": "t", "do": "bookingFlow.confirm", "on": "$b"},
+    {"clock": "+310m"},
+    {"as": "t", "do": "bookingFlow.markNoShow", "on": "$b", "expect": "refused"},
+    {"clock": "+5m"},
+    {"as": "t", "do": "bookingFlow.markNoShow", "on": "$b"},
+    {"read": "Booking", "on": "$b", "as": "t", "save": "row", "check": [{"path": "$row.state", "equals": "NO_SHOW"}]}
+  ]},
+  {"id": "C19", "title": "A checked-in booking cannot be a no-show", "rules": ["R12", "R27"], "actors": {"m": {"register": "memberSignup"}, "t": {"role": "FRONT_DESK"}}, "steps": [
+    {
+      "as": "m",
+      "do": "requestBooking",
+      "with": {"kind": "ROOM", "room": "ref:Room:name=Loom", "startsAt": "now+20h", "endsAt": "now+21h"},
+      "save": "b"
+    },
+    {"as": "t", "do": "bookingFlow.confirm", "on": "$b"},
+    {"clock": "+1205m"},
+    {"as": "t", "do": "bookingFlow.checkIn", "on": "$b"},
+    {"clock": "+25m"},
+    {"as": "t", "do": "bookingFlow.markNoShow", "on": "$b", "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "t", "save": "row", "check": [{"path": "$row.state", "equals": "CHECKED_IN"}]}
+  ]}
+]}

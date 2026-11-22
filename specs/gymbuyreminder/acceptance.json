@@ -1,0 +1,81 @@
+{"actors": {}, "cases": [
+  {
+    "id": "C8",
+    "title": "Owner marks bought with actual price",
+    "rules": ["R5", "R6", "R7"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {"as": "o", "do": "gymItemFlow.markBought", "on": "ref:GymItem:name=Whey protein, 2kg chocolate", "with": {"actualPrice": 18000}, "save": "item"},
+      {"read": "GymItem", "on": "$item", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "BOUGHT"},
+        {"path": "$row.actualPrice", "equals": 18000},
+        {"path": "$row.estimatedPrice", "equals": 19499},
+        {"path": "$row.boughtAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C9", "title": "Marking bought without a price", "rules": ["R6"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"as": "o", "do": "gymItemFlow.markBought", "on": "ref:GymItem:name=Lifting straps", "with": {}, "save": "item"},
+    {"read": "GymItem", "on": "$item", "as": "o", "save": "row", "check": [
+      {"path": "$row.state", "equals": "BOUGHT"},
+      {"path": "$row.actualPrice", "equals": 0}
+    ]}
+  ]},
+  {
+    "id": "C13",
+    "title": "Owner skips an item",
+    "rules": ["R5", "R7", "R12"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {"as": "o", "do": "gymItemFlow.skip", "on": "ref:GymItem:name=Lifting straps", "save": "it"},
+      {"read": "GymItem", "on": "$it", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "SKIPPED"},
+        {"path": "$row.skippedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C14",
+    "title": "Owner puts an item back on the list",
+    "rules": ["R5", "R7"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {"as": "o", "do": "gymItemFlow.reopen", "on": "ref:GymItem:name=Creatine monohydrate", "save": "it"},
+      {"read": "GymItem", "on": "$it", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "TO_BUY"},
+        {"path": "$row.skippedAt", "isNull": true}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C15", "title": "Can't skip a bought item", "rules": ["R5"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"as": "o", "do": "gymItemFlow.skip", "on": "ref:GymItem:name=New running shoes", "expect": "refused"},
+    {"as": "o", "do": "gymItemFlow.markBought", "on": "ref:GymItem:name=New running shoes", "with": {"actualPrice": 10000}, "expect": "refused"},
+    {"read": "GymItem", "on": "ref:GymItem:name=New running shoes", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "BOUGHT"}]}
+  ]},
+  {"id": "C16", "title": "Can't reopen a To buy item", "rules": ["R5"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"as": "o", "do": "gymItemFlow.reopen", "on": "ref:GymItem:name=Whey protein, 2kg chocolate", "expect": "refused"},
+    {"read": "GymItem", "on": "ref:GymItem:name=Whey protein, 2kg chocolate", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "TO_BUY"}]}
+  ]},
+  {
+    "id": "C21",
+    "title": "Helper marks an item bought",
+    "rules": ["R8", "R6"],
+    "actors": {"m": {"role": "MEMBER"}},
+    "steps": [
+      {"as": "m", "do": "gymItemFlow.markBought", "on": "ref:GymItem:name=Whey protein, 2kg chocolate", "with": {"actualPrice": 11000}, "save": "it"},
+      {"read": "GymItem", "on": "$it", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "BOUGHT"},
+        {"path": "$row.actualPrice", "equals": 11000}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "Helper can't skip or reopen", "rules": ["R8"], "actors": {"m": {"role": "MEMBER"}}, "steps": [
+    {"as": "m", "do": "gymItemFlow.skip", "on": "ref:GymItem:name=Whey protein, 2kg chocolate", "expect": 403},
+    {"as": "m", "do": "gymItemFlow.reopen", "on": "ref:GymItem:name=New running shoes", "expect": 403},
+    {"read": "GymItem", "on": "ref:GymItem:name=New running shoes", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "BOUGHT"}]}
+  ]}
+]}

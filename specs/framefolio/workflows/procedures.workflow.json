@@ -1,0 +1,51 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "addComment",
+    "label": "Comment",
+    "subject": "Photo",
+    "roles": "CLIENT",
+    "input": {"text": {"type": "text", "required": true, "label": "Comment"}, "retouchRequest": {"type": "boolean", "label": "Retouch request", "default": false}},
+    "steps": [
+      {
+        "create": "Comment",
+        "data": {"photo": "$row.id", "author": "$actor.client.id", "text": "$input.text", "postedAt": "$now", "retouchRequest": "$input.retouchRequest", "retouchDone": false},
+        "as": "c"
+      },
+      {
+        "if": {"$input.retouchRequest": true},
+        "then": [
+          {"notify": {
+            "to": {"roles": ["PHOTOGRAPHER"]},
+            "title": "A client circled a spot to retouch",
+            "body": "{$input.text}",
+            "kind": "feedback"
+          }}
+        ],
+        "else": [
+          {"notify": {
+            "to": {"roles": ["PHOTOGRAPHER"]},
+            "title": "A client commented on a photo",
+            "body": "{$input.text}",
+            "kind": "feedback"
+          }}
+        ]
+      }
+    ],
+    "returns": {"id": "$c.id", "message": "Comment posted."}
+  },
+  {
+    "name": "finishRetouch",
+    "label": "Mark retouch done",
+    "subject": "Comment",
+    "roles": "PHOTOGRAPHER",
+    "pre": {"where": [
+      {"test": {"$row.retouchRequest": true, "$row.retouchDone": false}, "message": "This is not an open retouch request."}
+    ]},
+    "steps": [
+      {"set": {"retouchDone": true}},
+      {"find": "Client", "id": "$row.author", "as": "cl"},
+      {"notify": {"to": "$cl.user", "title": "Your retouch is done", "kind": "feedback"}}
+    ],
+    "ui": {"successToast": "Retouch marked done."}
+  }
+]}

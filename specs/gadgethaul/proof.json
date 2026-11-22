@@ -1,0 +1,286 @@
+{
+  "gaps": [
+    {
+      "need": "Test C2: A later price change leaves the past order alone",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C4: An unlisted product is hidden and cannot be bought",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C17: A customer cannot change the catalogue",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: Negative stock or price is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Today lists paid orders waiting to ship, oldest first",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Low stock is flagged at 5 or fewer",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Weekly sales count only paid, uncancelled orders",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 23,
+    "failed": 4,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1328
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 6
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 75
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 424
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 211
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C1",
+        "name": "Sofia buys two OnePlus 12 phones",
+        "ok": false,
+        "ms": 279,
+        "error": "step 3 (GET /gadgethaul/order-lines?order=%24o.id): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C3",
+        "name": "An out-of-stock product cannot be bought",
+        "ok": true,
+        "ms": 219
+      },
+      {
+        "id": "C5",
+        "name": "Cannot order more than is in stock",
+        "ok": false,
+        "ms": 459,
+        "error": "step 1 (orderThis): expected 409, got 200 {\"ok\":true,\"id\":\"cmwnfpapl001uber9d3aosxgi\"}"
+      },
+      {
+        "id": "C6",
+        "name": "Quantity zero is refused",
+        "ok": true,
+        "ms": 249
+      },
+      {
+        "id": "C13",
+        "name": "The owner marks the order delivered",
+        "ok": true,
+        "ms": 477
+      },
+      {
+        "id": "C7",
+        "name": "An order without a delivery address is refused",
+        "ok": true,
+        "ms": 215
+      },
+      {
+        "id": "C14",
+        "name": "A customer cancels an order before it ships",
+        "ok": false,
+        "ms": 279,
+        "error": "step 3 $mid.stock: expected 31, got 33"
+      },
+      {
+        "id": "C8",
+        "name": "Sofia pays her order",
+        "ok": true,
+        "ms": 343
+      },
+      {
+        "id": "C9",
+        "name": "Another customer cannot see, pay or cancel Sofia's order",
+        "ok": true,
+        "ms": 502
+      },
+      {
+        "id": "C15",
+        "name": "A shipped order cannot be cancelled",
+        "ok": true,
+        "ms": 327
+      },
+      {
+        "id": "C10",
+        "name": "Shipping without a tracking number is refused",
+        "ok": true,
+        "ms": 293
+      },
+      {
+        "id": "C16",
+        "name": "The owner cancels a paid order",
+        "ok": false,
+        "ms": 275,
+        "error": "step 3 $mid.stock: expected 32, got 33"
+      },
+      {
+        "id": "C11",
+        "name": "The owner ships Sofia's order",
+        "ok": true,
+        "ms": 313
+      },
+      {
+        "id": "C20",
+        "name": "A shopper signs up",
+        "ok": true,
+        "ms": 201
+      },
+      {
+        "id": "C21",
+        "name": "An email already in use is refused",
+        "ok": true,
+        "ms": 8
+      },
+      {
+        "id": "C12",
+        "name": "A customer cannot ship or deliver",
+        "ok": true,
+        "ms": 287
+      },
+      {
+        "id": "C19",
+        "name": "Duplicate SKU is refused",
+        "ok": true,
+        "ms": 24
+      }
+    ]
+  },
+  "at": "2026-11-19T10:55:46.042Z",
+  "unproven": [
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Sofia buys two OnePlus 12 phones\" failed: step 3 (GET /gadgethaul/order-lines?order=%24o.id): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Cannot order more than is in stock\" failed: step 1 (orderThis): expected 409, got 200 {\"ok\":true,\"id\":\"cmwnfpapl001uber9d3aosxgi\"}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"A customer cancels an order before it ships\" failed: step 3 $mid.stock: expected 31, got 33"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"The owner cancels a paid order\" failed: step 3 $mid.stock: expected 32, got 33"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "gadgethaul",
+    "database": "gadgethaul_proof_mwnfw3g8fr",
+    "passed": 3,
+    "failed": 4,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Sofia buys two OnePlus 12 phones",
+        "ok": true,
+        "ms": 4869
+      },
+      {
+        "id": "C13",
+        "name": "The owner marks the order delivered",
+        "ok": false,
+        "ms": 34658,
+        "error": "orderFlow.ship (button on /desk/orders/[id]): for: Timeout 25000ms exceeded.. At /desk/orders/cmwnfwo03000od6r9chhilg2h, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/orderFlow-ship-mwnfxak8.png"
+      },
+      {
+        "id": "C14",
+        "name": "A customer cancels an order before it ships",
+        "ok": false,
+        "ms": 4832,
+        "error": "step 3 $mid.stock: expected 31, got 33"
+      },
+      {
+        "id": "C8",
+        "name": "Sofia pays her order",
+        "ok": true,
+        "ms": 2884
+      },
+      {
+        "id": "C16",
+        "name": "The owner cancels a paid order",
+        "ok": false,
+        "ms": 1959,
+        "error": "step 3 $mid.stock: expected 32, got 33"
+      },
+      {
+        "id": "C11",
+        "name": "The owner ships Sofia's order",
+        "ok": false,
+        "ms": 28774,
+        "error": "orderFlow.ship (button on /desk/orders/[id]): for: Timeout 25000ms exceeded.. At /desk/orders/cmwnfxkjk002fd6r93md9v4xz, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/orderFlow-ship-mwnfy4no.png"
+      },
+      {
+        "id": "C20",
+        "name": "A shopper signs up",
+        "ok": true,
+        "ms": 376
+      }
+    ]
+  }
+}

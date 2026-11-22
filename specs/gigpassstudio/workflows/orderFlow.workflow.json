@@ -1,0 +1,23 @@
+{"kind": "stateMachine", "name": "orderFlow", "label": "Order", "subject": "Order", "initial": "PAID", "states": ["PAID", "REFUNDED"], "final": ["REFUNDED"], "transitions": [
+  {
+    "action": "refund",
+    "label": "Mark refunded",
+    "from": ["PAID"],
+    "to": "REFUNDED",
+    "roles": "OWNER",
+    "pre": {"requireNote": "Why is it refunded?"},
+    "effects": [
+      {"set": {"refundedAt": "$now", "refundReason": "$note"}},
+      {"adjust": "Gig", "id": "$row.gig", "field": "revenue", "by": {"neg": "$row.total"}, "min": 0, "message": "Revenue count error."},
+      {"transition": {
+        "workflow": "ticketFlow",
+        "action": "voidTicket",
+        "targets": "$row.tickets",
+        "when": ["VALID"],
+        "note": "Order refunded"
+      }},
+      {"notify": {"to": "$row.fan.user", "title": "Your order for {$row.gig.title} was refunded", "kind": "orders"}}
+    ],
+    "ui": {"confirm": "Refund this order and void its tickets?", "danger": true}
+  }
+]}

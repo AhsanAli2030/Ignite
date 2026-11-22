@@ -1,0 +1,140 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "signUp",
+    "label": "Sign up",
+    "roles": "VOLUNTEER",
+    "input": {"shift": {"type": "ref", "entity": "Shift", "required": true, "label": "Shift"}},
+    "steps": [
+      {"find": "Shift", "id": "$input.shift", "as": "s"},
+      {"assert": {"$s.startsAt": {"gt": "$now"}}, "message": "That shift has already started."},
+      {
+        "assert": {"any": [{"$s.volunteerRole": {"ne": "DRIVER"}}, {"$actor.volunteer.licenceVerified": true}]},
+        "message": "Driver shifts need a coordinator to verify your driving licence first."
+      },
+      {
+        "find": "Signup",
+        "where": {"volunteer": "$actor.volunteer.id", "state": ["BOOKED"], "shift.startsAt": {"lt": "$s.endsAt"}, "shift.endsAt": {"gt": "$s.startsAt"}},
+        "as": "clash",
+        "require": false
+      },
+      {"assert": {"$clash": {"isNull": true}}, "message": "You're already signed up for a shift that overlaps this one."},
+      {"adjust": "Shift", "id": "$s.id", "field": "spotsTaken", "by": 1, "min": 0, "max": "$s.spotsNeeded", "message": "This shift is full."},
+      {"create": "Signup", "data": {"shift": "$s.id", "volunteer": "$actor.volunteer.id", "signedUpAt": "$now"}, "as": "su"},
+      {"notify": {
+        "to": "$actor.volunteer.user",
+        "title": "You're booked on {$s.title}",
+        "body": "Starts {datetime:$s.startsAt}",
+        "kind": "bookings"
+      }}
+    ],
+    "returns": {"id": "$su.id", "message": "You're signed up. Thank you!"}
+  },
+  {
+    "name": "createShift",
+    "label": "Create shift",
+    "roles": "COORDINATOR",
+    "input": {"title": {"type": "string", "required": true, "label": "Title"}, "site": {"type": "enumOf", "of": "Shift.site", "required": true, "label": "Site"}, "volunteerRole": {"type": "enumOf", "of": "Shift.volunteerRole", "required": true, "label": "Volunteer role"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "endsAt": {"type": "datetime", "required": true, "label": "Ends"}, "spotsNeeded": {"type": "int", "required": true, "min": 1, "label": "Spots needed"}, "notes": {"type": "text", "label": "Notes"}, "repeats": {"type": "enumOf", "of": "Shift.repeats", "required": true, "label": "Repeats"}, "repeatsUntil": {
+      "type": "date",
+      "label": "Repeats until"
+    }},
+    "pre": {"where": [
+      {"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "The shift must end after it starts."}
+    ]},
+    "steps": [
+      {
+        "create": "Shift",
+        "data": {"title": "$input.title", "site": "$input.site", "volunteerRole": "$input.volunteerRole", "startsAt": "$input.startsAt", "endsAt": "$input.endsAt", "spotsNeeded": "$input.spotsNeeded", "notes": "$input.notes", "repeats": "$input.repeats", "repeatsUntil": "$input.repeatsUntil"},
+        "as": "sh"
+      },
+      {
+        "if": {"$input.repeats": "WEEKLY", "any": [
+          {"$input.repeatsUntil": {"isNull": true}},
+          {"$input.repeatsUntil": {"gte": {"shift": ["$input.startsAt", "P7D"]}}}
+        ]},
+        "then": [
+          {"create": "Shift", "data": {
+            "title": "$input.title",
+            "site": "$input.site",
+            "volunteerRole": "$input.volunteerRole",
+            "startsAt": {"shift": ["$input.startsAt", "P7D"]},
+            "endsAt": {"shift": ["$input.endsAt", "P7D"]},
+            "spotsNeeded": "$input.spotsNeeded",
+            "notes": "$input.notes",
+            "repeats": "DOES_NOT_REPEAT",
+            "repeatsUntil": "$input.repeatsUntil"
+          }}
+        ]
+      },
+      {
+        "if": {"$input.repeats": "WEEKLY", "any": [
+          {"$input.repeatsUntil": {"isNull": true}},
+          {"$input.repeatsUntil": {"gte": {"shift": ["$input.startsAt", "P14D"]}}}
+        ]},
+        "then": [
+          {"create": "Shift", "data": {
+            "title": "$input.title",
+            "site": "$input.site",
+            "volunteerRole": "$input.volunteerRole",
+            "startsAt": {"shift": ["$input.startsAt", "P14D"]},
+            "endsAt": {"shift": ["$input.endsAt", "P14D"]},
+            "spotsNeeded": "$input.spotsNeeded",
+            "notes": "$input.notes",
+            "repeats": "DOES_NOT_REPEAT",
+            "repeatsUntil": "$input.repeatsUntil"
+          }}
+        ]
+      },
+      {
+        "if": {"$input.repeats": "WEEKLY", "any": [
+          {"$input.repeatsUntil": {"isNull": true}},
+          {"$input.repeatsUntil": {"gte": {"shift": ["$input.startsAt", "P21D"]}}}
+        ]},
+        "then": [
+          {"create": "Shift", "data": {
+            "title": "$input.title",
+            "site": "$input.site",
+            "volunteerRole": "$input.volunteerRole",
+            "startsAt": {"shift": ["$input.startsAt", "P21D"]},
+            "endsAt": {"shift": ["$input.endsAt", "P21D"]},
+            "spotsNeeded": "$input.spotsNeeded",
+            "notes": "$input.notes",
+            "repeats": "DOES_NOT_REPEAT",
+            "repeatsUntil": "$input.repeatsUntil"
+          }}
+        ]
+      },
+      {
+        "if": {"$input.repeats": "WEEKLY", "any": [
+          {"$input.repeatsUntil": {"isNull": true}},
+          {"$input.repeatsUntil": {"gte": {"shift": ["$input.startsAt", "P28D"]}}}
+        ]},
+        "then": [
+          {"create": "Shift", "data": {
+            "title": "$input.title",
+            "site": "$input.site",
+            "volunteerRole": "$input.volunteerRole",
+            "startsAt": {"shift": ["$input.startsAt", "P28D"]},
+            "endsAt": {"shift": ["$input.endsAt", "P28D"]},
+            "spotsNeeded": "$input.spotsNeeded",
+            "notes": "$input.notes",
+            "repeats": "DOES_NOT_REPEAT",
+            "repeatsUntil": "$input.repeatsUntil"
+          }}
+        ]
+      }
+    ],
+    "returns": {"id": "$sh.id", "message": "Shift created."}
+  },
+  {
+    "name": "verifyLicence",
+    "label": "Verify driving licence",
+    "subject": "Volunteer",
+    "roles": "COORDINATOR",
+    "pre": {"where": [{"test": {"$row.licenceVerified": false}, "message": "Already verified."}]},
+    "steps": [
+      {"set": {"licenceVerified": true, "licenceVerifiedOn": "$now"}},
+      {"notify": {"to": "$row.user", "title": "Your driving licence is verified", "kind": "bookings"}}
+    ],
+    "ui": {"successToast": "Licence verified."}
+  }
+]}

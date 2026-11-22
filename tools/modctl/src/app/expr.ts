@@ -14,19 +14,20 @@
  */
 import type { Diagnostics } from './diagnostics';
 import { suggest } from './diagnostics';
-import { lowerFirst, parseDuration, type AppModel, type EntityModel, type ScalarType } from './model';
+import { lowerFirst, parseDuration, parseIsoParts, type AppModel, type EntityModel, type FieldModel, type ScalarType } from './model';
 import type { Expr, InputField, Predicate, ShiftBy } from './schema';
 
 export type Ty =
   | { k: 'scalar'; t: ScalarType | 'enum' | 'id'; values?: string[]; ref?: string }
   | { k: 'row'; entity: string }
   | { k: 'user' }
-  | { k: 'list'; entity: string; fk: string; parentJs: string }
+  | { k: 'list'; entity: string; fk: string; parentJs: string; /** the back side of a many-to-many list (no key on the row) */ many?: boolean; field?: string }
   | { k: 'inputList'; item: Record<string, Ty>; source?: string }
   | { k: 'input'; fields: Record<string, InputField> }
   | { k: 'adjust'; entity: string }
   | { k: 'charge' }
   | { k: 'quote' }
+  | { k: 'tripQuote' }
   | { k: 'card' }
   | { k: 'any' };
 
@@ -47,6 +48,8 @@ export interface Scope {
   vars: Map<string, Binding>;
   /** JS for the Prisma transaction client. */
   tx: string;
+  /** An ordering (gt, gte, lt, lte) with nothing on one side holds: for invariants, which relate values only once they exist. */
+  nullsPass?: boolean;
 }
 
 export const SCALAR = (t: ScalarType | 'enum' | 'id', extra: Partial<Extract<Ty, { k: 'scalar' }>> = {}): Ty => ({
@@ -75,10 +78,18 @@ const CHARGE_FIELDS: Record<string, Ty> = {
   brand: SCALAR('string'),
   last4: SCALAR('string'),
   message: SCALAR('string'),
-  code: SCALAR('string'),
+  // why a card was declined: only ever one of these (runtime/api/platform/payments.ts), so a step can't wait for another
+  code: SCALAR('enum', { values: ['card_declined', 'insufficient_funds'] }),
 };
 
 /** `$q` after a `stay` quote step. */
+/** What a `dispatch` quote binds. */
+const TRIP_QUOTE_FIELDS: Record<string, Ty> = {
+  fareCents: { k: 'scalar', t: 'money' },
+  distanceM: { k: 'scalar', t: 'int' },
+  durationS: { k: 'scalar', t: 'int' },
+};
+
 const QUOTE_FIELDS: Record<string, Ty> = {
   nights: SCALAR('int'),
   guests: SCALAR('int'),
@@ -139,6 +150,10 @@ export function fieldTy(e: EntityModel, name: string): Ty | undefined {
   if (!f) return undefined;
   if (f.type === 'enum') return SCALAR('enum', { values: f.values });
   if (f.type === 'relation') return SCALAR('id', { ref: f.target });
+  // a list, a file, a point, an address: a value passed along whole (compared only with null)
+  if (f.type === 'list' || f.type === 'file' || f.type === 'geo') return SCALAR('json');
+  // a secret is never read back, by anyone
+  if (f.type === 'secret') return undefined;
   return SCALAR(f.type);
 }
 
@@ -147,10 +162,13 @@ const memberOk = (name: string, e: EntityModel) =>
 
 // ── paths ─────────────────────────────────────────────────────────────────────
 
+/** L3: how many relations a path may cross (`$row.patient.clinic.region.name` is three); each hop is one read. */
+export const MAX_HOPS = 4;
+
 /**
- * Resolve `$root.a.b`. Rules: one relation hop after the root (a principal
- * reached through `$actor.<principal>` counts as root); an inverse relation
- * (`$row.lines`) is only legal as the LAST segment and yields a `list`.
+ * Resolve `$root.a.b`. Rules: up to MAX_HOPS relation hops after the root (a principal reached through
+ * `$actor.<principal>` counts as root); an inverse relation (`$row.lines`) is only legal as the LAST segment and
+ * yields a `list`.
  */
 export function resolvePath(path: string, scope: Scope, where = scope.where): Binding {
   const { model, d } = scope;
@@ -201,18 +219,26 @@ export function resolvePath(path: string, scope: Scope, where = scope.where): Bi
 
   while (segs.length) {
     const seg = segs.shift()!;
-    const ty = cur!.ty;
+    const ty: Ty = cur!.ty;
     const last = segs.length === 0;
     if (ty.k === 'row') {
-      const e = model.entity.get(ty.entity)!;
-      const f = e.field.get(seg);
+      const e: EntityModel = model.entity.get(ty.entity)!;
+      const f: FieldModel | undefined = e.field.get(seg);
+      if (f?.type === 'secret') {
+        d.error(where, `"${path}": ${e.name}.${seg} is a secret — it is never read back (compare it with a "verify" step)`);
+        return { ty: { k: 'any' }, js: 'undefined' };
+      }
+      if (f?.type === 'relation' && f.many) {
+        d.error(where, `"${path}": ${e.name}.${seg} is a many-to-many list — it can't be read as one value`);
+        return { ty: { k: 'any' }, js: 'undefined' };
+      }
       if (f?.type === 'relation') {
         if (last) {
           cur = { ty: SCALAR('id', { ref: f.target }), js: `${cur!.js}?.${f.fk}` };
           continue;
         }
-        if (hops >= 1) {
-          d.error(where, `"${path}" crosses more than one relation — re-root it with a "find" step`);
+        if (hops >= MAX_HOPS) {
+          d.error(where, `"${path}" crosses more than ${MAX_HOPS} relations — re-root it with a "find" step`);
           return { ty: { k: 'any' }, js: 'undefined' };
         }
         hops++;
@@ -224,17 +250,20 @@ export function resolvePath(path: string, scope: Scope, where = scope.where): Bi
         }
         continue;
       }
-      const inv = e.inverses.find((i) => i.name === seg);
+      const inv = e.inverses.find((i: EntityModel['inverses'][number]) => i.name === seg);
       if (inv) {
         if (!last) d.error(where, `"${path}": "${seg}" is a list — it can only be the last segment`);
-        return { ty: { k: 'list', entity: inv.source, fk: inv.fk, parentJs: `${cur!.js}?.id` }, js: '' };
+        return { ty: { k: 'list', entity: inv.source, fk: inv.fk, parentJs: `${cur!.js}?.id`, ...(inv.many ? { many: true, field: inv.field } : {}) }, js: '' };
       }
       const st = fieldTy(e, seg);
       if (!st) {
         d.error(where, `${e.name} has no field "${seg}"${suggest(seg, [...e.field.keys(), ...e.inverses.map((i) => i.name)])}`);
         return { ty: { k: 'any' }, js: 'undefined' };
       }
-      cur = { ty: st, js: `${cur!.js}?.${seg}` };
+      // a decimal arrives from the database as a Decimal object, 64-bit money as a BigInt: arithmetic and
+      // comparisons want the number
+      const asNumber = st.k === 'scalar' && (st.t === 'decimal' || (st.t === 'money' && !!e.field.get(seg)?.big));
+      cur = { ty: st, js: asNumber ? `rt.values.num(${cur!.js}?.${seg})` : `${cur!.js}?.${seg}` };
       if (!last) {
         d.error(where, `"${path}": "${seg}" is a value, it has no members`);
         return { ty: { k: 'any' }, js: 'undefined' };
@@ -246,7 +275,7 @@ export function resolvePath(path: string, scope: Scope, where = scope.where): Bi
     } else if (ty.k === 'adjust') {
       if (seg === 'before' || seg === 'after') cur = { ty: SCALAR('int'), js: `${cur!.js}.${seg}` };
       else {
-        const e = model.entity.get(ty.entity)!;
+        const e: EntityModel = model.entity.get(ty.entity)!;
         cur = { ty: { k: 'row', entity: e.name }, js: `${cur!.js}.row` };
         segs.unshift(seg);
       }
@@ -257,6 +286,10 @@ export function resolvePath(path: string, scope: Scope, where = scope.where): Bi
     } else if (ty.k === 'quote') {
       const st = QUOTE_FIELDS[seg];
       if (!st) d.error(where, `a stay quote has no "${seg}"${suggest(seg, Object.keys(QUOTE_FIELDS))} (${Object.keys(QUOTE_FIELDS).join(', ')})`);
+      cur = { ty: st ?? { k: 'any' }, js: `${cur!.js}.${seg}` };
+    } else if (ty.k === 'tripQuote') {
+      const st = TRIP_QUOTE_FIELDS[seg];
+      if (!st) d.error(where, `a trip quote has no "${seg}"${suggest(seg, Object.keys(TRIP_QUOTE_FIELDS))} (${Object.keys(TRIP_QUOTE_FIELDS).join(', ')})`);
       cur = { ty: st ?? { k: 'any' }, js: `${cur!.js}.${seg}` };
     } else if (ty.k === 'input') {
       const f = ty.fields[seg];
@@ -271,15 +304,15 @@ export function resolvePath(path: string, scope: Scope, where = scope.where): Bi
       return { ty: { k: 'any' }, js: 'undefined' };
     } else if (ty.k === 'scalar' && ty.t === 'id' && ty.ref) {
       // a ref id (input ref / lines item) followed by a member → one hop
-      if (hops >= 1) {
-        d.error(where, `"${path}" crosses more than one relation — re-root it with a "find" step`);
+      if (hops >= MAX_HOPS) {
+        d.error(where, `"${path}" crosses more than ${MAX_HOPS} relations — re-root it with a "find" step`);
         return { ty: { k: 'any' }, js: 'undefined' };
       }
       hops++;
       if (ty.ref === 'User') {
         cur = { ty: { k: 'user' }, js: `(await ${scope.tx}.user.findUnique({ where: { id: ${cur!.js} ?? '' } }))` };
       } else {
-        const t = model.entity.get(ty.ref)!;
+        const t: EntityModel = model.entity.get(ty.ref)!;
         cur = { ty: { k: 'row', entity: t.name }, js: `(await ${scope.tx}.${t.delegate}.findUnique({ where: { id: ${cur!.js} ?? '' } }))` };
       }
       segs.unshift(seg);
@@ -295,17 +328,20 @@ export function resolvePath(path: string, scope: Scope, where = scope.where): Bi
 
 // ── values ────────────────────────────────────────────────────────────────────
 
-const numeric = (ty: Ty) => ty.k === 'any' || (ty.k === 'scalar' && (ty.t === 'int' || ty.t === 'money'));
+const numeric = (ty: Ty) => ty.k === 'any' || (ty.k === 'scalar' && (ty.t === 'int' || ty.t === 'money' || ty.t === 'decimal'));
 
 export function compileExpr(e: Expr, scope: Scope, where = scope.where): Binding {
   const { d } = scope;
   if (e === null) return { ty: { k: 'any' }, js: 'null' };
   if (typeof e === 'boolean') return { ty: SCALAR('boolean'), js: String(e), nn: true };
   if (typeof e === 'number') {
-    if (!Number.isInteger(e)) d.error(where, `${e}: numbers must be integers (money is integer cents)`);
-    return { ty: SCALAR('int'), js: e < 0 ? `(${e})` : String(e), nn: true };
+    // a whole number is an int; one with a fraction is a decimal (hours, a rate) — money stays whole cents
+    return { ty: SCALAR(Number.isInteger(e) ? 'int' : 'decimal'), js: e < 0 ? `(${e})` : String(e), nn: true };
   }
   if (typeof e === 'string') {
+    // plain arithmetic ("$row.hourlyRate * $row.hours") reads as the operators it means
+    const infix = e.startsWith('$') || e.startsWith('(') ? infixExpr(e) : null;
+    if (infix) return compileExpr(infix, scope, where);
     if (e.startsWith('$')) return resolvePath(e, scope, where);
     return { ty: { k: 'scalar', t: 'string', values: [e] }, js: JSON.stringify(e), nn: true };
   }
@@ -313,9 +349,10 @@ export function compileExpr(e: Expr, scope: Scope, where = scope.where): Binding
   if ('fmt' in e) return { ty: SCALAR('string'), js: compileTemplate(e.fmt, scope, where), nn: true };
   const nums = (xs: Expr[], op: string) => {
     const parts = xs.map((x) => compileExpr(x, scope, where));
-    for (const p of parts) if (!numeric(p.ty)) d.error(where, `"${op}" operands must be int or money`);
-    const money = parts.some((p) => p.ty.k === 'scalar' && p.ty.t === 'money');
-    return { parts, ty: SCALAR(money ? 'money' : 'int') };
+    for (const p of parts) if (!numeric(p.ty)) d.error(where, `"${op}" operands must be numbers (int, money, decimal)`);
+    const is = (t: string) => parts.some((p) => p.ty.k === 'scalar' && p.ty.t === t);
+    // a fraction anywhere makes the result a decimal (written to an int or money field, it is rounded)
+    return { parts, ty: SCALAR(is('decimal') ? 'decimal' : is('money') ? 'money' : 'int') };
   };
   if ('add' in e) {
     const { parts, ty } = nums(e.add, 'add');
@@ -333,7 +370,7 @@ export function compileExpr(e: Expr, scope: Scope, where = scope.where): Binding
     const { parts, ty } = nums([e.neg], 'neg');
     return { ty, js: `(-${or0(parts[0])})`, nn: true };
   }
-  if ('min' in e || 'max' in e) {
+  if (('min' in e && Array.isArray((e as { min: unknown }).min)) || ('max' in e && Array.isArray((e as { max: unknown }).max))) {
     const op = 'min' in e ? 'min' : 'max';
     const { parts, ty } = nums((e as { min?: Expr[]; max?: Expr[] })[op]!, op);
     return { ty, js: `Math.${op}(${parts.map(or0).join(', ')})`, nn: true };
@@ -350,7 +387,19 @@ export function compileExpr(e: Expr, scope: Scope, where = scope.where): Binding
     const [dt, dur] = e.shift;
     const base = compileExpr(dt, scope, where);
     if (base.ty.k === 'scalar' && base.ty.t !== 'datetime' && base.ty.t !== 'date') d.error(where, '"shift" needs a datetime');
+    // T6: months and years by the calendar (the 31st plus a month is the end of the next one)
+    if (typeof dur === 'string' && !dur.startsWith('$') && parseIsoParts(dur)?.months) return { ty: SCALAR('datetime'), js: `rt.fx.shiftIso(${base.js}, ${JSON.stringify(dur)})` };
     return { ty: SCALAR('datetime'), js: `rt.shift(${base.js}, ${typeof dur === 'string' ? durationJs(dur, scope, where) : shiftByJs(dur, scope, where)})` };
+  }
+  if ('call' in e) {
+    const fn = scope.model.functions.get(e.call);
+    if (!fn) {
+      d.error(where, `unknown function "${e.call}"${suggest(e.call, scope.model.functions.keys())} (a "code" workflow file declares them)`);
+      return { ty: { k: 'any' }, js: 'undefined' };
+    }
+    const args = (e.args ?? []).map((x, i) => compileExpr(x, scope, `${where}/args/${i}`));
+    if (args.length !== fn.args.length) d.error(where, `${e.call} takes ${fn.args.length} value(s), and got ${args.length}`);
+    return { ty: SCALAR(fn.returns as ScalarType), js: `rt.fn(${JSON.stringify(e.call)})(${args.map((a) => a.js).join(', ')})` };
   }
   if ('days' in e) {
     // whole days from the first date to the second (negative when it is earlier), e.g. a stay's nights
@@ -364,8 +413,174 @@ export function compileExpr(e: Expr, scope: Scope, where = scope.where): Binding
     const b = compileExpr(e.else, scope, `${where}/else`);
     return { ty: joinTy(a.ty, b.ty, scope, where), js: `(${test} ? ${a.js} : ${b.js})`, ...(a.nn && b.nn ? { nn: true } : {}) };
   }
+  // L4: over a child list
+  for (const op of ['count', 'exists', 'sum', 'avg', 'min', 'max'] as const) {
+    const raw = (e as Record<string, unknown>)[op];
+    if (typeof raw !== 'string') continue;
+    return listAggregate(op, raw, (e as { field?: string }).field, (e as { where?: Predicate }).where, scope, `${where}/${op}`);
+  }
+  const one = (x: Expr, w: string) => compileExpr(x, scope, w);
+  const text = (b: Binding, op: string) => {
+    if (b.ty.k === 'scalar' && !['string', 'text', 'enum', 'id'].includes(b.ty.t)) d.error(where, `"${op}" works on text, not ${b.ty.t}`);
+    return b.js;
+  };
+  const num = (b: Binding, op: string) => {
+    if (!numeric(b.ty)) d.error(where, `"${op}" works on numbers, not ${tyName(b.ty)}`);
+    return b.js;
+  };
+  // L5: text
+  if ('upper' in e || 'lower' in e || 'trim' in e || 'slugify' in e) {
+    const op = (['upper', 'lower', 'trim', 'slugify'] as const).find((k) => k in e)!;
+    const b = one((e as Record<string, Expr>)[op], `${where}/${op}`);
+    return { ty: SCALAR('string'), js: `rt.fx.${op}(${text(b, op)})` };
+  }
+  if ('len' in e) {
+    const b = one(e.len, `${where}/len`);
+    return { ty: SCALAR('int'), js: `rt.fx.len(${b.js})`, nn: true };
+  }
+  if ('concat' in e) return { ty: SCALAR('string'), js: `rt.fx.concat(${e.concat.map((x, i) => one(x, `${where}/concat/${i}`).js).join(', ')})`, nn: true };
+  if ('slice' in e) {
+    const [s0, a, b] = e.slice as Expr[];
+    return { ty: SCALAR('string'), js: `rt.fx.slice(${text(one(s0, where), 'slice')}, ${num(one(a, where), 'slice')}${b !== undefined ? `, ${num(one(b, where), 'slice')}` : ''})` };
+  }
+  if ('replace' in e) {
+    const [s0, a, b] = e.replace;
+    return { ty: SCALAR('string'), js: `rt.fx.replace(${text(one(s0, where), 'replace')}, ${one(a, where).js}, ${one(b, where).js})` };
+  }
+  if ('pad' in e) {
+    const [s0, n, ch] = e.pad as Expr[];
+    return { ty: SCALAR('string'), js: `rt.fx.pad(${one(s0, where).js}, ${num(one(n, where), 'pad')}${ch !== undefined ? `, ${one(ch, where).js}` : ''})` };
+  }
+  // L6: numbers
+  if ('div' in e) {
+    const [a, b] = e.div;
+    return { ty: SCALAR('decimal'), js: `rt.fx.div(${num(one(a, where), 'div')}, ${num(one(b, where), 'div')})` };
+  }
+  if ('mod' in e) {
+    const [a, b] = e.mod;
+    return { ty: SCALAR('int'), js: `rt.fx.mod(${num(one(a, where), 'mod')}, ${num(one(b, where), 'mod')})` };
+  }
+  if ('abs' in e) {
+    const b = one(e.abs, `${where}/abs`);
+    return { ty: b.ty.k === 'scalar' && b.ty.t === 'money' ? SCALAR('money') : b.ty.k === 'scalar' && b.ty.t === 'int' ? SCALAR('int') : SCALAR('decimal'), js: `rt.fx.abs(${num(b, 'abs')})` };
+  }
+  if ('round' in e) {
+    const args = Array.isArray(e.round) ? (e.round as Expr[]) : [e.round as Expr];
+    const b = one(args[0], `${where}/round`);
+    const places = args[1] === undefined ? 0 : args[1];
+    if (typeof places !== 'number' && !(typeof places === 'string' && places.startsWith('$'))) d.error(where, '"round" takes the value and how many places after the point');
+    return { ty: places === 0 ? (b.ty.k === 'scalar' && b.ty.t === 'money' ? SCALAR('money') : SCALAR('int')) : SCALAR('decimal'), js: `rt.fx.round(${num(b, 'round')}, ${one(places as Expr, where).js})` };
+  }
+  if ('floor' in e || 'ceil' in e) {
+    const op = 'floor' in e ? 'floor' : 'ceil';
+    const b = one((e as Record<string, Expr>)[op], `${where}/${op}`);
+    return { ty: SCALAR('int'), js: `rt.fx.${op}(${num(b, op)})` };
+  }
+  if ('random' in e) {
+    const [a, b] = e.random;
+    return { ty: SCALAR('int'), js: `rt.fx.random(${num(one(a, where), 'random')}, ${num(one(b, where), 'random')})`, nn: true };
+  }
+  if ('uuid' in e) return { ty: SCALAR('string'), js: 'rt.fx.uuid()', nn: true };
+  if ('code' in e) return { ty: SCALAR('string'), js: `rt.fx.code(${num(one(e.code, `${where}/code`), 'code')})`, nn: true };
+  // L7: dates, in the app's time zone
+  const dateArg = (x: Expr, op: string) => {
+    const b = one(x, `${where}/${op}`);
+    if (b.ty.k === 'scalar' && !['date', 'datetime'].includes(b.ty.t)) d.error(where, `"${op}" works on a date, not ${b.ty.t}`);
+    return b.js;
+  };
+  if ('startOf' in e || 'endOf' in e) {
+    const op = 'startOf' in e ? 'startOf' : 'endOf';
+    const [x, unit] = (e as Record<string, [Expr, string]>)[op];
+    return { ty: SCALAR('datetime'), js: `rt.fx.${op}(${dateArg(x, op)}, ${JSON.stringify(unit)})` };
+  }
+  // T3: the occurrence of a repeat rule after a moment (null when the rule has ended)
+  if ('next' in e) {
+    const [rule, after] = e.next;
+    const r = one(rule, `${where}/next/0`);
+    if (r.ty.k === 'scalar' && r.ty.t !== 'json') d.error(where, '"next" takes a repeat rule (a recurrence field) and a date');
+    return { ty: SCALAR('datetime'), js: `rt.fx.next(${r.js}, ${dateArg(after, 'next')})` };
+  }
+  if ('score' in e) {
+    // the form's right answers stay on the server: the points are worked out here, never sent by the person
+    const [form, answers] = e.score;
+    const f = one(form, `${where}/score/0`);
+    const a = one(answers, `${where}/score/1`);
+    if (f.ty.k === 'scalar' && f.ty.t !== 'json') d.error(`${where}/score/0`, '"score" takes the form (a form field) first, then the answers (a json field)');
+    if (a.ty.k === 'scalar' && a.ty.t !== 'json') d.error(`${where}/score/1`, '"score" takes the answers given as a json field');
+    return { ty: SCALAR('int'), js: `rt.fx.score(${f.js}, ${a.js})` };
+  }
+  if ('part' in e) {
+    const [x, unit] = e.part;
+    return { ty: SCALAR('int'), js: `rt.fx.part(${dateArg(x, 'part')}, ${JSON.stringify(unit)})` };
+  }
+  if ('diff' in e) {
+    const [a, b, unit] = e.diff;
+    return { ty: SCALAR('int'), js: `rt.fx.diff(${dateArg(a, 'diff')}, ${dateArg(b, 'diff')}, ${JSON.stringify(unit)})` };
+  }
   d.error(where, `unknown expression ${JSON.stringify(e)}`);
   return { ty: { k: 'any' }, js: 'undefined' };
+}
+
+/**
+ * L4: a child list's count, whether it has any, or a total, average, smallest or largest of one of its fields —
+ * one query, over the rows matching `where` (relative to the child: `{ "state": "OPEN" }`).
+ */
+function listAggregate(op: 'count' | 'exists' | 'sum' | 'avg' | 'min' | 'max', path: string, field: string | undefined, pred: Predicate | undefined, scope: Scope, where: string): Binding {
+  const { d, model } = scope;
+  // D11: a many-to-many list (a task's `dependsOn`): read through the record that holds it, its linked rows filtered
+  const segs = path.split('.');
+  if (segs.length >= 2) {
+    const holder = resolvePath(segs.slice(0, -1).join('.'), { ...scope, d: { error: () => {}, warn: () => {} } as unknown as Diagnostics }, where);
+    const he = holder.ty.k === 'row' ? model.entity.get(holder.ty.entity) : undefined;
+    const mf = he?.field.get(segs[segs.length - 1]);
+    if (he && mf?.type === 'relation' && mf.many) {
+      const t = model.entity.get(mf.target!)!;
+      const cond = `{ AND: [{}${t.trash ? ', { trashedAt: null }' : ''}${pred ? `, ${compileWhere(pred, t, scope, `${where}/where`)}` : ''}] }`;
+      const f = field ? t.field.get(field) : undefined;
+      if (op !== 'count' && op !== 'exists' && (!field || !f)) {
+        d.error(where, `"${op}" says which field of ${t.name} it takes: "field"${field ? suggest(field, t.field.keys()) : ''}`);
+        return { ty: { k: 'any' }, js: 'undefined' };
+      }
+      const rows = `((await ${scope.tx}.${he.delegate}.findUnique({ where: { id: ${holder.js}?.id ?? '' }, select: { ${mf.name}: { where: ${cond}, select: { id: true${f ? `, ${field}: true` : ''} }, take: 1000 } } }))?.${mf.name} ?? [])`;
+      if (op === 'count') return { ty: SCALAR('int'), js: `${rows}.length`, nn: true };
+      if (op === 'exists') return { ty: SCALAR('boolean'), js: `(${rows}.length > 0)`, nn: true };
+      const isNum = ['int', 'money', 'decimal'].includes(f!.type);
+      const isDate = f!.type === 'date' || f!.type === 'datetime';
+      if ((op === 'sum' || op === 'avg') && !isNum) d.error(where, `"${op}" needs a number field; ${t.name}.${field} is ${f!.type}`);
+      if ((op === 'min' || op === 'max') && !isNum && !isDate) d.error(where, `"${op}" needs a number or a date; ${t.name}.${field} is ${f!.type}`);
+      const vals = `${rows}.map((r: any) => r.${field}).filter((v: unknown) => v !== null && v !== undefined)`;
+      if (isDate) return { ty: SCALAR(f!.type as ScalarType), js: `rt.fx.${op}Of(${vals})` };
+      const ty = op === 'avg' ? SCALAR('decimal') : SCALAR(f!.type as ScalarType);
+      return { ty, js: `rt.fx.${op}Of(${vals}.map((v: unknown) => Number(v)))`, ...(op === 'sum' ? { nn: true } : {}) };
+    }
+  }
+  const src = resolvePath(path, scope, where);
+  if (src.ty.k !== 'list') {
+    if (src.ty.k !== 'any') d.error(where, `"${op}" counts or totals a list ("$row.lines"); ${path} is not one`);
+    return { ty: { k: 'any' }, js: 'undefined' };
+  }
+  const e = model.entity.get(src.ty.entity)!;
+  const cond = `{ AND: [{ ${listMatch(src.ty)} }${e.trash ? ', { trashedAt: null }' : ''}${pred ? `, ${compileWhere(pred, e, scope, `${where}/where`)}` : ''}] }`;
+  if (op === 'count') return { ty: SCALAR('int'), js: `(await ${scope.tx}.${e.delegate}.count({ where: ${cond} }))`, nn: true };
+  if (op === 'exists') return { ty: SCALAR('boolean'), js: `!!(await ${scope.tx}.${e.delegate}.findFirst({ where: ${cond}, select: { id: true } }))`, nn: true };
+  const f = field ? e.field.get(field) : undefined;
+  if (!field || !f) {
+    d.error(where, `"${op}" says which field of ${e.name} it takes: "field"${field ? suggest(field, e.field.keys()) : ''}`);
+    return { ty: { k: 'any' }, js: 'undefined' };
+  }
+  const isNum = ['int', 'money', 'decimal'].includes(f.type);
+  const isDate = f.type === 'date' || f.type === 'datetime';
+  if ((op === 'sum' || op === 'avg') && !isNum) d.error(where, `"${op}" needs a number field; ${e.name}.${field} is ${f.type}`);
+  if ((op === 'min' || op === 'max') && !isNum && !isDate) d.error(where, `"${op}" needs a number or a date; ${e.name}.${field} is ${f.type}`);
+  const got = `(await ${scope.tx}.${e.delegate}.aggregate({ where: ${cond}, _${op}: { ${field}: true } }))._${op}?.${field}`;
+  if (isDate) return { ty: SCALAR(f.type as ScalarType), js: got };
+  const ty = op === 'avg' ? SCALAR('decimal') : SCALAR(f.type as ScalarType);
+  return op === 'sum' ? { ty, js: `(rt.values.num(${got}) ?? 0)`, nn: true } : { ty, js: `rt.values.num(${got})` };
+}
+
+/** The Prisma condition that picks a list's rows: by their key to the parent, or through a many-to-many link. */
+export function listMatch(ty: { fk: string; parentJs: string; many?: boolean; field?: string }): string {
+  return ty.many ? `${ty.field}: { some: { id: ${ty.parentJs} ?? '' } }` : `${ty.fk}: ${ty.parentJs} ?? ''`;
 }
 
 /** The type of `{ if, then, else }`: both branches agree (int/money, date/datetime and string/enum mix). */
@@ -379,6 +594,7 @@ function joinTy(a: Ty, b: Ty, scope: Scope, where: string): Ty {
     }
     const both = (x: string, y: string) => (a.t === x && b.t === y) || (a.t === y && b.t === x);
     if (both('int', 'money')) return SCALAR('money');
+    if (both('int', 'decimal') || both('money', 'decimal')) return SCALAR('decimal');
     if (both('date', 'datetime')) return SCALAR('datetime');
     if (both('string', 'enum')) return SCALAR('string');
   } else if (a.k === 'row' && b.k === 'row' && a.entity === b.entity) {
@@ -442,7 +658,8 @@ export function compileTemplate(text: string, scope: Scope, where = scope.where)
     }
     let fmt = '';
     const colon = token.indexOf(':');
-    if (colon > 0 && ['money', 'date', 'datetime'].includes(token.slice(0, colon))) {
+    // L13: how a value reads: money, a date, a duration (seconds), a percent, a decimal, a time of day, "in 3 days", a number
+    if (colon > 0 && ['money', 'date', 'datetime', 'duration', 'percent', 'decimal', 'clock', 'relative', 'number'].includes(token.slice(0, colon))) {
       fmt = token.slice(0, colon);
       token = token.slice(colon + 1).trim();
     }
@@ -452,7 +669,11 @@ export function compileTemplate(text: string, scope: Scope, where = scope.where)
       parts.push('""');
     } else {
       const b = resolvePath(path, scope, where);
-      parts.push(fmt === 'money' ? `rt.money(${b.js})` : fmt ? `rt.${fmt}(${b.js})` : `rt.str(${b.js})`);
+      // T7: the day a moment falls on is the app's day (a date with no time is already one)
+      const moment = b.ty.k === 'scalar' && b.ty.t === 'datetime';
+      parts.push(
+        fmt === 'money' ? `rt.money(${b.js})` : fmt === 'date' && moment ? `rt.date(${b.js}, true)` : fmt === 'date' || fmt === 'datetime' ? `rt.${fmt}(${b.js})` : fmt ? `rt.fx.${fmt}(${b.js})` : `rt.str(${b.js})`,
+      );
     }
     last = m.index + m[0].length;
   }
@@ -462,7 +683,9 @@ export function compileTemplate(text: string, scope: Scope, where = scope.where)
 
 // ── predicates ────────────────────────────────────────────────────────────────
 
-const OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'nin', 'isNull'] as const;
+const OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'nin', 'isNull', 'contains', 'startsWith', 'endsWith'] as const;
+/** L5: the text comparisons (ignoring case) */
+const isTextOp = (op: string): op is 'contains' | 'startsWith' | 'endsWith' => op === 'contains' || op === 'startsWith' || op === 'endsWith';
 type Op = (typeof OPS)[number];
 
 function isOpObject(v: unknown): v is Partial<Record<Op, unknown>> {
@@ -556,11 +779,18 @@ export function compilePredicate(p: Predicate, scope: Scope, where = scope.where
         parts.push(op === 'in' ? test : `!${test}`);
         continue;
       }
+      if (isTextOp(op)) {
+        if (lhs.ty.k === 'scalar' && !['string', 'text', 'enum'].includes(lhs.ty.t)) scope.d.error(where, `${key}: "${op}" compares text, not ${lhs.ty.t}`);
+        const r = compileExpr(raw as Expr, scope, where);
+        const method = op === 'contains' ? 'includes' : op;
+        parts.push(`!!rt.fx.lower(${lhs.js})?.${method}(rt.fx.lower(${r.js}) ?? '')`);
+        continue;
+      }
       const rhs = compileExpr(raw as Expr, scope, where);
       const L = isTime ? `rt.ms(${lhs.js})` : lhs.js;
       const R = isTime ? `rt.ms(${rhs.js})` : rhs.js;
       const sym = { eq: '===', ne: '!==', gt: '>', gte: '>=', lt: '<', lte: '<=' }[op];
-      parts.push(`(${L} ${sym} ${R})`);
+      parts.push(scope.nullsPass && op !== 'eq' && op !== 'ne' ? `(${L} == null || ${R} == null || ${L} ${sym} ${R})` : `(${L} ${sym} ${R})`);
     }
   }
   return parts.length ? parts.join(' && ') : 'true';
@@ -589,8 +819,9 @@ export function compileWhere(p: Predicate, entity: EntityModel, scope: Scope, wh
     } else flat.push([key, cond]);
   }
   for (const [head, inner] of Object.entries(grouped)) {
-    if (Object.keys(inner).some((k) => k.includes('.'))) {
-      d.error(where, `"${head}.…": at most one hop in a where key`);
+    // L3: deeper keys ("patient.clinic.city") nest one relation at a time (each level groups its own)
+    if (Object.keys(inner).some((k) => k.split('.').length > MAX_HOPS)) {
+      d.error(where, `"${head}.…": at most ${MAX_HOPS} relations in a where key`);
       continue;
     }
     const rel = entity.field.get(head);
@@ -611,6 +842,18 @@ export function compileWhere(p: Predicate, entity: EntityModel, scope: Scope, wh
       continue;
     }
     const f = entity.field.get(key);
+    // D11: a many-to-many list matches through its linked rows: "linked to this one" is `some`, "not to it" `none`
+    if (f?.type === 'relation' && f.many) {
+      const c = (cond !== null && typeof cond === 'object' && !Array.isArray(cond) && !('$' in (cond as object)) && Object.keys(cond as object).every((k) => ['eq', 'ne', 'in', 'isNull'].includes(k)) ? cond : { eq: cond }) as Record<string, unknown>;
+      const parts: string[] = [];
+      if (c.eq !== undefined) parts.push(`${key}: { some: { id: ${compileExpr(c.eq as Expr, scope, where).js} ?? '' } }`);
+      if (c.ne !== undefined) parts.push(`${key}: { none: { id: ${compileExpr(c.ne as Expr, scope, where).js} ?? '' } }`);
+      if (c.in !== undefined) parts.push(`${key}: { some: { id: { in: [${(Array.isArray(c.in) ? c.in : [c.in]).map((v) => compileExpr(v as Expr, scope, where).js).join(', ')}] as never } } }`);
+      if (c.isNull !== undefined) parts.push(`${key}: ${c.isNull ? '{ none: {} }' : '{ some: {} }'}`);
+      if (parts.length > 1) entries.push(`AND: [${parts.map((x) => `{ ${x} }`).join(', ')}]`);
+      else if (parts.length) entries.push(parts[0]);
+      continue;
+    }
     let column = key;
     const ty = fieldTy(entity, key);
     if (f?.type === 'relation') column = f.fk!;
@@ -632,7 +875,15 @@ export function compileWhere(p: Predicate, entity: EntityModel, scope: Scope, wh
         filters.push(`${op === 'in' ? 'in' : 'notIn'}: [${vals.join(', ')}] as never`);
         continue;
       }
-      const v = compileExpr(raw as Expr, scope, where).js;
+      if (isTextOp(op)) {
+        if (ty.k === 'scalar' && !['string', 'text'].includes(ty.t)) d.error(where, `${entity.name}.${key}: "${op}" compares text, not ${ty.t}`);
+        filters.push(`${op}: ${compileExpr(raw as Expr, scope, where).js}`);
+        if (!isLiteral(raw)) dynamic = true;
+        continue;
+      }
+      const compiled = compileExpr(raw as Expr, scope, where).js;
+      // an enum value written as text ("ROOM") would be read as any string, which Prisma's enum filter refuses
+      const v = ty.k === 'scalar' && ty.t === 'enum' && isLiteral(raw) && typeof raw === 'string' ? `${compiled} as never` : compiled;
       if (!isLiteral(raw)) dynamic = true;
       if (op === 'eq') equality = v;
       else filters.push(`${{ ne: 'not', gt: 'gt', gte: 'gte', lt: 'lt', lte: 'lte' }[op]}: ${v}`);
@@ -678,8 +929,17 @@ export function staticWhere(p: Predicate, entity: EntityModel, model: AppModel, 
     }
     const f = entity.field.get(key);
     const column = f?.type === 'relation' ? f.fk! : key;
+    // L12: a value written here, or a moment token the server fills in when it reads: $now / $today (± an ISO
+    // duration: "$now-P7D"), $settings.<key>, $actor.id (who is asking)
     const lit = (v: unknown) => {
-      if (typeof v === 'string' && v.startsWith('$')) d.error(where, `"${key}": only literal values are allowed here`);
+      if (typeof v === 'string' && v.startsWith('$')) {
+        const m = /^\$(now|today)(?:[+-](P.+))?$/.exec(v);
+        if (m) {
+          if (m[2] && !parseIsoParts(m[2])) d.error(where, `"${key}": "${v}" — the shift is an ISO duration ("$now-P7D")`);
+        } else if (v.startsWith('$settings.')) {
+          if (!model.settings.has(v.slice(10))) d.error(where, `"${key}": unknown setting "${v.slice(10)}"${suggest(v.slice(10), model.settings.keys())}`);
+        } else if (v !== '$actor.id') d.error(where, `"${key}": only literal values here, or $now, $today, $settings.<key>, $actor.id`);
+      }
       return v;
     };
     const ops = prismaOps(ty, condOps(cond), d, where, `${entity.name}.${key}`);
@@ -695,9 +955,56 @@ export function staticWhere(p: Predicate, entity: EntityModel, model: AppModel, 
       } else if (op === 'isNull') out[column] = raw ? null : { not: null };
       else if (op === 'in') obj.in = (raw as unknown[]).map(lit);
       else if (op === 'nin') obj.notIn = (raw as unknown[]).map(lit);
+      else if (isTextOp(op)) obj[op] = lit(raw);
       else obj[{ ne: 'not', gt: 'gt', gte: 'gte', lt: 'lt', lte: 'lte' }[op]] = lit(raw);
     }
     if (Object.keys(obj).length) out[column] = obj;
   }
   return out;
+}
+
+/**
+ * Plain arithmetic in an expression — `"$row.capacity - $row.activeBookings"`, `"($row.hours * 65) / 100"` — as the
+ * expression operators it means (§7.2: add, sub, mul, div, neg). Only `$` references, numbers, + - * / and brackets;
+ * anything else (a template, a single reference, a word) is left as written (null).
+ */
+export function infixExpr(src: string): Expr | null {
+  const text = src.trim();
+  if (!/^[\s\d.$()+\-*/\w]+$/.test(text) || !/[+\-*/]/.test(text.replace(/^-/, '')) || /\{|\}/.test(text)) return null;
+  const found = text.match(/\$[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*|\d+(?:\.\d+)?|[+\-*/()]/g);
+  if (!found || found.join('') !== text.replace(/\s+/g, '')) return null;
+  const tokens: string[] = found;
+  let i = 0;
+  const peek = () => tokens[i];
+  const primary = (): Expr | null => {
+    const t = tokens[i++];
+    if (t === undefined) return null;
+    if (t === '(') { const e = sum(); if (tokens[i++] !== ')') return null; return e; }
+    if (t === '-') { const e = primary(); return e === null ? null : ({ neg: e } as Expr); }
+    if (t.startsWith('$')) return t as Expr;
+    if (/^\d/.test(t)) return Number(t) as unknown as Expr;
+    return null;
+  };
+  const product = (): Expr | null => {
+    let left = primary();
+    while (left !== null && (peek() === '*' || peek() === '/')) {
+      const op = tokens[i++];
+      const right = primary();
+      if (right === null) return null;
+      left = (op === '*' ? { mul: [left, right] } : { div: [left, right] }) as Expr;
+    }
+    return left;
+  };
+  function sum(): Expr | null {
+    let left = product();
+    while (left !== null && (peek() === '+' || peek() === '-')) {
+      const op = tokens[i++];
+      const right = product();
+      if (right === null) return null;
+      left = (op === '+' ? { add: [left, right] } : { sub: [left, right] }) as Expr;
+    }
+    return left;
+  }
+  const e = sum();
+  return e !== null && i === tokens.length && typeof e === 'object' ? e : null;
 }

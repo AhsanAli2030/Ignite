@@ -1,0 +1,146 @@
+{
+  "v": 1,
+  "id": "numbered-drawer-stack-d6bf",
+  "status": "proven",
+  "origin": "9a1c190b6acb",
+  "createdAt": "2026-11-08",
+  "card": {
+    "summary": "A dense, zigzagging stack of full-width bands, each with a label plate on one side and a butted pack of solid tiles on the other.",
+    "suits": "Clubs, teams, workshops, makers' groups, shops and community organisations with many small things to show and an action to invite people into.",
+    "avoid": "Quiet, spacious, premium or reassuring settings such as clinics, law firms, luxury brands or long-form editorial publications.",
+    "mood": "Bold, compact, industrial and energetic",
+    "surface": "mixed",
+    "density": "dense",
+    "aliases": [
+      "club",
+      "team",
+      "society",
+      "workshop",
+      "makerspace",
+      "association",
+      "community group",
+      "youth programme",
+      "shop",
+      "studio",
+      "collective",
+      "league"
+    ]
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "bands",
+    "lists": "tiles",
+    "pictures": "tiled",
+    "opening": "split",
+    "ending": "full-band",
+    "header": "utility-strip",
+    "footer": "giant-type",
+    "labels": "uppercase-tracked"
+  },
+  "family": {
+    "name": "Numbered Drawer Stack",
+    "idea": "Every section is a full-width numbered drawer holding solid tiles of unequal spans packed edge to edge with only a thin gap between them.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Every section is one drawer: `<Section pad=\"none\" className=\"overflow-hidden pb-1\">` with `<Container width=\"full\" className=\"px-0\">` holding `grid grid-cols-2 md:grid-cols-12 gap-1`. The same 4 px gap separates tiles and drawers, so bands read as stacked drawers with no other margin.",
+      "Each drawer starts with a label plate: a `col-span-2 md:col-span-4` block, `p-5 md:p-8`, holding the drawer number and name and the heading. The plate takes the left 4 columns on one drawer and the right 4 (`md:order-last`) on the next, so the page zigzags. Words always sit to one side of the page, left-aligned within their block.",
+      "The tile area beside the plate spans the other 8 columns, and tiles inside it always differ in size: spans like 5+3, 3+5, 4+2+2, with `md:row-span-2` on the largest and `md:auto-rows-[minmax(12rem,auto)]`. Spans in a row add up, so no hole shows. Never three equal tiles.",
+      "Density is high: tile padding `p-5 md:p-6`, no `py-24` or `py-32` anywhere. Air exists only in the one full-width picture drawer a page is allowed, `aspect-[21/9]` on desktop and `aspect-[4/3]` on a phone.",
+      "A drawer's edge is marked by a pull: one drawn bar at the top of the label plate, `h-2 w-16 bg-mark`, the same on every drawer. One band a page may carry a hazard-tape strip above it: an inline SVG `pattern` of diagonal stripes in `fill-current`, `h-4 w-full`, kept to the section's own tone.",
+      "On a phone every plate and large tile is `col-span-2`; small tiles and cropped pictures stay `col-span-1`, so the two-width pack holds. `min-h-*` and `row-span-*` sit behind `md:`.",
+      "Signature pieces: the numbered label plate; the spec tile, a solid tile with one technical value at `text-title` over its name, built only from the plan's words."
+    ],
+    "headings": "Section headings are `text-title font-heading uppercase leading-[0.95]` in `max-w-[12ch]` at the foot of the plate (`flex flex-col justify-between`), short and punchy. Above them at the plate's top, the label: `font-body text-xs font-semibold uppercase tracking-[0.18em] text-muted`, reading like `Drawer 02 / Name`; the number is the section's position, never a claim. Tile titles are `font-heading text-lede uppercase`. Every small label is set this one way.",
+    "lists": "Repeated things are solid butted tiles, `bg-surface` with one `data-tone=\"accent\"` and one `data-tone=\"ink\"` per drawer at most, never matching a neighbour. The most important item is `md:col-span-5 md:row-span-2`, the others `md:col-span-3`. A tile holds a small uppercase-tracked number, a title and at most one short line, words at its foot. Figures from the plan are `text-display` with `CountUp`. A featured item is a large picture tile butted to a stack of spec tiles. Questions are one tile each, or an `Accordion` inside one `md:col-span-8` tile. Square corners, flat colour, no shadows.",
+    "pictures": "Photographs fill tiles edge to edge: `relative min-h-48 overflow-hidden` with `Photo fill`, the `gap-1` the only thing between them, square corners and no caption beneath. Crop hard to a detail (hands at work, a tool, a texture, a part), which also hides that stock is only roughly right, and use `imgClassName=\"grayscale contrast-125\"` so all of it reads as one set. Two to four per drawer at most, always next to a word or spec tile. With no believable photograph, that tile becomes a spec tile or a tone tile with one big word, not a generic picture.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Most drawers are `canvas` with `bg-surface` tiles and a few `surface` drawers between for a change of tone; `accent` is for the opening's words block, single tiles and the closing band; `ink` is one bright drawer a page at most, in the middle, never next to the closing band.",
+    "scales": [
+      "display"
+    ],
+    "radius": [
+      0,
+      2
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "A `LinkButton size=\"lg\"` is square, solid and sits at a tile's foot, with no arrow; the join action is the only solid `accent` one on a dark tile. A whole tile may be the link: `Link` with `data-tone=\"accent\"` and `transition-transform duration-200 hover:-translate-y-1`. Text links are uppercase, `underline underline-offset-4 decoration-2`.",
+    "moves": [
+      "split-text",
+      "stagger",
+      "reveal",
+      "image-reveal",
+      "marquee",
+      "count-up"
+    ],
+    "fonts": [
+      [
+        "anton",
+        "ibm-plex-sans"
+      ],
+      [
+        "barlow-condensed",
+        "public-sans"
+      ],
+      [
+        "bebas",
+        "ibm-plex-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas is the dark base field, surface tiles pack the content in a slightly different tone, the ink is the high-contrast text and the one bright drawer, and the accent marks the opening words block, single tiles, the closing band and the one main action."
+    ],
+    "heroes": [
+      "Split at unequal widths in one `grid md:grid-cols-12 gap-1 md:min-h-[88svh]`: a `data-tone=\"accent\"` block `md:col-span-7 p-5 md:p-10 flex flex-col justify-between` with the label, the `h1` at `text-display uppercase` by `SplitText by=\"line\"` and the join `LinkButton`; beside it `md:col-span-5` a pack of three butted `Photo fill` tiles, one tall and two small. At 390 px the words come first and the pictures form a `grid-cols-2` pack, the tall one `col-span-2 aspect-[4/3]`."
+    ],
+    "innerOpenings": [
+      "A shorter split, `grid md:grid-cols-12 gap-1 md:min-h-[48svh]`: the `h1` at `text-display uppercase` in a `md:col-span-8` block with the page's label plate and one `text-lede` line, beside one `Photo fill` tile or `data-tone=\"accent\"` tile in `md:col-span-4`; no button."
+    ],
+    "closings": [
+      "A full-width `<Section tone=\"accent\" pad=\"none\">` led by the hazard-tape strip, then a `grid md:grid-cols-12 gap-6` row with `p-5 md:p-10`: heading at `text-display uppercase max-w-[12ch]` in `md:col-span-8` and one square `variant=\"solid\"` `LinkButton size=\"lg\"` at the foot of `md:col-span-4`, nothing else."
+    ],
+    "headers": [
+      "`ScrollHeader` holds two stacked rows: a `bg-accent text-accent-ink h-9 leading-9 px-[var(--gutter)] flex justify-between` strip led by the join task as an uppercase-tracked `text-xs` link, with phone or email at its right only from `md:` and only if present; below it a `bg-surface h-16 px-[var(--gutter)] flex justify-between items-end pb-3` row with `Logo` left and uppercase `ActiveLink`s right. On a phone the second row is `Logo` and `MobileMenu`."
+    ],
+    "footers": [
+      "`tone=\"ink\"` bottom drawer: a `grid grid-cols-2 md:grid-cols-12 gap-1` row of `site.footer.columns` and contact in `p-5` blocks with uppercase-tracked titles, then `site.name` as a giant `font-heading uppercase text-[20vw] leading-[0.85] px-[var(--gutter)] pb-4 break-words` line, flush to the left edge, and the note in `text-sm`."
+    ],
+    "rhythms": [
+      "Packed drawer, packed drawer on the opposite side, then one open picture drawer or a `Marquee` strip of oversized uppercase words from the site's own copy; drawers slide in sideways with `Reveal x={-48}` from the plate's side, and tiles land by `Stagger`."
+    ],
+    "pageShape": "Leads with who they are and the join action. Home: split opening; drawer of what the organisation actually does; featured drawer with a large picture tile and spec tiles; a marquee strip or picture drawer; the people drawer; supporters drawer as a short pitch; closing join band. Punchy words: headings under 6 words, tile text under 14 words, spec values only from the brief. Each drawer needs a short name for its label plate. Write no `eyebrow` beyond that name.",
+    "example": "Drawer 03, on `canvas`: label plate `md:col-span-4 md:order-last bg-surface p-5 md:p-8 flex flex-col justify-between` with the pull, `Drawer 03 / Name` and an `h2` at `text-title uppercase`, sliding in by `Reveal x={48}`. In the other 8 columns, a nested `grid grid-cols-2 md:grid-cols-8 gap-1` staggers in a `md:col-span-5 md:row-span-2` `Photo fill` tile, a `md:col-span-3` spec tile in `data-tone=\"accent\"` and a `md:col-span-3` tile with one line and an underlined link. At 390 px the photo is `col-span-2 aspect-[4/3]` and the two small tiles sit side by side."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is a drawer opened by `DrawerPlate` from `@/components/drawer-plate`, alternating `side=\"left\"` and `side=\"right\"`, its heading `text-title font-heading font-normal uppercase leading-[0.95]` in `max-w-[12ch]` at the plate's foot, always in very few words. Small text is one style only, `font-body text-xs font-semibold uppercase tracking-[0.18em] text-muted`, reading like `Drawer 02 / Name`, and tile titles are `font-heading text-lede font-normal uppercase`. Repeated things are butted solid tiles at unequal spans with words at the foot: `SpecTile` from `@/components/spec-tile` for any technical value or price and `ResultTile` from `@/components/result-tile` for a result, lit in proportion to its rank, ticking in as they arrive. Figures are heading type at `text-display font-normal text-mark`, counted with `CountUp` for amounts while years stay still; links are uppercase with `underline underline-offset-4 decoration-2` and go `hover:text-mark-text`, whole-tile links and buttons jump with `transition-transform duration-200 hover:-translate-y-1`, everything fast and never eased softly. Spacing is only the 4 px: `gap-1` between tiles, `pb-1` between drawers, `p-5 md:p-6` in tiles, with no other vertical margin and air only in one `aspect-[21/9]` picture drawer a page. Drawers run `canvas` with `bg-surface` tiles and a change to `surface` between, one `data-tone=\"accent\"` and one `data-tone=\"ink\"` tile a drawer at most, one `ink` drawer mid-page at most, and `HazardTape` (exported with `IdeaMark` from `@/components/idea-mark`) sweeps in above the `accent` closing band; plates enter by `Reveal` from their own side, tiles land by `Stagger` with a tight gap. The site speaks quietly in a `bg-surface` tile with one short `text-muted` line and at its strongest in black heading type at `text-display uppercase` on full accent, and once a page a composer may break the pack for its memorable moment, such as a `IdeaMark` running the full width or a `Marquee` of the site's own words at `text-display uppercase`."
+  },
+  "chrome": {
+    "header": "A `ScrollHeader` with `hideOnScroll` off, so the top stays fixed, holds two stacked rows: a `bg-accent text-accent-ink h-9 leading-9 px-[var(--gutter)] flex justify-between` strip led by the join task (`site.nav.cta`) as an uppercase-tracked `text-xs` link, with the email at its right only from `md:` and only if present. Below it, a `bg-surface h-16 px-[var(--gutter)] flex justify-between items-end pb-3` row has `Logo` as the heading-type wordmark on the left and uppercase `ActiveLink`s on the right, the open page marked in `text-mark-text`, with a small `IdeaMark marks={5} lit={5} className=\"w-10\"` beside the wordmark from `md:`. On a phone the strip stays and the second row is only `Logo` and `MobileMenu`; on scroll the second row gains `bg-surface/95 backdrop-blur-md` and nothing else changes.",
+    "footer": "A `Section tone=\"ink\" pad=\"none\"` is the bottom drawer: a full-width `IdeaMark marks={40} lit={40}` runs across its top, then a `grid grid-cols-2 md:grid-cols-12 gap-1` row of `site.footer.columns` and the contact details in `p-5` blocks with the one uppercase-tracked label style for titles and uppercase underlined links. Below it, `site.name` runs as a giant `font-heading uppercase text-[20vw] leading-[0.85] px-[var(--gutter)] pb-4 break-words` line flush to the left edge, followed by `site.footer.note` in `text-sm`. On a phone the blocks stay two across, the rail shrinks with the width, and the name still fills the screen."
+  },
+  "pieces": [
+    {
+      "file": "drawer-plate.tsx",
+      "role": "device"
+    },
+    {
+      "file": "result-tile.tsx",
+      "role": "device"
+    },
+    {
+      "file": "spec-tile.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

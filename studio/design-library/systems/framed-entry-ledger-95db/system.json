@@ -1,0 +1,144 @@
+{
+  "v": 1,
+  "id": "framed-entry-ledger-95db",
+  "status": "proven",
+  "origin": "3e2d713c7371",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "A flush-left, banded site where each item sits in a clipped frame with a numbered sticker and repeated things are compared in full-width tables.",
+    "suits": "Organisations with many comparable items to show and a single action to invite, such as dealers, markets, sellers, rental and listing businesses.",
+    "avoid": "Gentle, story-led or personal services, and organisations with only one or two things to show or that rely on large full-bleed photography.",
+    "mood": "Brisk, practical, plain-spoken and orderly",
+    "surface": "mixed",
+    "density": "dense",
+    "aliases": [
+      "dealers",
+      "sellers",
+      "marketplaces",
+      "listings",
+      "retailers",
+      "rental businesses",
+      "brokers",
+      "traders",
+      "shops",
+      "catalogues"
+    ]
+  },
+  "fingerprint": {
+    "align": "flush-left",
+    "build": "bands",
+    "lists": "tables",
+    "pictures": "framed-shapes",
+    "opening": "product-drawing",
+    "ending": "form-first",
+    "header": "utility-strip",
+    "footer": "columns",
+    "labels": "uppercase-tracked"
+  },
+  "family": {
+    "name": "Framed Entry Ledger",
+    "idea": "Every entry is a numbered row, shown through a trapezoid frame with a bright sticker on it, and read off a plain table whose columns let a visitor compare and act.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "One hard left edge: every section uses `Container width=\"wide\"` with its content starting at the container's left, `text-left`; headings, tables, frames and forms all share that edge. Nothing is centred on the page and right-hand space is allowed to stay empty.",
+      "Every section is a full-width band with its own `tone`, `pad=\"md\"` as standard: the page reads as band lines, one after another. Two neighbouring bands never share a tone.",
+      "A band line opens every band: `border-t-4 border-dashed border-rule pt-4` on a block at the top of the Container, holding the section's tracked label. It is the painted line of a band line and spans the Container's full width.",
+      "Density is high and useful: heading to content `mt-8`, tables run the full Container width, prose stops at `max-w-[60ch]`. No big decorative gaps and no `pad=\"lg\"` except the opening.",
+      "The framed mark is the signature piece: a box with `[clip-path:polygon(9%_0,91%_0,100%_100%,0_100%)]` that holds a `Photo` or a drawing, with a sticker placed over its top-left corner as a sibling outside the clipped box: `absolute left-0 top-0 bg-accent text-accent-ink px-3 py-1 font-heading`, showing the entry number.",
+      "Two columns only as `md:grid-cols-[3fr_2fr]`, with the larger block on the left, stacking at 390 px. No itemds, no icon grids, no sliders of items: comparison happens in the table."
+    ],
+    "headings": "`h1` `text-display font-bold uppercase leading-none max-w-[16ch]`; `h2` `text-title font-bold uppercase max-w-[22ch]`, flush left, in plain friendly words. Above each `h2`, inside the band line, a label `text-xs font-semibold uppercase tracking-[0.18em] text-muted`, naming the band in one or two words, such as \"Overview\". Ref numbers are always `font-heading tabular-nums`.",
+    "lists": "Real `<table className=\"w-full table-fixed border-collapse text-left\">` with a `<thead>` of tracked labels and `border-b border-rule` rows at `py-4`. Items: Ref, Item (a `w-20 md:w-28` framed mark thumbnail beside the name in `font-heading text-xl`), Detail A and Detail B as `hidden md:table-cell`, Value `tabular-nums`, and a Open link; at 390 px only Ref, Item and Value with its Open link show, with widths set on `<th>`. Steps, fees and FAQs-at-a-glance use the same table form with two or three columns (Step / What you do / What happens next); the FAQ page's longer answers use `Accordion` beneath a group label.",
+    "pictures": "Photographs of items only ever appear inside the framed mark clip, at `aspect=\"16/9\"` for a featured entry and `aspect=\"4/3\"` for thumbnails, always with `sizes` given and a entry sticker on large ones. One large framed mark on a page at most, usually with `ImageReveal` direction `up`, plus thumbnails in tables. If stock doesn't clearly show the item named, use a plain item photo labelled as illustrative or leave the frame as a drawn framed mark outline with the item's name written across it; no rectangles, no full-bleed photographs.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "The opening is `ink` as a deep field, the row list is `canvas`, explanation bands alternate `surface` and `canvas`, and one `ink` band may appear mid-page for how it works. `accent` is reserved for the final enquiry slip band and stickers.",
+    "scales": [
+      "display",
+      "editorial"
+    ],
+    "radius": [
+      0,
+      6
+    ],
+    "buttons": [
+      "square",
+      "rounded"
+    ],
+    "buttonRule": "One solid `LinkButton` labelled \"Take action\" per band at most, flush left under the content, with no arrow. In table rows the action is a text link \"Open\" in `font-semibold underline underline-offset-4`, and the whole row takes `hover:bg-surface` where it sits on canvas.",
+    "moves": [
+      "stagger",
+      "image-reveal",
+      "reveal",
+      "marquee",
+      "magnetic"
+    ],
+    "fonts": [
+      [
+        "barlow-condensed",
+        "public-sans"
+      ],
+      [
+        "fjalla-one",
+        "hanken-grotesk"
+      ],
+      [
+        "oswald",
+        "instrument-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet field for tables, the surface alternates with it for explanation, the ink band opens the page like a deep field, and the accent marks only stickers and the final enquiry band."
+    ],
+    "heroes": [
+      "On `Section tone=\"ink\" pad=\"lg\"`: `h1` flush left, one `text-lede` and a magnetic \"Take action\" button, then the main event below at full Container width: an inline SVG framed mark `w-full h-auto` with tab, bars and a large bright sticker, with an illustrative entry ticket inside it marked \"Example entry\" and fields for Item, Value and Your offer, using only the site's own words and no invented figures. At 390 px the SVG scales down and the ticket's words sit in HTML beneath it."
+    ],
+    "innerOpenings": [
+      "`Section tone=\"ink\" pad=\"md\"` with the band line and label, then `h1` at `text-display font-bold uppercase` and one `text-lede text-muted max-w-[60ch]`, flush left; no framed mark drawing, so the page's first table or list follows straight away in the next band."
+    ],
+    "closings": [
+      "`Section tone=\"accent\" pad=\"md\"` is the enquiry slip: the band line, the heading \"Ready to begin?\" and then at once `SiteForm` for the enquiry in `max-w-xl`, flush left and ready to fill in, with `md:grid-cols-[3fr_2fr]` putting one plain sentence about what happens next on the right. No button linking elsewhere."
+    ],
+    "headers": [
+      "Two tiers in `ScrollHeader className=\"bg-canvas\"`: first a `bg-ink text-canvas text-sm h-9` strip led by \"Take action\" as a link and `site.contact.phone` if present, then a `flex h-14 items-center justify-between` row with `Logo` at the left edge and links after it; on a phone the strip stays and `MobileMenu` sits at the right of the logo row. Keep strip contents to `truncate` single lines so nothing exceeds 390 px."
+    ],
+    "footers": [
+      "`surface` band with `Logo` flush left on top and `site.footer.columns` beneath in `grid grid-cols-2 gap-8 md:grid-cols-4`, column titles in tracked uppercase labels, each link on its own line; address, phone and email fill the final column, with the note in `text-sm text-muted` at the bottom-left."
+    ],
+    "rhythms": [
+      "Band after band at a brisk pace: a table band, a short explaining band, a table band, with one framed mark photograph as the page's pause, and a single `Marquee` of a plain phrase at most, running under the opening."
+    ],
+    "pageShape": "Home leads with the drawn entry and the action button, then a row list table of items with entry, detailA, detailB, value and a action link (give `items` as `{ entry, title, detailA, detailB, value }` with figures the brief lacks placed in `samples`, clearly illustrative); then one featured item in a framed mark with why it's a good deal, how it works as a three-row table, short FAQs, and the enquiry slip form. Each section has a two-word `eyebrow` for its band label and a short sentence in `body`.",
+    "example": "`Section tone=\"canvas\"`, `Container width=\"wide\"`: a dashed band line with the label \"Overview\", then the `h2` flush left. Below, the full-width table with `Stagger as=\"tbody\"` and `StaggerItem as=\"tr\"`: entry number in `font-heading`, a `w-20` framed mark thumbnail beside the item's name, detailA and detailB from `md:` up, value `tabular-nums`, and an underlined \"Open\" link. At 390 px the table keeps three fixed columns: Ref, Item and Value with Open beneath the price."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every band sits in `Section` with `Container width=\"wide\"`, flush left and `text-left`, opens with `BandLine` holding a one- or two-word tracked label, sets `h2` as `text-title font-bold uppercase max-w-[22ch]` in plain friendly words with content at `mt-8`, uses `pad=\"md\"` (`pad=\"lg\"` only for the home opening), and never shares a tone with its neighbour. Tones run `ink` for openings as a deep field, `canvas` for the row list, `surface` and `canvas` alternating for explaining, one optional `ink` band mid-page, and `accent` only for stickers and the closing enquiry slip, which is the heading \"Ready to begin?\" and at once the action `SiteForm` in `max-w-xl` inside `md:grid-cols-[3fr_2fr]`. Small text is `text-xs font-semibold uppercase tracking-[0.18em] text-muted`; all entry numbers and money are `font-heading tabular-nums`, and the money column reads \"Value\", with no invented figures. Repeated things are tables, never itemds or icon grids or item sliders: items through `RowList`, steps and fees through `DetailSheet`, longer FAQ answers through `Accordion` under a tracked group label, and prose stops at `max-w-[60ch]`. On hover, table rows take `bg-surface` on canvas, text links are `font-semibold underline underline-offset-4` and thicken their underline, and there is at most one solid `LinkButton` \"Take action\" per band, flush left with no arrow, magnetic only in the opening. The site speaks quietly in a tracked label and a plain table row, and at its strongest in one large framed mark with its sticker via `ImageReveal` direction up, or a `text-display` uppercase line flush left in an `ink` band, with one `Marquee` of a plain phrase at most under the opening. A composer may break any one of these rules for a page's single memorable moment, such as an oversized sticker or a entry number filling the band, so long as the flush left edge holds."
+  },
+  "chrome": {
+    "header": "Two tiers in `ScrollHeader className=\"bg-canvas\"`, sticky and never hiding, gaining a `border-b border-rule` once scrolled. First a `bg-ink text-canvas text-sm h-9` strip in `Container width=\"wide\"`, flush left: `site.nav.cta` as a \"Take action\" link, then `site.contact.phone` if present, each a `truncate` single line. Below it a `flex h-14 items-center justify-between` row with `Logo` at the left edge and `site.nav.links` straight after it as `ActiveLink`s (underlined when active); on a phone the strip stays and `MobileMenu` sits at the right of the logo row.",
+    "footer": "A `Section tone=\"surface\"` band in `Container width=\"wide\"`, opened by `BandLine`-style dashed line, with `Logo` flush left on top and `site.footer.columns` beneath in `grid grid-cols-2 gap-8 md:grid-cols-4`, column titles as tracked uppercase labels and each link on its own line. Address, phone and email from `site.contact` fill the final column, showing only what is present. `site.footer.note` sits at the bottom-left in `text-sm text-muted`."
+  },
+  "pieces": [
+    {
+      "file": "row-list.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "band-line.tsx",
+      "role": "device"
+    },
+    {
+      "file": "detail-sheet.tsx",
+      "role": "device"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{"kind": "schedule", "name": "weeklyApprovalDigest", "every": "week on mon at 08:00", "steps": [
+  {"find": "Fixture", "where": {"state": ["AWAITING_APPROVAL"]}, "as": "f", "require": false},
+  {"if": {"$f.id": {"isNull": false}}, "then": [
+    {"notify": {
+      "to": {"roles": ["ORGANISER"]},
+      "title": "Results are still waiting for your approval",
+      "link": "approvals",
+      "kind": "approvals"
+    }}
+  ]}
+]}

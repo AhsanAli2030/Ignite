@@ -1,0 +1,492 @@
+{
+  "version": 2,
+  "app": {"name": "dailydonestudio2", "title": "DailyDone", "description": "A simple personal to-do list for planning and ticking off your daily tasks.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5706, "apiPort": 5707}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "The person who keeps and completes their own daily tasks."}
+    ],
+    "entities": [
+      {
+        "model": "TaskList",
+        "label": ["name"],
+        "fields": {"owner": {"relation": "User", "onDelete": "Cascade", "default": "$actor"}, "name": "string", "color": "color?", "description": "text?"},
+        "unique": [["owner", "name"]],
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["name", "color", "description"], "form": ["name", "color", "description"], "search": ["name"]}
+      },
+      {
+        "model": "Task",
+        "label": ["title"],
+        "fields": {
+          "ref": "string!unique?",
+          "owner": {"relation": "User", "onDelete": "Cascade", "default": "$actor"},
+          "title": "string",
+          "notes": "text?",
+          "dueDate": "date?",
+          "priority": {"values": ["LOW", "NORMAL", "HIGH"], "default": "NORMAL"},
+          "list": {"relation": "TaskList", "onDelete": "SetNull", "optional": true, "inverse": "tasks"},
+          "repeat": "recurrence?",
+          "completedAt": "datetime?"
+        },
+        "system": ["ref", "completedAt"],
+        "numbering": {"field": "ref", "prefix": "TSK-", "pad": 4, "start": 1},
+        "indexes": [["owner", "dueDate"]],
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["title", "dueDate", "priority", "list"], "form": ["title", "notes", "dueDate", "priority", "list", "repeat"], "search": ["title", "notes"], "dateField": "dueDate"}
+      }
+    ],
+    "auth": {"reset": true, "invite": false, "twoFactor": true, "magicLink": false, "deleteAccount": true}
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "jost", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "DailyDone", "tagline": "Plan the day, tick it off.", "logoIcon": "ListChecks"},
+    "design": {
+      "colors": {"background": "#0B1538", "foreground": "#EEF2FF", "primary": "#9DB4FF", "primaryForeground": "#0B1538", "card": "#121E4D", "muted": "#18266A", "mutedForeground": "#B9C4F0", "accent": "#6F8CFF", "border": "#2B3C8A", "dark": {
+        "background": "#070D26",
+        "foreground": "#EAEFFF",
+        "primary": "#9DB4FF",
+        "primaryForeground": "#070D26",
+        "card": "#0E1740",
+        "muted": "#142059",
+        "mutedForeground": "#AEBAEA",
+        "accent": "#6F8CFF",
+        "border": "#263681"
+      }},
+      "typography": {"heading": "urbanist", "body": "jost", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "border-b border-border py-4", "labelPlate": "inline-block rounded-full bg-muted text-muted-foreground px-2 py-0.5 text-xs", "figureLine": "text-4xl tracking-tight text-foreground", "paperCard": "bg-card border border-border rounded-lg p-6", "floatingPanel": "bg-card border border-border rounded-lg shadow-xl", "tightHeading": "tracking-tight text-foreground", "softNote": "text-muted-foreground text-sm", "pillAction": "rounded-full bg-muted text-foreground px-4 py-2 hover:text-primary", "tintBand": "bg-muted border-y border-border", "quietLink": "text-foreground underline underline-offset-4 hover:text-primary", "tickStamp": "bg-foreground text-background rounded-md px-2 py-0.5 text-xs font-bold", "stampedCard": "bg-card border-2 border-foreground rounded-xl p-5 shadow-[4px_4px_0_0_var(--foreground)]", "dayHeadline": "text-display font-bold tracking-tight text-foreground", "overdueRule": "border-l-4 border-accent pl-3 text-foreground", "sheetLine": "border-b border-dashed border-border py-3", "dayLabel": "text-xs uppercase tracking-widest text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"parts": {
+          "title": "tracking-tight text-foreground",
+          "lead": "text-muted-foreground",
+          "eyebrow": "text-muted-foreground"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border-2 border-foreground rounded-xl shadow-[4px_4px_0_0_var(--foreground)]",
+          "title": "text-foreground tracking-tight",
+          "meta": "text-muted-foreground"
+        }},
+        "facts": {"variant": "list", "parts": {"label": "text-muted-foreground", "value": "text-foreground"}},
+        "status": {"variant": "pill", "parts": {"root": "bg-muted text-muted-foreground"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "row": "border-b border-border",
+          "head": "text-muted-foreground",
+          "card": "bg-card border-2 border-foreground rounded-xl shadow-[3px_3px_0_0_var(--foreground)]"
+        }},
+        "tabs": {"variant": "pills", "parts": {"tab": "data-[state=active]:bg-foreground data-[state=active]:text-background"}},
+        "calendar": {"variant": "split", "parts": {
+          "day": "data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "header": "text-foreground font-bold"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "day": "text-foreground font-bold",
+          "event": "bg-card border border-foreground rounded-lg"
+        }},
+        "chart": {"variant": "card", "parts": {
+          "root": "bg-card border-2 border-foreground rounded-xl shadow-[4px_4px_0_0_var(--foreground)]",
+          "title": "text-foreground font-bold"
+        }},
+        "brand": {"parts": {"wordmark": "text-foreground tracking-tight"}},
+        "navLinks": {"variant": "underline", "parts": {"link": "text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "icon", "face": "circle", "panel": "dropdown", "signedOut": "menu"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted rounded-xl border border-border",
+          "card": "bg-card border-2 border-foreground rounded-lg shadow-[2px_2px_0_0_var(--foreground)]"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary", "row": "border-b border-dashed border-border"}},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "border-b border-dashed border-border",
+          "groupLabel": "text-muted-foreground uppercase tracking-widest text-xs"
+        }},
+        "recurrence": {"variant": "sentence", "parts": {
+          "summary": "text-foreground font-semibold",
+          "panel": "bg-card border-2 border-foreground rounded-xl"
+        }}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 md:px-8", "narrow": "max-w-2xl mx-auto px-6"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "today-tasks"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 md:px-8 h-16 flex items-center justify-between border-b border-dashed border-border", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "icon", "icon": "NotebookPen", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-6xl mx-auto px-6 md:px-8 py-10", "children": [
+            {"el": "div", "class": "border-t-2 border-foreground pt-4 flex items-baseline justify-between gap-4", "children": [
+              {"el": "span", "class": "@tickStamp", "text": "✓ done"},
+              {"el": "p", "class": "@softNote text-right", "text": "DailyDone — one ruled sheet a day, ticked off line by line."}
+            ]}
+          ]}
+        ]
+      }},
+      "app": {"layout": "account", "access": "OWNER", "basePath": "/today", "home": "today-tasks", "menu": "app", "chrome": {
+        "frame": "column",
+        "class": "bg-background text-foreground min-h-screen",
+        "main": "pb-16",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-4 pt-5", "children": [
+              {"el": "div", "class": "@stampedCard p-3 flex flex-col items-center gap-2", "children": [
+                {"el": "div", "class": "w-full flex items-center justify-between gap-2", "children": [
+                  {"el": "brand", "variant": "mark"},
+                  {"el": "navLinks", "variant": "pill", "menu": "app", "phone": "scroll", "label": "Plan", "class": "justify-center"},
+                  {"el": "div", "class": "flex items-center gap-1", "children": [
+                    {"el": "bell"},
+                    {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "menu", "theme": true}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-2xl mx-auto px-6 py-3 flex items-center justify-center gap-3", "children": [
+            {"el": "span", "class": "@tickStamp", "text": "✓"},
+            {"el": "p", "class": "@softNote", "text": "Ticked tasks stay on the sheet until you reopen them."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "OWNER", "page": "reminders"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "CircleCheckBig"}],
+      "byRole": {"OWNER": [{"label": "Your account", "page": "settings", "icon": "KeyRound"}]}
+    }},
+    "footer": {"note": "© DailyDone"},
+    "menus": {"app": [
+      {"label": "Plan", "items": [
+        {"label": "Today", "page": "today-tasks", "icon": "Sun"},
+        {"label": "All tasks", "page": "tasks", "icon": "ListChecks"},
+        {"label": "Lists", "page": "lists", "icon": "FolderKanban"},
+        {"label": "Reminders", "page": "reminders", "icon": "BellRing", "badge": "unread"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Task": {"name": "Task", "plural": "Tasks", "icon": "CircleCheck"}, "TaskList": {"name": "List", "plural": "Lists", "icon": "FolderKanban"}},
+      "states": {"taskFlow": {
+        "TODO": {"text": "To do", "tone": "info", "icon": "Circle"},
+        "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}
+      }},
+      "enums": {"Task.priority": {
+        "LOW": {"text": "Low", "tone": "muted"},
+        "NORMAL": {"text": "Normal", "tone": "neutral"},
+        "HIGH": {"text": "High", "tone": "danger"}
+      }},
+      "fields": {"Task.dueDate": "Due date", "Task.repeat": "Repeats", "Task.completedAt": "Completed at", "Task.list": "List"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen w-full overflow-hidden bg-background", "children": [
+          {"el": "img", "src": "unsplash:1484480974693-6ca0a78fb36b", "alt": "An open notebook with a handwritten list on a desk", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "relative z-10 min-h-screen flex items-center justify-center md:justify-end px-6 py-12 md:px-16", "children": [
+            {"el": "div", "class": "@stampedCard w-full max-w-md bg-card", "children": [
+              {"el": "div", "class": "flex items-center justify-between", "children": [
+                {"el": "brand", "variant": "inline"},
+                {"el": "span", "class": "@tickStamp", "text": "✓ today"}
+              ]},
+              {"el": "h1", "class": "text-title font-bold tracking-tight text-foreground mt-8", "text": "Back to your sheet."},
+              {"el": "p", "class": "@softNote mt-2", "text": "Sign in to see what's due today, what slipped from yesterday, and tick things off."},
+              {"el": "div", "class": "border-b border-dashed border-border my-6"},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "mt-2 w-full", "text": "Open today", "pendingText": "Opening your day…"}
+              ]},
+              {"el": "p", "class": "@softNote mt-6", "text": "DailyDone is a personal list: accounts are set up for you, there's no public sign-up."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "today-tasks", "surface": "app", "path": "/today", "title": "Today", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "header", "class": "pt-10 pb-6", "children": [
+          {"el": "p", "class": "@dayLabel", "text": "{weekday:$now}"},
+          {"el": "div", "class": "flex items-end gap-4", "children": [
+            {"el": "h1", "class": "@dayHeadline", "text": "{day:$now} {month:$now}"},
+            {"el": "use", "view": "tickStamp"}
+          ]},
+          {"el": "p", "class": "text-lede text-muted-foreground mt-2", "text": "What's still open, earliest due first. Tick it and it's done."}
+        ]},
+        {"el": "launcher", "variant": "tiles"},
+        {"el": "section", "class": "mt-12", "let": {"today": {"startOf": ["$now", "day"]}}, "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "text-title font-bold @tightHeading", "text": "On the sheet"},
+            {"el": "a", "class": "@quietLink text-sm", "to": "tasks", "text": "Every task"}
+          ]},
+          {"el": "use", "view": "ruledSheet"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "name": "openSheet",
+            "live": 30,
+            "source": {"entity": "Task", "filter": {"state": ["TODO"]}, "sort": "dueDate:asc", "limit": 12},
+            "as": "t",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "CircleCheckBig", "title": "Nothing left on today's sheet", "text": "Add the next thing below, or look ahead in all tasks.", "action": {"label": "All tasks", "to": "tasks"}}
+            ],
+            "children": [
+              {"el": "li", "class": "@sheetLine flex items-center gap-4", "classIf": [{"when": {"$t.dueDate": {"lt": "$today"}}, "class": "@overdueRule"}], "children": [
+                {"el": "button", "class": "@pillAction text-sm shrink-0", "action": {"transition": "taskFlow.complete", "record": "$t"}, "text": "Mark done", "pendingText": "Ticking…"},
+                {"el": "a", "class": "flex-1 min-w-0", "to": {"page": "task", "params": {"id": "$t.id"}}, "children": [
+                  {"el": "strong", "class": "block text-lg @tightHeading truncate", "text": "{$t.title}"},
+                  {"el": "small", "class": "@softNote", "text": "Due {date:$t.dueDate} · {$t.list}"}
+                ]},
+                {"el": "span", "class": "@tickStamp shrink-0", "when": {"$t.dueDate": {"lt": "$today"}}, "text": "Overdue"},
+                {"el": "span", "class": "@labelPlate shrink-0", "when": {"$t.priority": "HIGH"}, "text": "High"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-xl font-bold @tightHeading mb-4", "text": "Add to today"},
+          {"el": "form", "create": "Task", "columns": 2, "fields": [{"name": "title", "wide": true, "placeholder": "Call the dentist"}, "dueDate", "priority"], "submit": "Add task", "onDone": {
+            "toast": "Added {$result.title}"
+          }}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [{"el": "notificationCenter", "title": "Reminders", "limit": 6, "chips": false}]}
+      ]},
+      {"id": "tasks", "surface": "app", "path": "/today/tasks", "title": "All tasks", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Every task", "title": "All tasks", "lead": "Search, filter, tick off or open any task.", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "variant": "cards",
+          "source": {"entity": "Task", "sort": "dueDate:desc"},
+          "as": "t",
+          "columns": [
+            {"label": "Task", "value": "{$t.title}", "sort": "title"},
+            {"label": "Due", "value": "{date:$t.dueDate}", "sort": "dueDate"},
+            {"label": "List", "value": "{$t.list}", "hide": "sm"},
+            {"label": "Priority", "value": "{$t.priority}"},
+            {"label": "Status", "status": "$t.state"}
+          ],
+          "to": {"page": "task", "params": {"id": "$t.id"}},
+          "search": true,
+          "filters": ["state", "priority"],
+          "rowActions": ["moves", "edit"],
+          "pageSize": 25,
+          "caption": "Tasks",
+          "empty": "No tasks match. Clear the filters or add a new task."
+        }
+      ]},
+      {"id": "task-new", "surface": "app", "path": "/today/tasks/new", "title": "New task", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Plan", "title": "New task", "back": {"to": "tasks", "label": "All tasks"}},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@stampedCard", "children": [
+            {"el": "form", "create": "Task", "fields": ["title", {"name": "dueDate", "hint": "Leave empty for someday."}, "priority", "list", "repeat", "notes"], "submit": "Add task", "onDone": {
+              "to": {"page": "task", "params": {"id": "$result.id"}},
+              "toast": "Added {$result.title}"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "task", "surface": "app", "path": "/today/tasks/[id]", "title": "{$page.t.title}", "roles": "OWNER", "layout": "narrow", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "breadcrumbs", "variant": "back", "class": "pt-6"},
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "mt-4 rounded-xl", "children": [
+          {"el": "p", "class": "@dayLabel", "text": "{$page.t.ref}"},
+          {"el": "div", "class": "flex items-start gap-4", "children": [
+            {"el": "h1", "class": "text-display font-bold tracking-tight flex-1", "text": "{$page.t.title}"},
+            {"el": "div", "when": {"$page.t.state": "DONE"}, "children": [{"el": "use", "view": "tickStamp"}]}
+          ]},
+          {"el": "div", "class": "flex flex-wrap items-center gap-3 mt-4", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.t.state"}]},
+            {"el": "span", "class": "text-lg", "text": "Due {date:$page.t.dueDate}"},
+            {"el": "span", "class": "text-lg", "when": {"$page.t.list": {"isNull": false}}, "text": "in {$page.t.list}"}
+          ]},
+          {"el": "div", "class": "flex flex-wrap gap-3 mt-6", "children": [
+            {"el": "button", "class": "rounded-full bg-background text-foreground px-5 py-2 font-bold", "action": {"transition": "taskFlow.complete", "record": "$page.t"}, "text": "Mark done", "pendingText": "Ticking…"},
+            {"el": "button", "class": "rounded-full border border-current px-5 py-2", "action": {"transition": "taskFlow.reopen", "record": "$page.t"}, "text": "Reopen", "pendingText": "Reopening…"},
+            {"el": "a", "class": "rounded-full border border-current px-5 py-2", "to": {"page": "task-edit", "params": {"id": "$page.t.id"}}, "text": "Edit"},
+            {"el": "rowActions", "record": "$page.t", "delete": true}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-bold @tightHeading", "text": "Notes"},
+          {"el": "use", "view": "ruledSheet"},
+          {"el": "prose", "when": {"$page.t.notes": {"isNull": false}}, "value": "{$page.t.notes}", "variant": "compact"},
+          {"el": "p", "class": "@softNote", "when": {"$page.t.notes": {"isNull": true}}, "text": "No notes on this task. Add some from Edit."}
+        ]},
+        {"el": "section", "class": "mt-10 @stampedCard", "children": [
+          {"el": "h2", "class": "text-xl font-bold @tightHeading mb-3", "text": "How it repeats"},
+          {"el": "recurrence", "record": "$page.t", "field": "repeat", "from": "$page.t.dueDate", "count": 5, "label": "Repeats"},
+          {"el": "p", "class": "@softNote mt-3", "text": "When you mark a repeating task done, the next one is added with its next due date."}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-xl font-bold @tightHeading mb-3", "text": "Details"},
+          {"el": "facts", "record": "$page.t", "fields": ["priority", "list", "dueDate", "completedAt"]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-xl font-bold @tightHeading mb-3", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "t", "workflow": "taskFlow"}}
+        ]}
+      ]},
+      {"id": "task-edit", "surface": "app", "path": "/today/tasks/[id]/edit", "title": "Edit task", "layout": "narrow", "load": {"task": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "task", "params": {"id": "$page.task.id"}}, "label": "Back to task"},
+          "title": "Edit {$page.task.title}"
+        },
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@stampedCard", "children": [
+            {"el": "form", "edit": "$page.task", "fields": ["title", "dueDate", "priority", "list", "notes"], "submit": "Save task", "onDone": {
+              "to": {"page": "task", "params": {"id": "$page.task.id"}},
+              "toast": "Task saved"
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-8 @paperCard", "children": [
+          {"el": "h2", "class": "text-title @tightHeading", "text": "Repeats"},
+          {"el": "recurrence", "record": "$page.task", "field": "repeat", "label": "Repeat rule"}
+        ]}
+      ]},
+      {"id": "lists", "surface": "app", "path": "/today/lists", "title": "Lists", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your lists", "title": "Lists", "lead": "Group tasks under Work, Home, Errands — whatever your days are made of.", "actions": [{"label": "New list", "to": "list-new", "icon": "Plus"}]},
+        {
+          "el": "each",
+          "source": {"entity": "TaskList", "sort": "name:asc", "limit": 100},
+          "as": "l",
+          "class": "grid gap-5 md:grid-cols-2 mt-8",
+          "children": [
+            {"el": "div", "class": "@stampedCard block hover:-translate-y-0.5 transition-transform", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "colorPicker", "record": "$l", "field": "color", "readOnly": true, "variant": "swatches"}
+              ]},
+              {"el": "h2", "class": "@tightHeading text-title font-bold mt-3", "children": [
+                {"el": "a", "to": {"page": "list", "params": {"id": "$l.id"}}, "class": "@quietLink", "text": "{$l.name}"}
+              ]},
+              {"el": "p", "class": "@softNote mt-2", "text": "{$l.description}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "FolderKanban", "title": "No lists yet", "text": "Make your first list, such as Work or Home, then file tasks under it.", "action": {"label": "New list", "to": "list-new"}, "variant": "dashed"}
+          ]
+        }
+      ]},
+      {"id": "list-new", "surface": "app", "path": "/today/lists/new", "title": "New list", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "lists", "label": "All lists"}, "title": "New list"},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@stampedCard", "children": [
+            {"el": "form", "create": "TaskList", "fields": ["name", "color", {"name": "description", "rows": 3}], "submit": "Create list", "onDone": {
+              "to": {"page": "list", "params": {"id": "$result.id"}},
+              "toast": "Made {$result.name}"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "list", "surface": "app", "path": "/today/lists/[id]", "title": "{$page.l.name}", "roles": "OWNER", "layout": "narrow", "load": {"l": {"entity": "TaskList", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back", "class": "pt-6"},
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "mt-4 rounded-xl", "children": [
+          {"el": "p", "class": "@dayLabel", "text": "List"},
+          {"el": "h1", "class": "@dayHeadline", "text": "{$page.l.name}"},
+          {"el": "p", "class": "text-lede text-muted-foreground mt-2", "when": {"$page.l.description": {"isNull": false}}, "text": "{$page.l.description}"},
+          {"el": "div", "class": "flex flex-wrap items-center gap-4 mt-6", "children": [
+            {"el": "colorPicker", "record": "$page.l", "field": "color", "readOnly": true, "label": "Colour"},
+            {"el": "a", "class": "@pillAction", "to": {"page": "list-edit", "params": {"id": "$page.l.id"}}, "text": "Edit list"},
+            {"el": "rowActions", "record": "$page.l", "delete": true}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "text-title font-bold @tightHeading", "text": "Open in this list"},
+            {"el": "a", "class": "@quietLink text-sm", "to": "task-new", "text": "New task"}
+          ]},
+          {"el": "use", "view": "ruledSheet"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "source": {"entity": "Task", "filter": {"state": ["TODO"], "where": {"list": "$page.l"}}, "sort": "dueDate:asc", "limit": 50},
+            "as": "t",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "FolderKanban", "title": "Nothing open in {$page.l.name}", "text": "Add a task and pick this list for it.", "action": {"label": "New task", "to": "task-new"}}
+            ],
+            "children": [
+              {"el": "li", "class": "@sheetLine flex items-center gap-4", "children": [
+                {"el": "button", "class": "@pillAction text-sm shrink-0", "action": {"transition": "taskFlow.complete", "record": "$t"}, "text": "Mark done", "pendingText": "Ticking…"},
+                {"el": "a", "class": "flex-1 min-w-0", "to": {"page": "task", "params": {"id": "$t.id"}}, "children": [
+                  {"el": "strong", "class": "block text-lg @tightHeading truncate", "text": "{$t.title}"},
+                  {"el": "small", "class": "@softNote", "text": "Due {date:$t.dueDate} · {$t.priority}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-xl font-bold @tightHeading mb-3", "text": "Ticked off"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "source": {"entity": "Task", "filter": {"state": ["DONE"], "where": {"list": "$page.l"}}, "sort": "dueDate:desc", "limit": 20},
+            "as": "d",
+            "empty": [{"el": "p", "class": "@softNote", "text": "Nothing ticked off in this list yet."}],
+            "children": [
+              {"el": "li", "class": "@sheetLine flex items-center gap-3", "children": [
+                {"el": "span", "class": "@tickStamp", "text": "✓"},
+                {"el": "a", "class": "flex-1 text-muted-foreground line-through", "to": {"page": "task", "params": {"id": "$d.id"}}, "text": "{$d.title}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "list-edit", "surface": "app", "path": "/today/lists/[id]/edit", "title": "Edit {$page.l.name}", "layout": "narrow", "load": {"l": {"entity": "TaskList", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Lists", "title": "Edit {$page.l.name}", "back": {
+          "to": {"page": "list", "params": {"id": "$page.l.id"}},
+          "label": "Back to the list"
+        }},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@stampedCard", "children": [
+            {"el": "form", "edit": "$page.l", "fields": ["name", "color", "description"], "submit": "Save list", "onDone": {
+              "to": {"page": "list", "params": {"id": "$page.l.id"}},
+              "toast": "Saved {$result.name}"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "reminders", "surface": "app", "path": "/today/reminders", "title": "Reminders", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "app", "path": "/today/settings", "title": "Your account", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Your account", "lead": "Your password, email, two-step sign-in and the devices you're signed in on."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "preferences", "data"]}
+      ]}
+    ],
+    "views": {
+      "tickStamp": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 14, "width": 72, "height": 72, "rx": 14, "fill": "foreground", "stroke": "none"},
+          {"kind": "polyline", "points": "30,50 43,63 68,34", "fill": "none", "stroke": "background", "strokeWidth": 8, "round": true}
+        ]}
+      ],
+      "ruledSheet": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 30, "x2": 88, "y2": 30, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "line", "x1": 8, "y1": 52, "x2": 88, "y2": 52, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "line", "x1": 8, "y1": 74, "x2": 60, "y2": 74, "stroke": "primary", "strokeWidth": 3, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-24", "children": [
+        {"el": "p", "class": "@dayLabel", "text": "Not on today's sheet"},
+        {"el": "h1", "class": "@dayHeadline mt-3", "text": "This page isn't on the list."},
+        {"el": "hr", "class": "my-8 border-dashed border-border"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The address may be old or mistyped. Head back and pick up where you left off."},
+        {"el": "a", "to": "sign-in", "class": "@pillAction mt-8 inline-block", "text": "Back to DailyDone"}
+      ]}
+    ]
+  }
+}

@@ -15,6 +15,7 @@ import { FIRST_QUESTION, ProjectsService, assertWritable } from './projects.serv
 import { BRIEF_READING, readPick, type InterviewEvent } from './shared';
 import { SITE_FIRST_QUESTION, SiteInterviewService } from './site/site-interview.service';
 import { SiteService } from './site/site.service';
+import { checkSiteUrl } from './site/source-url';
 import { SpecService } from './spec.service';
 import { openSse, type Sse } from './sse';
 import { readNotes, readTarget } from './target';
@@ -43,13 +44,6 @@ export class ProjectsController {
   /** A project's images: an app's and a website's alike. */
   private async owner(user: AuthUser, slug: string): Promise<AssetOwner> {
     const p = await this.projects.find(user, slug);
-    return { slug: p.slug, kind: p.kind };
-  }
-
-  /** The project's images, for a route that writes them: an archived project takes none. */
-  private async writableOwner(user: AuthUser, slug: string): Promise<AssetOwner> {
-    const p = await this.projects.find(user, slug);
-    assertWritable(p);
     return { slug: p.slug, kind: p.kind };
   }
 
@@ -101,7 +95,23 @@ export class ProjectsController {
    */
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body() body: Record<string, unknown>) {
-    const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '', body?.depth, body?.kind === 'SITE' ? 'SITE' : 'APP');
+    if (body?.kind === 'SITE' && body?.source && typeof body.source === 'object') {
+      // a website read from its address (an EXPLORE job): the job writes the brief, no interview is asked
+      const source = body.source as { url?: unknown; request?: unknown; permission?: unknown };
+      const url = await checkSiteUrl(source.url);
+      if (source.permission !== true) throw new HttpException('Confirm that you own this site or have permission to use its content', HttpStatus.BAD_REQUEST);
+      const request = typeof source.request === 'string' ? source.request.trim().slice(0, 4000) : '';
+      const site = await this.projects.createFromUrl(user, url, request, body.depth);
+      await this.jobs.startExplore(site, { url: url.toString(), request });
+      return this.projects.get(user, site.slug);
+    }
+    const kind = body?.kind === 'SITE' ? 'SITE' : 'APP';
+    const p = await this.projects.create(user, typeof body?.line === 'string' ? body.line : '', body?.depth, kind);
+    // a brief supplied directly (the bench, studio/builder/src/bench.ts): no interview to run
+    if (kind === 'APP' && body?.interview === false) {
+      await this.projects.addMessage(p.id, { role: 'STUDIO', text: 'Brief supplied directly.' });
+      return this.projects.get(user, p.slug);
+    }
     void this.openInterview(p, this.runs.begin(p.id, 'opening'));
     return this.projects.get(user, p.slug);
   }
@@ -160,6 +170,7 @@ export class ProjectsController {
       throw e;
     }
     await this.pipeRun(res, run, (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).turn(p, emit, undefined, readPick(body?.pick)));
+    void this.lookAfter(p);
     void req;
   }
 
@@ -176,6 +187,7 @@ export class ProjectsController {
     if (!text) throw new HttpException('Write the change first', HttpStatus.BAD_REQUEST);
     if (!this.interview.ready()) throw new HttpException(claudeProblem(true) ?? 'Claude isn’t available', HttpStatus.SERVICE_UNAVAILABLE);
     await this.pipeRun(res, this.beginRun(p, 'edit'), (emit) => (p.kind === 'SITE' ? this.siteInterview : this.interview).edit(p, text.slice(0, 8000), emit, undefined, readTarget(body?.target, this.warn)));
+    void this.lookAfter(p);
   }
 
   /** The run under way for the project, as its own stream would have said it: every event so far, then the live ones, then the stream ends. With no run, it ends at once. */
@@ -197,16 +209,63 @@ export class ProjectsController {
   async patchBrief(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
     const p = await this.projects.find(user, slug);
     assertWritable(p);
-    if (p.kind === 'SITE') return this.sites.patchBrief(p, body ?? {});
-    return this.projects.patchBrief(user, slug, body ?? {});
+    const view = p.kind === 'SITE' ? await this.sites.patchBrief(p, body ?? {}) : await this.projects.patchBrief(user, slug, body ?? {});
+    // an edit that changes what the look is made from gets it made again (an unchanged one is kept)
+    void this.lookAfter(p);
+    return view;
+  }
+
+  /**
+   * The look (an app's, with its demo data; a website's design) made in the background for the brief as it is now, once the brief is open for
+   * review, so Approve finds it ready (a LOOK job; `jobs.prepareLook` makes nothing while the one made still fits). Approve makes it in any case.
+   */
+  private async lookAfter(p: ProjectRow) {
+    try {
+      if (await this.projects.briefOpen(p)) await this.jobs.prepareLook(p);
+    } catch (e) {
+      this.log.warn(`look for ${p.slug}: ${(e as Error).message}`);
+    }
   }
 
   /* ---------- websites ---------- */
+
+  /** "Try another look" before the website is approved: a new design made in the background, clear of the one shown. */
+  @Post(':slug/brief/look')
+  @HttpCode(200)
+  async anotherLook(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.jobs.anotherSiteLook(user, slug);
+  }
 
   /** The website's plan and look (null before the Plan stage), its pages for the preview and its uploads. */
   @Get(':slug/site')
   async siteView(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
     return this.sites.view(await this.site(user, slug));
+  }
+
+  /** Explores the site again, with a new address or prompt. */
+  @Post(':slug/explore')
+  async explore(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>) {
+    const p = await this.site(user, slug);
+    assertWritable(p);
+    return this.jobs.exploreAgain(user, p, body ?? {});
+  }
+
+  /** Drops the URL and opens the interview: for a site Studio couldn't read. */
+  @Post(':slug/interview')
+  @HttpCode(200)
+  async useInterview(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    const p = await this.site(user, slug);
+    assertWritable(p);
+    await this.jobs.assertNotRunning(p.id);
+    const run = this.beginRun(p, 'opening');
+    try {
+      await this.sites.dropSource(p);
+    } catch (e) {
+      run.end();
+      throw e;
+    }
+    void this.openInterview(p, run);
+    return this.projects.get(user, slug);
   }
 
   /* ---------- a project's images (an app's and a website's alike) ---------- */
@@ -216,16 +275,24 @@ export class ProjectsController {
     return this.store.views(await this.owner(user, slug));
   }
 
-  /** Uploads an image. The hard limit here only cuts off a runaway body: the store refuses over 8 MB in words. */
+  /** Uploads an image. The hard limit here only cuts off a runaway body: the store refuses over 8 MB in words. An upload can change the look (a logo gives it its colours). */
   @Post(':slug/assets')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 16 * 1024 * 1024, files: 1 } }))
   async addAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
-    return this.store.add(await this.writableOwner(user, slug), file, body ?? {});
+    const p = await this.projects.find(user, slug);
+    assertWritable(p);
+    const saved = p.kind === 'SITE' ? this.sites.addAsset(p.slug, file, body ?? {}) : this.store.add({ slug: p.slug, kind: p.kind }, file, body ?? {});
+    void this.lookAfter(p);
+    return saved;
   }
 
   @Patch(':slug/assets/:key')
   async patchAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Body() body: Record<string, unknown>) {
-    return this.store.patch(await this.writableOwner(user, slug), key, body ?? {});
+    const p = await this.projects.find(user, slug);
+    assertWritable(p);
+    const saved = this.store.patch({ slug: p.slug, kind: p.kind }, key, body ?? {});
+    void this.lookAfter(p);
+    return saved;
   }
 
   /** 409 when a page, the plan or the look still shows the image, or a change that is waiting or running was given it. */
@@ -233,7 +300,9 @@ export class ProjectsController {
   async removeAsset(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string) {
     const p = await this.projects.find(user, slug);
     assertWritable(p);
-    return this.store.remove({ slug: p.slug, kind: p.kind }, key, await this.jobs.attachedToRunning(p.id));
+    const done = this.store.remove({ slug: p.slug, kind: p.kind }, key, await this.jobs.attachedToRunning(p.id));
+    void this.lookAfter(p);
+    return done;
   }
 
   /** An upload's file, for Studio's own pages. An SVG can't run anything here: it is sandboxed if opened directly. */
@@ -245,6 +314,90 @@ export class ProjectsController {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-cache');
     createReadStream(f.abs).pipe(res);
+  }
+
+  /** A cinematic site's chosen clip, by its first frame (the clip is prepared while the Plan runs). */
+  @Get(':slug/site/videos/:key/poster')
+  async videoPoster(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Res() res: Response) {
+    const abs = this.sites.videoPoster(await this.site(user, slug), key);
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    createReadStream(abs).pipe(res);
+  }
+
+  /** The person's own 3D models (.glb): their products, which the Plan uses first. Uploading one asks for live 3D. */
+  @Get(':slug/site/own-models')
+  async ownModels(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.sites.ownModels(await this.site(user, slug)).map(({ key, label, bytes }) => ({ key, label, bytes }));
+  }
+
+  @Post(':slug/site/own-models')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 48 * 1024 * 1024, files: 1 } }))
+  async addOwnModel(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
+    const p = await this.site(user, slug);
+    assertWritable(p);
+    const added = this.sites.addOwnModel(p, file, body ?? {});
+    return { ...added, kitAdded: await this.sites.uploadAsks(p, 'webgl', added.label) };
+  }
+
+  @Delete(':slug/site/own-models/:key')
+  async removeOwnModel(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string) {
+    const p = await this.site(user, slug);
+    assertWritable(p);
+    return this.sites.removeOwnModel(p, key);
+  }
+
+  /** The person's own clips (.mp4 / .mov): their real footage, which the Plan offers first. Uploading one asks for film. */
+  @Get(':slug/site/own-videos')
+  async ownVideos(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.sites.ownVideos(await this.site(user, slug)).map(({ key, label, bytes }) => ({ key, label, bytes }));
+  }
+
+  @Post(':slug/site/own-videos')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 210 * 1024 * 1024, files: 1 } }))
+  async addOwnVideo(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @UploadedFile() file: { originalname: string; size: number; buffer: Buffer } | undefined, @Body() body: Record<string, unknown>) {
+    const p = await this.site(user, slug);
+    assertWritable(p);
+    const added = this.sites.addOwnVideo(p, file, body ?? {});
+    return { ...added, kitAdded: await this.sites.uploadAsks(p, 'cinematic', added.label) };
+  }
+
+  @Delete(':slug/site/own-videos/:key')
+  async removeOwnVideo(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string) {
+    const p = await this.site(user, slug);
+    assertWritable(p);
+    return this.sites.removeOwnVideo(p, key);
+  }
+
+  /** One of Studio's renders of a chosen model, from a fixed view. */
+  @Get(':slug/site/models/:key/views/:view')
+  async modelView(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Param('view') view: string, @Res() res: Response) {
+    const abs = this.sites.modelView(await this.site(user, slug), key, view);
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    createReadStream(abs).pipe(res);
+  }
+
+  /** A WebGL site's chosen 3D model, by its render (the model is prepared while the Plan runs). */
+  @Get(':slug/site/models/:key/poster')
+  async modelPoster(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Res() res: Response) {
+    const abs = this.sites.modelPoster(await this.site(user, slug), key);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    createReadStream(abs).pipe(res);
+  }
+
+  /** A 3D parallax site's prepared photo: `photo` (as it is) or `subject` (cut out): what the Plan page shows for `scene:<key>`. */
+  @Get(':slug/site/pictures/:key/:which')
+  async picture(@CurrentUser() user: AuthUser, @Param('slug') slug: string, @Param('key') key: string, @Param('which') which: string, @Res() res: Response) {
+    const abs = this.sites.picture(await this.site(user, slug), key, which);
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    createReadStream(abs).pipe(res);
   }
 
   /** What visitors sent through the site's forms, newest first (the preview's Inbox). */

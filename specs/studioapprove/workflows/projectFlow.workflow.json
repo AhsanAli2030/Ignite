@@ -1,0 +1,7 @@
+{"kind": "stateMachine", "name": "projectFlow", "subject": "Project", "initial": "BRIEFING", "states": ["BRIEFING", "DESIGNING", "IN_REVIEW", "REVISIONS", "APPROVED", "DELIVERED"], "final": ["DELIVERED"], "transitions": [
+  {"action": "startDesign", "label": "Start designing", "from": ["BRIEFING"], "to": "DESIGNING", "roles": "DESIGNER|STUDIO_MANAGER"},
+  {"action": "sendToReview", "label": "Send to review", "from": ["DESIGNING", "REVISIONS"], "to": "IN_REVIEW", "roles": "DESIGNER|STUDIO_MANAGER|system"},
+  {"action": "needsRevisions", "label": "Back for revisions", "from": ["IN_REVIEW"], "to": "REVISIONS", "roles": "DESIGNER|STUDIO_MANAGER|system"},
+  {"action": "markApproved", "label": "Mark approved", "from": ["IN_REVIEW"], "to": "APPROVED", "roles": "DESIGNER|STUDIO_MANAGER"},
+  {"action": "deliver", "label": "Deliver", "from": ["APPROVED"], "to": "DELIVERED", "roles": "DESIGNER|STUDIO_MANAGER"}
+]}

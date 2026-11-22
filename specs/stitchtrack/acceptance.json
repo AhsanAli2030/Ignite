@@ -1,0 +1,342 @@
+{"actors": {}, "cases": [
+  {"id": "C26", "title": "Finished orders cannot move", "rules": ["R11"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "seed-measurement-3", "garment": "SUIT", "orderedOn": "now", "dueDate": "now+7d", "price": 500000},
+      "save": "done"
+    },
+    {"as": "o", "do": "orderFlow.startCutting", "on": "$done"},
+    {"as": "o", "do": "orderFlow.startStitching", "on": "$done"},
+    {"as": "o", "do": "orderFlow.markReady", "on": "$done"},
+    {"as": "o", "do": "orderFlow.handOver", "on": "$done"},
+    {"as": "o", "do": "orderFlow.cancel", "on": "$done", "with": {"note": "Too late"}, "expect": "refused"},
+    {"as": "o", "do": "orderFlow.startCutting", "on": "$done", "expect": "refused"},
+    {"read": "Order", "on": "$done", "as": "o", "save": "r1", "check": [{"path": "$r1.state", "equals": "DELIVERED"}]},
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "seed-measurement-3", "garment": "SUIT", "orderedOn": "now", "dueDate": "now+7d", "price": 500000},
+      "save": "canc"
+    },
+    {"as": "o", "do": "orderFlow.cancel", "on": "$canc", "with": {"note": "Customer changed mind"}},
+    {"as": "o", "do": "orderFlow.startCutting", "on": "$canc", "expect": "refused"},
+    {"as": "o", "do": "orderFlow.handOver", "on": "$canc", "expect": "refused"},
+    {"read": "Order", "on": "$canc", "as": "o", "save": "r2", "check": [{"path": "$r2.state", "equals": "CANCELLED"}]}
+  ]},
+  {
+    "id": "C1",
+    "title": "Owner records Ayesha's wedding dress order",
+    "rules": ["R3", "R5", "R6", "R10"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "createOrder",
+        "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "ref:Measurement:id=seed-measurement-3", "garment": "DRESS", "orderedOn": "now+0d", "dueDate": "now+19d", "price": 4500000},
+        "save": "ord"
+      },
+      {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [
+        {"path": "$row.garment", "equals": "DRESS"},
+        {"path": "$row.price", "equals": 4500000},
+        {"path": "$row.state", "equals": "PLACED"},
+        {"path": "$row.amountPaid", "equals": 0},
+        {"path": "$row.balance", "equals": 4500000}
+      ]},
+      {
+        "as": "o",
+        "do": "createOrder",
+        "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "ref:Measurement:id=seed-measurement-3", "garment": "DRESS", "orderedOn": "now+0d", "dueDate": "now+0d", "price": 4500000},
+        "save": "same"
+      },
+      {"read": "Order", "on": "$same", "as": "o", "save": "row2", "check": [{"path": "$row2.state", "equals": "PLACED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C2", "title": "Promised date before order date is refused", "rules": ["R10"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "ref:Measurement:id=seed-measurement-3", "garment": "DRESS", "orderedOn": "now+9d", "dueDate": "now+4d", "price": 4500000},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C3",
+    "title": "Advance payment recorded",
+    "rules": ["R3", "R5", "R6"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "createOrder",
+        "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "ref:Measurement:id=seed-measurement-3", "garment": "DRESS", "orderedOn": "now+0d", "dueDate": "now+19d", "price": 4500000},
+        "save": "ord"
+      },
+      {"as": "o", "do": "recordPayment", "on": "$ord", "with": {"kind": "ADVANCE", "amount": 1500000, "method": "CASH", "paidOn": "now+0d"}},
+      {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [
+        {"path": "$row.amountPaid", "equals": 1500000},
+        {"path": "$row.balance", "equals": 3000000}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C4",
+    "title": "Balance paid in full",
+    "rules": ["R5", "R6", "R7"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {
+        "as": "o",
+        "do": "createOrder",
+        "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "ref:Measurement:id=seed-measurement-3", "garment": "DRESS", "orderedOn": "now+0d", "dueDate": "now+19d", "price": 4500000},
+        "save": "ord"
+      },
+      {"as": "o", "do": "recordPayment", "on": "$ord", "with": {"kind": "ADVANCE", "amount": 1500000, "method": "CASH", "paidOn": "now+0d"}},
+      {"as": "o", "do": "recordPayment", "on": "$ord", "with": {"kind": "BALANCE", "amount": 3000000, "method": "CASH", "paidOn": "now+0d"}},
+      {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [
+        {"path": "$row.amountPaid", "equals": 4500000},
+        {"path": "$row.balance", "equals": 0}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C13",
+    "title": "Hand over when fully paid",
+    "rules": ["R9"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {"list": "Measurement", "query": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan"}, "as": "o", "save": "ms"},
+      {
+        "as": "o",
+        "do": "createOrder",
+        "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "$ms.data.0.id", "garment": "SUIT", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 500000},
+        "save": "ord"
+      },
+      {"as": "o", "do": "recordPayment", "on": "$ord", "with": {
+        "kind": "ADVANCE",
+        "amount": 500000,
+        "method": "MOBILE_WALLET",
+        "paidOn": "now"
+      }},
+      {"as": "o", "do": "orderFlow.startCutting", "on": "$ord"},
+      {"as": "o", "do": "orderFlow.startStitching", "on": "$ord"},
+      {"as": "o", "do": "orderFlow.markReady", "on": "$ord"},
+      {"as": "o", "do": "orderFlow.handOver", "on": "$ord"},
+      {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "DELIVERED"},
+        {"path": "$row.balance", "equals": 0}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C5", "title": "Payment larger than balance is refused", "rules": ["R7"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "ref:Measurement:id=seed-measurement-3", "garment": "DRESS", "orderedOn": "now+0d", "dueDate": "now+19d", "price": 4500000},
+      "save": "ord"
+    },
+    {"as": "o", "do": "recordPayment", "on": "$ord", "with": {"kind": "ADVANCE", "amount": 1500000, "method": "CASH", "paidOn": "now+0d"}},
+    {"as": "o", "do": "recordPayment", "on": "$ord", "with": {"kind": "BALANCE", "amount": 3500000, "method": "CASH", "paidOn": "now+0d"}, "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [
+      {"path": "$row.amountPaid", "equals": 1500000},
+      {"path": "$row.balance", "equals": 3000000}
+    ]}
+  ]},
+  {"id": "C14", "title": "Cancelling needs a note", "rules": ["R13", "R12"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"list": "Measurement", "query": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan"}, "as": "o", "save": "ms"},
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "$ms.data.0.id", "garment": "SUIT", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 500000},
+      "save": "ord"
+    },
+    {"as": "o", "do": "orderFlow.startCutting", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.startStitching", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.cancel", "on": "$ord", "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "mid", "check": [{"path": "$mid.state", "equals": "STITCHING"}]},
+    {"as": "o", "do": "orderFlow.cancel", "on": "$ord", "with": {"note": "Customer changed her mind"}},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [
+      {"path": "$row.state", "equals": "CANCELLED"},
+      {"path": "$row.cancelReason", "equals": "Customer changed her mind"}
+    ]}
+  ]},
+  {"id": "C6", "title": "Zero payment is refused", "rules": ["R8"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "ref:Measurement:id=seed-measurement-3", "garment": "DRESS", "orderedOn": "now+0d", "dueDate": "now+19d", "price": 4500000},
+      "save": "ord"
+    },
+    {"as": "o", "do": "recordPayment", "on": "$ord", "with": {"kind": "ADVANCE", "amount": 0, "method": "CASH", "paidOn": "now+0d"}, "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [
+      {"path": "$row.amountPaid", "equals": 0},
+      {"path": "$row.balance", "equals": 4500000}
+    ]}
+  ]},
+  {"id": "C15", "title": "A ready order cannot be cancelled", "rules": ["R11"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"list": "Measurement", "query": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan"}, "as": "o", "save": "ms"},
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "$ms.data.0.id", "garment": "SUIT", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 500000},
+      "save": "ord"
+    },
+    {"as": "o", "do": "orderFlow.startCutting", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.startStitching", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.markReady", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.cancel", "on": "$ord", "with": {"note": "Changed mind"}, "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "READY"}]}
+  ]},
+  {"id": "C7", "title": "Payment on a cancelled order is refused", "rules": ["R19"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "ref:Measurement:id=seed-measurement-3", "garment": "DRESS", "orderedOn": "now+0d", "dueDate": "now+19d", "price": 1000000},
+      "save": "ord"
+    },
+    {"as": "o", "do": "orderFlow.cancel", "on": "$ord", "with": {"note": "Customer cancelled"}},
+    {"as": "o", "do": "recordPayment", "on": "$ord", "with": {"kind": "ADVANCE", "amount": 500000, "method": "CASH", "paidOn": "now+0d"}, "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [
+      {"path": "$row.state", "equals": "CANCELLED"},
+      {"path": "$row.amountPaid", "equals": 0}
+    ]}
+  ]},
+  {
+    "id": "C16",
+    "title": "Customer sees only her own orders",
+    "rules": ["R1", "R22"],
+    "actors": {"c": {"role": "CUSTOMER"}},
+    "steps": [
+      {"list": "Order", "query": {}, "as": "c", "save": "rows"},
+      {"read": "Order", "on": "seed-order-2", "as": "c", "expect": 403},
+      {"read": "Payment", "on": "seed-payment-4", "as": "c", "expect": 403}
+    ],
+    "browser": true
+  },
+  {"id": "C18", "title": "Tailor cannot record orders or payments", "rules": ["R3"], "actors": {"o": {"role": "OWNER"}, "t": {"role": "TAILOR"}}, "steps": [
+    {"list": "Measurement", "query": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan"}, "as": "o", "save": "ms"},
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "$ms.data.0.id", "garment": "SUIT", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 500000},
+      "save": "ord"
+    },
+    {
+      "as": "t",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "$ms.data.0.id", "garment": "SUIT", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 500000},
+      "expect": 403
+    },
+    {
+      "as": "t",
+      "do": "recordPayment",
+      "on": "$ord",
+      "with": {"kind": "ADVANCE", "amount": 100000, "method": "MOBILE_WALLET", "paidOn": "now"},
+      "expect": 403
+    }
+  ]},
+  {"id": "C21", "title": "Another customer's measurements cannot be used", "rules": ["R17"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "seed-measurement-2", "garment": "SUIT", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 500000},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C22", "title": "Zero price is refused", "rules": ["R18"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {"list": "Measurement", "query": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan"}, "as": "o", "save": "ms"},
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "$ms.data.0.id", "garment": "SUIT", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 0},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "$ms.data.0.id", "garment": "ALTERATION", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 50000},
+      "save": "ord"
+    },
+    {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [{"path": "$row.price", "equals": 50000}]}
+  ]},
+  {"id": "C11", "title": "Stages cannot be skipped", "rules": ["R11"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "ref:Measurement:id=seed-measurement-3", "garment": "DRESS", "orderedOn": "now+0d", "dueDate": "now+19d", "price": 4500000},
+      "save": "ord"
+    },
+    {"as": "o", "do": "orderFlow.markReady", "on": "$ord", "expect": "refused"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "PLACED"}]}
+  ]},
+  {
+    "id": "C23",
+    "title": "Outstanding balances per order",
+    "rules": ["R20", "R6"],
+    "actors": {"o": {"role": "OWNER"}},
+    "steps": [
+      {"list": "Measurement", "query": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan"}, "as": "o", "save": "ms"},
+      {
+        "as": "o",
+        "do": "createOrder",
+        "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "$ms.data.0.id", "garment": "SUIT", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 3000000},
+        "save": "a"
+      },
+      {"as": "o", "do": "orderFlow.startCutting", "on": "$a"},
+      {"as": "o", "do": "orderFlow.startStitching", "on": "$a"},
+      {"as": "o", "do": "orderFlow.markReady", "on": "$a"},
+      {"as": "o", "do": "orderFlow.handOver", "on": "$a"},
+      {
+        "as": "o",
+        "do": "createOrder",
+        "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "$ms.data.0.id", "garment": "SUIT", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 500000},
+        "save": "b"
+      },
+      {"as": "o", "do": "recordPayment", "on": "$b", "with": {
+        "kind": "ADVANCE",
+        "amount": 500000,
+        "method": "MOBILE_WALLET",
+        "paidOn": "now"
+      }},
+      {
+        "as": "o",
+        "do": "createOrder",
+        "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "$ms.data.0.id", "garment": "SUIT", "orderedOn": "now-1d", "dueDate": "now+7d", "price": 1000000},
+        "save": "c"
+      },
+      {"as": "o", "do": "orderFlow.cancel", "on": "$c", "with": {"note": "Customer cancelled"}},
+      {"read": "Order", "on": "$a", "as": "o", "save": "ra", "check": [{"path": "$ra.balance", "equals": 3000000}]},
+      {"read": "Order", "on": "$b", "as": "o", "save": "rb", "check": [{"path": "$rb.balance", "equals": 0}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C24",
+    "title": "A customer signs herself up",
+    "rules": ["R21", "R22"],
+    "actors": {"c": {"register": true}},
+    "steps": [{"get": "me/customer-profile", "as": "c", "save": "p", "check": [{"path": "$p.id", "isNull": false}]}],
+    "browser": true
+  },
+  {"id": "C12", "title": "Hand over with balance due is allowed", "rules": ["R9", "R6"], "actors": {"o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "o",
+      "do": "createOrder",
+      "with": {"customer": "ref:CustomerProfile:fullName=Ayesha Khan", "measurement": "ref:Measurement:id=seed-measurement-3", "garment": "DRESS", "orderedOn": "now+0d", "dueDate": "now+19d", "price": 4500000},
+      "save": "ord"
+    },
+    {"as": "o", "do": "recordPayment", "on": "$ord", "with": {"kind": "ADVANCE", "amount": 1500000, "method": "CASH", "paidOn": "now+0d"}},
+    {"as": "o", "do": "orderFlow.startCutting", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.startStitching", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.markReady", "on": "$ord"},
+    {"as": "o", "do": "orderFlow.handOver", "on": "$ord"},
+    {"read": "Order", "on": "$ord", "as": "o", "save": "row", "check": [
+      {"path": "$row.state", "equals": "DELIVERED"},
+      {"path": "$row.balance", "equals": 3000000}
+    ]}
+  ]}
+]}

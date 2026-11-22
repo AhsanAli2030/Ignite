@@ -1,0 +1,1345 @@
+{
+  "version": 2,
+  "app": {"name": "secondringmobile", "title": "Second Ring Mobile", "description": "An online shop where customers browse and order mobile phones, and the owner manages the catalogue, stock and deliveries.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5736, "apiPort": 5737}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Shop owner", "staff": true, "description": "Runs the shop: manages phones, prices, stock and moves orders through to delivery."},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses phones, signs up, places orders and follows their delivery."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "OrderLine", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Brand",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "logo": "image?", "description": "text?"},
+        "api": {"list": "OWNER|CUSTOMER", "detail": "OWNER|CUSTOMER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["logo", "name", "description"], "form": ["name", "logo", "description"], "search": ["name"], "public": ["name", "logo", "description"]},
+        "detail": {"include": {"phones": ["name", "condition", "active"]}}
+      },
+      {
+        "model": "Phone",
+        "label": ["name"],
+        "fields": {"reference": "string!unique", "name": "string", "brand": {"relation": "Brand", "onDelete": "Restrict", "inverse": "phones"}, "condition": {"values": ["NEW", "REFURBISHED", "USED"], "default": "NEW"}, "photo": "image?", "description": "text?", "releaseYear": "int?", "active": "boolean=true"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "PH-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|CUSTOMER", "detail": "OWNER|CUSTOMER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "attachments": true,
+        "ui": {"list": ["photo", "name", "brand", "condition", "active"], "form": ["name", "brand", "condition", "photo", "description", "releaseYear", "active"], "search": ["name", "description"], "public": ["name", "brand", "condition", "photo", "description", "releaseYear", "active"]},
+        "publicWhere": {"active": [true]},
+        "detail": {"include": {"variants": ["sku", "storageGb", "color", "price", "stock"]}}
+      },
+      {
+        "model": "PhoneVariant",
+        "label": ["sku"],
+        "fields": {"phone": {"relation": "Phone", "onDelete": "Cascade", "inverse": "variants"}, "sku": "string!unique", "storageGb": "int=128", "color": "string", "price": "money", "stock": "int=0"},
+        "api": {"list": "OWNER|CUSTOMER", "detail": "OWNER|CUSTOMER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "invariants": [
+          {"test": {"$row.stock": {"gte": 0}}, "message": "Stock cannot be negative."},
+          {"test": {"$row.price": {"gte": 0}}, "message": "Price cannot be negative."}
+        ],
+        "ui": {"list": ["sku", "phone", "storageGb", "color", "price", "stock"], "form": ["phone", "sku", "storageGb", "color", "price", "stock"], "search": ["sku", "color"], "public": ["phone", "sku", "storageGb", "color", "price", "stock"]},
+        "detail": {"include": {"orderLines": ["order", "quantity", "unitPrice"]}}
+      },
+      {
+        "model": "CustomerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phoneNumber": "phone?", "address": "address?"},
+        "api": {"list": "OWNER|CUSTOMER", "detail": "OWNER|CUSTOMER", "create": "OWNER", "update": "OWNER|CUSTOMER", "delete": "OWNER"},
+        "ui": {"list": ["fullName", "email", "phoneNumber", "address"], "form": ["user", "fullName", "email", "phoneNumber", "address"], "search": ["fullName", "email"]},
+        "detail": {"include": {"orders": ["reference", "state", "total", "placedAt"]}}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "orders"}, "shipTo": "address", "subtotal": {"sum": "lines.lineTotal"}, "shippingFee": "money=0", "total": {"computed": "$row.subtotal + $row.shippingFee", "type": "money"}, "trackingNumber": "string?", "placedAt": "datetime=now", "paidAt": "datetime=now", "confirmedAt": "datetime?", "shippedAt": "datetime?", "deliveredAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "placedAt", "paidAt", "confirmedAt", "shippedAt", "deliveredAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "ORD-", "pad": 5, "start": 1},
+        "api": {"list": "OWNER|CUSTOMER", "detail": "OWNER|CUSTOMER", "create": "CUSTOMER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["reference", "customer", "state", "total", "placedAt"], "form": ["customer", "shipTo"], "search": ["reference", "trackingNumber"], "dateField": "placedAt"},
+        "detail": {"include": {"lines": ["variant", "quantity", "unitPrice", "lineTotal"]}}
+      },
+      {
+        "model": "OrderLine",
+        "fields": {"order": {"relation": "Order", "onDelete": "Cascade", "inverse": "lines"}, "variant": {"relation": "PhoneVariant", "onDelete": "Restrict", "inverse": "orderLines"}, "quantity": "int=1", "unitPrice": "money", "lineTotal": {"computed": "$row.unitPrice * $row.quantity", "type": "money"}},
+        "api": {"list": "OWNER|CUSTOMER", "detail": "OWNER|CUSTOMER", "create": "CUSTOMER", "update": "OWNER", "delete": "OWNER"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1."}],
+        "ui": {"list": ["order", "variant", "quantity", "unitPrice", "lineTotal"], "form": ["order", "variant", "quantity", "unitPrice"], "search": []}
+      }
+    ],
+    "chat": {"records": [{"entity": "Order", "members": ["$row.customer.user"]}]},
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": {"by": "OWNER", "roles": "OWNER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"font": "onest", "mode": "light", "preset": "bold-tech", "radius": "lg"},
+    "brand": {"name": "Handset Hub", "tagline": "Every phone, boxed and on its way", "logoIcon": "Smartphone"},
+    "design": {
+      "page": {"wide": "max-w-[1440px] mx-auto px-6 md:px-10 py-12 md:py-20", "narrow": "max-w-2xl mx-auto px-6 py-12 md:py-16"},
+      "shape": {"buttons": "pill", "corners": "rounded", "shadows": "deep", "radius": "xl"},
+      "colors": {
+        "card": "#F7F1FE",
+        "dark": {"card": "#211642", "muted": "#2D1F58", "accent": "#C0A4FF", "border": "#43307A", "primary": "#B79BFF", "background": "#170F2E", "foreground": "#ECEAFF", "mutedForeground": "#B8B3E6", "primaryForeground": "#14112E"},
+        "muted": "#DCCBF4",
+        "accent": "#8A2FD6",
+        "border": "#C9B2EC",
+        "primary": "#55189F",
+        "background": "#EBE0FA",
+        "foreground": "#1F1040",
+        "mutedForeground": "#4D3380",
+        "primaryForeground": "#FFFFFF"
+      },
+      "footer": {"tone": "light"},
+      "header": {"logo": "wordmark", "layout": "classic"},
+      "styles": {"darkBand": "bg-foreground text-background rounded-3xl p-8 md:p-16", "frostBar": "bg-muted/80 backdrop-blur border-b border-border", "softCard": "rounded-3xl bg-card border border-border p-6", "lightBand": "bg-muted rounded-3xl p-8 md:p-16", "photoTile": "relative overflow-hidden rounded-3xl bg-muted aspect-[4/3]", "priceLine": "text-foreground font-medium tracking-tight", "shortLede": "text-lede text-muted-foreground max-w-xl", "pillAction": "inline-flex items-center rounded-full bg-primary text-primary-foreground px-6 py-2.5 font-medium", "outlinePill": "inline-flex items-center rounded-full border-2 border-border text-foreground px-6 py-2.5 font-medium", "scrimCaption": "absolute inset-x-0 bottom-0 p-6 text-background bg-gradient-to-t from-foreground/60 to-transparent", "productFigure": "flex flex-col gap-3"},
+      "account": {"nav": "tabs"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "spacing": "airy",
+      "elements": {
+        "map": {"parts": {"pin": "bg-primary text-primary-foreground", "item": "rounded-2xl bg-card"}, "variant": "inset"},
+        "card": {
+          "parts": {"root": "rounded-3xl overflow-hidden bg-card border border-border", "title": "font-medium text-foreground"},
+          "variant": "overlay"
+        },
+        "tabs": {"parts": {"tab": "text-foreground"}, "variant": "segmented"},
+        "board": {
+          "parts": {"card": "rounded-2xl bg-card text-foreground", "column": "rounded-3xl bg-muted"},
+          "variant": "list"
+        },
+        "brand": {"parts": {"wordmark": "text-foreground font-medium"}, "variant": "name"},
+        "chart": {"parts": {"bar": "fill-primary", "header": "font-heading text-foreground"}, "variant": "split"},
+        "status": {"parts": {"root": "font-medium"}, "variant": "pill"},
+        "figures": {
+          "parts": {"label": "text-muted-foreground", "value": "font-medium tracking-tight text-foreground"},
+          "variant": "lead"
+        },
+        "gallery": {"parts": {"tile": "rounded-3xl overflow-hidden", "image": "rounded-3xl"}, "variant": "mosaic"},
+        "calendar": {"parts": {"day": "rounded-2xl text-foreground", "header": "font-heading text-foreground"}, "variant": "grid"},
+        "navLinks": {"parts": {"link": "text-foreground font-medium"}, "variant": "underline"},
+        "dataTable": {"parts": {"row": "border-border", "head": "text-muted-foreground", "root": "bg-card"}, "variant": "rows"},
+        "emptyState": {
+          "parts": {"root": "rounded-3xl bg-muted text-muted-foreground", "title": "text-foreground font-medium"},
+          "variant": "card"
+        },
+        "pageHeader": {
+          "parts": {"lead": "text-muted-foreground", "title": "text-title font-medium tracking-tight text-foreground"},
+          "variant": "standard"
+        },
+        "accountMenu": {"face": "square", "panel": "sheet", "variant": "face", "signedOut": "button"},
+        "notificationCenter": {"parts": {"item": "rounded-3xl bg-card", "groupLabel": "text-muted-foreground uppercase"}, "variant": "cards"},
+        "chat": {"variant": "rail"},
+        "gantt": {"variant": "lanes"},
+        "attachments": {"variant": "grid"},
+        "schedule": {"variant": "timeline"}
+      },
+      "sections": {"align": "left"},
+      "typography": {"body": "onest", "heading": "alfa-slab", "headingWeight": 400, "headingTracking": "normal"},
+      "density": "spacious",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "owner-today", "CUSTOMER": "account-shop"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "shop-catalogue", "chrome": {
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-transparent border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-6 md:px-10 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "justify-self-start", "children": [{"el": "brand", "variant": "name"}]},
+              {"el": "navLinks", "variant": "plain", "phone": "scroll", "overflow": "none", "label": "Shop", "class": "justify-self-center text-sm", "links": [
+                {"label": "Phones", "to": "shop-catalogue", "exact": true},
+                {"label": "Sign in to order", "to": "sign-in", "when": "signedOut"},
+                {"label": "Your account", "to": "account-shop", "roles": "CUSTOMER"},
+                {"label": "The desk", "to": "owner-today", "roles": "OWNER"}
+              ]},
+              {"el": "div", "class": "justify-self-end", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "signedOut": "button", "label": "Sign in", "parts": {"trigger": "font-heading"}}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-16", "children": [
+            {"el": "div", "class": "bg-primary text-primary-foreground", "children": [
+              {"el": "div", "class": "max-w-[1440px] mx-auto px-6 md:px-10 py-16 md:py-24 flex flex-col md:flex-row md:items-end md:justify-between gap-8", "children": [
+                {"el": "p", "class": "font-heading text-title max-w-2xl", "text": "Picked your phone? We box it the same afternoon and send it with tracking."},
+                {"el": "a", "when": "signedOut", "to": "sign-up", "class": "inline-flex items-center rounded-full bg-background text-foreground px-7 py-3 font-medium shrink-0", "text": "Open an account"},
+                {"el": "a", "roles": "CUSTOMER", "to": "account-orders", "class": "inline-flex items-center rounded-full bg-background text-foreground px-7 py-3 font-medium shrink-0", "text": "Follow your orders"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[1440px] mx-auto px-6 md:px-10 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "New, refurbished and used handsets · card payments are demo payments"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-shop", "menu": "account", "chrome": {
+        "frame": "column",
+        "class": "bg-background text-foreground",
+        "main": "max-w-2xl mx-auto w-full px-5 md:px-8 pt-8 pb-16",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-transparent", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto w-full px-5 md:px-8 pt-5", "children": [
+              {"el": "div", "class": "flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "square", "panel": "sheet", "side": "right", "theme": true}
+              ]},
+              {"el": "div", "class": "flex flex-col items-center gap-1 -mt-4", "children": [
+                {"el": "use", "view": "handsetMark"},
+                {"el": "brand", "variant": "name", "class": "text-3xl"}
+              ]},
+              {"el": "div", "class": "mt-5 rounded-full bg-muted p-1.5 flex justify-center", "children": [
+                {"el": "navLinks", "variant": "pill", "menu": "account", "phone": "scroll", "label": "Your shop pages"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-2xl mx-auto w-full px-5 md:px-8 py-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground", "children": [
+            {"el": "span", "class": "inline-block h-2 w-2 rounded-full bg-primary"},
+            {"el": "span", "text": "Card payments here are demo payments recorded by the shop, never charged."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "OWNER", "basePath": "/desk", "home": "owner-today", "menu": "desk", "chrome": {
+        "frame": "column",
+        "class": "bg-background text-foreground",
+        "main": "max-w-3xl mx-auto w-full px-5 md:px-0",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto w-full px-5 md:px-0 pt-5 pb-6 flex flex-col items-center gap-4 border-b border-border", "children": [
+              {"el": "div", "class": "w-full flex items-center justify-between text-sm", "children": [
+                {"el": "span", "class": "text-muted-foreground", "text": "The desk"},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "accountMenu", "variant": "text", "label": "{$user.firstName}'s things", "panel": "sheet", "side": "right", "theme": true}
+                ]}
+              ]},
+              {"el": "brand", "variant": "name", "class": "text-title"},
+              {"el": "navLinks", "variant": "pill", "menu": "desk", "phone": "scroll", "label": "The shop's desk", "class": "justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-3xl mx-auto w-full px-5 md:px-0 py-6 mt-12 border-t border-border flex items-center justify-between gap-4 text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Orders ship every afternoon"},
+            {"el": "themeToggle", "variant": "text"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "KeyRound"},
+        {"label": "Create account", "page": "sign-up", "icon": "Smartphone"}
+      ],
+      "byRole": {
+        "OWNER": [
+          {"label": "Your profile", "page": "owner-profile", "icon": "IdCard"},
+          {"label": "Notifications", "page": "owner-inbox", "icon": "BellRing"},
+          {"label": "People and invitations", "page": "owner-people", "icon": "UsersRound"}
+        ],
+        "CUSTOMER": [
+          {"label": "Your details", "page": "account-profile", "icon": "MapPinHouse"},
+          {"label": "Notifications", "page": "account-inbox", "icon": "BellRing"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Handset Hub", "about": "Every phone, boxed and on its way.", "columns": [
+      {"title": "Shop", "links": [
+        {"label": "Browse phones", "page": "shop-catalogue"},
+        {"label": "Sign in", "page": "sign-in"},
+        {"label": "Create account", "page": "sign-up"}
+      ]}
+    ]},
+    "menus": {
+      "desk": [
+        {"label": "Shop", "items": [
+          {"label": "Today", "page": "owner-today", "icon": "Sunrise"},
+          {"label": "Orders", "page": "owner-orders", "icon": "PackageCheck", "badge": {"entity": "Order", "states": ["PLACED", "CONFIRMED"]}},
+          {"label": "Phones", "page": "owner-phones", "icon": "Smartphone"},
+          {"label": "Stock and prices", "page": "owner-variants", "icon": "Boxes"},
+          {"label": "Brands", "page": "owner-brands", "icon": "Tags"},
+          {"label": "Customers", "page": "owner-customers", "icon": "Users"}
+        ]}
+      ],
+      "account": [
+        {"label": "Handset Hub", "items": [
+          {"label": "Shop", "page": "account-shop", "icon": "Store"},
+          {"label": "Place an order", "page": "checkout", "icon": "ShoppingBag"},
+          {"label": "Your orders", "page": "account-orders", "icon": "Truck"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Brand": {"name": "Brand", "plural": "Brands", "icon": "Tags"}, "Phone": {"name": "Phone", "plural": "Phones", "icon": "Smartphone"}, "PhoneVariant": {"name": "Phone option", "plural": "Phone options", "icon": "Boxes"}, "CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Order": {"name": "Order", "plural": "Orders", "icon": "PackageCheck"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ListOrdered"}},
+      "states": {"orderFlow": {
+        "PLACED": {"text": "Placed", "tone": "info", "customerText": "Order placed", "icon": "ShoppingBag"},
+        "CONFIRMED": {"text": "Confirmed", "tone": "primary", "customerText": "Confirmed by the shop", "icon": "BadgeCheck"},
+        "SHIPPED": {"text": "Shipped", "tone": "warning", "customerText": "On its way", "icon": "Truck"},
+        "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "PackageOpen"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "Ban"}
+      }},
+      "enums": {"Phone.condition": {
+        "NEW": {"text": "New", "icon": "Sparkles"},
+        "REFURBISHED": {"text": "Refurbished", "icon": "RefreshCw"},
+        "USED": {"text": "Used", "icon": "Hand"}
+      }},
+      "fields": {"PhoneVariant.storageGb": "Storage (GB)", "PhoneVariant.stock": "In stock", "Phone.active": "Listed in shop", "Order.shipTo": "Deliver to", "Order.shippingFee": "Delivery fee"},
+      "formats": {"Phone.photo": {"image": {"size": "sm", "shape": "square"}}, "Brand.logo": {"image": {"size": "xs", "shape": "square"}}, "CustomerProfile.fullName": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "shop-catalogue", "surface": "entry", "path": "/", "title": "Shop", "layout": "wide", "query": {"q": "string", "brand": "string", "condition": {"of": "Phone.condition"}}, "view": [
+        {"el": "section", "class": "grid gap-8 md:grid-cols-[1fr_auto] items-end pb-10 border-b border-border", "children": [
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "use", "view": "handsetMark"},
+            {"el": "h1", "class": "text-display ds-display text-foreground", "text": "Phones on the shelf today"},
+            {"el": "p", "class": "@shortLede", "text": "New, refurbished and used handsets, each checked and boxed by Imran before it goes out."}
+          ]},
+          {"el": "dl", "class": "flex gap-10", "children": [
+            {"el": "div", "children": [
+              {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Phones listed"},
+              {"el": "dd", "class": "text-display ds-display text-foreground", "children": [{"el": "stat", "source": {"entity": "Phone", "public": true}}]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Brands stocked"},
+              {"el": "dd", "class": "text-display ds-display text-foreground", "children": [{"el": "stat", "source": {"entity": "Brand", "public": true}}]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "py-10", "children": [
+          {"el": "h2", "class": "text-title ds-display text-foreground mb-4", "text": "Find a phone"},
+          {"el": "form", "action": {"query": "shop-catalogue"}, "initial": {"q": "$query.q", "condition": "$query.condition"}, "class": "@softCard flex flex-col gap-5", "children": [
+            {"el": "input", "name": "q", "placeholder": "Search by model, e.g. Pixel 8", "label": "Model"},
+            {"el": "choice", "name": "condition", "as": "c", "option": {
+              "class": "rounded-full border-2 border-border px-4 py-1.5 text-sm aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:border-primary",
+              "children": ["{$c.label}"]
+            }},
+            {"el": "each", "class": "flex flex-wrap gap-2", "as": "b", "source": {"entity": "Brand", "public": true, "sort": "name:asc", "limit": 50}, "children": [
+              {
+                "el": "a",
+                "to": {"page": "shop-catalogue", "query": {"brand": "$b.id", "q": "$query.q", "condition": "$query.condition"}},
+                "class": "rounded-full border-2 border-border px-4 py-1.5 text-sm",
+                "text": "{$b.name}"
+              }
+            ]},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "button", "action": "submit", "class": "@pillAction", "text": "Show phones"},
+              {"el": "a", "to": "shop-catalogue", "class": "@outlinePill", "text": "Clear filters"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "pb-16", "children": [
+          {"el": "h2", "class": "text-title ds-display text-foreground mb-6", "text": "Phones in the shop"},
+          {
+            "el": "each",
+            "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+            "as": "p",
+            "source": {"entity": "Phone", "public": true, "filter": {"where": {"brand": "$query.brand", "condition": "$query.condition"}}, "query": {"q": "$query.q"}, "sort": "name:asc", "limit": 60},
+            "empty": [
+              {"el": "emptyState", "icon": "SearchX", "title": "No phones match that search", "text": "Try another brand or condition, or clear the filters to see the whole shelf.", "action": {"label": "Clear filters", "to": "shop-catalogue"}}
+            ],
+            "children": [
+              {"el": "card", "image": "{$p.photo.url}", "title": "{$p.name}", "subtitle": "{$p.brand}", "badge": "{$p.condition}", "ratio": "landscape", "to": {"page": "shop-phone", "params": {"id": "$p.id"}}}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "accent", "pad": "lg", "children": [
+          {"el": "div", "class": "flex flex-col md:flex-row md:items-center justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Sign in to order"},
+              {"el": "p", "class": "text-lede", "text": "Orders are placed from a customer account, so we know where to send the box."}
+            ]},
+            {"el": "div", "class": "flex gap-3", "children": [
+              {"el": "a", "to": "sign-in", "class": "@outlinePill", "text": "Sign in"},
+              {"el": "a", "to": "sign-up", "class": "@pillAction", "text": "Create an account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shop-phone", "surface": "entry", "path": "/phones/[id]", "title": "{$page.p.name}", "layout": "wide", "load": {"p": {"entity": "Phone", "by": {"id": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "shop-catalogue", "class": "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All phones"]},
+        {"el": "section", "class": "mt-8 grid gap-10 md:grid-cols-12 items-start", "label": "About this phone", "children": [
+          {"el": "div", "class": "md:col-span-7", "children": [
+            {"el": "div", "class": "@photoTile aspect-square md:aspect-[4/3] flex items-center justify-center", "children": [
+              {"el": "img", "when": {"$page.p.photo": {"isNull": false}}, "src": "{$page.p.photo.url}", "alt": "{$page.p.name}", "eager": true, "width": 900, "class": "h-full w-full object-contain p-8"},
+              {"el": "div", "when": {"$page.p.photo": {"isNull": true}}, "class": "text-muted-foreground", "children": [{"el": "use", "view": "handsetMark"}]}
+            ]}
+          ]},
+          {"el": "div", "class": "md:col-span-5 flex flex-col gap-6", "children": [
+            {"el": "div", "class": "rounded-3xl bg-primary text-primary-foreground p-8 flex flex-col gap-4", "children": [
+              {"el": "p", "class": "text-sm opacity-80", "text": "{$page.p.brand} · {$page.p.condition}"},
+              {"el": "h1", "class": "ds-display text-display leading-none", "text": "{$page.p.name}"},
+              {"el": "p", "when": {"$page.p.releaseYear": {"isNull": false}}, "class": "text-sm opacity-80", "text": "Released {raw:$page.p.releaseYear}"}
+            ]},
+            {"el": "prose", "record": "$page.p", "field": "description", "variant": "compact", "class": "text-muted-foreground"},
+            {"el": "p", "when": {"$page.p.description": {"isNull": true}}, "class": "text-muted-foreground", "text": "Checked by the shop before it is boxed. See the options below for storage, colour and price."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20 md:mt-28", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-6 border-b border-border pb-4", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Storage and colour"},
+            {"el": "div", "class": "hidden md:block text-muted-foreground w-16", "children": [{"el": "use", "view": "boxSticker"}]}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "divide-y divide-border",
+            "source": {"entity": "PhoneVariant", "public": true, "filter": {"where": {"phone": "$page.p.id"}}, "sort": "price:asc", "limit": 50},
+            "as": "v",
+            "empty": [
+              {"el": "emptyState", "icon": "Boxes", "title": "No options listed yet", "text": "The shop hasn't added storage and colour options for this phone. Have a look at the other phones in the meantime.", "action": {"label": "Browse phones", "to": "shop-catalogue"}}
+            ],
+            "children": [
+              {"el": "li", "class": "grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-1 py-6", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "ds-display text-2xl", "text": "{$v.storageGb} GB"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$v.color} · SKU {$v.sku}"}
+                ]},
+                {"el": "div", "class": "text-right", "children": [
+                  {"el": "p", "class": "ds-display text-3xl @priceLine", "text": "{money:$v.price}"},
+                  {"el": "p", "when": {"$v.stock": {"gt": 0}}, "class": "text-sm text-primary font-medium", "text": "In stock"},
+                  {"el": "p", "when": {"$v.stock": {"lte": 0}}, "class": "text-sm text-muted-foreground", "text": "Out of stock for now"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "mt-20 rounded-3xl", "children": [
+          {"el": "div", "class": "flex flex-col md:flex-row md:items-center md:justify-between gap-8", "children": [
+            {"el": "div", "class": "flex flex-col gap-3 max-w-xl", "children": [
+              {"el": "h2", "class": "ds-display text-title", "text": "Ready to order?"},
+              {"el": "p", "when": "signedOut", "class": "text-lede opacity-80", "text": "Orders are placed from a customer account. Sign in, or create one with your delivery address, then pick your option and place the order."},
+              {"el": "p", "when": "signedIn", "class": "text-lede opacity-80", "text": "You're signed in. Open this phone in your shop to choose an option and order it."}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "when": "signedOut", "to": {"page": "sign-in", "next": true}, "class": "@pillAction", "text": "Sign in to order"},
+              {"el": "a", "when": "signedOut", "to": "sign-up", "class": "@outlinePill", "text": "Create an account"},
+              {"el": "a", "roles": "CUSTOMER", "to": {"page": "account-phone", "params": {"id": "$page.p.id"}}, "class": "@pillAction", "text": "Order this phone"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2 bg-background", "children": [
+          {"el": "div", "class": "hidden md:flex flex-col justify-between bg-primary text-primary-foreground p-12", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "grid grid-cols-3 gap-6 max-w-sm", "children": [
+              {"el": "use", "view": "handsetMark"},
+              {"el": "icon", "icon": "Smartphone", "class": "size-16"},
+              {"el": "icon", "icon": "Boxes", "class": "size-16"},
+              {"el": "icon", "icon": "Truck", "class": "size-16"},
+              {"el": "icon", "icon": "BatteryFull", "class": "size-16"},
+              {"el": "icon", "icon": "Tags", "class": "size-16"}
+            ]},
+            {"el": "p", "class": "text-lede max-w-sm", "text": "Your orders, tracking numbers and delivery address, kept in one account."}
+          ]},
+          {"el": "div", "class": "flex flex-col justify-center gap-10 p-8 md:p-16 max-w-xl w-full mx-auto", "children": [
+            {"el": "section", "class": "flex flex-col gap-6", "children": [
+              {"el": "h1", "class": "text-display ds-display text-foreground", "text": "Sign in"},
+              {"el": "p", "class": "@shortLede", "text": "Customers and the shop owner use the same door: your email and password."},
+              {"el": "div", "class": "@softCard", "children": [{"el": "form", "action": {"auth": "signIn"}}]}
+            ]},
+            {"el": "section", "class": "border-t border-border pt-8 flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "text-title ds-display text-foreground", "text": "New to Handset Hub?"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Create a customer account to place orders and follow each delivery, or keep looking at phones first."},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "a", "to": "sign-up", "class": "@pillAction", "text": "Create an account"},
+                {"el": "a", "to": "shop-catalogue", "class": "@outlinePill", "text": "Browse phones"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create account", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2 bg-background", "children": [
+          {"el": "div", "class": "hidden md:flex flex-col justify-between p-12 bg-primary text-primary-foreground", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "grid grid-cols-3 gap-6 max-w-sm", "children": [
+              {"el": "use", "view": "handsetMark"},
+              {"el": "icon", "icon": "Smartphone", "class": "size-16"},
+              {"el": "icon", "icon": "Package", "class": "size-16"},
+              {"el": "icon", "icon": "Truck", "class": "size-16"},
+              {"el": "icon", "icon": "BatteryFull", "class": "size-16"},
+              {"el": "icon", "icon": "Tags", "class": "size-16"}
+            ]},
+            {"el": "p", "class": "text-lede max-w-sm", "text": "One account to order phones, follow each parcel and keep your delivery address ready."}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-6 md:p-12", "children": [
+            {"el": "div", "class": "w-full max-w-md flex flex-col gap-6", "children": [
+              {"el": "h1", "class": "text-title ds-display text-foreground", "text": "Create your account"},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "account-shop"}, "children": [
+                {"el": "div", "class": "flex flex-col gap-4", "children": [
+                  {"el": "h2", "class": "font-medium text-foreground", "text": "Your details"},
+                  {"el": "field", "name": "fullName", "label": "Full name"},
+                  {"el": "field", "name": "email", "label": "Email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "h2", "class": "font-medium text-foreground pt-4", "text": "Phone and delivery address"},
+                  {"el": "field", "name": "phoneNumber", "label": "Phone number"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@pillAction justify-center", "text": "Create account", "pendingText": "Creating…"}
+                ]}
+              ]},
+              {"el": "p", "class": "text-muted-foreground", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "sign-in", "class": "text-foreground underline", "text": "Sign in"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "account-shop", "surface": "account", "path": "/account/shop", "title": "Shop", "layout": "wide", "query": {"q": "string", "brand": "string", "condition": {"of": "Phone.condition", "multiple": true}}, "view": [
+        {"el": "section", "class": "flex flex-col gap-6 mb-12", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "use", "view": "handsetMark"},
+            {"el": "h1", "class": "text-display ds-display text-foreground", "text": "What's new with your orders"}
+          ]},
+          {"el": "notificationCenter", "limit": 4, "tabs": false, "chips": false, "title": "Latest from the shop"}
+        ]},
+        {"el": "section", "class": "@lightBand flex flex-col gap-4 mb-12", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "Find a phone"},
+          {"el": "p", "class": "@shortLede", "text": "Pick a brand or condition, or type a model name."},
+          {"el": "form", "action": {"query": "account-shop"}, "class": "flex flex-wrap gap-3 items-end", "children": [
+            {"el": "input", "name": "q", "placeholder": "Search by model, e.g. Pixel 8", "class": "rounded-full"},
+            {"el": "button", "action": "submit", "class": "@pillAction", "text": "Search"}
+          ]},
+          {"el": "filters", "page": "account-shop", "variant": "bar", "count": {"entity": "Phone"}, "sections": [{"kind": "choice", "title": "Condition", "param": "condition"}]},
+          {"el": "rail", "variant": "chips", "label": "Brands", "children": [
+            {"el": "each", "source": {"entity": "Brand", "sort": "name:asc", "limit": 50}, "as": "b", "children": [
+              {"el": "a", "class": "@outlinePill", "to": {"page": "account-shop", "query": {"brand": "$b.id"}}, "text": "{$b.name}"}
+            ]}
+          ]}
+        ]},
+        {"el": "h2", "class": "text-title ds-display mb-6", "text": "Phones"},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "source": {
+            "entity": "Phone",
+            "filter": {"where": {"active": true, "brand": "$query.brand", "condition": "$query.condition"}},
+            "query": {"q": "$query.q"},
+            "sort": "name:asc",
+            "limit": 60
+          },
+          "as": "p",
+          "children": [
+            {"el": "card", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.brand.name}", "badge": "{$p.condition}", "ratio": "landscape", "to": {"page": "account-phone", "params": {"id": "$p.id"}}}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "SearchX", "title": "No phones match", "text": "Nothing fits that brand, condition or search. Clear the filters to see every phone we have.", "action": {"label": "Show all phones", "to": "account-shop"}}
+          ]
+        }
+      ]},
+      {"id": "account-phone", "surface": "account", "path": "/account/shop/[id]", "title": "{$page.phone.name}", "layout": "wide", "load": {"phone": {"entity": "Phone", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "section", "class": "mt-6 grid gap-8 md:grid-cols-[1.2fr_1fr] items-start", "children": [
+          {"el": "div", "class": "@photoTile aspect-square", "children": [
+            {"el": "img", "src": "{$page.phone.photo.url}", "alt": "{$page.phone.name}", "width": 720, "eager": true, "class": "h-full w-full object-contain p-8", "when": {"$page.phone.photo": {"isNull": false}}},
+            {"el": "div", "class": "flex h-full items-center justify-center text-muted-foreground", "when": {"$page.phone.photo": {"isNull": true}}, "children": [{"el": "use", "view": "handsetMark"}]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "class": "rounded-3xl bg-primary text-primary-foreground p-8 flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "text-sm opacity-80", "text": "{$page.phone.brand} · {$page.phone.reference}"},
+                  {"el": "h1", "class": "ds-display text-display leading-tight", "text": "{$page.phone.name}"}
+                ]},
+                {"el": "use", "view": "boxSticker"}
+              ]},
+              {"el": "p", "class": "text-sm", "text": "{$page.phone.condition} · Released {raw:$page.phone.releaseYear}", "when": {"$page.phone.releaseYear": {"isNull": false}}},
+              {"el": "p", "class": "text-sm", "text": "{$page.phone.condition}", "when": {"$page.phone.releaseYear": {"isNull": true}}}
+            ]},
+            {"el": "prose", "value": "{$page.phone.description}", "variant": "compact", "when": {"$page.phone.description": {"isNull": false}}},
+            {"el": "a", "to": "account-shop", "class": "text-sm text-muted-foreground underline underline-offset-4", "text": "Back to all phones"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16 md:mt-24 max-w-3xl", "children": [
+          {"el": "h2", "class": "ds-display text-title", "text": "Choose an option"},
+          {"el": "p", "class": "@shortLede mt-2", "text": "Each storage and colour has its own price and stock. Pick the one you want, then add it on the order page."},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "mt-8 flex flex-col",
+            "source": {"entity": "PhoneVariant", "filter": {"where": {"phone": "$page.phone"}}, "sort": "price:asc", "limit": 50},
+            "as": "v",
+            "live": 30,
+            "empty": [
+              {"el": "emptyState", "icon": "Boxes", "title": "No options on sale yet", "text": "The shop hasn't added a storage or colour for this phone. Have a look at the other phones in the meantime.", "action": {"label": "Browse phones", "to": "account-shop"}}
+            ],
+            "children": [
+              {"el": "li", "class": "grid grid-cols-[1fr_auto] items-center gap-4 border-b border-border py-6", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "ds-display text-2xl", "text": "{$v.storageGb} GB"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$v.color} · SKU {$v.sku}"},
+                  {"el": "p", "class": "text-sm text-foreground mt-1", "when": {"$v.stock": {"gt": 0}}, "text": "{plural:$v.stock|# in stock|# in stock}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground mt-1", "when": {"$v.stock": {"lte": 0}}, "text": "Out of stock"}
+                ]},
+                {"el": "div", "class": "flex flex-col items-end gap-3", "children": [
+                  {"el": "p", "class": "ds-display text-3xl", "text": "{money:$v.price}"},
+                  {"el": "a", "to": "checkout", "class": "@pillAction text-sm", "when": {"$v.stock": {"gt": 0}}, "text": "Order this one"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "checkout", "surface": "account", "path": "/account/checkout", "title": "Place your order", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "handsetMark"},
+          {"el": "pageHeader", "title": "Place your order", "lead": "Start an order with your delivery address, then add the phone options you want. The shop confirms it before it ships."}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "h2", "class": "text-title", "text": "Delivery address"},
+          {"el": "p", "class": "text-muted-foreground", "text": "Where the order ships to. Payment is a demo card payment recorded in the app, never a real charge."},
+          {"el": "form", "create": "Order", "fields": ["shipTo"], "submit": "Start this order", "onDone": {
+            "to": {"page": "account-order", "params": {"id": "$result.id"}},
+            "toast": "Order {$result.reference} started"
+          }}
+        ]},
+        {"el": "hr", "class": "my-10 border-border"},
+        {"el": "h2", "class": "text-title", "text": "Your phones"},
+        {"el": "p", "class": "text-muted-foreground", "text": "Add an option and quantity to an order you have placed. Each one becomes a line, and the order's subtotal and total follow from its lines plus the delivery fee."},
+        {"el": "div", "class": "@softCard mt-4", "children": [
+          {"el": "form", "create": "OrderLine", "columns": 2, "fields": [{"name": "order", "where": {"state": ["PLACED"]}}, "variant", "quantity", "unitPrice"], "submit": "Add to order", "onDone": {
+            "to": {"page": "account-orders"},
+            "toast": "Added to your order"
+          }}
+        ]},
+        {"el": "p", "class": "mt-6", "children": [
+          {"el": "a", "to": "account-shop", "class": "@outlinePill", "text": "Browse phones first"}
+        ]}
+      ]},
+      {"id": "account-orders", "surface": "account", "path": "/account/orders", "title": "Your orders", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "handsetMark"},
+          {"el": "pageHeader", "title": "Your orders", "lead": "Newest first. Open one to follow its delivery."}
+        ]},
+        {
+          "el": "dataTable",
+          "variant": "rows",
+          "source": {"entity": "Order", "sort": "placedAt:desc", "limit": 50},
+          "as": "o",
+          "caption": "Your orders",
+          "columns": [
+            {"label": "Order", "value": "{$o.reference}"},
+            {"label": "Placed", "value": "{date:$o.placedAt}", "hide": "sm"},
+            {"label": "Tracking", "value": "{$o.trackingNumber}", "hide": "md"},
+            {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+            {"label": "Where it stands", "status": "$o.state"}
+          ],
+          "to": {"page": "account-order", "params": {"id": "$o.id"}},
+          "empty": "No orders yet. Browse the shop and place your first one."
+        },
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "a", "to": "account-shop", "class": "@outlinePill", "text": "Browse phones"}
+        ]}
+      ]},
+      {"id": "account-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.o.reference}", "layout": "narrow", "roles": "CUSTOMER", "load": {"o": {"entity": "Order", "by": {"id": "$params.id"}, "live": 20}}, "view": [
+        {"el": "a", "to": "account-orders", "class": "text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Your orders"]},
+        {"el": "section", "class": "mt-6 rounded-3xl bg-primary text-primary-foreground p-8 md:p-10 flex flex-col gap-6", "label": "Your order", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "p", "class": "text-sm opacity-80", "text": "Your order"},
+              {"el": "h1", "class": "ds-display text-display leading-none", "text": "{$page.o.reference}"},
+              {"el": "p", "class": "text-sm opacity-80", "text": "Placed {datetime:$page.o.placedAt} · Paid {datetime:$page.o.paidAt}"}
+            ]},
+            {"el": "div", "class": "w-20 shrink-0 hidden sm:block", "children": [{"el": "use", "view": "boxSticker"}]}
+          ]},
+          {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4 border-t border-primary-foreground/30 pt-6", "children": [
+            {"el": "div", "children": [
+              {"el": "status", "value": "$page.o.state", "audience": "customer", "size": "lg"}
+            ]},
+            {"el": "p", "class": "ds-display text-title leading-none", "text": "{money:$page.o.total}"}
+          ]},
+          {"el": "p", "class": "text-sm", "when": {"$page.o.trackingNumber": {"isNull": false}}, "text": "Tracking number {$page.o.trackingNumber}"},
+          {"el": "p", "class": "text-sm opacity-80", "when": {"$page.o.trackingNumber": {"isNull": true}}, "text": "A tracking number appears here once the shop ships your order."}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "ds-display text-title mb-4", "text": "What you ordered"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "OrderLine", "filter": {"where": {"order": "$page.o"}}, "limit": 100},
+            "as": "l",
+            "caption": "What you ordered",
+            "columns": [
+              {"label": "Phone option", "value": "{$l.variant}"},
+              {"label": "Quantity", "value": "× {$l.quantity}", "align": "end"},
+              {"label": "Unit price", "value": "{money:$l.unitPrice}", "align": "end", "hide": "sm"},
+              {"label": "Line total", "value": "{money:$l.lineTotal}", "align": "end"}
+            ],
+            "empty": "This order has no lines. Message the shop if that looks wrong."
+          }
+        ]},
+        {"el": "section", "class": "mt-12 @softCard", "children": [
+          {"el": "h2", "class": "ds-display text-title mb-4", "text": "Totals and delivery"},
+          {"el": "dl", "class": "flex flex-col divide-y divide-border", "children": [
+            {"el": "div", "class": "flex justify-between py-3", "children": [
+              {"el": "dt", "class": "text-muted-foreground", "text": "Subtotal"},
+              {"el": "dd", "class": "@priceLine", "text": "{money:$page.o.subtotal}"}
+            ]},
+            {"el": "div", "class": "flex justify-between py-3", "children": [
+              {"el": "dt", "class": "text-muted-foreground", "text": "Delivery fee"},
+              {"el": "dd", "class": "@priceLine", "text": "{money:$page.o.shippingFee}"}
+            ]},
+            {"el": "div", "class": "flex justify-between items-end py-3", "children": [
+              {"el": "dt", "class": "font-medium", "text": "Total"},
+              {"el": "dd", "class": "ds-display text-title", "text": "{money:$page.o.total}"}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-6 flex gap-3 items-start", "children": [
+            {"el": "icon", "icon": "MapPinHouse", "class": "mt-1 text-muted-foreground"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Delivering to"},
+              {"el": "p", "class": "font-medium", "text": "{$page.o.shipTo.line1}, {$page.o.shipTo.city} {$page.o.shipTo.postcode}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "ds-display text-title mb-4", "text": "Order progress"},
+          {"el": "block", "block": {
+            "type": "progress",
+            "record": "o",
+            "workflow": "orderFlow",
+            "path": ["PLACED", "CONFIRMED", "SHIPPED", "DELIVERED"]
+          }},
+          {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "when": {"$page.o.stateNote": {"isNull": false}}, "text": "Note: {$page.o.stateNote}"},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "o",
+              "workflow": "orderFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 @lightBand", "when": {"$page.o.state": ["PLACED", "CONFIRMED"]}, "children": [
+          {"el": "h2", "class": "ds-display text-title", "text": "Cancel this order"},
+          {"el": "p", "class": "mt-2 @shortLede", "text": "You can cancel until the shop ships it. Tell us why in a short note."},
+          {"el": "div", "class": "mt-6", "children": [
+            {"el": "button", "class": "@outlinePill", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "text": "Cancel order", "pendingText": "Cancelling…", "onDone": {"to": "account-orders", "toast": "Order {$page.o.reference} was cancelled"}}
+          ]}
+        ]}
+      ]},
+      {"id": "account-profile", "surface": "account", "path": "/account/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your name, phone number and delivery address, plus sign-in security"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "CustomerProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phoneNumber", "address"]
+        }}
+      ]},
+      {"id": "account-inbox", "surface": "account", "path": "/account/inbox", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "owner-today", "surface": "desk", "path": "/desk", "title": "Today", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+          {"el": "pageHeader", "title": "Today at the shop", "lead": "What came in, what is packed and waiting, and what is about to run out."},
+          {"el": "div", "class": "hidden md:block text-foreground", "children": [{"el": "use", "view": "handsetMark"}]}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[minmax(0,1fr)_16rem] mt-8", "children": [
+          {"el": "div", "class": "flex flex-col gap-12", "children": [
+            {"el": "p", "class": "text-lede text-foreground max-w-2xl", "children": [
+              "There are ",
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PLACED"]}}},
+              " new orders to confirm and ",
+              {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["CONFIRMED"]}}},
+              " confirmed orders waiting to be shipped. Oldest first, so nobody waits longest."
+            ]},
+            {"el": "section", "class": "border-t border-border pt-8 flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "text-title ds-display text-foreground", "text": "Waiting to be confirmed"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Paid by card and placed by the customer. Confirm once you have the stock in hand."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "live": 30,
+                "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "placedAt:asc", "limit": 20},
+                "as": "o",
+                "empty": [
+                  {"el": "emptyState", "icon": "PackageCheck", "title": "Nothing to confirm", "text": "New orders appear here the moment a customer pays.", "action": {"label": "All orders", "to": "owner-orders"}}
+                ],
+                "children": [
+                  {"el": "li", "class": "flex flex-wrap items-center justify-between gap-4 border-b border-border py-5", "children": [
+                    {"el": "a", "to": {"page": "owner-order", "params": {"id": "$o.id"}}, "class": "flex flex-col gap-1", "children": [
+                      {"el": "strong", "class": "ds-display text-xl text-foreground", "text": "{$o.reference}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$o.customer} · placed {relative:$o.placedAt}"}
+                    ]},
+                    {"el": "div", "class": "flex items-center gap-4", "children": [
+                      {"el": "span", "class": "@priceLine ds-display text-xl", "text": "{money:$o.total}"},
+                      {"el": "button", "class": "@pillAction", "action": {"transition": "orderFlow.confirm", "record": "$o"}, "text": "Confirm", "pendingText": "Confirming…"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "border-t border-border pt-8 flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title ds-display text-foreground", "text": "To ship"},
+                {"el": "a", "to": "owner-orders", "class": "text-sm text-muted-foreground underline", "text": "Every order"}
+              ]},
+              {"el": "p", "class": "text-muted-foreground", "text": "Confirmed and ready to pack. Add the courier's tracking number as you hand it over; the customer is told it is on its way."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "live": 30,
+                "source": {"entity": "Order", "filter": {"state": ["CONFIRMED"]}, "sort": "confirmedAt:asc", "limit": 20},
+                "as": "s",
+                "empty": [
+                  {"el": "emptyState", "icon": "Truck", "title": "Nothing waiting to ship", "text": "Confirm a new order above and it moves here."}
+                ],
+                "children": [
+                  {"el": "li", "class": "flex flex-col gap-3 border-b border-border py-5 md:flex-row md:items-center md:justify-between", "children": [
+                    {"el": "a", "to": {"page": "owner-order", "params": {"id": "$s.id"}}, "class": "flex flex-col gap-1", "children": [
+                      {"el": "strong", "class": "ds-display text-xl text-foreground", "text": "{$s.reference}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$s.customer}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "{money:$s.total} · confirmed {relative:$s.confirmedAt}"}
+                    ]},
+                    {"el": "form", "class": "flex items-end gap-3", "action": {"transition": "orderFlow.ship", "record": "$s"}, "children": [
+                      {"el": "field", "name": "trackingNumber", "label": "Tracking number", "placeholder": "RM204…GB"},
+                      {"el": "error"},
+                      {"el": "button", "class": "@pillAction", "action": "submit", "text": "Mark shipped", "pendingText": "Shipping…"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "border-t border-border pt-8 flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title ds-display text-foreground", "text": "Running low"},
+                {"el": "a", "to": "owner-variants", "class": "text-sm text-muted-foreground underline", "text": "Stock and prices"}
+              ]},
+              {"el": "p", "class": "text-muted-foreground", "text": "The options with the fewest units left. Open one to restock it or change its price."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "live": 60,
+                "source": {"entity": "PhoneVariant", "sort": "stock:asc", "limit": 8},
+                "as": "v",
+                "empty": [
+                  {"el": "emptyState", "icon": "Boxes", "title": "No phone options yet", "text": "Add a storage and colour option to a phone to start tracking stock.", "action": {"label": "Add an option", "to": "owner-variant-new"}}
+                ],
+                "children": [
+                  {"el": "li", "children": [
+                    {"el": "a", "to": {"page": "owner-variant-edit", "params": {"id": "$v.id"}}, "class": "flex items-center justify-between gap-4 border-b border-border py-4", "children": [
+                      {"el": "span", "class": "flex flex-col gap-1", "children": [
+                        {"el": "strong", "class": "text-foreground font-medium", "text": "{$v.phone}"},
+                        {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$v.storageGb} GB · {$v.color} · {$v.sku}"}
+                      ]},
+                      {"el": "span", "class": "flex items-baseline gap-1", "children": [
+                        {"el": "strong", "class": "ds-display text-2xl text-foreground", "text": "{$v.stock}"},
+                        {"el": "small", "class": "text-muted-foreground", "text": "left"}
+                      ]}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 lg:border-l lg:border-border lg:pl-8", "children": [
+            {"el": "h2", "class": "text-sm uppercase tracking-wide text-muted-foreground", "text": "At a glance"},
+            {"el": "figures", "variant": "ruled", "class": "flex-col", "items": [
+              {"label": "Waiting to confirm", "entity": "Order", "state": ["PLACED"], "to": "owner-orders"},
+              {"label": "To ship", "entity": "Order", "state": ["CONFIRMED"], "to": "owner-orders"},
+              {"label": "On the road", "entity": "Order", "state": ["SHIPPED"], "to": "owner-orders"},
+              {"label": "Delivered, last 30 days", "entity": "Order", "state": ["DELIVERED"], "period": "30d"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-orders", "surface": "desk", "path": "/desk/orders", "title": "Orders", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every order, newest first"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "owner-orders"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search orders", "placeholder": "Search orders"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Order", "sort": "placedAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Customer", "value": "{$r.customer}"},
+              {"label": "Total", "value": "{money:$r.total}", "hide": "sm", "align": "end"},
+              {"label": "Placed at", "value": "{date:$r.placedAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "owner-order", "params": {"id": "$r.id"}},
+            "caption": "Orders",
+            "empty": "No orders yet. They appear here when a customer checks out."
+          }
+        ]}
+      ]},
+      {"id": "owner-order", "surface": "desk", "path": "/desk/orders/[id]", "title": "Order {$page.o.reference}", "roles": "OWNER", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "a", "to": "owner-orders", "class": "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All orders"]},
+        {"el": "div", "class": "mt-6 grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]", "children": [
+          {"el": "div", "class": "flex flex-col gap-10", "children": [
+            {"el": "section", "class": "@darkBand flex flex-col gap-6", "label": "Dispatch note", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "p", "class": "text-sm opacity-80", "text": "Dispatch note · placed {datetime:$page.o.placedAt}"},
+                  {"el": "h1", "class": "ds-display text-display", "text": "{$page.o.reference}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$page.o.state", "size": "lg"}]}
+                ]},
+                {"el": "use", "view": "boxSticker"}
+              ]},
+              {"el": "div", "class": "flex items-baseline gap-3", "children": [
+                {"el": "span", "class": "ds-display text-title", "text": "{money:$page.o.total}"},
+                {"el": "small", "class": "opacity-80", "text": "total, delivery included"}
+              ]}
+            ]},
+            {
+              "el": "facts",
+              "record": "$page.o",
+              "fields": ["customer", "shipTo", "trackingNumber", "paidAt", "confirmedAt", "shippedAt", "deliveredAt"],
+              "variant": "list"
+            },
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "In the box"},
+              {
+                "el": "each",
+                "source": "$page.o.lines",
+                "as": "l",
+                "tag": "ul",
+                "class": "flex flex-col divide-y divide-border border-y border-border",
+                "empty": [
+                  {"el": "emptyState", "icon": "PackageOpen", "title": "No lines on this order", "text": "An order without phones can't be confirmed. Cancel it with a note to the customer."}
+                ],
+                "children": [
+                  {"el": "li", "class": "flex items-center justify-between gap-4 py-4", "children": [
+                    {"el": "div", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "font-medium", "text": "{$l.variant}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$l.quantity} × {money:$l.unitPrice}"}
+                    ]},
+                    {"el": "span", "class": "ds-display text-lede", "text": "{money:$l.lineTotal}"}
+                  ]}
+                ]
+              },
+              {"el": "dl", "class": "ml-auto grid w-full max-w-xs grid-cols-2 gap-y-2 text-sm", "children": [
+                {"el": "dt", "class": "text-muted-foreground", "text": "Subtotal"},
+                {"el": "dd", "class": "text-right @priceLine", "text": "{money:$page.o.subtotal}"},
+                {"el": "dt", "class": "text-muted-foreground", "text": "Delivery fee"},
+                {"el": "dd", "class": "text-right @priceLine", "text": "{money:$page.o.shippingFee}"},
+                {"el": "dt", "class": "font-medium", "text": "Total"},
+                {"el": "dd", "class": "text-right ds-display text-lede", "text": "{money:$page.o.total}"}
+              ]}
+            ]},
+            {"el": "p", "class": "@softCard text-sm", "when": {"$page.o.state": "CANCELLED"}, "text": "Cancelled {datetime:$page.o.cancelledAt}: {$page.o.stateNote}"},
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "Talk to the customer"},
+              {"el": "chat", "record": "$page.o", "title": "About {$page.o.reference}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-8", "children": [
+            {"el": "section", "class": "@softCard flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "Next step"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.o.state": "PLACED"}, "text": "Paid and waiting for you. Confirm it and the customer is told straight away."},
+              {"el": "button", "class": "@pillAction justify-center", "action": {"transition": "orderFlow.confirm", "record": "$page.o"}, "text": "Confirm order", "pendingText": "Confirming…"},
+              {
+                "el": "form",
+                "when": {"$page.o.state": "CONFIRMED"},
+                "action": {"transition": "orderFlow.ship", "record": "$page.o"},
+                "fields": [
+                  {"name": "trackingNumber", "label": "Tracking number", "hint": "From the courier label, e.g. RM204519842GB", "placeholder": "Optional"}
+                ],
+                "submit": "Mark shipped"
+              },
+              {"el": "button", "class": "@pillAction justify-center", "action": {"transition": "orderFlow.deliver", "record": "$page.o"}, "text": "Mark delivered", "pendingText": "Saving…"},
+              {"el": "button", "class": "@outlinePill justify-center", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "text": "Cancel order", "pendingText": "Cancelling…"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.o.state": ["DELIVERED", "CANCELLED"]}, "text": "This order is closed. Nothing more to do here."}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "What happened"},
+              {"el": "block", "block": {"type": "timeline", "record": "o", "workflow": "orderFlow", "showNotes": true}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-phones", "surface": "desk", "path": "/desk/phones", "title": "Phones", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Phones", "lead": "Every model in the shop, listed or not.", "actions": [{"label": "Add a phone", "to": "owner-phone-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "variant": "rows",
+          "source": {"entity": "Phone", "sort": "name:asc"},
+          "as": "p",
+          "search": true,
+          "filters": ["condition", "active"],
+          "pageSize": 25,
+          "caption": "Phones",
+          "columns": [
+            {"label": "Model", "value": "{$p.name}", "sort": "name"},
+            {"label": "Brand", "value": "{$p.brand}", "hide": "sm"},
+            {"label": "Condition", "value": "{$p.condition}"},
+            {"label": "Reference", "value": "{$p.reference}", "hide": "md"}
+          ],
+          "to": {"page": "owner-phone", "params": {"id": "$p.id"}},
+          "empty": "No phones yet. Add the first model to start selling."
+        }
+      ]},
+      {"id": "owner-phone", "surface": "desk", "path": "/desk/phones/[id]", "title": "{$page.phone.name}", "roles": "OWNER", "layout": "wide", "load": {"phone": {"entity": "Phone", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "owner-phones", "label": "All phones"}, "title": "{$page.phone.name}", "lead": "{$page.phone.brand} · {$page.phone.condition} · {$page.phone.reference}", "actions": [
+          {"label": "Add an option", "to": "owner-variant-new", "icon": "Plus"},
+          {"label": "Edit phone", "to": {"page": "owner-phone-edit", "params": {"id": "$page.phone.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "section", "class": "rounded-3xl bg-primary text-primary-foreground p-6 md:p-10 grid gap-8 md:grid-cols-5 items-center", "children": [
+          {"el": "div", "class": "md:col-span-3 relative overflow-hidden rounded-3xl bg-card aspect-[4/3]", "children": [
+            {"el": "img", "src": "{$page.phone.photo.url}", "alt": "{$page.phone.name}", "width": 800, "class": "h-full w-full object-contain", "when": {"$page.phone.photo": {"isNull": false}}},
+            {"el": "div", "class": "flex h-full items-center justify-center text-foreground", "when": {"$page.phone.photo": {"isNull": true}}, "children": [{"el": "use", "view": "handsetMark"}]}
+          ]},
+          {"el": "div", "class": "md:col-span-2 flex flex-col gap-5", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "use", "view": "boxSticker"},
+              {"el": "p", "class": "text-sm opacity-80", "text": "Box label · {$page.phone.reference}"}
+            ]},
+            {"el": "h2", "class": "ds-display text-display leading-none", "text": "{$page.phone.name}"},
+            {"el": "p", "class": "text-lede opacity-90", "text": "{$page.phone.brand} · {$page.phone.condition}"},
+            {"el": "p", "class": "text-sm", "when": {"$page.phone.active": true}, "text": "Listed in the shop"},
+            {"el": "p", "class": "text-sm", "when": {"$page.phone.active": false}, "text": "Hidden from the shop — customers can't see it"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2 flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Options on sale"},
+            {"el": "p", "class": "text-muted-foreground mb-4", "text": "Each storage and colour has its own price and stock. Open one to change it."},
+            {
+              "el": "each",
+              "source": "$page.phone.variants",
+              "as": "v",
+              "tag": "div",
+              "class": "flex flex-col divide-y divide-border border-y border-border",
+              "empty": [
+                {"el": "emptyState", "icon": "Boxes", "title": "No options yet", "text": "Customers can't buy this phone until it has at least one storage and colour option with a price.", "action": {"label": "Add an option", "to": "owner-variant-new"}}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "owner-variant-edit", "params": {"id": "$v.id"}}, "class": "flex items-center justify-between gap-6 py-5 hover:bg-muted/50 rounded-2xl px-3", "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "strong", "class": "ds-display text-lg", "text": "{$v.storageGb} GB · {$v.color}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "SKU {$v.sku} · {plural:$v.stock|# in stock|# in stock}"}
+                  ]},
+                  {"el": "span", "class": "flex items-center gap-4", "children": [
+                    {"el": "span", "class": "ds-display text-2xl text-foreground", "text": "{money:$v.price}"},
+                    {"el": "icon", "icon": "Pencil", "label": "Edit option"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "facts", "record": "$page.phone", "fields": ["brand", "condition", "releaseYear", "active"]},
+            {"el": "prose", "record": "$page.phone", "field": "description", "variant": "compact", "when": {"$page.phone.description": {"isNull": false}}},
+            {"el": "attachments", "record": "$page.phone", "title": "Photos and papers"}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-phone-new", "surface": "desk", "path": "/desk/phones/new", "title": "New phone", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "owner-phones", "label": "Phones"}, "lead": "Add a phone model to the catalogue"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Phone",
+            "mode": "create",
+            "fields": ["name", "brand", "condition", "photo", "description", "releaseYear", "active"],
+            "onSuccess": {"page": "owner-phones"}
+          }}
+        ]}
+      ]},
+      {"id": "owner-phone-edit", "surface": "desk", "path": "/desk/phones/[id]/edit", "title": "Edit phone", "layout": "narrow", "load": {"r": {"entity": "Phone", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "owner-phones", "label": "Phones"}, "lead": "Change this phone's details or hide it from the shop"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Phone",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["name", "brand", "condition", "photo", "description", "releaseYear", "active"],
+            "onSuccess": {"page": "owner-phones"}
+          }}
+        ]}
+      ]},
+      {"id": "owner-variants", "surface": "desk", "path": "/desk/stock", "title": "Stock and prices", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every storage and colour option with its price and units in stock", "actions": [{"label": "New phone variant", "to": "owner-variant-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "owner-variants"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search phone options", "placeholder": "Search phone options"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "PhoneVariant", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Sku", "value": "{$r.sku}"},
+              {"label": "Phone", "value": "{$r.phone}"},
+              {"label": "Storage (GB)", "value": "{$r.storageGb}", "hide": "sm"},
+              {"label": "Color", "value": "{$r.color}", "hide": "sm"},
+              {"label": "Price", "value": "{money:$r.price}", "hide": "sm", "align": "end"}
+            ],
+            "caption": "Stock and prices",
+            "empty": "No options yet. Open a phone and add its first storage and colour."
+          }
+        ]}
+      ]},
+      {"id": "owner-variant-new", "surface": "desk", "path": "/desk/stock/new", "title": "New option", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "owner-variants", "label": "Stock and prices"}, "lead": "Add a storage and colour option with its price and stock"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "PhoneVariant",
+            "mode": "create",
+            "fields": ["phone", "sku", "storageGb", "color", "price", "stock"],
+            "onSuccess": {"page": "owner-variants"}
+          }}
+        ]}
+      ]},
+      {"id": "owner-variant-edit", "surface": "desk", "path": "/desk/stock/[id]/edit", "title": "Edit option", "layout": "narrow", "load": {"r": {"entity": "PhoneVariant", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "owner-variants", "label": "Stock and prices"}, "lead": "Update price or stock for this option"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "PhoneVariant",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["phone", "sku", "storageGb", "color", "price", "stock"],
+            "onSuccess": {"page": "owner-variants"}
+          }}
+        ]}
+      ]},
+      {"id": "owner-brands", "surface": "desk", "path": "/desk/brands", "title": "Brands", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Brands", "lead": "The makers you stock. Open one to see its phones.", "actions": [{"label": "Add a brand", "to": "owner-brand-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "variant": "rows",
+          "source": {"entity": "Brand", "sort": "name:asc"},
+          "as": "b",
+          "search": true,
+          "pageSize": 25,
+          "caption": "Brands",
+          "columns": [
+            {"label": "Brand", "value": "{$b.name}", "sort": "name"},
+            {"label": "About", "value": "{$b.description}", "hide": "md"}
+          ],
+          "to": {"page": "owner-brand-edit", "params": {"id": "$b.id"}},
+          "empty": "No brands yet. Add a maker before adding its phones."
+        }
+      ]},
+      {"id": "owner-brand-new", "surface": "desk", "path": "/desk/brands/new", "title": "New brand", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "owner-brands", "label": "Brands"}, "lead": "Add a phone maker"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Brand",
+            "mode": "create",
+            "fields": ["name", "logo", "description"],
+            "onSuccess": {"page": "owner-brands"}
+          }}
+        ]}
+      ]},
+      {"id": "owner-brand-edit", "surface": "desk", "path": "/desk/brands/[id]", "title": "{$page.brand.name}", "layout": "narrow", "load": {"brand": {"entity": "Brand", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "owner-brands", "label": "All brands"}, "title": "{$page.brand.name}", "lead": "Change the name, logo or the line customers read about this maker."},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@softCard", "children": [
+            {"el": "form", "edit": "$page.brand", "fields": ["name", "logo", "description"], "submit": "Save brand", "onDone": {"to": "owner-brands", "toast": "Saved {$result.name}"}}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 flex flex-col gap-4", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "Phones of this brand"},
+            {"el": "a", "to": "owner-phone-new", "class": "@outlinePill", "text": "Add a phone"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Phone", "filter": {"where": {"brand": "$page.brand"}}, "sort": "name:asc"},
+            "as": "p",
+            "columns": [
+              {"label": "Model", "value": "{$p.name}"},
+              {"label": "Reference", "value": "{$p.reference}", "hide": "sm"},
+              {"label": "Condition", "value": "{$p.condition}"},
+              {"label": "In shop", "value": "{$p.active}"}
+            ],
+            "to": {"page": "owner-phone", "params": {"id": "$p.id"}},
+            "empty": "No phones under this brand yet. Add one to list it in the shop.",
+            "caption": "Phones of this brand"
+          }
+        ]}
+      ]},
+      {"id": "owner-order-lines", "surface": "desk", "path": "/desk/order-lines", "title": "Order lines", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What was bought across all orders"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "OrderLine", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Order", "value": "{$r.order}"},
+              {"label": "Variant", "value": "{$r.variant}"},
+              {"label": "Quantity", "value": "{$r.quantity}", "hide": "sm"},
+              {"label": "Unit price", "value": "{money:$r.unitPrice}", "hide": "sm", "align": "end"},
+              {"label": "Line total", "value": "{money:$r.lineTotal}", "hide": "sm", "align": "end"}
+            ],
+            "to": {"page": "owner-order-line", "params": {"id": "$r.id"}},
+            "caption": "Order lines",
+            "empty": "No order lines yet."
+          }
+        ]}
+      ]},
+      {"id": "owner-order-line", "surface": "desk", "path": "/desk/order-lines/[id]", "title": "Line on {$page.line.order}", "roles": "OWNER", "layout": "narrow", "load": {"line": {"entity": "OrderLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "owner-order-lines", "class": "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All order lines"]},
+        {"el": "article", "class": "mt-6 rounded-3xl bg-card border border-border overflow-hidden", "children": [
+          {"el": "div", "class": "bg-primary text-primary-foreground px-8 py-8 flex items-start justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-sm opacity-80", "text": "Order line · {$page.line.order}"},
+              {"el": "h1", "class": "ds-display text-title mt-2", "text": "{$page.line.variant}"},
+              {"el": "p", "class": "text-sm opacity-80 mt-2", "text": "{plural:$page.line.quantity|# handset|# handsets} at {money:$page.line.unitPrice} each"}
+            ]},
+            {"el": "div", "class": "w-20 shrink-0", "children": [{"el": "use", "view": "boxSticker"}]}
+          ]},
+          {"el": "div", "class": "px-8 py-8 grid grid-cols-3 gap-6 border-b border-border", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Quantity"},
+              {"el": "p", "class": "ds-display text-title text-foreground", "text": "{$page.line.quantity}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Unit price"},
+              {"el": "p", "class": "ds-display text-title text-foreground", "text": "{money:$page.line.unitPrice}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Line total"},
+              {"el": "p", "class": "ds-display text-title text-primary", "text": "{money:$page.line.lineTotal}"}
+            ]}
+          ]},
+          {"el": "div", "class": "px-8 py-6 flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": {"page": "owner-order", "params": {"id": "$page.line.order.id"}}, "class": "@pillAction gap-2", "children": [{"el": "icon", "icon": "PackageCheck"}, "Open order {$page.line.order}"]},
+            {"el": "a", "to": {"page": "owner-variant-edit", "params": {"id": "$page.line.variant.id"}}, "class": "@outlinePill gap-2", "children": [{"el": "icon", "icon": "Boxes"}, "Open option {$page.line.variant}"]}
+          ]}
+        ]},
+        {"el": "p", "class": "mt-6 text-sm text-muted-foreground", "text": "The line total is the unit price times the quantity, worked out by the shop when the order was placed."}
+      ]},
+      {"id": "owner-customers", "surface": "desk", "path": "/desk/customers", "title": "Customers", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Customers", "lead": "Everyone who has signed up to shop, with how to reach them."},
+        {
+          "el": "dataTable",
+          "variant": "rows",
+          "source": {"entity": "CustomerProfile", "sort": "fullName:asc"},
+          "as": "c",
+          "search": true,
+          "pageSize": 25,
+          "caption": "Customers",
+          "columns": [
+            {"label": "Name", "value": "{$c.fullName}", "sort": "fullName"},
+            {"label": "Email", "value": "{$c.email}", "hide": "sm"},
+            {"label": "Phone", "value": "{$c.phoneNumber}", "hide": "md"},
+            {"label": "City", "value": "{$c.address.city}", "hide": "md"}
+          ],
+          "to": {"page": "owner-customer", "params": {"id": "$c.id"}},
+          "empty": "No customers yet. They appear here once someone creates an account in the shop."
+        }
+      ]},
+      {"id": "owner-customer", "surface": "desk", "path": "/desk/customers/[id]", "title": "{$page.c.fullName}", "roles": "OWNER", "layout": "wide", "load": {"c": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "to": "owner-customers", "class": "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All customers"]},
+        {"el": "section", "class": "mt-6 rounded-3xl bg-primary text-primary-foreground p-8 md:p-12 grid gap-8 md:grid-cols-[1fr_auto] items-center", "children": [
+          {"el": "div", "class": "flex flex-col gap-3", "children": [
+            {"el": "p", "class": "text-sm opacity-80", "text": "Customer · {$page.c.email}"},
+            {"el": "h1", "class": "ds-display text-display", "text": "{$page.c.fullName}"},
+            {"el": "p", "class": "text-lede opacity-90", "text": "{$page.c.phoneNumber}", "when": {"$page.c.phoneNumber": {"isNull": false}}}
+          ]},
+          {"el": "div", "class": "hidden md:block w-28", "children": [{"el": "use", "view": "boxSticker"}]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 md:grid-cols-[1fr_2fr]", "children": [
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Contact and delivery"},
+            {"el": "facts", "record": "$page.c", "fields": ["email", "phoneNumber", "address"]},
+            {"el": "a", "href": "mailto:{$page.c.email}", "class": "@outlinePill self-start", "text": "Email {$page.c.fullName}"}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "ds-display text-title", "text": "Orders"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Order", "filter": {"where": {"customer": "$page.c.id"}}, "sort": "placedAt:desc"},
+              "as": "o",
+              "columns": [
+                {"label": "Order", "value": "{$o.reference}"},
+                {"label": "Placed", "value": "{date:$o.placedAt}", "hide": "sm"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                {"label": "State", "status": "$o.state"}
+              ],
+              "to": {"page": "owner-order", "params": {"id": "$o.id"}},
+              "empty": "{$page.c.fullName} hasn't placed an order yet. Orders they place in the shop will show here.",
+              "caption": "Orders by this customer"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "owner-people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "handsetMark"},
+          {"el": "pageHeader", "title": "People", "lead": "Everyone with an account at Handset Hub. Invite another owner to help run the shop, or pause someone's access."}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title mb-4", "text": "Accounts and invitations"},
+          {"el": "userAdmin"}
+        ]}
+      ]},
+      {"id": "owner-profile", "surface": "desk", "path": "/desk/profile", "title": "Your profile", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "handsetMark"},
+          {"el": "pageHeader", "title": "Your profile", "lead": "Signed in as {$user.fullName} · {$user.email}"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title", "text": "Your account"},
+          {"el": "p", "class": "@shortLede mt-2", "text": "Change your password or email, turn on two-step sign-in, or close the account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"], "class": "mt-6"}
+        ]},
+        {"el": "hr", "class": "my-12 border-border"},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-title", "text": "Where you're signed in"},
+          {"el": "p", "class": "@shortLede mt-2", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions", "variant": "list", "class": "mt-6"}
+        ]}
+      ]},
+      {"id": "owner-inbox", "surface": "desk", "path": "/desk/inbox", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "account-messages", "surface": "account", "path": "/account/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "owner-messages", "surface": "desk", "path": "/desk/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]}
+    ],
+    "views": {
+      "handsetMark": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x": 26, "y": 8, "rx": 10, "fill": "none", "kind": "rect", "round": true, "width": 44, "height": 80, "stroke": "current", "strokeWidth": 4},
+            {"r": 4, "cx": 48, "cy": 22, "fill": "primary", "kind": "circle", "stroke": "none"},
+            {"x1": 42, "x2": 54, "y1": 78, "y2": 78, "kind": "line", "round": true, "stroke": "current", "strokeWidth": 4}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "boxSticker": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x": 8, "y": 24, "rx": 10, "fill": "none", "kind": "rect", "round": true, "width": 80, "height": 48, "stroke": "current", "strokeWidth": 4},
+            {"r": 6, "cx": 26, "cy": 42, "fill": "primary", "kind": "circle", "stroke": "none"},
+            {"x1": 40, "x2": 76, "y1": 42, "y2": 42, "kind": "line", "round": true, "stroke": "current", "strokeWidth": 4},
+            {"x1": 22, "x2": 76, "y1": 58, "y2": 58, "kind": "line", "round": true, "stroke": "current", "strokeWidth": 4, "strokeDasharray": "2 6"}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-20 md:py-28 flex flex-col items-start gap-6", "children": [
+        {"el": "use", "view": "handsetMark"},
+        {"el": "h1", "class": "font-heading text-display text-foreground", "text": "No phone on this shelf"},
+        {"el": "p", "class": "@shortLede", "text": "The page you followed has moved or never existed. The full range is still in the shop, sorted by brand and condition."},
+        {"el": "a", "to": "shop-catalogue", "class": "@pillAction", "text": "Back to the phones"}
+      ]}
+    ]
+  }
+}

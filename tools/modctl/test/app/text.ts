@@ -4,7 +4,7 @@
  *
  *   bun test/app/text.ts
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fillText, pickForm, placeholdersOf, PLURAL_FORMS, TEXT_DEFAULTS, TEXT_FILTERS, type TextValue } from '../../runtime/web/text-defaults';
 import { Diagnostics } from '../../src/app/diagnostics';
@@ -19,12 +19,19 @@ const DEFAULTS: Record<string, TextValue> = TEXT_DEFAULTS;
 
 console.log('\ndefaults');
 const source = readFileSync(join(import.meta.dir, '..', '..', 'runtime', 'web', 'text-defaults.ts'), 'utf8');
-check('text-defaults.ts imports nothing (the generator and the kit both load it)', !/^\s*import\s/m.test(source));
+// it imports only its family files, and those import nothing but each other (the generator and the kit both load them)
+const famDir = join(import.meta.dir, '..', '..', 'runtime', 'web');
+const famFiles = readdirSync(famDir).filter((f) => /^text-defaults-[a-z-]+\.ts$/.test(f));
+const importsOk = (src: string) => [...src.matchAll(/^\s*import\s.*from\s+'([^']+)'/gm)].every((m) => /^\.\/text-defaults-[a-z-]+$/.test(m[1]));
+check('text-defaults.ts imports only its family files (the generator and the kit both load it)', importsOk(source));
+check('the family text files import nothing but each other', famFiles.every((f) => importsOk(readFileSync(join(famDir, f), 'utf8'))));
 const keys = Object.keys(DEFAULTS);
-check('keys are area.leaf or area.sub.leaf', keys.every((k) => /^[a-z][A-Za-z]*(\.[a-z][A-Za-z0-9]*){1,2}$/.test(k)), keys.filter((k) => !/^[a-z][A-Za-z]*(\.[a-z][A-Za-z0-9]*){1,2}$/.test(k)).join(', '));
+// a family of keys may end in a value it is for (`kind.recurrence.freq.DAILY`, `el.job.status.done`)
+const KEY = /^[a-z][A-Za-z]*(\.[a-z][A-Za-z0-9]*){1,2}(\.[A-Za-z][A-Za-z0-9_]*)?$/;
+check('keys are area.leaf or area.sub.leaf (and a value)', keys.every((k) => KEY.test(k)), keys.filter((k) => !KEY.test(k)).join(', '));
 const plural = keys.filter((k) => typeof DEFAULTS[k] !== 'string');
 check('every plural default has "other"', plural.every((k) => typeof (DEFAULTS[k] as Record<string, string>).other === 'string'));
-check('plural defaults use only CLDR forms', plural.every((k) => Object.keys(DEFAULTS[k]).every((f) => (PLURAL_FORMS as readonly string[]).includes(f))));
+check('plural defaults use only CLDR forms or exact counts ("0")', plural.every((k) => Object.keys(DEFAULTS[k]).every((f) => (PLURAL_FORMS as readonly string[]).includes(f) || /^\d+$/.test(f))));
 const badFilter = keys.filter((k) => {
   const v = DEFAULTS[k];
   return (typeof v === 'string' ? [v] : Object.values(v)).some((s) => [...s.matchAll(/\{[A-Za-z][A-Za-z0-9]*\|([a-z]+)\}/g)].some((m) => !(TEXT_FILTERS as readonly string[]).includes(m[1])));

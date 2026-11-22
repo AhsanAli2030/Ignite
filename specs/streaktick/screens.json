@@ -1,0 +1,84 @@
+{
+  "pages": [
+    {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "kind": "auth", "about": "Sign in to StreakTick with email and password; no sign-up, no public content."},
+    {"id": "today", "surface": "app", "path": "/app", "title": "Today", "kind": "dashboard", "about": "Today's habits as a checklist: one tap ticks a habit done for today (the tick procedure), each row shows the habit colour and its current streak. Habits not scheduled today, paused and archived ones are left out. A small line shows how many are done of how many due.", "lead": "Tick off what you've done today and keep the chains going.", "custom": true, "components": ["checklist"]},
+    {"id": "week", "surface": "app", "path": "/app/week", "title": "This week", "kind": "dashboard", "about": "A Monday to Sunday schedule of which habits fall on which day, showing done, missed and forgiven (one skip per week) days so the streak rule is visible.", "custom": true, "components": ["eventCalendar"]},
+    {"id": "streaks", "surface": "app", "path": "/app/streaks", "title": "Streaks", "kind": "dashboard", "about": "Every active habit with its current and longest streak side by side, ranked, so the person sees which chains are strongest and which have just broken.", "custom": true},
+    {"id": "habits", "surface": "app", "path": "/app/habits", "title": "Habits", "kind": "list", "entity": "Habit", "about": "All habits with frequency, current and longest streak and status; search by name, filter by status; open one, add, pause, resume or archive.", "lead": "Everything you're building, with its streaks.", "empty": "No habits yet. Add your first one to start a streak."},
+    {"id": "habits-daily", "surface": "app", "path": "/app/habits/daily", "title": "Every-day habits", "kind": "list", "entity": "Habit", "about": "Habits that are scheduled every day, with current streak.", "lead": "Habits you do daily.", "empty": "No daily habits. Add one that repeats every day."},
+    {"id": "habits-weekdays", "surface": "app", "path": "/app/habits/weekdays", "title": "Chosen-weekday habits", "kind": "list", "entity": "Habit", "about": "Habits that only count on chosen weekdays, showing which weekdays and the streak.", "lead": "Habits tied to certain days of the week.", "empty": "No weekday habits yet."},
+    {"id": "habits-paused", "surface": "app", "path": "/app/habits/paused", "title": "Paused habits", "kind": "list", "entity": "Habit", "about": "Habits currently paused; they stay off Today and don't break streaks. Resume or archive from here.", "lead": "On hold, with streaks safe.", "empty": "Nothing is paused."},
+    {"id": "habits-archived", "surface": "app", "path": "/app/habits/archived", "title": "Archived habits", "kind": "list", "entity": "Habit", "about": "Habits retired for good, with the longest streak each reached.", "lead": "Habits you've finished with.", "empty": "No archived habits."},
+    {"id": "habit-new", "surface": "app", "path": "/app/habits/new", "title": "New habit", "kind": "form", "entity": "Habit", "about": "Create a habit: name, why, how often, chosen weekdays, colour and start date.", "lead": "Set up something new to do regularly."},
+    {"id": "habit-detail", "surface": "app", "path": "/app/habits/[id]", "title": "Habit", "kind": "record", "entity": "Habit", "about": "One habit with a history heatmap calendar of its check-ins, current and longest streak, details, and pause, resume or archive actions.", "lead": "This habit's history and streaks.", "custom": true, "components": ["heatmapCalendar"]},
+    {"id": "habit-edit", "surface": "app", "path": "/app/habits/[id]/edit", "title": "Edit habit", "kind": "form", "entity": "Habit", "about": "Change a habit's name, details, schedule, weekdays, colour or start date.", "lead": "Adjust how this habit works."},
+    {"id": "habit-history", "surface": "app", "path": "/app/habits/[id]/history", "title": "Habit check-ins", "kind": "list", "entity": "CheckIn", "about": "Every check-in of one habit, newest first, to review or correct days.", "lead": "Each day you ticked or missed this habit.", "empty": "No check-ins for this habit yet."},
+    {"id": "habit-notes", "surface": "app", "path": "/app/habits/[id]/notes", "title": "Habit notes", "kind": "list", "entity": "CheckIn", "about": "Check-ins of one habit that carry a note, newest first.", "lead": "What you wrote along the way.", "empty": "No notes for this habit yet."},
+    {"id": "checkins", "surface": "app", "path": "/app/history", "title": "History", "kind": "list", "entity": "CheckIn", "about": "All check-ins by day with habit and done flag; filter by habit and date, open one to correct recent days.", "lead": "Every day you've logged.", "empty": "No check-ins yet. Tick a habit on Today."},
+    {"id": "checkins-missed", "surface": "app", "path": "/app/history/missed", "title": "Missed days", "kind": "list", "entity": "CheckIn", "about": "Check-ins logged as not done, newest first, to correct or review.", "lead": "Days marked as not done.", "empty": "No missed days logged."},
+    {"id": "checkin-notes", "surface": "app", "path": "/app/history/notes", "title": "Journal", "kind": "list", "entity": "CheckIn", "about": "Check-ins that have a note, across all habits, newest first.", "lead": "Your notes from each day.", "empty": "No notes yet. Add one when you tick a habit."},
+    {"id": "checkin-new", "surface": "app", "path": "/app/history/new", "title": "Log a day", "kind": "form", "entity": "CheckIn", "about": "Add a check-in for a habit on a past or current day (not the future; one per habit per day), with done flag and note.", "lead": "Fill in a day you forgot."},
+    {"id": "checkin-detail", "surface": "app", "path": "/app/history/[id]", "title": "Check-in", "kind": "record", "entity": "CheckIn", "about": "One check-in: habit, day, done flag and note, with edit and delete.", "lead": "A single day for one habit."},
+    {"id": "checkin-edit", "surface": "app", "path": "/app/history/[id]/edit", "title": "Edit check-in", "kind": "form", "entity": "CheckIn", "about": "Correct a check-in's done flag or note.", "lead": "Fix a recent day."},
+    {"id": "how-streaks-work", "surface": "app", "path": "/app/how-streaks-work", "title": "How streaks work", "kind": "content", "about": "Plain explanation of the rules: consecutive scheduled days, today or yesterday, one forgiven miss per Monday to Sunday week, paused and archived habits not breaking streaks, weekday habits counting only on their days."},
+    {"id": "profile", "surface": "app", "path": "/app/profile", "title": "Your profile", "kind": "settings", "about": "Your name and details.", "lead": "How you appear in StreakTick."},
+    {"id": "settings", "surface": "app", "path": "/app/settings", "title": "Account settings", "kind": "settings", "about": "Password, email, two-step sign-in and closing the account (accountSettings), plus signed-in devices (sessions).", "lead": "Keep your account secure."},
+    {"id": "habit-streak", "surface": "app", "path": "/app/habits/[id]/streak", "title": "Habit streak", "kind": "record", "entity": "Habit", "about": "One habit's current and longest streak with how the one-skip-per-week allowance applies to it.", "lead": "How this chain is holding up."}
+  ],
+  "surfaces": {"entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in"}, "app": {
+    "layout": "console",
+    "access": "OWNER",
+    "basePath": "/app",
+    "home": "today",
+    "menu": "app"
+  }},
+  "navbar": {"account": {
+    "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+    "byRole": {"OWNER": [
+      {"label": "Your profile", "page": "profile", "icon": "Smile"},
+      {"label": "Account settings", "page": "settings", "icon": "ShieldCheck"}
+    ]}
+  }},
+  "footer": {"note": "© StreakTick"},
+  "menus": {"app": [
+    {"label": "Daily", "items": [
+      {"label": "Today", "page": "today", "icon": "CheckCheck"},
+      {"label": "This week", "page": "week", "icon": "CalendarDays"},
+      {"label": "Streaks", "page": "streaks", "icon": "Flame"}
+    ]},
+    {"label": "Habits", "items": [
+      {"label": "All habits", "page": "habits", "icon": "ListChecks"},
+      {"label": "Paused", "page": "habits-paused", "icon": "PauseCircle"},
+      {"label": "Archived", "page": "habits-archived", "icon": "Archive"}
+    ]},
+    {"label": "History", "items": [
+      {"label": "History", "page": "checkins", "icon": "History"},
+      {"label": "Journal", "page": "checkin-notes", "icon": "NotebookPen"}
+    ]},
+    {"label": "Help", "items": [{"label": "How streaks work", "page": "how-streaks-work", "icon": "BookOpen"}]}
+  ]},
+  "labels": {
+    "entities": {"Habit": {"name": "Habit", "plural": "Habits", "icon": "Repeat"}, "CheckIn": {"name": "Check-in", "plural": "Check-ins", "icon": "CircleCheck"}},
+    "states": {"habitFlow": {
+      "ACTIVE": {"text": "Active", "tone": "success", "icon": "Flame"},
+      "PAUSED": {"text": "Paused", "tone": "warning", "icon": "PauseCircle"},
+      "ARCHIVED": {"text": "Archived", "tone": "muted", "icon": "Archive"}
+    }},
+    "enums": {"Habit.frequency": {"EVERY_DAY": {"text": "Every day"}, "CHOSEN_WEEKDAYS": {"text": "Chosen weekdays"}}},
+    "fields": {"Habit.currentStreak": "Current streak", "Habit.longestStreak": "Longest streak", "Habit.description": "Why / details", "CheckIn.date": "Day"}
+  },
+  "auth": {"signInPage": "sign-in", "landing": {"OWNER": "today"}},
+  "entities": {
+    "Habit": {
+      "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+      "ui": {"list": ["name", "frequency", "currentStreak", "longestStreak", "state"], "form": ["name", "description", "frequency", "weekdays", "color", "startDate"], "search": ["name"]},
+      "detail": {"include": {"checkIns": ["date", "done", "note"]}}
+    },
+    "CheckIn": {"api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"}, "ui": {
+      "list": ["date", "habit", "done", "note"],
+      "form": ["habit", "date", "done", "note"],
+      "search": ["note"],
+      "dateField": "date"
+    }}
+  }
+}

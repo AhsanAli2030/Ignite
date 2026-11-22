@@ -1,0 +1,34 @@
+{
+  "kind": "stateMachine",
+  "name": "taskFlow",
+  "label": "Task",
+  "subject": "Task",
+  "initial": "TODO",
+  "states": ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "DONE", "CANCELLED"],
+  "final": ["DONE", "CANCELLED"],
+  "transitions": [
+    {"action": "start", "label": "Start", "from": ["TODO", "BLOCKED"], "to": "IN_PROGRESS", "roles": "EMPLOYEE|TEAM_LEAD|ADMIN", "effects": [{"set": {"blockedReason": null}}]},
+    {"action": "block", "label": "Mark blocked", "from": ["IN_PROGRESS"], "to": "BLOCKED", "roles": "EMPLOYEE|TEAM_LEAD|ADMIN", "pre": {"requireNote": "Why is it blocked?"}, "effects": [{"set": {"blockedReason": "$note"}}, {"use": "notifyLead", "with": {"text": "A task was marked blocked"}}], "ui": {
+      "noteLabel": "Blocked because"
+    }},
+    {"action": "submit", "label": "Submit for review", "from": ["IN_PROGRESS"], "to": "IN_REVIEW", "roles": "EMPLOYEE", "effects": [{"use": "notifyLead", "with": {"text": "A task was submitted for review"}}]},
+    {"action": "approve", "label": "Approve and close", "from": ["IN_REVIEW"], "to": "DONE", "roles": "TEAM_LEAD|ADMIN", "effects": [{"set": {"completedAt": "$now"}}]},
+    {"action": "sendBack", "label": "Send back", "from": ["IN_REVIEW"], "to": "IN_PROGRESS", "roles": "TEAM_LEAD|ADMIN", "pre": {"requireNote": "What needs more work?"}, "effects": [{"notify": {"to": "$row.assignee.user", "title": "Task sent back: {title}", "body": "{$note}", "kind": "tasks"}}], "ui": {
+      "noteLabel": "Sent back because"
+    }},
+    {"action": "cancel", "label": "Cancel task", "from": ["TODO", "IN_PROGRESS", "BLOCKED"], "to": "CANCELLED", "roles": "TEAM_LEAD|ADMIN", "pre": {"requireNote": "Why is it cancelled?"}, "effects": [{"notify": {"to": "$row.assignee.user", "title": "Task cancelled: {title}", "body": "{$note}", "kind": "tasks"}}], "ui": {
+      "confirm": "Cancel this task?",
+      "danger": true
+    }}
+  ],
+  "fragments": {"notifyLead": {
+    "params": {"text": {"doc": "title"}},
+    "steps": [
+      {"find": "Employee", "id": "$row.assignee", "as": "asg"},
+      {"if": {"$asg.manager": {"isNull": false}}, "then": [
+        {"find": "Employee", "id": "$asg.manager", "as": "lead"},
+        {"notify": {"to": "$lead.user", "title": "{@text}", "body": "{title}", "kind": "tasks"}}
+      ]}
+    ]
+  }}
+}

@@ -1,0 +1,110 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "requestAppointment",
+    "label": "Request an appointment",
+    "roles": "PATIENT",
+    "input": {"doctor": {"type": "ref", "entity": "DoctorProfile", "required": true, "label": "Doctor"}, "startsAt": {"type": "datetime", "required": true, "label": "Preferred start"}, "endsAt": {"type": "datetime", "required": true, "label": "Preferred end"}, "visitType": {"type": "enumOf", "of": "Appointment.visitType", "required": true, "label": "Visit type"}, "reason": {
+      "type": "text",
+      "label": "Reason"
+    }},
+    "pre": {"where": [
+      {"test": {"$input.endsAt": {"gt": "$input.startsAt"}}, "message": "The end must be after the start."},
+      {"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}
+    ]},
+    "steps": [
+      {
+        "create": "Appointment",
+        "data": {"patient": "$actor.patient.id", "doctor": "$input.doctor", "startsAt": "$input.startsAt", "endsAt": "$input.endsAt", "visitType": "$input.visitType", "reason": "$input.reason"},
+        "as": "a"
+      },
+      {"notify": {
+        "to": {"roles": ["RECEPTIONIST"]},
+        "title": "New appointment request from {$actor.patient.fullName}",
+        "kind": "requests"
+      }}
+    ],
+    "returns": {"id": "$a.id", "message": "Request sent. The front desk will confirm it."},
+    "implements": ["R4"]
+  },
+  {
+    "name": "sendMessage",
+    "label": "Message my doctor",
+    "roles": "PATIENT",
+    "input": {"doctor": {"type": "ref", "entity": "DoctorProfile", "required": true, "label": "Doctor"}, "body": {"type": "text", "required": true, "max": 4000, "label": "Message"}},
+    "steps": [
+      {"find": "DoctorProfile", "id": "$input.doctor", "as": "d"},
+      {
+        "create": "Message",
+        "data": {"patient": "$actor.patient.id", "doctor": "$input.doctor", "sentBy": "PATIENT", "body": "$input.body", "sentAt": "$now"},
+        "as": "m"
+      },
+      {"notify": {
+        "to": "$d.user",
+        "title": "New message from {$actor.patient.fullName}",
+        "body": "{$input.body}",
+        "kind": "messages"
+      }}
+    ],
+    "returns": {"id": "$m.id", "message": "Sent."}
+  },
+  {
+    "name": "replyToPatient",
+    "label": "Message a patient",
+    "roles": "DOCTOR",
+    "input": {"patient": {"type": "ref", "entity": "Patient", "required": true, "label": "Patient"}, "body": {"type": "text", "required": true, "max": 4000, "label": "Message"}},
+    "steps": [
+      {"find": "DoctorProfile", "where": {"user": "$actor.id"}, "as": "me"},
+      {"find": "Patient", "id": "$input.patient", "as": "p"},
+      {
+        "create": "Message",
+        "data": {"patient": "$input.patient", "doctor": "$me.id", "sentBy": "DOCTOR", "body": "$input.body", "sentAt": "$now"},
+        "as": "m"
+      },
+      {"notify": {
+        "to": "$p.user",
+        "title": "New message from {$me.fullName}",
+        "body": "{$input.body}",
+        "kind": "messages"
+      }}
+    ],
+    "returns": {"id": "$m.id", "message": "Sent."}
+  },
+  {
+    "name": "setPatientLocation",
+    "label": "Set home location",
+    "subject": "Patient",
+    "roles": "RECEPTIONIST|DOCTOR|PATIENT",
+    "input": {"latitudeE6": {"type": "int", "required": true, "min": -90000000, "max": 90000000, "label": "Latitude (degrees × 1,000,000)"}, "longitudeE6": {
+      "type": "int",
+      "required": true,
+      "min": -180000000,
+      "max": 180000000,
+      "label": "Longitude (degrees × 1,000,000)"
+    }},
+    "steps": [{"set": {"latitudeE6": "$input.latitudeE6", "longitudeE6": "$input.longitudeE6"}}],
+    "ui": {"successToast": "Location saved."}
+  },
+  {
+    "name": "setAvailability",
+    "label": "Add free time",
+    "roles": "RECEPTIONIST|DOCTOR",
+    "input": {"doctor": {"type": "ref", "entity": "DoctorProfile", "required": true, "label": "Doctor"}, "weekday": {"type": "enumOf", "of": "DoctorAvailability.weekday", "required": true, "label": "Weekday"}, "startMinute": {"type": "int", "required": true, "min": 0, "max": 1439, "label": "Start (minutes after midnight)"}, "endMinute": {
+      "type": "int",
+      "required": true,
+      "min": 1,
+      "max": 1440,
+      "label": "End (minutes after midnight)"
+    }},
+    "pre": {"where": [
+      {"test": {"$input.endMinute": {"gt": "$input.startMinute"}}, "message": "The end must be after the start."}
+    ]},
+    "steps": [
+      {
+        "create": "DoctorAvailability",
+        "data": {"doctor": "$input.doctor", "weekday": "$input.weekday", "startMinute": "$input.startMinute", "endMinute": "$input.endMinute"},
+        "as": "av"
+      }
+    ],
+    "returns": {"id": "$av.id", "message": "Free time added."}
+  }
+]}

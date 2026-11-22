@@ -1,0 +1,1974 @@
+{
+  "version": 2,
+  "app": {"name": "pawchartclinic", "title": "PawChart Clinic", "description": "I run a vet clinic. Pet owners should register their pets and book visits, and our vets keep medical records and vaccinations.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5482, "apiPort": 5483}},
+  "backend": {
+    "roles": [
+      {"name": "PET_OWNER", "label": "Pet owner", "staff": false, "description": "Registers pets, books visits, views their pets' records and vaccinations"},
+      {"name": "VET", "label": "Vet", "staff": true, "description": "Runs consultations, writes medical records, records vaccinations"},
+      {"name": "FRONT_DESK", "label": "Front desk", "staff": true, "description": "Manages the diary, checks pets in, helps owners with bookings"}
+    ],
+    "scopes": [
+      {"role": "PET_OWNER", "principal": "Owner", "userField": "user", "entities": [
+        {"entity": "Pet", "via": "owner"},
+        {"entity": "Bill", "via": "owner"},
+        {"entity": "Appointment", "through": "pet"},
+        {"entity": "MedicalRecord", "through": "pet"},
+        {"entity": "Vaccination", "through": "pet"},
+        {"entity": "BillLine", "through": "bill"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "VetProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "fullName": "string", "specialty": "string?", "workingDays": "string", "photo": "string?", "diaryStamp": "datetime?"},
+        "system": ["diaryStamp"],
+        "api": {"list": "PET_OWNER|VET|FRONT_DESK|ADMIN", "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["photo", "fullName", "specialty", "workingDays"], "form": ["fullName", "specialty", "workingDays", "photo"], "search": ["fullName", "specialty"], "public": ["fullName", "specialty", "workingDays", "photo"]}
+      },
+      {
+        "model": "Owner",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string", "emergencyContact": "string?", "noShowCount": "int=0"},
+        "system": ["noShowCount"],
+        "api": {"list": "VET|FRONT_DESK|ADMIN", "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN", "create": "FRONT_DESK|ADMIN", "update": "PET_OWNER|FRONT_DESK|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["fullName", "phone", "email", "noShowCount"], "form": ["fullName", "email", "phone", "emergencyContact"], "search": ["fullName", "email", "phone"]},
+        "detail": {"include": {"pets": ["name", "species", "breed"]}}
+      },
+      {
+        "model": "Pet",
+        "label": ["name"],
+        "fields": {"name": "string", "species": {"values": ["DOG", "CAT", "RABBIT", "OTHER"]}, "breed": "string?", "dateOfBirth": "date", "weightKg": "int?", "photo": "string?", "owner": {"relation": "Owner", "onDelete": "Restrict", "inverse": "pets"}},
+        "api": {"list": "PET_OWNER|VET|FRONT_DESK|ADMIN", "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN", "create": "PET_OWNER|FRONT_DESK|ADMIN", "update": "PET_OWNER|FRONT_DESK|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["photo", "name", "species", "breed", "owner"], "form": ["name", "species", "breed", "dateOfBirth", "weightKg", "photo", "owner"], "search": ["name", "breed"]},
+        "detail": {"include": {
+          "appointments": ["startsAt", "vet", "reason"],
+          "medicalRecords": ["visitDate", "diagnosis"],
+          "vaccinations": ["vaccine", "givenOn", "nextDueOn"]
+        }}
+      },
+      {
+        "model": "Appointment",
+        "label": ["startsAt"],
+        "fields": {
+          "pet": {"relation": "Pet", "onDelete": "Restrict", "inverse": "appointments"},
+          "vet": {"relation": "VetProfile", "onDelete": "Restrict", "inverse": "appointments"},
+          "startsAt": "datetime",
+          "durationMinutes": "int=20",
+          "endsAt": "datetime?",
+          "slotKey": "string!unique?",
+          "reason": {"values": ["CHECK_UP", "VACCINATION", "ILLNESS_OR_INJURY", "FOLLOW_UP", "OTHER"]},
+          "notes": "text?",
+          "cancelReason": "text?",
+          "cancelledAt": "datetime?",
+          "checkedInAt": "datetime?",
+          "completedAt": "datetime?",
+          "slotValid": "boolean?"
+        },
+        "system": ["endsAt", "slotKey", "cancelledAt", "checkedInAt", "completedAt"],
+        "hooks": {"afterWrite": [
+          {"set": {"endsAt": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}}}
+        ]},
+        "api": {"list": "PET_OWNER|VET|FRONT_DESK|ADMIN", "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN", "create": "PET_OWNER|FRONT_DESK|ADMIN", "update": "FRONT_DESK|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["startsAt", "pet", "vet", "reason"], "form": ["pet", "vet", "startsAt", "reason", "notes"], "search": ["notes"], "dateField": "startsAt"}
+      },
+      {
+        "model": "MedicalRecord",
+        "label": ["visitDate", "diagnosis"],
+        "fields": {
+          "pet": {"relation": "Pet", "onDelete": "Restrict", "inverse": "medicalRecords"},
+          "appointment": {"relation": "Appointment", "onDelete": "SetNull", "optional": true, "inverse": "medicalRecords"},
+          "writtenBy": {"relation": "VetProfile", "onDelete": "SetNull", "optional": true, "inverse": "medicalRecords"},
+          "visitDate": "date",
+          "diagnosis": "string",
+          "treatment": "text?",
+          "prescribedMedicine": "text?",
+          "weightKg": "int?"
+        },
+        "attachments": true,
+        "api": {"list": "PET_OWNER|VET|FRONT_DESK|ADMIN", "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN", "create": "VET|ADMIN", "update": "VET|ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["visitDate", "pet", "diagnosis", "writtenBy"],
+          "form": ["pet", "appointment", "visitDate", "diagnosis", "treatment", "prescribedMedicine", "weightKg"],
+          "search": ["diagnosis", "treatment"],
+          "dateField": "visitDate"
+        }
+      },
+      {
+        "model": "Vaccination",
+        "label": ["vaccine", "givenOn"],
+        "fields": {"pet": {"relation": "Pet", "onDelete": "Restrict", "inverse": "vaccinations"}, "vaccine": "string", "givenOn": "date", "nextDueOn": "date?", "batchNumber": "string?", "intervalMonths": "int?"},
+        "api": {"list": "PET_OWNER|VET|FRONT_DESK|ADMIN", "detail": "PET_OWNER|VET|FRONT_DESK|ADMIN", "create": "VET|ADMIN", "update": "VET|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["pet", "vaccine", "givenOn", "nextDueOn"], "form": ["pet", "vaccine", "givenOn", "intervalMonths", "nextDueOn", "batchNumber"], "search": ["vaccine", "batchNumber"], "dateField": "nextDueOn", "filters": {
+          "dueFrom": {"field": "nextDueOn", "op": "gte"},
+          "dueTo": {"field": "nextDueOn", "op": "lte"}
+        }}
+      },
+      {
+        "model": "Bill",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "appointment": {"relation": "Appointment", "onDelete": "Restrict", "inverse": "bills"},
+          "owner": {"relation": "Owner", "onDelete": "Restrict", "optional": true, "inverse": "bills"},
+          "issuedOn": "date?",
+          "totalAmount": "money=0",
+          "paidOn": "date?",
+          "notes": "text?",
+          "voidReason": "text?"
+        },
+        "system": ["reference", "owner", "issuedOn", "totalAmount", "paidOn"],
+        "numbering": {"field": "reference", "prefix": "BILL-", "pad": 4, "start": 1},
+        "api": {"list": "PET_OWNER|FRONT_DESK|ADMIN", "detail": "PET_OWNER|FRONT_DESK|ADMIN", "create": "FRONT_DESK|ADMIN", "update": "FRONT_DESK|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["reference", "owner", "totalAmount", "issuedOn"], "form": ["appointment", "notes"], "search": ["reference"], "dateField": "issuedOn"},
+        "detail": {"include": {"lines": ["description", "quantity", "unitPrice", "amount"]}}
+      },
+      {
+        "model": "BillLine",
+        "label": ["description"],
+        "fields": {"bill": {"relation": "Bill", "onDelete": "Cascade", "inverse": "lines"}, "description": "string", "quantity": "int=1", "unitPrice": "money", "amount": "money?", "vaccination": {
+          "relation": "Vaccination",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "billLines"
+        }},
+        "system": ["amount"],
+        "invariants": [
+          {"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1"},
+          {"test": {"$row.unitPrice": {"gte": 0}}, "message": "Unit price can't be negative"}
+        ],
+        "hooks": {"afterWrite": [{"set": {"amount": {"mul": ["$row.quantity", "$row.unitPrice"]}}}]},
+        "api": {"list": "FRONT_DESK|ADMIN", "detail": "FRONT_DESK|ADMIN", "create": "FRONT_DESK|ADMIN", "update": "FRONT_DESK|ADMIN", "delete": "FRONT_DESK|ADMIN"},
+        "ui": {"list": ["bill", "description", "quantity", "unitPrice", "amount"], "form": ["bill", "description", "quantity", "unitPrice", "vaccination"], "search": ["description"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "nunito", "mode": "light", "radius": "lg"},
+    "brand": {"name": "PawChart Clinic", "tagline": "Every pet's health, kept on one page", "logoIcon": "PawPrint"},
+    "design": {
+      "colors": {"background": "#F3F9EA", "foreground": "#1F2A24", "primary": "#0B5E4C", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E3EFD9", "mutedForeground": "#53645A", "accent": "#0A8467", "border": "#CADDBF", "dark": {
+        "background": "#121A17",
+        "foreground": "#E8F0EA",
+        "primary": "#7BDCB8",
+        "primaryForeground": "#0C1A15",
+        "card": "#1A2420",
+        "muted": "#24302B",
+        "mutedForeground": "#A9B8AF",
+        "accent": "#63CFA9",
+        "border": "#33433B"
+      }},
+      "typography": {"heading": "bitter", "body": "nunito", "headingWeight": 700},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "outlinedBox": "bg-card border border-border p-5", "labelPlate": "text-xs uppercase tracking-[0.5px] text-muted-foreground", "tightHeadline": "text-display font-medium leading-[0.92] tracking-tight text-foreground", "figureLine": "text-4xl font-medium text-foreground", "mutedNote": "text-sm text-muted-foreground", "tabUnderline": "px-4 py-3 font-medium text-foreground shadow-[inset_0_-4px_0_0_var(--border)]", "tabActive": "shadow-[inset_0_-4px_0_0_var(--ds-accent)]", "bigAction": "bg-primary text-primary-foreground border border-primary px-6 py-5 font-medium", "quietAction": "bg-card text-foreground border border-border px-6 py-5 font-medium hover:bg-muted", "tagPill": "inline-flex items-center border border-border rounded-full px-3 text-sm text-foreground", "stepBand": "border-t border-border py-10 grid gap-6 md:grid-cols-[96px_1fr]", "sectionRule": "border-t border-border pt-8 mt-12"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-medium tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {
+          "parts": {"root": "bg-card border border-border shadow-none hover:border-foreground/40", "title": "font-medium text-foreground"},
+          "variant": "stacked"
+        },
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-card text-foreground"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs uppercase tracking-wide text-muted-foreground border-b border-border",
+          "row": "border-b border-border hover:bg-muted"
+        }},
+        "tabs": {"variant": "underline", "parts": {
+          "tab": "text-foreground font-medium data-[state=selected]:shadow-[inset_0_-4px_0_0_var(--ds-accent)] hover:shadow-[inset_0_-4px_0_0_var(--border)]"
+        }},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-border rounded-lg data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "header": "font-bold text-foreground"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "rounded-xl border border-border",
+          "caption": "text-sm text-muted-foreground"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-muted border border-border rounded-lg text-foreground",
+          "laneHead": "font-bold text-foreground"
+        }},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "text-xs uppercase tracking-wide text-muted-foreground",
+          "total": "font-bold text-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-medium tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium hover:text-muted-foreground"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "board": {"variant": "list", "parts": {
+          "column": "border-t border-border",
+          "card": "bg-card border border-border rounded-lg",
+          "columnTitle": "font-bold text-foreground"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground rounded-full",
+          "lane": "border-b border-border"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "border-b border-border",
+          "groupLabel": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "filters": {"variant": "bar"},
+        "attachments": {"variant": "inline"}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "PET_OWNER": "owner-home",
+      "VET": "vet-home",
+      "FRONT_DESK": "front-desk-home",
+      "ADMIN": "admin-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "border-b border-border bg-background", "children": [
+              {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 py-3 grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+                {"el": "brand", "variant": "stacked", "tagline": true},
+                {"el": "navLinks", "class": "text-sm", "links": [
+                  {"label": "How a visit works", "to": "home", "exact": true},
+                  {"label": "Meet our vets", "to": "vets-public"}
+                ]},
+                {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                  {"el": "themeToggle", "variant": "icon"},
+                  {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+                  {"el": "mobileNav", "variant": "full", "side": "right", "icon": "PawPrint", "notes": [{"label": "Mon–Fri 8:30–18:00 · Sat 9:00–13:00"}]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "band", "tone": "ink", "pad": "lg", "children": [
+            {"el": "div", "class": "grid gap-12 md:grid-cols-2 py-10 md:py-16", "children": [
+              {"el": "div", "class": "space-y-5 max-w-md", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-lede", "text": "A small independent clinic with two vets and about fifteen visits a day. Every pet we see gets one book: its visits, notes and boosters, kept where you can read them."},
+                {"el": "smallPrint"}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Visit us", "lines": [
+                  {"label": "Meet our vets", "to": "vets-public"},
+                  {"label": "Sign in", "to": "login"},
+                  {"label": "Join the clinic", "to": "join"}
+                ]},
+                {"title": "Opening hours", "lines": [
+                  {"label": "Monday to Friday, 8:30–18:00"},
+                  {"label": "Saturday, 9:00–13:00"},
+                  {"label": "Sunday, closed"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "owner": {"layout": "account", "access": "PET_OWNER", "basePath": "/my", "home": "owner-home", "menu": "owner", "chrome": {
+        "class": "bg-background",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Your pets' booklet", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "home": "owner-home"}]},
+            {"el": "navLinks", "variant": "list", "menu": "owner", "label": "Your pets' booklet", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto flex items-center justify-between gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "owner", "label": "Menu", "theme": true},
+              {"el": "brand", "variant": "name", "home": "owner-home"},
+              {"el": "bell"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground mt-16", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 py-16 sm:py-20 grid gap-12 md:grid-cols-2", "children": [
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "brand", "variant": "name", "tagline": true},
+                {"el": "p", "class": "max-w-sm text-sm opacity-80", "text": "An independent clinic with two vets. Your pets' visits, consultation notes and boosters are kept here, the same pages our vets write in."},
+                {"el": "smallPrint", "variant": "stacked", "class": "opacity-70 text-xs"}
+              ]},
+              {"el": "footerLinks", "variant": "list", "columns": [
+                {"title": "Your booklet", "lines": [
+                  {"label": "Book a visit", "to": "book-visit"},
+                  {"label": "Register a pet", "to": "pet-register"},
+                  {"label": "Vaccinations", "to": "my-vaccinations"},
+                  {"label": "Bills", "to": "my-bills"},
+                  {"label": "Our vets", "to": "my-vets"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "clinic": {"layout": "console", "access": "VET|FRONT_DESK|ADMIN", "basePath": "/clinic", "home": "diary", "menu": "clinic", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Clinic", "children": [
+            {"el": "div", "class": "border-b border-border px-1 pb-4", "children": [{"el": "brand", "label": "Clinic"}]},
+            {"el": "navLinks", "variant": "list", "menu": "clinic", "label": "Clinic sections", "class": "py-3"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border pt-3", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "align": "start"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "clinic", "label": "Menu"},
+              {"el": "brand"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 sm:px-8 py-3", "children": [
+            {"el": "p", "class": "@mutedNote", "text": "PawChart Clinic · staff desk · 20-minute slots, two vets"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Our vets", "page": "vets-public"}], "notifications": {"roles": "PET_OWNER", "page": "my-notifications"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "PawPrint"},
+        {"label": "Join the clinic", "page": "join", "icon": "HeartHandshake"}
+      ],
+      "byRole": {
+        "PET_OWNER": [
+          {"label": "My pets and visits", "page": "owner-home", "icon": "PawPrint"},
+          {"label": "Book a visit", "page": "book-visit", "icon": "CalendarPlus"},
+          {"label": "My bills", "page": "my-bills", "icon": "Receipt"},
+          {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+        ],
+        "VET": [
+          {"label": "My day", "page": "vet-home", "icon": "Stethoscope"},
+          {"label": "Clinic diary", "page": "diary", "icon": "CalendarDays"},
+          {"label": "My settings", "page": "clinic-settings", "icon": "Settings"}
+        ],
+        "FRONT_DESK": [
+          {"label": "Front desk", "page": "front-desk-home", "icon": "ConciergeBell"},
+          {"label": "Clinic diary", "page": "diary", "icon": "CalendarDays"},
+          {"label": "Bills", "page": "bills", "icon": "Receipt"},
+          {"label": "My settings", "page": "clinic-settings", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "Clinic overview", "page": "admin-dashboard", "icon": "ChartNoAxesCombined"},
+          {"label": "Our vets", "page": "vets", "icon": "Stethoscope"},
+          {"label": "My settings", "page": "clinic-settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© PawChart Clinic", "about": "A friendly independent vet clinic: book visits, keep your pets' records and vaccinations in one place.", "columns": [
+      {"title": "The clinic", "links": [
+        {"label": "Meet our vets", "page": "vets-public"},
+        {"label": "Sign in", "page": "login"},
+        {"label": "Join", "page": "join"}
+      ]}
+    ]},
+    "menus": {
+      "owner": [
+        {"label": "My pets", "items": [
+          {"label": "Home", "page": "owner-home", "icon": "House"},
+          {"label": "Pets", "page": "my-pets", "icon": "PawPrint"},
+          {"label": "Book a visit", "page": "book-visit", "icon": "CalendarPlus"},
+          {"label": "Visits", "page": "my-visits", "icon": "CalendarCheck"}
+        ]},
+        {"label": "Health and bills", "items": [
+          {"label": "Medical records", "page": "my-records", "icon": "ClipboardList"},
+          {"label": "Vaccinations", "page": "my-vaccinations", "icon": "Syringe"},
+          {"label": "Bills", "page": "my-bills", "icon": "Receipt"},
+          {"label": "Our vets", "page": "my-vets", "icon": "Stethoscope"}
+        ]},
+        {"label": "Me", "items": [
+          {"label": "Clinic messages", "page": "my-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "clinic": [
+        {"label": "Today", "items": [
+          {"label": "My day", "page": "vet-home", "icon": "Stethoscope", "roles": "VET"},
+          {"label": "Front desk", "page": "front-desk-home", "icon": "ConciergeBell", "roles": "FRONT_DESK", "badge": {"entity": "Appointment", "states": ["CHECKED_IN"]}},
+          {"label": "Overview", "page": "admin-dashboard", "icon": "ChartNoAxesCombined", "roles": "ADMIN"},
+          {"label": "Clinic diary", "page": "diary", "icon": "CalendarDays"},
+          {"label": "Appointments", "page": "appointments", "icon": "CalendarCheck"}
+        ]},
+        {"label": "Patients", "items": [
+          {"label": "Pets", "page": "pets", "icon": "PawPrint"},
+          {"label": "Owners", "page": "owners", "icon": "Users"},
+          {"label": "Medical records", "page": "medical-records", "icon": "ClipboardList"},
+          {"label": "Vaccinations", "page": "vaccinations", "icon": "Syringe"},
+          {"label": "Due in 30 days", "page": "vaccinations-due", "icon": "BellRing"}
+        ]},
+        {"label": "Money", "items": [
+          {"label": "Bills", "page": "bills", "icon": "Receipt", "roles": "FRONT_DESK|ADMIN", "badge": {"entity": "Bill", "states": ["DRAFT"]}}
+        ]},
+        {"label": "Clinic", "items": [
+          {"label": "Our vets", "page": "vets", "icon": "BriefcaseMedical"},
+          {"label": "Notifications", "page": "clinic-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "My settings", "page": "clinic-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Owner": {"name": "Owner", "plural": "Owners", "icon": "Users"}, "Pet": {"name": "Pet", "plural": "Pets", "icon": "PawPrint"}, "Appointment": {"name": "Appointment", "plural": "Appointments", "icon": "CalendarCheck"}, "MedicalRecord": {"name": "Medical record", "plural": "Medical records", "icon": "ClipboardList"}, "Vaccination": {"name": "Vaccination", "plural": "Vaccinations", "icon": "Syringe"}, "VetProfile": {"name": "Vet", "plural": "Vets", "icon": "Stethoscope"}, "Bill": {"name": "Bill", "plural": "Bills", "icon": "Receipt"}, "BillLine": {"name": "Bill line", "plural": "Bill lines", "icon": "ListOrdered"}},
+      "states": {
+        "appointmentFlow": {
+          "CONFIRMED": {"text": "Confirmed", "tone": "info", "customerText": "Booked in", "icon": "CalendarCheck"},
+          "CHECKED_IN": {"text": "Checked in", "tone": "primary", "customerText": "We have you in the waiting room", "icon": "DoorOpen"},
+          "IN_CONSULTATION": {"text": "In consultation", "tone": "warning", "customerText": "With the vet now", "icon": "Stethoscope"},
+          "COMPLETED": {"text": "Completed", "tone": "success", "customerText": "Visit done", "icon": "CircleCheck"},
+          "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "CalendarX"},
+          "NO_SHOW": {"text": "No-show", "tone": "danger", "customerText": "Missed visit", "icon": "UserX"}
+        },
+        "billFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "FilePen"}, "ISSUED": {"text": "Issued", "tone": "warning", "customerText": "Awaiting payment", "icon": "Send"}, "PAID": {"text": "Paid", "tone": "success", "customerText": "Paid, thank you", "icon": "BadgeCheck"}, "VOID": {
+          "text": "Void",
+          "tone": "danger",
+          "icon": "Ban"
+        }}
+      },
+      "enums": {
+        "Pet.species": {"DOG": {"text": "Dog", "icon": "Dog"}, "CAT": {"text": "Cat", "icon": "Cat"}, "RABBIT": {"text": "Rabbit", "icon": "Rabbit"}, "OTHER": {"text": "Other", "icon": "PawPrint"}},
+        "Appointment.reason": {"CHECK_UP": {"text": "Check-up"}, "VACCINATION": {"text": "Vaccination", "icon": "Syringe"}, "ILLNESS_OR_INJURY": {"text": "Illness or injury"}, "FOLLOW_UP": {"text": "Follow-up"}, "OTHER": {"text": "Other"}}
+      },
+      "fields": {"Pet.weightKg": "Weight (kg)", "Vaccination.nextDueOn": "Next due", "Vaccination.intervalMonths": "Booster interval (months)", "Owner.noShowCount": "No-shows", "Bill.totalAmount": "Total"},
+      "formats": {"Pet.photo": {"image": {"size": "sm", "shape": "circle"}}, "VetProfile.photo": {"image": {"size": "sm", "shape": "circle"}}, "Pet.owner": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "PawChart Clinic", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-10 pb-12 md:grid-cols-[1fr_280px]", "children": [
+          {"el": "div", "class": "grid gap-6 md:grid-cols-[96px_1fr]", "children": [
+            {"el": "p", "class": "text-6xl font-medium tabular-nums text-muted-foreground", "text": "01"},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "use", "view": "pawStamp"},
+              {"el": "h1", "class": "@tightHeadline max-w-3xl", "text": "Register your pets once, and we keep the rest of their book."},
+              {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "text": "PawChart is a small vet clinic. Add your dog, cat or rabbit with its date of birth and weight, and every visit, note and booster we give is written into the same place."},
+              {"el": "div", "class": "flex flex-wrap items-center gap-5", "children": [
+                {"el": "a", "when": "signedOut", "to": "join", "class": "@bigAction inline-flex", "text": "Book a visit"},
+                {"el": "a", "roles": "PET_OWNER", "to": "book-visit", "class": "@bigAction inline-flex", "text": "Book a visit"},
+                {"el": "a", "when": "signedOut", "to": {"page": "login"}, "class": "underline underline-offset-4", "text": "Already registered? Sign in"}
+              ]}
+            ]}
+          ]},
+          {"el": "nav", "label": "How a visit works", "class": "md:border-l md:border-border md:pl-6", "children": [
+            {"el": "p", "class": "@labelPlate mb-3", "text": "In this book"},
+            {"el": "ol", "class": "text-sm", "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "text": "Register your pets"},
+                {"el": "span", "class": "tabular-nums text-muted-foreground", "text": "01"}
+              ]},
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "a", "href": "#step-book", "text": "Book a 20-minute slot"},
+                {"el": "span", "class": "tabular-nums text-muted-foreground", "text": "02"}
+              ]},
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "a", "href": "#step-records", "text": "Notes and boosters, kept"},
+                {"el": "span", "class": "tabular-nums text-muted-foreground", "text": "03"}
+              ]},
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "a", "href": "#step-vets", "text": "Who will see you"},
+                {"el": "span", "class": "tabular-nums text-muted-foreground", "text": "04"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "id": "step-book", "class": "@stepBand", "children": [
+          {"el": "p", "class": "text-6xl font-medium tabular-nums text-muted-foreground", "text": "02"},
+          {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_1fr]", "children": [
+            {"el": "div", "class": "space-y-4", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Book a free 20-minute slot"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Slots start on the hour, at :20 and :40, inside each vet's working days. Your visit is confirmed the moment you book, and you can move or cancel it up to 4 hours before it starts."}
+            ]},
+            {"el": "facts", "variant": "list", "items": [
+              {"label": "Monday to Friday", "value": "8:30–18:00", "icon": "Clock"},
+              {"label": "Saturday", "value": "9:00–13:00", "icon": "Clock"},
+              {"label": "Sunday", "value": "Closed", "icon": "Moon"},
+              {"label": "A visit", "value": "20 minutes", "icon": "Timer"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "id": "step-records", "class": "@stepBand", "children": [
+          {"el": "p", "class": "text-6xl font-medium tabular-nums text-muted-foreground", "text": "03"},
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Read the notes and see when boosters are due"},
+            {"el": "use", "view": "perforation"},
+            {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "text": "The vet writes up every consultation before the visit is closed. Each vaccine is stamped with the date it was given and the date the next one is due, and we text you two weeks before a booster."}
+          ]}
+        ]},
+        {"el": "section", "id": "step-vets", "class": "@stepBand", "children": [
+          {"el": "p", "class": "text-6xl font-medium tabular-nums text-muted-foreground", "text": "04"},
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Meet the vets who will see you"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "max-w-3xl",
+              "source": {"entity": "VetProfile", "public": true, "sort": "fullName:asc", "limit": 6},
+              "as": "v",
+              "empty": [
+                {"el": "p", "class": "@mutedNote", "text": "Our vets' diaries are being set up. Call the desk to book in the meantime."}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "div", "class": "flex items-center gap-4", "children": [
+                    {"el": "avatar", "name": "{$v.fullName}", "src": "$v.photo", "size": "md"},
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$v.fullName}"},
+                      {"el": "p", "class": "@mutedNote", "text": "{$v.specialty}"}
+                    ]}
+                  ]},
+                  {"el": "span", "class": "@tagPill", "text": "{$v.workingDays}"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "flex flex-wrap items-center gap-5", "children": [
+              {"el": "a", "when": "signedOut", "to": "join", "class": "@quietAction inline-flex", "text": "Join the clinic"},
+              {"el": "a", "to": "vets-public", "class": "underline underline-offset-4 text-sm", "text": "More about our vets"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "vets-public", "surface": "site", "path": "/our-vets", "title": "Meet our vets", "layout": "wide", "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "title": "Meet our vets", "lead": "Two vets, one diary each. Book a 20-minute slot with whoever your pet knows best."},
+        {
+          "el": "each",
+          "tag": "ul",
+          "class": "mt-10 border-t border-border",
+          "source": {"entity": "VetProfile", "public": true, "sort": "fullName:asc", "limit": 20},
+          "as": "v",
+          "empty": [
+            {"el": "emptyState", "icon": "Stethoscope", "title": "No vets listed yet", "text": "Our vets' profiles are on their way. Ring the desk to book a visit today.", "action": {"label": "Back to the clinic", "to": "home"}}
+          ],
+          "children": [
+            {"el": "li", "class": "grid gap-6 border-b border-border py-8 md:grid-cols-[120px_1fr_auto] md:items-center", "children": [
+              {"el": "avatar", "name": "{$v.fullName}", "src": "$v.photo", "size": "xl"},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h2", "class": "text-title font-medium", "text": "{$v.fullName}"},
+                {"el": "p", "class": "text-muted-foreground", "text": "{$v.specialty}"},
+                {"el": "div", "children": [{"el": "span", "class": "@tagPill", "text": "{$v.workingDays}"}]}
+              ]},
+              {"el": "div", "children": [
+                {"el": "a", "when": "signedOut", "to": {"page": "login", "next": true}, "class": "@quietAction inline-flex", "text": "Book a visit"},
+                {"el": "a", "roles": "PET_OWNER", "to": "book-visit", "class": "@quietAction inline-flex", "text": "Book a visit"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "p", "class": "@mutedNote mt-8", "text": "Slots start on the hour, at :20 and :40 within each vet's working days. A booking is confirmed straight away."}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "class": "min-h-screen flex items-center", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "@outlinedBox rounded-xl w-full max-w-md mx-auto p-8 space-y-6", "children": [
+            {"el": "brand"},
+            {"el": "use", "view": "pawStamp"},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "h1", "class": "text-title font-medium", "text": "Open your pet's book"},
+              {"el": "p", "class": "@mutedNote", "text": "Sign in to see visits, notes and boosters due."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-4", "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@bigAction w-full py-3", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "p", "class": "@mutedNote border-t border-border pt-4", "children": [
+              "New to the clinic? ",
+              {"el": "a", "to": "join", "class": "underline underline-offset-4 text-foreground", "text": "Register as a pet owner"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Join PawChart", "layout": "auth", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "min-h-screen", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "max-w-4xl mx-auto grid gap-10 md:grid-cols-[1fr_260px] items-start", "children": [
+            {"el": "div", "class": "@outlinedBox rounded-xl p-8 space-y-6", "children": [
+              {"el": "brand"},
+              {"el": "use", "view": "pawStamp"},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "text-title font-medium", "text": "Start your pet's book"},
+                {"el": "p", "class": "@mutedNote", "text": "Your details, so we can reach you about visits and boosters."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "submit": "Join the clinic", "onDone": {"to": "owner-home"}},
+              {"el": "p", "class": "@mutedNote border-t border-border pt-4", "children": [
+                "Already registered? ",
+                {"el": "a", "to": "login", "class": "underline underline-offset-4 text-foreground", "text": "Sign in"}
+              ]}
+            ]},
+            {"el": "aside", "class": "space-y-5 md:pt-8", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "What happens next"},
+              {"el": "ol", "class": "text-sm space-y-0", "children": [
+                {"el": "li", "class": "border-b border-border py-3", "text": "You land on My pets and visits."},
+                {"el": "li", "class": "border-b border-border py-3", "text": "Register each pet with its species and date of birth."},
+                {"el": "li", "class": "border-b border-border py-3", "text": "Book a free 20-minute slot. It is confirmed straight away."}
+              ]},
+              {"el": "p", "class": "@mutedNote", "text": "We text reminders the day before a visit and two weeks before a booster, so use a mobile number."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-home", "surface": "owner", "path": "/my", "title": "My pets and visits", "roles": "PET_OWNER", "layout": "wide", "load": {"me": {"principal": "Owner"}}, "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "title": "Hello, {$user.firstName}", "lead": "Your pets' booklet: what's booked, what's due, and what we've written.", "actions": [{"label": "Book a visit", "to": "book-visit", "icon": "CalendarPlus"}]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Visits booked", "entity": "Appointment", "state": ["CONFIRMED"], "to": "my-visits"},
+          {"label": "Pets registered", "entity": "Pet", "to": "my-pets"},
+          {"label": "Bills awaiting payment", "entity": "Bill", "state": ["ISSUED"], "to": "my-bills"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-[1fr_340px]", "children": [
+          {"el": "div", "class": "space-y-14", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Coming up"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "Appointment", "filter": {"state": ["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION"]}, "sort": "startsAt:asc", "limit": 10},
+                "as": "a",
+                "live": 30,
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarPlus", "title": "Nothing booked yet", "text": "Pick a vet and a free 20-minute slot; it's confirmed straight away.", "action": {"label": "Book a visit", "to": "book-visit"}, "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow py-5", "children": [
+                    {"el": "div", "class": "flex items-baseline gap-5", "children": [
+                      {"el": "div", "class": "w-20 shrink-0", "children": [
+                        {"el": "p", "class": "font-bold text-2xl tabular-nums leading-none", "text": "{day:$a.startsAt}"},
+                        {"el": "p", "class": "@labelPlate mt-1", "text": "{month:$a.startsAt} · {time:$a.startsAt}"}
+                      ]},
+                      {"el": "div", "children": [
+                        {"el": "a", "class": "font-medium text-lg hover:underline", "to": {"page": "my-visit", "params": {"id": "$a.id"}}, "text": "{$a.pet} · {$a.reason}"},
+                        {"el": "p", "class": "@mutedNote", "text": "With {$a.vet}"}
+                      ]}
+                    ]},
+                    {"el": "div", "class": "flex items-center gap-3", "children": [
+                      {"el": "status", "value": "$a.state", "audience": "customer", "size": "sm"},
+                      {"el": "a", "class": "text-sm underline underline-offset-4", "when": {"$a.state": "CONFIRMED"}, "to": {"page": "my-visit", "params": {"id": "$a.id"}}, "text": "Move"},
+                      {"el": "button", "class": "text-sm text-muted-foreground hover:text-foreground", "action": {"transition": "appointmentFlow.cancel", "record": "$a"}, "text": "Cancel", "pendingText": "Cancelling…"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "text-title font-medium", "text": "Your pets"},
+                {"el": "a", "class": "text-sm underline underline-offset-4", "to": "pet-register", "text": "Register another pet"}
+              ]},
+              {
+                "el": "each",
+                "class": "mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3",
+                "source": {"entity": "Pet", "sort": "name:asc", "limit": 12},
+                "as": "p",
+                "empty": [
+                  {"el": "emptyState", "icon": "PawPrint", "title": "No pets in your booklet yet", "text": "Register your first pet so you can book them in.", "action": {"label": "Register a pet", "to": "pet-register"}, "variant": "dashed"}
+                ],
+                "children": [
+                  {"el": "card", "image": "$p.photo", "title": "{$p.name}", "subtitle": "{$p.species}", "meta": "Born {date:$p.dateOfBirth}", "ratio": "square", "to": {"page": "my-pet", "params": {"id": "$p.id"}}}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-12", "children": [
+            {"el": "a", "class": "@bigAction flex items-center justify-between text-lg", "to": "book-visit", "children": ["Book a visit", {"el": "icon", "icon": "ArrowRight"}]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Boosters due in 30 days"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-3",
+                "source": {"entity": "Vaccination", "range": {"days": 30}, "sort": "nextDueOn:asc", "limit": 10},
+                "as": "v",
+                "empty": [
+                  {"el": "p", "class": "@mutedNote py-3", "text": "Nothing due this month. We'll send a text 14 days before the next one."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$v.vaccine}"},
+                      {"el": "p", "class": "@mutedNote", "text": "{$v.pet}"}
+                    ]},
+                    {"el": "p", "class": "font-bold tabular-nums", "text": "{date:$v.nextDueOn}"}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "mt-3 inline-block text-sm underline underline-offset-4", "to": "my-vaccinations", "text": "Every vaccination"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Bills to pay"},
+              {"el": "each", "tag": "ul", "class": "mt-3", "source": {"entity": "Bill", "filter": {"state": ["ISSUED"]}, "sort": "issuedOn:desc", "limit": 5}, "as": "b", "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "You're all paid up."}], "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "a", "class": "font-medium hover:underline", "to": {"page": "my-bill", "params": {"id": "$b.id"}}, "text": "{$b.reference}"},
+                  {"el": "p", "class": "font-bold tabular-nums", "text": "{money:$b.totalAmount}"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-pets", "surface": "owner", "path": "/my/pets", "title": "My pets", "roles": "PET_OWNER", "layout": "wide", "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "title": "My pets", "lead": "Everyone registered with the clinic under your name.", "actions": [{"label": "Register a pet", "to": "pet-register", "icon": "Plus"}]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "border-t border-border",
+          "source": {"entity": "Pet", "sort": "name:asc", "limit": 50},
+          "as": "p",
+          "children": [
+            {"el": "a", "class": "@ruledRow hover:bg-muted px-2", "to": {"page": "my-pet", "params": {"id": "$p.id"}}, "children": [
+              {"el": "span", "class": "flex items-center gap-4", "children": [
+                {"el": "avatar", "name": "{$p.name}", "src": "$p.photo", "size": "lg"},
+                {"el": "span", "class": "flex flex-col", "children": [
+                  {"el": "strong", "class": "text-lg", "text": "{$p.name}"},
+                  {"el": "small", "class": "@mutedNote", "text": "{$p.species} · {$p.breed}"}
+                ]}
+              ]},
+              {"el": "span", "class": "flex items-center gap-6", "children": [
+                {"el": "span", "class": "hidden sm:flex flex-col text-right", "children": [
+                  {"el": "small", "class": "@labelPlate", "text": "Born"},
+                  {"el": "span", "class": "font-medium tabular-nums", "text": "{date:$p.dateOfBirth}"}
+                ]},
+                {"el": "icon", "icon": "ChevronRight"}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "use", "view": "pawStamp"},
+            {"el": "emptyState", "icon": "PawPrint", "title": "No pets registered yet", "text": "Register your first pet to book visits and keep their vaccinations in one booklet.", "action": {"label": "Register a pet", "to": "pet-register"}}
+          ]
+        }
+      ]},
+      {"id": "my-pet", "surface": "owner", "path": "/my/pets/[id]", "title": "{$page.pet.name}", "roles": "PET_OWNER", "layout": "wide", "load": {"pet": {"entity": "Pet", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "back": {"to": "my-pets", "label": "All my pets"}, "title": "{$page.pet.name}", "lead": "{$page.pet.species} · {$page.pet.breed}", "actions": [{"label": "Book a visit", "to": "book-visit", "icon": "CalendarPlus"}]},
+        {"el": "div", "class": "grid gap-12 md:grid-cols-[1fr_300px]", "children": [
+          {"el": "div", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Visits"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-4",
+                "source": {"entity": "Appointment", "filter": {"where": {"pet": "$page.pet"}}, "sort": "startsAt:desc", "limit": 30},
+                "as": "v",
+                "children": [
+                  {"el": "a", "class": "@ruledRow hover:bg-muted", "to": {"page": "my-visit", "params": {"id": "$v.id"}}, "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "tabular-nums", "text": "{datetime:$v.startsAt}"},
+                      {"el": "small", "class": "@mutedNote", "text": "{$v.reason} with {$v.vet}"}
+                    ]},
+                    {"el": "span", "children": [{"el": "icon", "icon": "ChevronRight"}]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarPlus", "title": "No visits yet", "text": "Book a 20-minute visit and it shows here straight away.", "action": {"label": "Book a visit", "to": "book-visit"}}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Vaccination booklet"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-4",
+                "source": {"entity": "Vaccination", "filter": {"where": {"pet": "$page.pet"}}, "sort": "givenOn:desc", "limit": 50},
+                "as": "x",
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "div", "class": "flex flex-col", "children": [
+                      {"el": "strong", "text": "{$x.vaccine}"},
+                      {"el": "small", "class": "@mutedNote", "text": "Given {date:$x.givenOn}"}
+                    ]},
+                    {"el": "div", "class": "text-right", "children": [
+                      {"el": "p", "class": "@labelPlate", "text": "Next due"},
+                      {"el": "p", "class": "font-medium tabular-nums", "text": "{date:$x.nextDueOn}"}
+                    ]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@mutedNote py-4", "text": "No vaccines recorded yet. Your vet adds each one on the day it is given."}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Medical history"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-4",
+                "source": {"entity": "MedicalRecord", "filter": {"where": {"pet": "$page.pet"}}, "sort": "visitDate:desc", "limit": 50},
+                "as": "m",
+                "children": [
+                  {"el": "a", "class": "@ruledRow hover:bg-muted", "to": {"page": "my-record", "params": {"id": "$m.id"}}, "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "text": "{$m.diagnosis}"},
+                      {"el": "small", "class": "@mutedNote", "text": "{date:$m.visitDate}"}
+                    ]},
+                    {"el": "span", "children": [{"el": "icon", "icon": "ChevronRight"}]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@mutedNote py-4", "text": "No consultation notes yet. After a visit, the vet's note appears here."}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "img", "src": "{$page.pet.photo}", "alt": "{$page.pet.name}", "width": 300, "class": "w-full aspect-square object-cover rounded-lg", "when": {"$page.pet.photo": {"isNull": false}}},
+            {"el": "facts", "record": "$page.pet", "fields": ["species", "breed", "dateOfBirth", "weightKg"]},
+            {"el": "a", "class": "@bigAction text-center", "to": "book-visit", "text": "Book a visit for {$page.pet.name}"}
+          ]}
+        ]}
+      ]},
+      {"id": "pet-register", "surface": "owner", "path": "/my/pets/new", "title": "Register a pet", "roles": "PET_OWNER", "layout": "wide", "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "back": {"to": "my-pets", "label": "My pets"}, "title": "Register a pet", "lead": "A new page in your booklet. It takes a minute."},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[1fr_300px]", "children": [
+          {
+            "el": "form",
+            "action": {"procedure": "registerPet"},
+            "columns": 2,
+            "fields": [
+              {"name": "name", "label": "Name", "placeholder": "Biscuit"},
+              "species",
+              {"name": "breed", "placeholder": "Border collie, tabby, lop…"},
+              "dateOfBirth",
+              {"name": "weightKg", "label": "Weight (kg)", "hint": "A rough guess is fine; we weigh them at each visit."}
+            ],
+            "submit": "Register pet",
+            "onDone": {"to": "my-pets", "toast": "Welcome to the clinic. You can book them in now."}
+          },
+          {"el": "aside", "class": "space-y-4 border-l border-border pl-6", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "What happens next"},
+            {"el": "p", "class": "@mutedNote", "text": "Your pet appears under My pets straight away, and you can book them a visit."},
+            {"el": "p", "class": "@mutedNote", "text": "Not sure of the birthday? Pick the first of the month you think it was."},
+            {"el": "p", "class": "@mutedNote", "text": "Our vets add consultation notes and vaccinations after each visit, so you'll see them here."}
+          ]}
+        ]}
+      ]},
+      {"id": "book-visit", "surface": "owner", "path": "/my/book", "title": "Book a visit", "roles": "PET_OWNER", "layout": "wide", "query": {"pet": "string", "vet": "string"}, "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "title": "Book a visit", "lead": "Twenty minutes with one of our vets, confirmed as soon as you book."},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[1fr_300px]", "children": [
+          {"el": "wizard", "initial": {"pet": "$query.pet", "vet": "$query.vet"}, "onDone": {"to": {"page": "my-visit", "params": {"id": "$result.id"}}}, "header": [{"el": "steps", "variant": "numbered"}], "steps": [
+            {"id": "who", "title": "Who and why", "children": [
+              {"el": "h2", "class": "@labelPlate mt-6", "text": "Which pet"},
+              {"el": "choice", "name": "pet", "as": "p", "source": {"entity": "Pet", "sort": "name:asc", "limit": 20}, "option": {
+                "class": "@ruledRow cursor-pointer px-3 aria-checked:bg-muted",
+                "children": [
+                  {"el": "span", "class": "font-medium", "text": "{$p.name}"},
+                  {"el": "span", "class": "@mutedNote", "text": "{$p.species}"}
+                ]
+              }},
+              {"el": "h2", "class": "@labelPlate mt-8", "text": "Reason for the visit"},
+              {"el": "field", "name": "reason", "type": "pills", "label": "Reason"},
+              {"el": "button", "class": "@bigAction mt-8", "action": "submit", "text": "Next: choose a vet"}
+            ]},
+            {"id": "when", "title": "Vet and time", "run": {"procedure": "bookVisit"}, "children": [
+              {"el": "h2", "class": "@labelPlate mt-6", "text": "Which vet"},
+              {"el": "choice", "name": "vet", "as": "v", "source": {"entity": "VetProfile", "sort": "fullName:asc", "limit": 20}, "option": {
+                "class": "@ruledRow cursor-pointer px-3 aria-checked:bg-muted",
+                "children": [
+                  {"el": "span", "class": "font-medium", "text": "{$v.fullName}"},
+                  {"el": "span", "class": "@mutedNote", "text": "{$v.workingDays}"}
+                ]
+              }},
+              {"el": "div", "class": "mt-8 grid gap-6", "children": [
+                {"el": "field", "name": "startsAt", "label": "Date and time", "hint": "On the hour, :20 or :40, within the vet's working hours above. If someone has that slot we'll say so and you can pick another."},
+                {"el": "field", "name": "notes", "label": "Anything we should know", "rows": 4, "placeholder": "Limping on the back left leg since Sunday"}
+              ]},
+              {"el": "error"},
+              {"el": "div", "class": "mt-8 flex gap-3", "children": [
+                {"el": "button", "class": "@quietAction", "action": "back", "text": "Back"},
+                {"el": "button", "class": "@bigAction", "action": "submit", "text": "Confirm visit", "pendingText": "Booking…"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4 border-l border-border pl-6", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Good to know"},
+            {"el": "p", "class": "@mutedNote", "text": "Your visit is confirmed straight away; no waiting for us to approve it."},
+            {"el": "p", "class": "@mutedNote", "text": "You can move or cancel it yourself up to 4 hours before it starts. After that, give the front desk a call."},
+            {"el": "p", "class": "@mutedNote", "text": "Bring your pet's lead or carrier, and any medicine they're taking. We'll text you the day before."},
+            {"el": "a", "class": "text-sm underline underline-offset-4", "to": "pet-register", "text": "Pet not listed? Register them first"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-visits", "surface": "owner", "path": "/my/visits", "title": "My visits", "roles": "PET_OWNER", "layout": "wide", "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "title": "My visits", "lead": "Open a booked visit to move it or cancel it, up to 4 hours before it starts.", "actions": [{"label": "Book a visit", "to": "book-visit", "icon": "CalendarPlus"}]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "booked", "label": "Booked", "count": {"entity": "Appointment", "filter": {"state": ["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Appointment", "filter": {"state": ["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION"]}, "sort": "startsAt:asc", "limit": 50},
+              "as": "a",
+              "columns": [
+                {"label": "Pet", "value": "{$a.pet}"},
+                {"label": "When", "value": "{datetime:$a.startsAt}"},
+                {"label": "Vet", "value": "{$a.vet}", "hide": "sm"},
+                {"label": "Reason", "value": "{$a.reason}", "hide": "md"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "my-visit", "params": {"id": "$a.id"}},
+              "empty": "Nothing booked. Book a visit and it shows here straight away.",
+              "caption": "Booked visits"
+            }
+          ]},
+          {"id": "past", "label": "Past", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Appointment", "filter": {"state": ["COMPLETED", "CANCELLED", "NO_SHOW"]}, "sort": "startsAt:desc", "limit": 50},
+              "as": "a",
+              "columns": [
+                {"label": "Pet", "value": "{$a.pet}"},
+                {"label": "When", "value": "{datetime:$a.startsAt}"},
+                {"label": "Vet", "value": "{$a.vet}", "hide": "sm"},
+                {"label": "Reason", "value": "{$a.reason}", "hide": "md"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "my-visit", "params": {"id": "$a.id"}},
+              "empty": "No past visits yet.",
+              "caption": "Past visits"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-visit", "surface": "owner", "path": "/my/visits/[id]", "title": "Visit for {$page.a.pet}", "roles": "PET_OWNER", "layout": "wide", "load": {"a": {"entity": "Appointment", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "back": {"to": "my-visits", "label": "All my visits"}, "title": "{$page.a.pet}", "lead": "{$page.a.reason} with {$page.a.vet}"},
+        {"el": "div", "class": "grid gap-12 md:grid-cols-[1fr_300px]", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Booked for"},
+            {"el": "p", "class": "@figureLine tabular-nums", "text": "{datetime:$page.a.startsAt}"},
+            {"el": "p", "class": "@mutedNote mt-1", "text": "{$page.a.durationMinutes} minutes"},
+            {"el": "p", "class": "mt-6", "text": "“{$page.a.notes}”", "when": {"$page.a.notes": {"isNull": false}}},
+            {"el": "section", "class": "@sectionRule", "when": {"$page.a.state": "CONFIRMED"}, "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Move this visit"},
+              {"el": "p", "class": "@mutedNote mt-1", "text": "Pick a vet and a new 20-minute start time (on the hour, :20 or :40) in their working hours. You can move it until 4 hours before it starts."},
+              {"el": "form", "class": "mt-6 flex flex-col gap-5", "action": {"transition": "appointmentFlow.reschedule", "record": "$page.a"}, "onDone": {"toast": "Your visit has been moved."}, "children": [
+                {"el": "choice", "name": "vet", "as": "v", "source": {"entity": "VetProfile", "sort": "fullName:asc"}, "option": {
+                  "class": "@ruledRow cursor-pointer aria-checked:bg-muted px-3",
+                  "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "text": "{$v.fullName}"},
+                      {"el": "small", "class": "@mutedNote", "text": "{$v.workingDays}"}
+                    ]}
+                  ]
+                }},
+                {"el": "field", "name": "startsAt", "label": "New start time"},
+                {"el": "error"},
+                {"el": "button", "class": "@bigAction self-start", "action": "submit", "text": "Move visit", "pendingText": "Moving…"}
+              ]}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "What has happened"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "a",
+                "workflow": "appointmentFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.a.state", "audience": "customer"}]},
+            {"el": "facts", "record": "$page.a", "fields": ["pet", "vet", "reason", "startsAt"]},
+            {"el": "div", "class": "border-t border-border pt-6", "when": {"$page.a.state": "CONFIRMED"}, "children": [
+              {"el": "p", "class": "@mutedNote mb-3", "text": "Can't make it? Cancel free of charge up to 4 hours before the start, and tell us why."},
+              {"el": "button", "class": "@quietAction w-full", "action": {"transition": "appointmentFlow.cancel", "record": "$page.a"}, "text": "Cancel this visit", "pendingText": "Cancelling…", "unavailable": "disable"}
+            ]},
+            {"el": "a", "class": "@mutedNote underline", "to": {"page": "my-pet", "params": {"id": "$page.a.pet"}}, "text": "Open {$page.a.pet}'s booklet"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-records", "surface": "owner", "path": "/my/records", "title": "Medical records", "roles": "PET_OWNER", "layout": "wide", "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "title": "Medical records", "lead": "Every consultation note our vets have written for your pets, newest first."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "MedicalRecord", "sort": "visitDate:desc", "limit": 100},
+          "as": "r",
+          "columns": [
+            {"label": "Pet", "value": "{$r.pet}"},
+            {"label": "Visit date", "value": "{date:$r.visitDate}"},
+            {"label": "Diagnosis", "value": "{$r.diagnosis}"},
+            {"label": "Vet", "value": "{$r.writtenBy}", "hide": "sm"}
+          ],
+          "to": {"page": "my-record", "params": {"id": "$r.id"}},
+          "empty": "No consultation notes yet. They appear here after your pet's first visit — book one from Book a visit.",
+          "caption": "Consultation notes"
+        }
+      ]},
+      {"id": "my-record", "surface": "owner", "path": "/my/records/[id]", "title": "{$page.rec.diagnosis}", "roles": "PET_OWNER", "layout": "wide", "load": {"rec": {"entity": "MedicalRecord", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "back": {"to": "my-records", "label": "All medical records"}, "eyebrow": "Consultation note · {date:$page.rec.visitDate}", "title": "{$page.rec.diagnosis}"},
+        {"el": "div", "class": "grid gap-12 md:grid-cols-[1fr_300px]", "children": [
+          {"el": "div", "children": [
+            {"el": "section", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Treatment"},
+              {"el": "p", "class": "text-lede mt-2 whitespace-pre-line", "text": "{$page.rec.treatment}", "when": {"$page.rec.treatment": {"isNull": false}}},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "No treatment was needed at this visit.", "when": {"$page.rec.treatment": {"isNull": true}}}
+            ]},
+            {"el": "use", "view": "perforation"},
+            {"el": "section", "class": "mt-8", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Prescribed medicine"},
+              {"el": "p", "class": "mt-2 whitespace-pre-line", "text": "{$page.rec.prescribedMedicine}", "when": {"$page.rec.prescribedMedicine": {"isNull": false}}},
+              {"el": "p", "class": "@mutedNote mt-2", "text": "Nothing was prescribed.", "when": {"$page.rec.prescribedMedicine": {"isNull": true}}}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "when": {"$page.rec.weightKg": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Weight on the day"},
+              {"el": "p", "class": "@figureLine tabular-nums", "children": [
+                "{$page.rec.weightKg}",
+                {"el": "small", "class": "text-sm text-muted-foreground ml-1", "text": "kg"}
+              ]}
+            ]},
+            {"el": "facts", "record": "$page.rec", "fields": ["pet", "visitDate", "writtenBy", "appointment"]},
+            {"el": "a", "class": "@quietAction text-center", "to": {"page": "my-pet", "params": {"id": "$page.rec.pet"}}, "text": "Back to {$page.rec.pet}'s booklet"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-vaccinations", "surface": "owner", "path": "/my/vaccinations", "title": "Vaccinations", "roles": "PET_OWNER", "layout": "wide", "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "title": "Vaccinations", "lead": "Every vaccine your pets have had, and when the next booster is due."},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title", "text": "Due in the next 30 days"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "source": {"entity": "Vaccination", "range": {"days": 30}, "sort": "nextDueOn:asc", "limit": 50},
+            "as": "v",
+            "empty": [
+              {"el": "p", "class": "@mutedNote py-4", "text": "No boosters due in the next month. We'll send you a text 14 days before one is."}
+            ],
+            "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "children": [{"el": "strong", "text": "{$v.pet}"}, " · {$v.vaccine}"]},
+                {"el": "span", "class": "font-bold tabular-nums", "text": "{date:$v.nextDueOn}"}
+              ]}
+            ]
+          },
+          {"el": "a", "class": "@bigAction inline-block mt-6", "to": "book-visit", "text": "Book a vaccination visit"}
+        ]},
+        {"el": "use", "view": "perforation"},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "text-title mb-4", "text": "Full booklet"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Vaccination", "sort": "givenOn:desc", "limit": 100},
+            "as": "v",
+            "columns": [
+              {"label": "Pet", "value": "{$v.pet}"},
+              {"label": "Vaccine", "value": "{$v.vaccine}"},
+              {"label": "Given", "value": "{date:$v.givenOn}"},
+              {"label": "Next due", "value": "{date:$v.nextDueOn}", "align": "end"}
+            ],
+            "empty": "No vaccines recorded yet. Your vet adds them at each visit.",
+            "caption": "All vaccinations"
+          }
+        ]}
+      ]},
+      {"id": "my-bills", "surface": "owner", "path": "/my/bills", "title": "Bills", "roles": "PET_OWNER", "layout": "wide", "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "title": "Bills", "lead": "Bills for your visits, once the front desk has issued them."},
+        {"el": "figures", "items": [
+          {"label": "Awaiting payment", "entity": "Bill", "state": ["ISSUED"], "metric": "sum.totalAmount", "format": "money"},
+          {"label": "Paid in the last 90 days", "entity": "Bill", "state": ["PAID"], "metric": "sum.totalAmount", "period": "90d", "format": "money"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Bill", "sort": "issuedOn:desc", "limit": 100},
+          "as": "b",
+          "columns": [
+            {"label": "Reference", "value": "{$b.reference}"},
+            {"label": "Issued", "value": "{date:$b.issuedOn}"},
+            {"label": "Paid", "value": "{date:$b.paidOn}", "hide": "sm"},
+            {"label": "Total", "value": "{money:$b.totalAmount}", "align": "end"},
+            {"label": "Status", "status": "$b.state"}
+          ],
+          "to": {"page": "my-bill", "params": {"id": "$b.id"}},
+          "empty": "No bills yet. After a visit, the front desk issues the bill and it shows up here.",
+          "caption": "Your bills"
+        }
+      ]},
+      {"id": "my-bill", "surface": "owner", "path": "/my/bills/[id]", "title": "Bill {$page.bill.reference}", "roles": "PET_OWNER", "layout": "wide", "load": {"bill": {"entity": "Bill", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "back": {"to": "my-bills", "label": "All bills"}, "title": "Bill {$page.bill.reference}", "lead": "For the visit on {date:$page.bill.appointment}"},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[1fr_320px]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "What the visit covered"},
+            {"el": "each", "tag": "ul", "class": "mt-3", "source": "$page.bill.lines", "as": "l", "empty": [{"el": "p", "class": "@mutedNote py-4", "text": "This bill has no charges on it yet."}], "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-medium", "text": "{$l.description}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{$l.quantity} × {money:$l.unitPrice}"}
+                ]},
+                {"el": "p", "class": "font-bold tabular-nums", "text": "{money:$l.amount}"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex items-baseline justify-between border-t-2 border-foreground pt-4 mt-2", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Total"},
+              {"el": "p", "class": "@figureLine font-bold tabular-nums", "text": "{money:$page.bill.totalAmount}"}
+            ]},
+            {"el": "p", "class": "@mutedNote mt-8", "when": {"$page.bill.notes": {"isNull": false}}, "text": "{$page.bill.notes}"}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "div", "children": [
+              {"el": "status", "value": "$page.bill.state", "audience": "customer", "size": "lg"}
+            ]},
+            {"el": "facts", "variant": "list", "items": [
+              {"label": "Issued", "value": "{date:$page.bill.issuedOn}", "icon": "Send"},
+              {"label": "Paid", "value": "{date:$page.bill.paidOn}", "icon": "BadgeCheck"}
+            ]},
+            {"el": "p", "class": "@mutedNote", "when": {"$page.bill.state": "ISSUED"}, "text": "Pay at the front desk on your next visit, or call us and we'll take it over the phone. We mark it paid here as soon as it's settled."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-vets", "surface": "owner", "path": "/my/vets", "title": "Our vets", "roles": "PET_OWNER", "layout": "wide", "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "title": "Our vets", "lead": "Who you'll see, and the days they're in."},
+        {
+          "el": "each",
+          "tag": "ul",
+          "source": {"entity": "VetProfile", "sort": "fullName:asc", "limit": 50},
+          "as": "v",
+          "empty": [
+            {"el": "emptyState", "icon": "Stethoscope", "title": "No vets listed yet", "text": "Call the clinic and we'll book you in."}
+          ],
+          "children": [
+            {"el": "li", "class": "@stepBand items-center", "children": [
+              {"el": "avatar", "name": "{$v.fullName}", "src": "$v.photo", "size": "xl"},
+              {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "text-title", "text": "{$v.fullName}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{$v.specialty}"},
+                  {"el": "p", "class": "@labelPlate mt-2", "text": "{$v.workingDays}"}
+                ]},
+                {"el": "a", "class": "@quietAction", "to": "book-visit", "text": "Book with {$v.fullName}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-profile", "surface": "owner", "path": "/my/profile", "title": "My details", "roles": "PET_OWNER", "layout": "narrow", "load": {"me": {"principal": "Owner"}}, "view": [
+        {"el": "pageHeader", "lead": "Your contact details for reminders and bills."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Owner",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone", "emergencyContact"]
+        }}
+      ]},
+      {"id": "my-notifications", "surface": "owner", "path": "/my/notifications", "title": "Messages from the clinic", "roles": "PET_OWNER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "admin-dashboard", "surface": "clinic", "path": "/clinic/overview", "title": "Clinic overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "pawStamp"},
+          {"el": "pageHeader", "title": "Clinic overview", "lead": "How the diary, the waiting room and the till have run lately."}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Visits, last 7 days", "entity": "Appointment", "period": "7d", "compare": true, "to": "appointments"},
+          {"label": "No-shows, last 30 days", "entity": "Appointment", "state": ["NO_SHOW"], "period": "30d", "compare": true},
+          {"label": "New pets, last 30 days", "entity": "Pet", "period": "30d", "compare": true, "to": "pets"},
+          {"label": "Bills awaiting payment", "entity": "Bill", "state": ["ISSUED"], "metric": "sum.totalAmount", "format": "money", "to": "bills"},
+          {"label": "Paid, last 30 days", "entity": "Bill", "state": ["PAID"], "metric": "sum.totalAmount", "format": "money", "period": "30d"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "chart", "title": "Visits per week", "source": {"entity": "Appointment", "limit": 100}, "field": "count", "date": "startsAt", "by": "week", "periods": 10, "mark": "area", "compare": true},
+            {"el": "div", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Visits per vet"},
+              {"el": "chart", "type": "bars", "group": "vet", "variant": "bare", "title": "Visits per vet", "source": {"entity": "Appointment", "limit": 100}, "field": "count"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-10", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@labelPlate mb-3", "text": "Why owners come in"},
+              {"el": "chart", "type": "bars", "group": "reason", "variant": "bare", "title": "Visits by reason", "source": {"entity": "Appointment", "limit": 100}, "field": "count"}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "@labelPlate mb-3", "text": "Bills, issued against paid"},
+              {"el": "chart", "type": "donut", "group": "state", "variant": "bare", "title": "Bills by state", "source": {"entity": "Bill", "limit": 100}, "field": "count"}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "@labelPlate mb-3", "text": "Every visit, by where it stands"},
+              {"el": "block", "block": {"type": "stats", "workflow": "appointmentFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "vet-home", "surface": "clinic", "path": "/clinic/my-day", "title": "My day", "roles": "VET", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My day", "lead": "Who is in reception, who is with you, and who is booked for later today.", "children": [{"el": "use", "view": "pawStamp"}]},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Visits today", "entity": "Appointment", "period": "today", "to": "diary"},
+          {"label": "Waiting in reception", "entity": "Appointment", "state": ["CHECKED_IN"]},
+          {"label": "In consultation", "entity": "Appointment", "state": ["IN_CONSULTATION"]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Next through the door"},
+            {"el": "each", "source": {"entity": "Appointment", "filter": {"state": ["CHECKED_IN"]}, "sort": "startsAt:asc", "limit": 1}, "live": 15, "as": "n", "empty": [{"el": "p", "class": "mt-3 text-title text-muted-foreground", "text": "Reception is empty for now."}], "children": [
+              {"el": "div", "class": "mt-3 flex flex-wrap items-end justify-between gap-6 border-b border-border pb-8", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "@tightHeadline", "text": "{$n.pet}"},
+                  {"el": "p", "class": "@mutedNote mt-3", "text": "Booked {time:$n.startsAt} with {$n.vet} · {$n.reason}"}
+                ]},
+                {"el": "div", "class": "flex gap-3", "children": [
+                  {"el": "button", "class": "@bigAction", "action": {"transition": "appointmentFlow.startConsultation", "record": "$n"}, "text": "Start consultation", "pendingText": "Starting…"},
+                  {"el": "a", "class": "@quietAction", "to": {"page": "appointment", "params": {"id": "$n.id"}}, "text": "Open visit"}
+                ]}
+              ]}
+            ]},
+            {"el": "h2", "class": "@labelPlate @sectionRule", "text": "With the vet now"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Appointment", "filter": {"state": ["IN_CONSULTATION"]}, "sort": "startsAt:asc", "limit": 10},
+              "live": 15,
+              "as": "c",
+              "empty": [
+                {"el": "p", "class": "@mutedNote py-3", "text": "No consultation is open. Start one from the waiting list above."}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "a", "class": "font-medium text-foreground hover:underline", "to": {"page": "appointment", "params": {"id": "$c.id"}}, "text": "{$c.pet}"},
+                    {"el": "p", "class": "@mutedNote", "text": "{time:$c.startsAt} · {$c.reason} · {$c.vet}"}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                    {"el": "a", "class": "@tagPill py-1", "to": {"page": "write-record", "params": {"id": "$c.id"}}, "text": "Write record"},
+                    {"el": "button", "class": "@tagPill py-1", "action": {"transition": "appointmentFlow.complete", "record": "$c"}, "text": "Complete visit", "pendingText": "Completing…"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "h2", "class": "@labelPlate @sectionRule", "text": "Also waiting"},
+            {"el": "each", "tag": "div", "source": {"entity": "Appointment", "filter": {"state": ["CHECKED_IN"]}, "sort": "startsAt:asc", "limit": 20}, "live": 15, "as": "w", "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "Nobody else is checked in."}], "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "time", "class": "w-16 font-bold tabular-nums text-foreground", "text": "{time:$w.startsAt}"},
+                {"el": "div", "class": "flex-1", "children": [
+                  {"el": "a", "class": "font-medium text-foreground hover:underline", "to": {"page": "appointment", "params": {"id": "$w.id"}}, "text": "{$w.pet}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{$w.reason} · {$w.vet}"}
+                ]},
+                {"el": "button", "class": "@tagPill py-1", "action": {"transition": "appointmentFlow.startConsultation", "record": "$w"}, "text": "Start", "pendingText": "Starting…"}
+              ]}
+            ]},
+            {"el": "h2", "class": "@labelPlate @sectionRule", "text": "Later today"},
+            {
+              "el": "dataTable",
+              "variant": "lined",
+              "source": {"entity": "Appointment", "filter": {"state": ["CONFIRMED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 40},
+              "as": "a",
+              "columns": [
+                {"label": "Time", "value": "{time:$a.startsAt}"},
+                {"label": "Pet", "value": "{$a.pet}"},
+                {"label": "Reason", "value": "{$a.reason}", "hide": "sm"},
+                {"label": "Vet", "value": "{$a.vet}", "hide": "md"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "appointment", "params": {"id": "$a.id"}},
+              "empty": "Nothing else is booked today.",
+              "caption": "Booked for later today"
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Boosters due in 30 days"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Vaccination", "range": {"days": 30}, "sort": "nextDueOn:asc", "limit": 8},
+              "as": "v",
+              "empty": [
+                {"el": "div", "class": "py-6", "children": [
+                  {"el": "use", "view": "pawStamp"},
+                  {"el": "p", "class": "@mutedNote mt-3", "text": "No boosters fall due this month."}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "py-3", "children": [
+                  {"el": "div", "class": "flex items-baseline justify-between gap-3", "children": [
+                    {"el": "a", "class": "font-medium text-foreground hover:underline", "to": {"page": "pet", "params": {"id": "$v.pet.id"}}, "text": "{$v.pet}"},
+                    {"el": "span", "class": "font-bold tabular-nums text-foreground", "text": "{date:$v.nextDueOn}"}
+                  ]},
+                  {"el": "p", "class": "@mutedNote", "text": "{$v.vaccine}"},
+                  {"el": "use", "view": "perforation"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "mt-6 flex flex-col gap-2", "children": [
+              {"el": "a", "class": "@quietAction", "to": "vaccinations-due", "text": "Full list of boosters due"},
+              {"el": "a", "class": "@quietAction", "to": "vaccination-new", "text": "Record a vaccination"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "front-desk-home", "surface": "clinic", "path": "/clinic/front-desk", "title": "Front desk", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {
+          "el": "pageHeader",
+          "title": "Front desk",
+          "lead": "Today's arrivals first, then the visits that still need a bill.",
+          "actions": [
+            {"label": "Book for an owner", "to": "appointment-new", "icon": "CalendarPlus"},
+            {"label": "Clinic diary", "to": "diary", "icon": "CalendarDays", "variant": "outline"}
+          ],
+          "children": [{"el": "use", "view": "pawStamp"}]
+        },
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Visits today", "entity": "Appointment", "period": "today", "to": "diary"},
+          {"label": "Waiting in reception", "entity": "Appointment", "state": ["CHECKED_IN"]},
+          {"label": "Draft bills", "entity": "Bill", "state": ["DRAFT"], "to": "bills"},
+          {"label": "Issued, unpaid", "entity": "Bill", "state": ["ISSUED"], "to": "bills"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Arriving today"},
+            {"el": "p", "class": "@mutedNote mt-1", "text": "Check each pet in as they come through the door. Mark a no-show once the slot has passed."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4",
+              "source": {"entity": "Appointment", "filter": {"state": ["CONFIRMED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 40},
+              "live": 20,
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "PawPrint", "title": "Everyone booked today is here", "text": "New bookings for today will appear in this list.", "action": {"label": "Open the diary", "to": "diary"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "time", "class": "w-16 text-xl font-bold tabular-nums text-foreground", "text": "{time:$a.startsAt}"},
+                  {"el": "div", "class": "flex-1", "children": [
+                    {"el": "a", "class": "font-medium text-foreground hover:underline", "to": {"page": "appointment", "params": {"id": "$a.id"}}, "text": "{$a.pet}"},
+                    {"el": "p", "class": "@mutedNote", "text": "{$a.reason} · with {$a.vet}"}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+                    {"el": "button", "class": "@tagPill py-1 bg-primary text-primary-foreground border-primary", "action": {"transition": "appointmentFlow.checkIn", "record": "$a"}, "text": "Check in", "pendingText": "Checking in…"},
+                    {"el": "button", "class": "@tagPill py-1", "action": {"transition": "appointmentFlow.markNoShow", "record": "$a"}, "text": "No-show", "pendingText": "Marking…"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "h2", "class": "@labelPlate @sectionRule", "text": "In reception and with the vet"},
+            {
+              "el": "dataTable",
+              "variant": "lined",
+              "source": {"entity": "Appointment", "filter": {"state": ["CHECKED_IN", "IN_CONSULTATION"]}, "sort": "startsAt:asc", "limit": 30},
+              "as": "r",
+              "columns": [
+                {"label": "Booked", "value": "{time:$r.startsAt}"},
+                {"label": "Pet", "value": "{$r.pet}"},
+                {"label": "Vet", "value": "{$r.vet}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "appointment", "params": {"id": "$r.id"}},
+              "empty": "Reception is empty.",
+              "caption": "In the building"
+            },
+            {"el": "h2", "class": "@labelPlate @sectionRule", "text": "Finished visits to bill"},
+            {"el": "each", "tag": "div", "source": {"entity": "Appointment", "filter": {"state": ["COMPLETED"]}, "sort": "startsAt:desc", "limit": 10}, "as": "d", "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "No finished visits yet today."}], "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "div", "children": [
+                  {"el": "a", "class": "font-medium text-foreground hover:underline", "to": {"page": "appointment", "params": {"id": "$d.id"}}, "text": "{$d.pet}"},
+                  {"el": "p", "class": "@mutedNote", "text": "{date:$d.startsAt} · {$d.reason} · {$d.vet}"}
+                ]},
+                {"el": "button", "class": "@tagPill py-1", "action": {"procedure": "createBill", "record": "$d"}, "text": "Create bill", "pendingText": "Creating…"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Draft bills to issue"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Bill", "filter": {"state": ["DRAFT"]}, "sort": "reference:asc", "limit": 8},
+              "as": "b",
+              "empty": [
+                {"el": "p", "class": "@mutedNote py-3", "text": "No drafts waiting. Create a bill from a finished visit."}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "a", "class": "font-medium text-foreground hover:underline", "to": {"page": "bill", "params": {"id": "$b.id"}}, "text": "{$b.reference}"},
+                    {"el": "p", "class": "@mutedNote", "text": "{$b.owner} · {money:$b.totalAmount}"}
+                  ]},
+                  {"el": "button", "class": "@tagPill py-1", "action": {"transition": "billFlow.issue", "record": "$b"}, "text": "Issue", "pendingText": "Issuing…"}
+                ]}
+              ]
+            },
+            {"el": "h2", "class": "@labelPlate @sectionRule", "text": "Boosters due in 30 days"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Vaccination", "range": {"days": 30}, "sort": "nextDueOn:asc", "limit": 6},
+              "as": "v",
+              "empty": [
+                {"el": "div", "class": "py-4", "children": [
+                  {"el": "use", "view": "pawStamp"},
+                  {"el": "p", "class": "@mutedNote mt-3", "text": "No boosters fall due this month."}
+                ]}
+              ],
+              "children": [
+                {"el": "div", "class": "py-3", "children": [
+                  {"el": "div", "class": "flex items-baseline justify-between gap-3", "children": [
+                    {"el": "span", "class": "font-medium text-foreground", "text": "{$v.pet}"},
+                    {"el": "span", "class": "font-bold tabular-nums text-foreground", "text": "{date:$v.nextDueOn}"}
+                  ]},
+                  {"el": "p", "class": "@mutedNote", "text": "{$v.vaccine}"},
+                  {"el": "use", "view": "perforation"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "@quietAction mt-6 block", "to": "vaccinations-due", "text": "Owners to call"}
+          ]}
+        ]}
+      ]},
+      {"id": "diary", "surface": "clinic", "path": "/clinic/diary", "title": "Clinic diary", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-center gap-4", "children": [
+          {"el": "use", "view": "pawStamp"},
+          {"el": "pageHeader", "title": "Clinic diary", "actions": [
+            {"label": "Book for an owner", "to": "appointment-new", "icon": "CalendarPlus"}
+          ]}
+        ]},
+        {"el": "schedule", "variant": "grid", "view": "day", "class": "mt-4", "source": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "minutes": 20, "resource": "vet", "laneSource": {"entity": "VetProfile"}, "laneTitle": "fullName", "laneNote": "specialty", "open": 8, "close": 19, "skip": ["CANCELLED"], "as": "a", "title": "{$a.pet}", "subtitle": "{$a.reason}", "to": {"page": "appointment", "params": {"id": "$a.id"}}, "live": 30, "height": "60vh"},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-12", "children": [
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[3fr_2fr]", "children": [
+            {"el": "board", "variant": "list", "density": "compact", "source": {"entity": "Appointment"}, "columns": ["CONFIRMED", "CHECKED_IN", "IN_CONSULTATION"], "as": "b", "title": "{$b.pet}", "subtitle": "{time:$b.startsAt} with {$b.vet}", "meta": "{$b.reason}", "to": {"page": "appointment", "params": {"id": "$b.id"}}, "live": 20},
+            {"el": "aside", "children": [
+              {"el": "dl", "class": "space-y-4", "children": [
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@labelPlate", "text": "Check in"},
+                  {"el": "dd", "class": "@mutedNote", "text": "Front desk moves a pet from Confirmed to Checked in as they arrive."}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@labelPlate", "text": "Move or cancel"},
+                  {"el": "dd", "class": "@mutedNote", "text": "Open the visit to give it another vet or slot, cancel it with a note, or mark a no-show. The owner is told."}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "dt", "class": "@labelPlate", "text": "Consult"},
+                  {"el": "dd", "class": "@mutedNote", "text": "Vets start the consultation from the visit and write the note before completing it."}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "appointments", "surface": "clinic", "path": "/clinic/appointments", "title": "Appointments", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every visit in the diary, past and future.", "actions": [{"label": "New appointment", "to": "appointment-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Appointment",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "appointment"},
+          "empty": "No appointments match. Book one for an owner.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "Checked in", "state": ["CHECKED_IN"]},
+            {"label": "In consultation", "state": ["IN_CONSULTATION"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]},
+            {"label": "No-show", "state": ["NO_SHOW"]}
+          ],
+          "facets": ["reason"]
+        }}
+      ]},
+      {"id": "appointment", "surface": "clinic", "path": "/clinic/appointments/[id]", "title": "Appointment", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "appointments", "label": "Appointments"}, "title": "{$page.r.startsAt}", "lead": "One visit and the next step for it.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "appointmentFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "appointmentFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "appointment-new", "surface": "clinic", "path": "/clinic/appointments/new", "title": "Book for an owner", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "appointments", "label": "Appointments"}, "lead": "Book a visit on behalf of an owner who rang or walked in."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Book a visit on behalf of an owner who rang or walked in."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Appointment",
+              "mode": "create",
+              "fields": ["pet", "vet", "startsAt", "reason", "notes"],
+              "onSuccess": {"page": "appointments"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "write-record", "surface": "clinic", "path": "/clinic/appointments/[id]/record", "title": "Write medical record", "roles": "VET", "layout": "wide", "load": {"appt": {"entity": "Appointment", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "pawStamp"},
+          {"el": "pageHeader", "back": {"to": {"page": "appointment", "params": {"id": "$page.appt.id"}}, "label": "Back to the appointment"}, "title": "{$page.appt.pet}", "lead": "{$page.appt.reason} · {time:$page.appt.startsAt} with {$page.appt.vet}", "children": [
+            {"el": "div", "children": [{"el": "status", "value": "$page.appt.state"}]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "div", "class": "@ruledRow mb-6", "when": {"$page.appt.state": "CHECKED_IN"}, "children": [
+              {"el": "p", "class": "@mutedNote", "text": "{$page.appt.pet} is in reception. Start the consultation when they come through."},
+              {"el": "button", "class": "@bigAction", "action": {"transition": "appointmentFlow.startConsultation", "record": "$page.appt"}, "text": "Start consultation", "pendingText": "Starting…"}
+            ]},
+            {"el": "h2", "class": "text-title font-medium", "text": "Consultation note"},
+            {"el": "form", "class": "mt-6 space-y-5", "action": {"procedure": "writeRecord", "record": "$page.appt"}, "children": [
+              {"el": "field", "name": "diagnosis", "label": "Diagnosis", "placeholder": "e.g. Mild otitis externa, left ear"},
+              {"el": "field", "name": "treatment", "label": "Treatment given", "rows": 4},
+              {"el": "field", "name": "prescribedMedicine", "label": "Prescribed medicine", "hint": "Name, dose and how long for.", "rows": 3},
+              {"el": "field", "name": "weightKg", "label": "Weight today (kg)"},
+              {"el": "error"},
+              {"el": "button", "class": "@quietAction", "action": "submit", "text": "Save the note", "pendingText": "Saving…"}
+            ]},
+            {"el": "div", "class": "@sectionRule", "when": {"$page.appt.state": "IN_CONSULTATION"}, "children": [
+              {"el": "p", "class": "@mutedNote mb-4", "text": "Once the note is saved, close the visit so the front desk can bill it."},
+              {"el": "button", "class": "@bigAction", "action": {"transition": "appointmentFlow.complete", "record": "$page.appt"}, "text": "Complete visit", "pendingText": "Completing…", "onDone": {"to": "vet-home"}}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "facts", "record": "$page.appt", "fields": ["pet", "startsAt", "reason", "notes"]},
+            {"el": "div", "class": "border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Past notes"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-2",
+                "source": {"entity": "MedicalRecord", "filter": {"where": {"pet": "$page.appt.pet"}}, "sort": "visitDate:desc", "limit": 5},
+                "as": "m",
+                "empty": [
+                  {"el": "p", "class": "@mutedNote py-3", "text": "No earlier notes. This is the first visit on record."}
+                ],
+                "children": [
+                  {"el": "li", "class": "border-b border-dotted border-border py-3", "children": [
+                    {"el": "a", "to": {"page": "medical-record", "params": {"id": "$m.id"}}, "children": [
+                      {"el": "time", "class": "font-medium tabular-nums", "text": "{date:$m.visitDate}"},
+                      {"el": "span", "class": "block", "text": "{$m.diagnosis}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Vaccines"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-2",
+                "source": {"entity": "Vaccination", "filter": {"where": {"pet": "$page.appt.pet"}}, "sort": "givenOn:desc", "limit": 6},
+                "as": "v",
+                "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "No vaccines recorded yet."}],
+                "children": [
+                  {"el": "li", "class": "border-b border-dotted border-border py-3", "children": [
+                    {"el": "strong", "text": "{$v.vaccine}"},
+                    {"el": "span", "class": "@mutedNote block", "text": "Given {date:$v.givenOn} · next due {date:$v.nextDueOn}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "pets", "surface": "clinic", "path": "/clinic/pets", "title": "Pets", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every pet registered at the clinic.", "actions": [{"label": "New pet", "to": "pet-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Pet",
+          "search": true,
+          "rowLink": {"page": "pet"},
+          "empty": "No pets registered yet.",
+          "facets": ["species"]
+        }}
+      ]},
+      {"id": "pet", "surface": "clinic", "path": "/clinic/pets/[id]", "title": "Pet", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "Pet", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "pets", "label": "Pets"}, "title": "{$page.r.name}", "lead": "Full history for this pet."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "appointments",
+              "columns": ["startsAt", "vet", "reason"],
+              "title": "Appointments"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "medicalRecords",
+              "columns": ["visitDate", "diagnosis"],
+              "title": "Medical records"
+            }},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "vaccinations",
+              "columns": ["vaccine", "givenOn", "nextDueOn"],
+              "title": "Vaccinations"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "pet-new", "surface": "clinic", "path": "/clinic/pets/new", "title": "Register a pet", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "pets", "label": "Pets"}, "lead": "Register a pet for an owner at the desk."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Register a pet for an owner at the desk."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Pet",
+              "mode": "create",
+              "fields": ["name", "species", "breed", "dateOfBirth", "weightKg", "photo", "owner"],
+              "onSuccess": {"page": "pets"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "owners", "surface": "clinic", "path": "/clinic/owners", "title": "Owners", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Pet owners, their contact details and no-show history."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Owner",
+          "search": true,
+          "rowLink": {"page": "owner"},
+          "empty": "No owners have registered yet."
+        }}
+      ]},
+      {"id": "owner", "surface": "clinic", "path": "/clinic/owners/[id]", "title": "Owner", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "Owner", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "owners", "label": "Owners"}, "title": "{$page.r.fullName}", "lead": "Contact details, pets and visit history."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "pets",
+              "columns": ["name", "species", "breed"],
+              "title": "Pets"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "medical-records", "surface": "clinic", "path": "/clinic/records", "title": "Medical records", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Consultation notes across all pets."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "MedicalRecord",
+          "search": true,
+          "sort": "visitDate:desc",
+          "rowLink": {"page": "medical-record"},
+          "empty": "No consultation notes written yet."
+        }}
+      ]},
+      {"id": "medical-record", "surface": "clinic", "path": "/clinic/records/[id]", "title": "Consultation note", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "MedicalRecord", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "medical-records", "label": "Medical records"}, "title": "{$page.r.visitDate}", "lead": "The full note for this visit."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "attachments", "record": "$page.r"}]}
+        ]}
+      ]},
+      {"id": "vaccinations", "surface": "clinic", "path": "/clinic/vaccinations", "title": "Vaccinations", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every vaccine given and when the next is due.", "actions": [{"label": "New vaccination", "to": "vaccination-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Vaccination",
+          "search": true,
+          "sort": "nextDueOn:desc",
+          "empty": "No vaccinations recorded yet."
+        }}
+      ]},
+      {"id": "vaccination-new", "surface": "clinic", "path": "/clinic/vaccinations/new", "title": "Record a vaccination", "roles": "VET", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "vaccinations", "label": "Vaccinations"}, "lead": "Log a vaccine given today; the next due date is worked out from the interval."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Log a vaccine given today; the next due date is worked out from the interval."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Vaccination",
+              "mode": "create",
+              "fields": ["pet", "vaccine", "givenOn", "intervalMonths", "nextDueOn", "batchNumber"],
+              "onSuccess": {"page": "vaccinations"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "vaccinations-due", "surface": "clinic", "path": "/clinic/vaccinations-due", "title": "Vaccinations due", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Vaccinations due", "lead": "Every booster falling due in the next 30 days, soonest first, with the owner's number to ring.", "children": [{"el": "use", "view": "pawStamp"}]},
+        {"el": "div", "class": "flex flex-wrap items-baseline gap-4 border-b border-border pb-8", "children": [
+          {"el": "stat", "class": "text-display font-bold tabular-nums text-foreground", "source": {"entity": "Vaccination", "range": {"days": 30}}},
+          {"el": "p", "class": "text-lede text-muted-foreground", "text": "boosters due before the month is out"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "By due date"},
+            {
+              "el": "dataTable",
+              "variant": "lined",
+              "source": {"entity": "Vaccination", "range": {"days": 30}, "sort": "nextDueOn:asc", "limit": 100},
+              "as": "v",
+              "columns": [
+                {"label": "Due", "value": "{date:$v.nextDueOn}"},
+                {"label": "Pet", "value": "{$v.pet}"},
+                {"label": "Vaccine", "value": "{$v.vaccine}"},
+                {"label": "Last given", "value": "{date:$v.givenOn}", "hide": "md"}
+              ],
+              "to": {"page": "pet", "params": {"id": "$v.pet.id"}},
+              "empty": "No boosters fall due in the next 30 days.",
+              "caption": "Boosters due in the next 30 days"
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Owners to call"},
+            {"el": "p", "class": "@mutedNote mt-1", "text": "Grouped by owner, so one call covers every pet in the house."},
+            {"el": "each", "tag": "div", "class": "mt-4", "source": {"entity": "Owner", "sort": "fullName:asc", "limit": 100}, "as": "o", "children": [
+              {"el": "each", "source": {"entity": "Pet", "filter": {"where": {"owner": "$o"}}, "limit": 20}, "as": "p", "children": [
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "source": {"entity": "Vaccination", "filter": {"where": {"pet": "$p"}}, "range": {"days": 30}, "sort": "nextDueOn:asc", "limit": 10},
+                  "as": "d",
+                  "children": [
+                    {"el": "div", "class": "py-3", "children": [
+                      {"el": "div", "class": "flex items-baseline justify-between gap-3", "children": [
+                        {"el": "a", "class": "font-medium text-foreground hover:underline", "to": {"page": "owner", "params": {"id": "$o.id"}}, "text": "{$o.fullName}"},
+                        {"el": "a", "class": "font-bold tabular-nums text-foreground", "href": "tel:{$o.phone}", "text": "{$o.phone}"}
+                      ]},
+                      {"el": "p", "class": "@mutedNote", "text": "{$p.name}: {$d.vaccine}, due {date:$d.nextDueOn}"},
+                      {"el": "use", "view": "perforation"}
+                    ]}
+                  ]
+                }
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "bills", "surface": "clinic", "path": "/clinic/bills", "title": "Bills", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Invoices for visits, from draft to paid."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Bill",
+          "search": true,
+          "sort": "issuedOn:desc",
+          "rowLink": {"page": "bill"},
+          "empty": "No bills yet. Create one from a completed visit.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Issued", "state": ["ISSUED"]},
+            {"label": "Paid", "state": ["PAID"]},
+            {"label": "Void", "state": ["VOID"]}
+          ]
+        }}
+      ]},
+      {"id": "bill", "surface": "clinic", "path": "/clinic/bills/[id]", "title": "Bill", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "load": {"r": {"entity": "Bill", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "bills", "label": "Bills"}, "title": "{$page.r.reference}", "lead": "Line items, total and the next step.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "lines",
+              "columns": ["description", "quantity", "unitPrice", "amount"],
+              "title": "Lines"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "billFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "billFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "bill-line-new", "surface": "clinic", "path": "/clinic/bills/[id]/add-line", "title": "Add a bill line", "roles": "FRONT_DESK", "layout": "wide", "load": {"bill": {"entity": "Bill", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "pawStamp"},
+          {
+            "el": "pageHeader",
+            "back": {"to": {"page": "bill", "params": {"id": "$page.bill.id"}}, "label": "Back to bill {$page.bill.reference}"},
+            "title": "Add a charge",
+            "lead": "Bill {$page.bill.reference} · {$page.bill.owner}"
+          }
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "form", "class": "space-y-5", "action": {"procedure": "addLine", "record": "$page.bill"}, "initial": {"quantity": 1}, "onDone": {"to": {"page": "bill", "params": {"id": "$page.bill.id"}}, "toast": "Charge added to the bill"}, "children": [
+            {"el": "field", "name": "description", "label": "What it's for", "placeholder": "e.g. Consultation, 20 minutes"},
+            {"el": "div", "class": "grid gap-5 sm:grid-cols-2", "children": [
+              {"el": "field", "name": "quantity", "label": "Quantity"},
+              {"el": "field", "name": "unitPrice", "label": "Price each"}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-5", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Vaccine given (optional)"},
+              {"el": "p", "class": "@mutedNote mt-1 mb-3", "text": "Link the charge to the vaccine it pays for, if there is one."},
+              {"el": "choice", "name": "vaccination", "as": "v", "source": {"entity": "Vaccination", "sort": "givenOn:desc", "limit": 12}, "option": {
+                "class": "@ruledRow w-full cursor-pointer px-2 aria-checked:bg-muted",
+                "children": [
+                  {"el": "strong", "text": "{$v.vaccine}"},
+                  {"el": "span", "class": "@mutedNote", "text": "{$v.pet} · {date:$v.givenOn}"}
+                ]
+              }}
+            ]},
+            {"el": "error"},
+            {"el": "button", "class": "@bigAction", "action": "submit", "text": "Add to bill", "pendingText": "Adding…"}
+          ]},
+          {"el": "aside", "class": "border-t border-border pt-6 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "What happens next"},
+            {"el": "ul", "class": "mt-3 space-y-3 text-sm", "children": [
+              {"el": "li", "text": "The line's amount is quantity times price, and the bill's total updates with it."},
+              {"el": "li", "text": "The owner sees nothing until you issue the bill from its page."},
+              {"el": "li", "text": "A bill needs at least one line before it can be issued."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "bill-lines", "surface": "clinic", "path": "/clinic/bill-lines", "title": "Bill lines", "roles": "FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every charge across bills."},
+        {"el": "block", "block": {"type": "table", "entity": "BillLine", "search": true, "empty": "No bill lines yet."}}
+      ]},
+      {"id": "bill-line-edit", "surface": "clinic", "path": "/clinic/bill-lines/[id]", "title": "Change a bill line", "roles": "FRONT_DESK", "layout": "wide", "load": {"line": {"entity": "BillLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "pawStamp"},
+          {"el": "pageHeader", "back": {"to": "bill-lines", "label": "All charges"}, "title": "Change a charge", "lead": "On bill {$page.line.bill} · now {money:$page.line.amount}"}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-12 lg:grid-cols-[3fr_2fr]", "children": [
+          {
+            "el": "form",
+            "action": {"procedure": "editBillLine", "record": "$page.line"},
+            "fields": [
+              {"name": "description", "label": "What it's for"},
+              "quantity",
+              {"name": "unitPrice", "label": "Price each"}
+            ],
+            "columns": 1,
+            "submit": "Save the charge",
+            "initial": {"description": "$page.line.description", "quantity": "$page.line.quantity", "unitPrice": "$page.line.unitPrice"},
+            "onDone": {"to": "bill-lines", "toast": "Charge updated"}
+          },
+          {"el": "aside", "class": "border-t border-border pt-6 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Before you save"},
+            {"el": "ul", "class": "mt-3 space-y-3 text-sm", "children": [
+              {"el": "li", "text": "The amount is worked out again from quantity and price, and the bill's total follows."},
+              {"el": "li", "text": "If the bill is already issued, the owner sees the new total on their copy."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "vets", "surface": "clinic", "path": "/clinic/vets", "title": "Our vets", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The vets whose diaries owners can book into.", "actions": [{"label": "New vet profile", "to": "vet-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "VetProfile",
+          "search": true,
+          "empty": "No vets added yet."
+        }}
+      ]},
+      {"id": "vet-edit", "surface": "clinic", "path": "/clinic/vets/[id]", "title": "Vet profile", "roles": "ADMIN", "layout": "wide", "load": {"vet": {"entity": "VetProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "back": {"to": "vets", "label": "Our vets"}, "title": "{$page.vet.fullName}", "lead": "Working days set which 20-minute slots owners can book."},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_280px]", "children": [
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "VetProfile",
+            "mode": "edit",
+            "record": "vet",
+            "fields": ["fullName", "specialty", "workingDays", "photo"],
+            "onSuccess": {"page": "vets", "toast": "Vet profile saved"}
+          }},
+          {"el": "aside", "class": "@sectionRule md:mt-0 md:border-t-0 md:pt-0", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "What happens next"},
+            {"el": "p", "class": "@mutedNote mt-2", "text": "New bookings follow the working days you save here. Visits already booked stay where they are; move them from the clinic diary if needed."},
+            {"el": "p", "class": "@mutedNote mt-4", "text": "Write working days like Mon-Fri 09:00-17:00."}
+          ]}
+        ]}
+      ]},
+      {"id": "vet-new", "surface": "clinic", "path": "/clinic/vets/new", "title": "Add a vet", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "vets", "label": "Our vets"}, "lead": "Add a vet so owners can book into their diary."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a vet so owners can book into their diary."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "VetProfile",
+              "mode": "create",
+              "fields": ["fullName", "specialty", "workingDays", "photo"],
+              "onSuccess": {"page": "vets"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-notifications", "surface": "clinic", "path": "/clinic/notifications", "title": "Notifications", "roles": "VET|FRONT_DESK|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "clinic-settings", "surface": "clinic", "path": "/clinic/settings", "title": "My settings", "roles": "VET|FRONT_DESK|ADMIN", "layout": "narrow", "view": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "pageHeader", "title": "My settings", "lead": "The account you sign in to the clinic with."},
+        {"el": "facts", "items": [
+          {"label": "Name", "value": "{$user.fullName}", "icon": "IdCard"},
+          {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+        ]},
+        {"el": "div", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Appearance"},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "span", "text": "Light or dark screen"},
+            {"el": "themeToggle", "variant": "segmented"}
+          ]}
+        ]},
+        {"el": "div", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "@mutedNote", "text": "To change your name, email or password, ask the clinic admin."},
+          {"el": "button", "class": "@quietAction mt-4", "action": "signOut", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "pawStamp": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "ellipse", "cx": 48, "cy": 62, "rx": 18, "ry": 14, "fill": "primary"},
+          {"kind": "circle", "cx": 22, "cy": 40, "r": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 38, "cy": 24, "r": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 58, "cy": 24, "r": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "circle", "cx": 74, "cy": 40, "r": 8, "fill": "none", "stroke": "foreground", "strokeWidth": 3}
+        ]}
+      ],
+      "perforation": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 48, "y1": 6, "x2": 48, "y2": 90, "stroke": "border", "strokeWidth": 3, "strokeDasharray": "2 8", "round": true},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 8, "fill": "none", "stroke": "primary", "strokeWidth": 3}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 sm:px-8 py-20 space-y-6", "children": [
+        {"el": "use", "view": "pawStamp"},
+        {"el": "h1", "class": "@tightHeadline", "text": "This page isn't in the book"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The link may be old, or the page has moved. Start again from the front of the clinic."},
+        {"el": "a", "to": "home", "class": "@bigAction inline-flex", "text": "Back to PawChart Clinic"}
+      ]}
+    ]
+  }
+}

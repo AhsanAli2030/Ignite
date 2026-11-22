@@ -1,0 +1,16 @@
+{"kind": "stateMachine", "name": "leaveRequestFlow", "label": "Leave request", "subject": "LeaveRequest", "initial": "REQUESTED", "states": ["REQUESTED", "APPROVED", "REJECTED", "WITHDRAWN"], "final": ["APPROVED", "REJECTED", "WITHDRAWN"], "transitions": [
+  {"action": "approveLeave", "label": "Approve", "from": ["REQUESTED"], "to": "APPROVED", "roles": "HR|ADMIN", "effects": [
+    {"set": {"decidedAt": "$now"}},
+    {"notify": {"to": "$row.employee.user", "title": "Your leave from {date:startDate} was approved", "kind": "leave"}}
+  ]},
+  {"action": "rejectLeave", "label": "Reject", "from": ["REQUESTED"], "to": "REJECTED", "roles": "HR|ADMIN", "pre": {"requireNote": "Why is it rejected?"}, "effects": [
+    {"set": {"decidedAt": "$now", "decisionNote": "$note"}},
+    {"notify": {
+      "to": "$row.employee.user",
+      "title": "Your leave from {date:startDate} was rejected",
+      "body": "{$note}",
+      "kind": "leave"
+    }}
+  ]},
+  {"action": "withdrawLeave", "label": "Withdraw", "from": ["REQUESTED"], "to": "WITHDRAWN", "roles": "EMPLOYEE"}
+]}

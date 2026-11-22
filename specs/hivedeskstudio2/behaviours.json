@@ -1,0 +1,156 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A member may hold at most 2 future room bookings that are not cancelled (Requested, Confirmed or Checked in, starting later than now); a third is refused.", "kind": "validation", "mechanism": "workflow", "why": "Stops one member hogging the few meeting rooms."},
+    {"id": "R2", "text": "A room cannot be booked for a time that overlaps another active booking (Requested, Confirmed or Checked in) of the same room; back-to-back bookings where one ends exactly when the next starts are allowed.", "kind": "validation", "mechanism": "workflow", "why": "No double-booked rooms."},
+    {"id": "R3", "text": "A desk cannot be booked for a time that overlaps another active booking (Requested, Confirmed or Checked in) of the same desk; back-to-back is allowed.", "kind": "validation", "mechanism": "workflow", "why": "No double-booked desks."},
+    {"id": "R4", "text": "A member cannot hold two active desk bookings that overlap in time.", "kind": "validation", "mechanism": "workflow", "why": "A person can only sit at one desk at a time; stops members blocking several desks."},
+    {"id": "R5", "text": "A booking must end after it starts, and a room booking must last a whole number of 30-minute steps, at least 30 minutes.", "kind": "validation", "mechanism": "workflow", "why": "Rooms are priced and scheduled in half-hour slots."},
+    {"id": "R6", "text": "A Room booking names a room and no desk; a Desk booking names a desk and no room.", "kind": "validation", "mechanism": "workflow", "why": "The booking type decides what is reserved and what is charged."},
+    {"id": "R7", "text": "Only desks and rooms that are in service can be booked; ones out of service are not offered on the booking form.", "kind": "validation", "mechanism": "workflow", "why": "Broken or closed spaces must not be bookable."},
+    {"id": "R8", "text": "Members cannot book a time that has already started.", "kind": "validation", "mechanism": "workflow", "why": "Bookings are for the future."},
+    {"id": "R9", "text": "A new booking starts as Requested, and the front desk sees an in-app notice that a member has requested a booking.", "kind": "automation", "mechanism": "workflow", "why": "Front desk confirms every request."},
+    {"id": "R10", "text": "Only front desk staff and the manager can confirm, check in, complete or mark a booking as a no-show.", "kind": "permission", "mechanism": "capability", "why": "These are front-desk actions; members cannot confirm their own requests."},
+    {"id": "R11", "text": "Members can cancel their own Requested or Confirmed booking up to 2 hours before it starts; after that only front desk or the manager can cancel it.", "kind": "permission", "mechanism": "workflow", "why": "Late cancellations leave rooms empty."},
+    {"id": "R12", "text": "A Confirmed booking can be marked no-show only once 15 minutes have passed since its start and it has not been checked in.", "kind": "validation", "mechanism": "workflow", "why": "Gives members a grace period before the space is released."},
+    {"id": "R13", "text": "Checking a booking in records the time of check-in on the booking.", "kind": "automation", "mechanism": "workflow", "why": "Shows who actually turned up and when."},
+    {"id": "R14", "text": "A room booking's price is its length in hours multiplied by the room's hourly price, worked out when it is booked and kept even if the room's price later changes.", "kind": "computation", "mechanism": "workflow", "why": "Members see the price before booking and are charged that price."},
+    {"id": "R15", "text": "Desk bookings are included in the membership and have a price of 0.", "kind": "computation", "mechanism": "workflow", "why": "Only room hours are charged on top of the plan."},
+    {"id": "R16", "text": "On the 1st of each month an invoice for the previous month is issued to every member with a plan, at most one per member per month; members without a plan get no invoice.", "kind": "automation", "mechanism": "workflow", "why": "Clean monthly invoices without hand work."},
+    {"id": "R17", "text": "An invoice's membership fee is the member's plan monthly price in full, with no part-month reduction.", "kind": "computation", "mechanism": "workflow", "why": "Simple, predictable monthly billing."},
+    {"id": "R18", "text": "An invoice's room charges are the sum of the prices of the member's room bookings that started in that month and ended Completed or No-show; cancelled bookings are not charged.", "kind": "computation", "mechanism": "workflow", "why": "Members pay for rooms they held, including no-shows."},
+    {"id": "R19", "text": "An invoice's total is the membership fee plus the room charges.", "kind": "computation", "mechanism": "workflow", "why": "Stated by the owner."},
+    {"id": "R20", "text": "An invoice is due 14 days after it is issued.", "kind": "computation", "mechanism": "workflow", "why": "Gives members a fixed payment window and makes overdue clear."},
+    {"id": "R21", "text": "Every invoice gets its own invoice number, never reused, with later invoices getting higher numbers.", "kind": "automation", "mechanism": "workflow", "why": "Invoices must be uniquely identifiable for the books."},
+    {"id": "R22", "text": "Members only see their own profile, bookings and invoices; front desk and the manager see everyone's.", "kind": "permission", "mechanism": "capability", "why": "Members' details and spending are private."},
+    {"id": "R23", "text": "A member can pay only their own Issued or Overdue invoice in the app with Pay now; it is recorded as a demo payment, no money moves, and the paid date is set to today.", "kind": "permission", "mechanism": "workflow", "why": "Members pay in the app; this app records payment rather than taking it."},
+    {"id": "R24", "text": "Front desk and the manager can mark an Issued or Overdue invoice as paid, which sets its paid date.", "kind": "permission", "mechanism": "workflow", "why": "Members who pay at the desk or by transfer."},
+    {"id": "R25", "text": "Issued invoices cannot be edited; a wrong invoice can only be voided, by the manager, with a note saying why.", "kind": "permission", "mechanism": "workflow", "why": "Invoices sent to members must not change behind their back."},
+    {"id": "R26", "text": "An Issued invoice can be marked overdue only after its due date has passed.", "kind": "validation", "mechanism": "workflow", "why": "An invoice is not overdue before it is due."},
+    {"id": "R27", "text": "Paid and Void invoices, and Completed, Cancelled and No-show bookings, are final and cannot be moved again.", "kind": "validation", "mechanism": "capability", "why": "Closed records stay closed."},
+    {"id": "R28", "text": "Only the manager manages desks, rooms and plans, invites front desk staff and manages accounts.", "kind": "permission", "mechanism": "capability", "why": "Prices and staff access are the manager's call."},
+    {"id": "R29", "text": "Only plans marked as offered can be chosen for a member or shown on the public page.", "kind": "validation", "mechanism": "workflow", "why": "Retired plans stay on old members but are not sold any more."},
+    {"id": "R30", "text": "Anyone can sign up as a member; signing up creates their member profile with joined-on set to the sign-up date.", "kind": "automation", "mechanism": "workflow", "why": "Members book themselves."},
+    {"id": "R31", "text": "The public Our space page shows Hive Works, in-service desks by zone, in-service rooms with capacity and hourly price, and offered plans with monthly price, and never shows bookings or member details.", "kind": "permission", "mechanism": "workflow", "why": "Sells the space without exposing members."},
+    {"id": "R32", "text": "Occupancy is the hours booked (bookings not cancelled) divided by the hours available, where each in-service desk or room is available 08:00 to 18:00, 10 hours a day, shown as a whole percent by day and by zone or room.", "kind": "computation", "mechanism": "workflow", "why": "Manager watches how full the space is."},
+    {"id": "R33", "text": "Revenue by month is the membership fees plus room charges of that month's invoices that are not void; paid revenue is the total of those invoices that are paid.", "kind": "computation", "mechanism": "workflow", "why": "Manager watches revenue every Monday."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Room booking price", "formula": "round(minutes * hourlyPrice / 60)", "examples": [
+      {"given": {"minutes": 90, "hourlyPrice": 2500}, "expect": 3750},
+      {"given": {"minutes": 30, "hourlyPrice": 2500}, "expect": 1250},
+      {"given": {"minutes": 120, "hourlyPrice": 1850}, "expect": 3700}
+    ]},
+    {"id": "K2", "name": "Invoice total", "formula": "membershipFee + roomCharges", "examples": [
+      {"given": {"membershipFee": 15000, "roomCharges": 6250}, "expect": 21250},
+      {"given": {"membershipFee": 15000, "roomCharges": 0}, "expect": 15000}
+    ]},
+    {"id": "K3", "name": "Invoice room charges", "formula": "completedRoomPrices + noShowRoomPrices", "examples": [
+      {"given": {"completedRoomPrices": 3750, "noShowRoomPrices": 2500}, "expect": 6250},
+      {"given": {"completedRoomPrices": 0, "noShowRoomPrices": 0}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Available hours", "formula": "inServiceSpaces * 10 * days", "examples": [
+      {"given": {"inServiceSpaces": 4, "days": 1}, "expect": 40},
+      {"given": {"inServiceSpaces": 0, "days": 1}, "expect": 0},
+      {"given": {"inServiceSpaces": 3, "days": 7}, "expect": 210}
+    ]},
+    {"id": "K5", "name": "Occupancy percent", "formula": "round(bookedHours * 100 / availableHours)", "examples": [
+      {"given": {"bookedHours": 30, "availableHours": 40}, "expect": 75},
+      {"given": {"bookedHours": 0, "availableHours": 40}, "expect": 0},
+      {"given": {"bookedHours": 40, "availableHours": 40}, "expect": 100},
+      {"given": {"bookedHours": 10, "availableHours": 30}, "expect": 33}
+    ]},
+    {"id": "K6", "name": "Monthly invoiced revenue", "formula": "membershipFees + roomCharges", "examples": [
+      {"given": {"membershipFees": 45000, "roomCharges": 12500}, "expect": 57500},
+      {"given": {"membershipFees": 0, "roomCharges": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "member",
+      "title": "Book a meeting room",
+      "steps": ["Open My bookings", "Choose Book a desk or room and pick Room", "Pick the Loom room and a date", "Pick a free time slot and see the price", "Submit the request", "See it as Requested in My bookings"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C9", "C10", "C11", "C12", "C13"]
+    },
+    {
+      "id": "J2",
+      "role": "member",
+      "title": "Book a desk",
+      "steps": ["Open Book a desk or room and pick Desk", "Pick a date, time and in-service desk", "Submit and see the request at price 0.00"],
+      "cases": ["C7", "C8", "C20"]
+    },
+    {"id": "J3", "role": "member", "title": "Cancel a booking", "steps": ["Open My bookings", "Pick an upcoming booking", "Cancel it"], "cases": ["C16", "C17"]},
+    {
+      "id": "J4",
+      "role": "member",
+      "title": "Pay a monthly invoice",
+      "steps": ["Open My invoices", "Open the issued invoice and check fee, room charges and total", "Choose Pay now", "See it as Paid with today's date"],
+      "cases": ["C21", "C25", "C26", "C27"]
+    },
+    {
+      "id": "J5",
+      "role": "frontDesk",
+      "title": "Run today's bookings",
+      "steps": ["Open Today", "Confirm requested bookings", "Check members in as they arrive", "Mark no-shows after the grace period", "Complete bookings when people leave"],
+      "cases": ["C14", "C15", "C18", "C19"]
+    },
+    {"id": "J6", "role": "frontDesk", "title": "Record an invoice payment", "steps": ["Open Invoices", "Find the member's invoice", "Mark it paid or overdue"], "cases": ["C28", "C30", "C31"]},
+    {
+      "id": "J7",
+      "role": "manager",
+      "title": "Run monthly billing and review the business",
+      "steps": ["Check invoices issued on the 1st", "Void a wrong invoice with a note", "Open the Dashboard", "Review occupancy by day and room", "Review revenue by month"],
+      "cases": ["C22", "C23", "C24", "C29", "C36", "C37"]
+    },
+    {
+      "id": "J8",
+      "role": "manager",
+      "title": "Manage spaces, plans and staff",
+      "steps": ["Open Meeting rooms, Desks or Plans", "Add or edit a room, desk or plan, or take it out of service", "Invite a front desk member"],
+      "cases": ["C32", "C33"]
+    },
+    {"id": "J9", "role": "visitor", "title": "Look around and join", "steps": ["Open Our space", "See rooms, prices and plans", "Sign up as a member", "Land on My bookings"], "cases": [
+      "C34",
+      "C35"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Priya books the Loom room for 90 minutes", "rules": ["R5", "R6", "R9", "R14"], "kind": "happy", "expect": "Loom costs 25.00 an hour. Priya books it 20 Nov 2026 10:00–11:30. The booking is Room type, names Loom and no desk, is Requested, and its price is 37.50 (3750)."},
+    {"id": "C2", "title": "A third future room booking is refused", "rules": ["R1"], "kind": "refusal", "expect": "Priya already has 2 future room bookings (one Requested, one Confirmed). A third room booking is refused with a message that she already has 2 upcoming room bookings; no booking is created."},
+    {"id": "C3", "title": "Cancelling one frees a room booking slot", "rules": ["R1"], "kind": "edge", "expect": "Priya has 2 future room bookings, cancels one, then books another room; it is accepted and she again has 2 future room bookings not cancelled. Past Completed room bookings do not count toward the limit."},
+    {"id": "C4", "title": "Overlapping room booking is refused", "rules": ["R2"], "kind": "refusal", "expect": "Loom is Confirmed for another member 20 Nov 2026 10:00–11:00. Priya's request for Loom 10:30–11:30 is refused as the room is taken; no booking is created."},
+    {"id": "C5", "title": "Back-to-back room booking is allowed", "rules": ["R2"], "kind": "edge", "expect": "Loom is booked 10:00–11:00. A booking for Loom 11:00–12:00 the same day is accepted as Requested."},
+    {"id": "C6", "title": "A cancelled booking frees the room", "rules": ["R2"], "kind": "edge", "expect": "Loom's 14:00–15:00 booking is Cancelled. Priya books Loom 14:00–15:00 and it is accepted."},
+    {"id": "C7", "title": "Overlapping desk booking is refused", "rules": ["R3"], "kind": "refusal", "expect": "Desk D-04 is Requested by another member 09:00–17:00 on 20 Nov 2026. Priya's request for D-04 13:00–15:00 that day is refused; D-04 17:00–18:00 is accepted."},
+    {"id": "C8", "title": "A member cannot hold two desks at once", "rules": ["R4"], "kind": "refusal", "expect": "Priya has D-04 09:00–17:00 on 20 Nov 2026. Her request for D-07 12:00–14:00 that day is refused; D-07 on 21 Nov is accepted."},
+    {"id": "C9", "title": "Bad booking times are refused", "rules": ["R5", "R14"], "kind": "refusal", "expect": "A booking ending 10:00 and starting 11:00 is refused; a 45-minute room booking is refused; a 30-minute Loom booking 10:00–10:30 is accepted at a price of 12.50 (1250)."},
+    {"id": "C10", "title": "Room booking with a desk is refused", "rules": ["R6"], "kind": "refusal", "expect": "A booking of type Room naming desk D-04 and no room is refused; a Desk booking with no desk is refused."},
+    {"id": "C11", "title": "Out-of-service room cannot be booked", "rules": ["R7"], "kind": "refusal", "expect": "The Forge room is set out of service. It is not offered on the booking form and a request for it is refused."},
+    {"id": "C12", "title": "Booking in the past is refused", "rules": ["R8"], "kind": "refusal", "expect": "At 20 Nov 2026 12:00 Priya tries to book Loom 20 Nov 11:00–12:00; it is refused. 13:00–14:00 is accepted."},
+    {"id": "C13", "title": "Front desk is told about a request", "rules": ["R9"], "kind": "happy", "expect": "After Priya's request, Tom sees an in-app notice that Priya requested Loom 20 Nov 10:00–11:30, and the booking shows under Requested on Today."},
+    {"id": "C14", "title": "Member cannot confirm or check in their own booking", "rules": ["R10"], "kind": "refusal", "expect": "Priya tries to confirm her Requested booking and to check it in; both are refused and it stays Requested."},
+    {"id": "C15", "title": "Tom confirms, checks in and completes", "rules": ["R10", "R13", "R27"], "kind": "happy", "expect": "Tom confirms Priya's 10:00 Loom booking (Confirmed), checks her in at 09:58 (Checked in, checked-in at 09:58) and completes it (Completed). A Completed booking cannot be cancelled or moved again."},
+    {"id": "C16", "title": "Member cancels in good time", "rules": ["R11"], "kind": "happy", "expect": "At 07:00 Priya cancels her Confirmed 10:00 booking; it is Cancelled. Cancelling at exactly 08:00 (2 hours before) is also allowed."},
+    {"id": "C17", "title": "Late member cancellation is refused but staff can cancel", "rules": ["R11"], "kind": "refusal", "expect": "At 08:01 Priya tries to cancel her Confirmed 10:00 booking; it is refused and stays Confirmed. Tom then cancels it and it is Cancelled."},
+    {"id": "C18", "title": "No-show only after 15 minutes", "rules": ["R12"], "kind": "refusal", "expect": "Booking starts 10:00, Confirmed, not checked in. At 10:10 marking no-show is refused; at 10:15 it is allowed and the booking is No-show."},
+    {"id": "C19", "title": "A checked-in booking cannot be a no-show", "rules": ["R12", "R27"], "kind": "refusal", "expect": "A booking checked in at 10:05 cannot be marked no-show at 10:30; it stays Checked in."},
+    {"id": "C20", "title": "Desk bookings are free", "rules": ["R15"], "kind": "happy", "expect": "Priya books D-04 09:00–17:00; the price is 0.00 and nothing is added to her room charges."},
+    {"id": "C21", "title": "November invoice for Priya", "rules": ["R16", "R17", "R18", "R19", "R20"], "kind": "happy", "expect": "Priya is on Hot desk (150.00). In Nov 2026 she had a Completed Loom booking 37.50, a No-show booking 25.00 and a Cancelled booking 50.00. On 1 Dec 2026 one invoice is issued: period start 1 Nov 2026, membership fee 150.00 (15000), room charges 62.50 (6250), total 212.50 (21250), due 15 Dec 2026, status Issued."},
+    {"id": "C22", "title": "No invoice without a plan, no duplicates", "rules": ["R16"], "kind": "edge", "expect": "A member with no plan gets no invoice on 1 Dec 2026. Running the monthly invoicing twice for November still leaves Priya with exactly one November invoice."},
+    {"id": "C23", "title": "Mid-month joiner pays the full fee", "rules": ["R17", "R19"], "kind": "edge", "expect": "A member who joined 20 Nov 2026 on Hot desk with no room bookings gets a November invoice with membership fee 150.00, room charges 0.00, total 150.00."},
+    {"id": "C24", "title": "Invoice numbers are unique and rising", "rules": ["R21"], "kind": "happy", "expect": "Three invoices issued on 1 Dec 2026 each have a different number, and invoices issued on 1 Jan 2027 have higher numbers than all of them."},
+    {"id": "C25", "title": "Members only see their own records", "rules": ["R22"], "kind": "refusal", "expect": "Priya's My bookings and My invoices list only her own. Opening another member's booking or invoice is refused. Tom sees every member's bookings and invoices."},
+    {"id": "C26", "title": "Priya pays her invoice", "rules": ["R23"], "kind": "happy", "expect": "Priya chooses Pay now on her Issued 212.50 invoice on 3 Dec 2026; it becomes Paid with paid on 3 Dec 2026, recorded as a demo payment."},
+    {"id": "C27", "title": "A member cannot pay someone else's invoice", "rules": ["R23", "R22"], "kind": "refusal", "expect": "Priya's attempt to pay another member's invoice is refused and that invoice stays Issued."},
+    {"id": "C28", "title": "Front desk records a payment", "rules": ["R24"], "kind": "happy", "expect": "Tom marks an Overdue invoice paid on 20 Dec 2026; it becomes Paid with paid on 20 Dec 2026."},
+    {"id": "C29", "title": "Issued invoices are locked; manager voids with a note", "rules": ["R25"], "kind": "refusal", "expect": "Changing the total of an Issued invoice is refused for everyone. Tom cannot void it. Hannah voiding it without a note is refused; with the note 'Wrong plan applied' it becomes Void."},
+    {"id": "C30", "title": "Overdue only after the due date", "rules": ["R26"], "kind": "refusal", "expect": "An invoice due 15 Dec 2026: marking it overdue on 15 Dec is refused; on 16 Dec it becomes Overdue."},
+    {"id": "C31", "title": "Paid invoices are final", "rules": ["R27"], "kind": "refusal", "expect": "A Paid invoice cannot be voided, marked overdue or paid again; it stays Paid with its original paid date."},
+    {"id": "C32", "title": "Only the manager manages spaces, plans and staff", "rules": ["R28"], "kind": "refusal", "expect": "Tom cannot change Loom's hourly price, add a desk, edit a plan or invite staff. Hannah changes Loom to 30.00 an hour and invites a new front desk member."},
+    {"id": "C33", "title": "Retired plans are not offered", "rules": ["R29", "R14"], "kind": "edge", "expect": "Hannah marks the Weekend plan not offered. It cannot be chosen for a member and is not on Our space; existing members on it keep it. Loom's earlier 37.50 booking still costs 37.50 after the price change to 30.00 an hour."},
+    {"id": "C34", "title": "A visitor signs up", "rules": ["R30"], "kind": "happy", "expect": "A visitor signs up on 17 Nov 2026 and becomes a member with a profile joined on 17 Nov 2026, landing on My bookings."},
+    {"id": "C35", "title": "Public page shows the space, not the members", "rules": ["R31"], "kind": "happy", "expect": "Our space lists in-service rooms with capacity and hourly price (Loom, 25.00 an hour), desks by zone and offered plans (Hot desk, 150.00 a month); no bookings, member names or out-of-service rooms appear."},
+    {"id": "C36", "title": "Daily desk occupancy", "rules": ["R32"], "kind": "happy", "expect": "On 20 Nov 2026 4 desks are in service (40 hours available) and not-cancelled desk bookings cover 30 hours; desk occupancy shows 75%. Cancelled bookings add nothing."},
+    {"id": "C37", "title": "Monthly revenue", "rules": ["R33"], "kind": "happy", "expect": "November invoices (not void) carry fees 450.00 and room charges 125.00, so invoiced revenue is 575.00; invoices paid total 300.00, so paid revenue is 300.00. A voided 150.00 invoice is not counted."}
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "kind": "stateMachine",
+  "name": "invoiceFlow",
+  "label": "Invoice",
+  "subject": "Invoice",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "ISSUED", "PAID", "VOID"],
+  "final": ["PAID", "VOID"],
+  "transitions": [
+    {
+      "action": "issue",
+      "label": "Issue",
+      "from": ["DRAFT"],
+      "to": "ISSUED",
+      "roles": "MANAGER",
+      "effects": [
+        {"set": {"issuedAt": "$now"}},
+        {"notify": {"to": "$row.member.user", "title": "Invoice {number} is ready: {money:total}", "kind": "invoices"}}
+      ],
+      "implements": ["R18", "R22"]
+    },
+    {"action": "markPaid", "label": "Mark paid", "from": ["ISSUED"], "to": "PAID", "roles": "FRONT_DESK|MANAGER", "effects": [{"set": {"paidOn": "$now"}}], "implements": ["R18"]},
+    {"action": "void", "label": "Void", "from": ["DRAFT", "ISSUED"], "to": "VOID", "roles": "MANAGER", "pre": {"requireNote": "Why is this invoice void?"}, "effects": [{"set": {"voidReason": "$note"}}], "ui": {"danger": true}, "implements": ["R18", "R19"]}
+  ],
+  "procedures": [
+    {
+      "name": "choosePlan",
+      "label": "Choose a plan",
+      "roles": "MEMBER",
+      "input": {"plan": {
+        "type": "ref",
+        "entity": "MembershipPlan",
+        "where": {"active": true},
+        "required": true,
+        "label": "Plan"
+      }},
+      "steps": [
+        {"update": "MemberProfile", "where": {"user": "$actor.id"}, "set": {"plan": "$input.plan"}, "require": true, "message": "Profile not found."}
+      ],
+      "ui": {"successToast": "Plan updated."},
+      "implements": ["R11"]
+    },
+    {
+      "name": "draftInvoices",
+      "label": "Draft invoices for a month",
+      "roles": "MANAGER",
+      "input": {"month": {"type": "datetime", "required": true, "label": "Any day in the month"}},
+      "steps": [
+        {"forEach": {"entity": "MemberProfile", "limit": 1000}, "as": "m", "do": [
+          {
+            "find": "Booking",
+            "where": {"member": "$m.id", "kind": "ROOM", "state": ["COMPLETED"], "startsAt": {
+              "gte": {"startOf": ["$input.month", "month"]},
+              "lte": {"endOf": ["$input.month", "month"]}
+            }},
+            "as": "b",
+            "require": false
+          },
+          {
+            "find": "Invoice",
+            "where": {"member": "$m.id", "periodStart": {"gte": {"startOf": ["$input.month", "month"]}, "lte": {"endOf": ["$input.month", "month"]}}, "state": {
+              "ne": "VOID"
+            }},
+            "as": "ex",
+            "require": false
+          },
+          {"if": {"$ex": {"isNull": true}}, "then": [
+            {"if": {"any": [{"$m.plan": {"isNull": false}}, {"$b": {"isNull": false}}]}, "then": [
+              {
+                "create": "Invoice",
+                "data": {"member": "$m.id", "periodStart": {"startOf": ["$input.month", "month"]}, "periodEnd": {"endOf": ["$input.month", "month"]}, "planFee": {"coalesce": ["$m.plan.monthlyFee", 0]}, "roomCharges": 0, "total": {"coalesce": ["$m.plan.monthlyFee", 0]}, "dueOn": {"shift": [{"endOf": ["$input.month", "month"]}, {"days": 14}]}},
+                "as": "inv"
+              },
+              {
+                "update": "Booking",
+                "where": {"member": "$m.id", "kind": "ROOM", "state": ["COMPLETED"], "invoice": {"isNull": true}, "startsAt": {
+                  "gte": {"startOf": ["$input.month", "month"]},
+                  "lte": {"endOf": ["$input.month", "month"]}
+                }},
+                "set": {"invoice": "$inv.id"}
+              },
+              {"aggregate": {
+                "entity": "Invoice",
+                "id": "$inv.id",
+                "set": {"roomCharges": {"fn": "sum", "of": "Booking.price", "via": "invoice"}}
+              }},
+              {"find": "Invoice", "id": "$inv.id", "as": "inv2"},
+              {"update": "Invoice", "where": {"id": "$inv.id"}, "set": {
+                "total": {"add": [{"coalesce": ["$inv2.planFee", 0]}, {"coalesce": ["$inv2.roomCharges", 0]}]}
+              }}
+            ]}
+          ]}
+        ]}
+      ],
+      "ui": {"successToast": "Invoices drafted."},
+      "implements": ["R14", "R15", "R16", "R17"]
+    }
+  ]
+}

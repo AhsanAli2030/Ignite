@@ -1,0 +1,1173 @@
+{
+  "pages": [
+    {
+      "id": "welcome",
+      "surface": "front",
+      "path": "/",
+      "title": "Site Ledger",
+      "kind": "home",
+      "about": "Entry page for the contractor's team: what Site Ledger does (plan projects, track tasks, keep photos and drawings) and a Sign in button"
+    },
+    {
+      "id": "login",
+      "surface": "front",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for office staff, site supervisors and subcontractors, with one-click demo accounts for Dan, Maria and Tom"
+    },
+    {
+      "id": "site-dashboard",
+      "surface": "site",
+      "path": "/site/overview",
+      "title": "Overview",
+      "roles": "ADMIN|OFFICE|SUPERVISOR",
+      "kind": "dashboard",
+      "about": "KPIs and charts: tasks by status per project, tasks past their end date, open defects by crew, stages awaiting sign-off, tasks awaiting approval"
+    },
+    {
+      "id": "gantt",
+      "surface": "site",
+      "path": "/site/gantt",
+      "title": "Project Gantt",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Pick a project and see its tasks as bars on a timeline with dependency links; the office drags bars to change dates, sees the list of dependent tasks that will move and confirms before saving",
+      "custom": true
+    },
+    {
+      "id": "board",
+      "surface": "site",
+      "path": "/site/board",
+      "title": "Task board",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Columns To do, Doing, Done with a row per site crew; drag a card to move it; finished tasks sit in Done flagged Awaiting approval until a supervisor approves or sends back with a note",
+      "custom": true
+    },
+    {
+      "id": "projects",
+      "surface": "site",
+      "path": "/site/projects",
+      "title": "Projects",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "list",
+      "entity": "Project",
+      "about": "All projects with status, site address and dates; search and open one",
+      "lead": "Every job we have on, planned or finished",
+      "empty": "No projects yet. Add the first job to start planning."
+    },
+    {
+      "id": "project",
+      "surface": "site",
+      "path": "/site/projects/[id]",
+      "title": "Project",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "record",
+      "entity": "Project",
+      "about": "One project: details and status moves (activate, hold with a note, complete), its tasks, photos, stages, and drawings opened in an inline PDF viewer",
+      "lead": "Everything about this job in one place",
+      "custom": true
+    },
+    {
+      "id": "project-new",
+      "surface": "site",
+      "path": "/site/projects/new",
+      "title": "New project",
+      "roles": "OFFICE|ADMIN",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Create a project with name, site address, dates, notes and map position",
+      "lead": "Start a new construction job"
+    },
+    {
+      "id": "project-edit",
+      "surface": "site",
+      "path": "/site/projects/[id]/edit",
+      "title": "Edit project",
+      "roles": "OFFICE|ADMIN",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Change a project's details",
+      "lead": "Update the job's details"
+    },
+    {
+      "id": "crews",
+      "surface": "site",
+      "path": "/site/crews",
+      "title": "Site crews",
+      "roles": "OFFICE|ADMIN",
+      "kind": "list",
+      "entity": "Crew",
+      "about": "Crews and subcontractor companies with trade and phone",
+      "lead": "The crews and companies working on our sites",
+      "empty": "No crews yet. Add a crew so tasks can be assigned."
+    },
+    {
+      "id": "crew",
+      "surface": "site",
+      "path": "/site/crews/[id]",
+      "title": "Crew",
+      "roles": "OFFICE|ADMIN",
+      "kind": "record",
+      "entity": "Crew",
+      "about": "One crew with company, trade, phone and the tasks assigned to it",
+      "lead": "Who they are and what they are working on"
+    },
+    {
+      "id": "crew-new",
+      "surface": "site",
+      "path": "/site/crews/new",
+      "title": "New crew",
+      "roles": "OFFICE|ADMIN",
+      "kind": "form",
+      "entity": "Crew",
+      "about": "Add a crew or subcontractor company",
+      "lead": "Add a crew to assign work to"
+    },
+    {
+      "id": "tasks",
+      "surface": "site",
+      "path": "/site/tasks",
+      "title": "Tasks",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Every task with project, crew, dates, progress and status; filter by project, crew, status; flagged Needs review shown",
+      "lead": "All scheduled work across our sites",
+      "empty": "No tasks yet. Add one here or turn a planning note into a task."
+    },
+    {
+      "id": "task",
+      "surface": "site",
+      "path": "/site/tasks/[id]",
+      "title": "Task",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task with dates, crew, dependencies, review flag and reason, status moves (start, finish, approve, send back with a note) and its photos",
+      "lead": "Where this piece of work stands"
+    },
+    {
+      "id": "task-new",
+      "surface": "site",
+      "path": "/site/tasks/new",
+      "title": "New task",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Create a task with project, crew, dates and what it depends on",
+      "lead": "Schedule a piece of work"
+    },
+    {
+      "id": "task-edit",
+      "surface": "site",
+      "path": "/site/tasks/[id]/edit",
+      "title": "Edit task",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Change a task's crew, dates, progress and dependencies",
+      "lead": "Adjust the plan for this task"
+    },
+    {
+      "id": "photos",
+      "surface": "site",
+      "path": "/site/photos",
+      "title": "Site photos",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "list",
+      "entity": "Photo",
+      "about": "Photo gallery by project and task with kind, area and date",
+      "lead": "Every photo from site, not lost in WhatsApp",
+      "empty": "No photos yet. Upload the first from site."
+    },
+    {
+      "id": "photo",
+      "surface": "site",
+      "path": "/site/photos/[id]",
+      "title": "Photo ·",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "record",
+      "entity": "Photo",
+      "about": "One photo with circles and arrows markup layered over the untouched original, defect status badge and moves (mark fixed, check off, reopen with a note)",
+      "lead": "The picture, its markup and what happened since",
+      "custom": true
+    },
+    {
+      "id": "photo-new",
+      "surface": "site",
+      "path": "/site/photos/new",
+      "title": "Upload photo",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "form",
+      "entity": "Photo",
+      "about": "Upload a photo for a project and task; for defects choose the crew to fix it and the room",
+      "lead": "Add a photo from site"
+    },
+    {
+      "id": "defects",
+      "surface": "site",
+      "path": "/site/defects",
+      "title": "Defects",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "list",
+      "entity": "Photo",
+      "about": "Defect photos by crew and status Open, Fixed, Checked off with oldest open first",
+      "lead": "What needs fixing, by whom",
+      "empty": "No defects logged. Mark a photo as a defect to see it here."
+    },
+    {
+      "id": "before-after",
+      "surface": "site",
+      "path": "/site/photos/[id]/compare",
+      "title": "Before / after ·",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "record",
+      "entity": "Photo",
+      "about": "Compare a photo with its paired before/after partner using a drag left-right slider",
+      "lead": "See what changed in the room",
+      "custom": true
+    },
+    {
+      "id": "drawings",
+      "surface": "site",
+      "path": "/site/drawings",
+      "title": "Drawings",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "list",
+      "entity": "Drawing",
+      "about": "Drawings by project with number, revision and discipline",
+      "lead": "Current plans for every project",
+      "empty": "No drawings yet. Add the first plan."
+    },
+    {
+      "id": "drawing",
+      "surface": "site",
+      "path": "/site/drawings/[id]",
+      "title": "Drawing",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "record",
+      "entity": "Drawing",
+      "about": "The drawing PDF viewed inline with number, revision and discipline",
+      "lead": "View the plan without downloading it",
+      "custom": true
+    },
+    {
+      "id": "drawing-new",
+      "surface": "site",
+      "path": "/site/drawings/new",
+      "title": "Add drawing",
+      "roles": "OFFICE|ADMIN",
+      "kind": "form",
+      "entity": "Drawing",
+      "about": "Add a drawing with number, revision, discipline and PDF link",
+      "lead": "File a new plan or revision"
+    },
+    {
+      "id": "stages",
+      "surface": "site",
+      "path": "/site/stages",
+      "title": "Stages",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "list",
+      "entity": "Stage",
+      "about": "Project stages with status and who signed",
+      "lead": "Stages waiting on, or signed off by, the client",
+      "empty": "No stages yet. Add stages to a project."
+    },
+    {
+      "id": "stage-signoff",
+      "surface": "site",
+      "path": "/site/stages/[id]",
+      "title": "Stage sign-off",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "record",
+      "entity": "Stage",
+      "about": "Tablet-friendly screen: request sign-off, then the client types their name and signs with a finger; saved with name and time and then locked",
+      "lead": "Hand the tablet to the client to sign",
+      "custom": true
+    },
+    {
+      "id": "stage-new",
+      "surface": "site",
+      "path": "/site/stages/new",
+      "title": "New stage",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "form",
+      "entity": "Stage",
+      "about": "Add a stage to a project",
+      "lead": "Add a stage the client will sign off"
+    },
+    {
+      "id": "whiteboard",
+      "surface": "site",
+      "path": "/site/whiteboard",
+      "title": "Planning whiteboard",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Per-project whiteboard of coloured sticky notes dragged around, positions saved; add and edit notes; turn a note into a task by picking crew and dates",
+      "custom": true
+    },
+    {
+      "id": "planning-notes",
+      "surface": "site",
+      "path": "/site/notes",
+      "title": "Planning notes",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "list",
+      "entity": "StickyNote",
+      "about": "Sticky notes by project and phase, showing which have become tasks",
+      "lead": "Every idea from the whiteboard",
+      "empty": "No notes yet. Add one on the whiteboard."
+    },
+    {
+      "id": "note-new",
+      "surface": "site",
+      "path": "/site/notes/new",
+      "title": "New note",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "form",
+      "entity": "StickyNote",
+      "about": "Add a planning note with project, phase and colour",
+      "lead": "Jot down something to sort out"
+    },
+    {
+      "id": "site-map",
+      "surface": "site",
+      "path": "/site/map",
+      "title": "Site map",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Map with a pin for each project site; clicking a pin opens that project page",
+      "custom": true
+    },
+    {
+      "id": "reports",
+      "surface": "site",
+      "path": "/site/reports",
+      "title": "Reports",
+      "roles": "OFFICE|SUPERVISOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Project progress (tasks by status, percent complete, overdue), open defects by crew with oldest open, and stages signed off this month"
+    },
+    {
+      "id": "notifications",
+      "surface": "site",
+      "path": "/site/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|OFFICE|SUPERVISOR",
+      "kind": "inbox",
+      "about": "Alerts: tasks awaiting approval, defects fixed awaiting check-off, tasks past end date, tasks flagged Needs review"
+    },
+    {
+      "id": "settings",
+      "surface": "site",
+      "path": "/site/settings",
+      "title": "Settings",
+      "roles": "ADMIN|OFFICE|SUPERVISOR",
+      "kind": "settings",
+      "about": "Profile, password and notification preferences",
+      "lead": "Your details and how we reach you"
+    },
+    {
+      "id": "sub-dashboard",
+      "surface": "subs",
+      "path": "/crew/overview",
+      "title": "My crew today",
+      "roles": "SUBCONTRACTOR",
+      "kind": "dashboard",
+      "about": "KPIs for the crew: tasks to do, doing, awaiting approval, overdue, and defects assigned to fix"
+    },
+    {
+      "id": "sub-board",
+      "surface": "subs",
+      "path": "/crew/board",
+      "title": "Task board",
+      "roles": "SUBCONTRACTOR",
+      "kind": "dashboard",
+      "about": "Only this crew's tasks in To do, Doing, Done columns; drag a card to start or finish; finished ones show Awaiting approval",
+      "custom": true
+    },
+    {
+      "id": "sub-tasks",
+      "surface": "subs",
+      "path": "/crew/tasks",
+      "title": "My tasks",
+      "roles": "SUBCONTRACTOR",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks assigned to this crew with project, dates and progress",
+      "lead": "The work assigned to your crew",
+      "empty": "Nothing assigned to your crew right now."
+    },
+    {
+      "id": "sub-task",
+      "surface": "subs",
+      "path": "/crew/tasks/[id]",
+      "title": "Task",
+      "roles": "SUBCONTRACTOR",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task with dates, percent complete, start and mark finished moves, and its photos",
+      "lead": "Update progress on this task"
+    },
+    {
+      "id": "sub-photos",
+      "surface": "subs",
+      "path": "/crew/photos",
+      "title": "Photos",
+      "roles": "SUBCONTRACTOR",
+      "kind": "list",
+      "entity": "Photo",
+      "about": "Photos on the crew's tasks and projects",
+      "lead": "Photos from your work on site",
+      "empty": "No photos yet. Upload one from site."
+    },
+    {
+      "id": "sub-photo-new",
+      "surface": "subs",
+      "path": "/crew/photos/new",
+      "title": "Upload photo",
+      "roles": "SUBCONTRACTOR",
+      "kind": "form",
+      "entity": "Photo",
+      "about": "Upload a photo from a phone for a project and task",
+      "lead": "Add a photo from site"
+    },
+    {
+      "id": "sub-defects",
+      "surface": "subs",
+      "path": "/crew/defects",
+      "title": "Defects to fix",
+      "roles": "SUBCONTRACTOR",
+      "kind": "list",
+      "entity": "Photo",
+      "about": "Defect photos assigned to this crew with markup; mark one fixed",
+      "lead": "Defects waiting on your crew",
+      "empty": "No defects assigned to you."
+    },
+    {
+      "id": "sub-drawings",
+      "surface": "subs",
+      "path": "/crew/drawings",
+      "title": "Drawings",
+      "roles": "SUBCONTRACTOR",
+      "kind": "list",
+      "entity": "Drawing",
+      "about": "Drawings by project with number and revision, opened inline",
+      "lead": "Plans for the jobs you work on",
+      "empty": "No drawings shared yet."
+    },
+    {
+      "id": "sub-notifications",
+      "surface": "subs",
+      "path": "/crew/notifications",
+      "title": "Notifications",
+      "roles": "SUBCONTRACTOR",
+      "kind": "inbox",
+      "about": "Alerts such as a defect assigned to your crew"
+    },
+    {
+      "id": "sub-settings",
+      "surface": "subs",
+      "path": "/crew/settings",
+      "title": "Settings",
+      "roles": "SUBCONTRACTOR",
+      "kind": "settings",
+      "about": "Profile, password and notification preferences",
+      "lead": "Your details and how we reach you"
+    }
+  ],
+  "surfaces": {
+    "front": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "welcome"
+    },
+    "site": {
+      "layout": "console",
+      "access": "ADMIN|OFFICE|SUPERVISOR",
+      "basePath": "/site",
+      "home": "gantt",
+      "menu": "site"
+    },
+    "subs": {
+      "layout": "account",
+      "access": "SUBCONTRACTOR",
+      "basePath": "/crew",
+      "home": "sub-board",
+      "menu": "subs"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|OFFICE|SUPERVISOR",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "HardHat"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "site-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "OFFICE": [
+          {
+            "label": "Project Gantt",
+            "page": "gantt",
+            "icon": "GanttChartSquare"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "SUPERVISOR": [
+          {
+            "label": "Today on site",
+            "page": "board",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "Defects",
+            "page": "defects",
+            "icon": "TriangleAlert"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "SUBCONTRACTOR": [
+          {
+            "label": "My crew's tasks",
+            "page": "sub-board",
+            "icon": "Hammer"
+          },
+          {
+            "label": "Defects to fix",
+            "page": "sub-defects",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Settings",
+            "page": "sub-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Site Ledger",
+    "about": "Plans, tasks, photos and drawings for every job, in one place."
+  },
+  "menus": {
+    "site": [
+      {
+        "label": "Plan",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "site-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Project Gantt",
+            "page": "gantt",
+            "icon": "GanttChartSquare"
+          },
+          {
+            "label": "Task board",
+            "page": "board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Task",
+              "states": [
+                "AWAITING_APPROVAL"
+              ]
+            }
+          },
+          {
+            "label": "Whiteboard",
+            "page": "whiteboard",
+            "icon": "StickyNote"
+          }
+        ]
+      },
+      {
+        "label": "Jobs",
+        "items": [
+          {
+            "label": "Projects",
+            "page": "projects",
+            "icon": "Building2"
+          },
+          {
+            "label": "Tasks",
+            "page": "tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Stages",
+            "page": "stages",
+            "icon": "Signature",
+            "badge": {
+              "entity": "Stage",
+              "states": [
+                "AWAITING_SIGNOFF"
+              ]
+            }
+          },
+          {
+            "label": "Site crews",
+            "page": "crews",
+            "icon": "HardHat",
+            "roles": "OFFICE|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Site records",
+        "items": [
+          {
+            "label": "Photos",
+            "page": "photos",
+            "icon": "Camera"
+          },
+          {
+            "label": "Defects",
+            "page": "defects",
+            "icon": "TriangleAlert",
+            "badge": {
+              "entity": "Photo",
+              "states": [
+                "OPEN",
+                "FIXED"
+              ]
+            }
+          },
+          {
+            "label": "Drawings",
+            "page": "drawings",
+            "icon": "Ruler"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      }
+    ],
+    "subs": [
+      {
+        "label": "My crew",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "sub-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Task board",
+            "page": "sub-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "My tasks",
+            "page": "sub-tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Defects to fix",
+            "page": "sub-defects",
+            "icon": "Wrench",
+            "badge": {
+              "entity": "Photo",
+              "states": [
+                "OPEN"
+              ]
+            }
+          },
+          {
+            "label": "Photos",
+            "page": "sub-photos",
+            "icon": "Camera"
+          },
+          {
+            "label": "Drawings",
+            "page": "sub-drawings",
+            "icon": "Ruler"
+          },
+          {
+            "label": "Notifications",
+            "page": "sub-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Project": {
+        "name": "Project",
+        "plural": "Projects",
+        "icon": "Building2"
+      },
+      "Crew": {
+        "name": "Crew",
+        "plural": "Site crews",
+        "icon": "HardHat"
+      },
+      "CrewMember": {
+        "name": "Crew member",
+        "plural": "Crew members",
+        "icon": "Users"
+      },
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListChecks"
+      },
+      "TaskDependency": {
+        "name": "Dependency",
+        "plural": "Dependencies",
+        "icon": "Link"
+      },
+      "Photo": {
+        "name": "Site photo",
+        "plural": "Site photos",
+        "icon": "Camera"
+      },
+      "Drawing": {
+        "name": "Drawing",
+        "plural": "Drawings",
+        "icon": "Ruler"
+      },
+      "Stage": {
+        "name": "Stage",
+        "plural": "Stages",
+        "icon": "Signature"
+      },
+      "StickyNote": {
+        "name": "Planning note",
+        "plural": "Planning notes",
+        "icon": "StickyNote"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TO_DO": {
+          "text": "To do",
+          "tone": "neutral",
+          "icon": "Circle"
+        },
+        "DOING": {
+          "text": "Doing",
+          "tone": "info",
+          "icon": "Hammer"
+        },
+        "AWAITING_APPROVAL": {
+          "text": "Awaiting approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "projectFlow": {
+        "PLANNING": {
+          "text": "Planning",
+          "tone": "muted",
+          "icon": "PencilRuler"
+        },
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "Play"
+        },
+        "ON_HOLD": {
+          "text": "On hold",
+          "tone": "warning",
+          "icon": "Pause"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "primary",
+          "icon": "Flag"
+        }
+      },
+      "photoFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "danger",
+          "icon": "TriangleAlert"
+        },
+        "FIXED": {
+          "text": "Fixed",
+          "tone": "warning",
+          "icon": "Wrench"
+        },
+        "CHECKED_OFF": {
+          "text": "Checked off",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "stageFlow": {
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "Hammer"
+        },
+        "AWAITING_SIGNOFF": {
+          "text": "Awaiting client sign-off",
+          "tone": "warning",
+          "icon": "Signature"
+        },
+        "SIGNED_OFF": {
+          "text": "Signed off",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      }
+    },
+    "fields": {
+      "Project.latitudeMicro": "Latitude (millionths of a degree)",
+      "Project.longitudeMicro": "Longitude (millionths of a degree)",
+      "Task.percentComplete": "Percent complete",
+      "Task.dependsOn": "Depends on",
+      "Photo.assignedCrew": "Crew to fix",
+      "Photo.annotations": "Markup",
+      "Photo.pairedPhoto": "Before/after partner",
+      "Stage.clientName": "Client's full name",
+      "Stage.signature": "Client's signature"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "OFFICE": "gantt",
+      "SUPERVISOR": "gantt",
+      "ADMIN": "site-dashboard",
+      "SUBCONTRACTOR": "sub-board",
+      "*": "welcome"
+    }
+  },
+  "entities": {
+    "Crew": {
+      "api": {
+        "list": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "detail": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "create": "ADMIN|OFFICE",
+        "update": "ADMIN|OFFICE",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "company",
+          "trade",
+          "isSubcontractor",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "company",
+          "trade",
+          "isSubcontractor",
+          "phone"
+        ],
+        "search": [
+          "name",
+          "company"
+        ]
+      }
+    },
+    "Project": {
+      "api": {
+        "list": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "detail": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "create": "ADMIN|OFFICE",
+        "update": "ADMIN|OFFICE",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "name",
+          "siteAddress",
+          "startDate",
+          "endDate"
+        ],
+        "form": [
+          "name",
+          "siteAddress",
+          "startDate",
+          "endDate",
+          "notes",
+          "latitudeMicro",
+          "longitudeMicro"
+        ],
+        "search": [
+          "name",
+          "code",
+          "siteAddress"
+        ]
+      },
+      "detail": {
+        "include": {
+          "tasks": [
+            "ref",
+            "title",
+            "startDate",
+            "endDate",
+            "percentComplete"
+          ],
+          "drawings": [
+            "title",
+            "drawingNumber",
+            "revision"
+          ],
+          "photos": [
+            "caption",
+            "kind",
+            "takenAt"
+          ],
+          "stages": [
+            "name",
+            "signedAt"
+          ]
+        }
+      }
+    },
+    "CrewMember": {
+      "api": {
+        "list": "ADMIN|OFFICE",
+        "detail": "ADMIN|OFFICE",
+        "create": "ADMIN|OFFICE",
+        "update": "ADMIN|OFFICE",
+        "delete": "ADMIN|OFFICE"
+      },
+      "ui": {
+        "list": [
+          "user",
+          "crew",
+          "jobTitle"
+        ],
+        "form": [
+          "user",
+          "crew",
+          "jobTitle"
+        ]
+      }
+    },
+    "StickyNote": {
+      "api": {
+        "list": "ADMIN|OFFICE|SUPERVISOR",
+        "detail": "ADMIN|OFFICE|SUPERVISOR",
+        "create": "ADMIN|OFFICE|SUPERVISOR",
+        "update": "ADMIN|OFFICE|SUPERVISOR",
+        "delete": "ADMIN|OFFICE|SUPERVISOR"
+      },
+      "ui": {
+        "list": [
+          "text",
+          "project",
+          "phase",
+          "colour"
+        ],
+        "form": [
+          "project",
+          "text",
+          "colour",
+          "phase",
+          "positionX",
+          "positionY"
+        ],
+        "search": [
+          "text",
+          "phase"
+        ]
+      }
+    },
+    "Task": {
+      "api": {
+        "list": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "detail": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "create": "ADMIN|OFFICE|SUPERVISOR",
+        "update": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "delete": "ADMIN|OFFICE"
+      },
+      "ui": {
+        "list": [
+          "ref",
+          "title",
+          "project",
+          "crew",
+          "startDate",
+          "endDate",
+          "percentComplete",
+          "needsReview"
+        ],
+        "form": [
+          "project",
+          "title",
+          "description",
+          "crew",
+          "startDate",
+          "endDate",
+          "percentComplete",
+          "dependsOn"
+        ],
+        "search": [
+          "ref",
+          "title"
+        ],
+        "dateField": "startDate"
+      }
+    },
+    "TaskDependency": {
+      "api": {
+        "list": "ADMIN|OFFICE|SUPERVISOR",
+        "detail": "ADMIN|OFFICE|SUPERVISOR",
+        "create": "ADMIN|OFFICE",
+        "update": "ADMIN|OFFICE",
+        "delete": "ADMIN|OFFICE"
+      },
+      "ui": {
+        "list": [
+          "task",
+          "blocker"
+        ],
+        "form": [
+          "task",
+          "blocker"
+        ]
+      }
+    },
+    "Photo": {
+      "api": {
+        "list": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "detail": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "create": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "update": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "delete": "ADMIN|OFFICE"
+      },
+      "ui": {
+        "list": [
+          "image",
+          "caption",
+          "project",
+          "task",
+          "kind",
+          "area",
+          "takenAt"
+        ],
+        "form": [
+          "project",
+          "task",
+          "image",
+          "caption",
+          "takenAt",
+          "kind",
+          "area",
+          "assignedCrew",
+          "pairedPhoto",
+          "annotations"
+        ],
+        "search": [
+          "caption",
+          "area"
+        ],
+        "dateField": "takenAt"
+      }
+    },
+    "Drawing": {
+      "api": {
+        "list": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "detail": "ADMIN|OFFICE|SUPERVISOR|SUBCONTRACTOR",
+        "create": "ADMIN|OFFICE",
+        "update": "ADMIN|OFFICE",
+        "delete": "ADMIN|OFFICE"
+      },
+      "ui": {
+        "list": [
+          "drawingNumber",
+          "title",
+          "revision",
+          "discipline",
+          "project"
+        ],
+        "form": [
+          "project",
+          "title",
+          "drawingNumber",
+          "revision",
+          "discipline",
+          "fileUrl"
+        ],
+        "search": [
+          "title",
+          "drawingNumber"
+        ]
+      }
+    },
+    "Stage": {
+      "api": {
+        "list": "ADMIN|OFFICE|SUPERVISOR",
+        "detail": "ADMIN|OFFICE|SUPERVISOR",
+        "create": "ADMIN|OFFICE|SUPERVISOR",
+        "update": "ADMIN|OFFICE|SUPERVISOR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "project",
+          "clientName",
+          "signedAt"
+        ],
+        "form": [
+          "project",
+          "name",
+          "clientName",
+          "signature"
+        ],
+        "search": [
+          "name",
+          "clientName"
+        ]
+      }
+    }
+  }
+}

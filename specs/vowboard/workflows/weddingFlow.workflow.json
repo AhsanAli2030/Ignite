@@ -1,0 +1,49 @@
+{
+  "kind": "stateMachine",
+  "name": "weddingFlow",
+  "subject": "Wedding",
+  "initial": "PLANNING",
+  "states": ["PLANNING", "COMPLETED", "ARCHIVED"],
+  "final": ["ARCHIVED"],
+  "transitions": [
+    {"action": "complete", "label": "Mark wedding completed", "from": ["PLANNING"], "to": "COMPLETED", "roles": "PLANNER", "implements": ["R22"]},
+    {"action": "archive", "label": "Archive", "from": ["COMPLETED"], "to": "ARCHIVED", "roles": "PLANNER", "implements": ["R22"]},
+    {
+      "action": "remindThirty",
+      "from": "PLANNING",
+      "to": "PLANNING",
+      "roles": "system",
+      "pre": {"exists": [
+        {"entity": "Task", "where": {"wedding": "$row.id", "state": ["TODO", "IN_PROGRESS"]}, "message": "No unfinished tasks"}
+      ]},
+      "effects": [
+        {"set": {"remindedAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["PLANNER"]},
+          "title": "{name} is 30 days out with unfinished tasks",
+          "kind": "reminders"
+        }}
+      ],
+      "timeout": {"after": "PT0S", "since": "remindFrom", "where": {"remindedAt": {"isNull": true}}},
+      "implements": ["R27"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createWedding",
+      "label": "New wedding",
+      "roles": "PLANNER",
+      "input": {"name": {"type": "string", "required": true, "label": "Wedding name"}, "weddingDate": {"type": "date", "required": true, "label": "Wedding day"}, "venue": {"type": "string", "label": "Venue"}, "coupleEmail": {"type": "string", "label": "Couple email"}},
+      "steps": [
+        {
+          "create": "Wedding",
+          "data": {"name": "$input.name", "weddingDate": "$input.weddingDate", "venue": "$input.venue", "coupleEmail": "$input.coupleEmail", "remindFrom": {"shift": ["$input.weddingDate", {"days": -30}]}},
+          "as": "w"
+        },
+        {"set": {"scheduleShareCode": {"fmt": "s-{$w.id}"}, "voteShareCode": {"fmt": "v-{$w.id}"}}, "on": "$w"}
+      ],
+      "returns": {"id": "$w.id", "message": "Wedding created."},
+      "implements": ["R37", "R34"]
+    }
+  ]
+}

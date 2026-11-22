@@ -1,0 +1,63 @@
+{"kind": "procedures", "procedures": [
+  {"name": "hidePiece", "label": "Hide", "subject": "PortfolioItem", "roles": "OWNER", "steps": [{"set": {"hiddenByOwner": true}}], "ui": {"successToast": "Hidden from the public site."}, "implements": ["R15"]},
+  {"name": "unhidePiece", "label": "Unhide", "subject": "PortfolioItem", "roles": "OWNER", "steps": [{"set": {"hiddenByOwner": false}}], "ui": {"successToast": "Visible again."}, "implements": ["R15"]},
+  {
+    "name": "createService",
+    "label": "Add a service",
+    "roles": "OWNER",
+    "input": {"name": {"type": "string", "required": true, "label": "Name"}, "category": {"type": "enumOf", "of": "Service.category", "required": true, "label": "Category"}, "durationMinutes": {"type": "int", "required": true, "min": 1, "label": "Duration (minutes)"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "description": {"type": "text", "label": "Description"}, "active": {
+      "type": "boolean",
+      "label": "Bookable online",
+      "default": true
+    }},
+    "steps": [
+      {
+        "create": "Service",
+        "data": {"name": "$input.name", "category": "$input.category", "durationMinutes": "$input.durationMinutes", "price": "$input.price", "description": "$input.description", "active": "$input.active"},
+        "as": "s"
+      }
+    ],
+    "returns": {"id": "$s.id", "message": "Service added."},
+    "implements": ["R22", "R24"]
+  },
+  {
+    "name": "updateService",
+    "label": "Edit service",
+    "subject": "Service",
+    "roles": "OWNER",
+    "input": {"durationMinutes": {"type": "int", "required": true, "min": 1, "label": "Duration (minutes)"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "active": {"type": "boolean", "label": "Bookable online"}},
+    "steps": [
+      {"set": {
+        "durationMinutes": "$input.durationMinutes",
+        "price": "$input.price",
+        "active": {"coalesce": ["$input.active", "$row.active"]}
+      }}
+    ],
+    "ui": {"successToast": "Service updated."},
+    "implements": ["R22", "R24"]
+  },
+  {
+    "name": "updateStylistHours",
+    "label": "Set working hours",
+    "subject": "StylistProfile",
+    "roles": "OWNER",
+    "input": {"workingHours": {"type": "string", "required": true, "label": "Working hours (text)"}, "workStartMinute": {"type": "int", "required": true, "min": 0, "max": 1439, "label": "Start (minutes after midnight)"}, "workEndMinute": {"type": "int", "required": true, "min": 1, "max": 1440, "label": "End (minutes after midnight)"}, "workingDays": {"type": "string", "required": true, "label": "Days, e.g. TUE,WED,THU"}, "active": {
+      "type": "boolean",
+      "label": "Takes bookings"
+    }},
+    "pre": {"where": [
+      {"test": {"$input.workEndMinute": {"gt": "$input.workStartMinute"}}, "message": "The day must end after it starts."}
+    ]},
+    "steps": [
+      {"set": {
+        "workingHours": "$input.workingHours",
+        "workStartMinute": "$input.workStartMinute",
+        "workEndMinute": "$input.workEndMinute",
+        "workingDays": "$input.workingDays",
+        "active": {"coalesce": ["$input.active", "$row.active"]}
+      }}
+    ],
+    "ui": {"successToast": "Hours saved."},
+    "implements": ["R24"]
+  }
+]}

@@ -1,0 +1,881 @@
+{
+  "pages": [
+    {
+      "id": "the-market",
+      "surface": "entry",
+      "path": "/",
+      "title": "The market",
+      "kind": "home",
+      "entity": "DailyStock",
+      "about": "Public page: what landed this morning, each fish with today's price per unit and how much is left, and how to order (sign in or create an account; pay on collection or delivery).",
+      "custom": true
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for the owner, staff and customers, with a link to create a customer account."
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create an account",
+      "kind": "auth",
+      "about": "Customers register with name, email, phone and delivery address to order fish."
+    },
+    {
+      "id": "todays-catch",
+      "surface": "shop",
+      "path": "/my",
+      "title": "Today's catch",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "DailyStock",
+      "about": "Customer home: today's catch as fish cards with photo, price per unit, kilos or pieces left and an Order button; filter by category and search by name.",
+      "lead": "What landed this morning, with today's price and how much is left",
+      "empty": "Nothing has landed yet today. Check back after the morning delivery.",
+      "custom": true
+    },
+    {
+      "id": "place-order",
+      "surface": "shop",
+      "path": "/my/order/new",
+      "title": "Place an order",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Choose fish from today's catch and quantities (not more than is left), pickup or delivery with wanted-by time, delivery address when delivering, a note such as gut and scale; payment is taken on collection or delivery.",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "shop",
+      "path": "/my/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders with number, wanted-by time, fulfilment, total and state.",
+      "lead": "Your orders and where each one stands",
+      "empty": "You have not ordered yet. Start with today's catch."
+    },
+    {
+      "id": "my-order",
+      "surface": "shop",
+      "path": "/my/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One of the customer's orders: lines with quantities and prices, fulfilment, wanted-by, total, state history, and Cancel while it is still placed.",
+      "lead": "Your order, its lines and status"
+    },
+    {
+      "id": "my-profile",
+      "surface": "shop",
+      "path": "/my/profile",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "CustomerProfile",
+      "about": "Customer edits own name, phone and delivery address.",
+      "lead": "Name, phone and delivery address used on your orders"
+    },
+    {
+      "id": "my-notifications",
+      "surface": "shop",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Messages when an order is confirmed, ready, on its way or cancelled."
+    },
+    {
+      "id": "my-settings",
+      "surface": "shop",
+      "path": "/my/settings",
+      "title": "Settings",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Password, email, two-step sign-in and closing your account"
+    },
+    {
+      "id": "order-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Orders",
+      "roles": "OWNER|STAFF",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "Landing board: one section per stage (placed, confirmed, ready, out for delivery) with orders as compact rows showing wanted-by time and fulfilment, and buttons to confirm, mark ready, send out, hand over, or cancel with a note.",
+      "custom": true
+    },
+    {
+      "id": "orders",
+      "surface": "desk",
+      "path": "/desk/orders",
+      "title": "All orders",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order: filter by state and fulfilment, search by number or customer, open one.",
+      "lead": "Every order, newest first",
+      "empty": "No orders yet. They appear here as customers place them."
+    },
+    {
+      "id": "desk-order",
+      "surface": "desk",
+      "path": "/desk/orders/[id]",
+      "title": "Order",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order sheet: customer, wanted-by, fulfilment, address, note, lines with quantities and prices, total, state history and the moves available.",
+      "lead": "One order to prepare and hand over"
+    },
+    {
+      "id": "catch-today",
+      "surface": "desk",
+      "path": "/desk/catch",
+      "title": "Today's catch",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "DailyStock",
+      "about": "Today's catch with quantity in, ordered, left and today's price; add a fish to today quickly.",
+      "lead": "What came in today and how much is left",
+      "empty": "Nothing listed for today yet. List the morning's catch.",
+      "custom": true
+    },
+    {
+      "id": "daily-catch",
+      "surface": "desk",
+      "path": "/desk/catch/history",
+      "title": "Daily catch",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "DailyStock",
+      "about": "All catch days with fish, date, quantity, price and left; filter by date and fish.",
+      "lead": "Everything that came in, day by day",
+      "empty": "No catch has been listed yet."
+    },
+    {
+      "id": "catch-new",
+      "surface": "desk",
+      "path": "/desk/catch/new",
+      "title": "List the catch",
+      "roles": "OWNER|STAFF",
+      "kind": "form",
+      "entity": "DailyStock",
+      "about": "Form to list a fish for a date with quantity in, today's price and note.",
+      "lead": "Add a fish to the day's catch with quantity and price"
+    },
+    {
+      "id": "catch-detail",
+      "surface": "desk",
+      "path": "/desk/catch/[id]",
+      "title": "Catch",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "DailyStock",
+      "about": "Quantity in, ordered, left, price, and the order lines drawing on it; edit quantity and price.",
+      "lead": "One fish on one day"
+    },
+    {
+      "id": "order-lines",
+      "surface": "desk",
+      "path": "/desk/order-lines",
+      "title": "Order lines",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Lines across orders for picking: fish, quantity, order and wanted-by; filter by fish and search.",
+      "lead": "Every fish to pick across orders",
+      "empty": "No order lines yet."
+    },
+    {
+      "id": "order-line",
+      "surface": "desk",
+      "path": "/desk/order-lines/[id]",
+      "title": "Order line",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "Line with fish, quantity, unit price, line total and its order.",
+      "lead": "One fish on one order"
+    },
+    {
+      "id": "products",
+      "surface": "desk",
+      "path": "/desk/fish",
+      "title": "Fish",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Range of fish with category, unit, usual price and whether still sold.",
+      "lead": "The range the market sells",
+      "empty": "No fish in the range yet. Add the first one."
+    },
+    {
+      "id": "product-new",
+      "surface": "desk",
+      "path": "/desk/fish/new",
+      "title": "Add a fish",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Form to add or edit a fish.",
+      "lead": "Name, category, photo, unit and usual price"
+    },
+    {
+      "id": "product-detail",
+      "surface": "desk",
+      "path": "/desk/fish/[id]",
+      "title": "Fish",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Product",
+      "about": "Fish facts and the days it came in with quantity and price.",
+      "lead": "One fish and the days it was sold"
+    },
+    {
+      "id": "categories",
+      "surface": "desk",
+      "path": "/desk/categories",
+      "title": "Categories",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Categories in display order with how many fish each holds.",
+      "lead": "Whole fish, fillets, shellfish and more",
+      "empty": "No categories yet. Add one to group the range."
+    },
+    {
+      "id": "category-new",
+      "surface": "desk",
+      "path": "/desk/categories/new",
+      "title": "Add a category",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Form to add or edit a category.",
+      "lead": "Name, description and order"
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customers with contact details; search by name or email.",
+      "lead": "People who have signed up",
+      "empty": "No customers have signed up yet."
+    },
+    {
+      "id": "customer-detail",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "Contact details, address and the customer's orders.",
+      "lead": "A customer and their orders"
+    },
+    {
+      "id": "sales",
+      "surface": "desk",
+      "path": "/desk/sales",
+      "title": "Daily sales",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Orders and takings per day over time and best-selling fish, from completed orders.",
+      "custom": true
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "userAdmin: accounts and invitations for market staff.",
+      "lead": "Staff accounts and invitations"
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "OWNER|STAFF",
+      "kind": "inbox",
+      "about": "New orders placed by customers and other alerts."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Settings",
+      "roles": "OWNER|STAFF",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Password, email, two-step sign-in and sessions"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "the-market"
+    },
+    "shop": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/my",
+      "home": "todays-catch",
+      "menu": "shop"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER|STAFF",
+      "basePath": "/desk",
+      "home": "order-board",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "CUSTOMER",
+      "page": "my-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Anchor"
+        },
+        {
+          "label": "Create account",
+          "page": "sign-up",
+          "icon": "Fish"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Settings",
+            "page": "my-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Market settings",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "STAFF": [
+          {
+            "label": "Counter settings",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Catch of the Day",
+    "about": "Landed this morning. Yours by noon.",
+    "columns": [
+      {
+        "title": "The market",
+        "links": [
+          {
+            "label": "Today's catch",
+            "page": "the-market"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "shop": [
+      {
+        "label": "Order",
+        "items": [
+          {
+            "label": "Today's catch",
+            "page": "todays-catch",
+            "icon": "Fish"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "Shell"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Counter",
+        "items": [
+          {
+            "label": "Orders board",
+            "page": "order-board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "All orders",
+            "page": "orders",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "The catch",
+        "items": [
+          {
+            "label": "Today's catch",
+            "page": "catch-today",
+            "icon": "Fish"
+          },
+          {
+            "label": "Daily catch",
+            "page": "daily-catch",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "List the catch",
+            "page": "catch-new",
+            "icon": "PlusCircle"
+          }
+        ]
+      },
+      {
+        "label": "The range",
+        "roles": "OWNER",
+        "items": [
+          {
+            "label": "Fish",
+            "page": "products",
+            "icon": "Shrimp",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Categories",
+            "page": "categories",
+            "icon": "Tags",
+            "roles": "OWNER"
+          }
+        ]
+      },
+      {
+        "label": "Business",
+        "roles": "OWNER",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Daily sales",
+            "page": "sales",
+            "icon": "TrendingUp",
+            "roles": "OWNER"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog",
+            "roles": "OWNER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Category": {
+        "name": "Category",
+        "plural": "Categories",
+        "icon": "Tags"
+      },
+      "Product": {
+        "name": "Fish",
+        "plural": "Fish",
+        "icon": "Fish"
+      },
+      "DailyStock": {
+        "name": "Catch",
+        "plural": "Daily catch",
+        "icon": "Anchor"
+      },
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "ShoppingBasket"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order received",
+          "icon": "Inbox"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "primary",
+          "customerText": "Confirmed",
+          "icon": "BadgeCheck"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "success",
+          "customerText": "Ready for you",
+          "icon": "PackageCheck"
+        },
+        "OUT_FOR_DELIVERY": {
+          "text": "Out for delivery",
+          "tone": "warning",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "COMPLETED": {
+          "text": "Collected / delivered",
+          "tone": "muted",
+          "customerText": "Collected / delivered",
+          "icon": "CheckCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Order.fulfilment": {
+        "PICKUP": {
+          "text": "Pickup",
+          "icon": "Store"
+        },
+        "DELIVERY": {
+          "text": "Delivery",
+          "icon": "Truck"
+        }
+      },
+      "Product.unit": {
+        "KG": {
+          "text": "per kg"
+        },
+        "PIECE": {
+          "text": "per piece"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "order-board",
+      "STAFF": "order-board",
+      "CUSTOMER": "todays-catch"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Category": {
+      "api": {
+        "list": "OWNER|STAFF",
+        "detail": "OWNER|STAFF",
+        "create": "OWNER|STAFF",
+        "update": "OWNER|STAFF",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description",
+          "sortOrder"
+        ],
+        "form": [
+          "name",
+          "description",
+          "sortOrder"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "products": [
+            "name",
+            "unit",
+            "usualPrice",
+            "active"
+          ]
+        }
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "OWNER|STAFF|CUSTOMER",
+        "detail": "OWNER|STAFF|CUSTOMER",
+        "create": "OWNER|STAFF",
+        "update": "OWNER|STAFF",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "unit",
+          "usualPrice",
+          "active"
+        ],
+        "form": [
+          "name",
+          "category",
+          "photo",
+          "description",
+          "origin",
+          "unit",
+          "usualPrice",
+          "active"
+        ],
+        "search": [
+          "name",
+          "origin"
+        ],
+        "public": [
+          "name",
+          "photo",
+          "description",
+          "origin",
+          "unit",
+          "active"
+        ],
+        "publicKey": "name"
+      },
+      "detail": {
+        "include": {
+          "stockDays": [
+            "catchDate",
+            "quantity",
+            "price",
+            "quantityLeft"
+          ]
+        }
+      }
+    },
+    "DailyStock": {
+      "api": {
+        "list": "OWNER|STAFF|CUSTOMER",
+        "detail": "OWNER|STAFF|CUSTOMER",
+        "create": "OWNER|STAFF",
+        "update": "OWNER|STAFF",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "product",
+          "catchDate",
+          "quantity",
+          "quantityOrdered",
+          "quantityLeft",
+          "price"
+        ],
+        "form": [
+          "product",
+          "catchDate",
+          "quantity",
+          "price",
+          "note"
+        ],
+        "search": [
+          "reference",
+          "note"
+        ],
+        "dateField": "catchDate",
+        "public": [
+          "product",
+          "catchDate",
+          "price",
+          "quantityLeft",
+          "note"
+        ],
+        "publicKey": "reference"
+      },
+      "detail": {
+        "include": {
+          "orderLines": [
+            "order",
+            "quantity",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "CustomerProfile": {
+      "api": {
+        "list": "OWNER|STAFF|CUSTOMER",
+        "detail": "OWNER|STAFF|CUSTOMER",
+        "create": "OWNER|STAFF",
+        "update": "OWNER|STAFF|CUSTOMER",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "address"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "wantedAt",
+            "fulfilment",
+            "total"
+          ]
+        }
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "OWNER|STAFF|CUSTOMER",
+        "detail": "OWNER|STAFF|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "wantedAt",
+          "fulfilment",
+          "total",
+          "state"
+        ],
+        "form": [
+          "fulfilment",
+          "wantedAt",
+          "deliveryAddress",
+          "note"
+        ],
+        "search": [
+          "reference",
+          "note"
+        ],
+        "dateField": "wantedAt"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "stock",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "OWNER|STAFF|CUSTOMER",
+        "detail": "OWNER|STAFF|CUSTOMER",
+        "create": "OWNER|STAFF|CUSTOMER",
+        "update": "OWNER|STAFF",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "stock",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "order",
+          "stock",
+          "quantity"
+        ],
+        "search": []
+      }
+    }
+  }
+}

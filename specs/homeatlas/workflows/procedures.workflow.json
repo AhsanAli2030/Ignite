@@ -1,0 +1,87 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "recordView",
+    "label": "Record a listing view",
+    "subject": "Listing",
+    "roles": "VISITOR|LISTING_MANAGER",
+    "steps": [
+      {"create": "ListingView", "data": {"listing": "$row.id"}},
+      {"adjust": "Listing", "id": "$row.id", "field": "viewCount", "by": 1, "min": 0, "message": "Could not record view."}
+    ],
+    "implements": ["R26"]
+  },
+  {
+    "name": "createListing",
+    "label": "Create listing",
+    "roles": "LISTING_MANAGER",
+    "input": {
+      "title": {"type": "string", "required": true, "max": 200, "label": "Title"},
+      "slug": {"type": "string", "required": true, "max": 100, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "label": "Web address name (lowercase, hyphens)"},
+      "address": {"type": "string", "required": true, "max": 300, "label": "Address"},
+      "latitudeMicro": {"type": "int", "required": true, "min": -90000000, "max": 90000000, "label": "Latitude (degrees x 1,000,000)"},
+      "longitudeMicro": {"type": "int", "required": true, "min": -180000000, "max": 180000000, "label": "Longitude (degrees x 1,000,000)"},
+      "price": {"type": "money", "required": true, "min": 1, "label": "Price"},
+      "listingType": {"type": "enumOf", "of": "Listing.listingType", "required": true, "label": "For"},
+      "propertyType": {"type": "enumOf", "of": "Listing.propertyType", "required": true, "label": "Property type"},
+      "bedrooms": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Bedrooms"},
+      "bathrooms": {"type": "int", "min": 0, "max": 100, "label": "Bathrooms"},
+      "description": {"type": "text", "max": 20000, "label": "Description"},
+      "offersDeadline": {"type": "datetime", "label": "Offers deadline"}
+    },
+    "steps": [
+      {
+        "create": "Listing",
+        "data": {"title": "$input.title", "slug": "$input.slug", "address": "$input.address", "latitudeMicro": "$input.latitudeMicro", "longitudeMicro": "$input.longitudeMicro", "price": "$input.price", "listingType": "$input.listingType", "propertyType": "$input.propertyType", "bedrooms": "$input.bedrooms", "bathrooms": "$input.bathrooms", "description": "$input.description", "offersDeadline": "$input.offersDeadline"},
+        "as": "l"
+      }
+    ],
+    "returns": {"id": "$l.id", "message": "Listing created."},
+    "implements": ["R18", "R24", "R25"]
+  },
+  {
+    "name": "updateListing",
+    "label": "Edit listing",
+    "subject": "Listing",
+    "roles": "LISTING_MANAGER",
+    "when": ["DRAFT", "LIVE", "UNDER_OFFER"],
+    "input": {"title": {"type": "string", "required": true, "max": 200, "label": "Title"}, "address": {"type": "string", "required": true, "max": 300, "label": "Address"}, "latitudeMicro": {"type": "int", "required": true, "min": -90000000, "max": 90000000, "label": "Latitude (degrees x 1,000,000)"}, "longitudeMicro": {"type": "int", "required": true, "min": -180000000, "max": 180000000, "label": "Longitude (degrees x 1,000,000)"}, "price": {"type": "money", "required": true, "min": 1, "label": "Price"}, "bedrooms": {"type": "int", "required": true, "min": 0, "max": 100, "label": "Bedrooms"}, "bathrooms": {"type": "int", "min": 0, "max": 100, "label": "Bathrooms"}, "description": {"type": "text", "max": 20000, "label": "Description"}, "offersDeadline": {
+      "type": "datetime",
+      "label": "Offers deadline"
+    }},
+    "steps": [
+      {"set": {
+        "title": "$input.title",
+        "address": "$input.address",
+        "latitudeMicro": "$input.latitudeMicro",
+        "longitudeMicro": "$input.longitudeMicro",
+        "price": "$input.price",
+        "bedrooms": "$input.bedrooms",
+        "bathrooms": "$input.bathrooms",
+        "description": "$input.description",
+        "offersDeadline": "$input.offersDeadline"
+      }}
+    ],
+    "ui": {"successToast": "Listing saved."},
+    "implements": ["R18", "R24", "R25"]
+  },
+  {
+    "name": "addPhoto",
+    "label": "Add photo",
+    "subject": "Listing",
+    "roles": "LISTING_MANAGER",
+    "input": {"image": {"type": "string", "required": true, "label": "Photo"}, "caption": {"type": "string", "max": 200, "label": "Caption"}, "position": {"type": "int", "required": true, "min": 0, "label": "Order"}, "kind": {"type": "enumOf", "of": "ListingPhoto.kind", "required": true, "label": "Photo kind"}, "pairLabel": {
+      "type": "string",
+      "max": 80,
+      "label": "Renovation pair"
+    }},
+    "steps": [
+      {
+        "create": "ListingPhoto",
+        "data": {"listing": "$row.id", "image": "$input.image", "caption": "$input.caption", "position": "$input.position", "kind": "$input.kind", "pairLabel": "$input.pairLabel"},
+        "as": "p"
+      }
+    ],
+    "returns": {"id": "$p.id", "message": "Photo added."},
+    "implements": ["R18", "R23"]
+  }
+]}

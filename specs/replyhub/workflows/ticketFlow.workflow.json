@@ -1,0 +1,184 @@
+{
+  "kind": "stateMachine",
+  "name": "ticketFlow",
+  "label": "Ticket",
+  "subject": "Ticket",
+  "initial": "NEW",
+  "states": ["NEW", "OPEN", "WAITING_ON_CUSTOMER", "SOLVED", "CLOSED"],
+  "final": ["CLOSED"],
+  "transitions": [
+    {
+      "action": "pickUp",
+      "label": "Pick up",
+      "from": ["NEW"],
+      "to": "OPEN",
+      "roles": "AGENT|TEAM_LEAD",
+      "pre": {"where": [
+        {"test": {"any": [{"$row.assignee": {"isNull": true}}, {"$actor.role": "TEAM_LEAD"}]}, "message": "This ticket is already assigned."}
+      ]},
+      "effects": [{"set": {"assignee": {"coalesce": ["$row.assignee", "$actor.id"]}}}]
+    },
+    {"action": "waitOnCustomer", "label": "Wait on customer", "from": ["OPEN"], "to": "WAITING_ON_CUSTOMER", "roles": "AGENT|TEAM_LEAD"},
+    {"action": "reopen", "label": "Reopen", "from": ["WAITING_ON_CUSTOMER", "SOLVED"], "to": "OPEN", "roles": "AGENT|TEAM_LEAD|system", "effects": [{"set": {"solvedAt": null}}]},
+    {"action": "solve", "label": "Solve", "from": ["OPEN", "WAITING_ON_CUSTOMER"], "to": "SOLVED", "roles": "AGENT|TEAM_LEAD", "effects": [{"set": {"solvedAt": "$now"}}]},
+    {"action": "close", "label": "Close", "from": ["SOLVED"], "to": "CLOSED", "roles": "AGENT|TEAM_LEAD"},
+    {"action": "autoClose", "label": "Auto-close", "from": ["SOLVED"], "to": "CLOSED", "roles": "system", "timeout": {"after": "P3D", "since": "solvedAt"}}
+  ],
+  "procedures": [
+    {
+      "name": "reply",
+      "label": "Send reply",
+      "subject": "Ticket",
+      "roles": "AGENT|TEAM_LEAD",
+      "when": ["NEW", "OPEN", "WAITING_ON_CUSTOMER", "SOLVED"],
+      "input": {"body": {"type": "text", "required": true, "max": 20000, "label": "Reply"}, "files": {"type": "string", "label": "Attachments (staged)"}},
+      "steps": [
+        {
+          "create": "Reply",
+          "data": {"ticket": "$row.id", "body": "$input.body", "isInternal": false, "sentAt": "$now", "author": "$actor.id", "fromCustomer": false},
+          "as": "r"
+        },
+        {"if": {"$row.firstResponseAt": {"isNull": true}}, "then": [{"set": {"firstResponseAt": "$now"}}]}
+      ],
+      "returns": {"id": "$r.id", "message": "Reply sent."}
+    },
+    {
+      "name": "addNote",
+      "label": "Add internal note",
+      "subject": "Ticket",
+      "roles": "AGENT|TEAM_LEAD",
+      "input": {"body": {"type": "text", "required": true, "max": 20000, "label": "Note"}, "mentioned": {"type": "ref", "entity": "User", "label": "Mention a teammate"}},
+      "steps": [
+        {
+          "create": "Reply",
+          "data": {"ticket": "$row.id", "body": "$input.body", "isInternal": true, "sentAt": "$now", "author": "$actor.id", "fromCustomer": false, "mentions": "$input.mentioned"},
+          "as": "n"
+        },
+        {"if": {"$input.mentioned": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$input.mentioned",
+            "title": "You were mentioned on {subject}",
+            "body": "{$input.body}",
+            "kind": "mentions"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$n.id", "message": "Note added."}
+    },
+    {
+      "name": "react",
+      "label": "React to note",
+      "roles": "AGENT|TEAM_LEAD",
+      "input": {"note": {"type": "ref", "entity": "Reply", "where": {"isInternal": true}, "required": true, "label": "Note"}, "emoji": {
+        "type": "enumOf",
+        "of": "NoteReaction.emoji",
+        "required": true,
+        "label": "Emoji"
+      }},
+      "pre": {"notExists": [
+        {"entity": "NoteReaction", "where": {"reply": "$input.note", "emoji": "$input.emoji", "reactedBy": "$actor.id"}, "message": "You already reacted with that emoji."}
+      ]},
+      "steps": [
+        {"create": "NoteReaction", "data": {
+          "reply": "$input.note",
+          "emoji": "$input.emoji",
+          "reactedBy": "$actor.id",
+          "reactedAt": "$now"
+        }}
+      ],
+      "ui": {"successToast": "Reaction added."}
+    },
+    {
+      "name": "changePriority",
+      "label": "Change priority",
+      "subject": "Ticket",
+      "roles": "AGENT|TEAM_LEAD",
+      "when": ["NEW", "OPEN", "WAITING_ON_CUSTOMER"],
+      "input": {"priority": {"type": "enumOf", "of": "Ticket.priority", "required": true, "label": "Priority"}},
+      "steps": [
+        {"set": {
+          "priority": "$input.priority",
+          "responseDueAt": {"shift": [
+            {"coalesce": ["$row.receivedAt", "$now"]},
+            {"hours": {
+              "if": {"$input.priority": "URGENT"},
+              "then": 1,
+              "else": {"if": {"$input.priority": "HIGH"}, "then": 4, "else": {"if": {"$input.priority": "NORMAL"}, "then": 8, "else": 24}}
+            }}
+          ]}
+        }}
+      ],
+      "ui": {"successToast": "Priority updated; deadline recalculated."}
+    },
+    {
+      "name": "reassign",
+      "label": "Reassign",
+      "subject": "Ticket",
+      "roles": "TEAM_LEAD",
+      "when": ["NEW", "OPEN", "WAITING_ON_CUSTOMER", "SOLVED"],
+      "input": {"agent": {"type": "ref", "entity": "User", "required": true, "label": "Agent"}},
+      "steps": [
+        {"set": {"assignee": "$input.agent"}},
+        {"notify": {"to": "$input.agent", "title": "Ticket assigned: {subject}", "kind": "assignments"}}
+      ],
+      "ui": {"successToast": "Reassigned."}
+    },
+    {
+      "name": "logCustomerReply",
+      "label": "Log customer reply",
+      "subject": "Ticket",
+      "roles": "AGENT|TEAM_LEAD",
+      "when": ["NEW", "OPEN", "WAITING_ON_CUSTOMER", "SOLVED", "CLOSED"],
+      "input": {"body": {"type": "text", "required": true, "max": 20000, "label": "Customer's message"}},
+      "steps": [
+        {
+          "if": {"$row.state": "CLOSED"},
+          "then": [
+            {
+              "create": "Ticket",
+              "data": {"subject": "$row.subject", "description": "$input.body", "customerName": "$row.customerName", "customerEmail": "$row.customerEmail", "channel": "$row.channel", "priority": "NORMAL", "assignee": "$row.assignee", "responseDueAt": {"shift": ["$now", {"hours": 8}]}, "receivedAt": "$now", "previousTicket": "$row.id"},
+              "as": "t"
+            },
+            {
+              "if": {"$row.assignee": {"isNull": false}},
+              "then": [
+                {"notify": {
+                  "to": "$row.assignee",
+                  "title": "Customer wrote back on closed ticket {subject}; a new ticket was created",
+                  "kind": "followups"
+                }}
+              ],
+              "else": [
+                {"notify": {
+                  "to": {"roles": ["TEAM_LEAD"]},
+                  "title": "Customer wrote back on closed ticket {subject}; a new ticket was created",
+                  "kind": "followups"
+                }}
+              ]
+            }
+          ],
+          "else": [
+            {"create": "Reply", "data": {
+              "ticket": "$row.id",
+              "body": "$input.body",
+              "isInternal": false,
+              "sentAt": "$now",
+              "fromCustomer": true
+            }},
+            {"if": {"$row.state": ["WAITING_ON_CUSTOMER", "SOLVED"]}, "then": [
+              {"transition": {"workflow": "ticketFlow", "action": "reopen", "target": "$row.id"}},
+              {"if": {"$row.assignee": {"isNull": false}}, "then": [
+                {"notify": {
+                  "to": "$row.assignee",
+                  "title": "Customer replied on {subject}; ticket reopened",
+                  "kind": "replies"
+                }}
+              ]}
+            ]}
+          ]
+        }
+      ],
+      "ui": {"successToast": "Customer reply logged."}
+    }
+  ]
+}

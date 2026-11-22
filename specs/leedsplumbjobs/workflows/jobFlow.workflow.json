@@ -1,0 +1,98 @@
+{"kind": "stateMachine", "name": "jobFlow", "label": "Job", "subject": "Job", "initial": "NEW", "states": ["NEW", "ASSIGNED", "ON_SITE", "COMPLETED", "INVOICED", "PAID", "CANCELLED"], "final": ["PAID", "CANCELLED"], "transitions": [
+  {
+    "action": "assign",
+    "label": "Assign",
+    "from": ["NEW", "ASSIGNED"],
+    "to": "ASSIGNED",
+    "roles": "OFFICE",
+    "pre": {"requireFields": ["plumber", "slotStart", "slotEnd"], "where": [
+      {"test": {"$row.slotEnd": {"gt": "$row.slotStart"}}, "message": "The slot must end after it starts."},
+      {"test": {"$row.plumber.active": true}, "message": "That plumber is not active."}
+    ]},
+    "effects": [
+      {"notify": {
+        "to": "$row.plumber.user",
+        "title": "Job {reference} assigned to you",
+        "body": "{address}",
+        "kind": "jobs"
+      }}
+    ],
+    "ui": {"successToast": "Job assigned."},
+    "implements": ["R1", "R5", "R6", "R21"]
+  },
+  {
+    "action": "markArrived",
+    "label": "Mark arrived",
+    "from": "ASSIGNED",
+    "to": "ON_SITE",
+    "roles": "PLUMBER",
+    "pre": {"where": [
+      {"test": {"$row.plumber.user": "$actor.id"}, "message": "This job is not assigned to you.", "status": 403}
+    ]},
+    "effects": [{"set": {"arrivedAt": "$now"}}],
+    "implements": ["R7"]
+  },
+  {
+    "action": "complete",
+    "label": "Complete job",
+    "from": "ON_SITE",
+    "to": "COMPLETED",
+    "roles": "PLUMBER",
+    "pre": {"requireFields": ["hoursWorked", "customerSignature"], "where": [
+      {"test": {"$row.plumber.user": "$actor.id"}, "message": "This job is not assigned to you.", "status": 403},
+      {"test": {"$row.hoursWorked": {"gt": 0}}, "message": "Record the hours worked (more than 0)."}
+    ]},
+    "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"notify": {
+        "to": {"roles": ["OFFICE"]},
+        "title": "Job {reference} completed",
+        "body": "{address}",
+        "kind": "jobs"
+      }}
+    ],
+    "implements": ["R8", "R9", "R22"]
+  },
+  {
+    "action": "invoice",
+    "label": "Raise invoice",
+    "from": "COMPLETED",
+    "to": "INVOICED",
+    "roles": "OFFICE",
+    "effects": [
+      {
+        "create": "Invoice",
+        "data": {"job": "$row.id", "labour": {"round": [{"mul": ["$row.hoursWorked", 6500]}, 0]}, "parts": 0, "vat": 0, "total": 0, "issuedOn": "$now"},
+        "as": "inv"
+      },
+      {"each": "$row.parts", "as": "p", "do": [
+        {"adjust": "Invoice", "id": "$inv.id", "field": "parts", "by": {"mul": ["$p.quantity", "$p.unitCost"]}, "min": 0, "message": "Invoice parts total is invalid."}
+      ]},
+      {"find": "Invoice", "id": "$inv.id", "as": "inv2"},
+      {
+        "set": {
+          "parts": {"mulDiv": ["$inv2.parts", 120, 100], "round": "halfUp"},
+          "vat": {
+            "mulDiv": [{"add": ["$inv2.labour", {"mulDiv": ["$inv2.parts", 120, 100], "round": "halfUp"}]}, 20, 100],
+            "round": "halfUp"
+          },
+          "total": {"add": [
+            "$inv2.labour",
+            {"mulDiv": ["$inv2.parts", 120, 100], "round": "halfUp"},
+            {
+              "mulDiv": [{"add": ["$inv2.labour", {"mulDiv": ["$inv2.parts", 120, 100], "round": "halfUp"}]}, 20, 100],
+              "round": "halfUp"
+            }
+          ]}
+        },
+        "on": "$inv2"
+      }
+    ],
+    "implements": ["R2", "R12", "R13", "R14", "R15", "R16"]
+  },
+  {"action": "markPaid", "label": "Mark paid", "from": "INVOICED", "to": "PAID", "roles": "OFFICE", "effects": [{"find": "Invoice", "where": {"job": "$row.id"}, "as": "inv"}, {"set": {"paidOn": "$now"}, "on": "$inv"}], "implements": [
+    "R2",
+    "R18"
+  ]},
+  {"action": "cancel", "label": "Cancel", "from": ["NEW", "ASSIGNED"], "to": "CANCELLED", "roles": "OFFICE", "pre": {"requireNote": "Why is the job being cancelled?"}, "effects": [{"set": {"cancelledAt": "$now", "cancelReason": "$note"}}], "ui": {"confirm": "Cancel this job?", "danger": true}, "implements": ["R2", "R19"]}
+]}

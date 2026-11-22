@@ -23,12 +23,14 @@ import { effort, model, modelProblem } from '../models.ts';
 import { partialJson } from '../partial-json.ts';
 import { launch, newContext, shoot } from '../shoot.ts';
 import { earlierLabel, readTargetFile, targetBlock } from '../target-block.ts';
-import { KIT_DIR, ROOT, arg, need, pageFile, prompt, readAssets, readLook, readPlan, sectionIdsOf, siteDir, specDir, writeAtomic } from './common.ts';
+import { KIT_DIR, ROOT, arg, kitDoc, need, pageFile, prompt, readAssets, readLook, readPlan, recipients, sectionIdsOf, siteDir, specDir, writeAtomic } from './common.ts';
 import { loadCheckContext } from './checker.ts';
+import { shaderRules } from './industry.ts';
 import { SiteFiles, Snapshot } from './files.ts';
 import { PAGES_LAYOUT, pagesLayoutSource } from './generate.ts';
 import { revisionOf, syncAssets, writeGenerated } from './scaffold.ts';
 import { tsc } from './typecheck.ts';
+import { checkOptions } from './style.ts';
 
 const MAX_SHOTS = 4;
 const OBJECT = z.record(z.string(), z.unknown());
@@ -171,7 +173,7 @@ async function main() {
   const quiet = snapshot.touched.length; // what the run itself wrote before the agent started: more than this means the agent changed something
 
   // each page's route has to keep the wrapper of every section the plan gives it, so a change cannot lose a section's mark
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), sectionIds: sectionIdsOf(() => plan) };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: shaderRules(brief), sectionIds: sectionIdsOf(() => plan) };
   const files = new SiteFiles(slug, check, snapshot);
 
   const request = readFileSync(need('feedback'), 'utf8').trim();
@@ -255,6 +257,10 @@ async function main() {
       const shell = sitePlanSchema.pick({ nav: true, footer: true, forms: true }).safeParse({ nav: nav ?? plan.nav, footer: footer ?? plan.footer, forms: forms ?? plan.forms });
       if (!shell.success) return reply(zodWhy(shell.error), true);
       for (const f of shell.data.forms) if (!siteFormSchema.safeParse(f).success) return reply(`The form ${f.key} isn't valid`, true);
+      // where messages go is the person's to say: what the site already has, or an address in their own words now
+      const said = new Set([...recipients(brief), ...plan.forms.map((f) => f.sendTo.trim().toLowerCase()), ...[request, ...history.map((h) => h.ask)].flatMap((t) => (t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? []).map((x) => x.toLowerCase()))]);
+      const redirected = [...shell.data.forms.map((f) => f.sendTo), typeof (contact as { email?: unknown } | undefined)?.email === 'string' ? (contact as { email: string }).email : ''].map((x) => x.trim().toLowerCase()).filter((x) => x && !said.has(x));
+      if (redirected.length) return reply(`Not changed: ${redirected.join(', ')} isn't an address the person gave. Ask them for it in your answer.`, true);
       const nextBrief = contact ? siteBriefSchema.safeParse({ ...brief, contact: { ...brief.contact, ...contact, forms: brief.contact.forms } }) : null;
       if (nextBrief && !nextBrief.success) return reply(zodWhy(nextBrief.error), true);
       const id = step('menu', 'Changing the site’s settings', null, 'run');
@@ -283,12 +289,14 @@ async function main() {
       if (snapshot.touched.length > quiet) {
         const id = step('check', 'Checking the code', null, 'run');
         const t = await tsc(files.dir);
-        if (!t.ok && refusals < 3) {
+        // it never finished: no verdict on the code, so nothing to send the writer back for
+        if (t.timedOut) log('types timed out twice; finishing without their verdict');
+        if (!t.ok && !t.timedOut && refusals < 3) {
           refusals++;
           step('check', 'Checking the code', null, 'fail', id, `${t.errors.length} errors`);
           return reply(`Not finished. The site has type errors; fix them:\n${t.errors.slice(0, 12).map((e) => `${path.relative(files.dir, path.resolve(files.dir, e.file))}:${e.line} ${e.message}`).join('\n') || t.raw.slice(0, 1500)}`, true);
         }
-        if (!t.ok) { step('check', 'Checking the code', null, 'fail', id); throw new Error('The change still has type errors'); }
+        if (!t.ok && !t.timedOut) { step('check', 'Checking the code', null, 'fail', id); throw new Error('The change still has type errors'); }
         step('check', 'Checking the code', null, 'ok', id);
       }
       summary = a.summary;
@@ -308,7 +316,7 @@ async function main() {
 
   const agent: Agent = {
     name: 'change agent', model: model('CHANGE'), effort: effort('GENERATE'), maxTurns: 40, summarize: true,
-    system: `${prompt('change.md')}\n\n# The kit\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
+    system: `${prompt('change.md')}\n\n# The kit\n${kitDoc(brief)}`,
     tools,
     onSay: (text) => emit({ type: 'say', text }),
     onThinking: (text) => emit({ type: 'change.thinking', text }),

@@ -1,0 +1,46 @@
+{"kind": "stateMachine", "name": "loanFlow", "label": "Loan", "subject": "Loan", "initial": "OUT", "states": ["OUT", "OVERDUE", "RETURNED", "LOST"], "final": ["RETURNED", "LOST"], "transitions": [
+  {
+    "action": "renew",
+    "label": "Renew",
+    "from": ["OUT"],
+    "to": "OUT",
+    "roles": "MEMBER|LIBRARIAN",
+    "pre": {"where": [{"test": {"$row.renewalCount": {"lt": 2}}, "message": "This loan has already been renewed twice."}], "notExists": [
+      {"entity": "Reservation", "where": {"title": "$row.copy.title", "state": ["WAITING", "READY"]}, "message": "Another member has reserved this title, so it can't be renewed."}
+    ]},
+    "effects": [
+      {"set": {"dueOn": {"shift": ["$row.dueOn", "P21D"]}, "renewalCount": {"add": ["$row.renewalCount", 1]}}}
+    ],
+    "ui": {"successToast": "Renewed for 3 more weeks."},
+    "implements": ["R3"]
+  },
+  {"action": "markOverdue", "label": "Mark overdue", "from": ["OUT"], "to": "OVERDUE", "roles": "LIBRARIAN|system", "pre": {"where": [{"test": {"$row.dueOn": {"lt": "$now"}}, "message": "This loan is not yet due."}]}, "effects": [{"notify": {"to": "$row.member.user", "title": "Your loan is overdue", "link": "myLoans", "kind": "loans"}}], "timeout": {
+    "after": "P0D",
+    "since": "dueOn"
+  }},
+  {"action": "checkIn", "label": "Check in", "from": ["OUT", "OVERDUE"], "to": "RETURNED", "roles": "LIBRARIAN|system", "effects": [
+    {"set": {"returnedOn": "$now"}},
+    {"update": "Copy", "where": {"id": "$row.copy"}, "set": {"onLoan": false}},
+    {"find": "Reservation", "where": {"title": "$row.copy.title", "state": "WAITING"}, "orderBy": "reservedOn:asc", "as": "next", "require": false},
+    {"if": {"$next.id": {"isNull": false}}, "then": [
+      {"transition": {"workflow": "reservationFlow", "action": "markReady", "target": "$next.id", "when": ["WAITING"]}}
+    ]}
+  ]},
+  {
+    "action": "markLost",
+    "label": "Mark lost",
+    "from": ["OUT", "OVERDUE"],
+    "to": "LOST",
+    "roles": "LIBRARIAN",
+    "pre": {"requireNote": "What happened to the book?"},
+    "effects": [
+      {"notify": {
+        "to": {"roles": ["LIBRARIAN"]},
+        "title": "A loan was marked lost",
+        "body": "{$note}",
+        "kind": "loans"
+      }}
+    ],
+    "ui": {"danger": true}
+  }
+]}

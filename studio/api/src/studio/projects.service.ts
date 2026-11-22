@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, NAMER_ENTRY, REPO, SITE_SPECS, SPECS, claudeChildEnv, claudeProblem } from './paths';
 import { parsePatches, refuseChange, writeBrief } from './brief-write';
 import { InterviewRuns } from './interview-runs';
+import { seededLogins, type Login } from './logins';
 import { PictureCache } from './pictures';
 import { PreviewService, previewHost } from './preview.service';
 import { killGroup, spawnGroup } from './proc';
@@ -69,6 +70,9 @@ export type ProjectView = {
   thumb: string | null;
   /** True while Studio is writing the interview's opening question or reading an answer. */
   thinking: boolean;
+  /** A website started from a URL, and its latest Explore job. Null on one started with the interview. */
+  source: { url: string } | null;
+  explore: { jobId: string; status: string } | null;
   /** What the AI has spent on the project so far (API-equivalent USD), from the interview on. */
   costUsd: number;
   accent: string; createdAt: string; updatedAt: string;
@@ -123,8 +127,10 @@ export class ProjectsService implements OnModuleInit {
     return this.prisma.brief.findFirst({ where: { projectId }, orderBy: { version: 'desc' } });
   }
 
-  /** The demo accounts of a generated app (its manifest's frontend.auth.demoAccounts). */
-  logins(slug: string): { label: string; email: string; password: string }[] {
+  /** The logins of a generated app: its seeded people; an older app that still has `frontend.auth.demoAccounts` keeps showing those. */
+  logins(slug: string): Login[] {
+    const seeded = seededLogins(slug);
+    if (seeded.length) return seeded;
     try {
       const m = JSON.parse(readFileSync(path.join(SPECS, slug, `${slug}.manifest.json`), 'utf8'));
       const list = m?.frontend?.auth?.demoAccounts;
@@ -143,7 +149,8 @@ export class ProjectsService implements OnModuleInit {
     const specs = jobs.filter((j) => j.kind === 'SPEC');
     const last = builds[0];
     const lastSpec = specs[0];
-    const newest = jobs[0];
+    // the look designed for the Brief says nothing about where the project is
+    const newest = jobs.find((j) => j.kind !== 'LOOK');
     const active = (j?: BuildJob) => !!j && (j.status === 'RUNNING' || j.status === 'QUEUED');
     const passed = builds.find((j) => j.status === 'PASSED');
     // Awake means the app answers on its port, not just that a build once passed.
@@ -152,11 +159,17 @@ export class ProjectsService implements OnModuleInit {
     // (Any version approved once was the rule here: the page then drew the brief as approved and offered nothing to approve, and the project
     // was stuck in drafting under the plan of the version before.)
     const briefApproved = !!brief?.approvedAt;
-    const briefReady = briefApproved || (!!brief && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief)));
+    const explores = jobs.filter((j) => j.kind === 'EXPLORE');
+    const sourceUrl = p.kind === 'SITE' ? (brief?.data as { source?: { url?: string } } | undefined)?.source?.url ?? null : null;
+    // a site that has been explored opens its Brief even with gaps: that page is where they get filled in
+    const explored = !!sourceUrl && explores.some((j) => j.status === 'PASSED') && !explores.some(active);
+    const briefReady = briefApproved || (sourceUrl ? explored : !!brief && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief)));
     // the newest job says where the project is: a spec run (and its review) or a build (and its preview)
     const status = p.archived ? 'ARCHIVED'
+      : explores.some(active) ? 'EXPLORING'
       : builds.some(active) ? 'BUILDING'
       : specs.some(active) ? 'SPECCING'
+      : sourceUrl && newest?.kind === 'EXPLORE' && newest.status !== 'PASSED' ? 'EXPLORE_FAILED'
       : newest?.kind === 'SPEC' && newest.briefVersion === brief?.version ? (newest.status === 'PASSED' ? 'SPEC_READY' : 'SPEC_FAILED')
       : last?.status === 'PASSED' && last.briefVersion === brief?.version ? (awake ? 'LIVE' : 'STOPPED')
       : last?.status === 'FAILED' && last.briefVersion === brief?.version ? 'FAILED'
@@ -176,19 +189,30 @@ export class ProjectsService implements OnModuleInit {
       preview: passed ? { webUrl: `http://${previewHost()}:${passed.webPort}`, awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug) } : null,
       thumb: thumb ? `/studio/projects/${p.slug}/thumb?v=${thumb.version}` : null,
       thinking: run === 'opening' || run === 'turn',   // an edit is read quietly: it asks nothing
+      source: sourceUrl ? { url: sourceUrl } : null,
+      explore: sourceUrl && explores[0] ? { jobId: explores[0].id, status: explores[0].status } : null,
       costUsd: cache?.costUsd ?? (await this.usage.totals([p.id])).get(p.id) ?? 0,
       accent: accentFor(p.slug), createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
     };
+  }
+
+  /** The working brief is open for review and not approved yet (the view's `briefReady`, without the jobs): when its look is worth making ahead of Approve. */
+  async briefOpen(p: ProjectRow) {
+    const brief = await this.latestBrief(p.id);
+    return !!brief && !brief.approvedAt && (p.kind === 'SITE' ? this.siteBriefReady(brief) : this.appBriefReady(brief));
   }
 
   private appBriefReady(row: BriefRow) {
     return briefReady(this.briefData(row));
   }
 
-  /** A website's score always comes from its brief as it is now, so it can't go stale when the scoring changes. */
+  /** The score always comes from the brief as it is now, so it can't go stale when the scoring changes. */
   private coverageOf(kind: string, brief: { coverage: number; data: unknown } | null) {
     if (!brief) return 0;
-    if (kind !== 'SITE') return brief.coverage;
+    if (kind !== 'SITE') {
+      const parsed = briefSchema.safeParse(brief.data);
+      return parsed.success ? coverage(parsed.data).total : brief.coverage;
+    }
     const parsed = siteBriefSchema.safeParse(brief.data);
     return parsed.success ? siteCoverage(parsed.data).total : brief.coverage;
   }
@@ -289,6 +313,39 @@ export class ProjectsService implements OnModuleInit {
     });
     if (named?.spend.length) await this.usage.record({ projectId: project.id, stage: 'INTERVIEW', label: 'Naming the project' }, named.spend).catch(() => undefined);
     return project;
+  }
+
+  /**
+   * A website from a URL: named from its hostname (the explore save sets the real name), its brief empty until the
+   * Explore job fills it. The permission is the person's own tick, checked by the caller.
+   */
+  async createFromUrl(user: AuthUser, url: URL, request: string, depth: unknown): Promise<ProjectRow> {
+    const words = url.hostname.toLowerCase().replace(/^www\./, '').split('.')[0].split(/[-_]/).filter(Boolean);
+    const name = words.map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Untitled site';
+    const line = request || url.toString();
+    // two projects started from one host at once can both find the same name free: the second just takes the next
+    for (let attempt = 0; ; attempt++) {
+      const slug = await this.freeSlug(name);
+      const brief = emptySiteBrief();
+      brief.site.name = name;
+      brief.site.slug = slug;
+      brief.source = { url: url.toString(), request, permission: { by: user.id, at: new Date().toISOString() }, design: 'follow', changes: [], exploredAt: '', skipped: [] };
+      if (DEPTHS.includes(depth as (typeof DEPTHS)[number])) {
+        brief.context.depth = depth as (typeof DEPTHS)[number];
+        brief.context.depthLocked = true;
+      }
+      try {
+        return await this.prisma.project.create({
+          data: {
+            slug, name, oneLiner: line, ownerId: user.id, kind: 'SITE',
+            briefs: { create: { version: 1, data: brief as unknown as Prisma.InputJsonValue, coverage: siteCoverage(brief).total } },
+            messages: { create: { role: 'PERSON', text: line } },
+          },
+        });
+      } catch (e) {
+        if (attempt >= 3 || (e as { code?: string }).code !== 'P2002') throw e;
+      }
+    }
   }
 
   /** A website's project: its brief is a site Brief, written by the site interview. */

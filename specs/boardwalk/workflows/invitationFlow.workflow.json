@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "invitationFlow", "label": "Invitation", "subject": "Invitation", "initial": "PENDING", "states": ["PENDING", "ACCEPTED", "REVOKED"], "final": ["ACCEPTED", "REVOKED"], "transitions": [
+  {"action": "accept", "label": "Accept", "from": ["PENDING"], "to": "ACCEPTED", "roles": "OWNER|MEMBER|GUEST"},
+  {"action": "revoke", "label": "Revoke", "from": ["PENDING"], "to": "REVOKED", "roles": "OWNER", "ui": {"confirm": "Revoke this invitation?", "danger": true}}
+]}

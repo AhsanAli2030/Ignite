@@ -1,0 +1,1469 @@
+{
+  "version": 2,
+  "app": {"name": "registerlink", "title": "RegisterLink", "description": "I'd like an app for my school: teachers take the register and post homework, parents see their own child's attendance and homework.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5588, "apiPort": 5589}},
+  "backend": {
+    "roles": [
+      {"name": "TEACHER", "label": "Teacher", "staff": true, "description": "Takes the register for their classes and posts homework"},
+      {"name": "PARENT", "label": "Parent", "staff": false, "description": "Sees attendance and homework for their own children only"}
+    ],
+    "scopes": [
+      {"role": "TEACHER", "principal": "Teacher", "userField": "user", "entities": [
+        {"entity": "SchoolClass", "via": "teacher"},
+        {"entity": "Attendance", "via": "markedBy"},
+        {"entity": "Homework", "via": "postedBy"},
+        {"entity": "Message", "via": "sentBy"}
+      ]},
+      {"role": "PARENT", "principal": "Parent", "userField": "user", "entities": [
+        {"entity": "Pupil", "via": "parent"},
+        {"entity": "Attendance", "through": "pupil"},
+        {"entity": "Message", "through": "pupil"},
+        {"entity": "MessageReceipt", "through": "message"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Teacher",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique"},
+        "api": {"list": "TEACHER|ADMIN", "detail": "TEACHER|ADMIN"},
+        "ui": {"list": ["fullName", "email"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Parent",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "TEACHER|ADMIN", "detail": "TEACHER|ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "SchoolClass",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "yearGroup": {"values": ["RECEPTION", "YEAR_1", "YEAR_2", "YEAR_3", "YEAR_4", "YEAR_5", "YEAR_6"]}, "academicYear": "string", "teacher": {
+          "relation": "Teacher",
+          "onDelete": "Restrict",
+          "inverse": "classes"
+        }},
+        "api": {"list": "TEACHER|PARENT|ADMIN", "detail": "TEACHER|PARENT|ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "detail": {"include": {"pupils": ["fullName"]}},
+        "ui": {"list": ["name", "yearGroup", "academicYear", "teacher"], "form": ["name", "yearGroup", "academicYear", "teacher"], "search": ["name"]}
+      },
+      {
+        "model": "Pupil",
+        "label": ["fullName"],
+        "fields": {"fullName": "string", "dateOfBirth": "date", "class": {"relation": "SchoolClass", "onDelete": "Restrict", "inverse": "pupils"}, "parentEmail": "email", "parent": {"relation": "Parent", "onDelete": "SetNull", "optional": true, "inverse": "children"}, "parentUser": {
+          "relation": "User",
+          "onDelete": "SetNull",
+          "optional": true
+        }},
+        "system": ["parent", "parentUser"],
+        "api": {"list": "TEACHER|PARENT|ADMIN", "detail": "TEACHER|PARENT|ADMIN", "create": "ADMIN", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["fullName", "class", "parentEmail"], "form": ["fullName", "dateOfBirth", "class", "parentEmail"], "search": ["fullName", "parentEmail"]}
+      },
+      {
+        "model": "Attendance",
+        "label": ["pupil", "date", "session"],
+        "fields": {"pupil": {"relation": "Pupil", "onDelete": "Restrict", "inverse": "marks"}, "date": "date=today", "session": {"values": ["MORNING", "AFTERNOON"]}, "mark": {"values": ["PRESENT", "LATE", "ABSENT", "AUTHORISED_ABSENCE"]}, "note": "string?", "markedBy": {"relation": "Teacher", "onDelete": "SetNull", "optional": true}, "correctedAt": "datetime?", "alertedAt": "datetime?", "alerted": "boolean=false"},
+        "system": ["markedBy", "correctedAt", "alertedAt", "alerted"],
+        "unique": [["pupil", "date", "session"]],
+        "indexes": [["date", "session"]],
+        "api": {"list": "TEACHER|PARENT|ADMIN", "detail": "TEACHER|PARENT|ADMIN", "create": "ADMIN", "update": "TEACHER|ADMIN"},
+        "ui": {"list": ["pupil", "date", "session", "mark", "note"], "form": ["pupil", "date", "session", "mark", "note"], "search": ["note"], "dateField": "date", "filters": {
+          "dateFrom": {"field": "date", "op": "gte"},
+          "dateTo": {"field": "date", "op": "lte"}
+        }}
+      },
+      {
+        "model": "Homework",
+        "label": ["title"],
+        "fields": {"title": "string", "class": {"relation": "SchoolClass", "onDelete": "Restrict", "inverse": "homework"}, "instructions": "text", "setOn": "date=today", "dueDate": "date", "attachment": "file?", "postedBy": {"relation": "Teacher", "onDelete": "SetNull", "optional": true}, "pastAt": "datetime?", "reminderSentAt": "datetime?"},
+        "system": ["postedBy", "pastAt", "reminderSentAt"],
+        "api": {"list": "TEACHER|PARENT|ADMIN", "detail": "TEACHER|PARENT|ADMIN", "create": "TEACHER|ADMIN", "update": "TEACHER|ADMIN"},
+        "invariants": [
+          {"test": {"$row.dueDate": {"gte": "$row.setOn"}}, "message": "Due date can't be before the day it is set"}
+        ],
+        "ui": {"list": ["title", "class", "setOn", "dueDate", "state"], "form": ["title", "class", "instructions", "dueDate", "attachment"], "search": ["title"], "dateField": "dueDate", "filters": {}}
+      },
+      {
+        "model": "Message",
+        "label": ["subject"],
+        "fields": {"subject": "string", "body": "text", "class": {"relation": "SchoolClass", "onDelete": "Restrict", "inverse": "messages"}, "pupil": {"relation": "Pupil", "onDelete": "SetNull", "optional": true}, "sentBy": {"relation": "Teacher", "onDelete": "SetNull", "optional": true}, "sentAt": "datetime=now"},
+        "system": ["sentBy", "sentAt"],
+        "api": {"list": "TEACHER|PARENT|ADMIN", "detail": "TEACHER|PARENT|ADMIN", "create": "TEACHER|ADMIN"},
+        "ui": {"list": ["subject", "class", "pupil", "sentAt"], "form": ["subject", "body", "class", "pupil"], "search": ["subject", "body"], "dateField": "sentAt"}
+      },
+      {
+        "model": "MessageReceipt",
+        "label": ["message", "pupil"],
+        "fields": {"message": {"relation": "Message", "onDelete": "Cascade", "inverse": "receipts"}, "pupil": {"relation": "Pupil", "onDelete": "Cascade", "inverse": "receipts"}, "seenAt": "datetime=now", "seenByEmail": "email?"},
+        "system": ["seenAt", "seenByEmail"],
+        "unique": [["message", "pupil"]],
+        "api": {"list": "TEACHER|PARENT|ADMIN", "detail": "TEACHER|PARENT|ADMIN", "create": "ADMIN"},
+        "ui": {"list": ["message", "pupil", "seenAt", "seenByEmail"], "search": ["seenByEmail"], "dateField": "seenAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "nunito", "mode": "light", "radius": "lg"},
+    "brand": {"name": "RegisterLink", "tagline": "Every child marked in, every parent in the loop", "logoIcon": "ClipboardCheck"},
+    "design": {
+      "colors": {"background": "#F6F4FB", "foreground": "#1B2A5C", "primary": "#1B2A5C", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#ECE8F6", "mutedForeground": "#4F5879", "accent": "#FFC82E", "border": "#D9D3EA", "dark": {
+        "background": "#111833",
+        "foreground": "#F3F4FA",
+        "primary": "#FFC82E",
+        "primaryForeground": "#1B2A5C",
+        "card": "#1A2245",
+        "muted": "#232D56",
+        "mutedForeground": "#B9BFD8",
+        "accent": "#FFC82E",
+        "border": "#34406E"
+      }},
+      "typography": {"heading": "oswald", "body": "nunito", "headingWeight": 600, "headingCase": "normal", "headingTracking": "normal", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"tiltButton": "inline-flex items-center rounded-full px-4 py-2 font-medium border border-border bg-card text-foreground transition-transform hover:-rotate-6 hover:-translate-y-1 hover:bg-primary hover:text-primary-foreground hover:shadow-[-6px_6px_0_0_currentColor]", "dashedPlate": "rounded-3xl border border-dashed border-border bg-card p-6", "solidPlate": "rounded-3xl border border-border bg-card p-6 shadow-sm", "colourRoom": "rounded-[2.5rem] bg-primary text-primary-foreground p-8 sm:p-12", "oatRoom": "rounded-[2.5rem] bg-muted text-foreground p-8 sm:p-12", "labelPlate": "inline-block uppercase tracking-[0.08em] text-xs font-medium text-muted-foreground", "ruledRow": "flex items-center justify-between gap-4 py-4 border-b border-dashed border-border", "figureLine": "text-4xl font-semibold tracking-tight text-foreground", "stampedCard": "rounded-3xl border border-border bg-card shadow-[0_1px_1px_rgba(0,0,0,0.1),inset_0_-1px_1px_rgba(0,0,0,0.04)]", "tagChip": "inline-flex rounded-full border border-border bg-muted px-3 py-0.5 text-xs font-medium text-foreground", "billboardTitle": "text-display font-semibold tracking-tight text-foreground", "quietNote": "text-sm text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-semibold text-primary",
+          "eyebrow": "text-sm font-semibold text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-medium text-foreground",
+          "control": "bg-card border border-border rounded-lg"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-3xl",
+          "title": "font-semibold tracking-tight",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-muted text-foreground"}},
+        "dataTable": {"variant": "grid", "parts": {
+          "row": "border-b border-border",
+          "head": "bg-muted text-foreground font-semibold text-sm",
+          "cell": "text-base"
+        }},
+        "tabs": {"variant": "segmented", "parts": {"tab": "font-semibold"}},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "rounded-xl border border-border bg-card",
+          "header": "font-semibold text-primary"
+        }},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "rounded-lg bg-primary text-primary-foreground",
+          "laneHead": "font-semibold text-primary"
+        }},
+        "thread": {"variant": "cards", "parts": {
+          "bubble": "rounded-2xl bg-card border border-border",
+          "time": "text-sm text-muted-foreground"
+        }},
+        "chart": {"variant": "bare", "parts": {"title": "text-sm text-muted-foreground", "plot": "text-primary"}},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-semibold tracking-tight text-foreground",
+          "label": "uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground font-semibold tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium text-[15px] hover:text-primary"}},
+        "accountMenu": {"variant": "icon", "face": "circle", "panel": "dropdown", "signedOut": "menu"},
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "text-foreground font-medium",
+          "panel": "bg-background text-foreground"
+        }},
+        "chat": {"variant": "rail", "parts": {
+          "bubble": "rounded-2xl bg-muted text-foreground",
+          "header": "font-semibold text-primary"
+        }},
+        "board": {"variant": "columns", "parts": {
+          "column": "rounded-2xl bg-muted",
+          "card": "rounded-xl bg-card border border-border shadow-sm"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "bg-primary", "group": "font-semibold text-primary"}},
+        "attachments": {"variant": "grid", "parts": {
+          "tile": "rounded-xl border border-border bg-card",
+          "name": "font-semibold text-foreground"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "rounded-2xl border border-border bg-card",
+          "groupLabel": "font-semibold text-primary"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "border-b border-border"}},
+        "tabBar": {"variant": "side", "parts": {"tab": "font-semibold text-foreground", "label": "text-xs"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10", "narrow": "max-w-3xl mx-auto px-5 sm:px-8 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "registerPage": "sign-up", "landing": {"TEACHER": "today-classes", "PARENT": "parent-feed", "ADMIN": "admin-home"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "icon", "icon": "Backpack", "panel": "dropdown", "signedOut": "menu"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-5 sm:px-8 py-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3", "children": [
+              {"el": "p", "class": "@quietNote", "text": "Registers, homework and notes home for our school's teachers and families."},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }},
+      "teach": {"layout": "account", "access": "TEACHER", "basePath": "/teach", "home": "today-classes", "menu": "teach", "chrome": {
+        "frame": "tabbar",
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "teach"},
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-5 sm:px-8 h-14", "children": [
+              {"el": "brand", "variant": "inline", "label": "Teaching"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "icon", "icon": "NotebookPen", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 sm:px-8 py-3 flex items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "@quietNote", "text": "Registers close at the end of each school day."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "family": {"layout": "account", "access": "PARENT", "basePath": "/family", "home": "parent-feed", "menu": "family", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "family"},
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-5 py-3", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "icon", "icon": "Backpack", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 py-3", "children": [
+            {"el": "p", "class": "@quietNote", "text": "Only your own children's registers and homework are shown here."}
+          ]}
+        ]
+      }},
+      "office": {"layout": "console", "access": "ADMIN", "basePath": "/office", "home": "admin-home", "menu": "office", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "office"},
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-5 py-3", "children": [
+              {"el": "brand", "variant": "inline", "label": "School office"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "icon", "icon": "KeyRound", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 py-3", "children": [
+            {"el": "p", "class": "@quietNote", "text": "RegisterLink · school office · registers close at the end of each school day"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "Backpack"},
+        {"label": "Join as a parent", "page": "sign-up", "icon": "Pencil"}
+      ],
+      "byRole": {"TEACHER": [{"label": "Notifications", "page": "teacher-notifications", "icon": "Bell"}], "PARENT": [{"label": "Notifications", "page": "parent-notifications", "icon": "Bell"}], "ADMIN": [{"label": "Notifications", "page": "admin-notifications", "icon": "Bell"}]}
+    }},
+    "footer": {"note": "© RegisterLink"},
+    "menus": {
+      "teach": [
+        {"label": "Teaching", "items": [
+          {"label": "Today", "page": "today-classes", "icon": "CalendarCheck"},
+          {"label": "Homework", "page": "homework-set", "icon": "BookOpenCheck"},
+          {"label": "Messages", "page": "messages", "icon": "MessageSquare"},
+          {"label": "Pupils", "page": "pupils", "icon": "Users"},
+          {"label": "Attendance", "page": "attendance-log", "icon": "ClipboardList"},
+          {"label": "You", "page": "teacher-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "family": [
+        {"label": "My children", "items": [
+          {"label": "Feed", "page": "parent-feed", "icon": "Rss"},
+          {"label": "Children", "page": "my-children", "icon": "Baby"},
+          {"label": "Homework", "page": "current-homework", "icon": "BookOpenCheck"},
+          {"label": "Messages", "page": "parent-messages", "icon": "MessageSquare"},
+          {"label": "You", "page": "parent-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "office": [
+        {"label": "School office", "items": [
+          {"label": "Overview", "page": "admin-home", "icon": "School"},
+          {"label": "Classes", "page": "admin-classes", "icon": "LibraryBig"},
+          {"label": "Pupils", "page": "admin-pupils", "icon": "Users"},
+          {"label": "Teachers", "page": "admin-teachers", "icon": "GraduationCap"},
+          {"label": "Parents", "page": "admin-parents", "icon": "HeartHandshake"},
+          {"label": "You", "page": "admin-profile", "icon": "IdCard"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"SchoolClass": {"name": "Class", "plural": "Classes", "icon": "LibraryBig"}, "Pupil": {"name": "Pupil", "plural": "Pupils", "icon": "Backpack"}, "Attendance": {"name": "Attendance mark", "plural": "Attendance marks", "icon": "ClipboardCheck"}, "Homework": {"name": "Homework", "plural": "Homework", "icon": "BookOpenCheck"}, "Message": {"name": "Message", "plural": "Messages", "icon": "MessageSquare"}, "MessageReceipt": {"name": "Message seen", "plural": "Messages seen", "icon": "CheckCheck"}, "Teacher": {"name": "Teacher", "plural": "Teachers", "icon": "GraduationCap"}, "Parent": {
+        "name": "Parent",
+        "plural": "Parents",
+        "icon": "HeartHandshake"
+      }},
+      "states": {"homeworkFlow": {
+        "CURRENT": {"text": "Current", "tone": "info", "icon": "BookOpen"},
+        "PAST": {"text": "Past homework", "tone": "muted", "icon": "Archive"}
+      }},
+      "enums": {
+        "Attendance.mark": {"PRESENT": {"text": "Present", "icon": "Check"}, "LATE": {"text": "Late", "icon": "Clock"}, "ABSENT": {"text": "Absent", "icon": "X"}, "AUTHORISED_ABSENCE": {"text": "Authorised absence", "icon": "FileCheck"}},
+        "Attendance.session": {"MORNING": {"text": "Morning", "icon": "Sunrise"}, "AFTERNOON": {"text": "Afternoon", "icon": "Sunset"}},
+        "SchoolClass.yearGroup": {"RECEPTION": {"text": "Reception"}, "YEAR_1": {"text": "Year 1"}, "YEAR_2": {"text": "Year 2"}, "YEAR_3": {"text": "Year 3"}, "YEAR_4": {"text": "Year 4"}, "YEAR_5": {"text": "Year 5"}, "YEAR_6": {"text": "Year 6"}}
+      },
+      "fields": {"Attendance.mark": "Mark", "Homework.dueDate": "Due date", "Homework.attachment": "Worksheet", "Pupil.parentEmail": "Parent email"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background text-foreground flex flex-col", "children": [
+          {"el": "div", "class": "max-w-xl w-full mx-auto px-5 sm:px-8 pt-8", "children": [{"el": "brand", "variant": "inline"}]},
+          {"el": "section", "class": "max-w-xl w-full mx-auto px-5 sm:px-8 py-12 sm:py-20 flex-1", "children": [
+            {"el": "use", "view": "registerSheet"},
+            {"el": "h1", "class": "@billboardTitle mt-6", "text": "Morning register's open."},
+            {"el": "use", "view": "highlighterSwipe"},
+            {"el": "p", "class": "text-lede text-muted-foreground mt-5", "text": "Teachers, sign in to mark your classes and set homework. Parents, sign in to see your child's attendance, homework and notes from school."},
+            {"el": "div", "class": "@solidPlate mt-10", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email address"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "w-full rounded-full bg-primary text-primary-foreground py-3 text-lg font-semibold mt-2", "text": "Sign in", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "p", "class": "mt-6 text-base text-muted-foreground", "children": [
+              "New parent at the school? ",
+              {"el": "a", "to": "sign-up", "class": "font-semibold text-foreground underline underline-offset-4", "text": "Set up your parent account"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background text-foreground", "children": [
+          {"el": "div", "class": "max-w-5xl mx-auto px-5 sm:px-8 pt-8", "children": [{"el": "brand", "variant": "inline"}]},
+          {"el": "section", "class": "max-w-5xl mx-auto px-5 sm:px-8 py-12 grid gap-10 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", "children": [
+            {"el": "div", "children": [
+              {"el": "h1", "class": "text-title font-semibold tracking-tight", "text": "Set up your parent account"},
+              {"el": "p", "class": "text-lede text-muted-foreground mt-3", "text": "Use the email address you gave the school office."},
+              {"el": "div", "class": "@solidPlate mt-8", "children": [
+                {"el": "p", "class": "text-base text-muted-foreground", "text": "Online sign-up is not open yet. The school office makes your account from the email address it holds for you, then you can sign in."},
+                {"el": "a", "to": "sign-in", "class": "mt-6 inline-flex items-center rounded-full bg-primary px-5 py-3 font-semibold text-primary-foreground", "text": "Go to sign in"}
+              ]},
+              {"el": "p", "class": "mt-6 text-base text-muted-foreground", "children": [
+                "Already have an account? ",
+                {"el": "a", "to": "sign-in", "class": "font-semibold text-foreground underline underline-offset-4", "text": "Sign in"}
+              ]}
+            ]},
+            {"el": "aside", "class": "@oatRoom self-start", "children": [
+              {"el": "h2", "class": "text-xl font-semibold", "text": "What happens next"},
+              {"el": "use", "view": "highlighterSwipe"},
+              {"el": "ul", "class": "mt-4 space-y-3 text-base", "children": [
+                {"el": "li", "text": "Your children appear when your email matches the one on their school record."},
+                {"el": "li", "text": "You'll see their attendance, current homework and messages from their teachers."},
+                {"el": "li", "text": "If a child is marked late or absent, you get an alert in your feed."}
+              ]},
+              {"el": "p", "class": "@quietNote mt-6", "text": "Teachers and office staff: your account is made by the school. Sign in with the details you were given."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "today-classes", "surface": "teach", "path": "/teach", "title": "Today's classes", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-col gap-10", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "pageHeader", "title": "Good morning, {$user.firstName}", "lead": "Two registers a day for each class. Tap a class to take it."},
+            {"el": "use", "view": "registerSheet"}
+          ]},
+          {"el": "figures", "variant": "ruled", "items": [
+            {"label": "Present today", "entity": "Attendance", "metric": "by.mark.PRESENT", "period": "today"},
+            {"label": "Absent today", "entity": "Attendance", "metric": "by.mark.ABSENT", "period": "today", "to": "attendance-log"},
+            {"label": "Late today", "entity": "Attendance", "metric": "by.mark.LATE", "period": "today"},
+            {"label": "Homework due", "entity": "Homework", "state": ["CURRENT"], "to": "homework-set"}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Your classes"},
+            {
+              "el": "each",
+              "source": {"entity": "SchoolClass", "sort": "name:asc", "limit": 20},
+              "as": "c",
+              "tag": "div",
+              "class": "grid gap-4 md:grid-cols-2",
+              "empty": [
+                {"el": "emptyState", "icon": "LibraryBig", "title": "No classes are linked to you yet", "text": "The school office assigns classes to teachers. Once they do, your registers appear here."}
+              ],
+              "children": [
+                {"el": "article", "class": "@stampedCard flex flex-col gap-4 p-6", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "a", "to": {"page": "class-detail", "params": {"id": "$c.id"}}, "class": "text-2xl font-semibold text-foreground", "text": "{$c.name}"},
+                    {"el": "span", "class": "@tagChip", "text": "{$c.yearGroup}"}
+                  ]},
+                  {"el": "a", "to": {"page": "class-register", "params": {"id": "$c.id"}, "query": {"session": "MORNING"}}, "class": "@ruledRow border-solid", "children": [
+                    {"el": "span", "class": "flex items-center gap-2 text-lg font-medium", "children": [{"el": "icon", "icon": "Sunrise"}, "Morning register"]},
+                    {"el": "span", "class": "flex items-center gap-1 font-semibold", "children": ["Take register", {"el": "icon", "icon": "ChevronRight"}]}
+                  ]},
+                  {"el": "a", "to": {"page": "class-register", "params": {"id": "$c.id"}, "query": {"session": "AFTERNOON"}}, "class": "@ruledRow border-solid", "children": [
+                    {"el": "span", "class": "flex items-center gap-2 text-lg font-medium", "children": [{"el": "icon", "icon": "Sunset"}, "Afternoon register"]},
+                    {"el": "span", "class": "flex items-center gap-1 font-semibold", "children": ["Take register", {"el": "icon", "icon": "ChevronRight"}]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "@oatRoom flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Absences over the last few weeks"},
+            {"el": "chart", "variant": "bare", "source": {"entity": "Attendance", "filter": {"where": {"mark": "ABSENT"}}, "limit": 100}, "field": "count", "date": "date", "by": "week", "periods": 8, "title": "Absent marks by week"}
+          ]}
+        ]}
+      ]},
+      {"id": "class-register", "surface": "teach", "path": "/teach/classes/[id]/register", "title": "Register · {$page.cls.name}", "roles": "TEACHER", "layout": "narrow", "query": {"session": {"of": "Attendance.session"}}, "load": {"cls": {"entity": "SchoolClass", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "div", "let": {"today": {"startOf": ["$now", "day"]}}, "class": "flex flex-col gap-8", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "pageHeader", "back": {"to": "today-classes", "label": "Today's classes"}, "title": "{$page.cls.name} register", "lead": "{$page.cls.yearGroup} · {$page.cls.academicYear}. Choose the session, then tap each child's mark."},
+            {"el": "use", "view": "registerSheet"}
+          ]},
+          {"el": "nav", "label": "Session", "class": "grid grid-cols-2 gap-3", "children": [
+            {"el": "a", "to": {"page": "class-register", "params": {"id": "$page.cls.id"}, "query": {"session": "MORNING"}}, "class": "flex items-center justify-center gap-2 rounded-2xl border border-border bg-card py-4 text-lg font-semibold", "classIf": [{"when": {"$query.session": "MORNING"}, "class": "bg-primary text-primary-foreground border-primary"}], "children": [
+              {"el": "icon", "icon": "Sunrise"},
+              "Morning"
+            ]},
+            {"el": "a", "to": {"page": "class-register", "params": {"id": "$page.cls.id"}, "query": {"session": "AFTERNOON"}}, "class": "flex items-center justify-center gap-2 rounded-2xl border border-border bg-card py-4 text-lg font-semibold", "classIf": [{"when": {"$query.session": "AFTERNOON"}, "class": "bg-primary text-primary-foreground border-primary"}], "children": [
+              {"el": "icon", "icon": "Sunset"},
+              "Afternoon"
+            ]}
+          ]},
+          {"el": "emptyState", "when": {"$query.session": {"isNull": true}}, "icon": "ClipboardCheck", "title": "Pick Morning or Afternoon to open the register", "text": "Each child gets one mark per session. You can change a mark again today if you tapped the wrong one."},
+          {"el": "section", "when": {"$query.session": {"isNull": false}}, "class": "flex flex-col", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Pupil", "filter": {"where": {"class": "$page.cls.id"}}, "sort": "fullName:asc", "limit": 60},
+              "as": "p",
+              "tag": "div",
+              "class": "flex flex-col border-t border-border",
+              "empty": [
+                {"el": "emptyState", "icon": "Backpack", "title": "No pupils in this class yet", "text": "The school office adds pupils to classes. Ask them to put the children on the roll."}
+              ],
+              "children": [
+                {"el": "div", "class": "flex flex-col gap-3 py-5 border-b border-border", "children": [
+                  {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                    {"el": "a", "to": {"page": "pupil-detail", "params": {"id": "$p.id"}}, "class": "text-xl font-semibold text-foreground", "text": "{$p.fullName}"},
+                    {
+                      "el": "each",
+                      "source": {"entity": "Attendance", "filter": {"where": {"pupil": "$p.id", "session": "$query.session"}}, "range": {"days": 1}, "limit": 1},
+                      "live": 20,
+                      "as": "a",
+                      "tag": "div",
+                      "empty": [
+                        {"el": "span", "class": "rounded-full bg-accent px-3 py-1 text-sm font-semibold text-foreground", "text": "Not marked"}
+                      ],
+                      "children": [
+                        {"el": "span", "class": "@tagChip", "classIf": [{"when": {"$a.mark": ["ABSENT", "LATE"]}, "class": "bg-accent border-accent"}], "text": "{$a.mark}"}
+                      ]
+                    }
+                  ]},
+                  {"el": "form", "action": {"procedure": "markAttendance"}, "initial": {"pupil": "$p.id", "session": "$query.session", "date": "$today"}, "class": "flex flex-col gap-3", "children": [
+                    {"el": "choice", "name": "mark", "as": "m", "class": "grid grid-cols-2 sm:grid-cols-4 gap-2", "option": {
+                      "class": "flex min-h-12 items-center justify-center rounded-xl border border-border bg-card px-3 py-3 text-base font-semibold aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:border-primary",
+                      "children": ["{$m.label}"]
+                    }},
+                    {"el": "error"},
+                    {"el": "button", "action": "submit", "class": "self-start rounded-full bg-primary px-5 py-2 font-semibold text-primary-foreground", "text": "Save mark for {$p.fullName}", "pendingText": "Saving…"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "p", "class": "@quietNote", "text": "Absent and Late marks alert the child's parent straight away. A mark changed later the same day sends them a short correction; after today, marks are locked."}
+          ]}
+        ]}
+      ]},
+      {"id": "classes", "surface": "teach", "path": "/teach/classes", "title": "Classes", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your classes", "lead": "Open a class to see its pupils, take its register or post homework.", "children": [{"el": "use", "view": "registerSheet"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "SchoolClass", "sort": "name:asc"},
+          "as": "c",
+          "caption": "Classes",
+          "search": true,
+          "filters": ["yearGroup"],
+          "columns": [
+            {"label": "Class", "value": "{$c.name}", "sort": "name"},
+            {"label": "Year group", "value": "{$c.yearGroup}", "sort": "yearGroup"},
+            {"label": "Academic year", "value": "{$c.academicYear}", "hide": "sm"},
+            {"label": "Teacher", "value": "{$c.teacher}", "hide": "md"}
+          ],
+          "to": {"page": "class-detail", "params": {"id": "$c.id"}},
+          "pageSize": 25,
+          "empty": "No classes are set up for you yet. Ask the school office to add you as a class teacher."
+        }
+      ]},
+      {"id": "class-detail", "surface": "teach", "path": "/teach/classes/[id]", "title": "{$page.c.name}", "roles": "TEACHER", "layout": "wide", "load": {"c": {"entity": "SchoolClass", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "classes", "label": "All classes"}, "title": "{$page.c.name}", "lead": "{$page.c.yearGroup} · {$page.c.academicYear}", "children": [{"el": "use", "view": "registerSheet"}]},
+        {"el": "section", "class": "@stampedCard p-6 sm:p-8 grid gap-6", "children": [
+          {"el": "facts", "record": "$page.c", "fields": ["yearGroup", "academicYear", "teacher"]},
+          {"el": "div", "class": "flex flex-wrap gap-3 pt-4 border-t border-border", "children": [
+            {"el": "a", "to": {"page": "class-register", "params": {"id": "$page.c.id"}}, "class": "inline-flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-5 py-3 text-lg font-semibold", "children": [{"el": "icon", "icon": "ClipboardCheck"}, "Take the register"]},
+            {"el": "a", "to": "homework-new", "class": "inline-flex items-center gap-2 rounded-full border border-border bg-card px-5 py-3 text-lg font-medium", "children": [{"el": "icon", "icon": "BookOpenCheck"}, "Post homework"]},
+            {"el": "a", "to": "message-new", "class": "inline-flex items-center gap-2 rounded-full border border-border bg-card px-5 py-3 text-lg font-medium", "children": [{"el": "icon", "icon": "MessageSquare"}, "Write to the class"]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-4", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Pupils in {$page.c.name}"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Pupil", "filter": {"where": {"class": "$page.c.id"}}, "sort": "fullName:asc", "limit": 100},
+            "as": "p",
+            "caption": "Pupils",
+            "columns": [
+              {"label": "Pupil", "value": "{$p.fullName}"},
+              {"label": "Date of birth", "value": "{date:$p.dateOfBirth}", "hide": "sm"},
+              {"label": "Parent email", "value": "{$p.parentEmail}", "hide": "md"}
+            ],
+            "to": {"page": "pupil-detail", "params": {"id": "$p.id"}},
+            "empty": "No pupils are on this class list yet. The school office adds them."
+          }
+        ]}
+      ]},
+      {"id": "pupils", "surface": "teach", "path": "/teach/pupils", "title": "Pupils", "roles": "TEACHER", "layout": "wide", "query": {"class": "string"}, "view": [
+        {"el": "div", "class": "flex flex-col gap-6", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "pageHeader", "title": "Pupils", "lead": "The children in your classes. Open one for their attendance history."},
+            {"el": "use", "view": "registerSheet"}
+          ]},
+          {"el": "nav", "label": "Filter by class", "class": "flex flex-wrap gap-2", "children": [
+            {
+              "el": "a",
+              "to": "pupils",
+              "exact": true,
+              "class": "@tagChip px-4 py-1.5 text-sm",
+              "classIf": [
+                {"when": {"$query.class": {"isNull": true}}, "class": "bg-primary text-primary-foreground border-primary"}
+              ],
+              "text": "All classes"
+            },
+            {"el": "each", "source": {"entity": "SchoolClass", "sort": "name:asc", "limit": 20}, "as": "c", "children": [
+              {
+                "el": "a",
+                "to": {"page": "pupils", "query": {"class": "$c.id"}},
+                "class": "@tagChip px-4 py-1.5 text-sm",
+                "classIf": [
+                  {"when": {"$query.class": "$c.id"}, "class": "bg-primary text-primary-foreground border-primary"}
+                ],
+                "text": "{$c.name}"
+              }
+            ]}
+          ]},
+          {
+            "el": "dataTable",
+            "when": {"$query.class": {"isNull": true}},
+            "variant": "grid",
+            "source": {"entity": "Pupil", "sort": "fullName:asc"},
+            "as": "p",
+            "search": true,
+            "pageSize": 25,
+            "caption": "Pupils in your classes",
+            "columns": [
+              {"label": "Name", "value": "{$p.fullName}", "sort": "fullName"},
+              {"label": "Class", "value": "{$p.class}"},
+              {"label": "Parent email", "value": "{$p.parentEmail}", "hide": "sm"}
+            ],
+            "to": {"page": "pupil-detail", "params": {"id": "$p.id"}},
+            "empty": "No pupils yet. The school office adds children to your classes."
+          },
+          {
+            "el": "dataTable",
+            "when": {"$query.class": {"isNull": false}},
+            "variant": "grid",
+            "source": {"entity": "Pupil", "filter": {"where": {"class": "$query.class"}}, "sort": "fullName:asc"},
+            "as": "p",
+            "search": true,
+            "pageSize": 25,
+            "caption": "Pupils in this class",
+            "columns": [
+              {"label": "Name", "value": "{$p.fullName}", "sort": "fullName"},
+              {"label": "Class", "value": "{$p.class}"},
+              {"label": "Parent email", "value": "{$p.parentEmail}", "hide": "sm"}
+            ],
+            "to": {"page": "pupil-detail", "params": {"id": "$p.id"}},
+            "empty": "No pupils in this class. Choose All classes to see everyone."
+          }
+        ]}
+      ]},
+      {"id": "pupil-detail", "surface": "teach", "path": "/teach/pupils/[id]", "title": "{$page.p.fullName}", "roles": "TEACHER", "layout": "wide", "load": {"p": {"entity": "Pupil", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "pupils", "label": "All pupils"}, "title": "{$page.p.fullName}", "lead": "{$page.p.class}", "children": [{"el": "use", "view": "registerSheet"}]},
+        {"el": "section", "class": "@stampedCard p-6 sm:p-8", "children": [
+          {"el": "facts", "record": "$page.p", "fields": ["dateOfBirth", "class", "parentEmail"]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-4", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Recent marks"},
+          {"el": "p", "class": "@quietNote", "text": "Newest first. Open a mark to see its note or a same-day correction."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Attendance", "filter": {"where": {"pupil": "$page.p.id"}}, "sort": "date:desc", "limit": 30},
+            "as": "a",
+            "caption": "Attendance marks",
+            "columns": [
+              {"label": "Date", "value": "{date:$a.date}"},
+              {"label": "Session", "value": "{$a.session}"},
+              {"label": "Mark", "value": "{$a.mark}"},
+              {"label": "Note", "value": "{$a.note}", "hide": "sm"}
+            ],
+            "to": {"page": "attendance-detail", "params": {"id": "$a.id"}},
+            "empty": "No marks yet. They appear here once the register is taken."
+          }
+        ]}
+      ]},
+      {"id": "attendance-log", "surface": "teach", "path": "/teach/attendance", "title": "Attendance history", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Attendance history", "lead": "Every mark from your classes, newest first. Open one to see its note and any same-day correction.", "children": [{"el": "use", "view": "registerSheet"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Attendance", "sort": "date:desc"},
+          "as": "a",
+          "caption": "Attendance marks",
+          "columns": [
+            {"label": "Pupil", "value": "{$a.pupil}"},
+            {"label": "Date", "value": "{date:$a.date}", "sort": "date"},
+            {"label": "Session", "value": "{$a.session}"},
+            {"label": "Mark", "value": "{$a.mark}"},
+            {"label": "Note", "value": "{$a.note}", "hide": "md"}
+          ],
+          "to": {"page": "attendance-detail", "params": {"id": "$a.id"}},
+          "search": true,
+          "filters": ["mark", "session"],
+          "pageSize": 25,
+          "empty": "No marks yet. Take today's register and they will appear here."
+        }
+      ]},
+      {"id": "attendance-detail", "surface": "teach", "path": "/teach/attendance/[id]", "title": "Attendance mark", "roles": "TEACHER", "layout": "narrow", "load": {"a": {"entity": "Attendance", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "article", "class": "@solidPlate flex flex-col gap-6", "children": [
+          {"el": "pageHeader", "back": {"to": "attendance-log", "label": "Attendance history"}, "title": "{$page.a.pupil}", "lead": "{date:$page.a.date} · {$page.a.session}"},
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {
+              "el": "span",
+              "class": "text-title font-semibold",
+              "classIf": [{"when": {"$page.a.mark": ["ABSENT", "LATE"]}, "class": "bg-accent px-2 rounded-md"}],
+              "text": "{$page.a.mark}"
+            }
+          ]},
+          {"el": "facts", "variant": "list", "items": [
+            {"label": "Pupil", "value": "{$page.a.pupil}", "icon": "Backpack"},
+            {"label": "Date", "value": "{date:$page.a.date}", "icon": "Calendar"},
+            {"label": "Session", "value": "{$page.a.session}", "icon": "Clock"},
+            {"label": "Note", "value": "{$page.a.note}", "icon": "StickyNote"},
+            {"label": "Marked by", "value": "{$page.a.markedBy}", "icon": "GraduationCap"}
+          ]},
+          {"el": "div", "when": {"$page.a.alerted": true}, "class": "rounded-2xl bg-accent px-4 py-3 text-foreground", "children": [
+            {"el": "p", "class": "font-semibold", "text": "The parent was alerted {datetime:$page.a.alertedAt}"}
+          ]},
+          {"el": "p", "when": {"$page.a.alerted": false}, "class": "@quietNote", "text": "No alert went to the parent for this mark."},
+          {"el": "p", "when": {"$page.a.correctedAt": {"isNull": false}}, "class": "@quietNote", "text": "Corrected {datetime:$page.a.correctedAt}."},
+          {"el": "section", "class": "flex flex-col gap-3 border-t border-border pt-6", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "Change this mark"},
+            {"el": "p", "class": "@quietNote", "text": "Changes are accepted on the day the mark was taken only. If the parent was alerted, they get a short correction in their feed."},
+            {
+              "el": "form",
+              "action": {"procedure": "markAttendance"},
+              "initial": {"pupil": "$page.a.pupil", "date": "$page.a.date", "session": "$page.a.session", "mark": "$page.a.mark", "note": "$page.a.note"},
+              "class": "flex flex-col gap-3",
+              "children": [
+                {"el": "choice", "name": "mark", "as": "m", "class": "grid grid-cols-2 gap-2", "option": {
+                  "class": "flex min-h-12 items-center justify-center rounded-xl border border-border bg-card px-3 py-3 font-semibold aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:border-primary",
+                  "children": ["{$m.label}"]
+                }},
+                {"el": "field", "name": "note", "label": "Note", "hint": "Optional, for example why the child was late."},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "self-start rounded-full bg-primary px-5 py-2 font-semibold text-primary-foreground", "text": "Save the new mark", "pendingText": "Saving…"}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "weekly-attendance", "surface": "teach", "path": "/teach/weekly", "title": "Weekly attendance", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Weekly attendance", "lead": "The last seven days of register marks for your classes. Absences and late marks come first."},
+        {"el": "use", "view": "registerSheet"},
+        {"el": "figures", "items": [
+          {"label": "Absent this week", "entity": "Attendance", "metric": "by.mark.ABSENT", "period": "7d"},
+          {"label": "Late this week", "entity": "Attendance", "metric": "by.mark.LATE", "period": "7d"},
+          {"label": "Present this week", "entity": "Attendance", "metric": "by.mark.PRESENT", "period": "7d"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Missed sessions"},
+          {"el": "use", "view": "highlighterSwipe"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Attendance", "filter": {"where": {"mark": "ABSENT"}}, "range": {"days": 7, "from": "today"}, "sort": "date:desc"},
+            "as": "a",
+            "columns": [
+              {"label": "Pupil", "value": "{$a.pupil}"},
+              {"label": "Date", "value": "{date:$a.date}"},
+              {"label": "Session", "value": "{$a.session}"},
+              {"label": "Note", "value": "{$a.note}", "hide": "sm"}
+            ],
+            "to": {"page": "attendance-detail", "params": {"id": "$a.id"}},
+            "empty": "No absences in the last week. Every child was in.",
+            "caption": "Absences"
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Every mark this week"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Attendance", "sort": "date:desc"},
+            "as": "a",
+            "columns": [
+              {"label": "Pupil", "value": "{$a.pupil}", "sort": "pupil"},
+              {"label": "Date", "value": "{date:$a.date}", "sort": "date"},
+              {"label": "Session", "value": "{$a.session}"},
+              {"label": "Mark", "value": "{$a.mark}"}
+            ],
+            "filters": ["mark", "session"],
+            "search": true,
+            "pageSize": 25,
+            "to": {"page": "attendance-detail", "params": {"id": "$a.id"}},
+            "empty": "No marks yet. Take a register from Today to start the week.",
+            "caption": "Attendance marks"
+          }
+        ]}
+      ]},
+      {"id": "homework-set", "surface": "teach", "path": "/teach/homework", "title": "Homework", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Homework", "lead": "What your classes have been set. Parents see it the moment you post it.", "actions": [{"label": "Post homework", "to": "homework-new", "icon": "Plus"}], "children": [{"el": "use", "view": "registerSheet"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Homework", "sort": "setOn:desc"},
+          "as": "h",
+          "caption": "Homework",
+          "columns": [
+            {"label": "Title", "value": "{$h.title}"},
+            {"label": "Class", "value": "{$h.class}"},
+            {"label": "Set on", "value": "{date:$h.setOn}", "hide": "sm", "sort": "setOn"},
+            {"label": "Due", "value": "{date:$h.dueDate}", "sort": "dueDate"},
+            {"label": "State", "status": "$h.state"}
+          ],
+          "to": {"page": "homework-detail", "params": {"id": "$h.id"}},
+          "search": true,
+          "filters": ["state"],
+          "pageSize": 25,
+          "empty": "No homework set yet. Post the first piece and parents will see it straight away."
+        }
+      ]},
+      {"id": "homework-new", "surface": "teach", "path": "/teach/homework/new", "title": "Post homework", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Post homework", "back": {"to": "homework-set", "label": "All homework"}},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2 @solidPlate", "children": [
+            {"el": "form", "action": {"procedure": "postHomework"}, "fields": ["title", "class", "instructions", "dueDate"], "submit": "Post to parents", "onDone": {"to": "homework-set"}}
+          ]},
+          {"el": "aside", "class": "@oatRoom", "children": [
+            {"el": "h2", "class": "text-lg font-semibold", "text": "What happens next"},
+            {"el": "p", "class": "mt-3", "text": "Parents of the class see it in their feed straight away, with its due date. There are no drafts."},
+            {"el": "p", "class": "mt-3", "text": "The day before it is due, parents get a reminder. After the due date it moves to past homework by itself."}
+          ]}
+        ]}
+      ]},
+      {"id": "homework-detail", "surface": "teach", "path": "/teach/homework/[id]", "title": "{$page.h.title}", "roles": "TEACHER", "layout": "wide", "load": {"h": {"entity": "Homework", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "homework-set", "label": "All homework"}, "title": "{$page.h.title}", "lead": "Due {date:$page.h.dueDate}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.h.state", "size": "lg"}]}
+        ]},
+        {"el": "section", "class": "@stampedCard p-6 sm:p-8 grid gap-6", "children": [
+          {"el": "facts", "record": "$page.h", "fields": ["class", "setOn", "dueDate", "postedBy"]},
+          {"el": "div", "class": "pt-4 border-t border-border grid gap-2", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Instructions"},
+            {"el": "prose", "value": "{$page.h.instructions}", "variant": "compact"}
+          ]},
+          {"el": "div", "class": "pt-4 border-t border-border", "children": [
+            {"el": "fileInput", "record": "$page.h", "field": "attachment", "readOnly": true, "label": "Worksheet"}
+          ]},
+          {"el": "div", "class": "pt-4 border-t border-border flex flex-wrap items-center gap-4", "when": {"$page.h.state": "CURRENT"}, "children": [
+            {"el": "button", "action": {"transition": "homeworkFlow.markPast", "record": "$page.h"}, "text": "Move to past homework", "pendingText": "Moving…"},
+            {"el": "p", "class": "@quietNote", "text": "It moves there by itself once the due date passes."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-3", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "h", "workflow": "homeworkFlow"}}
+        ]}
+      ]},
+      {"id": "messages", "surface": "teach", "path": "/teach/messages", "title": "Messages", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Messages", "lead": "Notes you have sent to parents, newest first.", "actions": [{"label": "Write a message", "to": "message-new", "icon": "PenLine"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Message", "sort": "sentAt:desc"},
+          "as": "m",
+          "columns": [
+            {"label": "Subject", "value": "{$m.subject}"},
+            {"label": "Class", "value": "{$m.class}"},
+            {"label": "To", "value": "{$m.pupil}", "hide": "sm"},
+            {"label": "Sent", "value": "{datetime:$m.sentAt}", "sort": "sentAt"}
+          ],
+          "search": true,
+          "pageSize": 25,
+          "to": {"page": "message-detail", "params": {"id": "$m.id"}},
+          "empty": "No messages yet. Write one to tell a class's parents what's coming up.",
+          "caption": "Messages"
+        }
+      ]},
+      {"id": "message-new", "surface": "teach", "path": "/teach/messages/new", "title": "Write a message", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Write a message", "back": {"to": "messages", "label": "All messages"}},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2 @solidPlate", "children": [
+            {
+              "el": "form",
+              "action": {"procedure": "sendMessage"},
+              "fields": [
+                "subject",
+                "body",
+                "class",
+                {"name": "pupil", "hint": "Leave empty to write to every parent in the class."}
+              ],
+              "submit": "Send to parents",
+              "onDone": {"to": "messages", "toast": "Message sent"}
+            }
+          ]},
+          {"el": "aside", "class": "@oatRoom space-y-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "What happens next"},
+            {"el": "p", "text": "Parents get it in their feed and as a notification at once."},
+            {"el": "p", "text": "They can tap Seen, but cannot reply. You can check who has seen it."},
+            {"el": "p", "class": "@quietNote", "text": "Needed: a subject, the message and the class."}
+          ]}
+        ]}
+      ]},
+      {"id": "message-detail", "surface": "teach", "path": "/teach/messages/[id]", "title": "{$page.m.subject}", "roles": "TEACHER", "layout": "narrow", "load": {"m": {"entity": "Message", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "article", "class": "@solidPlate flex flex-col gap-6", "children": [
+          {"el": "pageHeader", "back": {"to": "messages", "label": "Messages"}, "title": "{$page.m.subject}", "lead": "Sent {datetime:$page.m.sentAt}"},
+          {"el": "facts", "variant": "list", "items": [
+            {"label": "Class", "value": "{$page.m.class}", "icon": "LibraryBig"},
+            {"label": "Pupil", "value": "{$page.m.pupil}", "icon": "Backpack"},
+            {"label": "Sent by", "value": "{$page.m.sentBy}", "icon": "GraduationCap"}
+          ]},
+          {"el": "p", "when": {"$page.m.pupil": {"isNull": true}}, "class": "@quietNote", "text": "Sent to the parents of the whole class."},
+          {"el": "prose", "record": "$page.m", "field": "body", "variant": "article"},
+          {"el": "a", "to": "message-seen", "class": "self-start inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2 font-semibold text-primary-foreground", "children": [{"el": "icon", "icon": "CheckCheck"}, "Who has seen it"]}
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-3", "children": [
+          {"el": "h2", "class": "text-lg font-semibold", "text": "Seen so far"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "MessageReceipt", "filter": {"where": {"message": "$page.m.id"}}, "sort": "seenAt:desc", "limit": 100},
+            "as": "r",
+            "columns": [
+              {"label": "Pupil", "value": "{$r.pupil}"},
+              {"label": "Seen by", "value": "{$r.seenByEmail}", "hide": "sm"},
+              {"label": "Seen", "value": "{datetime:$r.seenAt}", "align": "end"}
+            ],
+            "to": {"page": "receipt-detail", "params": {"id": "$r.id"}},
+            "empty": "No parent has tapped Seen yet. Parents see the message in their feed straight away."
+          }
+        ]}
+      ]},
+      {"id": "message-seen", "surface": "teach", "path": "/teach/seen", "title": "Who has seen it", "roles": "TEACHER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Who has seen it", "lead": "Each Seen tap from a parent, newest first. A pupil missing here has not been seen yet.", "children": [{"el": "use", "view": "registerSheet"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "MessageReceipt", "sort": "seenAt:desc"},
+          "as": "r",
+          "caption": "Seen receipts",
+          "columns": [
+            {"label": "Message", "value": "{$r.message}"},
+            {"label": "Pupil", "value": "{$r.pupil}"},
+            {"label": "Seen", "value": "{datetime:$r.seenAt}", "sort": "seenAt"},
+            {"label": "Seen by", "value": "{$r.seenByEmail}", "hide": "md"}
+          ],
+          "to": {"page": "receipt-detail", "params": {"id": "$r.id"}},
+          "search": true,
+          "pageSize": 25,
+          "empty": "No parent has tapped Seen yet. Send a message and check back here."
+        }
+      ]},
+      {"id": "receipt-detail", "surface": "teach", "path": "/teach/seen/[id]", "title": "Seen receipt", "roles": "TEACHER", "layout": "narrow", "load": {"r": {"entity": "MessageReceipt", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "message-seen", "label": "Who has seen it"}, "title": "Seen by {$page.r.pupil}'s parent", "lead": "{datetime:$page.r.seenAt}", "icon": "CheckCheck"},
+        {"el": "section", "class": "@stampedCard p-6 sm:p-8 grid gap-6", "children": [
+          {"el": "facts", "record": "$page.r", "fields": ["message", "pupil", "seenAt", "seenByEmail"]},
+          {"el": "div", "class": "pt-4 border-t border-border", "children": [
+            {"el": "a", "to": {"page": "message-detail", "params": {"id": "$page.r.message.id"}}, "class": "inline-flex items-center gap-2 rounded-full border border-border bg-card px-5 py-3 text-lg font-medium", "children": [{"el": "icon", "icon": "MessageSquare"}, "Read the message"]}
+          ]}
+        ]}
+      ]},
+      {"id": "teacher-notifications", "surface": "teach", "path": "/teach/notifications", "title": "Notifications", "roles": "TEACHER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "teacher-profile", "surface": "teach", "path": "/teach/profile", "title": "Your details", "roles": "TEACHER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name, email and password."},
+        {"el": "dl", "class": "@solidPlate", "children": [
+          {"el": "dt", "class": "@labelPlate", "text": "Name"},
+          {"el": "dd", "class": "@ruledRow", "text": "{$user.fullName}"},
+          {"el": "dt", "class": "@labelPlate", "text": "Email"},
+          {"el": "dd", "class": "@ruledRow", "text": "{$user.email}"}
+        ]}
+      ]},
+      {"id": "parent-feed", "surface": "family", "path": "/family", "title": "Feed", "roles": "PARENT", "layout": "narrow", "query": {"child": "string"}, "load": {"child": {"entity": "Pupil", "by": {"id": "$query.child"}}}, "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+          {"el": "pageHeader", "title": "Your children's feed", "lead": "Homework, register alerts and notes from the teacher, newest first."},
+          {"el": "use", "view": "registerSheet"}
+        ]},
+        {"el": "nav", "label": "Choose a child", "class": "flex flex-wrap gap-2 mt-2", "children": [
+          {
+            "el": "a",
+            "to": "parent-feed",
+            "exact": true,
+            "class": "rounded-full border border-border px-4 py-2 text-base font-medium text-foreground",
+            "classIf": [
+              {"when": {"$query.child": {"isNull": true}}, "class": "bg-primary text-primary-foreground border-primary"}
+            ],
+            "text": "Both / all"
+          },
+          {"el": "each", "source": {"entity": "Pupil", "sort": "fullName:asc", "limit": 10}, "as": "p", "children": [
+            {
+              "el": "a",
+              "to": {"page": "parent-feed", "query": {"child": "$p.id"}},
+              "class": "rounded-full border border-border bg-card px-4 py-2 text-base font-medium text-foreground",
+              "classIf": [
+                {"when": {"$query.child": "$p.id"}, "class": "bg-primary text-primary-foreground border-primary"}
+              ],
+              "text": "{$p.fullName}"
+            }
+          ]}
+        ]},
+        {"el": "figures", "class": "mt-8", "items": [
+          {"label": "Homework to do", "entity": "Homework", "state": ["CURRENT"], "to": "current-homework"},
+          {"label": "Absent, last 30 days", "entity": "Attendance", "metric": "by.mark.ABSENT", "period": "30d"},
+          {"label": "Late, last 30 days", "entity": "Attendance", "metric": "by.mark.LATE", "period": "30d"},
+          {"label": "Notes this week", "entity": "Message", "period": "7d", "to": "parent-messages"}
+        ]},
+        {"el": "chart", "class": "mt-6", "type": "donut", "source": {"entity": "Attendance", "limit": 100}, "group": "mark", "title": "How the register has marked them"},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Alerts and homework"},
+            {"el": "use", "view": "highlighterSwipe"}
+          ]},
+          {"el": "p", "class": "@quietNote mt-1", "text": "An absence or late mark shows here as soon as the teacher takes the register, along with any correction made the same day."},
+          {"el": "notificationCenter", "class": "mt-4", "title": "What's happened", "group": "day", "limit": 20}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "From the teacher"},
+          {"el": "p", "class": "@quietNote mt-1", "text": "Tap Seen so the teacher knows it reached you. Messages can't be replied to here."},
+          {"el": "div", "when": {"$query.child": {"isNull": false}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-2",
+              "source": {"entity": "Message", "filter": {"where": {"class": "$page.child.class"}}, "sort": "sentAt:desc", "limit": 30},
+              "as": "m",
+              "live": 60,
+              "empty": [
+                {"el": "emptyState", "icon": "MessageSquare", "title": "No messages yet", "text": "When the teacher writes to the class, it appears here."}
+              ],
+              "children": [{"el": "use", "view": "familyMessageRow", "with": {"m": "$m", "c": "$page.child"}}]
+            }
+          ]},
+          {"el": "div", "when": {"$query.child": {"isNull": true}}, "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Pupil", "sort": "fullName:asc", "limit": 10},
+              "as": "c",
+              "empty": [
+                {"el": "emptyState", "icon": "Backpack", "title": "No children linked yet", "text": "Ask the school office to check the email they hold for you matches this account."}
+              ],
+              "children": [
+                {"el": "div", "class": "mt-6", "children": [
+                  {"el": "h3", "class": "@labelPlate", "text": "{$c.fullName} · {$c.class}"},
+                  {
+                    "el": "each",
+                    "tag": "div",
+                    "source": {"entity": "Message", "filter": {"where": {"class": "$c.class"}}, "sort": "sentAt:desc", "limit": 10},
+                    "as": "m",
+                    "live": 60,
+                    "empty": [
+                      {"el": "p", "class": "@quietNote py-4", "text": "Nothing from {$c.fullName}'s teacher yet."}
+                    ],
+                    "children": [{"el": "use", "view": "familyMessageRow", "with": {"m": "$m", "c": "$c"}}]
+                  }
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-children", "surface": "family", "path": "/family/children", "title": "My children", "roles": "PARENT", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+          {"el": "pageHeader", "title": "My children", "lead": "Each child's class, how the register looks lately, and the homework they have on now."},
+          {"el": "use", "view": "registerSheet"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Pupil", "sort": "fullName:asc", "limit": 10},
+          "as": "c",
+          "class": "mt-8 flex flex-col gap-6",
+          "empty": [
+            {"el": "emptyState", "icon": "Backpack", "title": "No children linked to your email yet", "text": "Ask the school office to check the parent email they hold for your child, then sign in again.", "variant": "card"}
+          ],
+          "children": [
+            {"el": "article", "class": "@stampedCard p-6", "children": [
+              {"el": "a", "to": {"page": "child-detail", "params": {"id": "$c.id"}}, "class": "flex items-center justify-between gap-4", "children": [
+                {"el": "span", "class": "flex flex-col", "children": [
+                  {"el": "strong", "class": "text-title font-semibold text-foreground", "text": "{$c.fullName}"},
+                  {"el": "span", "class": "@quietNote", "text": "{$c.class}"}
+                ]},
+                {"el": "icon", "icon": "ChevronRight"}
+              ]},
+              {"el": "p", "class": "@labelPlate mt-6", "text": "Register, last 30 days"},
+              {"el": "dl", "class": "mt-2 grid grid-cols-3 border-y border-border", "children": [
+                {"el": "div", "class": "py-3 pr-3 border-r border-border", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Present"},
+                  {"el": "dd", "class": "@figureLine", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "Attendance",
+                      "filter": {"where": {"pupil": "$c.id", "mark": "PRESENT"}},
+                      "period": "30d"
+                    }}
+                  ]}
+                ]},
+                {"el": "div", "class": "py-3 px-3 border-r border-border", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Late"},
+                  {"el": "dd", "class": "@figureLine", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "Attendance",
+                      "filter": {"where": {"pupil": "$c.id", "mark": "LATE"}},
+                      "period": "30d"
+                    }}
+                  ]}
+                ]},
+                {"el": "div", "class": "py-3 pl-3", "children": [
+                  {"el": "dt", "class": "@quietNote", "text": "Absent"},
+                  {"el": "dd", "class": "@figureLine", "children": [
+                    {"el": "stat", "source": {
+                      "entity": "Attendance",
+                      "filter": {"where": {"pupil": "$c.id", "mark": "ABSENT"}},
+                      "period": "30d"
+                    }}
+                  ]}
+                ]}
+              ]},
+              {"el": "p", "class": "@labelPlate mt-6", "text": "Homework on now"},
+              {
+                "el": "each",
+                "source": {"entity": "Homework", "filter": {"state": ["CURRENT"], "where": {"class": "$c.class"}}, "sort": "dueDate:asc", "limit": 5},
+                "as": "h",
+                "tag": "ul",
+                "class": "mt-1",
+                "empty": [
+                  {"el": "p", "class": "@quietNote py-3", "text": "Nothing set right now. New homework shows up in your feed the moment it is posted."}
+                ],
+                "children": [
+                  {"el": "li", "class": "border-b border-border last:border-b-0", "children": [
+                    {"el": "a", "to": {"page": "homework-view", "params": {"id": "$h.id"}}, "class": "flex items-center justify-between gap-4 py-3", "children": [
+                      {"el": "span", "class": "font-medium text-foreground", "text": "{$h.title}"},
+                      {"el": "span", "class": "@tagChip", "text": "Due {date:$h.dueDate}"}
+                    ]}
+                  ]}
+                ]
+              }
+            ]}
+          ]
+        }
+      ]},
+      {"id": "child-detail", "surface": "family", "path": "/family/children/[id]", "title": "{$page.child.fullName}", "roles": "PARENT", "layout": "narrow", "load": {"child": {"entity": "Pupil", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-children", "label": "My children"}, "title": "{$page.child.fullName}", "lead": "{$page.child.class}"},
+        {"el": "facts", "record": "$page.child", "fields": ["class", "dateOfBirth"], "class": "mt-2"},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "h2", "class": "text-title font-semibold text-foreground", "text": "Recent sessions"},
+            {"el": "use", "view": "highlighterSwipe"}
+          ]},
+          {"el": "p", "class": "@quietNote mt-1", "text": "Morning and afternoon marks from the class register, newest first. A mark changed on the day shows when it was corrected."},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Attendance", "filter": {"where": {"pupil": "$page.child.id"}}, "sort": "date:desc", "limit": 40},
+            "as": "a",
+            "caption": "Attendance marks",
+            "columns": [
+              {"label": "Date", "value": "{date:$a.date}"},
+              {"label": "Session", "value": "{$a.session}"},
+              {"label": "Mark", "value": "{$a.mark}"},
+              {"label": "Note", "value": "{$a.note}", "hide": "sm"},
+              {"label": "Corrected", "value": "{datetime:$a.correctedAt}", "hide": "md"}
+            ],
+            "empty": "No marks yet. They appear here as soon as the teacher takes the register."
+          }
+        ]},
+        {"el": "section", "class": "mt-10 @oatRoom", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Homework for {$page.child.class}"},
+          {
+            "el": "each",
+            "source": {"entity": "Homework", "filter": {"state": ["CURRENT"], "where": {"class": "$page.child.class"}}, "sort": "dueDate:asc", "limit": 10},
+            "as": "h",
+            "tag": "ul",
+            "class": "mt-4",
+            "empty": [{"el": "p", "class": "@quietNote", "text": "No homework on right now."}],
+            "children": [
+              {"el": "li", "class": "border-b border-border last:border-b-0", "children": [
+                {"el": "a", "to": {"page": "homework-view", "params": {"id": "$h.id"}}, "class": "flex items-center justify-between gap-4 py-3", "children": [
+                  {"el": "span", "class": "font-medium", "text": "{$h.title}"},
+                  {"el": "span", "class": "@tagChip", "text": "Due {date:$h.dueDate}"}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "past-homework", "class": "mt-4 inline-block underline", "text": "See past homework"}
+        ]}
+      ]},
+      {"id": "current-homework", "surface": "family", "path": "/family/homework", "title": "Homework", "roles": "PARENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Homework", "lead": "What your children have to do, and when it is due.", "actions": [{"label": "Past homework", "to": "past-homework", "icon": "Archive", "variant": "outline"}], "children": [
+          {"el": "use", "view": "registerSheet"}
+        ]},
+        {
+          "el": "each",
+          "tag": "ul",
+          "source": {"entity": "Homework", "filter": {"state": ["CURRENT"]}, "sort": "setOn:desc", "limit": 50},
+          "as": "h",
+          "children": [
+            {"el": "li", "class": "@ruledRow", "children": [
+              {"el": "a", "to": {"page": "homework-view", "params": {"id": "$h.id"}}, "class": "flex flex-col gap-1", "children": [
+                {"el": "strong", "class": "text-lg text-foreground", "text": "{$h.title}"},
+                {"el": "span", "class": "@quietNote", "text": "{$h.class} · set {date:$h.setOn}"}
+              ]},
+              {"el": "span", "class": "@tagChip", "text": "Due {date:$h.dueDate}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "BookOpenCheck", "title": "No homework right now", "text": "New homework shows here the moment a teacher posts it.", "action": {"label": "See past homework", "to": "past-homework"}}
+          ]
+        }
+      ]},
+      {"id": "past-homework", "surface": "family", "path": "/family/homework/past", "title": "Past homework", "roles": "PARENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Past homework", "lead": "Homework whose due date has gone by.", "back": {"to": "current-homework", "label": "Current homework"}},
+        {
+          "el": "each",
+          "tag": "ul",
+          "source": {"entity": "Homework", "filter": {"state": ["PAST"]}, "sort": "dueDate:desc", "limit": 100},
+          "as": "h",
+          "children": [
+            {"el": "li", "class": "@ruledRow", "children": [
+              {"el": "a", "to": {"page": "homework-view", "params": {"id": "$h.id"}}, "class": "flex flex-col gap-1", "children": [
+                {"el": "strong", "class": "text-foreground", "text": "{$h.title}"},
+                {"el": "span", "class": "@quietNote", "text": "{$h.class}"}
+              ]},
+              {"el": "span", "class": "@quietNote", "text": "Was due {date:$h.dueDate}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "Archive", "title": "Nothing here yet", "text": "Homework moves here after its due date. Check current homework for what is set now.", "action": {"label": "Current homework", "to": "current-homework"}}
+          ]
+        }
+      ]},
+      {"id": "homework-view", "surface": "family", "path": "/family/homework/[id]", "title": "{$page.hw.title}", "roles": "PARENT", "layout": "narrow", "load": {"hw": {"entity": "Homework", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "current-homework", "label": "All homework"}, "eyebrow": "{$page.hw.class}", "title": "{$page.hw.title}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.hw.state", "audience": "customer"}]}
+        ]},
+        {"el": "div", "class": "mt-4 flex items-baseline gap-3 border-y border-border py-4", "children": [
+          {"el": "span", "class": "@labelPlate", "text": "Due"},
+          {"el": "span", "class": "@figureLine", "text": "{date:$page.hw.dueDate}"},
+          {"el": "span", "class": "@quietNote", "text": "set {date:$page.hw.setOn}"}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "What to do"},
+          {"el": "prose", "value": "{$page.hw.instructions}", "class": "mt-3 text-lede"}
+        ]},
+        {"el": "section", "class": "mt-10 @solidPlate", "children": [
+          {"el": "h2", "class": "font-semibold text-foreground", "text": "Worksheet"},
+          {"el": "p", "class": "@quietNote", "text": "Download it to print at home or open it on the phone.", "when": {"$page.hw.attachment": {"isNull": false}}},
+          {"el": "p", "class": "@quietNote", "text": "No worksheet with this one: the instructions above are all your child needs.", "when": {"$page.hw.attachment": {"isNull": true}}},
+          {"el": "fileInput", "record": "$page.hw", "field": "attachment", "readOnly": true, "variant": "button", "class": "mt-3", "when": {"$page.hw.attachment": {"isNull": false}}}
+        ]}
+      ]},
+      {"id": "parent-messages", "surface": "family", "path": "/family/messages", "title": "Messages", "roles": "PARENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Messages", "lead": "Notes from your children's teachers, newest first. Open one to tap Seen."},
+        {
+          "el": "each",
+          "tag": "ul",
+          "source": {"entity": "Message", "sort": "sentAt:desc", "limit": 50},
+          "live": 60,
+          "as": "m",
+          "children": [
+            {"el": "li", "class": "@ruledRow", "children": [
+              {"el": "a", "to": {"page": "parent-message", "params": {"id": "$m.id"}}, "class": "flex flex-col gap-1", "children": [
+                {"el": "strong", "class": "text-lg text-foreground", "text": "{$m.subject}"},
+                {"el": "span", "class": "@quietNote", "text": "{$m.class} · {relative:$m.sentAt}"}
+              ]},
+              {"el": "span", "class": "@tagChip", "when": {"$m.pupil": {"isNull": false}}, "text": "About {$m.pupil}"},
+              {"el": "span", "class": "@tagChip", "when": {"$m.pupil": {"isNull": true}}, "text": "Whole class"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "MessageSquare", "title": "No messages yet", "text": "When a teacher writes to you, it appears here and in your feed.", "action": {"label": "Back to the feed", "to": "parent-feed"}}
+          ]
+        }
+      ]},
+      {"id": "parent-message", "surface": "family", "path": "/family/messages/[id]", "title": "{$page.msg.subject}", "roles": "PARENT", "layout": "narrow", "load": {"msg": {"entity": "Message", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "parent-messages", "label": "All messages"}, "eyebrow": "From {$page.msg.sentBy} · {datetime:$page.msg.sentAt}", "title": "{$page.msg.subject}"},
+        {"el": "p", "class": "@tagChip mt-2", "text": "For {$page.msg.pupil}", "when": {"$page.msg.pupil": {"isNull": false}}},
+        {"el": "p", "class": "@tagChip mt-2", "text": "For the whole of {$page.msg.class}", "when": {"$page.msg.pupil": {"isNull": true}}},
+        {"el": "prose", "value": "{$page.msg.body}", "class": "mt-6 text-lede"},
+        {"el": "section", "class": "mt-10 border-t border-border pt-6", "children": [
+          {"el": "h2", "class": "font-semibold text-foreground", "text": "Let the teacher know you've read it"},
+          {"el": "p", "class": "@quietNote mt-1", "text": "Tapping Seen tells the teacher this message reached you. Messages can't be replied to here."},
+          {"el": "form", "class": "mt-4", "action": {"procedure": "markSeen"}, "initial": {"message": "$page.msg.id", "pupil": "$page.msg.pupil"}, "submit": "Seen", "when": {"$page.msg.pupil": {"isNull": false}}},
+          {"el": "form", "class": "mt-4", "action": {"procedure": "markSeen"}, "initial": {"message": "$page.msg.id"}, "fields": [{"name": "pupil", "label": "Which of your children is this for?", "where": {"class": "$page.msg.class"}}], "submit": "Seen", "when": {
+            "$page.msg.pupil": {"isNull": true}
+          }},
+          {"el": "each", "source": {"entity": "MessageReceipt", "filter": {"where": {"message": "$page.msg.id"}}, "limit": 10}, "as": "r", "tag": "ul", "class": "mt-6", "children": [
+            {"el": "li", "class": "flex items-center gap-2 border-b border-border py-3", "children": [
+              {"el": "icon", "icon": "CheckCheck"},
+              {"el": "span", "text": "Seen for {$r.pupil} · {datetime:$r.seenAt}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "parent-notifications", "surface": "family", "path": "/family/notifications", "title": "Notifications", "roles": "PARENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "parent-profile", "surface": "family", "path": "/family/profile", "title": "Your details", "roles": "PARENT", "layout": "narrow", "load": {"me": {"principal": "Parent"}}, "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name, email and phone. Keep your email the one the school holds, so your children stay linked."},
+        {"el": "block", "block": {
+          "type": "record",
+          "record": "me",
+          "sections": [{"title": "You", "icon": "IdCard", "fields": ["fullName", "email", "phone"]}]
+        }}
+      ]},
+      {"id": "admin-home", "surface": "office", "path": "/office", "title": "School office", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Today at school", "lead": "Marks coming in from the classrooms, and the roll that still needs tidying.", "actions": [
+          {"label": "Add a pupil", "to": "admin-pupil-new", "icon": "UserPlus"},
+          {"label": "Add a class", "to": "admin-class-new", "icon": "LibraryBig", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Absent today", "entity": "Attendance", "metric": "by.mark.ABSENT", "period": "today", "to": "admin-pupils"},
+          {"label": "Late today", "entity": "Attendance", "metric": "by.mark.LATE", "period": "today"},
+          {"label": "Marks taken today", "entity": "Attendance", "period": "today"},
+          {"label": "Pupils on roll", "entity": "Pupil", "to": "admin-pupils"}
+        ]},
+        {"el": "chart", "variant": "bare", "source": {"entity": "Attendance", "filter": {"where": {"mark": "ABSENT"}}, "limit": 100}, "field": "count", "date": "date", "by": "day", "periods": 14, "title": "Absences, last two weeks", "compare": true},
+        {"el": "section", "class": "mt-10 grid gap-8 lg:grid-cols-2", "children": [
+          {"el": "div", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "Today's register, as it comes in"},
+              {"el": "use", "view": "highlighterSwipe"}
+            ]},
+            {"el": "p", "class": "@quietNote mt-1", "text": "Every mark teachers have taken today, newest first. A class missing from here has not been registered yet."},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-4",
+              "source": {"entity": "Attendance", "range": {"days": 1}, "sort": "date:desc", "limit": 50},
+              "live": 30,
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "ClipboardList", "title": "No marks yet today", "text": "Registers usually arrive by 9:15. Check the classes list to see who to nudge.", "action": {"label": "Open classes", "to": "admin-classes"}}
+              ],
+              "children": [
+                {"el": "li", "class": "@ruledRow", "classIf": [{"when": {"$a.mark": ["ABSENT", "LATE"]}, "class": "bg-accent/30 px-3"}], "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "font-semibold text-lg", "text": "{$a.pupil}"},
+                    {"el": "p", "class": "@quietNote", "text": "{$a.session}"}
+                  ]},
+                  {"el": "span", "class": "@tagChip", "text": "{$a.mark}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold", "text": "Pupils with no parent sign-in"},
+            {"el": "p", "class": "@quietNote mt-1", "text": "These children's parents have not joined yet, so they get no alerts. Check the email on file is right."},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "Pupil", "filter": {"where": {"parent": null}}, "sort": "fullName:asc", "limit": 50},
+              "as": "p",
+              "columns": [
+                {"label": "Pupil", "value": "{$p.fullName}"},
+                {"label": "Class", "value": "{$p.class}"},
+                {"label": "Parent email", "value": "{$p.parentEmail}", "hide": "sm"}
+              ],
+              "to": {"page": "admin-pupil-edit", "params": {"id": "$p.id"}},
+              "empty": "Every pupil has a parent signed in."
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title font-semibold", "text": "Classes"},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "SchoolClass", "sort": "name:asc", "limit": 50},
+            "as": "c",
+            "columns": [
+              {"label": "Class", "value": "{$c.name}"},
+              {"label": "Year group", "value": "{$c.yearGroup}"},
+              {"label": "Teacher", "value": "{$c.teacher}", "hide": "sm"}
+            ],
+            "to": {"page": "admin-class-edit", "params": {"id": "$c.id"}},
+            "empty": "No classes yet. Add one to start taking registers."
+          }
+        ]}
+      ]},
+      {"id": "admin-classes", "surface": "office", "path": "/office/classes", "title": "Classes", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every class and its teacher", "actions": [{"label": "New school class", "to": "admin-class-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "SchoolClass",
+          "search": true,
+          "empty": "No classes yet. Add the first one.",
+          "facets": ["yearGroup"]
+        }}
+      ]},
+      {"id": "admin-class-new", "surface": "office", "path": "/office/classes/new", "title": "New class", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "admin-classes", "label": "Classes"}, "lead": "Set up a class and give it a teacher"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up a class and give it a teacher"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "SchoolClass",
+              "mode": "create",
+              "fields": ["name", "yearGroup", "academicYear", "teacher"],
+              "onSuccess": {"page": "admin-classes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-class-edit", "surface": "office", "path": "/office/classes/[id]", "title": "Edit {$page.c.name}", "roles": "ADMIN", "layout": "wide", "load": {"c": {"entity": "SchoolClass", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-classes", "label": "All classes"}, "title": "{$page.c.name}", "lead": "{$page.c.yearGroup} · {$page.c.academicYear}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 @solidPlate", "children": [
+            {"el": "form", "edit": "$page.c", "columns": 2, "fields": ["name", "yearGroup", "academicYear", "teacher"], "submit": "Save class", "onDone": {"to": "admin-classes", "toast": "Saved {$result.name}"}}
+          ]},
+          {"el": "aside", "class": "@oatRoom", "children": [
+            {"el": "h2", "class": "font-semibold text-lg", "text": "What changes"},
+            {"el": "p", "class": "mt-2", "text": "The teacher you choose here takes this class's register and posts its homework from their phone."},
+            {"el": "p", "class": "mt-3 @quietNote", "text": "Pupils stay in the class; marks already taken keep their date."}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-pupils", "surface": "office", "path": "/office/pupils", "title": "Pupils", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The whole school roll", "actions": [{"label": "New pupil", "to": "admin-pupil-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Pupil",
+          "search": true,
+          "empty": "No pupils yet. Add the first one."
+        }}
+      ]},
+      {"id": "admin-pupil-new", "surface": "office", "path": "/office/pupils/new", "title": "New pupil", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "admin-pupils", "label": "Pupils"}, "lead": "Add a child and the parent email that links them"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a child and the parent email that links them"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Pupil",
+              "mode": "create",
+              "fields": ["fullName", "dateOfBirth", "class", "parentEmail"],
+              "onSuccess": {"page": "admin-pupils"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-pupil-edit", "surface": "office", "path": "/office/pupils/[id]", "title": "Edit {$page.p.fullName}", "roles": "ADMIN", "layout": "wide", "load": {"p": {"entity": "Pupil", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-pupils", "label": "All pupils"}, "title": "{$page.p.fullName}", "lead": "{$page.p.class}"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-3", "children": [
+          {"el": "div", "class": "lg:col-span-2 @solidPlate", "children": [
+            {
+              "el": "form",
+              "edit": "$page.p",
+              "columns": 2,
+              "fields": [
+                "fullName",
+                "dateOfBirth",
+                "class",
+                {"name": "parentEmail", "hint": "The address the parent signs in with."}
+              ],
+              "submit": "Save pupil",
+              "onDone": {"to": "admin-pupils", "toast": "Saved {$result.fullName}"}
+            }
+          ]},
+          {"el": "aside", "class": "@oatRoom", "children": [
+            {"el": "h2", "class": "font-semibold text-lg", "text": "Parent email matters"},
+            {"el": "p", "class": "mt-2", "text": "This child appears in the feed of whoever joins with this email. Absence and late alerts go there too."},
+            {"el": "p", "class": "mt-3 @quietNote", "text": "Moving a child to another class moves their homework and messages with it from now on."}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-teachers", "surface": "office", "path": "/office/teachers", "title": "Teachers", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who takes registers"},
+        {"el": "block", "block": {"type": "table", "entity": "Teacher", "search": true, "empty": "No teachers yet."}}
+      ]},
+      {"id": "admin-parents", "surface": "office", "path": "/office/parents", "title": "Parents", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Parents with an account"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Parent",
+          "search": true,
+          "empty": "No parents have signed up yet."
+        }}
+      ]},
+      {"id": "admin-profile", "surface": "office", "path": "/office/profile", "title": "Your details", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name and sign-in email for the school office."},
+        {"el": "dl", "class": "@solidPlate", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Name"},
+            {"el": "dd", "text": "{$user.fullName}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Email"},
+            {"el": "dd", "text": "{$user.email}"}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-notifications", "surface": "office", "path": "/office/notifications", "title": "Notifications", "roles": "ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]}
+    ],
+    "views": {
+      "registerSheet": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 16, "y": 10, "width": 64, "height": 76, "rx": 10, "fill": "card", "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 44, "y1": 30, "x2": 68, "y2": 30, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 44, "y1": 48, "x2": 68, "y2": 48, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 44, "y1": 66, "x2": 68, "y2": 66, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "polyline", "points": "26,30 31,36 38,24", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "polyline", "points": "26,48 31,54 38,42", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "rect", "x": 24, "y": 60, "width": 16, "height": 12, "rx": 3, "fill": "mark", "opacity": 0.8}
+        ]}
+      ],
+      "highlighterSwipe": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 8, "y": 38, "width": 80, "height": 22, "rx": 8, "fill": "mark", "opacity": 0.85},
+          {"kind": "line", "x1": 14, "y1": 74, "x2": 82, "y2": 74, "stroke": "foreground", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "familyMessageRow": {"params": {"m": {}, "c": {}}, "children": [
+        {"el": "article", "class": "@ruledRow items-start", "children": [
+          {"el": "div", "class": "flex flex-col gap-1 min-w-0", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "{relative:$m.sentAt} · {$m.class}"},
+            {"el": "h3", "class": "text-lg font-semibold text-foreground", "text": "{$m.subject}"},
+            {"el": "p", "class": "text-base text-foreground line-clamp-3", "text": "{$m.body}"},
+            {"el": "a", "class": "text-sm font-medium text-primary underline underline-offset-4", "to": {"page": "parent-message", "params": {"id": "$m.id"}}, "text": "Read the whole message"}
+          ]},
+          {"el": "form", "class": "shrink-0", "action": {"procedure": "markSeen"}, "initial": {"message": "$m", "pupil": "$c"}, "submit": "Seen", "onDone": {"toast": "Thanks — the teacher can see you've read it"}}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-5 sm:px-8 py-20", "children": [
+        {"el": "use", "view": "registerSheet"},
+        {"el": "h1", "class": "@billboardTitle mt-6", "text": "This page isn't on the register"},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-4", "text": "The link may be old, or the page has moved. Sign in and you'll land on your own classes or your child's feed."},
+        {"el": "a", "to": "sign-in", "class": "mt-8 inline-flex items-center rounded-full bg-primary text-primary-foreground px-6 py-3 font-semibold", "text": "Go to sign in"}
+      ]}
+    ]
+  }
+}

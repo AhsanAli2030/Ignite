@@ -1,0 +1,543 @@
+{
+  "gaps": [
+    {
+      "need": "Test C5: Maya has a booked Standard ride with a fare of £10.90 (1090 pence). Priya changes Standard's price per km from £1.20 to £2.00.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Daniel has signed up as a driver and uploaded a licence. He submits his application with his name and car but no plate.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: The owner has switched off the XL ride type. Maya tries to book XL.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Daniel holds pending offers for two rides, one from Maya and one from Leo. He accepts Maya's ride and then tries to accept Leo's.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C51: Standard's price per km is £1.20. Daniel, a driver, tries to change it to £5.00.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C52: Standard's price per km is £1.20 and its commission is 20%. Priya tries to set the price per km to -£1.00, and separately to set the commission to 101%.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C54: Two rides are Completed with fares £10.90 and £5.00, one ride is Cancelled with a £3.00 fee recorded, and one is No driver found. Priya opens Rides and earnings.",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 61,
+    "failed": 2,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 29
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1428
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 20
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 51
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 55
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 787
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 435
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 60
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 86
+      },
+      {
+        "id": "DP1",
+        "name": "dispatch: the nearest free provider is offered first, and one far away is not",
+        "ok": true,
+        "ms": 731
+      },
+      {
+        "id": "DP2",
+        "name": "dispatch: an offer runs out, and taking it then is refused",
+        "ok": true,
+        "ms": 474
+      },
+      {
+        "id": "DP3",
+        "name": "dispatch: a provider cannot take an offer made to someone else",
+        "ok": true,
+        "ms": 706
+      },
+      {
+        "id": "DP4",
+        "name": "dispatch: pressing accept twice at once takes the request once",
+        "ok": true,
+        "ms": 513
+      },
+      {
+        "id": "DP5",
+        "name": "dispatch: only the people on a request can see where the provider is",
+        "ok": true,
+        "ms": 633
+      },
+      {
+        "id": "DP7",
+        "name": "dispatch: a provider deciding on one offer is not asked about another",
+        "ok": true,
+        "ms": 707
+      },
+      {
+        "id": "DP8",
+        "name": "dispatch: the demo account of a provider can really take a job",
+        "ok": true,
+        "ms": 296
+      },
+      {
+        "id": "DP6",
+        "name": "dispatch: a request nobody takes ends by itself",
+        "ok": true,
+        "ms": 332
+      },
+      {
+        "id": "C1",
+        "name": "Quote shown without booking creates no ride",
+        "ok": true,
+        "ms": 183
+      },
+      {
+        "id": "C2",
+        "name": "Booking records the quoted fare and state Finding a driver",
+        "ok": true,
+        "ms": 229
+      },
+      {
+        "id": "C3",
+        "name": "Minimum fare applies to a very short trip",
+        "ok": true,
+        "ms": 231
+      },
+      {
+        "id": "C4",
+        "name": "Fare comes from the server's price, not the client",
+        "ok": true,
+        "ms": 230
+      },
+      {
+        "id": "C6",
+        "name": "Pending driver can't go online",
+        "ok": true,
+        "ms": 211
+      },
+      {
+        "id": "C7",
+        "name": "Pending driver gets no offers",
+        "ok": true,
+        "ms": 457
+      },
+      {
+        "id": "C8",
+        "name": "Approved driver can go online",
+        "ok": true,
+        "ms": 224
+      },
+      {
+        "id": "C12",
+        "name": "Approving without a ride type is refused",
+        "ok": true,
+        "ms": 212
+      },
+      {
+        "id": "C13",
+        "name": "Second active ride refused",
+        "ok": true,
+        "ms": 245
+      },
+      {
+        "id": "C14",
+        "name": "Booking without a drop-off is refused",
+        "ok": true,
+        "ms": 199
+      },
+      {
+        "id": "C15",
+        "name": "Drop-off same as pickup is refused",
+        "ok": true,
+        "ms": 216
+      },
+      {
+        "id": "C19",
+        "name": "Nearest driver in first radius gets the offer; farther one doesn't yet",
+        "ok": true,
+        "ms": 859
+      },
+      {
+        "id": "C20",
+        "name": "Search widens to reach a driver outside the first radius",
+        "ok": true,
+        "ms": 543
+      },
+      {
+        "id": "C21",
+        "name": "Only eligible driver is offered the ride",
+        "ok": true,
+        "ms": 1627
+      },
+      {
+        "id": "C22",
+        "name": "Declined offer is recorded and the other driver holds an offer",
+        "ok": true,
+        "ms": 786
+      },
+      {
+        "id": "C23",
+        "name": "Unanswered offer expires and the other driver holds an offer",
+        "ok": false,
+        "ms": 1576,
+        "error": "step 16 $os.total: expected 1, got 0"
+      },
+      {
+        "id": "C24",
+        "name": "A declined driver is not offered the ride again",
+        "ok": true,
+        "ms": 620
+      },
+      {
+        "id": "C25",
+        "name": "Accepting an expired offer is refused",
+        "ok": true,
+        "ms": 839
+      },
+      {
+        "id": "C26",
+        "name": "Second driver can't accept after the first did",
+        "ok": true,
+        "ms": 993
+      },
+      {
+        "id": "C27",
+        "name": "Accepting after the rider cancelled is refused",
+        "ok": true,
+        "ms": 587
+      },
+      {
+        "id": "C28",
+        "name": "Accepted ride shows the driver and car to the rider",
+        "ok": true,
+        "ms": 739
+      },
+      {
+        "id": "C29",
+        "name": "Rider's map follows the driver's latest position",
+        "ok": true,
+        "ms": 536
+      },
+      {
+        "id": "C31",
+        "name": "Full trip lifecycle",
+        "ok": true,
+        "ms": 616
+      },
+      {
+        "id": "C32",
+        "name": "Driver can't complete a ride that hasn't started",
+        "ok": true,
+        "ms": 574
+      },
+      {
+        "id": "C33",
+        "name": "A different driver can't mark the ride arrived",
+        "ok": true,
+        "ms": 854
+      },
+      {
+        "id": "C34",
+        "name": "Cancelling while finding a driver has no fee and frees the rider",
+        "ok": true,
+        "ms": 239
+      },
+      {
+        "id": "C35",
+        "name": "Cancelling before the driver arrives is free and frees the driver",
+        "ok": true,
+        "ms": 574
+      },
+      {
+        "id": "C36",
+        "name": "Cancel 4 minutes after arrival is free",
+        "ok": true,
+        "ms": 586
+      },
+      {
+        "id": "C37",
+        "name": "Cancel exactly 5 minutes after arrival is free",
+        "ok": true,
+        "ms": 592
+      },
+      {
+        "id": "C38",
+        "name": "Cancel 6 minutes after arrival costs the fee, not counted as fare or earnings",
+        "ok": false,
+        "ms": 574,
+        "error": "step 12 $row.cancelFeeCents: expected 300, got 0"
+      },
+      {
+        "id": "C39",
+        "name": "Rider can't cancel a ride on the trip",
+        "ok": true,
+        "ms": 572
+      },
+      {
+        "id": "C40",
+        "name": "Completing records commission, earnings and frees the driver",
+        "ok": true,
+        "ms": 615
+      },
+      {
+        "id": "C42",
+        "name": "Driver can't make it: ride goes back to searching without that driver",
+        "ok": true,
+        "ms": 929
+      },
+      {
+        "id": "C43",
+        "name": "Driver can't bail out mid-trip",
+        "ok": true,
+        "ms": 570
+      },
+      {
+        "id": "C44",
+        "name": "Search runs out: No driver found and rider is free",
+        "ok": true,
+        "ms": 533
+      },
+      {
+        "id": "C45",
+        "name": "Rider can book again after a completed ride",
+        "ok": true,
+        "ms": 599
+      },
+      {
+        "id": "C46",
+        "name": "Completed ride can't be cancelled",
+        "ok": true,
+        "ms": 621
+      },
+      {
+        "id": "C47",
+        "name": "A rider can't open another rider's ride",
+        "ok": true,
+        "ms": 400
+      },
+      {
+        "id": "C48",
+        "name": "A driver can't open another's ride; offers carry no rider name",
+        "ok": true,
+        "ms": 710
+      },
+      {
+        "id": "C49",
+        "name": "Admin approves a driver with a ride type",
+        "ok": true,
+        "ms": 202
+      },
+      {
+        "id": "C50",
+        "name": "A driver can't approve another driver",
+        "ok": true,
+        "ms": 419
+      },
+      {
+        "id": "C53",
+        "name": "Driver with an active ride can't go offline",
+        "ok": true,
+        "ms": 522
+      },
+      {
+        "id": "C9",
+        "name": "Submitting documents without a licence is refused",
+        "ok": true,
+        "ms": 187
+      },
+      {
+        "id": "C11",
+        "name": "Submitted documents leave the driver waiting for approval",
+        "ok": true,
+        "ms": 191
+      },
+      {
+        "id": "C41",
+        "name": "Second completed ride adds to the driver's running earnings",
+        "ok": true,
+        "ms": 993
+      }
+    ]
+  },
+  "at": "2026-11-10T07:28:02.632Z",
+  "unproven": [
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Declined offer passes to next driver\" failed: step 19 $os.total: expected 1, got 0"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Completing before the trip started is refused\" failed: step 10 $row.commissionCents: expected null, got 0"
+    },
+    {
+      "where": "workflows/C38",
+      "message": "The test \"Cancel 6 minutes after arrival charges the fee, not counted as earnings\" failed: bad target \"ref:RideType:name=Standard\" (expected $alias or Entity:field=value)"
+    }
+  ],
+  "tier": "complex",
+  "domain": "on-demand",
+  "browser": {
+    "app": "hailtrackstudio",
+    "database": "hailtrackstudio_proof_mwacs0pg",
+    "passed": 12,
+    "failed": 3,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Quote shown without booking creates no ride",
+        "ok": true,
+        "ms": 280
+      },
+      {
+        "id": "C2",
+        "name": "Booking records the quoted fare",
+        "ok": true,
+        "ms": 4050
+      },
+      {
+        "id": "C8",
+        "name": "Approved driver goes online",
+        "ok": true,
+        "ms": 4124
+      },
+      {
+        "id": "C11",
+        "name": "Complete application is waiting for approval",
+        "ok": false,
+        "ms": 1990,
+        "error": "step 3 $row.licencePhoto: expected \"licence.jpg\", got \"/api/files/a6148bce-0307-4287-961c-dfdc1f1a2085-proof.png\""
+      },
+      {
+        "id": "C19",
+        "name": "Nearest driver is offered first",
+        "ok": true,
+        "ms": 9219
+      },
+      {
+        "id": "C22",
+        "name": "Declined offer passes to next driver",
+        "ok": false,
+        "ms": 11495,
+        "error": "step 19 $os.total: expected 1, got 0"
+      },
+      {
+        "id": "C28",
+        "name": "Accepting assigns the driver and shows details",
+        "ok": true,
+        "ms": 6212
+      },
+      {
+        "id": "C29",
+        "name": "Rider's map follows the driver",
+        "ok": true,
+        "ms": 6540
+      },
+      {
+        "id": "C31",
+        "name": "Full trip lifecycle",
+        "ok": true,
+        "ms": 9385
+      },
+      {
+        "id": "C34",
+        "name": "Cancelling while finding a driver costs nothing",
+        "ok": true,
+        "ms": 6783
+      },
+      {
+        "id": "C35",
+        "name": "Cancelling while driver is on the way costs nothing",
+        "ok": true,
+        "ms": 7899
+      },
+      {
+        "id": "C40",
+        "name": "Completing records commission and earnings",
+        "ok": true,
+        "ms": 8999
+      },
+      {
+        "id": "C41",
+        "name": "Running earnings and trips accumulate over two rides",
+        "ok": false,
+        "ms": 37030,
+        "error": "offerFlow.accept (button on /driver): for: Timeout 25000ms exceeded.. At /driver, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/offerFlow-accept-mwacur2l.png"
+      },
+      {
+        "id": "C45",
+        "name": "Rider can book again after a completed ride",
+        "ok": true,
+        "ms": 13338
+      },
+      {
+        "id": "C49",
+        "name": "Admin approves a driver with a ride type",
+        "ok": true,
+        "ms": 9120
+      }
+    ]
+  }
+}

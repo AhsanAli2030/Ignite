@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-412 keys in 37 areas. The area is the block or part of the UI that shows the text.
+2101 keys in 44 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -29,6 +29,8 @@ still wins over both. Rules:
 | `common.continue` | `Continue` |  |
 | `common.edit` | `Edit` |  |
 | `common.delete` | `Delete` |  |
+| `common.previous` | `Previous` |  |
+| `common.next` | `Next` |  |
 
 ## page
 
@@ -40,6 +42,7 @@ still wins over both. Rules:
 | `page.error.title` | `Something went wrong` |  |
 | `page.goHome` | `Go home` |  |
 | `page.documentTitle` | `{title} · {brand}` | `{title}` `{brand}` |
+| `page.loading` | `Loading the page…` |  |
 
 ## breadcrumb
 
@@ -80,6 +83,7 @@ still wins over both. Rules:
 | `auth.signIn.passwordPlaceholder` | `Your password` |  |
 | `auth.signIn.submit` | `Sign in` |  |
 | `auth.signIn.failed` | `Invalid email or password` |  |
+| `auth.auto.opening` | `Opening…` |  |
 | `auth.signIn.noAccount` | `New to {brand}?` | `{brand}` |
 | `auth.signIn.registerLink` | `Create an account` |  |
 | `auth.register.title` | `Create your account` |  |
@@ -116,6 +120,12 @@ still wins over both. Rules:
 | Key | Default | Placeholders |
 | --- | --- | --- |
 | `error.generic` | `Something went wrong` |  |
+| `error.page.eyebrow` | `Something went wrong` |  |
+| `error.page.title` | `This page didn’t load` |  |
+| `error.page.text` | `It’s not something you did. Try again, and if it keeps happening, come back in a little while.` |  |
+| `error.page.reference` | `Reference {ref}` | `{ref}` |
+| `error.page.retry` | `Try again` |  |
+| `error.page.home` | `Go to the home page` |  |
 
 ## query
 
@@ -150,6 +160,7 @@ still wins over both. Rules:
 | `form.createHint` | `Fill in the details below.` |  |
 | `form.editHint` | `Update the details and save.` |  |
 | `form.required` | `{field} is required` | `{field}` |
+| `form.fixFields` | `Some fields need a look — see the messages beside them.` |  |
 | `form.cardIncomplete` | `Enter the card number, expiry and CVC` |  |
 
 ## input
@@ -447,6 +458,7 @@ still wins over both. Rules:
 | `el.avatars.label` *plural* | one: `{n} person`<br>other: `{n} people` | `{n}` |
 | `el.avatars.more` *plural* | one: `and {n} more person`<br>other: `and {n} more people` | `{n}` |
 | `el.meter.target` | `Target: {value}` | `{value}` |
+| `el.nav.more` | `More` |  |
 | `el.nav.home` | `{brand}, home` | `{brand}` |
 | `el.nav.account` | `Account menu` |  |
 | `el.nav.theme` | `Light or dark` |  |
@@ -460,6 +472,115 @@ still wins over both. Rules:
 | `el.chrome.collapse` | `Collapse the sidebar` |  |
 | `el.chrome.expand` | `Expand the sidebar` |  |
 | `el.field.optional` | `optional` |  |
+| `el.comments.title` | `Comments` |  |
+| `el.comments.empty` | `No comments yet: start the discussion.` |  |
+| `el.comments.placeholder` | `Write a comment… (@ to mention someone)` |  |
+| `el.comments.write` | `Write a comment` |  |
+| `el.comments.mention` | `People to mention` |  |
+| `el.comments.hint` | `mentions tell only people who can see this` |  |
+| `el.comments.send` | `Comment` |  |
+| `el.comments.reply` | `Reply` |  |
+| `el.comments.save` | `Save` |  |
+| `el.comments.edit` | `Edit` |  |
+| `el.comments.edited` | `edited` |  |
+| `el.comments.remove` | `Remove` |  |
+| `el.comments.removed` | `This comment was removed.` |  |
+| `el.comments.resolve` | `Resolve` |  |
+| `el.comments.reopen` | `Reopen` |  |
+| `el.comments.resolved` | `Resolved` |  |
+| `el.comments.by` | `Comment by {name}` | `{name}` |
+| `el.comments.more` | `More for the comment by {name}` | `{name}` |
+| `el.comments.hideResolved` | `Hide resolved` |  |
+| `el.comments.showResolved` *plural* | one: `Show {n} resolved`<br>other: `Show {n} resolved` | `{n}` |
+| `el.import.title` | `Import {things}` | `{things}` |
+| `el.import.step.file` | `Choose a file` |  |
+| `el.import.step.map` | `Match the columns` |  |
+| `el.import.step.check` | `Check the rows` |  |
+| `el.import.step.run` | `Import` |  |
+| `el.import.step.done` | `Done` |  |
+| `el.import.drop` | `Drop a spreadsheet here, or choose one` |  |
+| `el.import.kinds` | `CSV or Excel (XLSX), up to 5,000 rows` |  |
+| `el.import.choose` | `Choose a spreadsheet` |  |
+| `el.import.keyNote` | `Rows are matched by {field}: a row whose {field} exists changes that record instead of adding one.` | `{field}` |
+| `el.import.read` *plural* | one: `Read {n} row from {file}.`<br>other: `Read {n} rows from {file}.` | `{n}` `{file}` |
+| `el.import.truncated` | `Only the first 5,000 are imported.` |  |
+| `el.import.column` | `Column` |  |
+| `el.import.example` | `First row` |  |
+| `el.import.field` | `Field` |  |
+| `el.import.fieldFor` | `The field for the column {column}` | `{column}` |
+| `el.import.skip` | `Leave it out` |  |
+| `el.import.matchBy` | `matched by` |  |
+| `el.import.required` | `Match a column to each field a record needs: {fields}` | `{fields}` |
+| `el.import.keyMissing` | `Match a column to {field}: rows are matched by it` | `{field}` |
+| `el.import.new` | `New` |  |
+| `el.import.changed` | `Changed` |  |
+| `el.import.refused` | `Refused` |  |
+| `el.import.problems` | `What is wrong in the rows` |  |
+| `el.import.row` | `Row` |  |
+| `el.import.rowN` | `Row {n}` | `{n}` |
+| `el.import.problem` | `Problem` |  |
+| `el.import.more` *plural* | one: `and {n} more problem`<br>other: `and {n} more problems` | `{n}` |
+| `el.import.nothing` | `No row can be imported as it is: fix the file and try again.` |  |
+| `el.import.checkRows` | `Check the rows` |  |
+| `el.import.go` *plural* | one: `Import {n} row`<br>other: `Import {n} rows` | `{n}` |
+| `el.import.running` | `Importing…` |  |
+| `el.import.finished` | `Imported` |  |
+| `el.import.failed` | `The import stopped` |  |
+| `el.import.progress` | `Import progress` |  |
+| `el.import.report` | `{created} added, {updated} changed, {failed} refused` | `{created}` `{updated}` `{failed}` |
+| `el.import.back` | `Back` |  |
+| `el.import.another` | `Import another file` |  |
+| `el.palette.search` | `Search…` |  |
+| `el.palette.title` | `Search and go` |  |
+| `el.palette.lead` | `Pages, records and actions` |  |
+| `el.palette.placeholder` | `Type to search records, pages and actions…` |  |
+| `el.palette.searching` | `Searching…` |  |
+| `el.palette.nothing` | `Nothing found.` |  |
+| `el.palette.recent` | `Recently opened` |  |
+| `el.palette.pages` | `Pages` |  |
+| `el.palette.do` | `Do` |  |
+| `el.palette.theme` | `Switch light and dark` |  |
+| `el.palette.signOut` | `Sign out` |  |
+| `el.activity.title` | `Activity` |  |
+| `el.activity.empty` | `Nothing has happened to it yet.` |  |
+| `el.activity.created` | `created the {thing}` | `{thing}` |
+| `el.activity.deleted` | `deleted the {thing}` | `{thing}` |
+| `el.activity.moved` | `moved it from {from} to {to}` | `{from}` `{to}` |
+| `el.activity.commented` | `commented` |  |
+| `el.activity.changed` | `changed {fields}` | `{fields}` |
+| `el.activity.to` | `to` |  |
+| `el.activity.when` | `When` |  |
+| `el.activity.who` | `Who` |  |
+| `el.activity.what` | `What` |  |
+| `el.document.print` | `Print or save as PDF` |  |
+| `el.document.label` | `Document: {title}` | `{title}` |
+| `el.field.draftRestored` | `We kept what you typed last time.` |  |
+| `el.field.draftDiscard` | `Start over` |  |
+| `el.richText.toolbar` | `Formatting` |  |
+| `el.richText.bold` | `Bold` |  |
+| `el.richText.italic` | `Italic` |  |
+| `el.richText.strike` | `Strikethrough` |  |
+| `el.richText.heading` | `Heading` |  |
+| `el.richText.bulletList` | `Bulleted list` |  |
+| `el.richText.orderedList` | `Numbered list` |  |
+| `el.richText.quote` | `Quote` |  |
+| `el.richText.code` | `Code block` |  |
+| `el.richText.link` | `Link` |  |
+| `el.richText.linkPrompt` | `Link address` |  |
+| `el.richText.linkSave` | `Apply` |  |
+| `el.richText.undo` | `Undo` |  |
+| `el.richText.redo` | `Redo` |  |
+| `el.richText.count` | `{n} / {max}` | `{n}` `{max}` |
+| `el.richText.saving` | `Saving…` |  |
+| `el.richText.saved` | `Saved` |  |
+| `el.richText.unsaved` | `Not saved yet` |  |
+| `el.richText.failed` | `Not saved — try again` |  |
+| `el.richText.save` | `Save` |  |
+| `el.prose.toc` | `On this page` |  |
+| `el.prose.more` | `Read more` |  |
+| `el.prose.less` | `Show less` |  |
+| `el.keyValue.empty` | `Nothing here yet.` |  |
+| `el.fileInput.saving` | `Saving…` |  |
 | `el.field.cardNumber` | `Card number` |  |
 | `el.field.cardNumberPlaceholder` | `1234 1234 1234 1234` |  |
 | `el.field.cardExpiry` | `Expiry` |  |
@@ -471,10 +592,95 @@ still wins over both. Rules:
 | `el.card.rated` *plural* | one: `Rated {value} out of 5 from {n} review`<br>other: `Rated {value} out of 5 from {n} reviews` | `{value}` `{n}` |
 | `el.features.showAll` *plural* | other: `Show all {n}` | `{n}` |
 | `el.table.empty` | `Nothing here yet` |  |
+| `el.table.noMatch` | `Nothing matches: try other words or fewer filters` |  |
+| `el.table.state` | `Status` |  |
+| `el.table.search` | `Search {things}` | `{things}` |
+| `el.table.anyOf` | `Any {what}` | `{what}` |
+| `el.table.views` | `Views` |  |
+| `el.table.noViews` | `No saved views yet.` |  |
+| `el.table.shared` | `shared` |  |
+| `el.table.removeView` | `Remove the view {name}` | `{name}` |
+| `el.table.saveView` | `Save this view…` |  |
+| `el.table.viewName` | `Name of the view` |  |
+| `el.table.shareView` | `Share with the team` |  |
+| `el.table.save` | `Save` |  |
+| `el.table.viewSaved` | `View saved` |  |
+| `el.table.export` | `Export` |  |
+| `el.table.bulkLabel` | `Chosen rows` |  |
+| `el.table.chosen` *plural* | one: `{n} chosen`<br>other: `{n} chosen` | `{n}` |
+| `el.table.bulkDone` *plural* | one: `Done for {n} row`<br>other: `Done for {n} rows` | `{n}` |
+| `el.table.bulkSome` | `{done} done, {failed} refused: {why}` | `{done}` `{failed}` `{why}` |
+| `el.table.clear` | `Clear` |  |
+| `el.table.chooseRow` | `Choose {row}` | `{row}` |
+| `el.table.chooseAll` | `Choose every row on this page` |  |
+| `el.table.pages` | `Pages` |  |
+| `el.table.showing` | `{from}–{to} of {total}` | `{from}` `{to}` `{total}` |
+| `el.table.total` | `Total` |  |
+| `el.time.title` | `Time` |  |
+| `el.time.sheet` | `My week` |  |
+| `el.time.start` | `Start timer` |  |
+| `el.time.stop` | `Stop` |  |
+| `el.time.startFor` | `Start timing {what}` | `{what}` |
+| `el.time.stopFor` | `Stop timing {what} and save it` | `{what}` |
+| `el.time.running` | `Time running` |  |
+| `el.time.note` | `What you are doing` |  |
+| `el.time.notePlaceholder` | `What are you working on?` |  |
+| `el.time.youToday` | `You today` |  |
+| `el.time.allTime` | `In all` |  |
+| `el.time.logged` | `{time} logged on {what}` | `{time}` `{what}` |
+| `el.time.otherRunning` | `A timer is running on {what}.` | `{what}` |
+| `el.time.goThere` | `Go there` |  |
+| `el.time.min` | `{n} min` | `{n}` |
+| `el.time.h` | `{h} h` | `{h}` |
+| `el.time.hm` | `{h} h {m}` | `{h}` `{m}` |
+| `el.time.prevWeek` | `The week before` |  |
+| `el.time.nextWeek` | `The week after` |  |
+| `el.time.thisWeek` | `This week` |  |
+| `el.time.log` | `Log time` |  |
+| `el.time.logHint` | `Time you spent without the timer.` |  |
+| `el.time.caption` | `Time logged, {range}` | `{range}` |
+| `el.time.total` | `Total` |  |
+| `el.time.empty` | `No time logged this week` |  |
+| `el.time.other` | `Other` |  |
+| `el.rowActions.for` | `Actions for {what}` | `{what}` |
+| `el.rowActions.none` | `Nothing to do here now` |  |
+| `el.rowActions.delete` | `Delete…` |  |
+| `el.rowActions.toTrash` | `{what} goes to the trash, where it can be restored.` | `{what}` |
+| `el.rowActions.forGood` | `{what} is deleted for good. This cannot be undone.` | `{what}` |
+| `el.personCard.about` | `About {name}` | `{name}` |
+| `el.personCard.more` | `More` |  |
+| `el.job.run` | `Run` |  |
+| `el.job.runWhat` | `Run {what}` | `{what}` |
+| `el.job.running` | `Running…` |  |
+| `el.job.progressOf` | `Progress of {what}` | `{what}` |
+| `el.job.doneOf` | `{done} of {total}` | `{done}` `{total}` |
+| `el.job.finished` | `{what}: done` | `{what}` |
+| `el.job.stopped` | `{what} stopped` | `{what}` |
+| `el.job.earlier` | `Earlier runs` |  |
+| `el.job.status.queued` | `Waiting to start` |  |
+| `el.job.status.running` | `Running` |  |
+| `el.job.status.paused` | `Running` |  |
+| `el.job.status.done` | `Done` |  |
+| `el.job.status.failed` | `Stopped` |  |
+| `el.split.empty` | `Choose one to see it here` |  |
+| `el.split.gone` | `It is not there any more` |  |
+| `el.split.back` | `Back` |  |
+| `el.split.close` | `Close` |  |
+| `el.split.chosen` | `The chosen one` |  |
+| `el.split.resize` | `Resize the panes` |  |
+| `el.steps.checklist` | `Get set up` |  |
+| `el.steps.doneOf` | `{done} of {count} done` | `{done}` `{count}` |
+| `el.steps.isDone` | `done` |  |
+| `el.steps.allDone` | `All done. Nice work.` |  |
+| `el.steps.putAway` | `Put this away` |  |
+| `el.tour.take` | `Take the tour` |  |
+| `el.tour.stepOf` | `{step} of {count}` | `{step}` `{count}` |
+| `el.tour.skip` | `Skip the tour` |  |
+| `el.tour.done` | `Done` |  |
 | `el.countdown.days` *plural* | one: `{n} day`<br>other: `{n} days` | `{n}` |
 | `el.countdown.hours` *plural* | one: `{n} hr`<br>other: `{n} hrs` | `{n}` |
 | `el.countdown.minutes` *plural* | one: `{n} min`<br>other: `{n} min` | `{n}` |
-| `el.countdown.underMinute` | `under a minute` |  |
+| `el.countdown.seconds` *plural* | one: `{n} sec`<br>other: `{n} sec` | `{n}` |
 | `el.countdown.done` | `Time is up` |  |
 | `el.rating.new` | `New` |  |
 | `el.rating.outOf` | `{value} out of 5` | `{value}` |
@@ -517,6 +723,11 @@ still wins over both. Rules:
 | `el.calendar.pickCheckin` | `Select check-in date` |  |
 | `el.calendar.pickCheckout` | `Select check-out date` |  |
 | `el.calendar.pickDate` | `Pick a date` |  |
+| `el.calendar.pickStart` | `Pick the first day` |  |
+| `el.calendar.pickEnd` | `Pick the last day` |  |
+| `el.calendar.addRange` | `Choose the first and last day` |  |
+| `el.calendar.end` | `End` |  |
+| `el.calendar.days` *plural* | one: `{n} day`<br>other: `{n} days` | `{n}` |
 | `el.calendar.addDates` | `Add your travel dates for exact pricing` |  |
 | `el.calendar.checkout` | `Check-out` |  |
 | `el.calendar.weekend` | `This weekend` |  |
@@ -537,6 +748,19 @@ still wins over both. Rules:
 | `el.calendar.didBlock` | `Nights blocked` |  |
 | `el.calendar.didOpen` | `Nights open again` |  |
 | `el.calendar.didPrice` | `Price updated` |  |
+| `el.calendar.weekNumber` | `Week` |  |
+| `el.calendar.events` *plural* | one: `{n} booking`<br>other: `{n} bookings` | `{n}` |
+| `el.calendar.previousYear` | `Previous year` |  |
+| `el.calendar.nextYear` | `Next year` |  |
+| `el.calendar.today` | `Today` |  |
+| `el.calendar.nextFree` | `Next available` |  |
+| `el.calendar.timezone` | `Times in {zone}` | `{zone}` |
+| `el.calendar.legendEvents` | `Has bookings` |  |
+| `el.calendar.cheaper` | `Cheaper` |  |
+| `el.calendar.dearer` | `Dearer` |  |
+| `el.calendar.quieter` | `Quieter` |  |
+| `el.calendar.busier` | `Busier` |  |
+| `el.calendar.free` | `Free` |  |
 | `el.rail.label` | `More to see` |  |
 | `el.rail.previous` | `Scroll back` |  |
 | `el.rail.next` | `Scroll on` |  |
@@ -548,6 +772,233 @@ still wins over both. Rules:
 | `el.gallery.rooms` | `Rooms` |  |
 | `el.gallery.all` | `All photos` |  |
 | `el.gallery.showAll` | `Show all {count} photos` | `{count}` |
+| `el.upload.prompt` | `Choose a file, or drop it here` |  |
+| `el.upload.sending` | `Sending…` |  |
+| `el.upload.saved` | `File saved` |  |
+| `el.upload.remove` | `Remove this file` |  |
+| `el.upload.failed` | `That file couldn't be sent. Try again, or try a smaller file.` |  |
+| `el.upload.notImage` | `That is not a photo. Choose an image.` |  |
+| `el.location.asking` | `Finding your location…` |  |
+| `el.location.live` | `Sharing your location` |  |
+| `el.location.denied` | `Location is off, so you won't get ride offers` |  |
+| `el.location.unavailable` | `This device can't share its location` |  |
+| `el.location.demo` | `Using a demo location` |  |
+| `el.location.retry` | `Try again` |  |
+| `el.location.useDemo` | `Use a demo location` |  |
+| `el.notify.title` | `Notifications` |  |
+| `el.notify.unreadCount` *plural* | one: `{n} unread`<br>other: `{n} unread` | `{n}` |
+| `el.notify.show` | `Show` |  |
+| `el.notify.all` | `All` |  |
+| `el.notify.unread` | `Unread` |  |
+| `el.notify.kinds` | `Kinds` |  |
+| `el.notify.everything` | `Everything` |  |
+| `el.notify.general` | `General` |  |
+| `el.notify.markAllRead` | `Mark all read` |  |
+| `el.notify.markRead` | `Mark as read` |  |
+| `el.notify.markUnread` | `Mark as unread` |  |
+| `el.notify.remove` | `Remove` |  |
+| `el.notify.removed` | `Notification removed` |  |
+| `el.notify.undo` | `Undo` |  |
+| `el.notify.today` | `Today` |  |
+| `el.notify.yesterday` | `Yesterday` |  |
+| `el.notify.empty` | `You're all caught up.` |  |
+| `el.notify.noUnread` | `Nothing unread.` |  |
+| `el.notify.showAll` | `Show all` |  |
+| `el.notify.error` | `Notifications couldn't load.` |  |
+| `el.notify.retry` | `Try again` |  |
+| `el.notify.more` | `Show older` |  |
+| `el.notify.open` | `Open` |  |
+| `el.notify.pick` | `Choose a notification to read it here.` |  |
+| `el.notify.shown` *plural* | one: `{n} notification shown`<br>other: `{n} notifications shown` | `{n}` |
+| `el.notify.keys` | `Arrow keys move between notifications. Enter opens one, R marks it read or unread, Delete removes it.` |  |
+| `el.files.title` | `Files` |  |
+| `el.files.add` | `Add files` |  |
+| `el.files.drop` | `Drop files here, or browse` |  |
+| `el.files.dropOrBrowse` | `Drop files here or browse` |  |
+| `el.files.limits` | `{kinds}, up to {mb} MB each, {max} at most` | `{kinds}` `{mb}` `{max}` |
+| `el.files.kindImage` | `Images` |  |
+| `el.files.kindPdf` | `PDFs` |  |
+| `el.files.kindOffice` | `Office documents` |  |
+| `el.files.kindText` | `Text files` |  |
+| `el.files.kindArchive` | `Archives` |  |
+| `el.files.kindMedia` | `Audio and video` |  |
+| `el.files.kindAny` | `Any file` |  |
+| `el.files.bytes` | `{n} B` | `{n}` |
+| `el.files.kb` | `{n} KB` | `{n}` |
+| `el.files.mb` | `{n} MB` | `{n}` |
+| `el.files.none` | `No files yet.` |  |
+| `el.files.loading` | `Loading files…` |  |
+| `el.files.loadFailed` | `The files couldn't load.` |  |
+| `el.files.sending` | `Sending` |  |
+| `el.files.progress` | `Sending {name}` | `{name}` |
+| `el.files.added` | `{name} added` | `{name}` |
+| `el.files.removed` | `{name} removed` | `{name}` |
+| `el.files.failed` | `That file couldn't be added.` |  |
+| `el.files.offline` | `The connection dropped. Try again.` |  |
+| `el.files.tooMany` | `At most {max} files here.` | `{max}` |
+| `el.files.tooBig` | `{name} is larger than {mb} MB.` | `{name}` `{mb}` |
+| `el.files.wrongType` | `{name} isn't a kind of file you can add here.` | `{name}` |
+| `el.files.duplicate` | `{name} is already here.` | `{name}` |
+| `el.files.retry` | `Try {name} again` | `{name}` |
+| `el.files.cancel` | `Stop sending {name}` | `{name}` |
+| `el.files.download` | `Download {name}` | `{name}` |
+| `el.files.downloadShort` | `Download` |  |
+| `el.files.remove` | `Remove {name}` | `{name}` |
+| `el.files.removeShort` | `Remove` |  |
+| `el.files.view` | `Look at {name}` | `{name}` |
+| `el.files.previous` | `Previous picture` |  |
+| `el.files.next` | `Next picture` |  |
+| `el.files.position` *plural* | one: `{at} of {n}`<br>other: `{at} of {n}` | `{at}` `{n}` |
+| `el.board.card` | `card` |  |
+| `el.board.keys` | `Space picks a card up; the arrow keys move it between columns and places; Space puts it down; Escape puts it back. Enter opens it.` |  |
+| `el.board.lifted` | `{card} picked up.` | `{card}` |
+| `el.board.over` | `{column}, place {position}` | `{column}` `{position}` |
+| `el.board.dropped` | `{card} put back where it was.` | `{card}` |
+| `el.board.cancelled` | `{card} put back.` | `{card}` |
+| `el.board.moved` | `{card} moved to {column}.` | `{card}` `{column}` |
+| `el.board.noWay` | `A card can't go from {from} to {to}.` | `{from}` `{to}` |
+| `el.board.notAllowed` | `You can't move this card there.` |  |
+| `el.board.overLimit` | `{column} is over its limit of {n}.` | `{column}` `{n}` |
+| `el.board.limit` | `A limit of {n}` | `{n}` |
+| `el.board.moveTo` | `Move to…` |  |
+| `el.board.which` | `Which move?` |  |
+| `el.board.empty` | `Nothing here` |  |
+| `el.board.noLane` | `No one` |  |
+| `el.board.due` | `due {date}` | `{date}` |
+| `el.board.progress` | `{n}% done` | `{n}` |
+| `el.board.add` | `New {thing}` | `{thing}` |
+| `el.board.more` *plural* | one: `Show {n} more`<br>other: `Show {n} more` | `{n}` |
+| `el.gantt.today` | `Today` |  |
+| `el.gantt.starts` | `Starts` |  |
+| `el.gantt.ends` | `Ends` |  |
+| `el.gantt.progress` | `Done` |  |
+| `el.gantt.now` | `Today` |  |
+| `el.gantt.earlier` | `Earlier` |  |
+| `el.gantt.later` | `Later` |  |
+| `el.gantt.zoom` | `Zoom` |  |
+| `el.gantt.day` | `Days` |  |
+| `el.gantt.week` | `Weeks` |  |
+| `el.gantt.month` | `Months` |  |
+| `el.gantt.quarter` | `Quarters` |  |
+| `el.gantt.critical` | `Critical path` |  |
+| `el.gantt.none` | `None` |  |
+| `el.gantt.empty` | `Nothing is planned in this window.` |  |
+| `el.gantt.done` | `{n}% done` | `{n}` |
+| `el.gantt.late` | `starts before what it waits on ends` |  |
+| `el.gantt.bar` | `movable bar` |  |
+| `el.gantt.moved` | `{name} now runs {from} to {to}.` | `{name}` `{from}` `{to}` |
+| `el.gantt.hint` | `Drag a bar to move it, or its ends to change its dates. With a bar focused, Alt + ← → moves it a day; add Shift to change its end.` |  |
+| `el.chat.title` | `Messages` |  |
+| `el.chat.new` | `New conversation` |  |
+| `el.chat.search` | `Search conversations` |  |
+| `el.chat.none` | `No conversations yet.` |  |
+| `el.chat.noMatch` | `No conversation matches.` |  |
+| `el.chat.older` | `Show older` |  |
+| `el.chat.untitled` | `Conversation` |  |
+| `el.chat.you` | `You` |  |
+| `el.chat.removedShort` | `Removed` |  |
+| `el.chat.removed` | `This message was removed.` |  |
+| `el.chat.callShort` | `A call` |  |
+| `el.chat.pick` | `Choose a conversation, or start one.` |  |
+| `el.chat.noAccess` | `You aren't in this conversation.` |  |
+| `el.chat.back` | `Back to conversations` |  |
+| `el.chat.details` | `People and files` |  |
+| `el.chat.people` *plural* | one: `{n} person`<br>other: `{n} people` | `{n}` |
+| `el.chat.online` | `Online` |  |
+| `el.chat.away` | `Away` |  |
+| `el.chat.sharedFiles` | `Files` |  |
+| `el.chat.noFiles` | `Nothing shared yet.` |  |
+| `el.chat.typing` *plural* | one: `{names} is typing…`<br>other: `{names} are typing…` | `{names}` `{n}` |
+| `el.chat.voiceCall` | `Voice call` |  |
+| `el.chat.videoCall` | `Video call` |  |
+| `el.chat.messages` | `Messages` |  |
+| `el.chat.first` | `Say hello.` |  |
+| `el.chat.today` | `Today` |  |
+| `el.chat.yesterday` | `Yesterday` |  |
+| `el.chat.newer` | `New messages` |  |
+| `el.chat.react` | `React with {emoji}` | `{emoji}` |
+| `el.chat.more` | `More` |  |
+| `el.chat.reply` | `Reply` |  |
+| `el.chat.edit` | `Edit` |  |
+| `el.chat.edited` | `edited` |  |
+| `el.chat.editing` | `Editing your message` |  |
+| `el.chat.remove` | `Remove` |  |
+| `el.chat.failed` | `Not sent. Try again` |  |
+| `el.chat.sending` | `Sending…` |  |
+| `el.chat.seenBy` | `Seen by {names}` | `{names}` |
+| `el.chat.cancel` | `Cancel` |  |
+| `el.chat.waitFiles` | `Wait for the files to finish sending.` |  |
+| `el.chat.placeholder` | `Write a message` |  |
+| `el.chat.send` | `Send` |  |
+| `el.chat.save` | `Save` |  |
+| `el.chat.findPeople` | `Find someone` |  |
+| `el.chat.noPeople` | `No one to talk to here.` |  |
+| `el.chat.unpick` | `Take {name} out` | `{name}` |
+| `el.chat.groupName` | `Name the group (optional)` |  |
+| `el.chat.start` | `Start talking` |  |
+| `el.chat.startGroup` | `Start the group` |  |
+| `el.chat.unreadCount` *plural* | one: `{n} unread`<br>other: `{n} unread` | `{n}` |
+| `el.chat.launcherUnread` *plural* | one: `Messages, {n} unread`<br>other: `Messages, {n} unread` | `{n}` |
+| `el.call.incomingVideo` | `{name} is video calling` | `{name}` |
+| `el.call.incomingVoice` | `{name} is calling` | `{name}` |
+| `el.call.videoRinging` | `Video call` |  |
+| `el.call.voiceRinging` | `Voice call` |  |
+| `el.call.accept` | `Answer` |  |
+| `el.call.decline` | `Decline` |  |
+| `el.call.declined` | `The call was declined.` |  |
+| `el.call.already` | `You are already in a call.` |  |
+| `el.call.offline` | `Calls need a live connection. Try again in a moment.` |  |
+| `el.call.noMic` | `Your microphone couldn't be used. The call goes on without it.` |  |
+| `el.call.noCam` | `Your camera couldn't be used.` |  |
+| `el.call.noDevice` | `That device couldn't be used.` |  |
+| `el.call.window` | `Call {title}` | `{title}` |
+| `el.call.ringing` | `Ringing…` |  |
+| `el.call.waiting` | `Waiting for someone to answer…` |  |
+| `el.call.people` *plural* | one: `{n} in the call`<br>other: `{n} in the call` | `{n}` |
+| `el.call.you` | `You` |  |
+| `el.call.muted` | `Muted` |  |
+| `el.call.screen` | `screen` |  |
+| `el.call.mute` | `Mute` |  |
+| `el.call.unmute` | `Unmute` |  |
+| `el.call.camOff` | `Turn the camera off` |  |
+| `el.call.camOn` | `Turn the camera on` |  |
+| `el.call.share` | `Share your screen` |  |
+| `el.call.stopShare` | `Stop sharing` |  |
+| `el.call.devices` | `Microphone and camera` |  |
+| `el.call.microphone` | `Microphone` |  |
+| `el.call.camera` | `Camera` |  |
+| `el.call.done` | `Done` |  |
+| `el.call.hangup` | `Hang up` |  |
+| `el.call.spotlight` | `Spotlight` |  |
+| `el.call.grid` | `Grid` |  |
+| `el.call.minimise` | `Make small` |  |
+| `el.call.expand` | `Make large` |  |
+| `el.schedule.label` | `Schedule` |  |
+| `el.schedule.today` | `Today` |  |
+| `el.schedule.previous` | `Previous period` |  |
+| `el.schedule.next` | `Next period` |  |
+| `el.schedule.views` | `View` |  |
+| `el.schedule.day` | `Day` |  |
+| `el.schedule.week` | `Week` |  |
+| `el.schedule.month` | `Month` |  |
+| `el.schedule.whom` | `Who` |  |
+| `el.schedule.everyone` | `Everyone` |  |
+| `el.schedule.unassigned` | `Unassigned` |  |
+| `el.schedule.away` | `Away` |  |
+| `el.schedule.fullyBooked` | `Fully booked` |  |
+| `el.schedule.freeFor` | `{time} free` | `{time}` |
+| `el.schedule.hours` | `{n} h` | `{n}` |
+| `el.schedule.minutes` | `{n} min` | `{n}` |
+| `el.schedule.bookings` *plural* | one: `{n} booking`<br>other: `{n} bookings` | `{n}` |
+| `el.schedule.freePeople` *plural* | one: `{n} of {total} free`<br>other: `{n} of {total} free` | `{n}` `{total}` |
+| `el.schedule.more` | `+{n} more` | `{n}` |
+| `el.schedule.nothing` | `Nothing booked` |  |
+| `el.schedule.empty` | `Nothing is booked in this period.` |  |
+| `el.schedule.overlap` | `Overlaps another booking` |  |
+| `el.schedule.legendFree` | `Free` |  |
+| `el.schedule.legendBooked` | `Booked` |  |
+| `el.map.placesSearch` | `Search places` |  |
+| `el.map.locate` | `Use my location` |  |
 | `el.map.label` | `Map` |  |
 | `el.map.place` | `A place` |  |
 | `el.map.cluster` *plural* | one: `{n} place here — zoom in`<br>other: `{n} places here — zoom in` | `{n}` |
@@ -556,6 +1007,19 @@ still wins over both. Rules:
 | `el.map.searchAsMove` | `Search as I move the map` |  |
 | `el.map.pickHint` | `Drag the map to put the pin on the spot` |  |
 | `el.map.pickLabel` | `Map: drag it, or use the arrow keys, to put the pin on the spot` |  |
+| `el.map.searchArea` | `Search this area` |  |
+| `el.map.everywhere` | `Show everywhere` |  |
+| `el.map.count` *plural* | one: `{n} place`<br>other: `{n} places` | `{n}` |
+| `el.map.empty` | `No places in this area` |  |
+| `el.map.offline` | `The map can't load right now` |  |
+| `el.map.near` | `Near me` |  |
+| `el.map.nearOff` | `Stop showing distances` |  |
+| `el.map.fullscreen` | `Full screen` |  |
+| `el.map.exitFullscreen` | `Leave full screen` |  |
+| `el.map.legend` | `Kinds of place` |  |
+| `el.map.filter` | `Filter places` |  |
+| `el.map.metres` | `{n} m away` | `{n}` |
+| `el.map.km` | `{n} km away` | `{n}` |
 | `el.search.title` | `Plan your stay` |  |
 | `el.search.where` | `Where` |  |
 | `el.search.wherePlaceholder` | `Search destinations` |  |
@@ -576,6 +1040,7 @@ still wins over both. Rules:
 | `el.filters.apply` | `Apply` |  |
 | `el.filters.counting` | `Counting…` |  |
 | `el.filters.show` *plural* | zero: `No matches`<br>one: `Show {count} result`<br>other: `Show {count} results` | `{count}` `{n}` |
+| `el.filters.found` *plural* | zero: `No matches`<br>one: `{count} result`<br>other: `{count} results` | `{count}` `{n}` |
 | `el.price.addDates` | `Add dates to see the total.` |  |
 | `el.price.nights` *plural* | one: `{rate} × {n} night`<br>other: `{rate} × {n} nights` | `{rate}` `{n}` |
 | `el.price.weekly` | `Weekly stay discount ({pct}%)` | `{pct}` |
@@ -599,6 +1064,7 @@ still wins over both. Rules:
 | `el.reviews.noneTitle` | `No reviews yet` |  |
 | `el.reviews.noneText` | `Be among the first guests to stay and share what it was like.` |  |
 | `el.thread.label` | `Messages` |  |
+| `el.thread.you` | `You` |  |
 | `el.thread.empty` | `No messages yet — say hello.` |  |
 | `el.thread.composer` | `Write a message` |  |
 | `el.thread.placeholder` | `Write a message…` |  |
@@ -609,4 +1075,1262 @@ still wins over both. Rules:
 | `el.thread.replies` | `Quick replies` |  |
 | `el.chart.label` | `Chart` |  |
 | `el.chart.delta` | `{pct} vs the period before` | `{pct}` |
+| `el.signaturePad.tools` | `Signature tools` |  |
+| `el.signaturePad.undo` | `Undo` |  |
+| `el.signaturePad.clear` | `Clear` |  |
+| `el.signaturePad.drawInstead` | `Draw instead` |  |
+| `el.signaturePad.typeInstead` | `Type your name instead` |  |
+| `el.signaturePad.typeLabel` | `Your full name` |  |
+| `el.signaturePad.padEmpty` | `{label}: nothing signed yet` | `{label}` |
+| `el.signaturePad.padInked` | `{label}: signed` | `{label}` |
+| `el.signaturePad.how` | `Draw your signature with a finger, a mouse or a pen. With a keyboard, choose “Type your name instead”.` |  |
+| `el.signaturePad.signHere` | `Sign here` |  |
+| `el.signaturePad.signAbove` | `Sign above the line` |  |
+| `el.signaturePad.typeHint` | `Type your name below` |  |
+| `el.signaturePad.imageAlt` | `{label}: the signature` | `{label}` |
+| `el.signaturePad.signedAt` | `Signed {when}` | `{when}` |
+| `el.signaturePad.signed` | `Signed` |  |
+| `el.signaturePad.again` | `Sign again` |  |
+| `el.signaturePad.saving` | `Saving the signature…` |  |
+| `el.signaturePad.saved` | `Signature saved` |  |
+| `el.signaturePad.failed` | `The signature could not be saved` |  |
+| `el.signaturePad.retry` | `Try again` |  |
+| `el.signaturePad.notSigned` | `Not signed yet` |  |
+| `el.signaturePad.tapToSign` | `Tap to sign` |  |
+| `el.signaturePad.sheetHelp` | `Sign across the pad, or type your name instead.` |  |
+| `el.signaturePad.cancel` | `Cancel` |  |
+| `el.signaturePad.use` | `Use this signature` |  |
+| `el.signaturePad.save` | `Save signature` |  |
+| `el.sketch.tools` | `Drawing tools` |  |
+| `el.sketch.tool.pen` | `Pen` |  |
+| `el.sketch.tool.highlighter` | `Highlighter` |  |
+| `el.sketch.tool.arrow` | `Arrow` |  |
+| `el.sketch.tool.rect` | `Rectangle` |  |
+| `el.sketch.tool.ellipse` | `Ellipse` |  |
+| `el.sketch.tool.text` | `Text` |  |
+| `el.sketch.tool.eraser` | `Eraser` |  |
+| `el.sketch.tool.pin` | `Pin` |  |
+| `el.sketch.colour` | `Colour` |  |
+| `el.sketch.tone.foreground` | `Ink` |  |
+| `el.sketch.tone.primary` | `Brand colour` |  |
+| `el.sketch.tone.danger` | `Red` |  |
+| `el.sketch.tone.warning` | `Amber` |  |
+| `el.sketch.tone.success` | `Green` |  |
+| `el.sketch.width` | `Line width` |  |
+| `el.sketch.size.thin` | `Thin` |  |
+| `el.sketch.size.medium` | `Medium` |  |
+| `el.sketch.size.thick` | `Thick` |  |
+| `el.sketch.undo` | `Undo` |  |
+| `el.sketch.redo` | `Redo` |  |
+| `el.sketch.clear` | `Clear the drawing` |  |
+| `el.sketch.didUndo` | `Undone` |  |
+| `el.sketch.didRedo` | `Redone` |  |
+| `el.sketch.didClear` | `Drawing cleared` |  |
+| `el.sketch.didPin` | `Pin {n} placed: write its note` | `{n}` |
+| `el.sketch.didPlace` | `{tool} placed` | `{tool}` |
+| `el.sketch.didErase` | `{tool} erased` | `{tool}` |
+| `el.sketch.picked` | `{tool} tool` | `{tool}` |
+| `el.sketch.started` | `{tool} started: move with the arrow keys, Enter to finish, Escape to drop it` | `{tool}` |
+| `el.sketch.cancelled` | `Dropped` |  |
+| `el.sketch.nothingHere` | `Nothing to erase here` |  |
+| `el.sketch.role` | `drawing board` |  |
+| `el.sketch.boardLabel` | `{label}` | `{label}` |
+| `el.sketch.keys` | `Arrow keys move the cursor (Shift moves further). Enter starts and finishes a mark, Escape drops it, Delete erases what is under the cursor. P pen, H highlighter, A arrow, R rectangle, O ellipse, T text, E eraser, N pin. Control or Command Z undoes.` |  |
+| `el.sketch.textLabel` | `Text to place` |  |
+| `el.sketch.emptyBoard` | `Draw here` |  |
+| `el.sketch.saving` | `Saving the drawing…` |  |
+| `el.sketch.saved` | `Drawing saved` |  |
+| `el.sketch.photoLost` | `Saved: the marks only, the photo could not be read into the image` |  |
+| `el.sketch.unsaved` | `Unsaved changes` |  |
+| `el.sketch.count` *plural* | one: `{n} mark`<br>other: `{n} marks` | `{n}` |
+| `el.sketch.failed` | `The drawing could not be saved` |  |
+| `el.sketch.retry` | `Try again` |  |
+| `el.sketch.save` | `Save drawing` |  |
+| `el.sketch.imageAlt` | `{label}: the drawing` | `{label}` |
+| `el.sketch.nothing` | `Nothing drawn yet` |  |
+| `el.sketch.pins` | `Pins and notes` |  |
+| `el.sketch.pinCount` *plural* | one: `{n} pin`<br>other: `{n} pins` | `{n}` |
+| `el.sketch.noteLabel` | `Note for pin {n}` | `{n}` |
+| `el.sketch.notePlaceholder` | `What is here?` |  |
+| `el.sketch.removePin` | `Remove pin {n}` | `{n}` |
+| `el.sketch.noPins` | `Choose the pin tool and tap the photo to mark a spot.` |  |
+| `el.colorPicker.sample` | `Aa` |  |
+| `el.colorPicker.whiteReads` | `White text reads best ({ratio}:1)` | `{ratio}` |
+| `el.colorPicker.blackReads` | `Black text reads best ({ratio}:1)` | `{ratio}` |
+| `el.colorPicker.gradeAAA` | `fine for any text` |  |
+| `el.colorPicker.gradeAA` | `fine for body text` |  |
+| `el.colorPicker.gradeLarge` | `large text only` |  |
+| `el.colorPicker.hex` | `Hex` |  |
+| `el.colorPicker.badHex` | `Write it as #RRGGBB, for example #3366CC` |  |
+| `el.colorPicker.rgb` | `Red, green and blue` |  |
+| `el.colorPicker.r` | `R` |  |
+| `el.colorPicker.g` | `G` |  |
+| `el.colorPicker.b` | `B` |  |
+| `el.colorPicker.pick` | `Pick a colour` |  |
+| `el.colorPicker.recent` | `Recent colours` |  |
+| `el.colorPicker.none` | `No colour` |  |
+| `el.colorPicker.clear` | `No colour` |  |
+| `el.colorPicker.custom` | `A custom colour` |  |
+| `el.colorPicker.customIs` | `Custom colour {hex}` | `{hex}` |
+| `el.colorPicker.presets` | `Suggested colours` |  |
+| `el.colorPicker.choose` | `Choose a colour` |  |
+| `el.colorPicker.saving` | `Saving…` |  |
+| `el.colorPicker.saved` | `Saved` |  |
+| `el.colorPicker.failed` | `The colour could not be saved` |  |
+| `el.codeEditor.lang.javascript` | `JavaScript` |  |
+| `el.codeEditor.lang.typescript` | `TypeScript` |  |
+| `el.codeEditor.lang.python` | `Python` |  |
+| `el.codeEditor.lang.sql` | `SQL` |  |
+| `el.codeEditor.lang.html` | `HTML` |  |
+| `el.codeEditor.lang.css` | `CSS` |  |
+| `el.codeEditor.lang.json` | `JSON` |  |
+| `el.codeEditor.lang.plain` | `Plain text` |  |
+| `el.codeEditor.position` | `Ln {line}, Col {col}` | `{line}` `{col}` |
+| `el.codeEditor.readOnly` | `Read only` |  |
+| `el.codeEditor.saving` | `Saving…` |  |
+| `el.codeEditor.saved` | `Saved` |  |
+| `el.codeEditor.unsaved` | `Unsaved changes` |  |
+| `el.codeEditor.failed` | `The code could not be saved` |  |
+| `el.codeEditor.retry` | `Try again` |  |
+| `el.codeEditor.save` | `Save` |  |
+| `el.codeEditor.run` | `Run` |  |
+| `el.codeEditor.ran` | `Done` |  |
+| `el.codeEditor.runFailed` | `It could not be run` |  |
+| `el.codeEditor.output` | `Output` |  |
+| `el.codeEditor.preview` | `Preview` |  |
+| `el.codeEditor.noOutput` | `Nothing to show yet` |  |
+| `el.codeEditor.noOutputRun` | `Run it to see the output here` |  |
+| `el.scanner.label` | `Scan a code` |  |
+| `el.scanner.cameraView` | `Camera view` |  |
+| `el.scanner.preparing` | `Getting the code reader ready…` |  |
+| `el.scanner.aim` | `Hold the QR code or barcode inside the frame` |  |
+| `el.scanner.close` | `Close the camera` |  |
+| `el.scanner.stop` | `Turn the camera off` |  |
+| `el.scanner.switch` | `Switch camera` |  |
+| `el.scanner.torch` | `Torch` |  |
+| `el.scanner.starting` | `Starting the camera…` |  |
+| `el.scanner.startingBody` | `If your browser asks, allow the camera.` |  |
+| `el.scanner.denied` | `Camera access is blocked` |  |
+| `el.scanner.deniedBody` | `Allow the camera for this site in your browser’s settings (the icon by the address), then try again. Or type the code.` |  |
+| `el.scanner.tryAgain` | `Try again` |  |
+| `el.scanner.noCamera` | `No camera found` |  |
+| `el.scanner.noCameraBody` | `This device has no camera we can use, or another app is using it. Type the code instead.` |  |
+| `el.scanner.insecure` | `The camera needs a secure page` |  |
+| `el.scanner.insecureBody` | `Open this page over https to scan. You can type the code meanwhile.` |  |
+| `el.scanner.unsupported` | `This browser can’t read codes` |  |
+| `el.scanner.unsupportedBody` | `Type the code below instead, or open the page in another browser.` |  |
+| `el.scanner.error` | `The camera could not start` |  |
+| `el.scanner.errorBody` | `Something stopped the camera. Try again, or type the code.` |  |
+| `el.scanner.offTitle` | `Scan with your camera` |  |
+| `el.scanner.offBody` | `Point the camera at a QR code or a barcode. Nothing is recorded.` |  |
+| `el.scanner.turnOn` | `Turn on the camera` |  |
+| `el.scanner.read` | `Read {code}` | `{code}` |
+| `el.scanner.used` | `Using {code}` | `{code}` |
+| `el.scanner.runFailed` | `That code could not be used` |  |
+| `el.scanner.copied` | `Copied` |  |
+| `el.scanner.copyFailed` | `It could not be copied` |  |
+| `el.scanner.typeInstead` | `Or type the code` |  |
+| `el.scanner.useCode` | `Use code` |  |
+| `el.scanner.recent` | `Recent scans` |  |
+| `el.scanner.clearRecent` | `Clear` |  |
+| `el.scanner.useAgain` | `Use again` |  |
+| `el.scanner.copy` | `Copy {code}` | `{code}` |
+| `el.scanner.placeholder` | `Type or scan a code` |  |
+| `el.scanner.scanWithCamera` | `Scan with the camera` |  |
+| `el.scanner.sheetHint` | `Opens the camera; you can type the code too` |  |
+| `el.scanner.noneYet` | `Codes you scan will be listed here.` |  |
+| `el.emojiPicker.label` | `Emoji` |  |
+| `el.emojiPicker.search` | `Search emoji` |  |
+| `el.emojiPicker.skinTone` | `Skin tone` |  |
+| `el.emojiPicker.loading` | `Loading emoji…` |  |
+| `el.emojiPicker.empty` | `No emoji found` |  |
+| `el.emojiPicker.hint` | `Type to search; arrow keys move, Enter picks` |  |
+| `el.emojiPicker.picked` | `{emoji} added` | `{emoji}` |
+| `el.emojiPicker.chosen` | `Chosen` |  |
+| `el.emojiPicker.quick` | `Quick emoji` |  |
+| `el.emojiPicker.more` | `More emoji` |  |
+| `el.reactions.label` | `Reactions` |  |
+| `el.reactions.people` *plural* | one: `1 person reacted with {emoji}`<br>other: `{n} people reacted with {emoji}` | `{emoji}` `{n}` |
+| `el.reactions.withYou` *plural* | one: `You reacted with {emoji}`<br>other: `{n} people reacted with {emoji}, including you` | `{emoji}` `{n}` |
+| `el.reactions.total` *plural* | one: `1 reaction: show who reacted, or react`<br>other: `{n} reactions: show them, or react` | `{n}` |
+| `el.reactions.totalYou` *plural* | one: `Your reaction: show it, or change it`<br>other: `{n} reactions, including yours: show them, or react` | `{n}` |
+| `el.reactions.youAnd` *plural* | 0: `You`<br>one: `You and 1 other`<br>other: `You and {n} others` | `{n}` |
+| `el.reactions.react` | `React` |  |
+| `el.reactions.yours` | `Yours` |  |
+| `el.reactions.add` | `Add a reaction` |  |
+| `el.reactions.quick` | `React with` |  |
+| `el.reactions.more` | `More emoji` |  |
+| `el.reactions.back` | `Back` |  |
+| `el.reactions.reactWith` | `React with {emoji}` | `{emoji}` |
+| `el.reactions.takeBack` | `Take back your {emoji}` | `{emoji}` |
+| `el.reactions.added` | `You reacted with {emoji}` | `{emoji}` |
+| `el.reactions.removed` | `Your {emoji} was taken back` | `{emoji}` |
+| `el.reactions.moreCount` | `+{n}` | `{n}` |
+| `el.reactions.beFirst` | `Be the first to react` |  |
+| `el.reactions.signIn` | `Sign in to react` |  |
+| `el.reactions.failed` | `Your reaction could not be saved` |  |
+| `el.reactions.retry` | `Reactions did not load: try again` |  |
+| `el.mediaPlayer.player` | `media player` |  |
+| `el.mediaPlayer.controls` | `Player controls` |  |
+| `el.mediaPlayer.play` | `Play` |  |
+| `el.mediaPlayer.pause` | `Pause` |  |
+| `el.mediaPlayer.playing` | `playing` |  |
+| `el.mediaPlayer.paused` | `paused` |  |
+| `el.mediaPlayer.seek` | `Seek` |  |
+| `el.mediaPlayer.timeOf` | `{at} of {total}` | `{at}` `{total}` |
+| `el.mediaPlayer.volume` | `Volume` |  |
+| `el.mediaPlayer.volumeIs` | `Volume {n}%` | `{n}` |
+| `el.mediaPlayer.mute` | `Mute` |  |
+| `el.mediaPlayer.unmute` | `Unmute` |  |
+| `el.mediaPlayer.mutedNow` | `Muted` |  |
+| `el.mediaPlayer.speed` | `Playback speed` |  |
+| `el.mediaPlayer.speedIs` | `Speed {rate}×` | `{rate}` |
+| `el.mediaPlayer.normal` | `Normal` |  |
+| `el.mediaPlayer.captions` | `Captions` |  |
+| `el.mediaPlayer.pip` | `Picture in picture` |  |
+| `el.mediaPlayer.fullscreen` | `Full screen` |  |
+| `el.mediaPlayer.exitFullscreen` | `Exit full screen` |  |
+| `el.mediaPlayer.previous` | `Previous track` |  |
+| `el.mediaPlayer.next` | `Next track` |  |
+| `el.mediaPlayer.playlist` | `Playlist` |  |
+| `el.mediaPlayer.track` | `Track {n}` | `{n}` |
+| `el.mediaPlayer.trackOf` | `{at} of {count}` | `{at}` `{count}` |
+| `el.mediaPlayer.nowPlaying` | `Now playing: {title}` | `{title}` |
+| `el.mediaPlayer.resumeFrom` | `Resume from {at}` | `{at}` |
+| `el.mediaPlayer.startOver` | `Start over` |  |
+| `el.mediaPlayer.watched` | `Finished` |  |
+| `el.mediaPlayer.finished` | `Finished {title}` | `{title}` |
+| `el.mediaPlayer.listen` | `Listen` |  |
+| `el.mediaPlayer.loading` | `Loading…` |  |
+| `el.mediaPlayer.failed` | `This file can't be played` |  |
+| `el.mediaPlayer.failedHint` | `It may be in a format this browser doesn’t play, or it may have moved. You can still download it.` |  |
+| `el.mediaPlayer.retry` | `Try again` |  |
+| `el.mediaPlayer.download` | `Download` |  |
+| `el.mediaPlayer.noVideo` | `No video yet` |  |
+| `el.mediaPlayer.noAudio` | `No recording yet` |  |
+| `el.mediaPlayer.listFailed` | `The tracks couldn't be loaded` |  |
+| `el.mediaPlayer.keys` | `Space or K plays and pauses, left and right arrows skip 5 seconds, J and L 10 seconds, up and down change the volume, M mutes, F goes full screen, C turns captions on, 0 to 9 jump through it.` |  |
+| `el.pdfViewer.document` | `Document` |  |
+| `el.pdfViewer.tools` | `Document tools` |  |
+| `el.pdfViewer.page` | `Page` |  |
+| `el.pdfViewer.ofPages` | `of {count}` | `{count}` |
+| `el.pdfViewer.pageOf` | `Page {at} of {count}` | `{at}` `{count}` |
+| `el.pdfViewer.pagesOf` | `Pages of {title}` | `{title}` |
+| `el.pdfViewer.previous` | `Previous page` |  |
+| `el.pdfViewer.next` | `Next page` |  |
+| `el.pdfViewer.zoom` | `Zoom` |  |
+| `el.pdfViewer.zoomIn` | `Zoom in` |  |
+| `el.pdfViewer.zoomOut` | `Zoom out` |  |
+| `el.pdfViewer.zoomIs` | `Zoom {n}%` | `{n}` |
+| `el.pdfViewer.fitWidth` | `Fit width` |  |
+| `el.pdfViewer.fitPage` | `Fit page` |  |
+| `el.pdfViewer.search` | `Search in document` |  |
+| `el.pdfViewer.searchPlaceholder` | `Find in document` |  |
+| `el.pdfViewer.matches` *plural* | one: `{n} match on {pages} page`<br>other: `{n} matches on {pages} pages` | `{n}` `{pages}` |
+| `el.pdfViewer.noMatches` | `No matches` |  |
+| `el.pdfViewer.prevMatch` | `Previous match` |  |
+| `el.pdfViewer.nextMatch` | `Next match` |  |
+| `el.pdfViewer.closeSearch` | `Close search` |  |
+| `el.pdfViewer.thumbnails` | `Pages` |  |
+| `el.pdfViewer.download` | `Download` |  |
+| `el.pdfViewer.openNew` | `Open in a new tab` |  |
+| `el.pdfViewer.loading` | `Opening the document…` |  |
+| `el.pdfViewer.failed` | `This PDF can't be opened here` |  |
+| `el.pdfViewer.failedHint` | `The file may be damaged or not a PDF. Download it to open it on your device.` |  |
+| `el.pdfViewer.pageFailed` | `This page couldn't be drawn` |  |
+| `el.pdfViewer.empty` | `No document yet` |  |
+| `el.pdfViewer.passwordAsk` | `This PDF is protected. Enter its password to open it.` |  |
+| `el.pdfViewer.passwordWrong` | `That password isn't right` |  |
+| `el.pdfViewer.open` | `Open` |  |
+| `el.stories.label` | `Stories` |  |
+| `el.stories.viewer` | `stories` |  |
+| `el.stories.help` | `Tap or press the right arrow for the next story, the left arrow for the one before. Space pauses, Escape closes.` |  |
+| `el.stories.openGroup` | `{name}, {count} stories` | `{name}` `{count}` |
+| `el.stories.openGroupNew` | `{name}, {count} stories, new` | `{name}` `{count}` |
+| `el.stories.openStory` | `Open story: {title}` | `{title}` |
+| `el.stories.storyOf` | `Story {at} of {count}: {title}` | `{at}` `{count}` `{title}` |
+| `el.stories.prevGroup` | `Previous` |  |
+| `el.stories.nextGroup` | `Next` |  |
+| `el.stories.pause` | `Pause` |  |
+| `el.stories.play` | `Play` |  |
+| `el.stories.close` | `Close stories` |  |
+| `el.stories.seeMore` | `See more` |  |
+| `el.stories.new` | `New` |  |
+| `el.stories.watch` | `Watch` |  |
+| `el.stories.latest` | `Latest stories` |  |
+| `el.stories.showLatest` | `Show story {at} of {count}` | `{at}` `{count}` |
+| `el.stories.other` | `Other` |  |
+| `el.stories.imageFailed` | `This picture can't be shown` |  |
+| `el.stories.loading` | `Loading stories…` |  |
+| `el.stories.empty` | `No stories yet` |  |
+| `el.stories.failed` | `The stories couldn't be loaded` |  |
+| `el.feed.label` | `Posts` |  |
+| `el.feed.post` | `Post` |  |
+| `el.feed.like` | `Like` |  |
+| `el.feed.signInToLike` | `Sign in to like` |  |
+| `el.feed.likes` *plural* | one: `{n} like`<br>other: `{n} likes` | `{n}` |
+| `el.feed.likeFailed` | `That like didn't save. Try again.` |  |
+| `el.feed.comments` *plural* | one: `{n} comment`<br>other: `{n} comments` | `{n}` |
+| `el.feed.openComments` | `Comments` |  |
+| `el.feed.photos` | `{count} photos` | `{count}` |
+| `el.feed.photoOf` | `Photo {at} of {count}: {title}` | `{at}` `{count}` `{title}` |
+| `el.feed.showMore` | `Show more` |  |
+| `el.feed.showLess` | `Show less` |  |
+| `el.feed.newPosts` | `New posts` |  |
+| `el.feed.newCount` *plural* | one: `{n} new post`<br>other: `{n} new posts` | `{n}` |
+| `el.feed.loadMore` | `Load more` |  |
+| `el.feed.loadingMore` | `Loading more…` |  |
+| `el.feed.moreFailed` | `More posts couldn't be loaded.` |  |
+| `el.feed.caughtUp` | `You're all caught up` |  |
+| `el.feed.loading` | `Loading posts…` |  |
+| `el.feed.failed` | `The posts couldn't be loaded` |  |
+| `el.feed.retry` | `Try again` |  |
+| `el.feed.empty` | `Nothing posted yet` |  |
+| `el.feed.emptyHint` | `New posts will show up here.` |  |
+| `el.qrCode.scan` | `Scan to open` |  |
+| `el.qrCode.alt` | `QR code: {title}` | `{title}` |
+| `el.qrCode.ticket` | `Ticket` |  |
+| `el.qrCode.png` | `PNG` |  |
+| `el.qrCode.svg` | `SVG` |  |
+| `el.qrCode.downloadPng` | `Download as PNG` |  |
+| `el.qrCode.downloadSvg` | `Download as SVG` |  |
+| `el.qrCode.print` | `Print` |  |
+| `el.qrCode.copy` | `Copy link` |  |
+| `el.qrCode.copied` | `Link copied` |  |
+| `el.qrCode.copyFailed` | `The link couldn't be copied` |  |
+| `el.qrCode.saveFailed` | `The file couldn't be made` |  |
+| `el.qrCode.tooLong` | `Too long for a QR code` |  |
+| `el.barcode.alt` | `{format} barcode {value}` | `{format}` `{value}` |
+| `el.barcode.invalid` | `Can't be drawn as {format}` | `{format}` |
+| `el.barcode.noValue` | `No code` |  |
+| `el.labels.label` | `Labels` |  |
+| `el.labels.count` *plural* | one: `{n} label`<br>other: `{n} labels` | `{n}` |
+| `el.labels.print` | `Print labels` |  |
+| `el.labels.loading` | `Loading labels…` |  |
+| `el.labels.empty` | `Nothing to label yet` |  |
+| `el.labels.failed` | `The labels couldn't be loaded` |  |
+| `el.plan.label` | `Floor plan` |  |
+| `el.plan.list` | `Items on the plan` |  |
+| `el.plan.loading` | `Loading the plan…` |  |
+| `el.plan.error` | `The plan could not be loaded.` |  |
+| `el.plan.empty` | `Nothing is on the plan yet.` |  |
+| `el.plan.emptyEdit` | `Add the first one from the tools above.` |  |
+| `el.plan.zoom` | `Zoom` |  |
+| `el.plan.zoomIn` | `Zoom in` |  |
+| `el.plan.zoomOut` | `Zoom out` |  |
+| `el.plan.fit` | `Fit to view` |  |
+| `el.plan.legend` | `Legend` |  |
+| `el.plan.free` | `Free` |  |
+| `el.plan.taken` | `Taken` |  |
+| `el.plan.chosen` | `Chosen` |  |
+| `el.plan.unplaced` | `Not placed yet` |  |
+| `el.plan.groups` | `Sections` |  |
+| `el.plan.all` | `All` |  |
+| `el.plan.noGroup` | `Elsewhere` |  |
+| `el.plan.capacity` *plural* | one: `{n} seat`<br>other: `{n} seats` | `{n}` |
+| `el.plan.count` *plural* | one: `{n} item`<br>other: `{n} items` | `{n}` |
+| `el.plan.chosenCount` *plural* | one: `{n} chosen`<br>other: `{n} chosen` | `{n}` |
+| `el.plan.palette` | `Add to the plan` |  |
+| `el.plan.add` | `Add a {shape}` | `{shape}` |
+| `el.plan.shapeRect` | `Table` |  |
+| `el.plan.shapeRound` | `Round table` |  |
+| `el.plan.shapeSeat` | `Seat` |  |
+| `el.plan.size` | `{w} × {h}` | `{w}` `{h}` |
+| `el.plan.rotate` | `Turn 15°` |  |
+| `el.plan.delete` | `Delete` |  |
+| `el.plan.readOnly` | `View only` |  |
+| `el.plan.movable` | `movable item` |  |
+| `el.plan.openHint` | `Press Enter to open` |  |
+| `el.plan.editHint` | `Arrow keys move it, Shift with the arrows resizes it, R turns it, Delete removes it. Alt with the arrows goes to the next item.` |  |
+| `el.plan.pickHint` | `Arrow keys move between items; Enter or Space chooses one.` |  |
+| `el.plan.viewHint` | `Arrow keys move between items; Enter opens one.` |  |
+| `el.plan.moved` | `{name} moved` | `{name}` |
+| `el.plan.resized` | `{name} is now {w} by {h}` | `{name}` `{w}` `{h}` |
+| `el.plan.rotated` | `{name} turned to {deg}°` | `{name}` `{deg}` |
+| `el.plan.deleted` | `{name} deleted` | `{name}` |
+| `el.plan.created` | `A {name} was added in the middle of the view` | `{name}` |
+| `el.plan.picked` | `{name} chosen` | `{name}` |
+| `el.plan.unpicked` | `{name} no longer chosen` | `{name}` |
+| `el.plan.isTaken` | `{name} is taken` | `{name}` |
+| `el.plan.max` | `You can choose at most {n}` | `{n}` |
+| `el.whiteboard.tools` | `Board tools` |  |
+| `el.whiteboard.note` | `note` |  |
+| `el.whiteboard.notes` | `Notes` |  |
+| `el.whiteboard.noGroup` | `Not sorted` |  |
+| `el.whiteboard.text` | `The note’s words` |  |
+| `el.whiteboard.untitled` | `An empty note` |  |
+| `el.whiteboard.newNote` | `New note` |  |
+| `el.whiteboard.loading` | `Loading the board…` |  |
+| `el.whiteboard.error` | `The board could not be loaded.` |  |
+| `el.whiteboard.empty` | `The board is empty.` |  |
+| `el.whiteboard.emptyHint` | `Double-click the board, or press N, to add a note.` |  |
+| `el.whiteboard.emptyLane` | `Add a note to a lane to start.` |  |
+| `el.whiteboard.readOnly` | `View only` |  |
+| `el.whiteboard.add` | `Add a note` |  |
+| `el.whiteboard.addTo` | `Add to {lane}` | `{lane}` |
+| `el.whiteboard.addLinked` | `Add a linked note` |  |
+| `el.whiteboard.tidy` | `Tidy` |  |
+| `el.whiteboard.tidied` | `The notes are laid out as a tree` |  |
+| `el.whiteboard.colour` | `Colour` |  |
+| `el.whiteboard.coloured` | `The note is now {colour}` | `{colour}` |
+| `el.whiteboard.toneWarm` | `Warm` |  |
+| `el.whiteboard.toneFresh` | `Fresh` |  |
+| `el.whiteboard.toneBrand` | `Brand` |  |
+| `el.whiteboard.toneBold` | `Bold` |  |
+| `el.whiteboard.toneAccent` | `Accent` |  |
+| `el.whiteboard.tonePlain` | `Plain` |  |
+| `el.whiteboard.link` | `Link to another note` |  |
+| `el.whiteboard.unlink` | `Remove the link` |  |
+| `el.whiteboard.unlinked` | `The link is removed` |  |
+| `el.whiteboard.linkStart` | `Choose the note to link to (Escape cancels)` |  |
+| `el.whiteboard.linkCancelled` | `Linking cancelled` |  |
+| `el.whiteboard.linked` | `“{a}” now hangs from “{b}”` | `{a}` `{b}` |
+| `el.whiteboard.linkedTo` | `linked to “{b}”` | `{b}` |
+| `el.whiteboard.loop` | `That would make a loop of links` |  |
+| `el.whiteboard.delete` | `Delete the note` |  |
+| `el.whiteboard.deleted` | `Note deleted` |  |
+| `el.whiteboard.undo` | `Undo` |  |
+| `el.whiteboard.restored` | `Note restored` |  |
+| `el.whiteboard.saved` | `Note saved` |  |
+| `el.whiteboard.added` | `A note was added; type its words, then Enter` |  |
+| `el.whiteboard.moved` | `Note moved` |  |
+| `el.whiteboard.movedTo` | `Note moved to {lane}` | `{lane}` |
+| `el.whiteboard.lifted` | `Note picked up in {lane}. Arrow keys move it; Space puts it down; Escape puts it back.` | `{lane}` |
+| `el.whiteboard.over` | `{lane}, place {n}` | `{lane}` `{n}` |
+| `el.whiteboard.dropped` | `Note put down in {lane}` | `{lane}` |
+| `el.whiteboard.dropCancelled` | `The note went back` |  |
+| `el.whiteboard.hint` | `Arrow keys move the note (Shift: further), Alt with the arrows goes to the next note. Enter writes in it, C picks a colour, L links it, A adds a linked note, Delete removes it.` |  |
+| `el.whiteboard.hintRead` | `Alt with the arrow keys goes to the next note.` |  |
+| `el.whiteboard.hintColumns` | `Arrow keys go between notes and lanes. Space picks a note up to move it; Enter writes in it; C picks a colour; Delete removes it.` |  |
+| `el.tree.label` | `Tree` |  |
+| `el.tree.search` | `Search` |  |
+| `el.tree.matches` *plural* | one: `{n} match`<br>other: `{n} matches` | `{n}` |
+| `el.tree.noMatches` | `Nothing matches “{q}”` | `{q}` |
+| `el.tree.empty` | `Nothing here yet` |  |
+| `el.tree.error` | `This could not be loaded. Try again in a moment.` |  |
+| `el.tree.loading` | `Loading` |  |
+| `el.tree.children` *plural* | one: `{n} under it`<br>other: `{n} under it` | `{n}` |
+| `el.tree.more` *plural* | one: `{n} more`<br>other: `{n} more` | `{n}` |
+| `el.tree.expand` | `Open {name}` | `{name}` |
+| `el.tree.collapse` | `Close {name}` | `{name}` |
+| `el.tree.expandAll` | `Open all` |  |
+| `el.tree.collapseAll` | `Close all` |  |
+| `el.tree.zoomIn` | `Zoom in` |  |
+| `el.tree.zoomOut` | `Zoom out` |  |
+| `el.tree.fit` | `Fit to view` |  |
+| `el.tree.move` | `Move {name}` | `{name}` |
+| `el.tree.moving` | `Moving {name}: choose where it goes` | `{name}` |
+| `el.tree.top` | `Top level` |  |
+| `el.tree.cancel` | `Cancel` |  |
+| `el.tree.dropTop` | `Drop here for the top level` |  |
+| `el.tree.moved` | `{name} moved under {to}` | `{name}` `{to}` |
+| `el.tree.movedTop` | `{name} moved to the top level` | `{name}` |
+| `el.tree.refused` | `{name} can’t go inside one of its own` | `{name}` |
+| `el.tree.cut` | `{name} picked up. Go to where it belongs: Control V puts it inside, Control Shift V beside. Escape cancels.` | `{name}` |
+| `el.tree.cancelled` | `Move cancelled` |  |
+| `el.tree.partial` | `Showing {n} of {total}` | `{n}` `{total}` |
+| `el.tree.hint` | `Arrow keys move between items, Right opens one, Left closes it, Enter opens its page; type to jump to a name.` |  |
+| `el.tree.hintMove` | `Control X picks an item up to move it.` |  |
+| `el.tree.under` | `Under {name}` | `{name}` |
+| `el.bracket.label` | `Bracket` |  |
+| `el.bracket.loading` | `Loading the bracket…` |  |
+| `el.bracket.error` | `The bracket couldn't load. Try again in a moment.` |  |
+| `el.bracket.empty` | `No matches yet` |  |
+| `el.bracket.final` | `Final` |  |
+| `el.bracket.semi` | `Semi-finals` |  |
+| `el.bracket.quarter` | `Quarter-finals` |  |
+| `el.bracket.roundOf` | `Round of {n}` | `{n}` |
+| `el.bracket.round` | `Round {n}` | `{n}` |
+| `el.bracket.played` | `{round}, match {n}: {home} {homeScore}–{awayScore} {away}.` | `{round}` `{n}` `{home}` `{homeScore}` `{awayScore}` `{away}` |
+| `el.bracket.upcoming` | `{round}, match {n}: {home} against {away}.` | `{round}` `{n}` `{home}` `{away}` |
+| `el.bracket.winner` | `Winner: {name}.` | `{name}` |
+| `el.bracket.tbd` | `To be decided` |  |
+| `el.bracket.bye` | `Bye` |  |
+| `el.bracket.current` | `Now playing` |  |
+| `el.bracket.champion` | `Champion: {name}` | `{name}` |
+| `el.bracket.zoom` | `Zoom` |  |
+| `el.bracket.zoomIn` | `Zoom in` |  |
+| `el.bracket.zoomOut` | `Zoom out` |  |
+| `el.bracket.zoomReset` | `Actual size` |  |
+| `el.leaderboard.label` | `Leaderboard` |  |
+| `el.leaderboard.loading` | `Loading the leaderboard…` |  |
+| `el.leaderboard.error` | `The leaderboard couldn't load. Try again in a moment.` |  |
+| `el.leaderboard.empty` | `No one on the board yet` |  |
+| `el.leaderboard.place` | `Place {n}` | `{n}` |
+| `el.leaderboard.tiedPlace` | `Tied for place {n}` | `{n}` |
+| `el.leaderboard.tiedShort` | `T{n}` | `{n}` |
+| `el.leaderboard.rowLabel` | `{place}: {name}, {score}` | `{place}` `{name}` `{score}` |
+| `el.leaderboard.up` | `Up {n}` | `{n}` |
+| `el.leaderboard.down` | `Down {n}` | `{n}` |
+| `el.leaderboard.same` | `No change` |  |
+| `el.leaderboard.new` | `New` |  |
+| `el.leaderboard.you` | `You` |  |
+| `el.leaderboard.yourPlace` | `Your place` |  |
+| `el.leaderboard.rest` | `Everyone else` |  |
+| `el.leaderboard.rankCol` | `Place` |  |
+| `el.leaderboard.moveCol` | `Change` |  |
+| `el.leaderboard.nameCol` | `Name` |  |
+| `el.leaderboard.scoreCol` | `Score` |  |
+| `el.timer.label` | `Timer` |  |
+| `el.timer.stopwatch` | `Stopwatch` |  |
+| `el.timer.countdown` | `Countdown` |  |
+| `el.timer.work` | `Work` |  |
+| `el.timer.rest` | `Rest` |  |
+| `el.timer.roundOf` | `Round {n} of {total}` | `{n}` `{total}` |
+| `el.timer.stepOf` | `Step {n} of {total}` | `{n}` `{total}` |
+| `el.timer.start` | `Start` |  |
+| `el.timer.pause` | `Pause` |  |
+| `el.timer.resume` | `Resume` |  |
+| `el.timer.again` | `Start again` |  |
+| `el.timer.reset` | `Reset` |  |
+| `el.timer.lap` | `Lap` |  |
+| `el.timer.skip` | `Next step` |  |
+| `el.timer.sound` | `Sound` |  |
+| `el.timer.soundOn` | `Sound is on` |  |
+| `el.timer.soundOff` | `Sound is off` |  |
+| `el.timer.started` | `Started` |  |
+| `el.timer.resumed` | `Resumed` |  |
+| `el.timer.paused` | `Paused` |  |
+| `el.timer.wasReset` | `Reset` |  |
+| `el.timer.done` | `Time's up` |  |
+| `el.timer.phase` | `{name}, {time}` | `{name}` `{time}` |
+| `el.timer.left` | `{time} left` | `{time}` |
+| `el.timer.total` | `{time} left in all` | `{time}` |
+| `el.timer.elapsed` | `Elapsed` |  |
+| `el.timer.lapN` | `Lap {n}` | `{n}` |
+| `el.timer.lapSaid` | `Lap {n}: {time}` | `{n}` `{time}` |
+| `el.timer.laps` | `Laps` |  |
+| `el.timer.noLaps` | `Laps you take show here` |  |
+| `el.timer.fastest` | `Fastest` |  |
+| `el.timer.slowest` | `Slowest` |  |
+| `el.timer.steps` | `Steps` |  |
+| `el.timer.keys` | `Space starts or pauses, L takes a lap, R resets, N skips to the next step` |  |
+| `el.map.drawLabel` | `Map: draw a zone` |  |
+| `el.map.drawTools` | `Drawing the zone` |  |
+| `el.map.drawStart` | `Click the map to add corners` |  |
+| `el.map.drawAdded` *plural* | one: `{n} corner`<br>other: `{n} corners` | `{n}` |
+| `el.map.drawClosed` *plural* | one: `Zone closed, {n} corner`<br>other: `Zone closed, {n} corners` | `{n}` |
+| `el.map.drawNeedMore` | `A zone needs at least three corners` |  |
+| `el.map.drawCorner` *plural* | one: `Corner {i} of {n}`<br>other: `Corner {i} of {n}` | `{i}` `{n}` |
+| `el.map.drawCornerMoved` *plural* | one: `Corner {i} of {n} moved`<br>other: `Corner {i} of {n} moved` | `{i}` `{n}` |
+| `el.map.drawCloseHere` | `Close the zone here` |  |
+| `el.map.drawUndo` | `Remove the last corner` |  |
+| `el.map.drawClear` | `Clear` |  |
+| `el.map.drawDone` | `Done` |  |
+| `el.map.drawSaving` | `Saving…` |  |
+| `el.map.drawSaved` | `The zone is saved` |  |
+| `el.map.drawKept` | `The zone is kept in the form` |  |
+| `el.map.drawCancelled` | `Changes to the zone put back` |  |
+| `el.map.drawCleared` | `The zone is cleared` |  |
+| `el.map.drawHint` | `Arrow keys move the crosshair (Shift: further), Enter adds a corner there; Enter again on the same spot, or Ctrl+Enter, closes the zone, and Enter then keeps it. Backspace removes the last corner, Escape puts back what was saved, Alt with the arrows moves the map. Each corner is a button: arrow keys move it, Delete removes it.` |  |
+| `el.map.zones` | `Zones on the map` |  |
+| `el.map.zoneCorners` *plural* | one: `A zone of {n} corner`<br>other: `A zone of {n} corners` | `{n}` |
+| `el.slotPicker.label` | `Pick a time` |  |
+| `el.slotPicker.days` | `Days` |  |
+| `el.slotPicker.week` | `Free times this week` |  |
+| `el.slotPicker.slotsOn` | `Free times on {day}` | `{day}` |
+| `el.slotPicker.earlier` | `Earlier days` |  |
+| `el.slotPicker.later` | `Later days` |  |
+| `el.slotPicker.whom` | `With whom` |  |
+| `el.slotPicker.anyone` | `Anyone` |  |
+| `el.slotPicker.with` | `with {who}` | `{who}` |
+| `el.slotPicker.freeCount` *plural* | one: `{n} free time`<br>other: `{n} free times` | `{n}` |
+| `el.slotPicker.peopleFree` *plural* | one: `{n} person free`<br>other: `{n} people free` | `{n}` |
+| `el.slotPicker.noneShort` | `nothing free` |  |
+| `el.slotPicker.noneNext` | `Nothing free on this day — next free: {when}` | `{when}` |
+| `el.slotPicker.noneWeekNext` | `Nothing free this week — next free: {when}` | `{when}` |
+| `el.slotPicker.noneAfter` | `Nothing free on this day, nor on the days after it.` |  |
+| `el.slotPicker.noneAtAll` *plural* | one: `Nothing is free in the next day.`<br>other: `Nothing is free in the next {n} days.` | `{n}` |
+| `el.slotPicker.jump` | `Go to {day}` | `{day}` |
+| `el.slotPicker.range` | `{from} – {to}` | `{from}` `{to}` |
+| `el.slotPicker.morning` | `Morning` |  |
+| `el.slotPicker.afternoon` | `Afternoon` |  |
+| `el.slotPicker.evening` | `Evening` |  |
+| `el.slotPicker.hours` | `{h} h` | `{h}` |
+| `el.slotPicker.minutes` | `{m} min` | `{m}` |
+| `el.slotPicker.hoursMinutes` | `{h} h {m} min` | `{h}` `{m}` |
+| `el.slotPicker.zone` | `Times in {zone}` | `{zone}` |
+| `el.slotPicker.picked` | `Picked {when}` | `{when}` |
+| `el.slotPicker.pickedWith` | `Picked {when} with {who}` | `{when}` `{who}` |
+| `el.slotPicker.book` | `Book this time` |  |
+| `el.slotPicker.booking` | `Booking…` |  |
+| `el.slotPicker.booked` | `Booked for {when}` | `{when}` |
+| `el.slotPicker.another` | `Pick another time` |  |
+| `el.slotPicker.signIn` | `Sign in to book.` |  |
+| `el.slotPicker.loading` | `Finding free times…` |  |
+| `el.slotPicker.failed` | `The free times could not be loaded.` |  |
+| `el.slotPicker.retry` | `Try again` |  |
+| `el.availabilityGrid.label` | `When are you free?` |  |
+| `el.availabilityGrid.day` | `Day` |  |
+| `el.availabilityGrid.time` | `Time` |  |
+| `el.availabilityGrid.previous` | `Earlier days` |  |
+| `el.availabilityGrid.next` | `Later days` |  |
+| `el.availabilityGrid.dragHint` | `Drag across the times you are free; click a time to switch it.` |  |
+| `el.availabilityGrid.tapHint` | `Tap the times you are free; the hours scroll sideways.` |  |
+| `el.availabilityGrid.groupHint` | `Darker times suit more people.` |  |
+| `el.availabilityGrid.readOnly` | `These are the times kept so far.` |  |
+| `el.availabilityGrid.signIn` | `Sign in to add the times you are free.` |  |
+| `el.availabilityGrid.keys` | `Arrow keys move between times; Space marks a time free or not; Shift with an arrow key marks a block; Home and End go to the first and last time of the day.` |  |
+| `el.availabilityGrid.saving` | `Saving…` |  |
+| `el.availabilityGrid.saved` | `Saved` |  |
+| `el.availabilityGrid.notSaved` | `Not saved` |  |
+| `el.availabilityGrid.failed` | `Your times weren't saved: {reason}` | `{reason}` |
+| `el.availabilityGrid.loadFailed` | `The times couldn't be loaded.` |  |
+| `el.availabilityGrid.noDays` | `There are no days to show.` |  |
+| `el.availabilityGrid.markedFree` | `{time}: free` | `{time}` |
+| `el.availabilityGrid.markedBusy` | `{time}: not free` | `{time}` |
+| `el.availabilityGrid.blockFree` *plural* | one: `{n} time marked free`<br>other: `{n} times marked free` | `{n}` |
+| `el.availabilityGrid.blockBusy` *plural* | one: `{n} time marked not free`<br>other: `{n} times marked not free` | `{n}` |
+| `el.availabilityGrid.freeOf` *plural* | one: `{n} of {total} free`<br>other: `{n} of {total} free` | `{n}` `{total}` |
+| `el.availabilityGrid.people` *plural* | zero: `Nobody has answered yet`<br>one: `{n} person has answered`<br>other: `{n} people have answered` | `{n}` |
+| `el.availabilityGrid.whoFree` | `Free: {names}` | `{names}` |
+| `el.availabilityGrid.whoNot` | `Not free: {names}` | `{names}` |
+| `el.availabilityGrid.nobody` | `Nobody is free then.` |  |
+| `el.availabilityGrid.someone` | `Someone` |  |
+| `el.availabilityGrid.you` | `You` |  |
+| `el.availabilityGrid.best` | `Best times` |  |
+| `el.availabilityGrid.noBest` | `No times yet: nobody has marked when they are free.` |  |
+| `el.availabilityGrid.yours` | `Your times` |  |
+| `el.availabilityGrid.noneYours` | `You haven't marked any times yet.` |  |
+| `el.availabilityGrid.free` | `Free` |  |
+| `el.availabilityGrid.busy` | `Not free` |  |
+| `el.availabilityGrid.fewer` | `Fewer` |  |
+| `el.availabilityGrid.more` | `More people` |  |
+| `el.availabilityGrid.bestLegend` | `Best times` |  |
+| `el.availabilityGrid.youLegend` | `You are free` |  |
+| `el.sortableList.role` | `sortable item` |  |
+| `el.sortableList.keys` | `Space or Enter picks the item up; the up and down arrow keys move it; Space or Enter puts it down; Escape puts it back.` |  |
+| `el.sortableList.position` | `{item}, position {position} of {total}` | `{item}` `{position}` `{total}` |
+| `el.sortableList.lifted` | `{item} picked up, position {position} of {total}.` | `{item}` `{position}` `{total}` |
+| `el.sortableList.over` | `{item}: position {position} of {total}.` | `{item}` `{position}` `{total}` |
+| `el.sortableList.moved` | `Moved {item} to position {position} of {total}.` | `{item}` `{position}` `{total}` |
+| `el.sortableList.dropped` | `{item} put down where it was.` | `{item}` |
+| `el.sortableList.cancelled` | `{item} put back.` | `{item}` |
+| `el.sortableList.refused` | `{item} went back: {reason}` | `{item}` `{reason}` |
+| `el.sortableList.up` | `Move {item} up` | `{item}` |
+| `el.sortableList.down` | `Move {item} down` | `{item}` |
+| `el.sortableList.saving` | `Saving the order…` |  |
+| `el.sortableList.dragHint` | `Drag to change the order` |  |
+| `el.sortableList.count` *plural* | one: `{n} item`<br>other: `{n} items` | `{n}` |
+| `el.sortableList.empty` | `Nothing to put in order yet.` |  |
+| `el.sortableList.failed` | `The list couldn't be loaded.` |  |
+| `el.sortableList.fixed` | `This list keeps its own order.` |  |
+| `el.formBuilder.loading` | `Loading the form…` |  |
+| `el.formBuilder.readOnly` | `You can see this form but not change it.` |  |
+| `el.formBuilder.title` | `Form title` |  |
+| `el.formBuilder.titlePlaceholder` | `Untitled form` |  |
+| `el.formBuilder.count` *plural* | one: `{n} question`<br>other: `{n} questions` | `{n}` |
+| `el.formBuilder.totalPoints` *plural* | one: `{n} point in all`<br>other: `{n} points in all` | `{n}` |
+| `el.formBuilder.saving` | `Saving…` |  |
+| `el.formBuilder.saved` | `All changes saved` |  |
+| `el.formBuilder.unsaved` | `Unsaved changes` |  |
+| `el.formBuilder.failed` | `Could not save: {why}` | `{why}` |
+| `el.formBuilder.invalid` | `Give every question its words before the form can be saved.` |  |
+| `el.formBuilder.save` | `Save` |  |
+| `el.formBuilder.retry` | `Try again` |  |
+| `el.formBuilder.preview` | `Preview` |  |
+| `el.formBuilder.edit` | `Edit` |  |
+| `el.formBuilder.livePreview` | `Live preview` |  |
+| `el.formBuilder.palette` | `Question types` |  |
+| `el.formBuilder.paletteHint` | `Click a type to add it after the chosen question, or drag it into the form.` |  |
+| `el.formBuilder.addKind` | `Add a {kind} question` | `{kind}` |
+| `el.formBuilder.addQuestion` | `Add question` |  |
+| `el.formBuilder.addHere` | `Add a question at position {position}` | `{position}` |
+| `el.formBuilder.canvas` | `Questions` |  |
+| `el.formBuilder.properties` | `Question settings` |  |
+| `el.formBuilder.nothingSelected` | `Choose a question to change its words, options and settings.` |  |
+| `el.formBuilder.empty` | `No questions yet. Add one from the question types.` |  |
+| `el.formBuilder.emptyList` | `No questions yet. Add the first one below.` |  |
+| `el.formBuilder.untitled` | `Untitled question` |  |
+| `el.formBuilder.copyOf` | `{label} (copy)` | `{label}` |
+| `el.formBuilder.numbered` | `{n} · {kind}` | `{n}` `{kind}` |
+| `el.formBuilder.requiredMark` | `*` |  |
+| `el.formBuilder.pointsShort` *plural* | one: `{n} pt`<br>other: `{n} pts` | `{n}` |
+| `el.formBuilder.moreOptions` | `+{n} more` | `{n}` |
+| `el.formBuilder.option` | `Option {n}` | `{n}` |
+| `el.formBuilder.optionN` | `Option {n}` | `{n}` |
+| `el.formBuilder.addOption` | `Add option` |  |
+| `el.formBuilder.removeOption` | `Remove {option}` | `{option}` |
+| `el.formBuilder.duplicateOptions` | `Two options read the same; only one is kept.` |  |
+| `el.formBuilder.choicesNeeded` | `Give people at least two options to choose from.` |  |
+| `el.formBuilder.questionLabel` | `Question` |  |
+| `el.formBuilder.questionPlaceholder` | `What do you want to ask?` |  |
+| `el.formBuilder.labelNeeded` | `A question needs its words.` |  |
+| `el.formBuilder.kindLabel` | `Type` |  |
+| `el.formBuilder.help` | `Help text` |  |
+| `el.formBuilder.helpPlaceholder` | `A line that explains it (optional)` |  |
+| `el.formBuilder.choicesLabel` | `Options` |  |
+| `el.formBuilder.required` | `Must be answered` |  |
+| `el.formBuilder.points` | `Points` |  |
+| `el.formBuilder.correct` | `Correct answer` |  |
+| `el.formBuilder.correctPlaceholder` | `The right answer` |  |
+| `el.formBuilder.noCorrect` | `No correct answer` |  |
+| `el.formBuilder.tools` | `Change {question}` | `{question}` |
+| `el.formBuilder.moveUp` | `Move up` |  |
+| `el.formBuilder.moveDown` | `Move down` |  |
+| `el.formBuilder.duplicate` | `Duplicate` |  |
+| `el.formBuilder.remove` | `Delete` |  |
+| `el.formBuilder.undo` | `Undo` |  |
+| `el.formBuilder.handle` | `Move {question}, question {position} of {total}` | `{question}` `{position}` `{total}` |
+| `el.formBuilder.keys` | `Space picks a question up; the up and down arrows move it; Space or Enter puts it down; Escape puts it back. Alt and an arrow moves it at once. Enter opens its settings.` |  |
+| `el.formBuilder.added` | `{kind} question added at position {position} of {total}.` | `{kind}` `{position}` `{total}` |
+| `el.formBuilder.duplicated` | `{question} duplicated.` | `{question}` |
+| `el.formBuilder.removed` | `{question} deleted.` | `{question}` |
+| `el.formBuilder.lifted` | `{question} picked up, at position {position} of {total}.` | `{question}` `{position}` `{total}` |
+| `el.formBuilder.over` | `Position {position} of {total}` | `{position}` `{total}` |
+| `el.formBuilder.moved` | `{question} moved to position {position} of {total}.` | `{question}` `{position}` `{total}` |
+| `el.formBuilder.putBack` | `{question} put back.` | `{question}` |
+| `el.formBuilder.kind.text` | `Short answer` |  |
+| `el.formBuilder.kind.longText` | `Paragraph` |  |
+| `el.formBuilder.kind.choice` | `One choice` |  |
+| `el.formBuilder.kind.choices` | `Several choices` |  |
+| `el.formBuilder.kind.number` | `Number` |  |
+| `el.formBuilder.kind.date` | `Date` |  |
+| `el.formBuilder.kind.yesNo` | `Yes or no` |  |
+| `el.formBuilder.kind.rating` | `Rating` |  |
+| `el.formRenderer.label` | `Form` |  |
+| `el.formRenderer.loading` | `Loading the form…` |  |
+| `el.formRenderer.empty` | `This form has no questions yet.` |  |
+| `el.formRenderer.noPoll` | `A poll needs one question with choices.` |  |
+| `el.formRenderer.untitled` | `Untitled question` |  |
+| `el.formRenderer.number` | `{n}.` | `{n}` |
+| `el.formRenderer.required` | `Required` |  |
+| `el.formRenderer.placeholder` | `Your answer` |  |
+| `el.formRenderer.yes` | `Yes` |  |
+| `el.formRenderer.no` | `No` |  |
+| `el.formRenderer.stars` *plural* | one: `{n} star`<br>other: `{n} stars` | `{n}` |
+| `el.formRenderer.ratingOf` | `{n} of {max}` | `{n}` `{max}` |
+| `el.formRenderer.points` *plural* | one: `{n} point`<br>other: `{n} points` | `{n}` |
+| `el.formRenderer.needed` | `Answer this question.` |  |
+| `el.formRenderer.numberBad` | `Enter a number.` |  |
+| `el.formRenderer.missing` *plural* | one: `{n} question needs an answer.`<br>other: `{n} questions need an answer.` | `{n}` |
+| `el.formRenderer.submit` | `Send` |  |
+| `el.formRenderer.vote` | `Vote` |  |
+| `el.formRenderer.check` | `Try it` |  |
+| `el.formRenderer.sending` | `Sending…` |  |
+| `el.formRenderer.next` | `Next` |  |
+| `el.formRenderer.back` | `Back` |  |
+| `el.formRenderer.stepOf` | `Question {n} of {total}` | `{n}` `{total}` |
+| `el.formRenderer.answeredCount` *plural* | one: `{n} answered`<br>other: `{n} answered` | `{n}` |
+| `el.formRenderer.progress` | `Progress` |  |
+| `el.formRenderer.keys` | `Press Enter for the next question.` |  |
+| `el.formRenderer.keysLong` | `Press Ctrl+Enter (⌘+Enter on a Mac) for the next question.` |  |
+| `el.formRenderer.failed` | `Your answers could not be sent.` |  |
+| `el.formRenderer.retryHint` | `Check your answers and send them again.` |  |
+| `el.formRenderer.thanks` | `Thank you — your answers are in.` |  |
+| `el.formRenderer.thanksBody` | `You can close this page now.` |  |
+| `el.formRenderer.again` | `Send another response` |  |
+| `el.formRenderer.previewNote` | `Preview: answers are not sent anywhere.` |  |
+| `el.formRenderer.previewDone` | `This is what people see once they send their answers.` |  |
+| `el.formRenderer.startOver` | `Start over` |  |
+| `el.formRenderer.scoreHeading` | `Your score` |  |
+| `el.formRenderer.score` | `{score} of {total} points` | `{score}` `{total}` |
+| `el.formRenderer.scoreOnly` | `{score} points` | `{score}` |
+| `el.formRenderer.localScore` | `A preview worked out on this device; the final score may differ.` |  |
+| `el.formRenderer.right` | `Correct` |  |
+| `el.formRenderer.wrong` | `Not quite` |  |
+| `el.formRenderer.correctAnswer` | `Correct answer: {answer}` | `{answer}` |
+| `el.formRenderer.yourAnswer` | `Your answer: {answer}` | `{answer}` |
+| `el.formRenderer.noAnswer` | `No answer` |  |
+| `el.formRenderer.earned` | `{got} of {max}` | `{got}` `{max}` |
+| `el.formRenderer.results` | `Results` |  |
+| `el.formRenderer.votes` *plural* | one: `{n} vote`<br>other: `{n} votes` | `{n}` |
+| `el.formRenderer.yourVote` | `Your vote` |  |
+| `el.formRenderer.voted` | `Thanks for voting. Here are the results so far.` |  |
+| `el.formRenderer.noVotes` | `No votes yet.` |  |
+| `el.formRenderer.closed` | `This poll is closed.` |  |
+| `el.formRenderer.liveNote` | `The results update as votes come in.` |  |
+| `el.formRenderer.pollOption` | `{option}: {votes}, {percent}` | `{option}` `{votes}` `{percent}` |
+| `el.formRenderer.notSetUp` | `This form can't keep answers yet: {why}.` | `{why}` |
+| `el.formRenderer.whyNoCreate` | `it doesn't say where to keep them` |  |
+| `el.formRenderer.whyEntity` | `there is no "{name}" to keep them in` | `{name}` |
+| `el.formRenderer.whyField` | `{entity} has no field "{name}"` | `{entity}` `{name}` |
+| `el.recurrence.edit` | `Edit` |  |
+| `el.recurrence.set` | `Make it repeat` |  |
+| `el.recurrence.starts` | `Starts on` |  |
+| `el.recurrence.save` | `Save` |  |
+| `el.recurrence.saving` | `Saving…` |  |
+| `el.recurrence.saved` | `Saved` |  |
+| `el.recurrence.cancel` | `Cancel` |  |
+| `el.recurrence.revert` | `Undo changes` |  |
+| `el.recurrence.unsaved` | `Not saved yet` |  |
+| `el.recurrence.next` | `Next dates` |  |
+| `el.recurrence.nextShort` | `Next: {dates}` | `{dates}` |
+| `el.recurrence.today` | `Today` |  |
+| `el.recurrence.ended` | `No dates left: it has ended.` |  |
+| `el.recurrence.once` | `It happens once.` |  |
+| `el.recurrence.noRecord` | `Save the record first to set how it repeats.` |  |
+| `el.recurrence.prevMonth` | `Previous month` |  |
+| `el.recurrence.nextMonth` | `Next month` |  |
+| `el.recurrence.inMonth` *plural* | zero: `no repeat days`<br>one: `{n} repeat day`<br>other: `{n} repeat days` | `{n}` |
+| `el.recurrence.repeats` | `Repeats` |  |
+| `el.recurrence.skipped` | `Skipped` |  |
+| `el.recurrence.skip` | `Skip this day` |  |
+| `el.recurrence.restore` | `Put this day back` |  |
+| `el.recurrence.skipHint` | `Pick a marked day to skip it.` |  |
+| `el.recurrence.skippedDay` | `{day} skipped. Save to keep it.` | `{day}` |
+| `el.recurrence.restoredDay` | `{day} put back. Save to keep it.` | `{day}` |
+| `el.schedule.moveRole` | `movable booking` |  |
+| `el.schedule.moveTip` | `Drag a booking to move it, or its right edge to change when it ends` |  |
+| `el.schedule.moveKeys` | `Space picks the booking up (Enter too, when it opens nothing). Left and right arrows move it {n} minutes, Shift with them changes when it ends, up and down move it to another row. Enter or Space puts it down, Escape puts it back.` | `{n}` |
+| `el.schedule.moveKeysDay` | `Alt with left and right moves it a day.` |  |
+| `el.schedule.lifted` | `{booking} picked up, {time}.` | `{booking}` `{time}` |
+| `el.schedule.moveAt` | `{booking}: {time}` | `{booking}` `{time}` |
+| `el.schedule.moveAtLane` | `{booking}: {time}, {lane}` | `{booking}` `{time}` `{lane}` |
+| `el.schedule.cantGo` | `It can't go here: {reason}` | `{reason}` |
+| `el.schedule.closed` | `Outside working hours ({open}–{close})` | `{open}` `{close}` |
+| `el.schedule.clash` | `Overlaps {name}` | `{name}` |
+| `el.schedule.awayThen` | `Away at that time` |  |
+| `el.schedule.needsLane` | `Choose a {lane} for it` | `{lane}` |
+| `el.schedule.saving` | `Saving the move…` |  |
+| `el.schedule.moved` | `{booking} moved to {time}.` | `{booking}` `{time}` |
+| `el.schedule.movedLane` | `{booking} moved to {time}, {lane}.` | `{booking}` `{time}` `{lane}` |
+| `el.schedule.putBack` | `{booking} put back.` | `{booking}` |
+| `el.schedule.refused` | `{booking} was not moved: {reason}` | `{booking}` `{reason}` |
+| `el.frame.more` | `More` |  |
+| `el.frame.me` | `Me` |  |
+| `el.frame.breadcrumbs` | `Breadcrumb` |  |
+| `el.frame.launcher` | `Sections` |  |
+| `el.frame.sections` | `Sections` |  |
+| `el.frame.waiting` | `{n} waiting` | `{n}` |
+
+## account
+
+| Key | Default | Placeholders |
+| --- | --- | --- |
+| `account.backToSignIn` | `Back to sign in` |  |
+| `account.continue` | `Continue` |  |
+| `account.copy` | `Copy` |  |
+| `account.copied` | `Copied` |  |
+| `account.save` | `Save` |  |
+| `account.saved` | `Saved` |  |
+| `account.settings.title` | `Account settings` |  |
+| `account.tab.profile` | `Profile` |  |
+| `account.tab.security` | `Security` |  |
+| `account.tab.devices` | `Devices` |  |
+| `account.tab.preferences` | `Preferences` |  |
+| `account.tab.activity` | `Activity` |  |
+| `account.tab.data` | `Your data` |  |
+| `account.forgot.title` | `Forgot your password?` |  |
+| `account.forgot.lead` | `Enter your email and we will send you a link to choose a new one.` |  |
+| `account.forgot.submit` | `Send the reset link` |  |
+| `account.forgot.sent` | `If {email} has an account, a reset link is on its way. It works once, for an hour.` | `{email}` |
+| `account.forgot.link` | `Forgot password?` |  |
+| `account.forgot.again` | `Send a new reset link` |  |
+| `account.magic.title` | `Sign in with a link` |  |
+| `account.magic.lead` | `We will email you a link that signs you in, no password needed.` |  |
+| `account.magic.submit` | `Email me a link` |  |
+| `account.magic.sent` | `If {email} has an account, a sign-in link is on its way. It works once, for 15 minutes.` | `{email}` |
+| `account.magic.instead` | `Email me a sign-in link` |  |
+| `account.magic.again` | `Send a new sign-in link` |  |
+| `account.magic.signInTitle` | `Sign in` |  |
+| `account.magic.signInLead` | `You asked to sign in as {email}.` | `{email}` |
+| `account.magic.signInAs` | `Sign in as {email}` | `{email}` |
+| `account.link.expired` | `This link has expired` |  |
+| `account.link.expiredLead` | `Links from our emails work once, for a little while. Ask for a new one.` |  |
+| `account.reset.title` | `Choose a new password` |  |
+| `account.reset.lead` | `For {email}.` | `{email}` |
+| `account.reset.submit` | `Save the new password` |  |
+| `account.reset.done` | `Your password is changed` |  |
+| `account.reset.signsOut` | `Every other device signed in to your account will be signed out.` |  |
+| `account.verify.title` | `Email confirmed` |  |
+| `account.verify.lead` | `Thanks: your address is confirmed.` |  |
+| `account.verify.done` | `You can sign in now.` |  |
+| `account.verify.changedLead` | `Your account uses its new address from now on.` |  |
+| `account.verify.changed` | `Your new email address is confirmed.` |  |
+| `account.verify.signIn` | `Sign in` |  |
+| `account.verify.resend` | `Send the link again` |  |
+| `account.verify.resent` | `Sent: check your inbox` |  |
+| `account.invite.title` | `Join {where}` | `{where}` |
+| `account.invite.lead` | `{who} invited you as {role}.` | `{who}` `{role}` |
+| `account.invite.someone` | `Someone` |  |
+| `account.invite.accept` | `Accept and start` |  |
+| `account.invite.join` | `Join {where}` | `{where}` |
+| `account.invite.joined` | `Welcome to {where}` | `{where}` |
+| `account.invite.signInFirst` | `This invitation is for {email}. Sign in as {email} to accept it.` | `{email}` |
+| `account.invite.signIn` | `Sign in to accept` |  |
+| `account.signUp.title` | `Start your workspace` |  |
+| `account.signUp.lead` | `Create your account and your team’s workspace in one go.` |  |
+| `account.signUp.workspace` | `Workspace name` |  |
+| `account.signUp.workspacePlaceholder` | `Your company or team` |  |
+| `account.signUp.submit` | `Create my workspace` |  |
+| `account.signUp.checkTitle` | `Check your inbox` |  |
+| `account.signUp.checkLead` | `One more step: confirm your email address.` |  |
+| `account.signUp.checkInbox` | `We sent a link to {email}. Open it to confirm your address, then sign in.` | `{email}` |
+| `account.signUp.prompt` | `New here?` |  |
+| `account.signUp.link` | `Create a workspace` |  |
+| `account.profile.title` | `Profile` |  |
+| `account.profile.lead` | `Your name as others see it, and the address you sign in with.` |  |
+| `account.profile.firstName` | `First name` |  |
+| `account.profile.lastName` | `Last name` |  |
+| `account.email.title` | `Email address` |  |
+| `account.email.new` | `New email address` |  |
+| `account.email.change` | `Change my email` |  |
+| `account.email.hint` | `We will send a link to the new address. Until you open it, your current address keeps working.` |  |
+| `account.email.sent` | `Check the new inbox for a confirmation link` |  |
+| `account.email.pending` | `Waiting for {email}` | `{email}` |
+| `account.security.title` | `Security` |  |
+| `account.security.lead` | `Your password and two-factor sign-in.` |  |
+| `account.password.title` | `Password` |  |
+| `account.password.current` | `Current password` |  |
+| `account.password.new` | `New password` |  |
+| `account.password.again` | `Type it again` |  |
+| `account.password.choose` | `Choose a password` |  |
+| `account.password.hint` | `At least 8 characters.` |  |
+| `account.password.mismatch` | `The two passwords are not the same` |  |
+| `account.password.change` | `Change my password` |  |
+| `account.password.changed` | `Your password is changed` |  |
+| `account.password.signsOutOthers` | `Your other devices will be signed out.` |  |
+| `account.twoFactor.title` | `Two-factor sign-in` |  |
+| `account.twoFactor.lead` | `Each sign-in will also ask for a code from an authenticator app on your phone.` |  |
+| `account.twoFactor.start` | `Set up two-factor sign-in` |  |
+| `account.twoFactor.step1` | `Add this key to your authenticator app (or open the link on your phone).` |  |
+| `account.twoFactor.step2` | `Enter the 6-digit code the app shows.` |  |
+| `account.twoFactor.keyLabel` | `Your two-factor key` |  |
+| `account.twoFactor.openApp` | `Open in authenticator app` |  |
+| `account.twoFactor.codeLabel` | `6-digit code` |  |
+| `account.twoFactor.turnOn` | `Turn on` |  |
+| `account.twoFactor.turnOff` | `Turn off` |  |
+| `account.twoFactor.turnedOff` | `Two-factor sign-in is off` |  |
+| `account.twoFactor.on` | `On` |  |
+| `account.twoFactor.off` | `Off` |  |
+| `account.twoFactor.onLead` | `Each sign-in asks for a code. {left} recovery codes left.` | `{left}` |
+| `account.twoFactor.offLead` | `Add a second step to signing in.` |  |
+| `account.twoFactor.requiredTitle` | `Turn on two-factor sign-in` |  |
+| `account.twoFactor.requiredLead` | `Your role keeps the account safer with a second sign-in step. Set it up to continue.` |  |
+| `account.twoFactor.stepTitle` | `Two-factor sign-in` |  |
+| `account.twoFactor.stepLead` | `Enter the 6-digit code from your authenticator app.` |  |
+| `account.twoFactor.recoveryLead` | `Enter one of the recovery codes you saved. Each works once.` |  |
+| `account.twoFactor.recoveryLabel` | `Recovery code` |  |
+| `account.twoFactor.verify` | `Verify` |  |
+| `account.twoFactor.wrong` | `That code is not right` |  |
+| `account.twoFactor.useRecovery` | `Use a recovery code instead` |  |
+| `account.twoFactor.useCode` | `Use a code from the app instead` |  |
+| `account.twoFactor.codesTitle` | `Save your recovery codes` |  |
+| `account.twoFactor.codesLead` | `If you lose your phone, each of these signs you in once. They are shown only now.` |  |
+| `account.twoFactor.copyCodes` | `Copy the codes` |  |
+| `account.twoFactor.saveCodes` | `Save as a file` |  |
+| `account.twoFactor.savedThem` | `I have saved them` |  |
+| `account.twoFactor.newCodes` | `New recovery codes` |  |
+| `account.devices.title` | `Signed-in devices` |  |
+| `account.devices.lead` | `Where your account is signed in now. Sign out any you don’t recognise.` |  |
+| `account.devices.this` | `This device` |  |
+| `account.devices.on` | `{browser} on {os}` | `{browser}` `{os}` |
+| `account.devices.browser` | `A browser` |  |
+| `account.devices.script` | `A script` |  |
+| `account.devices.seen` | `active {when}` | `{when}` |
+| `account.devices.end` | `Sign out` |  |
+| `account.devices.endOne` | `Sign out {name}` | `{name}` |
+| `account.devices.ended` | `Signed out of that device` |  |
+| `account.devices.endOthers` | `Sign out everywhere else` |  |
+| `account.devices.othersEnded` | `Every other device is signed out` |  |
+| `account.prefs.title` | `Preferences` |  |
+| `account.prefs.lead` | `How the app looks and tells time for you.` |  |
+| `account.prefs.theme` | `Appearance` |  |
+| `account.prefs.theme.system` | `Match my device` |  |
+| `account.prefs.theme.light` | `Light` |  |
+| `account.prefs.theme.dark` | `Dark` |  |
+| `account.prefs.timeZone` | `Time zone` |  |
+| `account.prefs.timeZoneHint` | `The app’s own clock is {zone}.` | `{zone}` |
+| `account.activity.title` | `Security log` |  |
+| `account.activity.lead` | `Sign-ins and changes to your account, newest first.` |  |
+| `account.activity.empty` | `Nothing yet.` |  |
+| `account.activity.by` | `by {name}` | `{name}` |
+| `account.event.signIn` | `Signed in` |  |
+| `account.event.resetRequested` | `Password reset asked for` |  |
+| `account.event.passwordReset` | `Password reset` |  |
+| `account.event.passwordChanged` | `Password changed` |  |
+| `account.event.emailVerified` | `Email confirmed` |  |
+| `account.event.emailChangeRequested` | `New email address asked for` |  |
+| `account.event.emailChanged` | `Email address changed` |  |
+| `account.event.twoFactorOn` | `Two-factor sign-in turned on` |  |
+| `account.event.twoFactorOff` | `Two-factor sign-in turned off` |  |
+| `account.event.twoFactorFailed` | `A wrong two-factor code` |  |
+| `account.event.recoveryCodeUsed` | `A recovery code used` |  |
+| `account.event.recoveryCodesRenewed` | `New recovery codes made` |  |
+| `account.event.sessionEnded` | `A device signed out` |  |
+| `account.event.signedOutOthers` | `Every other device signed out` |  |
+| `account.event.signedOutByAdmin` | `Signed out everywhere by an admin` |  |
+| `account.event.roleChanged` | `Role changed` |  |
+| `account.event.deactivated` | `Account deactivated` |  |
+| `account.event.reactivated` | `Account reactivated` |  |
+| `account.event.viewedAs` | `Viewed by an admin (read only)` |  |
+| `account.event.viewAsStarted` | `Viewed the app as someone else` |  |
+| `account.event.inviteAccepted` | `Invitation accepted` |  |
+| `account.event.joinedWorkspace` | `Joined a workspace` |  |
+| `account.event.dataExported` | `Data downloaded` |  |
+| `account.event.accountDeleted` | `Account closed` |  |
+| `account.data.title` | `Your data` |  |
+| `account.data.lead` | `Take a copy of everything that is yours, or close your account.` |  |
+| `account.data.export` | `Download my data` |  |
+| `account.data.exportLead` | `One file with your account and the records that belong to you.` |  |
+| `account.data.download` | `Download` |  |
+| `account.data.close` | `Close my account` |  |
+| `account.data.closeLead` | `You will be signed out everywhere and nobody can sign in to it again.` |  |
+| `account.data.closeTitle` | `Close your account?` |  |
+| `account.data.closeWarning` | `This can’t be undone. Your name and address are removed; records you made stay, without your name.` |  |
+| `account.data.closeConfirm` | `Close it` |  |
+| `account.data.closed` | `Your account is closed` |  |
+| `account.viewAs.bar` | `Viewing as {name}: read only` | `{name}` |
+| `account.viewAs.back` | `Back to my account` |  |
+| `account.users.search` | `Search by name or email` |  |
+| `account.users.filterRole` | `Filter by role` |  |
+| `account.users.filterStatus` | `Filter by status` |  |
+| `account.users.allRoles` | `All roles` |  |
+| `account.users.anyStatus` | `Any status` |  |
+| `account.users.active` | `Active` |  |
+| `account.users.inactive` | `Inactive` |  |
+| `account.users.unconfirmed` | `Email not confirmed` |  |
+| `account.users.twoFactor` | `2FA` |  |
+| `account.users.person` | `Person` |  |
+| `account.users.role` | `Role` |  |
+| `account.users.status` | `Status` |  |
+| `account.users.lastSeen` | `Last seen` |  |
+| `account.users.actions` | `Actions` |  |
+| `account.users.actionsFor` | `Actions for {name}` | `{name}` |
+| `account.users.roleOf` | `Role of {name}` | `{name}` |
+| `account.users.never` | `Never` |  |
+| `account.users.none` | `No accounts match.` |  |
+| `account.users.pages` | `Pages` |  |
+| `account.users.invite` | `Invite someone` |  |
+| `account.users.inviteTitle` | `Invite someone` |  |
+| `account.users.inviteLead` | `They get an email with a link to choose a password. It works for 7 days.` |  |
+| `account.users.sendInvite` | `Send the invitation` |  |
+| `account.users.invited` | `Invitation sent to {email}` | `{email}` |
+| `account.users.pending` | `Invitations waiting` |  |
+| `account.users.revokeFor` | `Withdraw the invitation to {email}` | `{email}` |
+| `account.users.revoked` | `Invitation withdrawn` |  |
+| `account.users.viewAs` | `View as them (read only)` |  |
+| `account.users.sendReset` | `Send a password reset link` |  |
+| `account.users.resetSent` | `Reset link sent to {email}` | `{email}` |
+| `account.users.signOut` | `Sign out everywhere` |  |
+| `account.users.signedOut` | `Signed out everywhere` |  |
+| `account.users.activity` | `Security log` |  |
+| `account.users.activityOf` | `Security log: {name}` | `{name}` |
+| `account.users.deactivate` | `Deactivate` |  |
+| `account.users.deactivated` | `Deactivated` |  |
+| `account.users.reactivate` | `Reactivate` |  |
+| `account.users.reactivated` | `Reactivated` |  |
+| `account.users.roleChanged` | `Role changed` |  |
+| `account.twoFactor.recoveryPlaceholder` | `abcd-efgh` |  |
+
+## workspace
+
+| Key | Default | Placeholders |
+| --- | --- | --- |
+| `workspace.switcher.label` | `Workspaces` |  |
+| `workspace.switcher.current` | `{name}, as {role}: switch workspace` | `{name}` `{role}` |
+| `workspace.switcher.to` | `Switch to {name} ({role})` | `{name}` `{role}` |
+| `workspace.switcher.active` | `The active workspace` |  |
+| `workspace.switcher.none` | `No workspace` |  |
+| `workspace.switcher.settings` | `Workspace settings` |  |
+| `workspace.new.title` | `New workspace` |  |
+| `workspace.new.lead` | `A separate space with its own members and work. You will be its owner.` |  |
+| `workspace.new.name` | `Workspace name` |  |
+| `workspace.new.create` | `Create` |  |
+| `workspace.new.done` | `{name} is ready` | `{name}` |
+| `workspace.members.title` | `Members ({n})` | `{n}` |
+| `workspace.members.you` | `(you)` |  |
+| `workspace.members.role` | `Role` |  |
+| `workspace.members.roleOf` | `Role of {name}` | `{name}` |
+| `workspace.members.roleChanged` | `{name}’s role is changed` | `{name}` |
+| `workspace.members.seats` | `Seats` |  |
+| `workspace.members.plan` | `{plan} plan` | `{plan}` |
+| `workspace.members.seatsUsed` | `{used} of {limit} seats` | `{used}` `{limit}` |
+| `workspace.members.full` | `Every seat is taken: invitations wait for a bigger plan.` |  |
+| `workspace.members.inviteEmail` | `Invite by email` |  |
+| `workspace.members.invite` | `Invite` |  |
+| `workspace.members.invited` | `Invitation sent to {email}` | `{email}` |
+| `workspace.members.pending` | `Invitations waiting` |  |
+| `workspace.members.sent` | `sent {when}` | `{when}` |
+| `workspace.members.revoke` | `Withdraw the invitation to {email}` | `{email}` |
+| `workspace.members.revoked` | `Invitation withdrawn` |  |
+| `workspace.members.remove` | `Remove` |  |
+| `workspace.members.removeOne` | `Remove {name}` | `{name}` |
+| `workspace.members.removeTitle` | `Remove {name}?` | `{name}` |
+| `workspace.members.removeLead` | `They lose access to this workspace at once. Their work stays.` |  |
+| `workspace.members.removed` | `{name} is removed` | `{name}` |
+| `workspace.members.leave` | `Leave` |  |
+| `workspace.members.leaveTitle` | `Leave this workspace?` |  |
+| `workspace.members.leaveLead` | `You lose access at once. Someone who manages it can invite you back.` |  |
+| `workspace.roles.title` | `Custom roles` |  |
+| `workspace.roles.lead` | `A role of your own: a built-in role, less some of what it may do.` |  |
+| `workspace.roles.new` | `New role` |  |
+| `workspace.roles.name` | `Role name` |  |
+| `workspace.roles.base` | `Starts from` |  |
+| `workspace.roles.abilities` | `What it may do` |  |
+| `workspace.roles.summary` | `{base}, {n} abilities taken away` | `{base}` `{n}` |
+| `workspace.roles.edit` | `Edit` |  |
+| `workspace.roles.remove` | `Remove the role {name}` | `{name}` |
+| `workspace.roles.save` | `Save the role` |  |
+| `workspace.roles.saved` | `Role saved` |  |
+| `workspace.ability.list` | `List` |  |
+| `workspace.ability.detail` | `Open` |  |
+| `workspace.ability.create` | `Create` |  |
+| `workspace.ability.update` | `Edit` |  |
+| `workspace.ability.delete` | `Delete` |  |
+
+## kind
+
+| Key | Default | Placeholders |
+| --- | --- | --- |
+| `kind.recurrence.never` | `Does not repeat` |  |
+| `kind.recurrence.freq.DAILY` | `Daily` |  |
+| `kind.recurrence.freq.WEEKLY` | `Weekly` |  |
+| `kind.recurrence.freq.MONTHLY` | `Monthly` |  |
+| `kind.recurrence.freq.YEARLY` | `Yearly` |  |
+| `kind.recurrence.every` | `every` |  |
+| `kind.recurrence.unit.DAILY` | `day(s)` |  |
+| `kind.recurrence.unit.WEEKLY` | `week(s)` |  |
+| `kind.recurrence.unit.MONTHLY` | `month(s)` |  |
+| `kind.recurrence.unit.YEARLY` | `year(s)` |  |
+| `kind.recurrence.onDays` | `On these days` |  |
+| `kind.recurrence.ends` | `Ends` |  |
+| `kind.recurrence.endsNever` | `never` |  |
+| `kind.recurrence.endsOn` | `on a day` |  |
+| `kind.recurrence.endsAfter` | `after` |  |
+| `kind.recurrence.times` | `times` |  |
+| `kind.recurrence.skip` | `Skip a day` |  |
+| `kind.recurrence.addSkip` | `Skip it` |  |
+| `kind.recurrence.skipped` | `Days it skips` |  |
+| `kind.recurrence.unskip` | `Stop skipping {day}` | `{day}` |
+| `kind.recurrence.one.DAILY` | `Every day` |  |
+| `kind.recurrence.one.WEEKLY` | `Every week` |  |
+| `kind.recurrence.one.MONTHLY` | `Every month` |  |
+| `kind.recurrence.one.YEARLY` | `Every year` |  |
+| `kind.recurrence.many.DAILY` | `Every {n} days` | `{n}` |
+| `kind.recurrence.many.WEEKLY` | `Every {n} weeks` | `{n}` |
+| `kind.recurrence.many.MONTHLY` | `Every {n} months` | `{n}` |
+| `kind.recurrence.many.YEARLY` | `Every {n} years` | `{n}` |
+| `kind.recurrence.on` | `on {days}` | `{days}` |
+| `kind.recurrence.until` | `until {day}` | `{day}` |
+| `kind.recurrence.timesTotal` | `{n} times` | `{n}` |
+| `kind.recurrence.skips` | `skips {n} day(s)` | `{n}` |
+| `kind.rows.actions` | `Move or remove` |  |
+| `kind.rows.cell` | `{field}, row {n}` | `{field}` `{n}` |
+| `kind.rows.up` | `Move row {n} up` | `{n}` |
+| `kind.rows.down` | `Move row {n} down` | `{n}` |
+| `kind.rows.remove` | `Remove row {n}` | `{n}` |
+| `kind.rows.removeShort` | `Remove` |  |
+| `kind.rows.total` | `Total` |  |
+| `kind.rows.add` | `Add {thing\|a}` | `{thing}` |
+| `kind.area.points` | `A zone of {n} points` | `{n}` |
+| `kind.crop.title` | `Crop the picture` |  |
+| `kind.crop.hint` | `Drag the picture and zoom until the frame holds what you want to keep.` |  |
+| `kind.crop.area` | `The part of the picture that is kept` |  |
+| `kind.crop.zoom` | `Zoom` |  |
+| `kind.crop.skip` | `Keep it whole` |  |
+| `kind.crop.use` | `Use this crop` |  |
+| `kind.form.questions` | `{n} questions` | `{n}` |
+| `kind.duration.h` | `{n} h` | `{n}` |
+| `kind.duration.min` | `{n} min` | `{n}` |
+| `kind.duration.s` | `{n} s` | `{n}` |
+| `kind.duration.hours` | `Hours` |  |
+| `kind.duration.minutes` | `Minutes` |  |
+| `kind.list.more` | `+{n} more` | `{n}` |
+| `kind.tags.placeholder` | `Type and press Enter` |  |
+| `kind.tags.remove` | `Remove {value}` | `{value}` |
+| `kind.url.placeholder` | `https://` |  |
+| `kind.json.invalid` | `This isn’t valid JSON yet` |  |
+| `kind.address.line1` | `Address` |  |
+| `kind.address.line2` | `Address line 2` |  |
+| `kind.address.city` | `City` |  |
+| `kind.address.region` | `State or region` |  |
+| `kind.address.postcode` | `Postcode` |  |
+| `kind.address.country` | `Country` |  |
+| `kind.geo.lat` | `Latitude` |  |
+| `kind.geo.lng` | `Longitude` |  |
+| `kind.geo.locate` | `Use my location` |  |
+| `kind.geo.locating` | `Finding you…` |  |
+| `kind.geo.denied` | `Location is turned off for this site` |  |
+| `kind.geo.openMap` | `Open in a map` |  |
+| `kind.file.choose` | `Choose a file` |  |
+| `kind.file.chooseImage` | `Choose an image` |  |
+| `kind.file.chooseMany` | `Add files` |  |
+| `kind.file.dropHere` | `Drop a file here, or` |  |
+| `kind.file.add` | `Add` |  |
+| `kind.file.uploading` | `Uploading {name}…` | `{name}` |
+| `kind.file.remove` | `Remove {name}` | `{name}` |
+| `kind.file.replace` | `Replace` |  |
+| `kind.file.failed` | `{name} didn’t upload: {reason}` | `{name}` `{reason}` |
+| `kind.file.cancel` | `Cancel the upload` |  |
+| `kind.secret.set` | `Set — type to change it` |  |
+| `kind.secret.unset` | `Not set` |  |
+| `kind.slug.auto` | `Made from the name when left empty` |  |
+| `kind.code.auto` | `Made for you when left empty` |  |
+| `kind.refs.add` | `Add` |  |
+| `kind.refs.remove` | `Remove {value}` | `{value}` |
+| `kind.refs.search` | `Search {field\|lower}…` | `{field}` |
+| `kind.ref.choose` | `Choose {field\|lower}` | `{field}` |
+| `kind.ref.clear` | `Clear {field\|lower}` | `{field}` |
+| `kind.markdown.hint` | `Markdown: **bold**, *italic*, - lists, [link](https://…)` |  |
+
+## mailbox
+
+| Key | Default | Placeholders |
+| --- | --- | --- |
+| `mailbox.title` | `Mailbox` |  |
+| `mailbox.lead` | `Email this app has sent. Until it is connected to an email service, the mail arrives here.` |  |
+| `mailbox.refresh` | `Refresh` |  |
+| `mailbox.empty` | `No mail yet` |  |
+| `mailbox.emptyHint` | `When the app sends an email (a confirmation, a reminder, an invitation), it shows up here.` |  |
+| `mailbox.loadFailed` | `The mail could not be loaded.` |  |
+| `mailbox.back` | `All mail` |  |
+| `mailbox.to` | `To` |  |
+| `mailbox.at` | `Sent` |  |
+| `mailbox.view` | `How to show it` |  |
+| `mailbox.asSent` | `As sent` |  |
+| `mailbox.asText` | `Plain text` |  |
+| `mailbox.status.sent` | `Delivered` |  |
+| `mailbox.status.queued` | `Waiting` |  |
+| `mailbox.status.failed` | `Failed` |  |
+
+## engine
+
+| Key | Default | Placeholders |
+| --- | --- | --- |
+| `engine.loading` | `Loading…` |  |
+| `engine.failed` | `This part didn’t load.` |  |
+| `engine.retry` | `Try again` |  |
+
+## offline
+
+| Key | Default | Placeholders |
+| --- | --- | --- |
+| `offline.banner` | `You’re offline — changes will wait until you’re back` |  |
+
+## console
+
+| Key | Default | Placeholders |
+| --- | --- | --- |
+| `console.title` | `Console` |  |
+| `console.lead` | `Every record in {brand}, in one place.` | `{brand}` |
+| `console.overview` | `Overview` |  |
+| `console.open` | `Open the console` |  |
+| `console.backToApp` | `Back to the app` |  |
+| `console.records` | `Records` |  |
+| `console.count` *plural* | one: `{n} record`<br>other: `{n} records` | `{n}` |
+| `console.none` | `There is nothing here you can open` |  |
+| `console.unknown` | `There is no such list here` |  |
+| `console.all` | `All {things\|lower}` | `{things}` |
+| `console.import` | `Import` |  |
+| `console.importOf` | `Import {things\|lower}` | `{things}` |
+| `console.trash` | `Trash` |  |
+| `console.trashOf` | `{things} in the trash` | `{things}` |
+| `console.trashKeep` | `Removed records stay here for {days} days, then they are deleted for good.` | `{days}` |
+| `console.trashEmpty` | `The trash is empty` |  |
+| `console.removedAgo` | `Removed {when}` | `{when}` |
+| `console.restore` | `Restore` |  |
+| `console.restored` | `{thing} restored` | `{thing}` |
+| `console.purge` | `Delete for good` |  |
+| `console.purged` | `{thing} deleted for good` | `{thing}` |
+| `console.trashed` | `{thing} moved to the trash` | `{thing}` |
+| `console.sure` | `Press again to confirm` |  |
+| `console.actions` | `Actions` |  |
+| `console.details` | `Details` |  |
+| `console.created` | `Created` |  |
+| `console.updated` | `Last changed` |  |
+| `console.comments` | `Comments` |  |
+| `console.history` | `History` |  |
+| `console.openPage` | `Open its page` |  |
 

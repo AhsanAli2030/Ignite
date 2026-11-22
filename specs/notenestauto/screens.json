@@ -1,0 +1,553 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to your notes and tasks with email and password; link to create an account"
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your nest",
+      "kind": "auth",
+      "about": "Create the account that holds your own tasks and notes"
+    },
+    {
+      "id": "today",
+      "surface": "app",
+      "path": "/app",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "Your day at a glance: overdue tasks, tasks due today, tasks in progress, and pinned notes, each with a quick way to mark done or open it",
+      "custom": true
+    },
+    {
+      "id": "tasks",
+      "surface": "app",
+      "path": "/app/tasks",
+      "title": "Tasks",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Every task: search by title, filter by status, priority and due date, overdue ones flagged, with a quick add at the top",
+      "lead": "Everything you have to do, and what is done",
+      "empty": "No tasks yet. Add your first one above."
+    },
+    {
+      "id": "task-new",
+      "surface": "app",
+      "path": "/app/tasks/new",
+      "title": "New task",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Capture a task: title, details, due date, priority and an optional related note",
+      "lead": "Write it down so you can forget it"
+    },
+    {
+      "id": "task-detail",
+      "surface": "app",
+      "path": "/app/tasks/[id]",
+      "title": "Task",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task with its status, due date, priority, completion time, related note, and moves to start, mark done or reopen",
+      "lead": "Where this task stands"
+    },
+    {
+      "id": "task-edit",
+      "surface": "app",
+      "path": "/app/tasks/[id]/edit",
+      "title": "Edit task",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Change a task's title, details, due date, priority or related note",
+      "lead": "Change what you need to do"
+    },
+    {
+      "id": "task-board",
+      "surface": "app",
+      "path": "/app/board",
+      "title": "Task board",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Kanban board: task cards in To do, In progress and Done columns, dragged between columns to change status; overdue cards flagged",
+      "lead": "Drag tasks from column to column",
+      "custom": true,
+      "components": [
+        "kanban"
+      ]
+    },
+    {
+      "id": "tasks-overdue",
+      "surface": "app",
+      "path": "/app/tasks/overdue",
+      "title": "Overdue",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks past their due date and not done, oldest first",
+      "lead": "Tasks that slipped past their date",
+      "empty": "Nothing overdue. You are on top of it."
+    },
+    {
+      "id": "tasks-this-week",
+      "surface": "app",
+      "path": "/app/tasks/this-week",
+      "title": "This week",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks due in the coming seven days, soonest first",
+      "lead": "What is coming up this week",
+      "empty": "Nothing due this week. Add a due date to a task to see it here."
+    },
+    {
+      "id": "tasks-in-progress",
+      "surface": "app",
+      "path": "/app/tasks/in-progress",
+      "title": "In progress",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks you have started and not finished",
+      "lead": "What you are working on now",
+      "empty": "Nothing started. Start a task from your list."
+    },
+    {
+      "id": "tasks-high",
+      "surface": "app",
+      "path": "/app/tasks/high-priority",
+      "title": "High priority",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks marked high priority, by due date",
+      "lead": "The tasks that matter most",
+      "empty": "No high-priority tasks open."
+    },
+    {
+      "id": "tasks-undated",
+      "surface": "app",
+      "path": "/app/tasks/someday",
+      "title": "Someday",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Open tasks with no due date, for when you have time",
+      "lead": "Tasks with no date yet",
+      "empty": "Every open task has a date."
+    },
+    {
+      "id": "tasks-linked",
+      "surface": "app",
+      "path": "/app/tasks/linked",
+      "title": "Tasks from notes",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks linked to a note, showing which note each came from",
+      "lead": "Tasks that grew out of your notes",
+      "empty": "No task is linked to a note yet. Pick a related note when adding a task."
+    },
+    {
+      "id": "tasks-done",
+      "surface": "app",
+      "path": "/app/tasks/done",
+      "title": "Done",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Finished tasks, most recently completed first, with the completion time; reopen one if needed",
+      "lead": "Everything you have finished",
+      "empty": "Nothing finished yet. Mark a task done and it lands here."
+    },
+    {
+      "id": "notes",
+      "surface": "app",
+      "path": "/app/notes",
+      "title": "Notes",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "All active notes, pinned first, with search, tag chips to filter by, and a switch to the archive",
+      "lead": "Your notes, pinned ones first",
+      "empty": "No notes yet. Write your first note.",
+      "custom": true,
+      "components": [
+        "tagInput"
+      ]
+    },
+    {
+      "id": "note-new",
+      "surface": "app",
+      "path": "/app/notes/new",
+      "title": "New note",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Write a note: title, formatted body in the rich text editor, tags as chips, and pin it if you like",
+      "lead": "Capture a thought",
+      "components": [
+        "richText",
+        "tagInput"
+      ]
+    },
+    {
+      "id": "note-detail",
+      "surface": "app",
+      "path": "/app/notes/[id]",
+      "title": "Note",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Note",
+      "about": "Read and edit one note with formatted text, tag chips, pin and archive or restore, and the tasks linked to it with a way to add one",
+      "lead": "Read, edit and link tasks",
+      "custom": true,
+      "components": [
+        "richText",
+        "formattedContent"
+      ]
+    },
+    {
+      "id": "note-edit",
+      "surface": "app",
+      "path": "/app/notes/[id]/edit",
+      "title": "Edit note",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Edit a note's title, formatted body, tags and pin",
+      "lead": "Reword, retag or pin",
+      "components": [
+        "richText",
+        "tagInput"
+      ]
+    },
+    {
+      "id": "notes-pinned",
+      "surface": "app",
+      "path": "/app/notes/pinned",
+      "title": "Pinned",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Pinned active notes, newest first",
+      "lead": "The notes you keep close",
+      "empty": "No pinned notes. Pin a note to keep it here."
+    },
+    {
+      "id": "notes-archive",
+      "surface": "app",
+      "path": "/app/notes/archive",
+      "title": "Archive",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Archived notes with search; restore one to bring it back",
+      "lead": "Notes put away but not lost",
+      "empty": "The archive is empty. Archive a note to tidy it away."
+    },
+    {
+      "id": "find",
+      "surface": "app",
+      "path": "/app/find",
+      "title": "Find",
+      "roles": "OWNER",
+      "kind": "content",
+      "about": "One search box that looks through task titles and note titles together, grouping results as tasks and notes that open on click",
+      "lead": "Search tasks and notes in one place",
+      "custom": true
+    },
+    {
+      "id": "profile",
+      "surface": "app",
+      "path": "/app/profile",
+      "title": "Your details",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Your name, email and password",
+      "lead": "Who this nest belongs to"
+    },
+    {
+      "id": "settings",
+      "surface": "app",
+      "path": "/app/settings",
+      "title": "Preferences",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Choose light or dark appearance and how lists are shown",
+      "lead": "Make the app yours"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "app": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/app",
+      "home": "today",
+      "menu": "main"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Start your nest",
+          "page": "sign-up",
+          "icon": "Egg"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Preferences",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "NoteNest · your tasks and notes in one place"
+  },
+  "menus": {
+    "main": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Sun"
+          },
+          {
+            "label": "Tasks",
+            "page": "tasks",
+            "icon": "ListChecks",
+            "badge": {
+              "entity": "Task",
+              "states": [
+                "TODO",
+                "IN_PROGRESS"
+              ]
+            }
+          },
+          {
+            "label": "Board",
+            "page": "task-board",
+            "icon": "Columns3"
+          },
+          {
+            "label": "Notes",
+            "page": "notes",
+            "icon": "StickyNote"
+          },
+          {
+            "label": "Find",
+            "page": "find",
+            "icon": "Search"
+          },
+          {
+            "label": "Overdue",
+            "page": "tasks-overdue",
+            "icon": "AlarmClock"
+          },
+          {
+            "label": "This week",
+            "page": "tasks-this-week",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Pinned",
+            "page": "notes-pinned",
+            "icon": "Pin"
+          },
+          {
+            "label": "Done",
+            "page": "tasks-done",
+            "icon": "CircleCheck"
+          },
+          {
+            "label": "Archive",
+            "page": "notes-archive",
+            "icon": "Archive"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListChecks"
+      },
+      "Note": {
+        "name": "Note",
+        "plural": "Notes",
+        "icon": "StickyNote"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "neutral",
+          "icon": "Circle"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "Loader"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "noteFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "primary",
+          "icon": "StickyNote"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      }
+    },
+    "enums": {
+      "Task.priority": {
+        "LOW": {
+          "text": "Low",
+          "tone": "muted"
+        },
+        "MEDIUM": {
+          "text": "Medium",
+          "tone": "warning"
+        },
+        "HIGH": {
+          "text": "High",
+          "tone": "danger"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "registerPage": "sign-up",
+    "landing": {
+      "OWNER": "today"
+    }
+  },
+  "entities": {
+    "Note": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "tags",
+          "pinned",
+          "state"
+        ],
+        "form": [
+          "title",
+          "body",
+          "tags",
+          "pinned"
+        ],
+        "search": [
+          "title"
+        ]
+      },
+      "detail": {
+        "include": {
+          "tasks": [
+            "title",
+            "dueDate",
+            "priority",
+            "state"
+          ]
+        }
+      }
+    },
+    "Task": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "priority",
+          "dueDate",
+          "state"
+        ],
+        "form": [
+          "title",
+          "details",
+          "dueDate",
+          "priority",
+          "note"
+        ],
+        "search": [
+          "title",
+          "details"
+        ],
+        "filters": {
+          "dueBefore": {
+            "field": "dueDate",
+            "op": "lte"
+          },
+          "dueAfter": {
+            "field": "dueDate",
+            "op": "gte"
+          },
+          "priorities": {
+            "field": "priority",
+            "op": "in"
+          }
+        }
+      }
+    }
+  }
+}

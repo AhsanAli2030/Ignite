@@ -1,0 +1,959 @@
+{
+  "pages": [
+    {
+      "id": "menu",
+      "surface": "entry",
+      "path": "/",
+      "title": "Menu",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "Public menu grouped by category (Pizza, Sides, Drinks, Desserts) showing photo, price and only available items, with a prompt to sign up and order",
+      "lead": "Every pizza, side, drink and dessert we make today",
+      "empty": "The menu is being updated. Check back soon.",
+      "custom": true
+    },
+    {
+      "id": "menu-item-public",
+      "surface": "entry",
+      "path": "/menu/[id]",
+      "title": "Menu item",
+      "kind": "record",
+      "entity": "MenuItem",
+      "about": "One available menu item with photo, description, its sizes and prices, and a button to sign up or sign in to order",
+      "lead": "What is on it, the sizes and what it costs"
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password to order or to work the shop"
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers create an account with name, email and password to start ordering pizza"
+    },
+    {
+      "id": "menu-order",
+      "surface": "customer",
+      "path": "/order",
+      "title": "Order",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Customer picks available items with size, quantity and special requests (up to three lines), chooses pickup or delivery, enters phone and delivery address (required for delivery), payment method and notes, sees the subtotal and flat delivery fee, and places the order",
+      "lead": "Build your order and choose pickup or delivery",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "customer",
+      "path": "/order/orders",
+      "title": "My orders",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders newest first with fulfilment, status and placed time; open one",
+      "lead": "Follow current orders and see past ones",
+      "empty": "You have not ordered yet. Pick a pizza and place your first order."
+    },
+    {
+      "id": "my-order",
+      "surface": "customer",
+      "path": "/order/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One of the customer's orders with its items, status, delivery details and a Cancel button while it is still Placed",
+      "lead": "Where your order is right now"
+    },
+    {
+      "id": "my-profile",
+      "surface": "customer",
+      "path": "/order/profile",
+      "title": "Your details",
+      "kind": "form",
+      "entity": "Customer",
+      "about": "Customer edits name, phone and the saved delivery address used at checkout",
+      "lead": "Your name, phone and saved delivery address"
+    },
+    {
+      "id": "customer-settings",
+      "surface": "customer",
+      "path": "/order/settings",
+      "title": "Account settings",
+      "kind": "settings",
+      "about": "Account settings and sessions for the customer, including closing the account",
+      "lead": "Password, email, two-step sign-in and your sessions"
+    },
+    {
+      "id": "customer-inbox",
+      "surface": "customer",
+      "path": "/order/notifications",
+      "title": "Updates",
+      "kind": "inbox",
+      "about": "Notifications when an order is accepted, ready, out for delivery or cancelled"
+    },
+    {
+      "id": "orders-board",
+      "surface": "shop",
+      "path": "/shop",
+      "title": "Orders board",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "Live kanban board of orders in columns by status (Placed to Ready, Out for delivery); cards move with a button for each next step: accept, start preparing, mark ready, hand over, assign driver and send out, cancel with a note",
+      "custom": true,
+      "components": [
+        "kanban"
+      ]
+    },
+    {
+      "id": "orders",
+      "surface": "shop",
+      "path": "/shop/orders",
+      "title": "All orders",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order newest first: filter by status and pickup or delivery, search by number or phone, open one",
+      "lead": "Every order, newest first",
+      "empty": "No orders yet. They appear here as customers place them."
+    },
+    {
+      "id": "order-detail",
+      "surface": "shop",
+      "path": "/shop/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with customer, items, totals, driver, status history and the moves available now, plus assigning a driver",
+      "lead": "Items, totals, status and the next step"
+    },
+    {
+      "id": "order-new",
+      "surface": "shop",
+      "path": "/shop/orders/new",
+      "title": "New counter order",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Staff enter an order taken by phone or at the counter: customer, pickup or delivery, phone, address, payment and notes",
+      "lead": "Key in a phone or walk-in order"
+    },
+    {
+      "id": "order-lines",
+      "surface": "shop",
+      "path": "/shop/order-lines",
+      "title": "Order lines",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Items across orders with order, item, size, quantity and special requests; filter and search",
+      "lead": "Every item ordered, to see what to make",
+      "empty": "No items ordered yet."
+    },
+    {
+      "id": "order-line-detail",
+      "surface": "shop",
+      "path": "/shop/order-lines/[id]",
+      "title": "×",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One order line with item, size, extra toppings, quantity, unit price and special requests",
+      "lead": "One item in an order"
+    },
+    {
+      "id": "shop-inbox",
+      "surface": "shop",
+      "path": "/shop/notifications",
+      "title": "Alerts",
+      "kind": "inbox",
+      "about": "New order alerts for the kitchen and counter"
+    },
+    {
+      "id": "shop-sales",
+      "surface": "shop",
+      "path": "/shop/sales",
+      "title": "Daily sales",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "Orders and revenue per day split pickup vs delivery, and best-selling items, for the owner"
+    },
+    {
+      "id": "customers",
+      "surface": "shop",
+      "path": "/shop/customers",
+      "title": "Customers",
+      "roles": "OWNER|KITCHEN",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Customers with phone and saved address; search by name or email and open one",
+      "lead": "Everyone who has signed up to order",
+      "empty": "No customers yet."
+    },
+    {
+      "id": "customer-detail",
+      "surface": "shop",
+      "path": "/shop/customers/[id]",
+      "title": "Customer",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer with contact details, saved address and their orders",
+      "lead": "Contact details and order history"
+    },
+    {
+      "id": "drivers",
+      "surface": "shop",
+      "path": "/shop/drivers",
+      "title": "Drivers",
+      "kind": "list",
+      "entity": "Driver",
+      "about": "Drivers with phone, vehicle and on-shift flag",
+      "lead": "Who delivers and who is on shift",
+      "empty": "No drivers yet. Add one to start delivering."
+    },
+    {
+      "id": "driver-detail",
+      "surface": "shop",
+      "path": "/shop/drivers/[id]",
+      "title": "Driver",
+      "kind": "record",
+      "entity": "Driver",
+      "about": "One driver with phone, vehicle, shift status and the orders assigned",
+      "lead": "Contact, vehicle and shift"
+    },
+    {
+      "id": "driver-new",
+      "surface": "shop",
+      "path": "/shop/drivers/new",
+      "title": "Add driver",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Driver",
+      "about": "Owner adds or edits a driver: name, phone, vehicle, on shift",
+      "lead": "Add someone who takes orders out"
+    },
+    {
+      "id": "menu-items",
+      "surface": "shop",
+      "path": "/shop/menu",
+      "title": "Menu items",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "All menu items with category, price and availability; filter and search",
+      "lead": "What we sell, at what price",
+      "empty": "The menu is empty. Add your first pizza."
+    },
+    {
+      "id": "menu-item-detail",
+      "surface": "shop",
+      "path": "/shop/menu/[id]",
+      "title": "Menu item",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "MenuItem",
+      "about": "One menu item with photo, description, availability and its sizes",
+      "lead": "Price, photo, sizes and availability"
+    },
+    {
+      "id": "menu-item-new",
+      "surface": "shop",
+      "path": "/shop/menu/new",
+      "title": "New menu item",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "MenuItem",
+      "about": "Owner creates a menu item: name, description, category, price, photo, available",
+      "lead": "Add a pizza, side, drink or dessert"
+    },
+    {
+      "id": "menu-item-edit",
+      "surface": "shop",
+      "path": "/shop/menu/[id]/edit",
+      "title": "Edit menu item",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "MenuItem",
+      "about": "Owner edits an existing menu item",
+      "lead": "Change price, photo or availability"
+    },
+    {
+      "id": "sizes",
+      "surface": "shop",
+      "path": "/shop/sizes",
+      "title": "Sizes",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "ItemSize",
+      "about": "Sizes per menu item with price",
+      "lead": "Small, Medium and Large with their own prices",
+      "empty": "No sizes yet. Add sizes to a pizza."
+    },
+    {
+      "id": "size-new",
+      "surface": "shop",
+      "path": "/shop/sizes/new",
+      "title": "New size",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "ItemSize",
+      "about": "Owner adds or edits a size: menu item, size name, price",
+      "lead": "Give an item a size and price"
+    },
+    {
+      "id": "toppings",
+      "surface": "shop",
+      "path": "/shop/toppings",
+      "title": "Extra toppings",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Topping",
+      "about": "Toppings with extra price and availability",
+      "lead": "Toppings customers can add, and what they cost",
+      "empty": "No toppings yet. Add one."
+    },
+    {
+      "id": "topping-new",
+      "surface": "shop",
+      "path": "/shop/toppings/new",
+      "title": "New topping",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Topping",
+      "about": "Owner adds or edits a topping: name, extra price, available",
+      "lead": "Add an extra topping"
+    },
+    {
+      "id": "people",
+      "surface": "shop",
+      "path": "/shop/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Owner manages accounts and invitations (userAdmin): invite kitchen staff and drivers, and manage existing accounts",
+      "lead": "Staff accounts and invitations"
+    },
+    {
+      "id": "shop-settings",
+      "surface": "shop",
+      "path": "/shop/settings",
+      "title": "Account settings",
+      "kind": "settings",
+      "about": "Account settings and sessions for staff",
+      "lead": "Password, email, two-step sign-in and your sessions"
+    },
+    {
+      "id": "driver-runs",
+      "surface": "driver",
+      "path": "/driver",
+      "title": "My deliveries",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Phone-first list of delivery orders that are ready or assigned to the driver, showing address and a tap-to-call phone, with Send out and Delivered buttons",
+      "lead": "Ready and out-for-delivery orders",
+      "empty": "Nothing to deliver right now.",
+      "custom": true
+    },
+    {
+      "id": "driver-run",
+      "surface": "driver",
+      "path": "/driver/runs/[id]",
+      "title": "Delivery",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One delivery with address, phone, items, totals, payment method and the Delivered button",
+      "lead": "Address, phone and items for this drop"
+    },
+    {
+      "id": "driver-inbox",
+      "surface": "driver",
+      "path": "/driver/notifications",
+      "title": "Alerts",
+      "kind": "inbox",
+      "about": "Alerts when a delivery is ready and assigned to the driver"
+    },
+    {
+      "id": "driver-settings",
+      "surface": "driver",
+      "path": "/driver/settings",
+      "title": "Account settings",
+      "kind": "settings",
+      "about": "Account settings and sessions for drivers",
+      "lead": "Password, email, two-step sign-in and your sessions"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "menu"
+    },
+    "customer": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/order",
+      "home": "menu-order",
+      "menu": "customer"
+    },
+    "shop": {
+      "layout": "console",
+      "access": "OWNER|KITCHEN",
+      "basePath": "/shop",
+      "home": "orders-board",
+      "menu": "shop"
+    },
+    "driver": {
+      "layout": "console",
+      "access": "DRIVER",
+      "basePath": "/driver",
+      "home": "driver-runs",
+      "menu": "driver"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to order",
+          "page": "sign-in",
+          "icon": "Pizza"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "MapPinHouse"
+          },
+          {
+            "label": "Account settings",
+            "page": "customer-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Account settings",
+            "page": "shop-settings",
+            "icon": "Settings2"
+          }
+        ],
+        "KITCHEN": [
+          {
+            "label": "Account settings",
+            "page": "shop-settings",
+            "icon": "Settings2"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "Account settings",
+            "page": "driver-settings",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Slice Dash"
+  },
+  "menus": {
+    "customer": [
+      {
+        "label": "Order",
+        "items": [
+          {
+            "label": "Order pizza",
+            "page": "menu-order",
+            "icon": "Pizza"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Updates",
+            "page": "customer-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "shop": [
+      {
+        "label": "Kitchen",
+        "items": [
+          {
+            "label": "Orders board",
+            "page": "orders-board",
+            "icon": "ChefHat",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "All orders",
+            "page": "orders",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "New counter order",
+            "page": "order-new",
+            "icon": "PhoneCall"
+          },
+          {
+            "label": "Alerts",
+            "page": "shop-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Drivers",
+            "page": "drivers",
+            "icon": "Bike"
+          },
+          {
+            "label": "Staff",
+            "page": "people",
+            "icon": "UserCog",
+            "roles": "OWNER"
+          }
+        ]
+      },
+      {
+        "label": "Menu",
+        "roles": "OWNER",
+        "items": [
+          {
+            "label": "Menu items",
+            "page": "menu-items",
+            "icon": "UtensilsCrossed",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Sizes",
+            "page": "sizes",
+            "icon": "Ruler",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Extra toppings",
+            "page": "toppings",
+            "icon": "Cherry",
+            "roles": "OWNER"
+          },
+          {
+            "label": "Daily sales",
+            "page": "shop-sales",
+            "icon": "ChartNoAxesCombined",
+            "roles": "OWNER"
+          }
+        ]
+      }
+    ],
+    "driver": [
+      {
+        "label": "Deliveries",
+        "items": [
+          {
+            "label": "My deliveries",
+            "page": "driver-runs",
+            "icon": "Bike"
+          },
+          {
+            "label": "Alerts",
+            "page": "driver-inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "MenuItem": {
+        "name": "Menu item",
+        "plural": "Menu items",
+        "icon": "UtensilsCrossed"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "ReceiptText"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListChecks"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Driver": {
+        "name": "Driver",
+        "plural": "Drivers",
+        "icon": "Bike"
+      },
+      "ItemSize": {
+        "name": "Size",
+        "plural": "Sizes",
+        "icon": "Ruler"
+      },
+      "Topping": {
+        "name": "Extra topping",
+        "plural": "Extra toppings",
+        "icon": "Cherry"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order received",
+          "icon": "Inbox"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "primary",
+          "customerText": "Accepted by the kitchen",
+          "icon": "ThumbsUp"
+        },
+        "PREPARING": {
+          "text": "Preparing",
+          "tone": "warning",
+          "customerText": "Being made",
+          "icon": "Flame"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "success",
+          "customerText": "Ready",
+          "icon": "BellRing"
+        },
+        "OUT_FOR_DELIVERY": {
+          "text": "Out for delivery",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Bike"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Completed",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "MenuItem.category": {
+        "PIZZA": {
+          "text": "Pizza",
+          "icon": "Pizza"
+        },
+        "SIDES": {
+          "text": "Sides",
+          "icon": "Salad"
+        },
+        "DRINKS": {
+          "text": "Drinks",
+          "icon": "CupSoda"
+        },
+        "DESSERTS": {
+          "text": "Desserts",
+          "icon": "IceCreamCone"
+        }
+      },
+      "Order.fulfilment": {
+        "PICKUP": {
+          "text": "Pickup",
+          "icon": "Store"
+        },
+        "DELIVERY": {
+          "text": "Delivery",
+          "icon": "Bike"
+        }
+      },
+      "Order.paymentMethod": {
+        "PAID_ONLINE": {
+          "text": "Paid online",
+          "icon": "CreditCard"
+        },
+        "PAY_ON_PICKUP_OR_DELIVERY": {
+          "text": "Pay on pickup or delivery",
+          "icon": "Banknote"
+        }
+      },
+      "Driver.vehicle": {
+        "CAR": {
+          "text": "Car",
+          "icon": "Car"
+        },
+        "SCOOTER": {
+          "text": "Scooter",
+          "icon": "Bike"
+        },
+        "BIKE": {
+          "text": "Bike",
+          "icon": "Bike"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "orders-board",
+      "KITCHEN": "orders-board",
+      "DRIVER": "driver-runs",
+      "CUSTOMER": "menu-order"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "MenuItem": {
+      "api": {
+        "list": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+        "detail": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "category",
+          "price",
+          "available"
+        ],
+        "form": [
+          "name",
+          "description",
+          "category",
+          "price",
+          "photo",
+          "available"
+        ],
+        "search": [
+          "name",
+          "description"
+        ],
+        "public": [
+          "name",
+          "description",
+          "category",
+          "price",
+          "photo",
+          "available"
+        ]
+      },
+      "publicWhere": {
+        "available": [
+          true
+        ]
+      }
+    },
+    "Customer": {
+      "api": {
+        "list": "OWNER|KITCHEN",
+        "detail": "OWNER|KITCHEN|CUSTOMER",
+        "update": "OWNER|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone",
+          "defaultAddress"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "defaultAddress"
+        ],
+        "search": [
+          "name",
+          "email",
+          "phone"
+        ]
+      }
+    },
+    "Driver": {
+      "api": {
+        "list": "OWNER|KITCHEN|DRIVER",
+        "detail": "OWNER|KITCHEN|DRIVER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "vehicle",
+          "onShift"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "vehicle",
+          "onShift"
+        ],
+        "search": [
+          "name",
+          "phone"
+        ]
+      }
+    },
+    "Topping": {
+      "api": {
+        "list": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+        "detail": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "price",
+          "available"
+        ],
+        "form": [
+          "name",
+          "price",
+          "available"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "ItemSize": {
+      "api": {
+        "list": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+        "detail": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "menuItem",
+          "name",
+          "price"
+        ],
+        "form": [
+          "menuItem",
+          "name",
+          "price"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "menuItem",
+          "name",
+          "price"
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+        "detail": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+        "create": "OWNER|KITCHEN",
+        "update": "OWNER|KITCHEN"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "customer",
+          "fulfilment",
+          "placedAt",
+          "driver"
+        ],
+        "form": [
+          "customer",
+          "fulfilment",
+          "phone",
+          "deliveryAddress",
+          "paymentMethod",
+          "deliveryFee",
+          "notes",
+          "driver"
+        ],
+        "search": [
+          "orderNumber",
+          "phone"
+        ],
+        "dateField": "placedAt"
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "OWNER|KITCHEN|CUSTOMER",
+        "detail": "OWNER|KITCHEN|CUSTOMER",
+        "create": "OWNER|KITCHEN",
+        "update": "OWNER|KITCHEN"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "menuItem",
+          "size",
+          "quantity",
+          "unitPrice",
+          "requests"
+        ],
+        "form": [
+          "order",
+          "menuItem",
+          "size",
+          "toppings",
+          "quantity",
+          "unitPrice",
+          "requests"
+        ],
+        "search": [
+          "requests"
+        ]
+      }
+    }
+  }
+}

@@ -13,6 +13,11 @@ Most apps now take two runners instead of one Builder session:
   - **Its agents:** a schema agent and a workflows agent (Sonnet 5.5) and a look agent (Sonnet 5.5) work in parallel.
     A **screens agent** (Sonnet 5.5, `src/screens.ts`) then plans every page and the way around them, into
     `specs/<slug>/screens.json`. It checks that plan with the generator, with a stub for each page.
+  - **From the Brief's skeleton:** a Brief with `skeleton: 1` (the interviewer writes it) skips the schema and
+    workflows agents. Two deterministic generators (`studio-shared` `skeleton/`, checked by `src/skeleton-check.ts`)
+    compile its data model and workflows in under a second, and only a fix round still uses an agent (the editor).
+    Try a Brief by hand with `bun studio/builder/src/skeleton-check.ts <brief.json> --write <slug> --check`. Design:
+    `docs/superpowers/specs/2026-11-19-brief-skeleton-generators-design.md`.
   - **What it finishes with:** the demo data is seeded and loaded into the app's database (`app:data`).
   - **Live drafts:** every agent's work streams to the Spec page as it is written. The drafts are live-only events
     (`spec.draft`, `spec.thinking`).
@@ -61,6 +66,33 @@ bun studio/builder/src/spec-run.ts --job <id> --slug <slug> --brief <file> --dir
 bun studio/builder/src/pages-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir> --web-port <n> --api-port <n> [--max-cost 12] [--mode change --feedback <file>] [--mode layout] [--layout fix|audit|off]
 ```
 
+### Rendered checks and polish (`src/app-quality.ts`, `polishApp` in `pages-run.ts`)
+
+The website's rendered checks and pixel measures, over the running app: every page a person can reach, signed in per role, desktop and phone. Generated apps carry no section markers, so each part of a page is tagged while it is measured. After the app is live, one round of fixers repairs what a page's writer can reach and what breaks a page or stops it being read (overlap, clipped, squeezed, mid-word, contrast, off the screen edge). The finer points, and anything inside a kit element, are reported for the kit. In the build's round, staff pages are measured at desktop width only. The round is undone if a page breaks or findings rise, never fails a build, and writes `<job>/quality.json`. `STUDIO_QUALITY=off` skips it.
+
+- `bun studio/builder/src/app-quality.ts --self-test`: planted faults and a clean page.
+- `bun studio/builder/src/app-quality.ts --app <slug> --web <port> --api <port> [--only a,b] [--shots dir] [--css file]`: a running app; changes nothing. `--css` tries a fix to the kit without generating.
+- `bun run app:fit` (`src/app-fit.ts`): the gallery (`specs/elements`, running on :4400) under every real look, light and dark, desktop and phone. It proves itself on planted misfits first.
+
+### Who owns which rows (`src/ownership.ts`)
+
+Worked out from the data model every time the manifest is written, as `backend.scopes` (FORMAT §3.1): someone who signs in from outside only gets rows linked to them, or to something they own (an order's lines). A record the brief marks `ownedBy` a staff role is private to that role too, on its profile or straight on the account. The schema agent calls `mark_shared` for rows other signed-in people are meant to see. An edit keeps a scope already written and adds only entities that are new.
+
+- `bun studio/builder/src/ownership.ts --self-test`: planted models, then every spec through the generator's check.
+- `bun studio/builder/src/ownership.ts <slug> [--apply]`: who would own what in an app already built. It doesn't touch the database; run `app:gen` afterwards.
+
+### Routine pages from recipes (`src/recipes.ts`)
+
+The staff area's plain lists, records and forms, a profile and every inbox are written by code from the plan, before any writer starts, in the structure drawn for the app (the seed's list, record and form axes) and with the words the screens agent wrote (`lead`, `empty`). Each goes through the same checks as a writer's page, and one that fails goes to a writer. A recipe stays out of anything marked `custom` in the plan, an area's first page, a customer's own lists and records, a list inside a record, a step such as "move" or "check in", and the `object` record direction. `STUDIO_RECIPES=off` sends every page to a writer.
+
+- `bun studio/builder/src/recipes.ts --self-test [slug ...]`: every structure on every real plan, through the generator's check.
+
+### The design library for apps (`src/app-library.ts`)
+
+Before the look agent starts, saved looks (`studio/design-library/apps/`) are filtered in code and rated by a Haiku judge. One that rates 7/10 or more keeps its structure, and a Sonnet tailor remakes its colours, type and central idea through `adjust_look`, under the same checks as a new look. Otherwise the look agent designs one, as before. After a clean build a Sonnet librarian takes the client out of the look, and code checks that it did. See `studio/design-library/README.md` for what is offered and when.
+
+- `bun studio/builder/src/app-library.ts --check`: the rules, with no model. `--list`: what is saved. `--match <brief.json>`: a dry run.
+
 ### The app while it is built (`src/build-shots.ts`, `appLive` in `pages-run.ts`)
 
 As soon as pages are ready the page writers generate the app with them (a placeholder for the rest), ask the worker to
@@ -84,11 +116,23 @@ A project of kind `SITE` runs its own pipeline and shares no runner with an app.
 `docs/superpowers/specs/2026-11-03-studio-websites-design.md`. The API side is `studio/api/src/studio/site/*`; the kit every
 site is copied from is `studio/sitekit` (its reference for the writers is `KIT.md`).
 
-- **`site/interviewer.ts`:** the app interviewer's mechanics over the site Brief. It never invents facts (§16 of the design).
+- **`site/interviewer.ts`:** the app interviewer's mechanics over the site Brief: it reads the whole description, writes the Brief with
+  its own defaults, then finishes or shows one form (`ask_batch`, at most `SITE_MAX_ROUNDS` = 2). No chat, no depth picker. It
+  never invents facts (§16 of the design); a missing one goes to `openQuestions` and is added on the Brief page. It also
+  chooses the site's kit (film, depth, live 3D: `experience` and `kit.why`) generously from what the organisation needs;
+  the person's own words win, heard by code (`studio-shared` kit-choice.ts) and settled by the API each time a form is
+  shown or the interview ends. `--self-test` checks the word rules (docs/superpowers/specs/2026-11-19-studio-one-website-kit-design.md).
 - **`site/invent.ts`, `site/axes.ts`, `site/families.ts`, `site/seed.ts`:** each site gets a design family invented for it,
   which decides how it is built. It declares a structural fingerprint, code refuses one too close to any earlier site on the
   machine, and the rules on written code come from that fingerprint. The ten fixed families are examples and the fallback.
   `bun studio/builder/src/site/axes.ts --check` and `families.ts --check` test them.
+- **`site/library*.ts`, the design library (`studio/design-library`):** `library.ts` is the stored shape, loading (each entry
+  validated alone), the keyword shortlist and the leak check (`--check`); `library-match.ts` filters in code, shortlists twelve
+  and has a Haiku judge rate them (`prompt/site/plan-design-match.md`); at the bar the design is reused and the look agent runs
+  as a Sonnet **tailor** (`plan-look-tailor.md`, appended to `plan-look.md`) with the stored pieces copied in and re-checked.
+  `library-save.ts` is the librarian (`library-generalise.md`): after a clean Build it takes the client out of an invented
+  design, code applies and checks what it says, and the result is written to the main checkout. `library-import.ts` turns
+  brand design documents into `seed` designs. `library-cli.ts` is `bun run designs:*`. See the library's README.
 - **`site/plan-run.ts` (a SPEC job), where the design thinking happens:** a content agent (Sonnet 5.5) writes every page
   and its words with `set_shell` and `put_page`, looking at each stock photo first with `view_photos`. An art director (Sonnet 5.5), which is shown the logo and photos, writes the
   look and design language (`set_look`), 2–4 signature pieces (`put_piece`, real code saved to `site-specs/<slug>/pieces`,
@@ -96,6 +140,18 @@ site is copied from is `studio/sitekit` (its reference for the writers is `KIT.m
   section's `composition` and `tone` (`set_composition`), starting as soon as that page's words and the language exist. All
   checked as they land and saved to `site-specs/<slug>/{plan,look}.json`. `--mode edit` patches them and recomposes only pages
   whose words changed; `--mode look` is a new art director and every composer again.
+- **The one run (2026-11-22, `docs/superpowers/specs/2026-11-22-studio-website-one-run-design.md`):** `plan-run.ts --mode prelook
+  --spec-root <job>/prep [--another] [--from-prep <dir>]` makes the design in the background (a LOOK job: `setDirection` + the
+  look agent, who also sets the film's look and the depth world; in its job folder `prep.key` (the Brief it designs for) at
+  its start, `direction.ready` once its family is chosen, `look.out.json` at the end: a Plan follows only a design made
+  for its own Brief, and reads its direction only after `direction.ready`). `plan-run.ts --through [--prep <look job>]`
+  applies that design (re-checked), writes the shell from the Brief (`shellFromBrief`), runs a Sonnet page writer per page in
+  parallel (one cached prompt; `put_page` fixed to its page under a lock; media keys claimed per site; ≤ 6 clips; encodes,
+  renders and depth cuts queued 2 at a time), composes each page as its words land and hands it over: `design.ready`,
+  `shell.ready`, `pages/<key>.json` ({ v, page }) in the job folder. `build-run.ts --follow <plan job>` scaffolds without
+  touching `src/sections`, writes the header and footer at once, takes each page as it is handed over (`addPageRoutes`, a
+  growing writer pool, `build.agent` per writer slot), photographs each finished page, and runs the final pass at `spec.end`.
+  The interviewer adds the needed facts (`studio-shared` `neededFacts`) to its form and records their answers by code.
 - **`site/build-run.ts` (a BUILD job), which decides nothing:** `scaffold.ts` copies the kit to `gen-sites/<slug>`, links
   its installed packages (no install per site), writes `src/site/*` from the plan (`generate.ts`), every page's route and a
   skeleton for every section, all in about a second, and prints `site.scaffolded`, so the worker starts the site at once. Then
@@ -109,12 +165,26 @@ site is copied from is `studio/sitekit` (its reference for the writers is `KIT.m
   (desktop and phone: its overflow, its broken pictures, errors naming its file or component). `visit` is the final tour of a
   page (status, console and page errors, one `<h1>`, sideways scrolling, missing pictures, parts that never appear), which
   takes the pictures on the Build page. `sendForm` sends a form once, and removes the test message.
+- **Ready-made sections and charts (`STUDIO_KIT_BLOCKS=on`, spec `docs/superpowers/specs/2026-11-06-studio-kit-blocks-design.md`):** a composer can choose a kit
+  block instead of writing a composition (`set_composition`'s `block`, the catalog is `studio-shared`'s `blocks.ts`). `blockChoiceProblems` in `plan-run.ts` refuses
+  what doesn't fit: the family's list style, words a block has no place for, figures not in the brief, and what it would draw under the family's rules.
+  `block-source.ts` compiles it to an ordinary section file. `build-run.ts` writes those at scaffold, `Inspector.fit` measures them on the running site as the
+  writers start, `block-judge.ts` (Haiku) looks at each in place once its neighbours exist, and anything that fails goes to a writer (`.studio/blocks-replaced.json`).
+  `result.json` counts all of it.
+- **`site/kit-fit.ts` (`bun run kit:fit`, no model):** gate 1. The kit's gallery under every real look on the machine, four tones, desktop and phone, motion off,
+  JavaScript off and motion played: colours that don't follow the look, words read against the pixels behind them, marks, type, corners, overflow, clipping, labels
+  over labels, anything hidden or still moving. It proves itself first on `/kit/planted`, and stops if a planted misfit gets through. Run it after any change
+  to `studio/sitekit/src/kit/blocks`, `charts` or `globals.css`, and before adding to the catalog. Takes about 40 minutes for 31 looks; `--looks a,b` for a quick pass.
+- **`site/quality.ts` (`--self-test`, `--url <site> --slug <slug>`, no model):** what a reader's eye trips on, measured on the rendered page: a heading broken inside a word, lines set too close, crushed or very wide letter spacing, lines too long to read, tiny text, text at the screen's edge, words spilling out of or cramped in a box, skipped heading levels, long passages in capitals, tap targets under 24 px. `Inspector.legibility` adds what kit-fit measures against the pixels (contrast, words on words, words cut off) on the sections writers wrote. The Build gives these one polish round, a Sonnet fixer a page, once everything else passes. It is undone if it breaks anything, never fails a build, never counts as a gap, and `result.json` records `quality: { found, left, byRule, polished, undone }`. `STUDIO_QUALITY=off` skips it.
+- **`site/industry.ts` (`--check`, no model):** matches the brief's words against `prompt/site/industry-needs.json` (what sites of each kind usually need and the usual mistakes, distilled from UI UX Pro Max, MIT) and hands the interviewer and the content agent short notes, which are never facts. `isTechnical` decides who may have a `ShaderField`: refused for anyone else in the family, the look, the page and in the written code.
 - **`site/change-run.ts` (a CHANGE job):** one Sonnet 5.5 session at medium effort with file tools and `add_page`,
   `set_config`, `set_look`. Saves land through Next's hot reload. `done` refuses while `tsc` fails. Everything touched
   is saved to `<jobDir>/before/` + `touched.json`; the API restores it on failure and on Undo.
 
 ```bash
 bun studio/builder/src/site/checker.ts --self-test   # the checker's table, no model
+bun run kit:fit --looks <slug>,<slug>                 # the fit check on some looks, no model
+bun studio/builder/src/site/block-judge.ts --calibrate <slug> ...   # the block judge on planted misfits, about $0.01 a section
 ```
 
 Agents never run commands or write files: they call tools, and Studio runs `tsc`, `next build` and the page visits. Previews run
@@ -209,3 +279,17 @@ Every tool call goes through a PreToolUse hook (and `canUseTool` as a backstop);
 - **Crawls.** Set `EDGE_PLAYWRIGHT` to the path printed by `bun studio/builder/src/playwright-path.ts` (or import
   `PLAYWRIGHT_ENTRY` from it); the crawl drives the system Chrome.
 - **Slugs.** Pass a slug that doesn't collide with a hand-made spec; the Builder will happily overwrite `specs/<slug>/`.
+
+## Exploring a site (`src/site/explore-run.ts`)
+
+A website started from a URL: an EXPLORE job visits the site in real Chrome and writes `result.json` in its job folder. The worker
+saves it after a clean exit, so a run that stops leaves the project as it was. `explore/guard.ts` is a loopback proxy that every
+request goes through: it refuses private and local addresses, on redirects and sub-resources too. Exit 0: passed. 2: stopped for a
+reason in `result.json`. 1: a crash.
+
+    bun studio/builder/src/site/explore/guard.ts --self-test
+    bun studio/builder/test/explore-fixture.ts 26999     # a local site, with a sign-in form and a planted instruction
+    bun studio/builder/src/site/explore-run.ts --job t --slug t --dir /tmp/t --url http://127.0.0.1:26999/ --request /tmp/t/request.md --depth quick --allow 127.0.0.1:26999
+
+`--allow` (`STUDIO_EXPLORE_ALLOW` on the API, ignored in production) names exact `host:port` pairs the guard lets through, for that
+fixture. It never belongs in a deployed environment.

@@ -1,0 +1,316 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to DailyDone with email and password; links to reset a forgotten password. No sign-up."
+    },
+    {
+      "id": "today-tasks",
+      "surface": "app",
+      "path": "/today",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "about": "The day plan: overdue tasks first, then tasks due today, each with a one-tap Mark done, plus a quick add. Holds the notification center showing in-app reminders for tasks due today or overdue.",
+      "custom": true,
+      "components": [
+        "notificationCenter"
+      ]
+    },
+    {
+      "id": "tasks",
+      "surface": "app",
+      "path": "/today/tasks",
+      "title": "All tasks",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Every task, newest due first: filter by status, priority and list, search by title, mark done, open one.",
+      "lead": "Every task you have, open or done",
+      "empty": "No tasks yet. Add your first one to plan the day."
+    },
+    {
+      "id": "task-new",
+      "surface": "app",
+      "path": "/today/tasks/new",
+      "title": "New task",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Create a task: title, notes, due date, priority, list and repeat rule.",
+      "lead": "Add something to do, with a due date, list and optional repeat"
+    },
+    {
+      "id": "task",
+      "surface": "app",
+      "path": "/today/tasks/[id]",
+      "title": "Task",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Task",
+      "about": "View one task with its status, due date, priority, list and its repeat rule (recurrence control); mark done or reopen, edit, delete.",
+      "lead": "Details, status and repeat rule of this task",
+      "components": [
+        "recurringEditor"
+      ]
+    },
+    {
+      "id": "task-edit",
+      "surface": "app",
+      "path": "/today/tasks/[id]/edit",
+      "title": "Edit task",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Edit a task's title, notes, due date, priority, list and its repeat rule using the recurrence control.",
+      "lead": "Change the details or repeat rule",
+      "components": [
+        "recurringEditor"
+      ]
+    },
+    {
+      "id": "lists",
+      "surface": "app",
+      "path": "/today/lists",
+      "title": "Lists",
+      "kind": "list",
+      "entity": "TaskList",
+      "about": "All lists with colour and description; open one or add a new list.",
+      "lead": "Groups such as Work, Home and Errands",
+      "empty": "No lists yet. Create one to group your tasks."
+    },
+    {
+      "id": "list-new",
+      "surface": "app",
+      "path": "/today/lists/new",
+      "title": "New list",
+      "kind": "form",
+      "entity": "TaskList",
+      "about": "Create a list with a name, colour and description.",
+      "lead": "Name a new group of tasks"
+    },
+    {
+      "id": "list",
+      "surface": "app",
+      "path": "/today/lists/[id]",
+      "title": "List",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "TaskList",
+      "about": "View one list's colour and description; edit or delete it.",
+      "lead": "This list and its details"
+    },
+    {
+      "id": "list-edit",
+      "surface": "app",
+      "path": "/today/lists/[id]/edit",
+      "title": "Edit",
+      "kind": "form",
+      "entity": "TaskList",
+      "about": "Edit a list's name, colour and description.",
+      "lead": "Rename or recolour this list"
+    },
+    {
+      "id": "reminders",
+      "surface": "app",
+      "path": "/today/reminders",
+      "title": "Reminders",
+      "kind": "inbox",
+      "about": "In-app reminders of tasks due today or overdue; mark them read."
+    },
+    {
+      "id": "settings",
+      "surface": "app",
+      "path": "/today/settings",
+      "title": "Your account",
+      "kind": "settings",
+      "about": "Account settings: password, email, two-step sign-in, closing the account, and signed-in sessions.",
+      "lead": "Password, email, two-step sign-in and sessions"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "app": {
+      "layout": "account",
+      "access": "OWNER",
+      "basePath": "/today",
+      "home": "today-tasks",
+      "menu": "app"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER",
+      "page": "reminders"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "CircleCheckBig"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your account",
+            "page": "settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© DailyDone"
+  },
+  "menus": {
+    "app": [
+      {
+        "label": "Plan",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today-tasks",
+            "icon": "Sun"
+          },
+          {
+            "label": "All tasks",
+            "page": "tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Lists",
+            "page": "lists",
+            "icon": "FolderKanban"
+          },
+          {
+            "label": "Reminders",
+            "page": "reminders",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "CircleCheck"
+      },
+      "TaskList": {
+        "name": "List",
+        "plural": "Lists",
+        "icon": "FolderKanban"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "info",
+          "icon": "Circle"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      }
+    },
+    "enums": {
+      "Task.priority": {
+        "LOW": {
+          "text": "Low",
+          "tone": "muted"
+        },
+        "NORMAL": {
+          "text": "Normal",
+          "tone": "neutral"
+        },
+        "HIGH": {
+          "text": "High",
+          "tone": "danger"
+        }
+      }
+    },
+    "fields": {
+      "Task.dueDate": "Due date",
+      "Task.repeat": "Repeats",
+      "Task.completedAt": "Completed at",
+      "Task.list": "List"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "today-tasks"
+    }
+  },
+  "entities": {
+    "TaskList": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "color",
+          "description"
+        ],
+        "form": [
+          "name",
+          "color",
+          "description"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Task": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "dueDate",
+          "priority",
+          "list"
+        ],
+        "form": [
+          "title",
+          "notes",
+          "dueDate",
+          "priority",
+          "list",
+          "repeat"
+        ],
+        "search": [
+          "title",
+          "notes"
+        ],
+        "dateField": "dueDate"
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{"kind": "stateMachine", "name": "onboardingTaskFlow", "subject": "OnboardingTask", "initial": "TO_DO", "states": ["TO_DO", "SUBMITTED", "DONE"], "final": ["DONE"], "transitions": [
+  {"action": "submit", "label": "Submit", "from": ["TO_DO"], "to": "SUBMITTED", "roles": "EMPLOYEE", "pre": {"where": [{"test": {"$row.employee.user": "$actor.id"}, "message": "Only the new starter can submit this"}]}, "implements": [
+    "R27"
+  ]},
+  {"action": "confirm", "label": "Confirm done", "from": ["SUBMITTED"], "to": "DONE", "roles": "HR", "implements": ["R27"]}
+]}

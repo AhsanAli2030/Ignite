@@ -1,0 +1,66 @@
+{
+  "kind": "stateMachine",
+  "name": "listingFlow",
+  "label": "Pet listing lifecycle",
+  "subject": "Listing",
+  "initial": "PENDING_REVIEW",
+  "states": ["PENDING_REVIEW", "LIVE", "RESERVED", "SOLD", "REJECTED", "WITHDRAWN"],
+  "final": ["SOLD", "REJECTED", "WITHDRAWN"],
+  "transitions": [
+    {"action": "approve", "label": "Approve", "from": ["PENDING_REVIEW"], "to": "LIVE", "roles": "ADMIN", "effects": [
+      {"set": {"liveAt": "$now"}},
+      {"notify": {"to": {"roles": ["SELLER"]}, "title": "Your listing {title} is now live", "kind": "listings"}}
+    ]},
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": ["PENDING_REVIEW"],
+      "to": "REJECTED",
+      "roles": "ADMIN",
+      "pre": {"requireNote": true},
+      "effects": [
+        {"set": {"rejectedAt": "$now", "stateNote": "$note"}},
+        {"notify": {"to": {"roles": ["SELLER"]}, "title": "Your listing {title} was not approved", "kind": "listings"}}
+      ],
+      "ui": {"danger": true}
+    },
+    {
+      "action": "withdraw",
+      "label": "Withdraw",
+      "from": ["PENDING_REVIEW", "LIVE"],
+      "to": "WITHDRAWN",
+      "roles": "SELLER|ADMIN",
+      "pre": {"where": [
+        {"test": {"any": [{"$row.seller.user": "$actor.id"}, {"$actor.role": {"in": ["ADMIN"]}}]}, "message": "Only the seller on this pet listing can do this."}
+      ]},
+      "effects": [{"set": {"withdrawnAt": "$now"}}],
+      "ui": {"confirm": "Withdraw this listing from sale?"}
+    },
+    {"action": "reserve", "label": "Reserve", "from": ["LIVE"], "to": "RESERVED", "roles": "ADMIN|system", "effects": [{"set": {"reservedAt": "$now"}}]},
+    {"action": "release", "label": "Put back on sale", "from": ["RESERVED"], "to": "LIVE", "roles": "ADMIN|system", "effects": [{"set": {"liveAt": "$now"}}]},
+    {"action": "markSold", "label": "Mark sold", "from": ["RESERVED"], "to": "SOLD", "roles": "ADMIN|system", "effects": [{"set": {"soldAt": "$now"}}]}
+  ],
+  "procedures": [
+    {
+      "name": "buyPet",
+      "label": "Buy this pet",
+      "subject": "Listing",
+      "roles": "BUYER",
+      "when": ["LIVE"],
+      "input": {"handoverNote": {"type": "text", "label": "Collection or delivery preference"}},
+      "steps": [
+        {
+          "create": "Order",
+          "data": {"buyer": "$actor.buyerProfile.id", "price": "$row.price", "seller": "$row.seller", "listing": "$row.id", "handoverNote": "$input.handoverNote"},
+          "as": "made"
+        },
+        {"transition": {"workflow": "listingFlow", "action": "reserve", "target": "$row.id", "when": ["LIVE"]}},
+        {"notify": {"to": {"roles": ["SELLER"]}, "title": "New order for {title}", "kind": "listings"}}
+      ],
+      "returns": {"id": "$made.id"}
+    },
+    {"name": "saveFavourite", "label": "Save to favourites", "subject": "Listing", "roles": "BUYER", "when": ["LIVE"], "steps": [{"create": "Favourite", "data": {"buyer": "$actor.buyerProfile.id", "listing": "$row.id"}, "as": "made"}], "returns": {
+      "id": "$made.id"
+    }}
+  ]
+}

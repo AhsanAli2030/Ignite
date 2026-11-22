@@ -1,0 +1,1153 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Paperbound Atelier",
+      "kind": "home",
+      "about": "Full-bleed candle-lit library photograph landing with featured books (Book.featured) and the next published events, with links to browse books and the events calendar",
+      "custom": true
+    },
+    {
+      "id": "books",
+      "surface": "site",
+      "path": "/books",
+      "title": "Books",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Every title on the shelves as cover cards: search by title, author or ISBN, filter by genre, open one",
+      "lead": "Fiction, poetry and everything bound between",
+      "empty": "No books match yet. Try another genre or clear your search."
+    },
+    {
+      "id": "book",
+      "surface": "site",
+      "path": "/books/[id]",
+      "title": "Book",
+      "kind": "record",
+      "entity": "Book",
+      "about": "One book: cover, author, genre, description, price, copies left and an add to basket button that is disabled at zero stock",
+      "lead": "Details, price and availability for this title",
+      "custom": true
+    },
+    {
+      "id": "events",
+      "surface": "site",
+      "path": "/events",
+      "title": "Events calendar",
+      "kind": "content",
+      "about": "Month calendar and list of published readings, signings, book clubs and talks with type filter, places left and a book button",
+      "custom": true
+    },
+    {
+      "id": "event",
+      "surface": "site",
+      "path": "/events/[id]",
+      "title": "Event",
+      "kind": "record",
+      "entity": "Event",
+      "about": "One published event: image, type, date and time, venue, description, featured book, ticket price or free, places left and a book places button",
+      "lead": "When, where and how many places are left",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password beside a library photograph, with demo accounts for each role"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join the Atelier",
+      "kind": "auth",
+      "about": "Readers create an account to buy books and book event places"
+    },
+    {
+      "id": "reader-dashboard",
+      "surface": "account",
+      "path": "/account",
+      "title": "Your shelf",
+      "roles": "READER",
+      "kind": "dashboard",
+      "about": "The reader's own overview: latest orders with state, upcoming booked events, and quick links to the basket and the calendar"
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "READER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The reader's orders with number, date, total and state; open one",
+      "lead": "Every parcel you have ordered from us",
+      "empty": "You have not ordered anything yet. Browse the books to begin."
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "READER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One of the reader's orders: lines, shipping address, tracking number once shipped and a state timeline",
+      "lead": "What is in this parcel and where it is"
+    },
+    {
+      "id": "my-bookings",
+      "surface": "account",
+      "path": "/account/bookings",
+      "title": "My bookings",
+      "roles": "READER",
+      "kind": "list",
+      "entity": "EventBooking",
+      "about": "The reader's event bookings with event, places, ticket paid and state; open one to cancel",
+      "lead": "Your places at readings and signings",
+      "empty": "No places booked yet. See the calendar for upcoming events."
+    },
+    {
+      "id": "my-booking",
+      "surface": "account",
+      "path": "/account/bookings/[id]",
+      "title": "Booking",
+      "roles": "READER",
+      "kind": "record",
+      "entity": "EventBooking",
+      "about": "One booking: event, places, ticket paid, reference and a cancel button available up to 24 hours before the event",
+      "lead": "Your place at this event"
+    },
+    {
+      "id": "basket",
+      "surface": "account",
+      "path": "/account/basket",
+      "title": "Basket",
+      "roles": "READER",
+      "kind": "form",
+      "entity": "BasketItem",
+      "about": "Basket lines with quantity change and remove, postage and total, shipping address and card details, then pay to place the order via the buy a book procedure",
+      "lead": "Check your books, then pay to have them posted",
+      "custom": true
+    },
+    {
+      "id": "book-event",
+      "surface": "account",
+      "path": "/account/events/[id]/book",
+      "title": "Book places",
+      "roles": "READER",
+      "kind": "form",
+      "entity": "EventBooking",
+      "about": "Step by step: choose number of places within remaining capacity, attendee name and email, card details if the event is paid, confirm",
+      "lead": "Reserve your seats",
+      "custom": true
+    },
+    {
+      "id": "profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "READER",
+      "kind": "settings",
+      "entity": "Reader",
+      "about": "Edit name, email, phone and default shipping address",
+      "lead": "Where we write and where we post"
+    },
+    {
+      "id": "account-notifications",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "READER",
+      "kind": "inbox",
+      "about": "Order confirmations, shipping notices, booking confirmations and event reminders"
+    },
+    {
+      "id": "staff-dashboard",
+      "surface": "staff",
+      "path": "/shop",
+      "title": "Today",
+      "roles": "BOOKSELLER",
+      "kind": "dashboard",
+      "about": "Orders waiting to pack, orders waiting to ship, today's events with attendee counts and low stock titles"
+    },
+    {
+      "id": "manager-dashboard",
+      "surface": "staff",
+      "path": "/shop/overview",
+      "title": "Overview",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "KPIs for revenue, orders and refunds, sales chart, low stock list, event fill rate and attendance"
+    },
+    {
+      "id": "orders",
+      "surface": "staff",
+      "path": "/shop/orders",
+      "title": "Orders",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Board of orders in columns Paid, Packed, Shipped, Delivered with search by number or customer and quick pack action",
+      "lead": "Every parcel waiting to be packed or posted",
+      "empty": "No orders yet. They appear here once a reader pays.",
+      "custom": true
+    },
+    {
+      "id": "order",
+      "surface": "staff",
+      "path": "/shop/orders/[id]",
+      "title": "Order",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order lines, address, totals, tracking number entry and state moves: pack, ship, deliver, and for managers cancel and refund with a note",
+      "lead": "Pack, post and follow this order"
+    },
+    {
+      "id": "order-lines",
+      "surface": "staff",
+      "path": "/shop/order-lines",
+      "title": "Order lines",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "OrderItem",
+      "about": "Every title and quantity sold across orders: book, order, quantity, unit price; use as a pick list",
+      "lead": "What to pull from the shelves",
+      "empty": "No lines sold yet."
+    },
+    {
+      "id": "order-line",
+      "surface": "staff",
+      "path": "/shop/order-lines/[id]",
+      "title": "Order line —",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "OrderItem",
+      "about": "One order line with its book, quantity, unit price and the parent order",
+      "lead": "One title within an order"
+    },
+    {
+      "id": "books-admin",
+      "surface": "staff",
+      "path": "/shop/books",
+      "title": "Catalogue",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Book",
+      "about": "All books with stock, price and featured flag; search, filter by genre and low stock, edit",
+      "lead": "Titles, prices and copies in stock",
+      "empty": "The catalogue is empty. Add the first book."
+    },
+    {
+      "id": "book-new",
+      "surface": "staff",
+      "path": "/shop/books/new",
+      "title": "Add a book",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Create a book with title, author, ISBN, genre, description, price, stock, cover and featured flag",
+      "lead": "Add a title to the shelves"
+    },
+    {
+      "id": "book-edit",
+      "surface": "staff",
+      "path": "/shop/books/[id]",
+      "title": "Edit book",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Edit a book's details, price and stock",
+      "lead": "Keep price and stock right"
+    },
+    {
+      "id": "events-admin",
+      "surface": "staff",
+      "path": "/shop/events",
+      "title": "Events",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Event",
+      "about": "All events in every state with date, venue, places booked against capacity; filter by state and type",
+      "lead": "Readings and signings, drafts to completed",
+      "empty": "No events scheduled. Create one and publish it."
+    },
+    {
+      "id": "event-new",
+      "surface": "staff",
+      "path": "/shop/events/new",
+      "title": "New event",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Event",
+      "about": "Create an event as a draft with type, times, venue, capacity, ticket price, featured book and image",
+      "lead": "Plan a reading, signing, club or talk"
+    },
+    {
+      "id": "event-manage",
+      "surface": "staff",
+      "path": "/shop/events/[id]",
+      "title": "Event",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Event",
+      "about": "Event details, places booked, bookings list and state moves: publish, complete, cancel with a note",
+      "lead": "Run this event from draft to done"
+    },
+    {
+      "id": "bookings",
+      "surface": "staff",
+      "path": "/shop/bookings",
+      "title": "Event bookings",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "EventBooking",
+      "about": "All bookings with attendee, event, places, ticket paid and state; filter by event and state",
+      "lead": "Attendee lists across events",
+      "empty": "No bookings yet."
+    },
+    {
+      "id": "booking",
+      "surface": "staff",
+      "path": "/shop/bookings/[id]",
+      "title": "Booking",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "EventBooking",
+      "about": "One booking with attendee, places, ticket paid and moves: check in, mark no-show, cancel",
+      "lead": "Attendee, places and what was paid"
+    },
+    {
+      "id": "check-in",
+      "surface": "staff",
+      "path": "/shop/check-in",
+      "title": "Check-in desk",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "content",
+      "about": "Pick a published event, search its confirmed attendees by name or reference and check them in or mark no-show",
+      "custom": true
+    },
+    {
+      "id": "readers",
+      "surface": "staff",
+      "path": "/shop/readers",
+      "title": "Readers",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Reader",
+      "about": "Registered readers with email and phone; open one",
+      "lead": "The people who buy and book with us",
+      "empty": "No readers have signed up yet."
+    },
+    {
+      "id": "reports",
+      "surface": "staff",
+      "path": "/shop/reports",
+      "title": "Reports",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly sales summary (orders, revenue, best-selling titles, refunds) and weekly event attendance (booked vs capacity, attended vs no-shows)",
+      "custom": true
+    },
+    {
+      "id": "attendance-report",
+      "surface": "staff",
+      "path": "/shop/attendance",
+      "title": "Attendance",
+      "roles": "BOOKSELLER",
+      "kind": "dashboard",
+      "about": "Weekly event attendance: places booked vs capacity, attended vs no-shows per event",
+      "custom": true
+    },
+    {
+      "id": "staff-notifications",
+      "surface": "staff",
+      "path": "/shop/notifications",
+      "title": "Notifications",
+      "roles": "BOOKSELLER|MANAGER|ADMIN",
+      "kind": "inbox",
+      "about": "Low stock alerts and nearly full event alerts"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "READER",
+      "basePath": "/account",
+      "home": "reader-dashboard",
+      "menu": "account"
+    },
+    "staff": {
+      "layout": "console",
+      "access": "BOOKSELLER|MANAGER|ADMIN",
+      "basePath": "/shop",
+      "home": "staff-dashboard",
+      "menu": "staff"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Books",
+        "page": "books"
+      },
+      {
+        "label": "Events",
+        "page": "events"
+      }
+    ],
+    "search": {
+      "page": "books",
+      "param": "q",
+      "placeholder": "Title, author or ISBN"
+    },
+    "cart": {
+      "page": "basket"
+    },
+    "notifications": {
+      "roles": "READER",
+      "page": "account-notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join",
+          "page": "register",
+          "icon": "Feather"
+        }
+      ],
+      "byRole": {
+        "READER": [
+          {
+            "label": "Your shelf",
+            "page": "reader-dashboard",
+            "icon": "Library"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageOpen"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "PenLine"
+          }
+        ],
+        "BOOKSELLER": [
+          {
+            "label": "Today's desk",
+            "page": "staff-dashboard",
+            "icon": "Coffee"
+          },
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Check-in desk",
+            "page": "check-in",
+            "icon": "ScanLine"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Overview",
+            "page": "manager-dashboard",
+            "icon": "ChartLine"
+          },
+          {
+            "label": "Catalogue",
+            "page": "books-admin",
+            "icon": "BookMarked"
+          },
+          {
+            "label": "Events",
+            "page": "events-admin",
+            "icon": "CalendarDays"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "manager-dashboard",
+            "icon": "ChartLine"
+          },
+          {
+            "label": "Catalogue",
+            "page": "books-admin",
+            "icon": "BookMarked"
+          },
+          {
+            "label": "Readers",
+            "page": "readers",
+            "icon": "Users"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Paperbound Atelier",
+    "about": "An independent bookshop with readings and signings by candlelight.",
+    "columns": [
+      {
+        "title": "Shop",
+        "links": [
+          {
+            "label": "All books",
+            "page": "books"
+          },
+          {
+            "label": "Events calendar",
+            "page": "events"
+          }
+        ]
+      },
+      {
+        "title": "Your account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Join",
+            "page": "register"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Your reading life",
+        "items": [
+          {
+            "label": "Your shelf",
+            "page": "reader-dashboard",
+            "icon": "Library"
+          },
+          {
+            "label": "Basket",
+            "page": "basket",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageOpen"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "PenLine"
+          }
+        ]
+      }
+    ],
+    "staff": [
+      {
+        "label": "Daily",
+        "items": [
+          {
+            "label": "Today",
+            "page": "staff-dashboard",
+            "icon": "Coffee",
+            "roles": "BOOKSELLER"
+          },
+          {
+            "label": "Overview",
+            "page": "manager-dashboard",
+            "icon": "ChartLine",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Notifications",
+            "page": "staff-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Package",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PAID"
+              ]
+            }
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListChecks"
+          }
+        ]
+      },
+      {
+        "label": "Catalogue",
+        "items": [
+          {
+            "label": "Books",
+            "page": "books-admin",
+            "icon": "BookMarked"
+          },
+          {
+            "label": "Add a book",
+            "page": "book-new",
+            "icon": "BookPlus",
+            "roles": "MANAGER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Events",
+        "items": [
+          {
+            "label": "Events",
+            "page": "events-admin",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Event",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "New event",
+            "page": "event-new",
+            "icon": "CalendarPlus",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Bookings",
+            "page": "bookings",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Check-in desk",
+            "page": "check-in",
+            "icon": "ScanLine"
+          }
+        ]
+      },
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Readers",
+            "page": "readers",
+            "icon": "Users",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "FileBarChart",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Attendance",
+            "page": "attendance-report",
+            "icon": "UsersRound",
+            "roles": "BOOKSELLER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Reader": {
+        "name": "Reader",
+        "plural": "Readers",
+        "icon": "BookUser"
+      },
+      "Book": {
+        "name": "Book",
+        "plural": "Books",
+        "icon": "BookOpen"
+      },
+      "BasketItem": {
+        "name": "Basket line",
+        "plural": "Basket",
+        "icon": "ShoppingBasket"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Package"
+      },
+      "OrderItem": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListChecks"
+      },
+      "Event": {
+        "name": "Event",
+        "plural": "Events",
+        "icon": "CalendarDays"
+      },
+      "EventBooking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "Ticket"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PAID": {
+          "text": "Paid",
+          "tone": "info",
+          "customerText": "Payment received",
+          "icon": "BadgeCheck"
+        },
+        "PACKED": {
+          "text": "Packed",
+          "tone": "primary",
+          "customerText": "Being wrapped",
+          "icon": "Package"
+        },
+        "SHIPPED": {
+          "text": "Shipped",
+          "tone": "warning",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "muted",
+          "icon": "Undo2"
+        }
+      },
+      "eventFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PenLine"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "Megaphone"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "neutral",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "eventBookingFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "icon": "Ticket"
+        },
+        "ATTENDED": {
+          "text": "Attended",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "warning",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Book.genre": {
+        "FICTION": {
+          "text": "Fiction"
+        },
+        "NON_FICTION": {
+          "text": "Non-fiction"
+        },
+        "POETRY": {
+          "text": "Poetry"
+        },
+        "CHILDREN": {
+          "text": "Children"
+        },
+        "ART_DESIGN": {
+          "text": "Art & design"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "Event.kind": {
+        "READING": {
+          "text": "Reading",
+          "icon": "Mic"
+        },
+        "SIGNING": {
+          "text": "Signing",
+          "icon": "PenTool"
+        },
+        "BOOK_CLUB": {
+          "text": "Book club",
+          "icon": "Users"
+        },
+        "TALK": {
+          "text": "Talk",
+          "icon": "MessageSquareQuote"
+        }
+      }
+    },
+    "bands": {
+      "Book.stock": [
+        {
+          "lt": 1,
+          "text": "Out of stock",
+          "tone": "danger"
+        },
+        {
+          "lt": 3,
+          "text": "Low stock",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Book.coverImage": "Cover",
+      "Book.stock": "Copies in stock",
+      "Order.total": "Total paid",
+      "EventBooking.ticketPaid": "Ticket paid",
+      "Event.ticketPrice": "Ticket price"
+    },
+    "formats": {
+      "Book.coverImage": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Event.image": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "READER": "home",
+      "BOOKSELLER": "staff-dashboard",
+      "MANAGER": "manager-dashboard",
+      "ADMIN": "manager-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Reader": {
+      "api": {
+        "list": "MANAGER|ADMIN",
+        "detail": "READER|MANAGER|ADMIN",
+        "update": "READER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "defaultAddress"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Book": {
+      "api": {
+        "list": "READER|BOOKSELLER|MANAGER|ADMIN",
+        "detail": "READER|BOOKSELLER|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "BOOKSELLER|MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "coverImage",
+          "title",
+          "author",
+          "genre",
+          "price",
+          "stock"
+        ],
+        "form": [
+          "title",
+          "author",
+          "isbn",
+          "genre",
+          "description",
+          "price",
+          "stock",
+          "coverImage",
+          "featured"
+        ],
+        "search": [
+          "title",
+          "author",
+          "isbn"
+        ],
+        "public": [
+          "title",
+          "author",
+          "isbn",
+          "genre",
+          "description",
+          "price",
+          "stock",
+          "coverImage",
+          "featured"
+        ],
+        "publicKey": "isbn",
+        "filters": {
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          }
+        }
+      }
+    },
+    "BasketItem": {
+      "api": {
+        "list": "READER",
+        "detail": "READER",
+        "create": "READER",
+        "update": "READER",
+        "delete": "READER"
+      },
+      "ui": {
+        "list": [
+          "book",
+          "quantity"
+        ],
+        "form": [
+          "book",
+          "quantity"
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "READER|BOOKSELLER|MANAGER|ADMIN",
+        "detail": "READER|BOOKSELLER|MANAGER|ADMIN",
+        "update": "BOOKSELLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "customerName",
+          "placedAt",
+          "total",
+          "trackingNumber"
+        ],
+        "form": [
+          "trackingNumber",
+          "note"
+        ],
+        "search": [
+          "orderNumber",
+          "customerName",
+          "email"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "book",
+            "quantity",
+            "unitPrice"
+          ]
+        }
+      }
+    },
+    "Event": {
+      "api": {
+        "list": "READER|BOOKSELLER|MANAGER|ADMIN",
+        "detail": "READER|BOOKSELLER|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "image",
+          "title",
+          "kind",
+          "startsAt",
+          "venue",
+          "capacity",
+          "placesBooked"
+        ],
+        "form": [
+          "title",
+          "slug",
+          "kind",
+          "startsAt",
+          "endsAt",
+          "venue",
+          "description",
+          "capacity",
+          "ticketPrice",
+          "featuredBook",
+          "image"
+        ],
+        "search": [
+          "title",
+          "venue"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "title",
+          "slug",
+          "kind",
+          "startsAt",
+          "endsAt",
+          "venue",
+          "description",
+          "capacity",
+          "ticketPrice",
+          "featuredBook",
+          "image",
+          "placesBooked"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "state": [
+          "PUBLISHED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "attendeeName",
+            "places",
+            "ticketPaid"
+          ]
+        }
+      }
+    },
+    "OrderItem": {
+      "api": {
+        "list": "BOOKSELLER|MANAGER|ADMIN",
+        "detail": "READER|BOOKSELLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "book",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": []
+      }
+    },
+    "EventBooking": {
+      "api": {
+        "list": "READER|BOOKSELLER|MANAGER|ADMIN",
+        "detail": "READER|BOOKSELLER|MANAGER|ADMIN",
+        "update": "BOOKSELLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "event",
+          "attendeeName",
+          "places",
+          "ticketPaid",
+          "bookedAt"
+        ],
+        "form": [
+          "attendeeName",
+          "email"
+        ],
+        "search": [
+          "reference",
+          "attendeeName",
+          "email"
+        ],
+        "dateField": "bookedAt"
+      }
+    }
+  }
+}

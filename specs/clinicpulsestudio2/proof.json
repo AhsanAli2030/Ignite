@@ -1,0 +1,9 @@
+{
+  "gaps": [
+    {"need": "Notify the patient the day before their appointment", "why": "Timeouts fire after a datetime plus a delay, so they can't fire before an appointment's start time.", "closest": "Patients get a notification on confirmation and cancellation; no day-before reminder."},
+    {"need": "Decimal latitude/longitude for the patient map, and a check that a confirmed booking falls inside the doctor's free time", "why": "There is no decimal type, and a hook can't apply a rule only when a booking is confirmed.", "closest": "Patient.latitude and longitude are ints holding millionths of a degree. DoctorAvailability holds each doctor's free windows. The overlap rule is enforced in a hook, but the free-time rule is not enforced yet."}
+  ],
+  "tier": "simple",
+  "domain": null,
+  "at": "2026-11-12T06:45:40.129Z"
+}

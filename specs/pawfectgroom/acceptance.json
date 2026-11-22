@@ -1,0 +1,1583 @@
+{
+  "actors": {},
+  "cases": [
+    {
+      "id": "C28",
+      "title": "Payments cannot be made by hand",
+      "rules": [
+        "R23"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Pip{uid}",
+            "breed": "Poodle",
+            "size": "MEDIUM",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "create:Payment",
+          "with": {
+            "amount": 100
+          },
+          "expect": 403
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Yasmin Rossi",
+            "startsAt": "now+28d@10:00"
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.depositAmount",
+              "equals": 4900
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "c",
+          "save": "pays",
+          "check": [
+            {
+              "path": "$pays.total",
+              "equals": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C29",
+      "title": "Customer adds and edits own dogs",
+      "rules": [
+        "R25"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rosie",
+            "breed": "Poodle",
+            "size": "MEDIUM",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "read": "Dog",
+          "on": "$dog",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.name",
+              "equals": "Rosie"
+            },
+            {
+              "path": "$row.breed",
+              "equals": "Poodle"
+            },
+            {
+              "path": "$row.size",
+              "equals": "MEDIUM"
+            }
+          ]
+        },
+        {
+          "list": "Dog",
+          "query": {},
+          "as": "c",
+          "save": "dogs",
+          "check": [
+            {
+              "path": "$dogs.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Nobreed",
+            "coat": "SHORT"
+          },
+          "expect": 400
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C30",
+      "title": "Duplicate service name is refused",
+      "rules": [
+        "R26"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Service",
+          "with": {
+            "name": "Nail trim",
+            "price": 5000,
+            "durationMinutes": 30
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "create:Groomer",
+          "with": {
+            "displayName": "Yasmin Rossi",
+            "email": "dup{uid}@example.com"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C13",
+      "title": "Late cancellation leaves the deposit for the owner",
+      "rules": [
+        "R16",
+        "R17"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        },
+        "o": {
+          "role": "OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "MEDIUM",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Yasmin Rossi",
+            "startsAt": "now+23h"
+          },
+          "save": "b1"
+        },
+        {
+          "as": "c",
+          "do": "bookingFlow.cancel",
+          "on": "$b1",
+          "with": {
+            "note": "Plans changed"
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b1",
+          "as": "c",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b1.id"
+          },
+          "as": "o",
+          "save": "p1",
+          "check": [
+            {
+              "path": "$p1.data.0.state",
+              "equals": "PAID"
+            }
+          ]
+        },
+        {
+          "as": "o",
+          "do": "paymentFlow.refund",
+          "on": "$p1.data.0"
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b1.id"
+          },
+          "as": "o",
+          "save": "p1b",
+          "check": [
+            {
+              "path": "$p1b.data.0.state",
+              "equals": "REFUNDED"
+            }
+          ]
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Zara Fischer",
+            "startsAt": "now+23h"
+          },
+          "save": "b2"
+        },
+        {
+          "as": "c",
+          "do": "bookingFlow.cancel",
+          "on": "$b2",
+          "with": {
+            "note": "Plans changed"
+          }
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b2.id"
+          },
+          "as": "o",
+          "save": "p2",
+          "check": [
+            {
+              "path": "$p2.data.0.state",
+              "equals": "PAID"
+            }
+          ]
+        },
+        {
+          "as": "o",
+          "do": "paymentFlow.keep",
+          "on": "$p2.data.0"
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b2.id"
+          },
+          "as": "o",
+          "save": "p2b",
+          "check": [
+            {
+              "path": "$p2b.data.0.state",
+              "equals": "KEPT"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C31",
+      "title": "A service needs a price and length",
+      "rules": [
+        "R27"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Service",
+          "with": {
+            "name": "NoPrice{uid}",
+            "durationMinutes": 30
+          },
+          "expect": 400
+        },
+        {
+          "as": "o",
+          "do": "create:Service",
+          "with": {
+            "name": "Default{uid}",
+            "price": 5000
+          },
+          "save": "s"
+        },
+        {
+          "read": "Service",
+          "on": "$s",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.durationMinutes",
+              "equals": 60
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "title": "Deposit on a round price",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "SMALL",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Zara Fischer",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CONFIRMED"
+            },
+            {
+              "path": "$row.depositAmount",
+              "equals": 4900
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "c",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.total",
+              "equals": 1
+            },
+            {
+              "path": "$p.data.0.amount",
+              "equals": 4900
+            },
+            {
+              "path": "$p.data.0.state",
+              "equals": "PAID"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C14",
+      "title": "Cancelling without a reason is refused",
+      "rules": [
+        "R10"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "MEDIUM",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Kwame Rahman",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "save": "b"
+        },
+        {
+          "as": "c",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "with": {
+            "note": ""
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "CONFIRMED"
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {
+            "booking": "$b.id"
+          },
+          "as": "c",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.data.0.state",
+              "equals": "PAID"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C15",
+      "title": "Cancelling another customer's booking is refused",
+      "rules": [
+        "R10"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "b": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "a",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "MEDIUM",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "a",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Grace Nakamura",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "save": "bk"
+        },
+        {
+          "as": "b",
+          "do": "bookingFlow.cancel",
+          "on": "$bk",
+          "with": {
+            "note": "Not mine"
+          },
+          "expect": 403
+        },
+        {
+          "read": "Booking",
+          "on": "$bk",
+          "as": "a",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "CONFIRMED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "Overlapping time with the same groomer is refused",
+      "rules": [
+        "R4"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "SMALL",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Kwame Rahman",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "save": "b"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Kwame Rahman",
+            "startsAt": "now+{n}d@10:30"
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "c",
+          "save": "bs",
+          "check": [
+            {
+              "path": "$bs.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "c",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.total",
+              "equals": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4",
+      "title": "Back-to-back booking is allowed",
+      "rules": [
+        "R4"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "SMALL",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Grace Nakamura",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "save": "b1"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Grace Nakamura",
+            "startsAt": "now+{n}d@10:45"
+          },
+          "save": "b2"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Yasmin Rossi",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "save": "b3"
+        },
+        {
+          "read": "Booking",
+          "on": "$b2",
+          "as": "c",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.state",
+              "equals": "CONFIRMED"
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$b3",
+          "as": "c",
+          "save": "r3",
+          "check": [
+            {
+              "path": "$r3.state",
+              "equals": "CONFIRMED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C5",
+      "title": "A cancelled booking frees its time",
+      "rules": [
+        "R4"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "SMALL",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Zara Fischer",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "save": "b1"
+        },
+        {
+          "as": "c",
+          "do": "bookingFlow.cancel",
+          "on": "$b1",
+          "with": {
+            "note": "Changed plans"
+          }
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Zara Fischer",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "save": "b2"
+        },
+        {
+          "read": "Booking",
+          "on": "$b2",
+          "as": "c",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.state",
+              "equals": "CONFIRMED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "title": "Booking someone else's dog is refused",
+      "rules": [
+        "R5"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "seed-dog-2",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Yasmin Rossi",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "c",
+          "save": "bs",
+          "check": [
+            {
+              "path": "$bs.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "c",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C7",
+      "title": "Booking a service that is not offered is refused",
+      "rules": [
+        "R6"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "SMALL",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Bath and brush",
+            "groomer": "ref:Groomer:displayName=Yasmin Rossi",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "c",
+          "save": "bs",
+          "check": [
+            {
+              "path": "$bs.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "c",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C9",
+      "title": "Booking a time in the past is refused",
+      "rules": [
+        "R8"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "SMALL",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Yasmin Rossi",
+            "startsAt": "now-1d@10:00"
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "c",
+          "save": "bs",
+          "check": [
+            {
+              "path": "$bs.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "c",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "Customer sees only their own things",
+      "rules": [
+        "R9"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "b": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "a",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "SMALL",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "a",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Kwame Rahman",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "save": "bk"
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "a",
+          "save": "pa",
+          "check": [
+            {
+              "path": "$pa.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$bk",
+          "as": "b",
+          "expect": 403
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "b",
+          "save": "bb",
+          "check": [
+            {
+              "path": "$bb.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "b",
+          "save": "pb",
+          "check": [
+            {
+              "path": "$pb.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Dog",
+          "query": {},
+          "as": "b",
+          "save": "db",
+          "check": [
+            {
+              "path": "$db.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "title": "Early cancellation refunds the deposit automatically",
+      "rules": [
+        "R10",
+        "R15",
+        "R20"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "SMALL",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Grace Nakamura",
+            "startsAt": "now+3d@10:00"
+          },
+          "save": "b"
+        },
+        {
+          "as": "c",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "with": {
+            "note": "Dog is unwell"
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "c",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.total",
+              "equals": 1
+            },
+            {
+              "path": "$p.data.0.state",
+              "equals": "REFUNDED"
+            },
+            {
+              "path": "$p.data.0.amount",
+              "equals": 4900
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C12",
+      "title": "Cancelling exactly 24 hours ahead still refunds",
+      "rules": [
+        "R15"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "SMALL",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Kwame Rahman",
+            "startsAt": "now+25h"
+          },
+          "save": "b"
+        },
+        {
+          "clock": "+1h"
+        },
+        {
+          "as": "c",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "with": {
+            "note": "Cannot make it"
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "c",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.total",
+              "equals": 1
+            },
+            {
+              "path": "$p.data.0.state",
+              "equals": "REFUNDED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C1",
+      "title": "Customer books a groom and pays the deposit",
+      "rules": [
+        "R1",
+        "R2",
+        "R3",
+        "R5"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex{uid}",
+            "breed": "Poodle",
+            "size": "SMALL",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "ref:Service:name=Nail trim",
+            "groomer": "ref:Groomer:displayName=Yasmin Rossi",
+            "startsAt": "now+{n}d@10:00"
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CONFIRMED"
+            },
+            {
+              "path": "$row.price",
+              "equals": 19600
+            },
+            {
+              "path": "$row.durationMinutes",
+              "equals": 45
+            },
+            {
+              "path": "$row.depositAmount",
+              "equals": 4900
+            }
+          ]
+        },
+        {
+          "list": "Payment",
+          "query": {},
+          "as": "c",
+          "save": "p",
+          "check": [
+            {
+              "path": "$p.total",
+              "equals": 1
+            },
+            {
+              "path": "$p.data.0.amount",
+              "equals": 4900
+            },
+            {
+              "path": "$p.data.0.state",
+              "equals": "PAID"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C18",
+      "title": "Customer cannot change services or groomers",
+      "rules": [
+        "R11",
+        "R12"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        },
+        "g": {
+          "role": "GROOMER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Service",
+          "with": {
+            "name": "Offered {uid}",
+            "price": 19600,
+            "durationMinutes": 45,
+            "active": true
+          },
+          "save": "on"
+        },
+        {
+          "as": "o",
+          "do": "create:Service",
+          "with": {
+            "name": "Hidden {uid}",
+            "price": 24350,
+            "durationMinutes": 60,
+            "active": false
+          },
+          "save": "off"
+        },
+        {
+          "as": "c",
+          "do": "create:Service",
+          "with": {
+            "name": "Cust {uid}",
+            "price": 100,
+            "durationMinutes": 30,
+            "active": true
+          },
+          "expect": 403
+        },
+        {
+          "as": "g",
+          "do": "create:Service",
+          "with": {
+            "name": "Groom {uid}",
+            "price": 100,
+            "durationMinutes": 30,
+            "active": true
+          },
+          "expect": 403
+        },
+        {
+          "as": "c",
+          "do": "create:Groomer",
+          "with": {
+            "displayName": "Cust Groomer {uid}",
+            "email": "cg{uid}@example.com"
+          },
+          "expect": 403
+        },
+        {
+          "as": "g",
+          "do": "create:Groomer",
+          "with": {
+            "displayName": "Groom Groomer {uid}",
+            "email": "gg{uid}@example.com"
+          },
+          "expect": 403
+        },
+        {
+          "list": "Service",
+          "query": {
+            "name": "Offered {uid}"
+          },
+          "as": "c",
+          "save": "seen",
+          "check": [
+            {
+              "path": "$seen.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "list": "Service",
+          "query": {
+            "name": "Hidden {uid}"
+          },
+          "as": "c",
+          "save": "unseen",
+          "check": [
+            {
+              "path": "$unseen.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C26",
+      "title": "Customer notes are staff-only",
+      "rules": [
+        "R22"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        },
+        "o": {
+          "role": "OWNER"
+        },
+        "g": {
+          "role": "GROOMER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/customer-profile",
+          "as": "c",
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "update:CustomerProfile",
+          "on": "$p",
+          "with": {
+            "fields": {
+              "notes": "Often runs late {uid}"
+            }
+          }
+        },
+        {
+          "read": "CustomerProfile",
+          "on": "$p",
+          "as": "o",
+          "save": "ro",
+          "check": [
+            {
+              "path": "$ro.notes",
+              "equals": "Often runs late {uid}"
+            }
+          ]
+        },
+        {
+          "read": "CustomerProfile",
+          "on": "$p",
+          "as": "g",
+          "save": "rg",
+          "check": [
+            {
+              "path": "$rg.notes",
+              "equals": "Often runs late {uid}"
+            }
+          ]
+        },
+        {
+          "read": "CustomerProfile",
+          "on": "$p",
+          "as": "c",
+          "save": "rc",
+          "check": [
+            {
+              "path": "$rc.notes",
+              "isNull": true
+            }
+          ]
+        },
+        {
+          "as": "g",
+          "do": "update:CustomerProfile",
+          "on": "$p",
+          "with": {
+            "fields": {
+              "notes": "Groomer edit"
+            }
+          },
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C17",
+      "title": "Price change does not touch existing bookings",
+      "rules": [
+        "R2",
+        "R11"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Service",
+          "with": {
+            "name": "Nail trim {uid}",
+            "price": 19600,
+            "durationMinutes": 45,
+            "active": true
+          },
+          "save": "svc"
+        },
+        {
+          "as": "c",
+          "do": "create:Dog",
+          "with": {
+            "name": "Rex {uid}",
+            "breed": "Poodle",
+            "size": "MEDIUM",
+            "coat": "SHORT"
+          },
+          "save": "dog"
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "$svc.id",
+            "groomer": "ref:Groomer:displayName=Yasmin Rossi",
+            "startsAt": "now+{n}d@09:00"
+          },
+          "save": "b1"
+        },
+        {
+          "as": "o",
+          "do": "update:Service",
+          "on": "$svc",
+          "with": {
+            "fields": {
+              "price": 21000
+            }
+          }
+        },
+        {
+          "as": "c",
+          "do": "bookGroom",
+          "with": {
+            "dog": "$dog.id",
+            "service": "$svc.id",
+            "groomer": "ref:Groomer:displayName=Zara Fischer",
+            "startsAt": "now+{n}d@13:00"
+          },
+          "save": "b2"
+        },
+        {
+          "read": "Booking",
+          "on": "$b1",
+          "as": "c",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.price",
+              "equals": 19600
+            },
+            {
+              "path": "$r1.depositAmount",
+              "equals": 4900
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$b2",
+          "as": "c",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.price",
+              "equals": 21000
+            },
+            {
+              "path": "$r2.depositAmount",
+              "equals": 5250
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

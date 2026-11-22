@@ -24,7 +24,8 @@ export function refuseChange(e: unknown): never {
 
 /**
  * Writes a change to the working Brief of a project: its latest version while unapproved, or the next version after approval.
- * `build` turns the latest stored row into what is stored (it applies the change, so it throws what `refuseChange` words).
+ * `build` turns the latest stored row into what is stored (it applies the change, so it throws what `refuseChange` words); with `fresh`
+ * it is stored as the next version even while the latest is unapproved (a site explored again keeps the brief it had as a version).
  *
  * The write is refused when another writer got there first: an unapproved version is written only if `rev` is still what
  * `build` read (the write adds one), a new version only if its number is free. The change is then built again on the
@@ -34,13 +35,13 @@ export function refuseChange(e: unknown): never {
 export async function writeBrief<T>(
   db: Pick<PrismaService, 'brief'>,
   projectId: string,
-  build: (cur: BriefRow) => { next: T; json: Prisma.InputJsonValue; coverage: number },
+  build: (cur: BriefRow) => { next: T; json: Prisma.InputJsonValue; coverage: number; fresh?: boolean },
 ): Promise<{ row: BriefRow; next: T }> {
   for (let attempt = 0; attempt < TRIES; attempt++) {
     const cur = await db.brief.findFirst({ where: { projectId }, orderBy: { version: 'desc' } });
     if (!cur) throw new NotFoundException('This project has no brief');
-    const { next, json, coverage } = build(cur);
-    if (cur.approvedAt) {
+    const { next, json, coverage, fresh } = build(cur);
+    if (cur.approvedAt || fresh) {
       try {
         return { row: await db.brief.create({ data: { projectId, version: cur.version + 1, data: json, coverage } }), next };
       } catch (e) {
@@ -50,6 +51,28 @@ export async function writeBrief<T>(
       const { count } = await db.brief.updateMany({ where: { id: cur.id, rev: cur.rev }, data: { data: json, coverage, rev: { increment: 1 } } });
       if (count) return { row: { ...cur, data: json as Prisma.JsonValue, coverage, rev: cur.rev + 1 }, next };
     }
+  }
+  throw new ServiceUnavailableException(BUSY);
+}
+
+/**
+ * Writes what a background job made for one stored version into that version in place, approved or not (the look and demo rows a LOOK job
+ * prepared for it): `build` gets the row as it is now and returns what is stored, or null when the row no longer takes it (it changed
+ * since, and the result no longer fits). Guarded by `rev` as `writeBrief` is, so an edit that landed first is built on and never undone.
+ * False when the row is gone or did not take it; after three tries the Brief is too busy.
+ */
+export async function writeBriefRow(
+  db: Pick<PrismaService, 'brief'>,
+  id: string,
+  build: (cur: BriefRow) => { json: Prisma.InputJsonValue; coverage: number } | null,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < TRIES; attempt++) {
+    const cur = await db.brief.findUnique({ where: { id } });
+    if (!cur) return false;
+    const next = build(cur);
+    if (!next) return false;
+    const { count } = await db.brief.updateMany({ where: { id, rev: cur.rev }, data: { data: next.json, coverage: next.coverage, rev: { increment: 1 } } });
+    if (count) return true;
   }
   throw new ServiceUnavailableException(BUSY);
 }

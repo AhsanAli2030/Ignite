@@ -1,0 +1,138 @@
+{
+  "v": 1,
+  "id": "rounds-and-rests-1792",
+  "status": "proven",
+  "origin": "8bd700ab10c2",
+  "createdAt": "2026-11-14",
+  "card": {
+    "summary": "Full-bleed footage bands with words at the foot alternate with quiet asymmetric fact bands of plain tables, ending on one bold accent band.",
+    "suits": "Studios, gyms, schools, clinics and training or membership businesses with a timetable, plans and a first step to invite people into.",
+    "avoid": "Formal, text-heavy or luxury organisations, and those with little footage or photography to show.",
+    "mood": "Direct, physical, confident and plain-spoken",
+    "surface": "mixed",
+    "density": "moderate",
+    "aliases": [
+      "gym",
+      "fitness studio",
+      "training centre",
+      "sports school",
+      "dance studio",
+      "yoga studio",
+      "academy",
+      "martial arts school",
+      "membership business",
+      "class-based business",
+      "workshop",
+      "coaching service"
+    ],
+    "cinematic": true
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "bands",
+    "lists": "tables",
+    "pictures": "full-bleed",
+    "opening": "picture-over",
+    "ending": "full-band",
+    "header": "utility-strip",
+    "footer": "one-line",
+    "labels": "none"
+  },
+  "family": {
+    "name": "Rounds And Rests",
+    "idea": "The site alternates full-bleed moving bands with calm fact bands where the schedule, the price and the next step are written up plainly in tables.",
+    "photos": "lead",
+    "paper": false,
+    "structure": [
+      "The page alternates rounds and rests: a round is a full-bleed ink band of footage or photo (min-h-[70svh], words at its foot); a rest is a canvas or surface band, pad=\"md\", holding facts. Never two rounds in a row.",
+      "Asymmetric: in rests the heading sits in md:col-span-4 and content in md:col-span-8 of md:grid-cols-12 gap-8; the next rest swaps sides. At 390 px one column, heading first.",
+      "Words over pictures sit bottom-left, headings max-w-[14ch], pb-12 md:pb-20, never centred.",
+      "Facts are real tables: <table className=\"w-full text-left\"> with border-b border-rule rows py-4; on phones rows stack with the same rules.",
+      "A heavy mark block, h-2 w-24 bg-accent, starts each rest heading. No small labels, no numbering, no eyebrow.",
+      "No rounded cards, shadows or gradients; corners 0 to 2 px."
+    ],
+    "headings": "Section headings: font-heading text-title leading-[0.9] max-w-[14ch] in the condensed face, set in capitals by the font's own case in copy, after the mark block. The h1 is text-display leading-[0.85]. Small text is text-base text-muted in sentence case, never tiny.",
+    "lists": "Schedule: a table of day, time, item, level. Plans: a table of plan, what's in it, price in tabular-nums font-heading text-3xl. People: rows with name in font-heading text-2xl, role and a line, a small 1/1 photo at the row end on md. FAQs: Accordion with border-b rows.",
+    "pictures": "Full-bleed photography and clips of the place at work, high contrast with Grain opacity 0.08. Pictures fill their band with words at the foot; rests have none. No glossy generic stock.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Rounds are ink over picture; rests alternate canvas and surface; accent appears only as the mark block and the closing band.",
+    "scales": [
+      "display"
+    ],
+    "radius": [
+      0,
+      2
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "Square solid LinkButton size=\"lg\" in font-heading, one per band, labelled as an action (\"Get started\"). Secondary is variant=\"outline\". Text links are underline decoration-2 underline-offset-4. No arrows.",
+    "moves": [
+      "split-text",
+      "reveal",
+      "stagger",
+      "parallax",
+      "marquee",
+      "count-up"
+    ],
+    "fonts": [
+      [
+        "anton",
+        "inter-tight"
+      ],
+      [
+        "bebas",
+        "archivo"
+      ]
+    ],
+    "colours": [
+      "The canvas and surface are the quiet fields of the fact bands, ink carries the full-bleed picture bands, and the accent appears only as the small mark block and the closing band."
+    ],
+    "heroes": [
+      "VideoBand height=\"screen\" on the opening clip; at its foot, bottom-left in a Container, a SplitText by=\"line\" h1 in text-display max-w-[12ch], one text-lede line and the square 'Get started' button."
+    ],
+    "innerOpenings": [
+      "A short ink band, min-h-[50svh], full-bleed photo with overlay, page title bottom-left in text-display and one line; then straight into a rest."
+    ],
+    "closings": [
+      "A full-width tone=\"accent\" band, pad=\"lg\": heading in text-display bottom-left max-w-[12ch], one line about the next step, a solid square button, with a slow Marquee of short labels above."
+    ],
+    "headers": [
+      "A utility strip, bg-accent text-accent-ink py-2 text-sm font-semibold, with the phone as a tel: link or the main action; below it ScrollHeader fixed inset-x-0 with Logo left, links and a small square CTA right, scrolledClassName=\"bg-canvas/95\"; MobileMenu below md."
+    ],
+    "footers": [
+      "One line on canvas, py-8 border-t border-rule: name, address, email and socials in a flex-wrap gap-x-6 gap-y-2 row, site.footer.note last in text-muted."
+    ],
+    "rhythms": [
+      "Round, rest, round, rest: a moving band then a calm fact band, never two moving moments together, ending on the accent band."
+    ],
+    "pageShape": "Home leads with the cinematic round (clip, promise, action). Then a rest: who it's for as a table; a VideoBand round with one line; a rest with the schedule; a photo round with CountUp figures from the brief at its foot; a rest of prices and a short FAQ; the accent closing band. No eyebrow.",
+    "example": "Schedule rest on tone=\"surface\": md:grid-cols-12, the heading 'Section heading' with its mark block in md:col-span-4 and a text-muted line beneath. In md:col-span-8 a full-width table, rows border-b border-rule py-4, item names in font-heading text-2xl, times tabular-nums, notes text-muted; Stagger brings rows in, and at 390 px rows stack as day and time over item."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, IdeaMark, set at the head of every page and repeated wherever a section wants a device with no words. The site runs as rounds and rests: a round is a full-bleed ink band of footage (VideoBand or Photo with Grain opacity 0.08, min-h-[70svh]), words bottom-left in a Container pb-12 md:pb-20, heading text-display leading-[0.85] uppercase max-w-[12ch] rising by SplitText by=\"line\" over a 'bottom' veil, one text-lede line, one square button; the veil eases into the next rest, which is canvas or surface pad=\"md\", never two rounds together. Rest headings come from RestHeading: tape, then font-heading text-title leading-[0.9] uppercase max-w-[14ch] in md:col-span-4 of md:grid-cols-12 gap-8, content in md:col-span-8, swapping sides each rest; small text is text-base text-muted in sentence case, never tiny, and there are no eyebrows, labels or numbering. Facts are real tables, w-full text-left, rows border-b border-rule py-4, names in font-heading text-2xl uppercase, times and prices tabular-nums, prices through PlanPrice; on phones rows stack with the same rules, and rows arrive by Stagger. Buttons are square solid LinkButton size=\"lg\", one per band, labelled as an action; secondary is variant=\"outline\"; text links underline decoration-2 underline-offset-4 and turn text-mark-text on hover, no arrows. Numerals are tabular-nums, and real figures count up with CountUp in text-display text-mark. Quietly the site speaks in plain rows, no motion beyond a Reveal; at its strongest it is a round of footage with type filling the screen, and the page ends on the accent band, a slow Marquee of short labels above a text-display heading. Composers may break one rule for a page's memorable moment, such as the large IdeaMark crossing a band edge to edge."
+  },
+  "chrome": {
+    "header": "A full-width utility strip at the very top, bg-accent text-accent-ink py-2 text-sm font-semibold: the phone as a tel: link on the left and the 'Get started' action on the right (on phones only the action). Below it a ScrollHeader fixed inset-x-0, transparent over the opening clip so the wordmark Logo (left) and the nav links plus a small square solid CTA (right) read in white on the clip's dark veil; once scrolled it takes scrolledClassName=\"bg-canvas/95 border-b border-rule\" and hides on scroll down. Below md the links and CTA give way to MobileMenu with site.nav.links and site.nav.cta.",
+    "footer": "One line on canvas, py-8 border-t border-rule, in a wide Container: the name in font-heading uppercase, the address, the email and phone as underlined links, and the socials, in a flex-wrap gap-x-6 gap-y-2 row of text-base. site.footer.note sits last in text-muted; on a phone the row simply wraps into stacked lines."
+  },
+  "pieces": [
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "plan-price.tsx",
+      "role": "device"
+    },
+    {
+      "file": "rest-heading.tsx",
+      "role": "device"
+    }
+  ]
+}

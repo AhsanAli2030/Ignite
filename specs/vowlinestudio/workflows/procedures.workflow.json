@@ -1,0 +1,75 @@
+{
+  "kind": "procedures",
+  "procedures": [
+    {
+      "name": "setBudget",
+      "label": "Set budget",
+      "subject": "Wedding",
+      "roles": "LEAD|PLANNER",
+      "input": {
+        "budget": {
+          "type": "money",
+          "required": true,
+          "min": 0,
+          "label": "Budget"
+        }
+      },
+      "steps": [
+        {
+          "set": {
+            "budget": "$input.budget"
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Budget saved."
+      }
+    },
+    {
+      "name": "addQuote",
+      "label": "Add a supplier quote",
+      "subject": "Todo",
+      "roles": "LEAD|PLANNER",
+      "input": {
+        "supplier": {
+          "type": "ref",
+          "entity": "Supplier",
+          "required": true,
+          "label": "Supplier"
+        },
+        "amount": {
+          "type": "money",
+          "required": true,
+          "min": 0,
+          "label": "Amount"
+        },
+        "notes": {
+          "type": "text",
+          "max": 2000,
+          "label": "Notes"
+        },
+        "validUntil": {
+          "type": "date",
+          "label": "Valid until"
+        }
+      },
+      "steps": [
+        {
+          "create": "Quote",
+          "data": {
+            "todo": "$row.id",
+            "supplier": "$input.supplier",
+            "amount": "$input.amount",
+            "notes": "$input.notes",
+            "validUntil": "$input.validUntil"
+          },
+          "as": "q"
+        }
+      ],
+      "returns": {
+        "id": "$q.id",
+        "message": "Quote added."
+      }
+    }
+  ]
+}

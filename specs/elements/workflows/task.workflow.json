@@ -1,0 +1,46 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "taskFlow", "subject": "Task", "initial": "BACKLOG", "states": ["BACKLOG", "TODO", "DOING", "REVIEW", "DONE"], "final": ["DONE"], "transitions": [
+  {"action": "plan", "label": "Plan it", "from": "BACKLOG", "to": "TODO", "roles": "ADMIN"},
+  {"action": "start", "label": "Start", "from": "TODO", "to": "DOING", "roles": "ADMIN", "pre": {"requireFields": ["startsOn", "dueOn"]}, "effects": [
+    {"notify": {
+      "to": {"roles": ["ADMIN"]},
+      "title": "{$row.title} has started",
+      "body": "It's due {date:$row.dueOn}.",
+      "kind": "progress",
+      "link": "/studio/notifications"
+    }}
+  ]},
+  {"action": "submit", "label": "Send for review", "from": "DOING", "to": "REVIEW", "roles": "ADMIN", "effects": [
+    {"notify": {
+      "to": {"roles": ["ADMIN"]},
+      "title": "{$row.title} is ready for review",
+      "body": "Look it over and mark it done, or send it back with a note.",
+      "kind": "reviews",
+      "link": "/studio/notifications"
+    }}
+  ]},
+  {"action": "sendBack", "label": "Send back", "from": "REVIEW", "to": "DOING", "roles": "ADMIN", "pre": {"requireNote": "What needs another look?"}, "effects": [
+    {"notify": {
+      "to": {"roles": ["ADMIN"]},
+      "title": "{$row.title} was sent back",
+      "body": "{$note}",
+      "kind": "reviews",
+      "link": "/studio/notifications"
+    }}
+  ]},
+  {"action": "finish", "label": "Mark done", "from": "REVIEW", "to": "DONE", "roles": "ADMIN", "pre": {"where": [{"test": {"$row.progress": {"gte": 100}}, "message": "Set progress to 100% before marking it done"}]}, "effects": [
+    {"notify": {
+      "to": {"roles": ["ADMIN"]},
+      "title": "{$row.title} is done",
+      "body": "Everything waiting on it can start.",
+      "kind": "progress",
+      "link": "/studio/notifications"
+    }}
+  ]},
+  {"action": "park", "label": "Back to the backlog", "from": ["TODO", "DOING"], "to": "BACKLOG", "roles": "ADMIN", "effects": [
+    {"notify": {
+      "to": {"roles": ["ADMIN"]},
+      "title": "{$row.title} went back to the backlog",
+      "link": "/studio/notifications"
+    }}
+  ]}
+]}

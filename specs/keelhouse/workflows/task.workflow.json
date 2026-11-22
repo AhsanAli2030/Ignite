@@ -1,0 +1,15 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "taskFlow", "subject": "Task", "initial": "TODO", "states": ["TODO", "DOING", "REVIEW", "DONE"], "final": [], "transitions": [
+  {"action": "start", "label": "Start", "from": "TODO", "to": "DOING", "roles": "@TEAM"},
+  {"action": "submit", "label": "Send for review", "from": "DOING", "to": "REVIEW", "roles": "@TEAM"},
+  {"action": "approve", "label": "Approve", "from": "REVIEW", "to": "DONE", "roles": "@MANAGERS", "effects": [
+    {"if": {"$row.repeat": {"isNull": false}, "$row.dueAt": {"isNull": false}}, "then": [
+      {
+        "create": "Task",
+        "data": {"title": "$row.title", "project": "$row.project", "assignee": "$row.assignee", "internal": "$row.internal", "priority": "$row.priority", "repeat": "$row.repeat", "dueAt": {"next": ["$row.repeat", "$row.dueAt"]}},
+        "as": "nextTask"
+      },
+      {"if": {"$nextTask.dueAt": {"isNull": true}}, "then": [{"delete": "$nextTask"}]}
+    ]}
+  ]},
+  {"action": "reopen", "label": "Reopen", "from": ["REVIEW", "DONE"], "to": "TODO", "roles": "@TEAM"}
+]}

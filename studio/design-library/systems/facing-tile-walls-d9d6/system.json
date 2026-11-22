@@ -1,0 +1,136 @@
+{
+  "v": 1,
+  "id": "facing-tile-walls-d9d6",
+  "status": "proven",
+  "origin": "0c71f39a3641",
+  "createdAt": "2026-11-15",
+  "card": {
+    "summary": "A zigzag of split sections where a tall product box faces a tight wall of unequal solid tiles, with one full-height ink stage for the 3D moment.",
+    "suits": "Shops, makers and brands with a small number of physical products to show, limited releases, and enquiry-led sales where the product itself is the hero.",
+    "avoid": "Text-heavy services, institutions or organisations with long articles, dense data or nothing visual to put in the product half.",
+    "mood": "Bold, tight, graphic and confident",
+    "surface": "mixed",
+    "density": "dense",
+    "aliases": [
+      "retail",
+      "shop",
+      "brand",
+      "maker",
+      "product studio",
+      "label",
+      "boutique",
+      "limited release",
+      "showroom",
+      "manufacturer",
+      "designer",
+      "store"
+    ],
+    "experience": "webgl"
+  },
+  "fingerprint": {
+    "align": "split-screen",
+    "build": "tiled-wall",
+    "lists": "big-type",
+    "pictures": "framed-shapes",
+    "opening": "split",
+    "ending": "inset-panel",
+    "header": "bar",
+    "footer": "giant-type",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Facing Tile Walls",
+    "idea": "Every page is two facing halves, one holding the product in 3D or in its photo and the other a stacked wall of unequal labelled tiles, each stamped with a name, a size run and a variant.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Every section is two facing halves: `grid gap-2 md:grid-cols-2` in `Container width=\"full\"` with `px-2`, page gutter only 8px, so the halves read as two stacks of boxes. On phones they stack, the picture half first.",
+      "One half is the product half: a single tall box `rounded-site bg-surface min-h-[70svh] md:min-h-[85svh]` holding a framed photo or a 3D piece. The other half is a wall of 2 to 5 boxes in `grid gap-2 grid-cols-2`, unequal: one `col-span-2` box, the rest square `aspect-square` or `aspect-[4/3]`.",
+      "Halves swap sides each section (`md:order-last` on the product half), so the wall zigzags down the page. Never three columns; never a section that is one centred column.",
+      "Each box is a solid tile `rounded-site bg-surface p-5 md:p-8 flex flex-col justify-between`: label top, big words bottom. Boxes touch with only `gap-2`; no shadows, no borders, no gradients.",
+      "Sections are as tall as their tallest half, `pad=\"none\"` with `py-2` between them, so the wall runs without seams; the 3D scroll section is the one exception and stands as its own full-height stage."
+    ],
+    "headings": "h1 `text-display font-heading uppercase leading-[0.9] tracking-tight`, h2 `text-title font-heading uppercase leading-[0.95]`, both flush-left at the bottom of their box. The one small label per box sits top-left as a box-end note in sentence case, `text-sm text-muted`, e.g. the model name and colourway; no tracked capitals, no dots between details.",
+    "lists": "One item at a time, very large: each item, reason or step gets its own box with its name at `text-title` uppercase and one sentence under it; a list of items is the wall itself, swiped as a kit `Carousel` of tall boxes (`itemClassName=\\\"basis-[85%] md:basis-[40%]\\\"`) when there are more than four. FAQ is `Accordion` inside one box.",
+    "pictures": "Photographs of the product sit inside boxes, `Photo fill` in a `relative rounded-site overflow-hidden` box, cropped close on the product, never edge to edge of the screen and never with words over the picture except the box's own label. One `ImageReveal` per page. The 3D model takes the product half where the plan gives one.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "The canvas is the gaps between boxes; boxes are `surface`. In each section one box may be `ink` and at most one on the page is `accent` (the enquiry box), using `<Section as=\\\"div\\\" tone=...>` for the box. The 3D scroll stage is the one full `ink` section.",
+    "scales": [
+      "display"
+    ],
+    "radius": [
+      6,
+      14
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One solid square `LinkButton` \\\"Enquire to buy\\\" per section, sitting in a wall box, `magnetic`. Other links are whole boxes made clickable, with `hover:bg-ink hover:text-canvas` inversion on the box; no arrows.",
+    "moves": [
+      "stagger",
+      "split-text",
+      "image-reveal",
+      "magnetic",
+      "tilt"
+    ],
+    "fonts": [
+      [
+        "unbounded",
+        "inter-tight"
+      ],
+      [
+        "archivo-black",
+        "hanken-grotesk"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet field showing in the thin gaps, surface tiles sit on it as the main blocks, one ink tile per section gives weight, and the single accent tile marks the one enquiry action."
+    ],
+    "heroes": [
+      "Split: the product half `md:order-last` is one tall box holding `ProductHero` or the hero photo, `min-h-[80svh]`; the word half is a wall of a `col-span-2` box with `SplitText` h1 and one line, then two square boxes: the drop note and the solid Enquire button. On a phone the product box is `min-h-[55svh]` and the words fit beneath."
+    ],
+    "innerOpenings": [
+      "Two boxes side by side, `md:grid-cols-2 gap-2 px-2 pt-2`: h1 at `text-display` in the left box at its bottom edge, one `text-lede` sentence and a small framed photo in the right box."
+    ],
+    "closings": [
+      "An inset accent box, not a band: `<Container width=\\\"full\\\" className=\\\"px-2\\\"><Section as=\\\"div\\\" tone=\\\"accent\\\" pad=\\\"none\\\" className=\\\"rounded-site grid gap-8 p-8 md:grid-cols-2 md:p-14\\\">` with an uppercase `text-title` line left and the button or `SiteForm id=\\\"enquiry\\\"` right."
+    ],
+    "headers": [
+      "A plain bar on canvas: `ScrollHeader` around `flex h-16 items-center justify-between px-4`: `Logo` left, `text-sm` links and a small square Enquire button right, `MobileMenu` on phones; `scrolledClassName=\\\"bg-canvas/90 backdrop-blur\\\"`."
+    ],
+    "footers": [
+      "A final ink box `rounded-site mx-2 mb-2 p-6 md:p-10`: the site name in giant uppercase heading type `text-[18vw] md:text-[12vw] leading-[0.85] break-words`, then one row of `text-sm text-muted` links, contact and credits below."
+    ],
+    "rhythms": [
+      "Wall, wall, stage: two split wall sections with halves swapped, then the full-height 3D scroll stage on ink, then calm walls again with fewer, bigger boxes."
+    ],
+    "pageShape": "Home leads with the item: split hero with the 3D product or photo, then a wall of the collection (one box per item, name and colourway), the 3D scroll stage turning one item, a wall of three reasons it's made in limited runs, FAQ in one box, enquiry inset panel. Collection: a wall per item. About: two walls. Enquire: the form in the accent box beside a photo box. Each item needs a short box-end note (model, colourway) in its own words only.",
+    "example": "Product half left, one tall surface box with `Photo fill` of the item cropped close and `ImageReveal`. Word half right: a `col-span-2` ink box with an uppercase `text-title` h2 at its foot and a `text-sm text-muted` note top-left, then two square surface boxes, each one reason in large type, arriving with `Stagger`; on a phone the photo box comes first, `min-h-[55svh]`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Section headings are `text-title font-heading uppercase leading-[0.95]` (h1 at `text-display uppercase leading-[0.9] tracking-tight`), flush-left at the foot of their box; small text is one sentence-case `text-sm text-muted` box-end note per box, top-left, no tracked capitals and no dots between details. Repeated things are one per box, very large: each item, reason or step is its own `WallTile` arriving through `Stagger`, and more than four become a `Carousel` of tall boxes; numerals use `tabular-nums` in the heading face, and an item's place in the drop is a `LotNumber` (\"03 / 06\"). Links are whole boxes that invert on hover (`hover:bg-ink hover:text-canvas`, no arrows); the one action per section is a solid square `magnetic` `LinkButton` \"Enquire to buy\"; product photos sit in `TiltCard` only when the box is small. Sections are `pad=\"none\"` with `py-2` between, gaps of 8px of concrete canvas, tones moving surface boxes on canvas, one `ink` box per section, a single `accent` enquiry box per page, and the full-height 3D stage on ink. The 3D meets the type side by side, never under it: `ProductHero` and `ProductViewer` fill the product half in studio light on a soft `shadow` floor so the product's own colours read, while the 3D scroll stage uses `rig=\"cool\"` on `floor=\"mirror\"` with its heading at `text-title` held to the opposite side via `textAt`, and the next section returns to calm walls of fewer, bigger boxes. Quietly the site speaks in a surface box with a single uppercase line and its label; at its strongest an item's name runs at `text-display` across a `col-span-2` ink box with `SplitText` by character; a page may break the zigzag once for its memorable moment, such as one box spanning both halves."
+  },
+  "chrome": {
+    "header": "A plain bar on the concrete canvas: `ScrollHeader` with `hideOnScroll` around `flex h-16 items-center justify-between px-4`, the uppercase wordmark `Logo` left, `text-sm` `ActiveLink`s (muted, ink when active) and a small solid square \"Enquire to buy\" `LinkButton` right. On phones only the wordmark and `MobileMenu` show; once scrolled it takes `bg-canvas/90 backdrop-blur`.",
+    "footer": "The last box on the wall: an ink `Section as=\"div\"` with `rounded-site mx-2 mb-2 p-6 md:p-10`, the site name in giant uppercase heading type `text-[18vw] md:text-[12vw] leading-[0.85] break-words` across its top. Below it one wrapping row of `text-sm text-muted` links from the footer columns, then the email, phone and address, the footer note, and the models' credit lines from `credits`, small and muted at the very foot; on phones it all stacks in one column."
+  },
+  "pieces": [
+    {
+      "file": "lot-number.tsx",
+      "role": "device"
+    },
+    {
+      "file": "size-run.tsx",
+      "role": "device"
+    },
+    {
+      "file": "wall-tile.tsx",
+      "role": "device"
+    }
+  ]
+}

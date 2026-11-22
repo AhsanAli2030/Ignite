@@ -1,0 +1,100 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "postPhoto",
+    "label": "Post a photo update",
+    "roles": "CAREGIVER|OWNER",
+    "input": {"child": {"type": "ref", "entity": "Child", "required": true}, "photo": {"type": "string", "required": true}, "caption": {"type": "text"}},
+    "steps": [
+      {"find": "Child", "id": "$input.child", "as": "c"},
+      {
+        "create": "PhotoUpdate",
+        "data": {"child": "$input.child", "photo": "$input.photo", "caption": "$input.caption", "postedAt": "$now"},
+        "as": "p"
+      },
+      {"each": "$c.guardians", "as": "g", "do": [
+        {"if": {"$g.user": {"isNull": false}}, "then": [
+          {"notify": {"to": "$g.user", "title": "A new photo of {$c.fullName}", "kind": "photos"}}
+        ]}
+      ]}
+    ],
+    "returns": {"id": "$p.id", "message": "Photo posted."}
+  },
+  {
+    "name": "saveDrawing",
+    "label": "Save a drawing",
+    "roles": "CAREGIVER|OWNER",
+    "input": {"child": {"type": "ref", "entity": "Child", "required": true}, "picture": {"type": "string", "required": true}, "title": {"type": "string"}},
+    "steps": [
+      {"find": "Child", "id": "$input.child", "as": "c"},
+      {
+        "create": "Drawing",
+        "data": {"child": "$input.child", "picture": "$input.picture", "title": "$input.title", "drawnAt": "$now"},
+        "as": "d"
+      },
+      {"each": "$c.guardians", "as": "g", "do": [
+        {"if": {"$g.user": {"isNull": false}}, "then": [
+          {"notify": {"to": "$g.user", "title": "{$c.fullName} made a new drawing", "kind": "drawings"}}
+        ]}
+      ]}
+    ],
+    "returns": {"id": "$d.id", "message": "Drawing saved."}
+  },
+  {
+    "name": "sendMessage",
+    "label": "Send a message",
+    "roles": "PARENT|CAREGIVER|OWNER",
+    "input": {"child": {"type": "ref", "entity": "Child", "required": true}, "body": {"type": "text", "required": true, "max": 5000}},
+    "steps": [
+      {"find": "Child", "id": "$input.child", "as": "c"},
+      {
+        "create": "Message",
+        "data": {
+          "child": "$input.child",
+          "senderName": {"coalesce": ["$actor.id", "Staff"]},
+          "senderRole": {"if": {"$actor.role": "PARENT"}, "then": "PARENT", "else": {"if": {"$actor.role": "OWNER"}, "then": "OWNER", "else": "CAREGIVER"}},
+          "body": "$input.body",
+          "sentAt": "$now"
+        },
+        "as": "m"
+      },
+      {
+        "if": {"$actor.role": "PARENT"},
+        "then": [
+          {"notify": {
+            "to": {"roles": ["CAREGIVER", "OWNER"]},
+            "title": "New message about {$c.fullName}",
+            "body": "{$input.body}",
+            "kind": "messages"
+          }}
+        ],
+        "else": [
+          {"each": "$c.guardians", "as": "g", "do": [
+            {"if": {"$g.user": {"isNull": false}}, "then": [
+              {"notify": {"to": "$g.user", "title": "New message about {$c.fullName}", "kind": "messages"}}
+            ]}
+          ]}
+        ]
+      }
+    ],
+    "returns": {"id": "$m.id", "message": "Sent."}
+  },
+  {
+    "name": "reportAbsence",
+    "label": "Tell us about an absence",
+    "roles": "PARENT",
+    "input": {"child": {"type": "ref", "entity": "Child", "required": true}, "fromDate": {"type": "date", "required": true}, "toDate": {"type": "date", "required": true}, "reason": {"type": "text"}},
+    "pre": {"where": [
+      {"test": {"$input.toDate": {"gte": "$input.fromDate"}}, "message": "The last day can't be before the first."}
+    ]},
+    "steps": [
+      {"find": "Child", "id": "$input.child", "as": "c"},
+      {
+        "create": "AbsenceNotice",
+        "data": {"child": "$input.child", "fromDate": "$input.fromDate", "toDate": "$input.toDate", "reason": "$input.reason"},
+        "as": "a"
+      },
+      {"notify": {"to": {"roles": ["CAREGIVER", "OWNER"]}, "title": "{$c.fullName} will be away", "kind": "absences"}}
+    ],
+    "returns": {"id": "$a.id", "message": "Absence reported."}
+  }
+]}

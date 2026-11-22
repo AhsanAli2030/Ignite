@@ -1,0 +1,203 @@
+{
+  "kind": "stateMachine",
+  "name": "jobFlow",
+  "label": "Delivery job",
+  "subject": "Job",
+  "initial": "PENDING",
+  "states": ["PENDING", "ASSIGNED", "PICKED_UP", "OUT_FOR_DELIVERY", "DELIVERED", "FAILED", "RETURNED", "CANCELLED"],
+  "final": ["DELIVERED", "RETURNED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "assign",
+      "label": "Assign to driver",
+      "from": "PENDING",
+      "to": "ASSIGNED",
+      "roles": "DISPATCHER",
+      "input": {"driver": {
+        "type": "ref",
+        "entity": "DriverProfile",
+        "where": {"onShift": true, "zone": "$row.zone"},
+        "required": true,
+        "label": "Driver"
+      }},
+      "effects": [
+        {"find": "DriverProfile", "id": "$input.driver", "as": "d"},
+        {"assert": {"$d.onShift": true}, "message": "That driver is not on shift."},
+        {"set": {"driver": "$input.driver"}},
+        {"notify": {
+          "to": "$d.user",
+          "title": "Job {reference} assigned to you",
+          "link": "jobDetail",
+          "kind": "assignments"
+        }}
+      ],
+      "implements": ["R13", "R17", "R18", "R23"]
+    },
+    {
+      "action": "reassign",
+      "label": "Reassign to another driver",
+      "from": "ASSIGNED",
+      "to": "ASSIGNED",
+      "roles": "DISPATCHER",
+      "input": {"driver": {
+        "type": "ref",
+        "entity": "DriverProfile",
+        "where": {"onShift": true},
+        "required": true,
+        "label": "New driver"
+      }},
+      "pre": {"where": [{"test": {"$row.driver": {"ne": "$input.driver"}}, "message": "Pick a different driver."}]},
+      "effects": [
+        {"find": "DriverProfile", "id": "$input.driver", "as": "d"},
+        {"assert": {"$d.onShift": true}, "message": "That driver is not on shift."},
+        {"set": {"driver": "$input.driver"}},
+        {"notify": {
+          "to": "$d.user",
+          "title": "Job {reference} reassigned to you",
+          "link": "jobDetail",
+          "kind": "assignments"
+        }}
+      ],
+      "implements": ["R13", "R18", "R23"]
+    },
+    {
+      "action": "pickUp",
+      "label": "Scan label to pick up",
+      "from": "ASSIGNED",
+      "to": "PICKED_UP",
+      "roles": "DRIVER|DISPATCHER",
+      "input": {"scanned": {"type": "string", "label": "Label reference"}},
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "DISPATCHER"}, {"$row.driver.user": "$actor.id"}]}, "message": "This job is not assigned to you."},
+        {"test": {"any": [{"$actor.role": "DISPATCHER"}, {"$input.scanned": "$row.reference"}]}, "message": "The scanned reference does not match this job."}
+      ]},
+      "effects": [{"update": "Stop", "where": {"job": "$row.id", "kind": "PICKUP"}, "set": {"completedAt": "$now"}}],
+      "implements": ["R6", "R16", "R26"]
+    },
+    {
+      "action": "startDelivery",
+      "label": "Out for delivery",
+      "from": "PICKED_UP",
+      "to": "OUT_FOR_DELIVERY",
+      "roles": "DRIVER|DISPATCHER",
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "DISPATCHER"}, {"$row.driver.user": "$actor.id"}]}, "message": "This job is not assigned to you."}
+      ]},
+      "implements": ["R6"]
+    },
+    {
+      "action": "deliver",
+      "label": "Deliver with proof",
+      "from": "OUT_FOR_DELIVERY",
+      "to": "DELIVERED",
+      "roles": "DRIVER",
+      "input": {"recipientName": {"type": "string", "required": true, "max": 120, "label": "Received by"}, "signature": {"type": "string", "required": true, "label": "Recipient signature"}},
+      "pre": {"where": [{"test": {"$row.driver.user": "$actor.id"}, "message": "This job is not assigned to you."}], "notExists": [
+        {"entity": "ProofOfDelivery", "where": {"job": "$row.id"}, "message": "This job already has a proof of delivery."}
+      ]},
+      "effects": [
+        {"create": "ProofOfDelivery", "data": {
+          "job": "$row.id",
+          "recipientName": "$input.recipientName",
+          "signature": "$input.signature",
+          "deliveredAt": "$now"
+        }},
+        {"set": {"deliveredAt": "$now"}},
+        {"update": "Stop", "where": {"job": "$row.id", "kind": "DROP_OFF"}, "set": {"completedAt": "$now"}}
+      ],
+      "ui": {"successToast": "Delivered."},
+      "implements": ["R1", "R6", "R26", "R27"]
+    },
+    {
+      "action": "fail",
+      "label": "Could not deliver",
+      "from": "OUT_FOR_DELIVERY",
+      "to": "FAILED",
+      "roles": "DRIVER|DISPATCHER",
+      "pre": {"requireNote": "Why could it not be delivered?", "where": [
+        {"test": {"any": [{"$actor.role": "DISPATCHER"}, {"$row.driver.user": "$actor.id"}]}, "message": "This job is not assigned to you."}
+      ]},
+      "effects": [
+        {"set": {"attempts": {"add": ["$row.attempts", 1]}}},
+        {"notify": {
+          "to": {"roles": ["DISPATCHER"]},
+          "title": "Delivery failed: {reference}",
+          "body": "{$note}",
+          "link": "jobDetail",
+          "kind": "failures"
+        }}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R6", "R7", "R8", "R19", "R22"]
+    },
+    {
+      "action": "reattempt",
+      "label": "Re-attempt delivery (back to Pending)",
+      "from": "FAILED",
+      "to": "PENDING",
+      "roles": "DISPATCHER",
+      "pre": {"where": [
+        {"test": {"$row.attempts": {"lt": 2}}, "message": "Two attempts have failed: this job can only be returned to the depot."}
+      ]},
+      "effects": [{"set": {"driver": null}}],
+      "implements": ["R9"]
+    },
+    {"action": "returnToDepot", "label": "Return to depot", "from": "FAILED", "to": "RETURNED", "roles": "DISPATCHER", "pre": {"requireNote": "Why is it going back to the depot?"}, "implements": ["R10"]},
+    {"action": "cancel", "label": "Cancel", "from": ["PENDING", "ASSIGNED"], "to": "CANCELLED", "roles": "DISPATCHER", "pre": {"requireNote": "Why is it cancelled?"}, "ui": {"confirm": "Cancel this job?", "danger": true}, "implements": ["R10"]},
+    {
+      "action": "lateWarnPending",
+      "label": "Deadline warning",
+      "from": "PENDING",
+      "to": "PENDING",
+      "roles": "system",
+      "effects": [
+        {"set": {"lateNotified": true}},
+        {"notify": {
+          "to": {"roles": ["DISPATCHER"]},
+          "title": "Job {reference} is due within 30 minutes and not picked up",
+          "link": "jobDetail",
+          "kind": "late"
+        }}
+      ],
+      "timeout": {"after": "-PT30M", "since": "deliverBy", "where": {"lateNotified": false}},
+      "implements": ["R21"]
+    },
+    {
+      "action": "lateWarnAssigned",
+      "label": "Deadline warning",
+      "from": "ASSIGNED",
+      "to": "ASSIGNED",
+      "roles": "system",
+      "effects": [
+        {"set": {"lateNotified": true}},
+        {"notify": {
+          "to": {"roles": ["DISPATCHER"]},
+          "title": "Job {reference} is due within 30 minutes and not picked up",
+          "link": "jobDetail",
+          "kind": "late"
+        }}
+      ],
+      "timeout": {"after": "-PT30M", "since": "deliverBy", "where": {"lateNotified": false}},
+      "implements": ["R21"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "sendPing",
+      "label": "Send position",
+      "roles": "DRIVER",
+      "input": {"latitude": {"type": "int", "required": true}, "longitude": {"type": "int", "required": true}},
+      "steps": [
+        {"find": "DriverProfile", "where": {"user": "$actor.id"}, "as": "me", "require": true, "message": "No driver profile found for you."},
+        {"assert": {"$me.onShift": true}, "message": "Go on shift before sending your position."},
+        {"create": "LocationPing", "data": {
+          "driver": "$me.id",
+          "latitude": "$input.latitude",
+          "longitude": "$input.longitude",
+          "recordedAt": "$now"
+        }}
+      ],
+      "implements": ["R3", "R4"]
+    }
+  ]
+}

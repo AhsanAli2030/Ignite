@@ -30,5 +30,26 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "e2e", "**/*.test.ts"]
+  "exclude": [
+    "node_modules",
+    "e2e",
+    "**/*.test.ts",
+    // Parked: UI from the app-generator branch that is drawn with the old Studio components (shadcn `components/ui`,
+    // `primitives`, the full `foldBuild`), which this tree no longer has. No page of ours imports them. Each entry leaves
+    // this list when it is redrawn in Kiln (docs/superpowers/specs/2026-11-22-app-generator-merge.md).
+    "src/components/studio/theater/**",
+    "src/components/studio/run/**",
+    "src/lib/studio/theater/**",
+    "src/components/studio/brief/brief-sections.tsx",
+    "src/components/studio/brief/brief-sheet.tsx",
+    "src/components/studio/brief/skeleton.tsx",
+    "src/components/studio/interview/build-card.tsx",
+    "src/components/studio/interview/site-build-card.tsx",
+    "src/components/studio/interview/question-form.tsx",
+    "src/components/studio/interview/use-interview-stream.ts",
+    "src/components/studio/site/brief-sheet.tsx",
+    "src/components/studio/site/explore.tsx",
+    "src/components/studio/site/from-url.tsx",
+    "src/components/studio/spec/sitemap-view.tsx"
+  ]
 }

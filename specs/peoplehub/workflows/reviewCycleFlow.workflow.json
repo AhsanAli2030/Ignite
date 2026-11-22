@@ -1,0 +1,15 @@
+{"kind": "stateMachine", "name": "reviewCycleFlow", "subject": "ReviewCycle", "initial": "DRAFT", "states": ["DRAFT", "OPEN", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "open", "label": "Open cycle", "from": ["DRAFT"], "to": "OPEN", "roles": "HR"},
+  {"action": "close", "label": "Close cycle", "from": ["OPEN"], "to": "CLOSED", "roles": "HR", "effects": [
+    {"each": "$row.reviews", "as": "r", "do": [
+      {"if": {"$r.selfAssessment": {"isNull": true}}, "then": [
+        {"notify": {
+          "to": {"roles": ["HR"]},
+          "title": "Review has no self assessment",
+          "body": "The manager can complete it without one.",
+          "kind": "reviews"
+        }}
+      ]}
+    ]}
+  ]}
+]}

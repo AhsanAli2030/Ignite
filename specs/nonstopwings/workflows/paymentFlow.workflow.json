@@ -1,0 +1,35 @@
+{
+  "kind": "stateMachine",
+  "name": "paymentFlow",
+  "subject": "Payment",
+  "initial": "PAID",
+  "states": [
+    "PAID",
+    "REFUNDED"
+  ],
+  "final": [
+    "REFUNDED"
+  ],
+  "transitions": [
+    {
+      "action": "refund",
+      "label": "Refund",
+      "from": [
+        "PAID"
+      ],
+      "to": "REFUNDED",
+      "roles": "OPERATIONS_MANAGER|system",
+      "effects": [
+        {
+          "set": {
+            "refundedAt": "$now"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Refund this payment in full?",
+        "successToast": "Payment refunded."
+      }
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "v": 1,
+  "id": "snapped-block-stack-a470",
+  "status": "proven",
+  "origin": "6ace30d0bc37",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "Touching rounded blocks of varied width hang from a shared left edge on a quiet canvas, with lists held in a thick C-shaped block and pictures set in block-shaped windows.",
+    "suits": "Organisations with a friendly, approachable offer and a lot of short things to say: schools, classes, studios, clinics, community services and small businesses that want a playful but orderly page.",
+    "avoid": "Formal, luxury or heavily editorial organisations, data-dense dashboards, and anything needing full-bleed imagery, wide tables or a serious, austere tone.",
+    "mood": "playful, tidy, friendly, chunky",
+    "surface": "light",
+    "density": "moderate",
+    "aliases": [
+      "schools",
+      "classes",
+      "tutoring",
+      "studios",
+      "clinics",
+      "community groups",
+      "nurseries",
+      "workshops",
+      "small businesses",
+      "education providers",
+      "clubs",
+      "training providers"
+    ]
+  },
+  "fingerprint": {
+    "align": "flush-left",
+    "build": "inset-panels",
+    "lists": "timeline",
+    "pictures": "framed-shapes",
+    "opening": "collage",
+    "ending": "form-first",
+    "header": "floating-pill",
+    "footer": "one-line",
+    "labels": "pills"
+  },
+  "family": {
+    "name": "Snapped Block Stack",
+    "idea": "Every page is a stack of chunky blocks snapped together down one left edge with ragged right ends, and anything repeated is held inside a C-shaped list block.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Every section is `<Section pad=\"none\" className=\"pb-10 md:pb-16\">` on `canvas` with `<Container width=\"wide\">`, holding a `flex flex-col items-start` stack of blocks with no gap between them, so they touch like snapped pieces. Space comes only between stacks, never between blocks in one stack.",
+      "A block is `relative w-full rounded-site p-5 md:p-8` with `bg-surface`, or `data-tone=\"ink\"` or `data-tone=\"accent\"` on the block itself. It always carries a snap tab: `after:absolute after:left-8 after:top-full after:z-10 after:h-3 after:w-16 after:rounded-b-md after:bg-inherit`. The last block in a stack omits the tab. Blocks never use `overflow-hidden`, because it would clip the tab; each gets a descending inline `zIndex` so its tab lies over the block below.",
+      "Block widths differ within a stack and every block starts at the same left edge: choose from `md:w-[92%]`, `md:w-3/4`, `md:w-3/5`, `md:w-1/2`, with no two touching blocks the same width. The right edge is always ragged. On a phone blocks stay `w-full`, and only their tones vary.",
+      "All text is `text-left`, with line length within `max-w-[60ch]`. Text never lies directly on the page: headings, paragraphs and buttons all sit inside a block.",
+      "A block holds one thought: a heading, a short paragraph, one photo with a line, or one button. Longer content becomes more blocks, never a longer block.",
+      "Signature pieces: the C-shaped list block for lists; the snap tab; the photo window with a tab on it. No bands, separate cards, plain tile grids or tables."
+    ],
+    "headings": "Section headings are the first block of a stack: `text-title font-heading font-semibold max-w-[20ch]`, in sentence case and phrased as a friendly instruction or plain promise. Small labels appear only as pills, inside blocks, for real facts such as dates or amounts: `inline-flex rounded-full bg-canvas px-3 py-1 text-sm text-ink`, in sentence case. Any other small text is `text-sm text-muted`.",
+    "lists": "Repeated things hang inside a list block, a thick C. The outer element is `relative w-full md:w-[92%] rounded-site` with `data-tone=\"accent\"`: a top arm `p-5 md:p-6` carrying the list's heading, then `<ol className=\"ml-4 md:ml-8 flex flex-col gap-2 rounded-l-site bg-canvas py-2\">` whose left strip is the list block's thick spine, then a foot arm `min-h-6 p-5` with one closing line. Each `li` is a `bg-surface rounded-site p-5` block of varied width from `md:w-3/4` to `w-full`, with title, one line and any pill. Questions use `Accordion` inside the same C, and steps count as list items too.",
+    "pictures": "Photographs of people at work, always in a block-shaped window: `Photo aspect=\"4/3\"` or `aspect=\"4/5\"` with `className=\"rounded-site\"` inside a `relative` block with `p-2 md:p-3` that keeps its snap tab, so a picture joins the stack like any other piece. One or two per stack, never full-width and never edge to edge; a caption is a `text-sm` line in the block. Crop close on hands, tools and faces, as stock only roughly fits, and with no good picture use a words block instead.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "The section stays on `canvas`, so colour lives in blocks: most are `bg-surface`, list blocks and the main action are `accent`, and at most one block per stack is `ink`. Touching blocks never share a tone unless one is a picture window.",
+    "scales": [
+      "editorial",
+      "display"
+    ],
+    "radius": [
+      8,
+      16
+    ],
+    "buttons": [
+      "rounded"
+    ],
+    "buttonRule": "A `LinkButton` sits inside its own block at the left, with no arrow, and only the primary action uses `magnetic`. The primary action may fill a short `accent` block as a solid `ink`-toned button; secondary links are `underline underline-offset-4`.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "split-text",
+      "tilt",
+      "magnetic",
+      "image-reveal"
+    ],
+    "fonts": [
+      [
+        "baloo",
+        "lexend"
+      ],
+      [
+        "bricolage",
+        "dm-sans"
+      ],
+      [
+        "fredoka",
+        "mulish"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet open field, the surface tone fills most blocks, the accent marks list blocks and the one main action, and at most one ink block per stack gives weight."
+    ],
+    "heroes": [
+      "A collage in `grid md:grid-cols-12` with `pt-24 md:pt-28`: a `bg-surface` block `md:col-span-8 md:row-start-1 z-20` holds the `h1` at `text-display` by `SplitText` with a facts pill, an `accent` block `md:col-span-5 md:row-start-2 z-20` snapped below it holds the primary button, and a photo window `md:col-start-7 md:col-span-6 md:row-start-1 md:row-span-3 md:mt-40 z-10` is overlapped by both, with a smaller `TiltCard` photo window `md:col-span-4 md:row-start-3 md:-mt-4 z-30` over its left side. At 390 px these stack `w-full`, with the photo pulled under the action by `-mt-3` and the second photo hidden with `hidden md:block`."
+    ],
+    "innerOpenings": [
+      "A short stack starting `pt-24 md:pt-28`: an `ink` block `md:w-3/4` with the `h1` at `text-display` and any pill, snapped to a `bg-surface` block `md:w-1/2` with one `text-lede` sentence. No picture is needed."
+    ],
+    "closings": [
+      "The stack's last piece is the form itself: a short `accent` block `md:w-1/2` with a heading at `text-title`, snapped onto a `bg-surface` block `md:w-3/4` holding `SiteForm` ready to fill in, with no tab because the stack ends here."
+    ],
+    "headers": [
+      "A floating pill at the left edge: `ScrollHeader className=\"fixed inset-x-0 top-3 z-50 px-[var(--gutter)]\"` containing `flex w-full md:w-fit items-center gap-6 rounded-full bg-surface px-5 py-2 shadow-md`, with `Logo`, `ActiveLink`s and the primary `LinkButton size=\"sm\"`. On a phone it holds `Logo` and `MobileMenu` with `ml-auto`."
+    ],
+    "footers": [
+      "One line on the page's left edge: `Section pad=\"sm\"`, `flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted`, with `Logo`, the note, the footer column links flattened and the phone number or email. It wraps at 390 px and has no columns or panels."
+    ],
+    "rhythms": [
+      "Short stack, then one long list block, then a short stack with a picture: tight inside each stack, with `pb-10 md:pb-16` of open canvas between them."
+    ],
+    "pageShape": "Leads with the promise to visitors, the key facts and the first step, beside people at work. Home: opening collage; a short stack on what is offered; a list block of options; a picture stack about the people or the place; a list block of how it works or common questions; the primary form. Words are block-sized: headings under 8 words, item text under 20 words, and pills only for facts the brief gives. Don't write an `eyebrow`.",
+    "example": "A list block `md:w-[92%]` in `data-tone=\"accent\"`: its top arm says \"Find the option that fits\" at `text-title`, and its inset `ol` holds three `bg-surface` blocks at `w-full`, `md:w-3/4` and `md:w-5/6`, each with a pill, a title and one line, arriving by `Stagger`. The foot arm closes with one short line and an underlined link to the full list. At 390 px the spine narrows to `ml-4` and all items go `w-full`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Build every stack from `SnapBlock` and `PhotoWindow` with no gap, descending `z`, `tab={false}` on the last piece, and no two touching blocks at the same `width` or tone (picture windows excepted), so the right edge stays ragged and all text stays `text-left` inside a block. A section heading is the stack's first block, `text-title font-heading font-semibold max-w-[20ch]`, in sentence case as a friendly instruction or plain promise, and small text is either a `BlockPill`-style pill, `inline-flex rounded-full bg-canvas px-3 py-1 text-sm text-ink`, for real facts such as dates or amounts, or `text-sm text-muted`. Repeated things, steps and questions always hang in `CBlock` as `CBlockItem`s of varied width, with `Accordion` inside `list=\"div\"` for questions, one long list block per page rhythm: short stack, long loop, short stack with a picture. Buttons pop with `transition-transform duration-150 hover:-rotate-1 hover:scale-[1.03] active:scale-95`, only the primary `LinkButton` is `magnetic`, and secondary links are `underline underline-offset-4 hover:decoration-2`. Numerals are `font-heading font-semibold`, used only for real facts like amounts and step numbers, never invented statistics, and each section is `Section pad=\"none\" className=\"pb-10 md:pb-16\"` on `canvas` with colour moving only through `surface`, `accent` and at most one `ink` block per stack. The site speaks quietly in a small block with one `text-lede` or `text-muted` line and a narrow `md:w-1/2`, and at its strongest in a `accent` block at `text-display` holding only the primary button or one short promise. A page's one memorable moment may break a rule, such as a very large `IdeaMark` hugging a stack or a list block running the full `w-full`, so long as the blocks still touch and share the left edge."
+  },
+  "chrome": {
+    "header": "A floating pill at the left edge, like the first block of the stack: `ScrollHeader className=\"fixed inset-x-0 top-3 z-50 px-[var(--gutter)]\"` holding `flex w-full md:w-fit items-center gap-6 rounded-full bg-surface px-5 py-2 shadow-md`. On desktop it runs a small still `IdeaMark` beside `Logo`, then the `ActiveLink`s from `site.nav.links`, then the primary `LinkButton size=\"sm\"` from `site.nav.cta`; the right of the page stays open so the edge is ragged like the blocks below. On a phone it holds the mark, `Logo` and `MobileMenu` with `ml-auto`, spanning the width. It stays put on scroll and does not hide, gaining only a stronger shadow through `scrolledClassName`, so the primary action is always one tap away.",
+    "footer": "One line on the page's left edge, sitting on the open canvas with no panel: `Section pad=\"sm\"` with `Container width=\"wide\"` and `flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted`. In order it holds a small still `IdeaMark`, `Logo`, `site.footer.note`, the links of every `site.footer.columns` flattened with no column titles, then `site.contact.phone` and `site.contact.email` as `tel:` and `mailto:` links when they are set. At 390 px it simply wraps from the left, with no columns."
+  },
+  "pieces": [
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "photo-window.tsx",
+      "role": "device"
+    },
+    {
+      "file": "c-block.tsx",
+      "role": "device"
+    },
+    {
+      "file": "snap-block.tsx",
+      "role": "device"
+    }
+  ]
+}

@@ -1,0 +1,987 @@
+{
+  "pages": [
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in for the sales team, with one-click demo accounts for Priya (rep) and Marcus (manager)"
+    },
+    {
+      "id": "my-day",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "My day",
+      "roles": "SALES_REP",
+      "kind": "dashboard",
+      "about": "A rep's start of day: follow-ups due today, their open deals by stage, stalled deals needing a nudge and their recent logged activity",
+      "custom": true
+    },
+    {
+      "id": "team-dashboard",
+      "surface": "desk",
+      "path": "/desk/team",
+      "title": "Team dashboard",
+      "roles": "SALES_MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Team pipeline funnel by stage, expected value by month, stalled deals and activity by rep",
+      "custom": true
+    },
+    {
+      "id": "reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Reports",
+      "kind": "dashboard",
+      "about": "Pipeline funnel (deal count and value per stage) and a donut chart of revenue by product across Won deals"
+    },
+    {
+      "id": "leads",
+      "surface": "desk",
+      "path": "/desk/leads",
+      "title": "Leads",
+      "kind": "list",
+      "entity": "Lead",
+      "about": "Lead list filtered by state, source and owner, with multi-select rows and a bulk assign-to-salesperson action",
+      "lead": "Every prospect being worked, before it becomes a deal",
+      "empty": "No leads yet. Add the first prospect to start working it.",
+      "custom": true
+    },
+    {
+      "id": "lead-detail",
+      "surface": "desk",
+      "path": "/desk/leads/[id]",
+      "title": "Lead",
+      "kind": "record",
+      "entity": "Lead",
+      "about": "Lead details with state moves (mark contacted, qualify and create deal, disqualify with a reason, reopen), reassign, and linked activities",
+      "lead": "One prospect: contact details, status and what has been logged"
+    },
+    {
+      "id": "lead-new",
+      "surface": "desk",
+      "path": "/desk/leads/new",
+      "title": "New lead",
+      "kind": "form",
+      "entity": "Lead",
+      "about": "Form to create a lead with name, company, contact details, source and assigned salesperson",
+      "lead": "Capture a prospect and assign it to a salesperson"
+    },
+    {
+      "id": "pipeline",
+      "surface": "desk",
+      "path": "/desk/pipeline",
+      "title": "Pipeline",
+      "kind": "list",
+      "entity": "Deal",
+      "about": "Board of deal cards in Discovery, Demo, Proposal and Negotiation columns with value, owner and stalled flag; drag a card to the adjacent stage",
+      "lead": "Open deals as cards by stage",
+      "empty": "No deals in the pipeline yet.",
+      "custom": true
+    },
+    {
+      "id": "deals",
+      "surface": "desk",
+      "path": "/desk/deals",
+      "title": "Deals",
+      "kind": "list",
+      "entity": "Deal",
+      "about": "Deals table with click-to-edit cells for value and expected close date, stage badge and stalled flag; filter by stage and owner",
+      "lead": "Every deal with its stage, value and close date",
+      "empty": "No deals yet. Qualify a lead or create a deal.",
+      "custom": true
+    },
+    {
+      "id": "deal-detail",
+      "surface": "desk",
+      "path": "/desk/deals/[id]",
+      "title": "Deal",
+      "kind": "record",
+      "entity": "Deal",
+      "about": "Deal details, stage moves forward and back, mark won or lost with a reason, product lines with add-line, notes with @mention of a colleague, reassign, and activity history",
+      "lead": "Everything about one opportunity",
+      "custom": true
+    },
+    {
+      "id": "deal-new",
+      "surface": "desk",
+      "path": "/desk/deals/new",
+      "title": "New deal",
+      "kind": "form",
+      "entity": "Deal",
+      "about": "Form to create a deal with title, company, main contact, expected close date, value and salesperson",
+      "lead": "Open a qualified opportunity in Discovery"
+    },
+    {
+      "id": "activities",
+      "surface": "desk",
+      "path": "/desk/activities",
+      "title": "Activities",
+      "kind": "list",
+      "entity": "Activity",
+      "about": "Activity list filtered by type, completed and due date, linked to the lead, deal or company",
+      "lead": "Calls, emails, meetings, demos and tasks",
+      "empty": "Nothing logged yet. Log your first call or task."
+    },
+    {
+      "id": "activity-detail",
+      "surface": "desk",
+      "path": "/desk/activities/[id]",
+      "title": "Activity",
+      "kind": "record",
+      "entity": "Activity",
+      "about": "Activity details with summary, due and happened times, links to lead, deal and company, and a completed toggle",
+      "lead": "One logged call, email, meeting or task"
+    },
+    {
+      "id": "activity-new",
+      "surface": "desk",
+      "path": "/desk/activities/new",
+      "title": "Log activity",
+      "kind": "form",
+      "entity": "Activity",
+      "about": "Form to log an activity against a lead, deal or company with type, summary, due time and happened-at",
+      "lead": "Record what happened or schedule a follow-up"
+    },
+    {
+      "id": "companies",
+      "surface": "desk",
+      "path": "/desk/companies",
+      "title": "Companies",
+      "kind": "list",
+      "entity": "Company",
+      "about": "Company list with industry and size; search by name",
+      "lead": "Customers and prospects we sell to",
+      "empty": "No companies yet. Add one to attach contacts and deals."
+    },
+    {
+      "id": "company-detail",
+      "surface": "desk",
+      "path": "/desk/companies/[id]",
+      "title": "Company",
+      "kind": "record",
+      "entity": "Company",
+      "about": "Company details, its contacts, offices and deals, and a timeline of all calls, emails and meetings in date order showing when we last had contact",
+      "lead": "One organisation with its people, deals and history",
+      "custom": true
+    },
+    {
+      "id": "company-new",
+      "surface": "desk",
+      "path": "/desk/companies/new",
+      "title": "New company",
+      "kind": "form",
+      "entity": "Company",
+      "about": "Form to create a company with website, industry and size",
+      "lead": "Add a customer or prospect organisation"
+    },
+    {
+      "id": "contacts",
+      "surface": "desk",
+      "path": "/desk/contacts",
+      "title": "Contacts",
+      "kind": "list",
+      "entity": "Contact",
+      "about": "Contact list with company, job title, email and phone",
+      "lead": "The people we talk to at each company",
+      "empty": "No contacts yet. Add the people you deal with."
+    },
+    {
+      "id": "contact-detail",
+      "surface": "desk",
+      "path": "/desk/contacts/[id]",
+      "title": "Contact",
+      "kind": "record",
+      "entity": "Contact",
+      "about": "Contact details with company link and edit",
+      "lead": "One person at a company"
+    },
+    {
+      "id": "contact-new",
+      "surface": "desk",
+      "path": "/desk/contacts/new",
+      "title": "New contact",
+      "kind": "form",
+      "entity": "Contact",
+      "about": "Form to create a contact with email, phone, job title and company",
+      "lead": "Add a person at a company"
+    },
+    {
+      "id": "products",
+      "surface": "desk",
+      "path": "/desk/products",
+      "title": "Products",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Product list with SKU, category, list price and active flag",
+      "lead": "What the team sells, with list prices",
+      "empty": "No products yet. The manager can add the first."
+    },
+    {
+      "id": "product-detail",
+      "surface": "desk",
+      "path": "/desk/products/[id]",
+      "title": "Product",
+      "kind": "record",
+      "entity": "Product",
+      "about": "Product details with list price, active flag and edit for managers",
+      "lead": "One product or service"
+    },
+    {
+      "id": "product-new",
+      "surface": "desk",
+      "path": "/desk/products/new",
+      "title": "New product",
+      "roles": "SALES_MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Form to create a product with SKU, name, category, list price and active flag",
+      "lead": "Add a product or service to the catalogue"
+    },
+    {
+      "id": "office-map",
+      "surface": "desk",
+      "path": "/desk/map",
+      "title": "Customer map",
+      "kind": "list",
+      "entity": "Office",
+      "about": "Map with a pin per customer office; reps see only customers where they own a deal, the manager all; clicking a pin shows the customer and its open deals",
+      "lead": "Where our customers are",
+      "empty": "No offices yet. Add customer offices to see them as pins.",
+      "custom": true
+    },
+    {
+      "id": "offices",
+      "surface": "desk",
+      "path": "/desk/offices",
+      "title": "Offices",
+      "kind": "list",
+      "entity": "Office",
+      "about": "Office list with company, address, city and country",
+      "lead": "Every customer office on record",
+      "empty": "No offices yet. Add one from here."
+    },
+    {
+      "id": "office-new",
+      "surface": "desk",
+      "path": "/desk/offices/new",
+      "title": "New office",
+      "kind": "form",
+      "entity": "Office",
+      "about": "Form to create an office with company, name, address, city, country and coordinates",
+      "lead": "Add a customer office to the map"
+    },
+    {
+      "id": "deal-notes",
+      "surface": "desk",
+      "path": "/desk/notes",
+      "title": "Deal notes",
+      "kind": "list",
+      "entity": "DealNote",
+      "about": "Notes list with deal, author and time written",
+      "lead": "Notes written on deals across the team",
+      "empty": "No notes yet. Add one from a deal."
+    },
+    {
+      "id": "deal-note",
+      "surface": "desk",
+      "path": "/desk/notes/[id]",
+      "title": "Deal note",
+      "kind": "record",
+      "entity": "DealNote",
+      "about": "Note body, author, time written, mentioned colleagues and a link to the deal",
+      "lead": "One note on a deal"
+    },
+    {
+      "id": "deal-lines",
+      "surface": "desk",
+      "path": "/desk/lines",
+      "title": "Product lines",
+      "kind": "list",
+      "entity": "DealLine",
+      "about": "Product lines with deal, product, amount and quantity",
+      "lead": "Every product sold on a deal",
+      "empty": "No product lines yet. Add them from a deal."
+    },
+    {
+      "id": "deal-line",
+      "surface": "desk",
+      "path": "/desk/lines/[id]",
+      "title": "Product line",
+      "kind": "record",
+      "entity": "DealLine",
+      "about": "Line details with product, amount, quantity and a link to the deal; edit or remove",
+      "lead": "One product on a deal"
+    },
+    {
+      "id": "inbox",
+      "surface": "desk",
+      "path": "/desk/inbox",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications for deals that became stalled and @mentions in deal notes",
+      "lead": "Stalled deals and colleagues mentioning you"
+    },
+    {
+      "id": "profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Profile",
+      "kind": "settings",
+      "about": "Name, password and theme settings for the signed-in person",
+      "lead": "Your account and preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "login"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "SALES_REP|SALES_MANAGER|ADMIN",
+      "basePath": "/desk",
+      "home": "my-day",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "SALES_REP|SALES_MANAGER|ADMIN",
+      "page": "inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "SALES_REP": [
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings2"
+          }
+        ],
+        "SALES_MANAGER": [
+          {
+            "label": "Team dashboard",
+            "page": "team-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings2"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Team dashboard",
+            "page": "team-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Pipeline Pulse"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "Sunrise",
+            "roles": "SALES_REP"
+          },
+          {
+            "label": "Team dashboard",
+            "page": "team-dashboard",
+            "icon": "Gauge",
+            "roles": "SALES_MANAGER|ADMIN"
+          },
+          {
+            "label": "Notifications",
+            "page": "inbox",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Selling",
+        "items": [
+          {
+            "label": "Leads",
+            "page": "leads",
+            "icon": "UserSearch",
+            "badge": {
+              "entity": "Lead",
+              "states": [
+                "NEW"
+              ]
+            }
+          },
+          {
+            "label": "Pipeline",
+            "page": "pipeline",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Deals",
+            "page": "deals",
+            "icon": "Handshake"
+          },
+          {
+            "label": "Activities",
+            "page": "activities",
+            "icon": "PhoneCall"
+          }
+        ]
+      },
+      {
+        "label": "Customers",
+        "items": [
+          {
+            "label": "Companies",
+            "page": "companies",
+            "icon": "Building2"
+          },
+          {
+            "label": "Contacts",
+            "page": "contacts",
+            "icon": "Contact"
+          },
+          {
+            "label": "Customer map",
+            "page": "office-map",
+            "icon": "MapPinned"
+          }
+        ]
+      },
+      {
+        "label": "Catalogue",
+        "items": [
+          {
+            "label": "Products",
+            "page": "products",
+            "icon": "Package"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartPie"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Company": {
+        "name": "Company",
+        "plural": "Companies",
+        "icon": "Building2"
+      },
+      "Contact": {
+        "name": "Contact",
+        "plural": "Contacts",
+        "icon": "Contact"
+      },
+      "Lead": {
+        "name": "Lead",
+        "plural": "Leads",
+        "icon": "UserSearch"
+      },
+      "Deal": {
+        "name": "Deal",
+        "plural": "Deals",
+        "icon": "Handshake"
+      },
+      "Activity": {
+        "name": "Activity",
+        "plural": "Activities",
+        "icon": "PhoneCall"
+      },
+      "Product": {
+        "name": "Product",
+        "plural": "Products",
+        "icon": "Package"
+      },
+      "DealNote": {
+        "name": "Deal note",
+        "plural": "Deal notes",
+        "icon": "StickyNote"
+      },
+      "DealLine": {
+        "name": "Product line",
+        "plural": "Product lines",
+        "icon": "ListPlus"
+      },
+      "Office": {
+        "name": "Office",
+        "plural": "Offices",
+        "icon": "MapPin"
+      }
+    },
+    "states": {
+      "leadFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "icon": "Sparkles"
+        },
+        "CONTACTED": {
+          "text": "Contacted",
+          "tone": "primary",
+          "icon": "PhoneOutgoing"
+        },
+        "QUALIFIED": {
+          "text": "Qualified",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "DISQUALIFIED": {
+          "text": "Disqualified",
+          "tone": "muted",
+          "icon": "CircleOff"
+        }
+      },
+      "dealFlow": {
+        "DISCOVERY": {
+          "text": "Discovery",
+          "tone": "info",
+          "icon": "Search"
+        },
+        "DEMO": {
+          "text": "Demo",
+          "tone": "primary",
+          "icon": "Presentation"
+        },
+        "PROPOSAL": {
+          "text": "Proposal",
+          "tone": "warning",
+          "icon": "FileText"
+        },
+        "NEGOTIATION": {
+          "text": "Negotiation",
+          "tone": "warning",
+          "icon": "Scale"
+        },
+        "WON": {
+          "text": "Won",
+          "tone": "success",
+          "icon": "Trophy"
+        },
+        "LOST": {
+          "text": "Lost",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Lead.source": {
+        "WEBSITE": {
+          "text": "Website"
+        },
+        "REFERRAL": {
+          "text": "Referral"
+        },
+        "EVENT": {
+          "text": "Event"
+        },
+        "OUTBOUND": {
+          "text": "Outbound"
+        },
+        "PARTNER": {
+          "text": "Partner"
+        }
+      },
+      "Activity.type": {
+        "CALL": {
+          "text": "Call",
+          "icon": "Phone"
+        },
+        "EMAIL": {
+          "text": "Email",
+          "icon": "Mail"
+        },
+        "MEETING": {
+          "text": "Meeting",
+          "icon": "Users"
+        },
+        "DEMO": {
+          "text": "Demo",
+          "icon": "Presentation"
+        },
+        "TASK": {
+          "text": "Task",
+          "icon": "ListChecks"
+        }
+      },
+      "Company.size": {
+        "SIZE_1_10": {
+          "text": "1-10"
+        },
+        "SIZE_11_50": {
+          "text": "11-50"
+        },
+        "SIZE_51_200": {
+          "text": "51-200"
+        },
+        "SIZE_201_1000": {
+          "text": "201-1000"
+        },
+        "SIZE_1000_PLUS": {
+          "text": "1000+"
+        }
+      }
+    },
+    "fields": {
+      "Lead.owner": "Assigned salesperson",
+      "Deal.owner": "Assigned salesperson",
+      "Deal.value": "Deal value",
+      "Deal.expectedCloseDate": "Expected close",
+      "Deal.stalled": "Stalled",
+      "Deal.lastActivityAt": "Last activity",
+      "Lead.lastContactedAt": "Last contacted",
+      "Product.listPrice": "List price",
+      "DealLine.quantity": "Quantity",
+      "Office.latitudeE6": "Latitude (millionths of a degree)",
+      "Office.longitudeE6": "Longitude (millionths of a degree)"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "SALES_REP": "my-day",
+      "SALES_MANAGER": "team-dashboard",
+      "ADMIN": "team-dashboard",
+      "*": "team-dashboard"
+    }
+  },
+  "entities": {
+    "Company": {
+      "api": {
+        "list": "SALES_REP|SALES_MANAGER|ADMIN",
+        "detail": "SALES_REP|SALES_MANAGER|ADMIN",
+        "create": "SALES_REP|SALES_MANAGER|ADMIN",
+        "update": "SALES_REP|SALES_MANAGER|ADMIN",
+        "delete": "SALES_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "industry",
+          "size",
+          "website"
+        ],
+        "form": [
+          "name",
+          "website",
+          "industry",
+          "size"
+        ],
+        "search": [
+          "name",
+          "industry"
+        ]
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "SALES_REP|SALES_MANAGER|ADMIN",
+        "detail": "SALES_REP|SALES_MANAGER|ADMIN",
+        "create": "SALES_MANAGER|ADMIN",
+        "update": "SALES_MANAGER|ADMIN",
+        "delete": "SALES_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "sku",
+          "name",
+          "category",
+          "listPrice",
+          "active"
+        ],
+        "form": [
+          "sku",
+          "name",
+          "category",
+          "listPrice",
+          "active"
+        ],
+        "search": [
+          "name",
+          "sku",
+          "category"
+        ]
+      }
+    },
+    "Contact": {
+      "api": {
+        "list": "SALES_REP|SALES_MANAGER|ADMIN",
+        "detail": "SALES_REP|SALES_MANAGER|ADMIN",
+        "create": "SALES_REP|SALES_MANAGER|ADMIN",
+        "update": "SALES_REP|SALES_MANAGER|ADMIN",
+        "delete": "SALES_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "company",
+          "jobTitle",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "jobTitle",
+          "company"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "Lead": {
+      "api": {
+        "list": "SALES_REP|SALES_MANAGER|ADMIN",
+        "detail": "SALES_REP|SALES_MANAGER|ADMIN",
+        "create": "SALES_REP|SALES_MANAGER|ADMIN",
+        "update": "SALES_REP|SALES_MANAGER|ADMIN",
+        "delete": "SALES_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "name",
+          "companyName",
+          "source",
+          "owner",
+          "lastContactedAt"
+        ],
+        "form": [
+          "name",
+          "companyName",
+          "email",
+          "phone",
+          "source",
+          "owner"
+        ],
+        "search": [
+          "name",
+          "companyName",
+          "reference"
+        ]
+      }
+    },
+    "Deal": {
+      "api": {
+        "list": "SALES_REP|SALES_MANAGER|ADMIN",
+        "detail": "SALES_REP|SALES_MANAGER|ADMIN",
+        "create": "SALES_REP|SALES_MANAGER|ADMIN",
+        "update": "SALES_REP|SALES_MANAGER|ADMIN",
+        "delete": "SALES_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "company",
+          "value",
+          "expectedCloseDate",
+          "owner",
+          "stalled"
+        ],
+        "form": [
+          "title",
+          "company",
+          "contact",
+          "value",
+          "expectedCloseDate",
+          "owner",
+          "sourceLead"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ],
+        "dateField": "expectedCloseDate"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "product",
+            "amount",
+            "quantity"
+          ],
+          "notes": [
+            "body",
+            "author",
+            "writtenAt"
+          ]
+        }
+      }
+    },
+    "Activity": {
+      "api": {
+        "list": "SALES_REP|SALES_MANAGER|ADMIN",
+        "detail": "SALES_REP|SALES_MANAGER|ADMIN",
+        "create": "SALES_REP|SALES_MANAGER|ADMIN",
+        "update": "SALES_REP|SALES_MANAGER|ADMIN",
+        "delete": "SALES_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "type",
+          "summary",
+          "dueAt",
+          "completed",
+          "deal",
+          "lead",
+          "company"
+        ],
+        "form": [
+          "type",
+          "summary",
+          "dueAt",
+          "completed",
+          "lead",
+          "deal",
+          "company",
+          "occurredAt"
+        ],
+        "search": [
+          "summary"
+        ],
+        "dateField": "dueAt"
+      }
+    },
+    "DealNote": {
+      "api": {
+        "list": "SALES_REP|SALES_MANAGER|ADMIN",
+        "detail": "SALES_REP|SALES_MANAGER|ADMIN",
+        "create": "SALES_REP|SALES_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "deal",
+          "body",
+          "author",
+          "writtenAt"
+        ],
+        "form": [
+          "deal",
+          "body"
+        ],
+        "search": [
+          "body"
+        ],
+        "dateField": "writtenAt"
+      }
+    },
+    "DealLine": {
+      "api": {
+        "list": "SALES_REP|SALES_MANAGER|ADMIN",
+        "detail": "SALES_REP|SALES_MANAGER|ADMIN",
+        "create": "ADMIN",
+        "update": "SALES_REP|SALES_MANAGER|ADMIN",
+        "delete": "SALES_REP|SALES_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "deal",
+          "product",
+          "amount",
+          "quantity"
+        ],
+        "form": [
+          "deal",
+          "product",
+          "amount",
+          "quantity"
+        ]
+      }
+    },
+    "Office": {
+      "api": {
+        "list": "SALES_REP|SALES_MANAGER|ADMIN",
+        "detail": "SALES_REP|SALES_MANAGER|ADMIN",
+        "create": "SALES_REP|SALES_MANAGER|ADMIN",
+        "update": "SALES_REP|SALES_MANAGER|ADMIN",
+        "delete": "SALES_MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "label",
+          "company",
+          "address",
+          "city",
+          "country"
+        ],
+        "form": [
+          "company",
+          "label",
+          "address",
+          "city",
+          "country",
+          "latitudeE6",
+          "longitudeE6"
+        ],
+        "search": [
+          "label",
+          "address",
+          "city"
+        ]
+      }
+    },
+    "DealNoteMention": {
+      "api": {
+        "list": "SALES_REP|SALES_MANAGER|ADMIN",
+        "detail": "SALES_REP|SALES_MANAGER|ADMIN",
+        "create": "SALES_REP|SALES_MANAGER|ADMIN"
+      }
+    }
+  }
+}

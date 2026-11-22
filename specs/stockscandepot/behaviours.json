@@ -1,0 +1,195 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Stock quantities only change through a receipt, a move or an applied stocktake; nobody can type over a stock level's quantity directly, and every change is logged as a stock movement with the product, from and to location, quantity, type, who did it and when.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule: the movement log is the audit trail and the source of the stock-over-time chart."},
+    {"id": "R2", "text": "Stock quantity can never go below zero: a move of more than the from-location holds is refused, and a counted quantity can't be negative.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R3", "text": "Receipt and move quantities must be whole numbers greater than zero.", "kind": "validation", "mechanism": "workflow", "why": "Implied: you can't receive or move zero, minus or half a unit; adjustments are the only movements that can be negative."},
+    {"id": "R4", "text": "A move needs a from location and a to location, and they must be different.", "kind": "validation", "mechanism": "workflow", "why": "Implied: moving stock to where it already is changes nothing."},
+    {"id": "R5", "text": "Receiving has no purchase orders: staff scan the product, type the quantity, then scan the shelf location label; this logs a receipt movement into that location and adds the quantity to the stock level there, starting a new stock level at that location if the product wasn't held there.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule; floor staff, stock controllers and managers can all receive."},
+    {"id": "R6", "text": "Before a receipt or move is confirmed, a warning is shown that staff can confirm past or cancel when: the barcode is unknown (continuing means picking the product by hand), the shelf location is not in use, the quantity is more than 10 times the product's reorder level, or the shelf already holds a different product; cancelling records nothing.", "kind": "validation", "mechanism": "workflow", "why": "Brief rule. A movement always belongs to a known product, so confirming past an unknown barcode means choosing the product from the list."},
+    {"id": "R7", "text": "Staff can select many products in a table and move them to one location in a single action, logging one move movement per product; if any one of them would take stock below zero, nothing is moved.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule. For each selected product the staff member confirms the from location and quantity (defaulting to the full quantity held there). All-or-nothing so a half-done bulk move never happens."},
+    {"id": "R8", "text": "Only stock controllers and managers create and edit products, categories and shelf locations; floor staff can only view them.", "kind": "permission", "mechanism": "capability", "why": "Brief roles: the stock controller manages products, categories and labels; the manager sees everything."},
+    {"id": "R9", "text": "Each SKU is used by only one product and each location code by only one shelf location.", "kind": "validation", "mechanism": "capability", "why": "Implied: SKUs and location codes identify things."},
+    {"id": "R10", "text": "Every barcode identifies exactly one thing: no two products, no two locations, and no product and location can share a barcode.", "kind": "validation", "mechanism": "workflow", "why": "Implied: a scan has to land on one product or one location."},
+    {"id": "R11", "text": "There is only one stock level for each product at each location.", "kind": "validation", "mechanism": "capability", "why": "Implied: quantities for the same product on the same shelf are one number."},
+    {"id": "R12", "text": "Categories are browsed as an expandable tree: opening a category shows its subcategories and the products in it.", "kind": "computation", "mechanism": "capability", "why": "Brief goal and Categories screen."},
+    {"id": "R13", "text": "A category can't be its own parent or be put under one of its own subcategories.", "kind": "validation", "mechanism": "workflow", "why": "Implied: a loop would break the tree."},
+    {"id": "R14", "text": "A category that still has products or subcategories can't be deleted.", "kind": "validation", "mechanism": "workflow", "why": "Implied: every product needs a category and the tree must stay whole."},
+    {"id": "R15", "text": "Stock movements can't be edited or deleted by anyone, managers included.", "kind": "permission", "mechanism": "capability", "why": "Implied by the audit trail."},
+    {"id": "R16", "text": "Stock controllers and managers can edit a product's price by clicking its cell in the product table; floor staff can't; a price can't be below zero.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule. Price is stored in cents."},
+    {"id": "R17", "text": "The product table has a two-handle price slider; when narrowed it shows only products whose price is at least the minimum and at most the maximum, and products with no price are hidden.", "kind": "computation", "mechanism": "capability", "why": "Brief rule. Both ends are inclusive."},
+    {"id": "R18", "text": "A product is low stock when its total quantity across all locations is at or below its reorder level, and out of stock when the total is zero; a product with no reorder level is only flagged when out of stock.", "kind": "computation", "mechanism": "workflow", "why": "Implied by the low-stock filters and dashboards."},
+    {"id": "R19", "text": "A stocktake moves only as allowed: the stock controller starts counting from Draft, submits for sign-off or submits and applies from Counting; only a manager approves or sends back from Awaiting sign-off; the stock controller or manager can cancel from Draft or Counting; Approved and Cancelled are final.", "kind": "permission", "mechanism": "workflow", "why": "Brief lifecycle."},
+    {"id": "R20", "text": "Lines are added to a stocktake while it is in Draft; counting can't start with no lines; when counting starts each line's system quantity is set to the stock level for that product at that location (zero if none).", "kind": "automation", "mechanism": "workflow", "why": "Implied: the grid needs lines and a fixed system quantity to compare against."},
+    {"id": "R21", "text": "Only the stock controller edits counted quantities in the stocktake grid, only while the stocktake is Counting, and a count must be a whole number of zero or more.", "kind": "permission", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R22", "text": "A line is over limit when its count differs from the system quantity by more than 5 units or by more than 2% of the system quantity; the flag is worked out again every time a count is typed, and a line with no count is not over limit.", "kind": "computation", "mechanism": "workflow", "why": "Brief rule; see K4. A system quantity of zero means any difference is over limit."},
+    {"id": "R23", "text": "A stocktake can't be submitted while any line has no counted quantity.", "kind": "validation", "mechanism": "workflow", "why": "Implied: an uncounted line can't be applied or judged."},
+    {"id": "R24", "text": "A stocktake needs manager sign-off only if any line is over limit: then submitting sends it to Awaiting sign-off; if every line is within both limits, submitting applies the counts straight away and it becomes Approved. Submitting for sign-off is refused when no line is over limit, and submit-and-apply is refused when any line is.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule and lifecycle guards."},
+    {"id": "R25", "text": "Applying a stocktake (manager approval or submit-and-apply) sets each line's stock level to the counted quantity and logs one adjustment movement for each line whose quantity changes, of counted quantity minus the stock level before; unchanged lines log nothing.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule; see K8."},
+    {"id": "R26", "text": "A manager sending a stocktake back must give a note; it returns to Counting, each count is copied into Previous count and also kept as the counted quantity, and over-limit lines stay flagged so the controller only needs to recount those.", "kind": "automation", "mechanism": "workflow", "why": "Brief rule."},
+    {"id": "R27", "text": "Managers get an in-app notification when a stocktake is submitted for sign-off, and stock controllers get one when a stocktake is sent back for recount.", "kind": "automation", "mechanism": "workflow", "why": "Brief notifications; in-app only."},
+    {"id": "R28", "text": "Floor staff can't see movements, stocktakes or stocktake lines; only managers see the stock-over-time chart.", "kind": "permission", "mechanism": "capability", "why": "Brief screen roles."},
+    {"id": "R29", "text": "The stock-over-time chart shows the quantity on hand at the end of each day for a chosen product, worked out from its stock movements, optionally for one location.", "kind": "computation", "mechanism": "workflow", "why": "Brief report; see K10."},
+    {"id": "R30", "text": "Scanning a barcode with the phone camera (or typing it) finds the product or location it belongs to and shows its stock by location.", "kind": "computation", "mechanism": "capability", "why": "Brief goal and Scan screen."},
+    {"id": "R31", "text": "Staff can print barcode labels for selected products (barcode, SKU and name) and for shelf locations (barcode, location code and zone).", "kind": "computation", "mechanism": "capability", "why": "Brief goal: printable labels for shelves and products."},
+    {"id": "R32", "text": "The large-quantity warning only applies when the product has a reorder level above zero.", "kind": "validation", "mechanism": "workflow", "why": "Implied: with no reorder level, 10 times it means nothing."},
+    {"id": "R33", "text": "Cancelling a stocktake never changes stock levels or logs movements.", "kind": "automation", "mechanism": "workflow", "why": "Implied: only approved counts are applied."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Count difference", "formula": "countedQty - expectedQty", "examples": [
+      {"given": {"countedQty": 97, "expectedQty": 100}, "expect": -3},
+      {"given": {"countedQty": 108, "expectedQty": 100}, "expect": 8},
+      {"given": {"countedQty": 100, "expectedQty": 100}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Size of count difference", "formula": "max(countedQty - expectedQty, expectedQty - countedQty)", "examples": [
+      {"given": {"countedQty": 97, "expectedQty": 100}, "expect": 3},
+      {"given": {"countedQty": 108, "expectedQty": 100}, "expect": 8},
+      {"given": {"countedQty": 100, "expectedQty": 100}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Allowed difference before sign-off", "formula": "min(5, expectedQty * 2 / 100)", "examples": [
+      {"given": {"expectedQty": 100}, "expect": 2},
+      {"given": {"expectedQty": 250}, "expect": 5},
+      {"given": {"expectedQty": 1000}, "expect": 5},
+      {"given": {"expectedQty": 0}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "Over limit (1 = flagged, 0 = within limits)", "formula": "min(1, max(0, ceil(max(countedQty - expectedQty, expectedQty - countedQty) - min(5, expectedQty * 2 / 100))))", "examples": [
+      {"given": {"countedQty": 97, "expectedQty": 100}, "expect": 1},
+      {"given": {"countedQty": 98, "expectedQty": 100}, "expect": 0},
+      {"given": {"countedQty": 255, "expectedQty": 250}, "expect": 0},
+      {"given": {"countedQty": 256, "expectedQty": 250}, "expect": 1},
+      {"given": {"countedQty": 1006, "expectedQty": 1000}, "expect": 1},
+      {"given": {"countedQty": 1005, "expectedQty": 1000}, "expect": 0},
+      {"given": {"countedQty": 1, "expectedQty": 0}, "expect": 1},
+      {"given": {"countedQty": 0, "expectedQty": 0}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Stock at location after a receipt", "formula": "quantityBefore + receivedQty", "examples": [
+      {"given": {"quantityBefore": 40, "receivedQty": 24}, "expect": 64},
+      {"given": {"quantityBefore": 0, "receivedQty": 1}, "expect": 1}
+    ]},
+    {"id": "K6", "name": "Stock at from location after a move", "formula": "quantityBefore - movedQty", "examples": [
+      {"given": {"quantityBefore": 30, "movedQty": 12}, "expect": 18},
+      {"given": {"quantityBefore": 30, "movedQty": 30}, "expect": 0}
+    ]},
+    {"id": "K7", "name": "Stock at to location after a move", "formula": "quantityBefore + movedQty", "examples": [
+      {"given": {"quantityBefore": 5, "movedQty": 12}, "expect": 17},
+      {"given": {"quantityBefore": 0, "movedQty": 12}, "expect": 12}
+    ]},
+    {"id": "K8", "name": "Adjustment movement quantity when counts are applied", "formula": "countedQty - quantityBefore", "examples": [
+      {"given": {"countedQty": 97, "quantityBefore": 100}, "expect": -3},
+      {"given": {"countedQty": 255, "quantityBefore": 250}, "expect": 5},
+      {"given": {"countedQty": 40, "quantityBefore": 40}, "expect": 0}
+    ]},
+    {"id": "K9", "name": "Large-quantity warning threshold", "formula": "reorderLevel * 10", "examples": [
+      {"given": {"reorderLevel": 20}, "expect": 200},
+      {"given": {"reorderLevel": 1}, "expect": 10}
+    ]},
+    {"id": "K10", "name": "Quantity on hand at end of day", "formula": "openingQty + receivedQty + movedInQty - movedOutQty + adjustmentQty", "examples": [
+      {
+        "given": {"openingQty": 100, "receivedQty": 50, "movedInQty": 0, "movedOutQty": 0, "adjustmentQty": 0},
+        "expect": 150
+      },
+      {
+        "given": {"openingQty": 150, "receivedQty": 0, "movedInQty": 0, "movedOutQty": 0, "adjustmentQty": -3},
+        "expect": 147
+      },
+      {
+        "given": {"openingQty": 147, "receivedQty": 0, "movedInQty": 12, "movedOutQty": 12, "adjustmentQty": 0},
+        "expect": 147
+      },
+      {"given": {"openingQty": 0, "receivedQty": 0, "movedInQty": 0, "movedOutQty": 0, "adjustmentQty": 0}, "expect": 0}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "floorStaff",
+      "title": "Receive a delivery",
+      "steps": ["Open Receive stock", "Scan the product barcode", "Type the quantity", "Scan the shelf location label", "Read any warning and confirm or cancel", "See the stock level go up"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"]
+    },
+    {
+      "id": "J2",
+      "role": "floorStaff",
+      "title": "Move products to another location",
+      "steps": ["Open Products or Stock levels", "Select one or many products", "Choose the destination location", "Check the from location and quantity for each product", "Confirm the move"],
+      "cases": ["C9", "C10", "C11", "C12", "C13", "C14"]
+    },
+    {"id": "J3", "role": "floorStaff", "title": "Find a product by scanning", "steps": ["Open Scan", "Point the camera at a barcode", "See the product or location and its stock by location"], "cases": [
+      "C40",
+      "C42",
+      "C15",
+      "C44",
+      "C25"
+    ]},
+    {
+      "id": "J4",
+      "role": "stockController",
+      "title": "Run a stocktake",
+      "steps": ["Create a stocktake in Draft", "Add the product and location lines to count", "Start counting", "Type counted quantities into the grid", "See over-limit lines flagged", "Submit (for sign-off, or apply straight away when all lines are within limits)"],
+      "cases": ["C26", "C27", "C28", "C29", "C30", "C31", "C32", "C33", "C35", "C38", "C46"]
+    },
+    {
+      "id": "J5",
+      "role": "stockController",
+      "title": "Look after products, categories, prices and labels",
+      "steps": ["Open Products", "Filter, sort and narrow by the price slider", "Click a price cell to edit it", "Browse and edit the category tree", "Select products or locations and print labels"],
+      "cases": ["C16", "C17", "C18", "C19", "C20", "C21", "C22", "C23", "C43"]
+    },
+    {
+      "id": "J6",
+      "role": "manager",
+      "title": "Sign off a stocktake",
+      "steps": ["Open Manager overview", "Open the stocktake awaiting sign-off", "Review flagged lines", "Approve and apply, or send back with a note"],
+      "cases": ["C34", "C36", "C37", "C39", "C24"]
+    },
+    {"id": "J7", "role": "manager", "title": "See stock over time", "steps": ["Open Stock over time", "Choose a product", "Optionally choose a location", "Read the daily line chart"], "cases": [
+      "C41"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Priya receives a box of cutters onto a shelf", "rules": ["R5", "R1"], "kind": "happy", "expect": "Box cutter (reorder level 20) held 40 at A-01-03, which is in use and holds only box cutters. Priya scans the product, types 24, scans A-01-03; no warning shows. The stock level at A-01-03 is 64, and one receipt movement of 24 to A-01-03 (no from location) is logged with Priya as who and the current time."},
+    {"id": "C2", "title": "Receiving onto a shelf the product wasn't on starts a stock level", "rules": ["R5", "R11"], "kind": "happy", "expect": "Box cutter has no stock at empty in-use shelf B-02-01. Receiving 10 there creates one stock level of 10 for box cutter at B-02-01 and one receipt movement of 10. Receiving 5 more there gives the same single stock level 15, not a second one."},
+    {"id": "C3", "title": "Unknown barcode warns and cancel records nothing", "rules": ["R6"], "kind": "refusal", "expect": "Priya scans a barcode that belongs to no product or location; a warning says the barcode is unknown. She cancels: no movement is logged and no stock level changes."},
+    {"id": "C4", "title": "Confirming past an unknown barcode means picking the product", "rules": ["R6"], "kind": "edge", "expect": "After the unknown-barcode warning Priya continues, picks Box cutter from the list, types 6 and scans A-01-03 (holding 64); the receipt of 6 is logged against Box cutter and the stock level is 70."},
+    {"id": "C5", "title": "Receiving into a shelf not in use warns", "rules": ["R6"], "kind": "edge", "expect": "Shelf Z-09-09 has In use switched off. Receiving 10 box cutters there shows a 'location not in use' warning; confirming logs the receipt of 10 and the stock level there is 10; cancelling instead would log nothing."},
+    {"id": "C6", "title": "Large quantity warning at more than 10 times the reorder level", "rules": ["R6", "R32"], "kind": "edge", "expect": "Box cutter has reorder level 20. Receiving 200 shows no large-quantity warning; receiving 201 shows it. A product with no reorder level receiving 5,000 shows no large-quantity warning."},
+    {"id": "C7", "title": "Shelf already holding a different product warns", "rules": ["R6"], "kind": "refusal", "expect": "Shelf C-04-02 holds 15 packing tape. Priya tries to receive 10 box cutters there; a warning says the shelf holds a different product. She cancels: C-04-02 still holds only 15 packing tape and no movement is logged. The same warning shows when moving box cutters to C-04-02."},
+    {"id": "C8", "title": "Zero, minus or part quantities are refused", "rules": ["R3"], "kind": "refusal", "expect": "A receipt or move of 0, -4 or 2.5 is refused; no movement is logged and no stock level changes."},
+    {"id": "C9", "title": "Move part of a shelf to another shelf", "rules": ["R1", "R4"], "kind": "happy", "expect": "Box cutter holds 30 at A-01-03 and 5 at C-05-01. Moving 12 from A-01-03 to C-05-01 leaves 18 at A-01-03 and 17 at C-05-01, and logs one move movement of 12 from A-01-03 to C-05-01 with who and when."},
+    {"id": "C10", "title": "Moving more than the shelf holds is refused", "rules": ["R2"], "kind": "refusal", "expect": "Box cutter holds 30 at A-01-03. A move of 31 is refused; A-01-03 still holds 30 and no movement is logged. A move of exactly 30 is allowed and leaves 0."},
+    {"id": "C11", "title": "Moving to the same location is refused", "rules": ["R4"], "kind": "refusal", "expect": "A move from A-01-03 to A-01-03 is refused and nothing is logged."},
+    {"id": "C12", "title": "Bulk move three products to one shelf", "rules": ["R7", "R1"], "kind": "happy", "expect": "Priya selects three products: P1 (10 at A-01-01), P2 (4 at A-01-02), P3 (8 at A-01-04) and moves 10, 4 and 6 to D-01-01 in one action. Exactly three move movements are logged; A-01-01 holds 0, A-01-02 holds 0, A-01-04 holds 2; D-01-01 holds 10 P1, 4 P2 and 6 P3."},
+    {"id": "C13", "title": "Bulk move is all-or-nothing when one product is short", "rules": ["R7", "R2"], "kind": "refusal", "expect": "Same selection, but P2 only holds 3 at A-01-02 and 5 is asked. The whole action is refused: no movements are logged and every stock level is unchanged."},
+    {"id": "C14", "title": "Typing over a stock level directly is refused", "rules": ["R1"], "kind": "refusal", "expect": "A floor staff member, stock controller or manager trying to change a stock level's quantity directly (not by receipt, move or stocktake) is refused; the quantity is unchanged."},
+    {"id": "C15", "title": "Floor staff can't edit a price", "rules": ["R16", "R8"], "kind": "refusal", "expect": "Priya clicks a price cell showing 12.50; it can't be edited and the price stays 1250 cents."},
+    {"id": "C16", "title": "Stock controller edits a price inline", "rules": ["R16"], "kind": "happy", "expect": "Marcus clicks Box cutter's price cell, changes 12.50 to 13.75; the product's price is stored as 1375 cents and the table shows 13.75."},
+    {"id": "C17", "title": "A negative price is refused", "rules": ["R16"], "kind": "refusal", "expect": "Marcus types -1.00 into a price cell; it is refused and the old price stays."},
+    {"id": "C18", "title": "Price slider narrows the table, both ends included", "rules": ["R17"], "kind": "happy", "expect": "Products priced 5.00, 12.50, 20.00 and one with no price. Setting the slider to 5.00–12.50 shows exactly the 5.00 and 12.50 products; the 20.00 product and the unpriced product are hidden."},
+    {"id": "C19", "title": "A duplicate SKU or location code is refused", "rules": ["R9"], "kind": "refusal", "expect": "Creating a second product with SKU BC-001, or a second location with code A-01-03, is refused."},
+    {"id": "C20", "title": "A barcode already used anywhere is refused", "rules": ["R10"], "kind": "refusal", "expect": "Box cutter's barcode is 5012345678900. Creating another product, or a shelf location, with barcode 5012345678900 is refused."},
+    {"id": "C21", "title": "A category loop is refused", "rules": ["R13"], "kind": "refusal", "expect": "Cutters sits under Hand tools. Setting Hand tools' parent to Cutters, or Cutters' parent to Cutters, is refused and the tree is unchanged."},
+    {"id": "C22", "title": "A category in use can't be deleted", "rules": ["R14"], "kind": "refusal", "expect": "Deleting Cutters while Box cutter is in it, or Hand tools while Cutters is under it, is refused. An empty category with no subcategories can be deleted."},
+    {"id": "C23", "title": "Browse the category tree", "rules": ["R12"], "kind": "happy", "expect": "Opening Tools shows Hand tools; opening Hand tools shows Cutters and the products directly in Hand tools; opening Cutters shows Box cutter."},
+    {"id": "C24", "title": "Movements can't be edited or deleted", "rules": ["R15"], "kind": "refusal", "expect": "Elena (manager) tries to edit or delete a receipt movement; both are refused and the movement is unchanged."},
+    {"id": "C25", "title": "Low and out of stock across all locations", "rules": ["R18"], "kind": "edge", "expect": "Box cutter has reorder level 20. With 12 at A-01-03 and 8 at B-02-01 (total 20) it shows as low stock; with a total of 21 it doesn't; with 0 everywhere it shows as out of stock. A product with no reorder level and 3 on hand is not low; with 0 it is out of stock."},
+    {"id": "C26", "title": "Starting counting fixes the system quantities", "rules": ["R20", "R19"], "kind": "happy", "expect": "Marcus's Draft stocktake has three lines: Box cutter at A-01-03 (stock 100), Tape at C-04-02 (stock 250), Labels at B-01-01 (no stock level). Starting counting moves it to Counting with system quantities 100, 250 and 0."},
+    {"id": "C27", "title": "Counting can't start with no lines", "rules": ["R20"], "kind": "refusal", "expect": "Starting counting on a Draft stocktake with no lines is refused; it stays Draft."},
+    {"id": "C28", "title": "Over-limit lines are flagged as counts are typed", "rules": ["R22"], "kind": "edge", "expect": "System 100 counted 97: flagged. System 100 counted 98: not flagged. System 250 counted 255: not flagged; counted 256: flagged. System 1000 counted 1006: flagged; counted 1005: not flagged. System 0 counted 1: flagged. A line with no count is not flagged."},
+    {"id": "C29", "title": "Only the stock controller edits counts, only while Counting", "rules": ["R21", "R28"], "kind": "refusal", "expect": "Elena (manager) can't edit a count; Priya (floor staff) can't open the stocktake at all; Marcus can't edit a count once the stocktake is Awaiting sign-off, Approved or Cancelled. The counts are unchanged."},
+    {"id": "C30", "title": "Submitting with an uncounted line is refused", "rules": ["R23"], "kind": "refusal", "expect": "One line has no counted quantity; both Submit for sign-off and Submit and apply are refused and it stays Counting."},
+    {"id": "C31", "title": "All within limits applies straight away", "rules": ["R24", "R25"], "kind": "happy", "expect": "Lines: system 100 counted 98, system 250 counted 255, system 40 counted 40; stock levels still 100, 250, 40. Submit and apply makes it Approved; stock levels become 98, 255 and 40; two adjustment movements are logged, -2 and +5, with none for the unchanged line; no manager notification is sent."},
+    {"id": "C32", "title": "An over-limit line sends it for sign-off", "rules": ["R24", "R27"], "kind": "happy", "expect": "Lines: system 100 counted 97 (flagged), system 250 counted 255. Submit for sign-off makes it Awaiting sign-off; every manager gets an in-app notification; stock levels stay 100 and 250 and no movements are logged."},
+    {"id": "C33", "title": "The wrong submit is refused", "rules": ["R24"], "kind": "refusal", "expect": "With a flagged line (100 counted 97), Submit and apply is refused. With no flagged lines (100 counted 98), Submit for sign-off is refused. The stocktake stays Counting in both."},
+    {"id": "C34", "title": "Elena approves and the counts are applied", "rules": ["R25", "R19"], "kind": "happy", "expect": "Awaiting sign-off with lines system 100 counted 97 and system 250 counted 255, stock levels 100 and 250. Elena approves: status Approved; stock levels 97 and 255; adjustment movements -3 and +5 logged with Elena as who."},
+    {"id": "C35", "title": "A stock controller can't approve or send back", "rules": ["R19"], "kind": "refusal", "expect": "Marcus tries to approve or send back a stocktake Awaiting sign-off; both are refused and stock levels are unchanged."},
+    {"id": "C36", "title": "Sending back needs a note", "rules": ["R26"], "kind": "refusal", "expect": "Elena sends back without a note; it is refused and stays Awaiting sign-off."},
+    {"id": "C37", "title": "Sent back for recount keeps the counts", "rules": ["R26", "R27", "R22"], "kind": "happy", "expect": "Elena sends back with note 'Recount A-01-03'. Status Counting; the line system 100 counted 97 now shows previous count 97 and counted 97, still flagged; the line system 250 counted 255 shows previous 255, counted 255, not flagged; stock controllers get an in-app notification; stock is unchanged. Marcus recounts the first line as 99: it is no longer flagged and previous count 97 still shows."},
+    {"id": "C38", "title": "Cancelling changes no stock", "rules": ["R19", "R33"], "kind": "edge", "expect": "Marcus cancels a Counting stocktake with a note: it becomes Cancelled, stock levels are unchanged and no movements are logged. Cancelling without a note is refused. Cancelling one Awaiting sign-off is refused."},
+    {"id": "C39", "title": "Approved is final", "rules": ["R19"], "kind": "refusal", "expect": "An Approved stocktake can't be sent back, cancelled or counted again; any attempt is refused."},
+    {"id": "C40", "title": "Floor staff don't see the audit and stocktake screens", "rules": ["R28"], "kind": "refusal", "expect": "Priya can't open Movements, Stocktakes, Stocktake lines or Stock over time; Marcus can't open Stock over time."},
+    {"id": "C41", "title": "Stock over time from movements", "rules": ["R29"], "kind": "happy", "expect": "Box cutter has 100 on hand at the start. Day 1: receipt of 50 → chart shows 150. Day 2: adjustment of -3 → 147. Day 3: move of 12 from A-01-03 to C-05-01 → total still 147; filtering to A-01-03 shows that location's quantity dropping by 12 on day 3."},
+    {"id": "C42", "title": "Scan finds a product or a shelf", "rules": ["R30"], "kind": "happy", "expect": "Scanning Box cutter's barcode shows Box cutter with 64 at A-01-03 and 17 at C-05-01. Scanning A-01-03's label shows that shelf and the 64 box cutters on it. Typing the barcode gives the same result."},
+    {"id": "C43", "title": "Print labels for selected products and shelves", "rules": ["R31"], "kind": "happy", "expect": "Marcus selects 3 products and prints: 3 labels, each with the product's barcode, SKU and name. Selecting 2 shelf locations prints 2 labels with barcode, location code and zone."},
+    {"id": "C44", "title": "Floor staff can't create or edit products, categories or locations", "rules": ["R8"], "kind": "refusal", "expect": "Priya tries to create a product, rename a category or switch a location's In use off; each is refused and nothing changes."},
+    {"id": "C46", "title": "A negative count is refused", "rules": ["R21", "R2"], "kind": "refusal", "expect": "Marcus types -2 or 3.5 into a count cell; it is refused and the cell keeps its old value."}
+  ]
+}

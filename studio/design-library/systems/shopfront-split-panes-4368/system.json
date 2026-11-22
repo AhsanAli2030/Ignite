@@ -1,0 +1,144 @@
+{
+  "v": 1,
+  "id": "shopfront-split-panes-4368",
+  "status": "proven",
+  "origin": "534a3baf853b",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "A two-halves layout framed like a painted shopfront, with a picture-pane grid on the left, plain spaced rows of words on the right, and one unbroken vertical bar down every page.",
+    "suits": "Independent shops, studios and local businesses with a physical place to visit, strong photography and a friendly voice, such as markets, boutiques, cafes and makers.",
+    "avoid": "Corporate, data-heavy or technical organisations, and anyone needing dense dashboards, multi-column layouts or a formal, impersonal tone.",
+    "mood": "Warm, friendly, hand-painted and welcoming, spoken as if over the counter",
+    "surface": "light",
+    "density": "moderate",
+    "aliases": [
+      "shop",
+      "boutique",
+      "retailer",
+      "market stall",
+      "cafe",
+      "bakery",
+      "gallery",
+      "studio",
+      "maker",
+      "local business",
+      "independent store",
+      "gift shop"
+    ]
+  },
+  "fingerprint": {
+    "align": "split-screen",
+    "build": "framed-page",
+    "lists": "spaced-rows",
+    "pictures": "tiled",
+    "opening": "split",
+    "ending": "signature-line",
+    "header": "centred-mark",
+    "footer": "giant-type",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Shopfront Split Panes",
+    "idea": "The site is a shopfront: a painted frame around the page, a fascia with the name, and a central glazing bar with pictures in the panes on one side and words on the other.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "The frame is one element in `Header`: `<div aria-hidden className=\"pointer-events-none fixed inset-0 z-30 border-[10px] border-accent md:border-[18px]\" />`. It is the paintwork around the window and is always visible. Every main Section adds `mx-[10px] md:mx-[18px]` so that nothing sits under it.",
+      "Every main Section is `<Section pad=\"none\" className=\"mx-[10px] md:mx-[18px]\">` with no Container, holding `<div className=\"grid md:grid-cols-2\">`. There are always exactly two equal halves, never thirds, never a centred column and never a wider half.",
+      "The glazing bar: the right half always has `md:border-l-[6px] md:border-accent`, and sections touch with no gap, so one vertical bar runs down the whole page. Sections are separated only by `border-t-[6px] border-accent`. Nothing crosses the bar.",
+      "The picture half is panes: `grid grid-cols-2 gap-1.5 bg-accent content-stretch`, edge to edge, with no padding. The gaps show the paint as glazing bars. The word half is `px-6 py-14 md:px-12 md:py-20`, with text in `max-w-[34rem]`.",
+      "Pictures sit on the left and words on the right. At most one section per page swaps them. When the word half is much shorter than the panes, its content is `md:sticky md:top-28 md:self-start`.",
+      "At 390 px the halves stack with the panes first, kept short at two or three tiles, and the words directly under them. The vertical bar is dropped and all pane grids stay `grid-cols-2`.",
+      "Signature piece: the 'Find us' pane, a word half with `data-tone=\"accent\"` giving address, opening times and a walking-in invitation, shown only with details the site actually has. It appears on Home and Visit."
+    ],
+    "headings": "Section headings are `text-title font-heading` in sentence case, left-aligned at the top of the word half in `max-w-[18ch]`, chatty and written like something said over the counter. Small text is `text-sm text-muted` in sentence case with no tracking or capitals, and at most one short label sits over a list. No pills.",
+    "lists": "Stock, services and questions are spaced rows in the word half, like a plain list: `ul divide-y divide-rule border-y border-rule`, each row `flex items-baseline justify-between gap-6 py-4`, the name in `font-heading text-lede` and any short note in `text-sm text-muted text-right`. Never cards or tiles of words. A row may be a link to its place on the listing page. Questions use `Accordion` within the same half. Long lists run down the right while the panes stay sticky on the left.",
+    "pictures": "Photographs fill panes edge to edge, cropped close so that they read as looking through glass. Each picture half has 3 to 5 panes of unequal size: one `col-span-2 aspect-[4/3]` plus `aspect-square` or `aspect-[4/5]` pairs, using `relative overflow-hidden` with `Photo fill`, and the count must fill the grid with no hole. There are no captions on panes, no rounding and no words over a picture.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Sections stay on `canvas`. Tone changes only on a word half through `data-tone`: mostly `canvas`, sometimes `surface`, `accent` for the one 'Find us' pane on a page, and `ink` for at most one half on a page, such as a customer's words. Accent otherwise belongs to the frame, fascia, glazing bars and footer.",
+    "scales": [
+      "editorial",
+      "calm"
+    ],
+    "radius": [
+      0,
+      2
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "Buttons are square like a painted sign, with one solid `LinkButton` per word half at most, always aimed at Visit or directions and left-aligned under the words. Other links are `underline underline-offset-4` in the text. No magnetic or tilting effects.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "image-reveal"
+    ],
+    "fonts": [
+      [
+        "abril-fatface",
+        "work-sans"
+      ],
+      [
+        "prata",
+        "albert-sans"
+      ],
+      [
+        "dm-serif",
+        "onest"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet field for most word halves, the surface is an occasional softer half, the ink is one dark half at most per page, and the accent paints the frame, fascia, glazing bars, footer and the one visit pane."
+    ],
+    "heroes": [
+      "The first screen is the window, `grid md:grid-cols-2 md:min-h-[calc(100svh-7rem)]`: 4 or 5 photo panes fill the left half with the first `priority`, and the right half has `h1` at `text-display`, one chatty `text-lede` sentence, the address and opening times where the site has them, and a `Visit the shop` button. At 390 px, three panes in `grid-cols-2` come first, then the words."
+    ],
+    "innerOpenings": [
+      "Short version of the window with no min height: two or three panes on the left, and on the right `h1` at `text-title md:text-display` with one `text-lede` sentence. The bar and frame continue unbroken."
+    ],
+    "closings": [
+      "Each page signs off with one quiet row across the bar and no panel or picture: in the left half, the street address in `text-sm text-muted md:text-right`; in the right half, one line in `font-heading text-lede` such as a friendly see-you-soon with an underlined link to Visit, both `px-6 py-10 md:px-12`."
+    ],
+    "headers": [
+      "The fascia: `ScrollHeader className=\"bg-accent text-accent-ink\"` with `grid h-20 grid-cols-[1fr_auto_1fr] items-center px-6 md:px-10`, the first half of the links on the left, the `Logo` wordmark centred in the heading face and the remaining links plus the CTA on the right; it sits flush with the frame. On a phone, an empty left column, the centred mark and `MobileMenu` at `justify-self-end`."
+    ],
+    "footers": [
+      "The stallriser under the window: `<Section as=\"footer\" tone=\"accent\" pad=\"none\" className=\"overflow-hidden px-6 pb-8 pt-10 md:px-10\">`, joined to the frame, with `site.contact` and `site.footer` links in a small `flex flex-wrap justify-between gap-6 text-sm` row. Below that is the shop's name in `block text-center font-heading text-[clamp(2.75rem,10.5vw,11rem)] leading-none`, wrapping between words on a phone."
+    ],
+    "rhythms": [
+      "Walking along the window: tall sections with many panes alternate with short ones of two panes and a few words, and the bar never breaks. Calm, gentle entrances only, with `ImageReveal` on the first pane of a section at most."
+    ],
+    "pageShape": "Home leads with the window plus where and when: hero with heading, chatty sentence and the Visit action; then what's in the shop now as a short list of kinds beside panes; a second offer for a second audience; a short hello from the shop; the 'Find us' pane with address and hours; then the sign-off line. Headings stay under 8 words, list notes under 6 words, and there are no eyebrows or invented prices, stock or hours.",
+    "example": "`Section pad=\"none\" className=\"mx-[10px] border-t-[6px] border-accent md:mx-[18px]\"` holds `grid md:grid-cols-2`: on the left a `grid grid-cols-2 gap-1.5 bg-accent` with one `col-span-2 aspect-[4/3]` pane and two `aspect-[4/5]` panes, each `relative overflow-hidden` with `Photo fill`. On the right, with `md:border-l-[6px] md:border-accent px-6 py-14 md:px-12 md:py-20`, sits a `text-title` heading and a `Stagger as=\"ul\"` of `divide-y divide-rule` rows with the kind in `font-heading text-lede` and a short note in `text-sm text-muted`. At 390 px the panes come first and the rows follow at full width."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Section headings are `text-title font-heading` in sentence case, left-aligned in `max-w-[18ch]` and said as if over the counter, while small text is `text-sm text-muted` in sentence case with no tracking, capitals or pills. Picture halves always use `PicturePanes` and stock, services or kinds always use `RowList`, with questions in `Accordion` in the same half, and never cards of words. Links are `underline underline-offset-4` whose colour eases over `duration-500`, list rows ease their underline in the same way, solid square `LinkButton`s only go to Visit or directions, and nothing tilts, leans or scales on hover. Numerals sit plainly in `font-body tabular-nums`, as in opening times on a door card, and any big figure is `font-heading text-title` without `CountUp`. Sections touch with no vertical gap and only `border-t-[6px] border-accent` between them, walking from tall many-paned sections to short two-paned ones, with word halves mostly on canvas, sometimes `data-tone=\"surface\"`, `data-tone=\"ink\"` at most once a page and `data-tone=\"accent\"` for `VisitPane`. The site speaks quietly in the sign-off row, one friendly `font-heading text-lede` line and a small mark, and most strongly in the home window's `text-display` heading beside five panes. A page's one memorable moment may break a rule here, such as a single `data-tone=\"ink\"` half holding one huge sentence in `text-display`, but the frame and the bar never break."
+  },
+  "chrome": {
+    "header": "The fascia: a painted signboard, `ScrollHeader className=\"bg-accent text-accent-ink\"` with a `grid h-20 grid-cols-[1fr_auto_1fr] items-center px-6 md:px-10`, the fixed `border-accent` frame also rendered here so the sign and paintwork are one piece. On desktop the first half of the links sit left, the Logo wordmark is centred in the heading face, and the remaining links plus the CTA sit right, with links in `text-accent-ink` easing to an underline over `duration-500`; it stays in place on scroll with no hiding and no change of colour, like a real shop sign. On a phone the left column is empty, the wordmark is centred and may wrap to two lines at `max-w-[13rem] text-center leading-tight`, and `MobileMenu` sits at `justify-self-end`.",
+    "footer": "The stallriser under the window: `Section as=\"footer\" tone=\"accent\" pad=\"none\"` with `overflow-hidden px-6 pb-8 pt-10 md:px-10`, joined to the frame so the paint runs unbroken from window to pavement. A small `flex flex-wrap justify-between gap-6 text-sm` row holds only what `site.contact` and `site.footer` actually have, including the note, with underlined links. Beneath it the shop's name is painted huge in `block text-center font-heading text-[clamp(2.75rem,10.5vw,11rem)] leading-none`, wrapping between words on a phone, with a small `IdeaMark` in `text-accent-ink` centred above it."
+  },
+  "pieces": [
+    {
+      "file": "picture-panes.tsx",
+      "role": "device"
+    },
+    {
+      "file": "visit-pane.tsx",
+      "role": "device"
+    },
+    {
+      "file": "row-list.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

@@ -1,0 +1,867 @@
+{
+  "version": 2,
+  "app": {"name": "pagewisejournal", "title": "Pagewise Journal", "description": "I want a private journal and reading log just for me: daily entries, books I read with notes, and goals.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5600, "apiPort": 5601}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Me", "staff": true, "description": "The only account, signs in with email and password and stays signed in on their own device; writes entries, logs books and tracks goals. Nobody else ever signs in, and nothing is shared or public."}
+    ],
+    "entities": [
+      {
+        "model": "JournalEntry",
+        "label": ["entryDate", "title"],
+        "fields": {"entryDate": "date!unique", "title": "string?", "body": "richtext", "mood": {"values": ["CALM", "HAPPY", "TIRED", "LOW"], "optional": true}, "tags": "string[]"},
+        "api": {"list": "OWNER|ADMIN", "detail": "OWNER|ADMIN", "create": "ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["entryDate", "title", "mood", "tags"], "form": ["entryDate", "title", "mood", "body", "tags"], "search": ["title"], "dateField": "entryDate"}
+      },
+      {
+        "model": "Book",
+        "label": ["title", "author"],
+        "fields": {"title": "string", "author": "string", "startedOn": "date?", "finishedOn": "date?", "notes": "richtext?"},
+        "api": {"list": "OWNER|ADMIN", "detail": "OWNER|ADMIN", "create": "OWNER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.startedOn": {"isNull": true}},
+              {"$row.finishedOn": {"isNull": true}},
+              {"$row.finishedOn": {"gte": "$row.startedOn"}}
+            ]},
+            "message": "The finished date comes before you started; please fix the date."
+          }
+        ],
+        "ui": {"list": ["title", "author", "startedOn", "finishedOn", "state"], "form": ["title", "author", "startedOn", "finishedOn", "notes"], "search": ["title", "author"], "dateField": "finishedOn"}
+      },
+      {
+        "model": "Goal",
+        "label": ["title"],
+        "fields": {"title": "string", "description": "text?", "targetDate": "date?", "progress": "int=0", "achievedAt": "datetime?", "droppedAt": "datetime?"},
+        "system": ["achievedAt", "droppedAt"],
+        "api": {"list": "OWNER|ADMIN", "detail": "OWNER|ADMIN", "create": "OWNER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "invariants": [
+          {"test": {"$row.progress": {"gte": 0}}, "message": "Progress can't be below 0"},
+          {"test": {"$row.progress": {"lte": 100}}, "message": "Progress can't be above 100"}
+        ],
+        "ui": {"list": ["title", "targetDate", "progress", "state"], "form": ["title", "description", "targetDate", "progress"], "search": ["title"], "dateField": "targetDate"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "lora", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Pagewise Journal", "tagline": "One quiet page a day, and the books between", "logoIcon": "BookOpen"},
+    "design": {
+      "colors": {"background": "#F6EFE0", "foreground": "#2B2622", "primary": "#4A5C10", "primaryForeground": "#FBF6EA", "card": "#FBF6EA", "muted": "#EBE2CC", "mutedForeground": "#625847", "accent": "#667A12", "border": "#D9CDB0", "dark": {
+        "background": "#1E1A15",
+        "foreground": "#EFE6D2",
+        "primary": "#C4D957",
+        "primaryForeground": "#1E1A15",
+        "card": "#28231C",
+        "muted": "#342E25",
+        "mutedForeground": "#C2B7A0",
+        "accent": "#B2C94A",
+        "border": "#4A4235"
+      }},
+      "typography": {"heading": "lora", "body": "lora", "headingWeight": 600, "headingCase": "normal", "headingTracking": "normal", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "border-t border-border py-5 flex items-baseline justify-between gap-6", "paperCard": "bg-card text-foreground border border-border rounded-2xl p-6 md:p-8", "quietCard": "bg-muted text-foreground rounded-2xl p-6", "leadLine": "text-title font-medium leading-snug text-foreground", "bodyReading": "text-base leading-relaxed text-foreground", "marginNote": "text-sm text-muted-foreground leading-relaxed", "labelPlate": "text-xs uppercase tracking-wider text-muted-foreground", "figureLine": "text-lg text-foreground border-b border-border pb-1", "chapterBand": "bg-muted text-foreground py-20 md:py-28", "darkChapter": "bg-foreground text-background py-20 md:py-28", "ringButton": "bg-muted text-foreground rounded-lg ring-1 ring-border px-4 py-2", "primaryAction": "bg-primary text-primary-foreground rounded-xl px-5 py-2.5 font-medium", "softPanel": "bg-card border border-border rounded-3xl p-8 md:p-12"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-medium tracking-tight text-foreground",
+          "lead": "text-muted-foreground leading-relaxed",
+          "eyebrow": "text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border rounded-2xl",
+          "title": "font-semibold text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "text"},
+        "emptyState": {"variant": "dashed"},
+        "dataTable": {"variant": "rows", "parts": {"row": "border-t border-border", "head": "text-muted-foreground"}},
+        "tabs": {"variant": "underline"},
+        "calendar": {"variant": "year", "parts": {"day": "font-serif text-foreground", "header": "text-foreground font-semibold"}},
+        "schedule": {"variant": "grid"},
+        "chart": {"variant": "kpi", "parts": {"title": "text-muted-foreground", "total": "text-foreground font-semibold"}},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "name", "parts": {"wordmark": "text-foreground font-medium"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/60 border border-border",
+          "card": "bg-card border border-border text-foreground"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary text-primary-foreground",
+          "barName": "text-foreground",
+          "row": "border-t border-border"
+        }},
+        "notificationCenter": {"variant": "split"}
+      },
+      "page": {"wide": "mx-auto w-full max-w-6xl px-6 md:px-10 py-16 md:py-24", "narrow": "mx-auto w-full max-w-2xl px-6 py-14 md:py-20"},
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "today", "ADMIN": "admin-home"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground min-h-screen flex flex-col",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "mx-auto w-full max-w-2xl px-6 py-6 flex items-center justify-between gap-6", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mx-auto w-full max-w-2xl px-6 pt-8 pb-12", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "span", "class": "h-px flex-1 bg-border"},
+              {"el": "p", "class": "@marginNote italic", "text": "Kept for one reader. Nothing here is shared."},
+              {"el": "span", "class": "h-px flex-1 bg-border"}
+            ]}
+          ]}
+        ]
+      }},
+      "me": {"layout": "console", "access": "OWNER", "basePath": "/me", "home": "today", "menu": "me", "chrome": {
+        "frame": "rail",
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Notebook", "children": [
+            {"el": "brand", "variant": "mark"},
+            {"el": "navLinks", "variant": "list", "menu": "me", "label": "Notebook"},
+            {"el": "div", "class": "mt-auto pt-6", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "side": "left"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-4 px-5 py-3 border-b border-border bg-background", "children": [
+            {"el": "mobileNav", "menu": "me", "side": "left", "label": "Notebook"},
+            {"el": "brand", "variant": "name"},
+            {"el": "span", "class": "w-6"}
+          ]},
+          {"el": "div", "class": "hidden md:flex items-center px-10 py-4 border-b border-border bg-background", "children": [{"el": "breadcrumbs", "variant": "slash"}]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 md:px-10 py-6 border-t border-border", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Kept for you alone. Nothing here is shared."}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-home", "menu": "admin", "chrome": {
+        "frame": "rail",
+        "main": "min-h-screen bg-background",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Keeper's desk", "children": [
+            {"el": "brand", "variant": "mark"},
+            {"el": "navLinks", "variant": "list", "menu": "admin", "label": "Desk sections", "class": "mt-6"},
+            {"el": "div", "class": "mt-auto flex flex-col items-center gap-3 pb-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-4 py-3 md:hidden", "children": [
+              {"el": "mobileNav", "menu": "admin", "side": "left", "label": "Menu"},
+              {"el": "brand", "variant": "name"},
+              {"el": "accountMenu", "variant": "face", "face": "rounded", "panel": "sheet", "signedOut": "links"}
+            ]},
+            {"el": "div", "class": "hidden md:flex items-center justify-between gap-6 px-10 py-4", "children": [
+              {"el": "breadcrumbs", "variant": "chevron"},
+              {"el": "span", "class": "@marginNote", "text": "The keeper's copy of Pagewise"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-10 py-3", "children": [
+            {"el": "p", "class": "@marginNote", "text": "Private notebook · one account, nothing shared"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {
+        "OWNER": [
+          {"label": "Your details", "page": "profile", "icon": "Feather"},
+          {"label": "Change password", "page": "security", "icon": "Lock"}
+        ],
+        "ADMIN": [
+          {"label": "Your details", "page": "admin-profile", "icon": "IdCard"},
+          {"label": "Password", "page": "admin-settings", "icon": "ShieldCheck"}
+        ]
+      }
+    }},
+    "footer": {"note": "Pagewise Journal · private"},
+    "menus": {
+      "me": [
+        {"label": "Notebook", "items": [
+          {"label": "Today", "page": "today", "icon": "PenLine"},
+          {"label": "Journal", "page": "journal", "icon": "NotebookText"},
+          {"label": "Books", "page": "books", "icon": "BookOpen"},
+          {"label": "Goals", "page": "goals", "icon": "Target"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Overview", "items": [{"label": "Desk", "page": "admin-home", "icon": "LayoutPanelTop"}]},
+        {"label": "Records", "items": [
+          {"label": "Journal entries", "page": "admin-entries", "icon": "NotebookText"},
+          {"label": "Books", "page": "admin-books", "icon": "Library"},
+          {"label": "Goals", "page": "admin-goals", "icon": "Flag"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"JournalEntry": {"name": "Entry", "plural": "Entries", "icon": "NotebookText"}, "Book": {"name": "Book", "plural": "Books", "icon": "BookOpen"}, "Goal": {"name": "Goal", "plural": "Goals", "icon": "Target"}},
+      "states": {
+        "bookFlow": {"READING": {"text": "Reading", "tone": "info", "icon": "BookOpen"}, "FINISHED": {"text": "Finished", "tone": "success", "icon": "BookCheck"}},
+        "goalFlow": {"ACTIVE": {"text": "Active", "tone": "primary", "icon": "Target"}, "ACHIEVED": {"text": "Achieved", "tone": "success", "icon": "Trophy"}, "DROPPED": {"text": "Dropped", "tone": "muted", "icon": "CircleSlash"}}
+      },
+      "enums": {"JournalEntry.mood": {
+        "CALM": {"text": "Calm", "icon": "Waves"},
+        "HAPPY": {"text": "Happy", "icon": "Smile"},
+        "TIRED": {"text": "Tired", "icon": "Moon"},
+        "LOW": {"text": "Low", "icon": "CloudRain"}
+      }},
+      "fields": {"JournalEntry.entryDate": "Date", "JournalEntry.body": "Entry", "Book.startedOn": "Started", "Book.finishedOn": "Finished", "Goal.targetDate": "Target date", "Goal.progress": "Progress %", "Goal.description": "Details"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background text-foreground flex items-center justify-center px-6 py-16", "children": [
+          {"el": "div", "class": "w-full max-w-sm flex flex-col gap-10", "children": [
+            {"el": "div", "class": "flex flex-col gap-5", "children": [
+              {"el": "use", "view": "pageCorner"},
+              {"el": "brand", "variant": "name"},
+              {"el": "p", "class": "@marginNote", "text": "Your journal, your books and your goals, waiting where you left them."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-5", "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@primaryAction w-full", "text": "Open the notebook", "pendingText": "Turning to today…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "today", "surface": "me", "path": "/me", "title": "Today", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "ribbonMark"},
+          {"el": "p", "class": "@marginNote", "text": "Today's page"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "JournalEntry", "range": {"days": 1}, "limit": 1},
+          "as": "e",
+          "live": 5,
+          "tag": "section",
+          "class": "mt-4 space-y-8",
+          "empty": [
+            {"el": "div", "class": "@softPanel mt-6 space-y-6", "children": [
+              {"el": "h1", "class": "text-display font-medium leading-tight", "text": "A fresh page"},
+              {"el": "p", "class": "@bodyReading", "text": "Nothing written yet today. Open the page and it stays yours until midnight on this device."},
+              {"el": "form", "action": {"procedure": "openToday"}, "initial": {"date": "$now"}, "children": [
+                {"el": "field", "name": "date", "label": "Today's date"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@primaryAction mt-4", "text": "Open today's page", "pendingText": "Opening…"}
+              ]}
+            ]}
+          ],
+          "children": [
+            {"el": "h1", "class": "text-display font-medium leading-tight", "text": "{weekday:$e.entryDate}, {date:$e.entryDate}"},
+            {"el": "form", "edit": "$e", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@marginNote", "text": "How does today feel?"},
+              {"el": "choice", "name": "mood", "as": "m", "class": "flex flex-wrap gap-2", "option": {
+                "class": "@ringButton cursor-pointer text-sm aria-checked:bg-primary aria-checked:text-primary-foreground aria-checked:ring-primary",
+                "children": ["{$m.label}"]
+              }},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "text-sm text-muted-foreground underline underline-offset-4", "text": "Keep this mood", "pendingText": "Keeping…"}
+            ]},
+            {"el": "facts", "record": "$e", "fields": ["title", "tags"], "edit": true, "variant": "inline"},
+            {"el": "div", "class": "@paperCard", "children": [
+              {"el": "richText", "record": "$e", "field": "body", "variant": "minimal", "save": "auto", "placeholder": "Write whatever the day left behind…"}
+            ]},
+            {"el": "p", "class": "@marginNote", "text": "The title, tags and page keep themselves as you write. Tap a mood, then keep it; tap another to change it."}
+          ]
+        },
+        {"el": "section", "class": "mt-20 space-y-2", "children": [
+          {"el": "h2", "class": "@leadLine", "text": "Lately"},
+          {
+            "el": "each",
+            "source": {"entity": "JournalEntry", "sort": "entryDate:desc", "limit": 6},
+            "as": "r",
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "@marginNote py-4", "text": "Earlier pages will gather here once you have written a few."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "entry", "params": {"id": "$r.id"}}, "class": "@ruledRow", "children": [
+                {"el": "span", "class": "@bodyReading", "children": [
+                  {"el": "time", "class": "text-muted-foreground mr-3", "text": "{date:$r.entryDate}"},
+                  "{$r.title}"
+                ]},
+                {"el": "small", "class": "@marginNote", "text": "{$r.mood}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-16 space-y-2", "children": [
+          {"el": "h2", "class": "@leadLine", "text": "On the nightstand"},
+          {
+            "el": "each",
+            "source": {"entity": "Book", "filter": {"state": ["READING"]}, "sort": "startedOn:desc", "limit": 3},
+            "as": "b",
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "@marginNote py-4", "children": [
+                "No book open just now. ",
+                {"el": "a", "to": "book-new", "class": "underline underline-offset-4", "text": "Add the next one"}
+              ]}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "book", "params": {"id": "$b.id"}}, "class": "@ruledRow", "children": [
+                {"el": "span", "class": "@bodyReading", "children": [{"el": "em", "text": "{$b.title}"}, " by {$b.author}"]},
+                {"el": "small", "class": "@marginNote", "text": "since {date:$b.startedOn}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-16 space-y-2", "children": [
+          {"el": "h2", "class": "@leadLine", "text": "In view"},
+          {
+            "el": "each",
+            "source": {"entity": "Goal", "filter": {"state": ["ACTIVE"]}, "sort": "targetDate:asc", "limit": 4},
+            "as": "g",
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "@marginNote py-4", "children": [
+                "No goals in view. ",
+                {"el": "a", "to": "goals", "class": "underline underline-offset-4", "text": "Set one on the Goals page"}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "border-t border-border py-5 space-y-3", "children": [
+                {"el": "a", "to": {"page": "goal", "params": {"id": "$g.id"}}, "class": "@bodyReading", "text": "{$g.title}"},
+                {"el": "meter", "value": "$g.progress", "max": 100, "format": "percent", "variant": "bar", "size": "sm"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "journal", "surface": "me", "path": "/me/journal", "title": "Journal", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every page you have written, newest first.", "actions": [{"label": "New journal entry", "to": "today", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "JournalEntry",
+          "search": true,
+          "sort": "entryDate:desc",
+          "rowLink": {"page": "entry"},
+          "empty": "No entries yet. Open Today and write your first page.",
+          "facets": ["mood"]
+        }}
+      ]},
+      {"id": "entry", "surface": "me", "path": "/me/journal/[id]", "title": "Entry", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "JournalEntry", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "journal", "label": "Journal"}, "title": "{$page.r.entryDate}", "lead": "A finished page, read-only.", "actions": [
+            {"label": "Edit", "to": {"page": "entry-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ]}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "entry-edit", "surface": "me", "path": "/me/journal/[id]/edit", "title": "Edit entry", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "JournalEntry", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "journal", "label": "Journal"}, "lead": "Change an earlier page; it saves as you type."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change an earlier page; it saves as you type."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "JournalEntry",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["entryDate", "title", "mood", "body", "tags"],
+              "onSuccess": {"page": "journal"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "books", "surface": "me", "path": "/me/books", "title": "Books", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "ribbonMark"},
+          {"el": "p", "class": "@marginNote", "let": {"yearStart": {"startOf": ["$now", "year"]}}, "children": [
+            {"el": "stat", "source": {
+              "entity": "Book",
+              "filter": {"state": ["FINISHED"]},
+              "range": {"days": 366, "from": "$yearStart"}
+            }},
+            " finished this year"
+          ]}
+        ]},
+        {"el": "pageHeader", "title": "Books", "lead": "What I'm reading, and what I've closed.", "actions": [{"label": "Add a book", "to": "book-new", "icon": "Plus"}]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@leadLine mb-2", "children": [
+            "Reading now ",
+            {"el": "small", "class": "@marginNote", "children": [{"el": "stat", "source": {"entity": "Book", "filter": {"state": ["READING"]}}}]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Book", "filter": {"state": ["READING"]}, "sort": "startedOn:desc", "limit": 50},
+            "as": "b",
+            "tag": "div",
+            "empty": [
+              {"el": "emptyState", "icon": "BookOpen", "title": "Nothing open on the nightstand", "text": "Add the book you're starting and its notes will live here.", "action": {"label": "Add a book", "to": "book-new"}}
+            ],
+            "children": [
+              {"el": "article", "class": "border-t border-border py-6 space-y-2", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between gap-6", "children": [
+                  {"el": "a", "to": {"page": "book", "params": {"id": "$b.id"}}, "class": "text-xl font-medium", "text": "{$b.title}"},
+                  {"el": "div", "children": [{"el": "status", "value": "$b.state", "size": "sm"}]}
+                ]},
+                {"el": "p", "class": "@marginNote", "text": "{$b.author} · started {date:$b.startedOn}"},
+                {"el": "prose", "record": "$b", "field": "notes", "variant": "compact", "clamp": 3}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "@leadLine mb-2", "children": [
+            "Finished ",
+            {"el": "small", "class": "@marginNote", "children": [
+              {"el": "stat", "source": {"entity": "Book", "filter": {"state": ["FINISHED"]}}}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Book", "filter": {"state": ["FINISHED"]}, "sort": "finishedOn:desc", "limit": 100},
+            "as": "b",
+            "tag": "div",
+            "empty": [
+              {"el": "p", "class": "@marginNote py-4", "text": "Books you mark finished settle here, newest at the top."}
+            ],
+            "children": [
+              {"el": "article", "class": "border-t border-border py-5 space-y-1", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between gap-6", "children": [
+                  {"el": "a", "to": {"page": "book", "params": {"id": "$b.id"}}, "class": "@bodyReading", "children": [{"el": "em", "text": "{$b.title}"}, " by {$b.author}"]},
+                  {"el": "small", "class": "@marginNote", "text": "{date:$b.finishedOn}"}
+                ]},
+                {"el": "prose", "record": "$b", "field": "notes", "variant": "compact", "clamp": 2, "class": "text-muted-foreground"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "book", "surface": "me", "path": "/me/books/[id]", "title": "Book", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Book", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": "books", "label": "Books"},
+            "title": "{$page.r.title}",
+            "lead": "Title, dates and your running notes.",
+            "actions": [
+              {"label": "Edit", "to": {"page": "book-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+            ],
+            "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+          },
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "bookFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "bookFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "book-new", "surface": "me", "path": "/me/books/new", "title": "Add a book", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "books", "label": "Books"}, "lead": "Log a book you have picked up."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Log a book you have picked up."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Book",
+              "mode": "create",
+              "fields": ["title", "author", "startedOn", "finishedOn", "notes"],
+              "onSuccess": {"page": "books"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "book-edit", "surface": "me", "path": "/me/books/[id]/edit", "title": "Edit book", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Book", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "books", "label": "Books"}, "lead": "Fix details or add to your notes."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Fix details or add to your notes."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Book",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "author", "startedOn", "finishedOn", "notes"],
+              "onSuccess": {"page": "books"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "goals", "surface": "me", "path": "/me/goals", "title": "Goals", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "div", "class": "flex items-center gap-3", "children": [
+          {"el": "use", "view": "ribbonMark"},
+          {"el": "p", "class": "@marginNote", "children": [
+            {"el": "stat", "source": {"entity": "Goal", "filter": {"state": ["ACTIVE"]}}},
+            " in view"
+          ]}
+        ]},
+        {"el": "pageHeader", "title": "Goals", "lead": "A few things I'm working towards, at my own pace.", "children": [
+          {"el": "dialog", "variant": "sheet", "side": "right", "title": "A new goal", "description": "Two short steps. It starts as active.", "trigger": [{"el": "span", "class": "@primaryAction", "text": "Add a goal"}], "children": [
+            {
+              "el": "wizard",
+              "create": "Goal",
+              "header": [{"el": "steps", "variant": "dots"}],
+              "steps": [
+                {"id": "what", "title": "What it is", "fields": ["title", "description"]},
+                {"id": "when", "title": "When and how far", "fields": [
+                  {"name": "targetDate", "hint": "Pick a day still ahead of you."},
+                  {"name": "progress", "hint": "A whole number from 0 to 100; leave it at 0 to begin fresh."}
+                ]}
+              ],
+              "onDone": {"toast": "Added {$result.title}"}
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@leadLine mb-2", "text": "Active"},
+          {
+            "el": "each",
+            "source": {"entity": "Goal", "filter": {"state": ["ACTIVE"]}, "sort": "targetDate:asc", "limit": 50},
+            "as": "g",
+            "live": 10,
+            "tag": "div",
+            "empty": [
+              {"el": "emptyState", "icon": "Target", "title": "No goals in view", "text": "Add one small thing you'd like to reach, and its progress will sit here."}
+            ],
+            "children": [
+              {"el": "article", "class": "border-t border-border py-6 space-y-3", "children": [
+                {"el": "div", "class": "flex items-baseline justify-between gap-6", "children": [
+                  {"el": "a", "to": {"page": "goal", "params": {"id": "$g.id"}}, "class": "text-xl font-medium", "text": "{$g.title}"},
+                  {"el": "small", "class": "@marginNote", "text": "by {date:$g.targetDate}"}
+                ]},
+                {"el": "meter", "value": "$g.progress", "max": 100, "format": "percent", "variant": "bar", "size": "sm", "tone": "primary"},
+                {"el": "facts", "variant": "inline", "items": [
+                  {"label": "Progress", "value": "{$g.progress}%", "raw": "$g.progress", "field": "Goal.progress", "row": "$g", "edit": "Goal.progress"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap gap-4 pt-1", "children": [
+                  {"el": "button", "action": {"transition": "goalFlow.achieveGoal", "record": "$g"}, "class": "@ringButton text-sm", "text": "Mark achieved", "pendingText": "Marking…"},
+                  {"el": "button", "action": {"transition": "goalFlow.dropGoal", "record": "$g"}, "class": "text-sm text-muted-foreground underline underline-offset-4", "text": "Drop goal", "pendingText": "Dropping…"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-20 opacity-80", "children": [
+          {"el": "h2", "class": "text-lg text-muted-foreground mb-2", "text": "Looking back"},
+          {"el": "each", "source": {"entity": "Goal", "filter": {"state": ["ACHIEVED", "DROPPED"]}, "sort": "targetDate:desc", "limit": 100}, "as": "g", "tag": "div", "empty": [{"el": "p", "class": "@marginNote py-4", "text": "Goals you reach or set down stay here to look back on."}], "children": [
+            {"el": "div", "class": "border-t border-border py-4 space-y-2", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-6", "children": [
+                {"el": "a", "to": {"page": "goal", "params": {"id": "$g.id"}}, "class": "@marginNote", "text": "{$g.title}"},
+                {"el": "div", "children": [{"el": "status", "value": "$g.state", "size": "sm"}]}
+              ]},
+              {"el": "meter", "value": "$g.progress", "max": 100, "format": "hidden", "variant": "bar", "size": "sm", "tone": "neutral"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "goal", "surface": "me", "path": "/me/goals/[id]", "title": "Goal", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Goal", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {
+            "el": "pageHeader",
+            "back": {"to": "goals", "label": "Goals"},
+            "title": "{$page.r.title}",
+            "lead": "Details and progress of one goal.",
+            "actions": [
+              {"label": "Edit", "to": {"page": "goal-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+            ],
+            "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+          },
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "goalFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "goalFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "goal-new", "surface": "me", "path": "/me/goals/new", "title": "Add a goal", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "goals", "label": "Goals"}, "lead": "Set something you want to work towards."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set something you want to work towards."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Goal",
+              "mode": "create",
+              "fields": ["title", "description", "targetDate", "progress"],
+              "onSuccess": {"page": "goals"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "goal-edit", "surface": "me", "path": "/me/goals/[id]/edit", "title": "Edit goal", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Goal", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "goals", "label": "Goals"}, "lead": "Reword it, move the date or set progress."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Reword it, move the date or set progress."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Goal",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "description", "targetDate", "progress"],
+              "onSuccess": {"page": "goals"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "profile", "surface": "me", "path": "/me/profile", "title": "Your details", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "The name on the inside cover", "title": "Your details", "lead": "Only you sign in here, so this is just for you."},
+        {"el": "p", "class": "@marginNote", "text": "{$user.fullName} · {$user.email}"}
+      ]},
+      {"id": "security", "surface": "me", "path": "/me/password", "title": "Change password", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "A lock for the notebook", "title": "Change password", "lead": "If you're still on the password you were given, choose one of your own. Your other devices will be signed out."}
+      ]},
+      {"id": "admin-home", "surface": "admin", "path": "/admin", "title": "Keeper's desk", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-start gap-4", "children": [
+          {"el": "use", "view": "ribbonMark"},
+          {"el": "pageHeader", "title": "Keeper's desk", "lead": "What is open in the notebook, then what was written lately."}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-6", "items": [
+          {"label": "entries kept", "entity": "JournalEntry", "to": "admin-entries"},
+          {"label": "books being read", "entity": "Book", "state": ["READING"], "to": "admin-books"},
+          {"label": "books finished", "entity": "Book", "state": ["FINISHED"], "to": "admin-books"},
+          {"label": "goals active", "entity": "Goal", "state": ["ACTIVE"], "to": "admin-goals"}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-12 rounded-3xl", "label": "Open now", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-2 px-2", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@leadLine", "text": "On the nightstand"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-4",
+                "source": {"entity": "Book", "filter": {"state": ["READING"]}, "sort": "startedOn:desc", "limit": 5},
+                "as": "b",
+                "empty": [
+                  {"el": "p", "class": "@marginNote mt-4", "text": "No book is being read just now. Finished ones are under Books."}
+                ],
+                "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "admin-book", "params": {"id": "$b.id"}}, "children": [
+                    {"el": "span", "class": "font-medium", "text": "{$b.title}"},
+                    {"el": "span", "class": "@marginNote", "text": "{$b.author}"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@leadLine", "text": "Goals in view"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "mt-4",
+                "source": {"entity": "Goal", "filter": {"state": ["ACTIVE"]}, "sort": "targetDate:asc", "limit": 5},
+                "as": "g",
+                "empty": [
+                  {"el": "p", "class": "@marginNote mt-4", "text": "No active goals. Achieved and dropped ones stay under Goals."}
+                ],
+                "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "admin-goal", "params": {"id": "$g.id"}}, "children": [
+                    {"el": "span", "class": "font-medium", "text": "{$g.title}"},
+                    {"el": "span", "class": "@marginNote", "text": "{$g.progress}% — by {date:$g.targetDate}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "h2", "class": "text-title", "text": "Lately in the journal"},
+          {"el": "p", "class": "@marginNote mt-1", "text": "Newest page first."},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-6",
+            "source": {"entity": "JournalEntry", "sort": "entryDate:desc", "limit": 10},
+            "as": "e",
+            "empty": [
+              {"el": "emptyState", "icon": "NotebookText", "title": "No pages written yet", "text": "Entries appear here as soon as one is written.", "action": {"label": "Write an entry", "to": "admin-entry-new"}}
+            ],
+            "children": [
+              {"el": "a", "class": "@ruledRow", "to": {"page": "admin-entry", "params": {"id": "$e.id"}}, "children": [
+                {"el": "span", "class": "flex items-baseline gap-4", "children": [
+                  {"el": "time", "class": "@marginNote w-28 shrink-0", "text": "{date:$e.entryDate}"},
+                  {"el": "span", "class": "@bodyReading", "text": "{$e.title}"}
+                ]},
+                {"el": "span", "class": "@marginNote", "text": "{$e.mood}"}
+              ]}
+            ]
+          },
+          {"el": "a", "class": "@marginNote mt-4 inline-block underline", "to": "admin-entries", "text": "Every entry"}
+        ]},
+        {"el": "section", "class": "mt-16 grid gap-10 md:grid-cols-2", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Books added lately"},
+            {"el": "each", "tag": "div", "class": "mt-3", "source": {"entity": "Book", "sort": "createdAt:desc", "limit": 4}, "as": "b", "empty": [{"el": "p", "class": "@marginNote", "text": "No books logged yet."}], "children": [
+              {"el": "div", "class": "@ruledRow text-sm", "children": [
+                {"el": "a", "to": {"page": "admin-book", "params": {"id": "$b.id"}}, "text": "{$b.title}"},
+                {"el": "status", "value": "$b.state"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Goals set lately"},
+            {"el": "each", "tag": "div", "class": "mt-3", "source": {"entity": "Goal", "sort": "createdAt:desc", "limit": 4}, "as": "g", "empty": [{"el": "p", "class": "@marginNote", "text": "No goals set yet."}], "children": [
+              {"el": "div", "class": "@ruledRow text-sm", "children": [
+                {"el": "a", "to": {"page": "admin-goal", "params": {"id": "$g.id"}}, "text": "{$g.title}"},
+                {"el": "status", "value": "$g.state"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-entries", "surface": "admin", "path": "/admin/entries", "title": "Journal entries", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All entries by date.", "actions": [{"label": "New journal entry", "to": "admin-entry-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "JournalEntry",
+          "search": true,
+          "sort": "entryDate:desc",
+          "rowLink": {"page": "admin-entry"},
+          "empty": "No entries have been written yet.",
+          "facets": ["mood"]
+        }}
+      ]},
+      {"id": "admin-entry", "surface": "admin", "path": "/admin/entries/[id]", "title": "Entry", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "JournalEntry", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "admin-entries", "label": "Journal entries"}, "title": "{$page.r.entryDate}", "lead": "One entry in full."}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "admin-entry-new", "surface": "admin", "path": "/admin/entries/new", "title": "New entry", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "admin-entries", "label": "Journal entries"}, "lead": "Add an entry for a given date."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add an entry for a given date."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "JournalEntry",
+              "mode": "create",
+              "fields": ["entryDate", "title", "mood", "body", "tags"],
+              "onSuccess": {"page": "admin-entries"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-books", "surface": "admin", "path": "/admin/books", "title": "Books", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All books logged."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Book",
+          "search": true,
+          "sort": "finishedOn:desc",
+          "rowLink": {"page": "admin-book"},
+          "empty": "No books logged yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Reading", "state": ["READING"]},
+            {"label": "Finished", "state": ["FINISHED"]}
+          ]
+        }}
+      ]},
+      {"id": "admin-book", "surface": "admin", "path": "/admin/books/[id]", "title": "Book", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Book", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "admin-books", "label": "Books"}, "title": "{$page.r.title}", "lead": "One book and its notes.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "bookFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "bookFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "admin-goals", "surface": "admin", "path": "/admin/goals", "title": "Goals", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All goals, open and closed."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Goal",
+          "search": true,
+          "sort": "targetDate:desc",
+          "rowLink": {"page": "admin-goal"},
+          "empty": "No goals set yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Active", "state": ["ACTIVE"]},
+            {"label": "Achieved", "state": ["ACHIEVED"]},
+            {"label": "Dropped", "state": ["DROPPED"]}
+          ]
+        }}
+      ]},
+      {"id": "admin-goal", "surface": "admin", "path": "/admin/goals/[id]", "title": "Goal", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "Goal", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "admin-goals", "label": "Goals"}, "title": "{$page.r.title}", "lead": "One goal in detail.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "goalFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "goalFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "admin-profile", "surface": "admin", "path": "/admin/profile", "title": "Your details", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "The name and email on the keeper's account."},
+        {"el": "div", "class": "@paperCard mt-8", "children": [
+          {"el": "dl", "class": "space-y-4", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@labelPlate", "text": "Name"},
+              {"el": "dd", "class": "@bodyReading", "text": "{$user.fullName}"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "@labelPlate", "text": "Email"},
+              {"el": "dd", "class": "@bodyReading", "text": "{$user.email}"}
+            ]}
+          ]}
+        ]},
+        {"el": "p", "class": "@marginNote mt-6", "text": "A new email address is confirmed from its own inbox before it takes effect."}
+      ]},
+      {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Password", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Password", "lead": "Change the password for the keeper's account."},
+        {"el": "div", "class": "mt-8 grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2", "children": [{"el": "emptyState", "title": "Password changes are not available here yet"}]},
+          {"el": "aside", "class": "@quietCard h-fit", "children": [
+            {"el": "h2", "class": "@leadLine", "text": "What happens next"},
+            {"el": "p", "class": "@marginNote mt-3", "text": "Once the new password is saved, other devices signed in to this account are signed out. This one stays signed in."},
+            {"el": "p", "class": "@marginNote mt-3", "text": "You need the current password to set a new one."}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "ribbonMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M30 10 L66 10 L66 86 L48 70 L30 86 Z", "fill": "primary", "stroke": "foreground", "strokeWidth": 2.5, "round": true},
+          {"kind": "path", "d": "M40 24 C46 22 52 26 56 24", "stroke": "primary-foreground", "strokeWidth": 2, "fill": "none", "round": true}
+        ]}
+      ],
+      "pageCorner": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M18 12 L62 12 L80 30 L80 84 L18 84 Z", "fill": "card", "stroke": "foreground", "strokeWidth": 2.5, "round": true},
+          {"kind": "path", "d": "M62 12 L62 30 L80 30", "fill": "muted", "stroke": "foreground", "strokeWidth": 2.5, "round": true},
+          {"kind": "line", "x1": 28, "y1": 48, "x2": 68, "y2": 48, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 28, "y1": 60, "x2": 58, "y2": 60, "stroke": "primary", "strokeWidth": 2.5, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto w-full max-w-2xl px-6 py-20 flex flex-col items-start gap-6", "children": [
+        {"el": "use", "view": "pageCorner"},
+        {"el": "h1", "class": "text-title font-medium", "text": "This page was never written"},
+        {"el": "p", "class": "@marginNote", "text": "The address leads to a blank sheet. Head back to the front of the notebook and carry on from there."},
+        {"el": "a", "to": "sign-in", "class": "@primaryAction", "text": "Back to the first page"}
+      ]}
+    ]
+  }
+}

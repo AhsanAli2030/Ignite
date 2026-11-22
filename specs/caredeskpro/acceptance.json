@@ -1,0 +1,395 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C1", "title": "Booking the last planned session is accepted and leaves none remaining", "rules": ["R1", "R14"], "actors": {"m": {"register": "patientSignup"}, "fd": {"role": "FRONT_DESK"}, "admin": {"role": "ADMIN"}}, "steps": [
+    {"get": "me/patient", "as": "m", "save": "pr"},
+    {
+      "as": "admin",
+      "do": "createPlan",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "condition": "Knee {uid}", "sessionsPlanned": 6, "startDate": "now", "pricePerSession": 4500},
+      "save": "plan"
+    },
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@08:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@09:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@10:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@11:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@12:00",
+      "durationMinutes": 45
+    }},
+    {
+      "as": "m",
+      "do": "bookAppointment",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "plan": "$plan.id", "type": "TREATMENT", "startsAt": "now+{n}d@13:00", "durationMinutes": 45},
+      "save": "last"
+    },
+    {"read": "Appointment", "on": "$last", "as": "m", "save": "ap", "check": [{"path": "$ap.state", "equals": "BOOKED"}]},
+    {"read": "TreatmentPlan", "on": "$plan", "as": "admin", "save": "p", "check": [
+      {"path": "$p.sessionsBooked", "equals": 6},
+      {"path": "$p.sessionsRemaining", "equals": 0}
+    ]}
+  ]},
+  {"id": "C2", "title": "A 7th session on a 6-session plan is refused", "rules": ["R1"], "actors": {"m": {"register": "patientSignup"}, "fd": {"role": "FRONT_DESK"}, "admin": {"role": "ADMIN"}}, "steps": [
+    {"get": "me/patient", "as": "m", "save": "pr"},
+    {
+      "as": "admin",
+      "do": "createPlan",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "condition": "Knee {uid}", "sessionsPlanned": 6, "startDate": "now", "pricePerSession": 4500},
+      "save": "plan"
+    },
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@08:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@09:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@10:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@11:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@12:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@13:00",
+      "durationMinutes": 45
+    }},
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "plan": "$plan.id", "type": "TREATMENT", "startsAt": "now+{n}d@14:00", "durationMinutes": 45},
+      "expect": "refused"
+    },
+    {"read": "TreatmentPlan", "on": "$plan", "as": "admin", "save": "p", "check": [{"path": "$p.sessionsBooked", "equals": 6}]}
+  ]},
+  {"id": "C3", "title": "A cancelled appointment frees a session on the plan", "rules": ["R1"], "actors": {"m": {"register": "patientSignup"}, "fd": {"role": "FRONT_DESK"}, "admin": {"role": "ADMIN"}}, "steps": [
+    {"get": "me/patient", "as": "m", "save": "pr"},
+    {
+      "as": "admin",
+      "do": "createPlan",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "condition": "Knee {uid}", "sessionsPlanned": 6, "startDate": "now", "pricePerSession": 4500},
+      "save": "plan"
+    },
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "plan": "$plan.id", "type": "TREATMENT", "startsAt": "now+{n}d@08:00", "durationMinutes": 45},
+      "save": "first"
+    },
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@09:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@10:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@11:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@12:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@13:00",
+      "durationMinutes": 45
+    }},
+    {"as": "fd", "do": "appointmentFlow.cancel", "on": "$first", "with": {"note": "Patient asked to cancel"}},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$pr.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "plan": "$plan.id",
+      "type": "TREATMENT",
+      "startsAt": "now+{n}d@14:00",
+      "durationMinutes": 45
+    }},
+    {"read": "TreatmentPlan", "on": "$plan", "as": "admin", "save": "p", "check": [
+      {"path": "$p.sessionsBooked", "equals": 6},
+      {"path": "$p.sessionsRemaining", "equals": 0}
+    ]}
+  ]},
+  {"id": "C4", "title": "An initial assessment can't be linked to a plan", "rules": ["R2"], "actors": {"m": {"register": "patientSignup"}, "fd": {"role": "FRONT_DESK"}, "admin": {"role": "ADMIN"}}, "steps": [
+    {"get": "me/patient", "as": "m", "save": "pr"},
+    {
+      "as": "admin",
+      "do": "createPlan",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "condition": "Knee {uid}", "sessionsPlanned": 6, "startDate": "now", "pricePerSession": 4500},
+      "save": "plan"
+    },
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "plan": "$plan.id", "type": "INITIAL_ASSESSMENT", "startsAt": "now+{n}d@08:00", "durationMinutes": 60},
+      "expect": "refused"
+    },
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "type": "INITIAL_ASSESSMENT", "startsAt": "now+{n}d@08:00", "durationMinutes": 60},
+      "save": "ok"
+    },
+    {"read": "TreatmentPlan", "on": "$plan", "as": "admin", "save": "p", "check": [{"path": "$p.sessionsBooked", "equals": 0}]}
+  ]},
+  {"id": "C5", "title": "A plan on hold can't take a booking", "rules": ["R3"], "actors": {"m": {"register": "patientSignup"}, "admin": {"role": "ADMIN"}}, "steps": [
+    {"get": "me/patient", "as": "m", "save": "pr"},
+    {
+      "as": "admin",
+      "do": "createPlan",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "condition": "Knee {uid}", "sessionsPlanned": 2, "startDate": "now", "pricePerSession": 4500},
+      "save": "plan"
+    },
+    {"as": "admin", "do": "treatmentPlanFlow.hold", "on": "$plan", "with": {"note": "Patient away"}},
+    {
+      "as": "m",
+      "do": "bookAppointment",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "plan": "$plan.id", "type": "TREATMENT", "startsAt": "now+{n}d@08:00", "durationMinutes": 45},
+      "expect": "refused"
+    },
+    {"read": "TreatmentPlan", "on": "$plan", "as": "admin", "save": "p", "check": [{"path": "$p.sessionsRemaining", "equals": 2}]}
+  ]},
+  {
+    "id": "C6",
+    "title": "Another patient can't book on Maria's plan",
+    "rules": ["R4"],
+    "actors": {"m": {"register": "patientSignup"}, "j": {"register": "patientSignup"}, "fd": {"role": "FRONT_DESK"}, "admin": {"role": "ADMIN"}},
+    "steps": [
+      {"get": "me/patient", "as": "m", "save": "mr"},
+      {"get": "me/patient", "as": "j", "save": "jr"},
+      {
+        "as": "admin",
+        "do": "createPlan",
+        "with": {"patient": "$mr.id", "physio": "ref:StaffMember:email=islahart@example.com", "condition": "Knee {uid}", "sessionsPlanned": 6, "startDate": "now", "pricePerSession": 4500},
+        "save": "plan"
+      },
+      {
+        "as": "fd",
+        "do": "bookAppointment",
+        "with": {"patient": "$jr.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "plan": "$plan.id", "type": "TREATMENT", "startsAt": "now+{n}d@08:00", "durationMinutes": 45},
+        "expect": "refused"
+      },
+      {"read": "TreatmentPlan", "on": "$plan", "as": "admin", "save": "p", "check": [{"path": "$p.sessionsBooked", "equals": 0}]}
+    ]
+  },
+  {"id": "C7", "title": "Plans need at least 1 session and a price of 0 or more", "rules": ["R5"], "actors": {"m": {"register": "patientSignup"}, "admin": {"role": "ADMIN"}}, "steps": [
+    {"get": "me/patient", "as": "m", "save": "pr"},
+    {
+      "as": "admin",
+      "do": "createPlan",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "condition": "Back {uid}", "sessionsPlanned": 0, "startDate": "now", "pricePerSession": 4500},
+      "expect": "refused"
+    },
+    {
+      "as": "admin",
+      "do": "createPlan",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "condition": "Back {uid}", "sessionsPlanned": 6, "startDate": "now", "pricePerSession": -500},
+      "expect": "refused"
+    },
+    {
+      "as": "admin",
+      "do": "createPlan",
+      "with": {"patient": "$pr.id", "physio": "ref:StaffMember:email=islahart@example.com", "condition": "Back {uid}", "sessionsPlanned": 1, "startDate": "now", "pricePerSession": 0},
+      "save": "plan"
+    },
+    {"read": "TreatmentPlan", "on": "$plan", "as": "admin", "save": "p", "check": [{"path": "$p.state", "equals": "ACTIVE"}]}
+  ]},
+  {"id": "C8", "title": "An overlapping booking with the same physio is refused", "rules": ["R6"], "actors": {"a": {"register": "patientSignup"}, "b": {"register": "patientSignup"}, "fd": {"role": "FRONT_DESK"}}, "steps": [
+    {"get": "me/patient", "as": "a", "save": "ar"},
+    {"get": "me/patient", "as": "b", "save": "br"},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$ar.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "type": "REVIEW",
+      "startsAt": "now+{n}d@09:00",
+      "durationMinutes": 45
+    }},
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$br.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "type": "REVIEW", "startsAt": "now+{n}d@09:30", "durationMinutes": 45},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C9", "title": "Back-to-back bookings with the same physio are accepted", "rules": ["R6"], "actors": {"a": {"register": "patientSignup"}, "b": {"register": "patientSignup"}, "fd": {"role": "FRONT_DESK"}}, "steps": [
+    {"get": "me/patient", "as": "a", "save": "ar"},
+    {"get": "me/patient", "as": "b", "save": "br"},
+    {"as": "fd", "do": "bookAppointment", "with": {
+      "patient": "$ar.id",
+      "physio": "ref:StaffMember:email=islahart@example.com",
+      "site": "ref:Site:name=Leeds City Centre",
+      "type": "REVIEW",
+      "startsAt": "now+{n}d@09:00",
+      "durationMinutes": 45
+    }},
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$br.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "type": "REVIEW", "startsAt": "now+{n}d@09:45", "durationMinutes": 45},
+      "save": "second"
+    },
+    {"read": "Appointment", "on": "$second", "as": "fd", "save": "s", "check": [{"path": "$s.state", "equals": "BOOKED"}]}
+  ]},
+  {"id": "C10", "title": "A cancelled appointment no longer blocks its slot", "rules": ["R6"], "actors": {"a": {"register": "patientSignup"}, "b": {"register": "patientSignup"}, "fd": {"role": "FRONT_DESK"}}, "steps": [
+    {"get": "me/patient", "as": "a", "save": "ar"},
+    {"get": "me/patient", "as": "b", "save": "br"},
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$ar.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "type": "REVIEW", "startsAt": "now+{n}d@09:00", "durationMinutes": 45},
+      "save": "first"
+    },
+    {"as": "fd", "do": "appointmentFlow.cancel", "on": "$first", "with": {"note": "Patient asked to cancel"}},
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$br.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "type": "REVIEW", "startsAt": "now+{n}d@09:00", "durationMinutes": 45},
+      "save": "second"
+    },
+    {"read": "Appointment", "on": "$second", "as": "fd", "save": "s", "check": [{"path": "$s.state", "equals": "BOOKED"}]}
+  ]},
+  {"id": "C11", "title": "Appointments must be at least 15 minutes", "rules": ["R7"], "actors": {"a": {"register": "patientSignup"}, "fd": {"role": "FRONT_DESK"}}, "steps": [
+    {"get": "me/patient", "as": "a", "save": "ar"},
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$ar.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "type": "REVIEW", "startsAt": "now+{n}d@09:00", "durationMinutes": 10},
+      "expect": "refused"
+    },
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$ar.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds City Centre", "type": "REVIEW", "startsAt": "now+{n}d@09:00", "durationMinutes": 15},
+      "save": "ok"
+    },
+    {"read": "Appointment", "on": "$ok", "as": "fd", "save": "s", "check": [{"path": "$s.state", "equals": "BOOKED"}]}
+  ]},
+  {"id": "C12", "title": "A front desk member can't be booked as the physio (inactive-physio half not bindable)", "rules": ["R8"], "actors": {"a": {"register": "patientSignup"}, "fd": {"role": "FRONT_DESK"}}, "steps": [
+    {"get": "me/patient", "as": "a", "save": "ar"},
+    {
+      "as": "fd",
+      "do": "bookAppointment",
+      "with": {"patient": "$ar.id", "physio": "ref:StaffMember:email=claracosta@example.com", "site": "ref:Site:name=Leeds City Centre", "type": "REVIEW", "startsAt": "now+{n}d@09:00", "durationMinutes": 45},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C34", "title": "Reminder goes only for the booked appointment, not the cancelled one", "rules": ["R30"], "actors": {"p": {"register": "patientSignup"}}, "steps": [
+    {"get": "me/patient", "as": "p", "save": "me"},
+    {
+      "as": "p",
+      "do": "bookAppointment",
+      "with": {"patient": "$me.id", "physio": "ref:StaffMember:email=islahart@example.com", "site": "ref:Site:name=Leeds Headingley Clinic", "type": "INITIAL_ASSESSMENT", "startsAt": "now+25h", "durationMinutes": 45},
+      "save": "a1"
+    },
+    {
+      "as": "p",
+      "do": "bookAppointment",
+      "with": {"patient": "$me.id", "physio": "ref:StaffMember:email=chloemurphy@example.com", "site": "ref:Site:name=Manchester Northern Quarter", "type": "INITIAL_ASSESSMENT", "startsAt": "now+30h", "durationMinutes": 45},
+      "save": "a2"
+    },
+    {"as": "p", "do": "appointmentFlow.cancel", "on": "$a2", "with": {"note": "Cannot attend"}},
+    {"clock": "+2h"},
+    {"do": "timers"},
+    {"read": "Appointment", "on": "$a1", "as": "p", "save": "r1", "check": [{"path": "$r1.reminderSentAt", "isNull": false}]},
+    {"read": "Appointment", "on": "$a2", "as": "p", "save": "r2", "check": [{"path": "$r2.reminderSentAt", "isNull": true}]}
+  ]}
+]}

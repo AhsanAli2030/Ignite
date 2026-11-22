@@ -1,0 +1,412 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "keelhouse", "title": "Keelhouse", "description": "Project workspaces for small agencies: clients, projects, tasks, time, invoices and docs, one workspace per team. The Team/SaaS proof app (Wave 4).", "currency": "USD", "money": "int64", "locale": "en-US", "timezone": "Europe/London", "dev": {"webPort": 4930, "apiPort": 4931}},
+  "backend": {
+    "roles": [],
+    "auth": {"verify": true, "twoFactor": {"require": "OWNER"}, "magicLink": true},
+    "tenancy": {
+      "entity": "Workspace",
+      "roles": [
+        {"name": "OWNER", "label": "Owner"},
+        {"name": "MANAGER", "label": "Manager"},
+        {"name": "MEMBER", "label": "Member"},
+        {"name": "GUEST", "label": "Guest", "description": "A client's contact: sees shared work, never internal tasks or rates"}
+      ],
+      "plans": {"limits": {"FREE": {"seats": 3}, "TEAM": {"seats": 25, "priceCents": 2900}}, "billingDay": 1},
+      "customRoles": true,
+      "signUp": true
+    },
+    "groups": {"MANAGERS": "OWNER|MANAGER", "TEAM": "OWNER|MANAGER|MEMBER", "ANYONE": "OWNER|MANAGER|MEMBER|GUEST"},
+    "entities": [
+      {"model": "Workspace", "fields": {"name": "string", "slug": "slug<-name", "plan": {"values": ["FREE", "TEAM"], "default": "FREE"}}, "api": {"list": "@ANYONE", "detail": "@ANYONE", "update": "@MANAGERS"}, "system": [
+        "plan"
+      ]},
+      {
+        "model": "Client",
+        "fields": {"name": "string", "email": "email?", "notes": "text?"},
+        "unique": [["workspace", "name"]],
+        "api": {"list": "@TEAM", "detail": "@TEAM", "create": "@MANAGERS", "update": "@MANAGERS", "delete": "@MANAGERS"},
+        "import": true
+      },
+      {
+        "model": "Project",
+        "fields": {"name": "string", "code": "string", "client": {"relation": "Client", "optional": true, "onDelete": "SetNull", "inverse": "projects"}, "budgetCents": {"type": "money?", "see": "@MANAGERS"}, "openTasks": {
+          "count": "tasks",
+          "where": {"state": {"ne": "DONE"}}
+        }},
+        "unique": [["workspace", "code"]],
+        "api": {"list": "@ANYONE", "detail": "@ANYONE", "create": "@MANAGERS", "update": "@MANAGERS", "delete": "OWNER"},
+        "trash": "P30D",
+        "import": {"key": "code"}
+      },
+      {"model": "Label", "fields": {"name": "string", "color": "color?"}, "unique": [["workspace", "name"]], "api": {
+        "list": "@ANYONE",
+        "detail": "@ANYONE",
+        "create": "@TEAM",
+        "update": "@TEAM",
+        "delete": "@MANAGERS"
+      }},
+      {
+        "model": "Task",
+        "label": ["number", "title"],
+        "audit": "log",
+        "version": true,
+        "numbering": {"field": "number", "prefix": "KH-", "pad": 4},
+        "fields": {"number": "string", "title": "string", "body": "richtext?", "project": {"relation": "Project", "onDelete": "Cascade", "inverse": "tasks"}, "labels": {"relation": "Label", "many": true}, "assignee": {"relation": "User", "optional": true, "onDelete": "SetNull"}, "parent": {"relation": "Task", "optional": true, "tree": true, "onDelete": "Cascade", "inverse": "subtasks"}, "internal": "boolean=false", "priority": {"values": ["LOW", "NORMAL", "HIGH"], "default": "NORMAL"}, "dueAt": "datetime?", "repeat": "recurrence?", "estimate": "duration?", "loggedMinutes": {
+          "sum": "timeEntries.minutes"
+        }},
+        "unique": [["workspace", "number"]],
+        "search": {"fulltext": ["title", "body"]},
+        "rows": {"GUEST": {"internal": false}},
+        "api": {"list": "@ANYONE", "detail": "@ANYONE", "create": "@TEAM", "update": "@TEAM", "delete": "@MANAGERS"},
+        "ui": {"list": ["number", "title", "project", "assignee", "state", "dueAt"], "dateField": "dueAt"},
+        "trash": "P30D",
+        "comments": true,
+        "share": {"people": true, "link": "P30D"}
+      },
+      {
+        "model": "TimeEntry",
+        "label": ["on", "minutes"],
+        "fields": {"task": {"relation": "Task", "onDelete": "Cascade", "inverse": "timeEntries"}, "person": {"relation": "User", "default": "$actor", "onDelete": "Cascade"}, "on": "date", "minutes": "int", "note": "string?", "rateCents": {"type": "money?", "see": "@MANAGERS", "edit": "@MANAGERS"}},
+        "invariants": [{"test": {"$row.minutes": {"gt": 0}}, "message": "Log at least a minute"}],
+        "api": {"list": "@TEAM", "detail": "@TEAM", "create": "@TEAM", "update": "@TEAM", "delete": "@MANAGERS"},
+        "trash": true
+      },
+      {
+        "model": "Invoice",
+        "label": ["number"],
+        "audit": "log",
+        "version": true,
+        "numbering": {"field": "number", "prefix": "INV-", "pad": 4, "per": "year"},
+        "fields": {"number": "string", "client": {"relation": "Client", "onDelete": "Restrict", "inverse": "invoices"}, "project": {"relation": "Project", "optional": true, "onDelete": "SetNull", "inverse": "invoices"}, "issuedOn": "date=today", "dueOn": "date", "notes": "text?", "payState": {"values": ["UNPAID", "PAID", "REFUNDED"], "default": "UNPAID"}, "totalCents": {"sum": "lines.amountCents"}, "lineCount": {
+          "count": "lines"
+        }},
+        "children": ["lines"],
+        "unique": [["workspace", "number"]],
+        "invariants": [
+          {"on": ["update"], "test": {"$row.dueOn": {"gte": "$row.issuedOn"}}, "message": "An invoice falls due on or after the day it is issued"}
+        ],
+        "api": {"list": "@MANAGERS", "detail": "@MANAGERS", "create": "@MANAGERS", "update": "@MANAGERS", "delete": "OWNER"},
+        "ui": {"list": ["number", "client", "state", "payState", "totalCents", "dueOn"], "form": ["client", "project", "dueOn", "notes"], "dateField": "dueOn"}
+      },
+      {
+        "model": "InvoiceLine",
+        "label": ["description"],
+        "fields": {"invoice": {"relation": "Invoice", "onDelete": "Cascade", "inverse": "lines"}, "description": "string", "quantity": "decimal(10,2)", "unitCents": "money", "amountCents": {
+          "computed": {"round": [{"mul": ["$row.quantity", "$row.unitCents"]}]},
+          "type": "money"
+        }},
+        "invariants": [{"test": {"$row.quantity": {"gt": 0}}, "message": "A line needs a quantity above zero"}],
+        "api": {"list": "@MANAGERS", "detail": "@MANAGERS"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "inter"},
+    "brand": {"name": "Keelhouse"},
+    "auth": {"signInPage": "login", "landing": {"ADMIN": "users", "*": "tasks"}, "demoAccounts": [
+      {"label": "Manager", "email": "manager@harbor.dev", "password": "manager12345", "icon": "Briefcase", "description": "Harbor Studio: runs projects and the team"},
+      {"label": "Member", "email": "member@harbor.dev", "password": "member12345", "icon": "UserRound", "description": "In two workspaces: Harbor and Tidewater"},
+      {"label": "Guest", "email": "guest@harbor.dev", "password": "guest12345", "icon": "Eye", "description": "A client contact: shared work only"},
+      {"label": "Platform admin", "email": "admin@keelhouse.dev", "password": "admin12345", "icon": "ShieldCheck", "description": "Accounts across the platform"}
+    ]},
+    "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "app": {"layout": "console", "access": "@ANYONE", "basePath": "/app", "home": "tasks", "menu": "app"}, "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "users",
+      "menu": "admin"
+    }},
+    "navbar": {"account": {"signedOut": [{"label": "Sign in", "page": "login"}], "byRole": {}}},
+    "menus": {
+      "app": [
+        {"label": "Work", "items": [
+          {"label": "Tasks", "page": "tasks", "icon": "ListTodo"},
+          {"label": "Review", "page": "review", "icon": "PanelsLeftRight", "roles": "@MANAGERS"},
+          {"label": "Time", "page": "time", "icon": "Timer"},
+          {"label": "Projects", "page": "projects", "icon": "FolderKanban"},
+          {"label": "Invoices", "page": "invoices", "icon": "Receipt", "roles": "@MANAGERS"}
+        ]},
+        {"label": "Workspace", "items": [
+          {"label": "Team", "page": "team", "icon": "Users"},
+          {"label": "My account", "page": "account", "icon": "UserCog"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Platform", "items": [
+          {"label": "Accounts", "page": "users", "icon": "Users"},
+          {"label": "My account", "page": "admin-account", "icon": "UserCog"}
+        ]}
+      ]
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Keelhouse", "content": [
+        {"type": "hero", "heading": "Your agency's work, in one calm place", "cta": {"label": "Sign in", "page": "login"}}
+      ]},
+      {"id": "login", "surface": "site", "path": "/login", "title": "Sign in", "content": [{"type": "authForm", "mode": "signIn"}]},
+      {"id": "tasks", "surface": "app", "path": "/app", "title": "Tasks", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Tasks", "lead": "Everything the team is working on in this workspace."},
+        {"el": "div", "class": "flex flex-wrap items-center justify-end gap-2", "children": [
+          {"el": "tour", "id": "tasks", "steps": [
+            {"target": "[data-el=\"commandPalette\"]", "title": "Find anything", "text": "Press ⌘K (Ctrl+K) to jump to a task, a project or a page of this workspace."},
+            {"target": "[data-el=\"dataTable\"]", "title": "Everything the team is on", "text": "Search, filter and sort the work; change a priority in place; the ⋯ on a row moves it along."},
+            {"target": "a[href=\"/app/time\"]", "title": "Time", "text": "Start a timer on a task, then see your week here."}
+          ]},
+          {"el": "commandPalette"}
+        ]},
+        {"el": "jobProgress", "job": "tidyDone", "label": "Move finished tasks to the trash", "confirm": "Every finished task in this workspace goes to the trash (it can be restored).", "roles": "@MANAGERS"},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Task", "sort": "number:desc"},
+          "as": "t",
+          "columns": [
+            {"label": "Task", "value": "{$t.number} · {$t.title}", "sort": "number"},
+            {"label": "Project", "value": "{$t.project.name}", "hide": "md"},
+            {"label": "Priority", "value": "{$t.priority}", "edit": "priority"},
+            {"label": "Due", "value": "{date:$t.dueAt}", "sort": "dueAt", "hide": "sm"},
+            {"label": "Logged (min)", "value": "{$t.loggedMinutes}", "align": "end", "total": "sum:loggedMinutes", "hide": "lg"},
+            {"label": "Status", "status": "$t.state"}
+          ],
+          "to": {"page": "task", "params": {"id": "$t.id"}},
+          "search": true,
+          "filters": ["state", "priority"],
+          "views": true,
+          "export": true,
+          "select": true,
+          "bulk": [
+            {"label": "Start", "transition": "start"},
+            {"label": "Mark high priority", "field": "priority", "value": "HIGH"},
+            {"label": "Delete", "delete": true}
+          ],
+          "pageSize": 25,
+          "caption": "Tasks",
+          "rowActions": ["moves", "edit", "delete"]
+        }
+      ]},
+      {"id": "task", "surface": "app", "path": "/app/tasks/[id]", "title": "{$page.task.number} {$page.task.title}", "layout": "wide", "load": {"task": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.task.title}", "eyebrow": "{$page.task.number} · {$page.task.project.name}"},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]", "children": [
+          {"el": "div", "class": "grid content-start gap-6", "children": [
+            {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+              {"el": "button", "text": "Start", "action": {"transition": "taskFlow.start", "record": "$page.task"}, "class": "@action"},
+              {"el": "button", "text": "Send for review", "action": {"transition": "taskFlow.submit", "record": "$page.task"}, "class": "@action"},
+              {"el": "button", "text": "Approve", "action": {"transition": "taskFlow.approve", "record": "$page.task"}, "class": "@action"},
+              {"el": "button", "text": "Reopen", "action": {"transition": "taskFlow.reopen", "record": "$page.task"}, "class": "@action"}
+            ]},
+            {"el": "timeTracker", "entity": "TimeEntry", "record": "$page.task"},
+            {"el": "div", "class": "flex items-center gap-2 text-sm text-muted-foreground", "when": {"$page.task.assignee": {"isNull": false}}, "children": [
+              {"el": "span", "text": "Assigned to"},
+              {"el": "personCard", "variant": "chip", "person": "$page.task.assignee", "sub": "Assignee", "children": [
+                {"el": "p", "text": "Logged {$page.task.loggedMinutes} min on this task", "class": "text-muted-foreground"}
+              ]}
+            ]},
+            {"el": "div", "class": "@panel", "children": [
+              {
+                "el": "facts",
+                "record": "$page.task",
+                "fields": ["state", "priority", "dueAt", "repeat", "estimate", "loggedMinutes", "internal"],
+                "edit": true
+              }
+            ]},
+            {"el": "prose", "record": "$page.task", "field": "body"},
+            {"el": "comments", "record": "$page.task"}
+          ]},
+          {"el": "aside", "class": "grid content-start gap-4", "children": [
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "h2", "text": "Edit", "class": "mb-3 text-sm font-semibold"},
+              {"el": "form", "edit": "$page.task", "fields": ["title", "priority", "assignee", "dueAt", "repeat"], "submit": "Save"}
+            ]},
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "activityLog", "record": "$page.task", "variant": "compact", "comments": false}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "review", "surface": "app", "path": "/app/review", "title": "Review", "layout": "wide", "roles": "@MANAGERS", "load": {"task": {"entity": "Task", "by": {"id": "$query.task"}}}, "view": [
+        {"el": "pageHeader", "title": "Review", "lead": "Every task, and the one you chose beside it."},
+        {"el": "splitView", "param": "task", "record": "$page.task", "empty": "Choose a task to read it here", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Task", "sort": "number:desc"},
+            "as": "t",
+            "columns": [
+              {"label": "Task", "value": "{$t.number} · {$t.title}"},
+              {"label": "Status", "status": "$t.state"}
+            ],
+            "to": {"page": "review", "query": {"task": "$t.id"}},
+            "caption": "Tasks"
+          },
+          {"el": "div", "class": "grid gap-5", "children": [
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "p", "text": "{$page.task.number} · {$page.task.project.name}", "class": "text-xs font-semibold uppercase tracking-wider text-muted-foreground"},
+              {"el": "h2", "text": "{$page.task.title}", "class": "text-xl font-semibold"}
+            ]},
+            {"el": "facts", "record": "$page.task", "fields": ["state", "priority", "dueAt", "loggedMinutes"], "edit": true},
+            {"el": "comments", "record": "$page.task"}
+          ]}
+        ]}
+      ]},
+      {"id": "time", "surface": "app", "path": "/app/time", "title": "Time", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Time", "lead": "What you spent your week on."},
+        {"el": "timeTracker", "variant": "timesheet", "entity": "TimeEntry"}
+      ]},
+      {"id": "projects", "surface": "app", "path": "/app/projects", "title": "Projects", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Projects", "lead": "Client work in this workspace.", "actions": [
+          {"label": "Import projects", "to": "projects-import", "icon": "Upload", "variant": "outline"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Project", "sort": "name:asc"},
+          "as": "p",
+          "columns": [
+            {"label": "Project", "value": "{$p.name}", "sort": "name"},
+            {"label": "Code", "value": "{$p.code}", "sort": "code"},
+            {"label": "Client", "value": "{$p.client.name}", "hide": "sm"},
+            {"label": "Open tasks", "value": "{$p.openTasks}", "align": "end", "total": "sum:openTasks"}
+          ],
+          "search": true,
+          "export": true,
+          "caption": "Projects"
+        }
+      ]},
+      {"id": "projects-import", "surface": "app", "path": "/app/projects/import", "title": "Import projects", "layout": "narrow", "roles": "@MANAGERS", "view": [
+        {"el": "pageHeader", "title": "Import projects", "back": {"to": "projects", "label": "All projects"}},
+        {"el": "importWizard", "entity": "Project"}
+      ]},
+      {"id": "invoices", "surface": "app", "path": "/app/invoices", "title": "Invoices", "layout": "wide", "roles": "@MANAGERS", "view": [
+        {"el": "pageHeader", "title": "Invoices", "lead": "What clients owe, and what they paid.", "actions": [{"label": "New invoice", "to": "invoice-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Invoice", "sort": "number:desc"},
+          "as": "i",
+          "columns": [
+            {"label": "Invoice", "value": "{$i.number}", "sort": "number"},
+            {"label": "Client", "value": "{$i.client.name}"},
+            {"label": "Due", "value": "{date:$i.dueOn}", "sort": "dueOn", "hide": "sm"},
+            {"label": "Total", "value": "{money:$i.totalCents}", "align": "end", "total": "sum:totalCents"},
+            {"label": "Payment", "value": "{$i.payState}"},
+            {"label": "Status", "status": "$i.state"}
+          ],
+          "to": {"page": "invoice", "params": {"id": "$i.id"}},
+          "filters": ["state", "payState"],
+          "export": true,
+          "caption": "Invoices",
+          "empty": "No invoices yet"
+        }
+      ]},
+      {"id": "invoice-new", "surface": "app", "path": "/app/invoices/new", "title": "New invoice", "layout": "narrow", "roles": "@MANAGERS", "view": [
+        {"el": "pageHeader", "title": "New invoice", "back": {"to": "invoices", "label": "All invoices"}},
+        {"el": "div", "class": "rounded-2xl border border-border bg-card p-6", "children": [
+          {"el": "form", "create": "Invoice", "fields": ["client", "project", "dueOn", "notes", "lines"], "submit": "Create the invoice", "onDone": {
+            "to": {"page": "invoice", "params": {"id": "$result.id"}},
+            "toast": "Invoice {$result.number} created"
+          }}
+        ]}
+      ]},
+      {"id": "invoice", "surface": "app", "path": "/app/invoices/[id]", "title": "{$page.invoice.number}", "layout": "wide", "roles": "@MANAGERS", "load": {"invoice": {"entity": "Invoice", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "Invoice {$page.invoice.number}", "eyebrow": "{$page.invoice.client.name}", "back": {"to": "invoices", "label": "All invoices"}},
+        {"el": "div", "class": "flex flex-wrap gap-2", "children": [
+          {"el": "button", "text": "Send", "action": {"transition": "invoiceFlow.send", "record": "$page.invoice"}, "class": "@action"},
+          {"el": "button", "text": "Mark paid", "action": {"transition": "paymentFlow.markPaid", "record": "$page.invoice"}, "class": "@action"},
+          {"el": "button", "text": "Refund", "action": {"transition": "paymentFlow.refund", "record": "$page.invoice"}, "class": "@action"},
+          {"el": "button", "text": "Void", "action": {"transition": "invoiceFlow.void", "record": "$page.invoice"}, "class": "@action"}
+        ]},
+        {"el": "div", "class": "grid gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]", "children": [
+          {"el": "document", "variant": "invoice", "title": "Invoice {$page.invoice.number}", "children": [
+            {"el": "div", "class": "grid grid-cols-2 gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "text": "Bill to", "class": "text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]"},
+                {"el": "p", "text": "{$page.invoice.client.name}", "class": "font-semibold"}
+              ]},
+              {"el": "div", "class": "text-right", "children": [
+                {"el": "p", "text": "Issued {date:$page.invoice.issuedOn}"},
+                {"el": "p", "text": "Due {date:$page.invoice.dueOn}", "class": "font-semibold"}
+              ]}
+            ]},
+            {"el": "div", "class": "grid", "children": [
+              {"el": "div", "class": "grid grid-cols-[1fr_5rem_7rem_7rem] gap-3 border-b border-[#d1d5db] pb-2 text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]", "children": [
+                {"el": "span", "text": "Description"},
+                {"el": "span", "text": "Qty", "class": "text-right"},
+                {"el": "span", "text": "Unit", "class": "text-right"},
+                {"el": "span", "text": "Amount", "class": "text-right"}
+              ]},
+              {
+                "el": "each",
+                "as": "l",
+                "children": [
+                  {"el": "div", "class": "grid grid-cols-[1fr_5rem_7rem_7rem] gap-3 border-b border-[#f3f4f6] py-2", "children": [
+                    {"el": "span", "text": "{$l.description}"},
+                    {"el": "span", "text": "{decimal:$l.quantity}", "class": "text-right tabular-nums"},
+                    {"el": "span", "text": "{money:$l.unitCents}", "class": "text-right tabular-nums"},
+                    {"el": "span", "text": "{money:$l.amountCents}", "class": "text-right tabular-nums"}
+                  ]}
+                ],
+                "source": "$page.invoice.lines"
+              },
+              {"el": "div", "class": "grid grid-cols-[1fr_7rem] gap-3 pt-3 text-[15px] font-semibold", "children": [
+                {"el": "span", "text": "Total", "class": "text-right"},
+                {"el": "span", "text": "{money:$page.invoice.totalCents}", "class": "text-right tabular-nums"}
+              ]}
+            ]},
+            {"el": "p", "text": "{$page.invoice.notes}", "class": "text-[#4b5563]", "when": {"$page.invoice.notes": {"isNull": false}}}
+          ]},
+          {"el": "div", "class": "grid content-start gap-4", "children": [
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "facts", "record": "$page.invoice", "fields": ["state", "payState", "totalCents", "lineCount"]}
+            ]},
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "h2", "text": "Lines", "class": "mb-3 text-sm font-semibold"},
+              {"el": "form", "edit": "$page.invoice", "fields": ["dueOn", "notes", "lines"], "submit": "Save the invoice"}
+            ]},
+            {"el": "div", "class": "@panel", "children": [{"el": "activityLog", "record": "$page.invoice", "variant": "compact"}]}
+          ]}
+        ]}
+      ]},
+      {
+        "id": "team",
+        "surface": "app",
+        "path": "/app/team",
+        "title": "Team",
+        "view": [
+          {"el": "pageHeader", "title": "Team", "lead": "Who is in this workspace, and what each person may do."},
+          {"el": "members"}
+        ],
+        "layout": "wide"
+      },
+      {"id": "account", "surface": "app", "path": "/app/account", "title": "My account", "view": [{"el": "pageHeader", "title": "My account"}, {"el": "accountSettings"}], "layout": "wide"},
+      {
+        "id": "users",
+        "surface": "admin",
+        "path": "/admin",
+        "title": "Accounts",
+        "view": [
+          {"el": "pageHeader", "title": "Accounts", "lead": "Everyone with a Keelhouse account."},
+          {"el": "userAdmin"}
+        ],
+        "layout": "wide"
+      },
+      {
+        "id": "admin-account",
+        "surface": "admin",
+        "path": "/admin/account",
+        "title": "My account",
+        "view": [
+          {"el": "pageHeader", "title": "My account"},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices"]}
+        ],
+        "layout": "wide"
+      }
+    ],
+    "labels": {"states": {
+      "taskFlow": {"TODO": {"text": "To do", "tone": "muted"}, "DOING": {"text": "Doing", "tone": "info"}, "REVIEW": {"text": "In review", "tone": "warning"}, "DONE": {"text": "Done", "tone": "success"}},
+      "invoiceFlow": {"DRAFT": {"text": "Draft", "tone": "muted"}, "SENT": {"text": "Sent", "tone": "info"}, "VOID": {"text": "Void", "tone": "danger"}},
+      "paymentFlow": {"UNPAID": {"text": "Unpaid", "tone": "warning"}, "PAID": {"text": "Paid", "tone": "success"}, "REFUNDED": {"text": "Refunded", "tone": "muted"}}
+    }},
+    "design": {"styles": {
+      "action": "inline-flex h-9 items-center rounded-lg border border-border bg-card px-3 text-sm font-medium hover:bg-muted",
+      "panel": "rounded-2xl border border-border bg-card p-5"
+    }}
+  }
+}

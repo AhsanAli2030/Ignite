@@ -1,0 +1,114 @@
+{
+  "kind": "stateMachine",
+  "name": "jobFlow",
+  "label": "Delivery job",
+  "subject": "Job",
+  "initial": "UNASSIGNED",
+  "states": ["UNASSIGNED", "ASSIGNED", "PICKED_UP", "DELIVERED", "FAILED", "CANCELLED"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "assign",
+      "label": "Assign to driver",
+      "from": ["UNASSIGNED", "ASSIGNED"],
+      "to": "ASSIGNED",
+      "roles": "DISPATCHER",
+      "input": {"driver": {"type": "ref", "entity": "Driver", "required": true, "label": "Driver"}},
+      "effects": [
+        {"find": "Driver", "id": "$input.driver", "as": "d", "require": true},
+        {"assert": {"$d.onShift": true}, "message": "That driver is not on shift."},
+        {"set": {"driver": "$input.driver"}}
+      ],
+      "ui": {"successToast": "Job assigned."},
+      "implements": ["R7", "R8"]
+    },
+    {"action": "pickUp", "label": "Mark picked up", "from": "ASSIGNED", "to": "PICKED_UP", "roles": "DRIVER", "effects": [{"set": {"atRisk": false, "pickedUpAt": "$now"}}], "ui": {"successToast": "Picked up."}, "implements": ["R11"]},
+    {"action": "deliver", "label": "Mark delivered", "from": "PICKED_UP", "to": "DELIVERED", "roles": "DRIVER", "pre": {"requireFields": ["proofPhoto"]}, "effects": [{"set": {"deliveredAt": "$now"}}], "ui": {"successToast": "Delivered."}, "implements": ["R1", "R11"]},
+    {
+      "action": "fail",
+      "label": "Could not deliver",
+      "from": "PICKED_UP",
+      "to": "FAILED",
+      "roles": "DRIVER|DISPATCHER",
+      "pre": {"requireNote": "Why could it not be delivered?"},
+      "effects": [
+        {"set": {"failureNote": "$note", "failedAt": "$now"}},
+        {"notify": {
+          "to": {"roles": ["DISPATCHER"]},
+          "title": "Delivery failed: {reference}",
+          "body": "{$note}",
+          "kind": "alerts"
+        }}
+      ],
+      "ui": {"danger": true, "noteLabel": "Reason"},
+      "implements": ["R12", "R13", "R20"]
+    },
+    {
+      "action": "reassign",
+      "label": "Reassign to driver",
+      "from": ["PICKED_UP", "FAILED"],
+      "to": "ASSIGNED",
+      "roles": "DISPATCHER",
+      "input": {"driver": {"type": "ref", "entity": "Driver", "required": true, "label": "New driver"}, "reason": {"type": "text", "label": "Reason (optional)"}},
+      "pre": {"where": [{"test": {"$input.driver": {"ne": "$row.driver"}}, "message": "Choose a different driver."}]},
+      "effects": [
+        {"find": "Driver", "id": "$input.driver", "as": "d", "require": true},
+        {"assert": {"$d.onShift": true}, "message": "That driver is not on shift."},
+        {"set": {"driver": "$input.driver", "failureNote": null, "reassignNote": "$input.reason"}}
+      ],
+      "ui": {"successToast": "Job reassigned."},
+      "implements": ["R7", "R14"]
+    },
+    {"action": "cancel", "label": "Cancel job", "from": ["UNASSIGNED", "ASSIGNED", "FAILED"], "to": "CANCELLED", "roles": "DISPATCHER", "pre": {"requireNote": "Why is it cancelled?"}, "effects": [{"set": {"atRisk": false, "cancelledAt": "$now", "cancelReason": "$note"}}], "ui": {"confirm": "Cancel this job?", "danger": true}, "implements": ["R16"]}
+  ],
+  "procedures": [
+    {
+      "name": "createJob",
+      "label": "New job",
+      "roles": "DISPATCHER",
+      "input": {"customer": {"type": "ref", "entity": "Customer", "required": true, "label": "Customer"}, "pickupAddress": {"type": "string", "label": "Pickup address (defaults to the customer's usual)"}, "pickupLat": {"type": "int"}, "pickupLng": {"type": "int"}, "dropoffAddress": {"type": "string", "required": true, "label": "Drop-off address"}, "recipientName": {"type": "string", "required": true, "label": "Recipient"}, "recipientPhone": {"type": "string", "label": "Recipient phone"}, "parcelNotes": {"type": "text", "label": "Note"}, "priority": {"type": "enumOf", "of": "Job.priority", "required": true, "label": "Priority"}, "deliverBy": {"type": "datetime", "required": true, "label": "Deliver by"}, "price": {"type": "money", "min": 0, "label": "Price"}},
+      "pre": {"where": [
+        {"test": {"$input.deliverBy": {"gt": "$now"}}, "message": "The deliver-by time can't be in the past.", "status": 400}
+      ]},
+      "steps": [
+        {"find": "Customer", "id": "$input.customer", "as": "c", "require": true},
+        {
+          "assert": {"any": [
+            {"$input.pickupAddress": {"isNull": false}},
+            {"$c.defaultPickupAddress": {"isNull": false}}
+          ]},
+          "message": "A pickup address is needed.",
+          "status": 400
+        },
+        {
+          "create": "Job",
+          "data": {"customer": "$input.customer", "pickupAddress": {"coalesce": ["$input.pickupAddress", "$c.defaultPickupAddress"]}, "pickupLat": "$input.pickupLat", "pickupLng": "$input.pickupLng", "dropoffAddress": "$input.dropoffAddress", "recipientName": "$input.recipientName", "recipientPhone": "$input.recipientPhone", "parcelNotes": "$input.parcelNotes", "priority": "$input.priority", "deliverBy": "$input.deliverBy", "price": "$input.price"},
+          "as": "j"
+        }
+      ],
+      "returns": {"id": "$j.id", "message": {"fmt": "Job {$j.reference} created."}},
+      "implements": ["R2", "R3", "R5", "R6"]
+    },
+    {
+      "name": "reportPosition",
+      "label": "Report position",
+      "roles": "DRIVER",
+      "input": {"lat": {"type": "int", "required": true}, "lng": {"type": "int", "required": true}},
+      "steps": [
+        {"find": "Driver", "where": {"user": "$actor.id"}, "as": "d", "require": true, "message": "No driver profile."},
+        {
+          "update": "Driver",
+          "where": {"id": "$d.id"},
+          "set": {"lastLat": "$input.lat", "lastLng": "$input.lng", "latE6": "$input.lat", "lngE6": "$input.lng", "lastSeenAt": "$now"},
+          "require": true,
+          "message": "No driver profile."
+        }
+      ],
+      "implements": ["R23"]
+    },
+    {"name": "toggleShift", "label": "Start or end shift", "roles": "DRIVER", "input": {"onShift": {"type": "boolean"}}, "steps": [
+      {"find": "Driver", "where": {"user": "$actor.id"}, "as": "d", "require": true, "message": "No driver profile."},
+      {"update": "Driver", "where": {"id": "$d.id"}, "set": {"onShift": "$input.onShift"}, "require": true, "message": "No driver profile."}
+    ]}
+  ]
+}

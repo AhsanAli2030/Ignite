@@ -29,6 +29,62 @@ const NAME_RE = /^[a-z][a-z0-9-]*$/;
 
 /** Dirs/files never copied into a project: dependencies, build output, and
  *  the real app's own env (projects get freshly written env files). */
+/** What the app kit needs beyond the base project: the pieces from Studio's kit animate with it. */
+export const WEB_PACKAGES: Record<string, string> = { motion: '^12.23.0' };
+
+/** A project made before the kit needed these gets them when it is next generated. */
+export async function ensureWebPackages(root: string): Promise<void> {
+  const file = join(root, 'web', 'package.json');
+  const deps = (JSON.parse(readFileSync(file, 'utf8')) as { dependencies?: Record<string, string> }).dependencies ?? {};
+  if (Object.keys(WEB_PACKAGES).every((p) => deps[p])) return;
+  patchJson(file, (json) => { Object.assign((json.dependencies ??= {}) as Record<string, string>, WEB_PACKAGES); });
+  console.log('  deps:    bun install (the kit needs a package this project lacks) …');
+  await execa('bun', ['install'], { cwd: REPO, stdio: 'inherit' });
+}
+
+/**
+ * The API packages the app's engines need (rich text's sanitiser, markdown …: src/app/engines.ts). Packages modctl
+ * added are listed under `codecraft.kitPackages`, so one the spec no longer needs is removed, and nothing else is.
+ * Returns true when package.json changed (an install ran).
+ */
+export async function ensureApiPackages(root: string, wanted: { deps: Record<string, string>; devDeps: Record<string, string> }): Promise<boolean> {
+  return ensureKitPackages(root, 'api', wanted);
+}
+
+/** The web side's engine packages (the rich text editor …), the same way. */
+export async function ensureEnginePackages(root: string, deps: Record<string, string>): Promise<boolean> {
+  return ensureKitPackages(root, 'web', { deps, devDeps: {} });
+}
+
+async function ensureKitPackages(root: string, side: 'api' | 'web', wanted: { deps: Record<string, string>; devDeps: Record<string, string> }): Promise<boolean> {
+  const file = join(root, side, 'package.json');
+  const json = JSON.parse(readFileSync(file, 'utf8')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; codecraft?: { kitPackages?: string[] } };
+  const deps = json.dependencies ?? {};
+  const devDeps = json.devDependencies ?? {};
+  const ours = new Set(json.codecraft?.kitPackages ?? []);
+  const want = new Set([...Object.keys(wanted.deps), ...Object.keys(wanted.devDeps)]);
+  const missing = [...Object.entries(wanted.deps)].filter(([n]) => !deps[n]).length + [...Object.entries(wanted.devDeps)].filter(([n]) => !devDeps[n]).length;
+  const stale = [...ours].filter((n) => !want.has(n));
+  if (!missing && !stale.length) return false;
+  patchJson(file, (j) => {
+    const d = ((j.dependencies ??= {}) as Record<string, string>);
+    const dd = ((j.devDependencies ??= {}) as Record<string, string>);
+    for (const n of stale) {
+      delete d[n];
+      delete dd[n];
+    }
+    for (const [n, v] of Object.entries(wanted.deps)) if (!d[n]) d[n] = v;
+    for (const [n, v] of Object.entries(wanted.devDeps)) if (!dd[n]) dd[n] = v;
+    const cc = ((j.codecraft ??= {}) as { kitPackages?: string[] });
+    cc.kitPackages = [...want].sort();
+    if (!cc.kitPackages.length) delete cc.kitPackages;
+    if (!Object.keys(cc).length) delete j.codecraft;
+  });
+  console.log(`  deps:    bun install (${side} engines: ${[...want].join(', ') || 'none'}${stale.length ? `; removed ${stale.join(', ')}` : ''}) …`);
+  await execa('bun', ['install'], { cwd: REPO, stdio: 'inherit' });
+  return true;
+}
+
 const COPY_EXCLUDE = new Set(['node_modules', '.next', 'dist', '.turbo', '.env', '.env.local']);
 
 function patchJson(path: string, patch: (json: Record<string, unknown>) => void): void {
@@ -127,6 +183,7 @@ export async function createProjectShell(
 
   // ── 4. Identity: unique workspace names + per-project web port ─────────────
   patchJson(join(root, 'web', 'package.json'), (json) => {
+    Object.assign((json.dependencies ??= {}) as Record<string, string>, WEB_PACKAGES);
     json.name = `${name}-web`;
     (json.scripts as Record<string, string>).dev = `next dev -p ${opts.webPort}`;
   });

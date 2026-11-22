@@ -1,0 +1,763 @@
+{
+  "version": 2,
+  "app": {
+    "name": "pawfectgroom",
+    "title": "Pawfect Groom",
+    "description": "Online booking for a dog grooming salon: customers add their dogs and book a groom with a deposit, groomers run their day, the owner sets prices and oversees.",
+    "currency": "USD",
+    "locale": "en-US",
+    "timezone": "America/New_York",
+    "dev": {
+      "webPort": 5724,
+      "apiPort": 5725
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "OWNER",
+        "label": "Owner",
+        "staff": true,
+        "description": "Runs the salon: sets services and prices, manages groomers, sees every booking and deposit."
+      },
+      {
+        "name": "GROOMER",
+        "label": "Groomer",
+        "staff": true,
+        "description": "Sees their own day and marks each groom as started and finished."
+      },
+      {
+        "name": "CUSTOMER",
+        "label": "Customer",
+        "staff": false,
+        "description": "A dog owner who signs up, adds their dogs and books and pays a deposit for grooms."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "CUSTOMER",
+        "principal": "CustomerProfile",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Dog",
+            "via": "owner"
+          },
+          {
+            "entity": "Booking",
+            "via": "customer"
+          },
+          {
+            "entity": "Payment",
+            "via": "customer"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "reference": "string!unique",
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone",
+          "notes": {
+            "type": "text?",
+            "see": "OWNER|GROOMER",
+            "edit": "OWNER"
+          }
+        },
+        "label": [
+          "fullName"
+        ],
+        "system": [
+          "reference"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "CUS-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|GROOMER|CUSTOMER",
+          "detail": "OWNER|GROOMER|CUSTOMER",
+          "create": "OWNER|GROOMER",
+          "update": "OWNER|GROOMER|CUSTOMER",
+          "delete": "OWNER|GROOMER"
+        }
+      },
+      {
+        "model": "Dog",
+        "fields": {
+          "reference": "string!unique",
+          "owner": {
+            "relation": "CustomerProfile",
+            "onDelete": "Cascade",
+            "inverse": "dogs"
+          },
+          "name": "string",
+          "breed": "string",
+          "size": {
+            "values": [
+              "SMALL",
+              "MEDIUM",
+              "LARGE",
+              "GIANT"
+            ]
+          },
+          "coat": {
+            "values": [
+              "SHORT",
+              "MEDIUM",
+              "LONG",
+              "CURLY",
+              "DOUBLE"
+            ],
+            "optional": true
+          },
+          "birthDate": "date?",
+          "careNotes": "text?",
+          "photo": "image?"
+        },
+        "label": [
+          "name"
+        ],
+        "system": [
+          "reference"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "DOG-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|GROOMER|CUSTOMER",
+          "detail": "OWNER|GROOMER|CUSTOMER",
+          "create": "CUSTOMER",
+          "update": "CUSTOMER",
+          "delete": "CUSTOMER"
+        }
+      },
+      {
+        "model": "Service",
+        "fields": {
+          "name": "string!unique",
+          "description": "text?",
+          "price": "money",
+          "durationMinutes": "int=60",
+          "active": "boolean=true"
+        },
+        "label": [
+          "name"
+        ],
+        "api": {
+          "list": "OWNER|GROOMER|CUSTOMER",
+          "detail": "OWNER|GROOMER|CUSTOMER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "Groomer",
+        "fields": {
+          "displayName": "string!unique",
+          "email": {
+            "type": "email",
+            "see": "OWNER"
+          },
+          "bio": "text?",
+          "photo": "image?",
+          "active": "boolean=true",
+          "lastBookingAt": "datetime?"
+        },
+        "label": [
+          "displayName"
+        ],
+        "api": {
+          "list": "OWNER|GROOMER|CUSTOMER",
+          "detail": "OWNER|GROOMER|CUSTOMER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        },
+        "system": [
+          "lastBookingAt"
+        ]
+      },
+      {
+        "model": "Booking",
+        "fields": {
+          "reference": "string!unique",
+          "customer": {
+            "relation": "CustomerProfile",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "dog": {
+            "relation": "Dog",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "service": {
+            "relation": "Service",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "groomer": {
+            "relation": "Groomer",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "startsAt": "datetime",
+          "durationMinutes": "int=0",
+          "endsAt": {
+            "computed": {
+              "shift": [
+                "$row.startsAt",
+                {
+                  "minutes": "$row.durationMinutes"
+                }
+              ]
+            },
+            "type": "datetime"
+          },
+          "price": "money?",
+          "depositAmount": {
+            "computed": "($row.price * 25) / 100",
+            "type": "money"
+          },
+          "notes": "text?",
+          "beforePhoto": {
+            "type": "image?",
+            "edit": "GROOMER|OWNER"
+          },
+          "afterPhoto": {
+            "type": "image?",
+            "edit": "GROOMER|OWNER"
+          },
+          "startedAt": "datetime?",
+          "finishedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "noShowAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "label": [
+          "reference"
+        ],
+        "system": [
+          "reference",
+          "durationMinutes",
+          "price",
+          "startedAt",
+          "finishedAt",
+          "cancelledAt",
+          "noShowAt",
+          "stateNote"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "BKG-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|GROOMER|CUSTOMER",
+          "detail": "OWNER|GROOMER|CUSTOMER",
+          "create": "CUSTOMER",
+          "update": "CUSTOMER",
+          "delete": "CUSTOMER"
+        },
+        "hooks": {
+          "onCreate": [
+            {
+              "if": {
+                "$row.state": [
+                  "CONFIRMED",
+                  "IN_PROGRESS"
+                ]
+              },
+              "then": [
+                {
+                  "update": "Groomer",
+                  "where": {
+                    "id": "$row.groomer"
+                  },
+                  "set": {
+                    "lastBookingAt": "$now"
+                  },
+                  "require": true,
+                  "message": "That no longer exists."
+                },
+                {
+                  "find": "Booking",
+                  "where": {
+                    "groomer": "$row.groomer",
+                    "id": {
+                      "ne": "$row.id"
+                    },
+                    "state": [
+                      "CONFIRMED",
+                      "IN_PROGRESS"
+                    ],
+                    "startsAt": {
+                      "lt": "$row.endsAt"
+                    },
+                    "endsAt": {
+                      "gt": "$row.startsAt"
+                    }
+                  },
+                  "require": false,
+                  "as": "clash"
+                },
+                {
+                  "assert": {
+                    "$clash": {
+                      "isNull": true
+                    }
+                  },
+                  "message": "That groomer is already booked at that time.",
+                  "status": 409
+                }
+              ]
+            }
+          ],
+          "onUpdate": [
+            {
+              "if": {
+                "$row.state": [
+                  "CONFIRMED",
+                  "IN_PROGRESS"
+                ]
+              },
+              "then": [
+                {
+                  "update": "Groomer",
+                  "where": {
+                    "id": "$row.groomer"
+                  },
+                  "set": {
+                    "lastBookingAt": "$now"
+                  },
+                  "require": true,
+                  "message": "That no longer exists."
+                },
+                {
+                  "find": "Booking",
+                  "where": {
+                    "groomer": "$row.groomer",
+                    "id": {
+                      "ne": "$row.id"
+                    },
+                    "state": [
+                      "CONFIRMED",
+                      "IN_PROGRESS"
+                    ],
+                    "startsAt": {
+                      "lt": "$row.endsAt"
+                    },
+                    "endsAt": {
+                      "gt": "$row.startsAt"
+                    }
+                  },
+                  "require": false,
+                  "as": "clash"
+                },
+                {
+                  "assert": {
+                    "$clash": {
+                      "isNull": true
+                    }
+                  },
+                  "message": "That groomer is already booked at that time.",
+                  "status": 409
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "model": "Payment",
+        "fields": {
+          "reference": "string!unique",
+          "booking": {
+            "relation": "Booking",
+            "onDelete": "Cascade",
+            "inverse": "payments"
+          },
+          "customer": {
+            "relation": "CustomerProfile",
+            "onDelete": "Restrict",
+            "inverse": "payments"
+          },
+          "amount": "money=0",
+          "paidAt": "datetime=now",
+          "refundedAt": "datetime?",
+          "keptAt": "datetime?"
+        },
+        "label": [
+          "reference"
+        ],
+        "system": [
+          "reference",
+          "amount",
+          "paidAt",
+          "refundedAt",
+          "keptAt"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "PAY-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "OWNER|CUSTOMER",
+          "detail": "OWNER|CUSTOMER"
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "CUSTOMER",
+      "invite": {
+        "by": "OWNER",
+        "roles": "GROOMER|OWNER"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "OWNER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "font": "hanken-grotesk",
+      "mode": "light",
+      "preset": "default",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "Pawfect Groom",
+      "tagline": "Fresh cuts, happy tails",
+      "logoIcon": "PawPrint"
+    },
+    "design": {
+      "page": {
+        "wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16",
+        "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"
+      },
+      "shape": {
+        "buttons": "rounded",
+        "corners": "rounded",
+        "shadows": "none",
+        "radius": "md"
+      },
+      "colors": {
+        "card": "#F6F0E3",
+        "dark": {
+          "card": "#24271F",
+          "muted": "#2E3128",
+          "accent": "#6FCB9B",
+          "border": "#43463A",
+          "primary": "#86D0A8",
+          "background": "#1B1D17",
+          "foreground": "#EEEBDF",
+          "mutedForeground": "#B9B6A6",
+          "primaryForeground": "#10200F"
+        },
+        "muted": "#DDD0B8",
+        "accent": "#217A53",
+        "border": "#C7B79A",
+        "primary": "#12573F",
+        "background": "#EAE0CE",
+        "foreground": "#262218",
+        "mutedForeground": "#554B38",
+        "primaryForeground": "#FFFFFF"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "header": {
+        "logo": "wordmark",
+        "layout": "classic"
+      },
+      "styles": {
+        "tagPill": "inline-flex items-center border border-border bg-muted rounded-full px-3 text-sm text-foreground",
+        "ruledRow": "flex items-center justify-between gap-4 border-b border-border py-4",
+        "stepBand": "border-t border-border py-10 grid gap-6 md:grid-cols-[96px_1fr]",
+        "bigAction": "bg-primary text-primary-foreground border border-primary px-6 py-4 font-medium",
+        "collarTag": "bg-card border border-dashed border-border rounded-2xl p-5",
+        "mutedNote": "text-sm text-muted-foreground",
+        "tabActive": "shadow-[inset_0_-3px_0_0_var(--ds-accent)]",
+        "figureLine": "text-4xl text-foreground",
+        "labelPlate": "text-xs uppercase tracking-[0.12em] text-muted-foreground",
+        "outlinedBox": "bg-card border border-border rounded-lg p-5",
+        "quietAction": "bg-card text-foreground border border-border px-6 py-4 font-medium hover:bg-muted",
+        "sectionRule": "border-t border-dashed border-border pt-8 mt-12",
+        "tabUnderline": "px-4 py-3 font-medium text-foreground",
+        "tightHeadline": "text-display leading-[0.95] text-foreground"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "spacing": "comfortable",
+      "elements": {
+        "card": {
+          "parts": {
+            "root": "bg-card border border-border",
+            "title": "text-foreground"
+          },
+          "variant": "poster"
+        },
+        "tabs": {
+          "parts": {
+            "tab": "text-foreground font-medium data-[state=selected]:shadow-[inset_0_-4px_0_0_var(--ds-accent)] hover:shadow-[inset_0_-4px_0_0_var(--border)]"
+          },
+          "variant": "underline"
+        },
+        "board": {
+          "parts": {
+            "card": "bg-card border border-border",
+            "column": "bg-muted border border-border"
+          },
+          "variant": "columns"
+        },
+        "brand": {
+          "parts": {
+            "wordmark": "font-medium tracking-tight text-foreground"
+          },
+          "variant": "name"
+        },
+        "chart": {
+          "parts": {
+            "bar": "fill-primary",
+            "title": "text-foreground"
+          },
+          "variant": "kpi"
+        },
+        "gantt": {
+          "parts": {
+            "bar": "bg-primary",
+            "group": "bg-muted text-foreground"
+          },
+          "variant": "roadmap"
+        },
+        "status": {
+          "parts": {
+            "root": "border border-border bg-card text-foreground"
+          },
+          "variant": "pill"
+        },
+        "figures": {
+          "parts": {
+            "label": "text-xs uppercase tracking-wide text-muted-foreground",
+            "value": "font-medium text-foreground"
+          },
+          "variant": "ruled"
+        },
+        "gallery": {
+          "parts": {
+            "tile": "border border-border",
+            "caption": "text-muted-foreground"
+          },
+          "variant": "carousel"
+        },
+        "calendar": {
+          "parts": {
+            "day": "border border-border bg-card",
+            "header": "text-foreground"
+          },
+          "variant": "grid"
+        },
+        "navLinks": {
+          "parts": {
+            "link": "text-foreground font-medium hover:text-muted-foreground"
+          },
+          "variant": "plain"
+        },
+        "schedule": {
+          "parts": {
+            "event": "bg-primary text-primary-foreground",
+            "laneHead": "text-foreground border-b border-border"
+          },
+          "variant": "grid"
+        },
+        "dataTable": {
+          "parts": {
+            "row": "border-b border-border hover:bg-muted",
+            "head": "text-xs uppercase tracking-wide text-muted-foreground border-b border-border"
+          },
+          "variant": "rows"
+        },
+        "pageHeader": {
+          "parts": {
+            "lead": "text-muted-foreground",
+            "title": "text-foreground"
+          },
+          "variant": "standard"
+        },
+        "slotPicker": {
+          "parts": {
+            "slot": "border border-border bg-card hover:bg-muted",
+            "confirm": "bg-primary text-primary-foreground"
+          },
+          "variant": "grid"
+        },
+        "accountMenu": {
+          "face": "rounded",
+          "panel": "sheet",
+          "variant": "face",
+          "signedOut": "links"
+        },
+        "notificationCenter": {
+          "parts": {
+            "item": "border-b border-border",
+            "unreadDot": "bg-primary"
+          },
+          "variant": "split"
+        }
+      },
+      "sections": {
+        "align": "left"
+      },
+      "typography": {
+        "body": "hanken-grotesk",
+        "labels": "normal",
+        "heading": "dm-serif",
+        "headingCase": "normal",
+        "headingWeight": 400,
+        "headingTracking": "normal"
+      },
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "views": {
+      "collarTag": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {
+              "r": 30,
+              "cx": 48,
+              "cy": 54,
+              "fill": "none",
+              "kind": "circle",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "r": 22,
+              "cx": 48,
+              "cy": 54,
+              "fill": "none",
+              "kind": "circle",
+              "stroke": "border",
+              "strokeWidth": 2,
+              "strokeDasharray": "4 4"
+            },
+            {
+              "r": 7,
+              "cx": 48,
+              "cy": 14,
+              "fill": "none",
+              "kind": "circle",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "r": 8,
+              "cx": 48,
+              "cy": 54,
+              "fill": "primary",
+              "kind": "circle"
+            }
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "combTeeth": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {
+              "x1": 6,
+              "x2": 90,
+              "y1": 30,
+              "y2": 30,
+              "kind": "line",
+              "round": true,
+              "stroke": "foreground",
+              "strokeWidth": 4
+            },
+            {
+              "x1": 14,
+              "x2": 14,
+              "y1": 30,
+              "y2": 62,
+              "kind": "line",
+              "round": true,
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "x1": 30,
+              "x2": 30,
+              "y1": 30,
+              "y2": 62,
+              "kind": "line",
+              "round": true,
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "x1": 46,
+              "x2": 46,
+              "y1": 30,
+              "y2": 62,
+              "kind": "line",
+              "round": true,
+              "stroke": "mark",
+              "strokeWidth": 3
+            },
+            {
+              "x1": 62,
+              "x2": 62,
+              "y1": 30,
+              "y2": 62,
+              "kind": "line",
+              "round": true,
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "x1": 78,
+              "x2": 78,
+              "y1": 30,
+              "y2": 62,
+              "kind": "line",
+              "round": true,
+              "stroke": "foreground",
+              "strokeWidth": 3
+            }
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ]
+    },
+    "console": false
+  }
+}

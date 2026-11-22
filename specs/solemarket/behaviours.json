@@ -1,0 +1,160 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Payment is by card at checkout only; there is no pay-on-delivery option, and an order cannot be shipped until it has been paid.", "kind": "validation", "mechanism": "workflow", "why": "The order lifecycle only allows Mark shipped from PAID; Pay by card is the only way out of PLACED besides cancelling. The payment is recorded, not processed."},
+    {"id": "R2", "text": "A size with zero pairs in stock cannot be added to the basket or ordered; checkout is blocked for sold-out sizes.", "kind": "validation", "mechanism": "workflow", "why": "Checked when adding to the basket and again when placing the order."},
+    {"id": "R3", "text": "A customer cannot order more pairs of a size than are in stock for that size.", "kind": "validation", "mechanism": "workflow", "why": "Without it stock would go negative when the order is paid."},
+    {"id": "R4", "text": "When an order is paid, the stock for each shoe and size on it goes down by the quantity ordered; if a size no longer has enough stock the payment is refused.", "kind": "automation", "mechanism": "workflow", "why": "Stock is held only once money is taken, so it is re-checked at payment."},
+    {"id": "R5", "text": "When a paid order is cancelled, the stock for every shoe and size on it goes back up by the quantity ordered.", "kind": "automation", "mechanism": "workflow", "why": "Hook on the Cancel and refund move."},
+    {"id": "R6", "text": "An order cannot be marked shipped without a tracking number.", "kind": "validation", "mechanism": "workflow", "why": "Guard on the Mark shipped move."},
+    {"id": "R7", "text": "A return can only be requested for a delivered order, within 30 days (720 hours) of its delivery time.", "kind": "validation", "mechanism": "workflow", "why": "Checked when the return request is created, against the order's status and Delivered at."},
+    {"id": "R8", "text": "Returns are for unworn shoes only; the owner rejects a return for worn shoes, and rejecting a return needs a note saying why.", "kind": "validation", "mechanism": "workflow", "why": "Whether shoes are worn is the owner's judgement; the Reject move needs a note."},
+    {"id": "R9", "text": "Returns are refund only; there are no exchanges, so a return ends as either Refunded or Rejected.", "kind": "validation", "mechanism": "workflow", "why": "The return lifecycle has no exchange state or move."},
+    {"id": "R10", "text": "When a return is marked refunded, the stock for each shoe and size on the order goes back up by the quantity returned.", "kind": "automation", "mechanism": "workflow", "why": "Hook on the Refund customer move."},
+    {"id": "R11", "text": "Only the owner can cancel a paid order; it is the whole order or nothing (no partial refunds), it needs a note explaining why, and the refund recorded is the full order total.", "kind": "permission", "mechanism": "workflow", "why": "Cancel and refund move is owner-only with needsNote; a hook records the refund."},
+    {"id": "R12", "text": "An unpaid order can be cancelled by the owner or by the customer who placed it; nothing was charged and stock does not change.", "kind": "permission", "mechanism": "workflow", "why": "Cancel move from PLACED for owner and customer."},
+    {"id": "R13", "text": "An order still unpaid 1 hour after it was placed is cancelled automatically; nothing was charged and no stock changes.", "kind": "automation", "mechanism": "workflow", "why": "A scheduled sweep runs the Auto-cancel unpaid move on PLACED orders older than 60 minutes."},
+    {"id": "R14", "text": "Shipping is a flat $5.00, and free when the items subtotal is over $75.00 (exactly $75.00 still pays shipping).", "kind": "computation", "mechanism": "workflow", "why": "Worked out when the order is placed and stored on the order."},
+    {"id": "R15", "text": "Order total = items subtotal + shipping fee, where the items subtotal is the sum of unit price × quantity over the order's items.", "kind": "computation", "mechanism": "workflow", "why": "Worked out when the order is placed and stored on the order."},
+    {"id": "R16", "text": "Each order item keeps the shoe's price at the moment the order was placed; changing a shoe's price later does not change existing orders.", "kind": "automation", "mechanism": "workflow", "why": "Unit price is copied onto the order item at checkout."},
+    {"id": "R17", "text": "Customers see and act on only their own orders and return requests.", "kind": "permission", "mechanism": "capability", "why": "Orders and return requests are owned by the customer."},
+    {"id": "R18", "text": "Only the owner can add or edit shoes and stock, see all customers, and mark orders shipped or delivered or handle returns.", "kind": "permission", "mechanism": "capability", "why": "Role permissions."},
+    {"id": "R19", "text": "A shoe not marked Visible in shop does not appear in the storefront and cannot be added to the basket.", "kind": "validation", "mechanism": "workflow", "why": "Storefront filters on active; basket add checks it."},
+    {"id": "R20", "text": "Stock quantity cannot be below zero, and each shoe has at most one stock row per size.", "kind": "validation", "mechanism": "capability", "why": "Field minimum and a unique shoe+size constraint."},
+    {"id": "R21", "text": "An order needs at least one item, every item quantity is at least 1, and a shipping address is required.", "kind": "validation", "mechanism": "capability", "why": "Required fields and minimums; checkout blocks an empty basket."},
+    {"id": "R22", "text": "An order can have only one open return at a time; a new request is refused while another for the same order is Requested, Approved or Received, or after one was Refunded.", "kind": "validation", "mechanism": "workflow", "why": "Checked when the return request is created."},
+    {"id": "R23", "text": "A return's refund amount starts as the order's items subtotal (shipping is not refunded) and can never be more than the order total.", "kind": "validation", "mechanism": "workflow", "why": "Set when the return is approved; checked when refunded."},
+    {"id": "R24", "text": "Placed at is recorded when an order is placed, Requested at when a return is requested, and Delivered at when the owner marks the order delivered.", "kind": "automation", "mechanism": "workflow", "why": "Timestamps set by the lifecycle moves."},
+    {"id": "R25", "text": "The owner gets an in-app notification when a paid order comes in, when a return is requested, and when a size's stock drops to 2 pairs or fewer.", "kind": "automation", "mechanism": "workflow", "why": "Hooks on Pay, return creation and stock reduction; in-app only."},
+    {"id": "R26", "text": "The customer gets an in-app notification when their order is shipped (showing the tracking number), when their return is refunded, and when their paid order is cancelled and refunded.", "kind": "automation", "mechanism": "workflow", "why": "Hooks on Ship, Refund and Cancel and refund; in-app only."},
+    {"id": "R27", "text": "The owner sees a weekly sales summary: total sales, number of orders, best-selling shoes, best-selling sizes and return rate; sales count paid orders that were not cancelled.", "kind": "computation", "mechanism": "workflow", "why": "Owner-only report over the week's orders."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Order line amount", "formula": "unitPrice * quantity", "examples": [
+      {"given": {"unitPrice": 4000, "quantity": 2}, "expect": 8000},
+      {"given": {"unitPrice": 7500, "quantity": 1}, "expect": 7500}
+    ]},
+    {"id": "K2", "name": "Shipping fee", "formula": "500 * (1 - min(1, max(0, itemsSubtotal - 7500)))", "examples": [
+      {"given": {"itemsSubtotal": 7500}, "expect": 500},
+      {"given": {"itemsSubtotal": 7501}, "expect": 0},
+      {"given": {"itemsSubtotal": 6000}, "expect": 500},
+      {"given": {"itemsSubtotal": 12000}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Order total", "formula": "itemsSubtotal + shippingFee", "examples": [
+      {"given": {"itemsSubtotal": 7500, "shippingFee": 500}, "expect": 8000},
+      {"given": {"itemsSubtotal": 8000, "shippingFee": 0}, "expect": 8000},
+      {"given": {"itemsSubtotal": 6000, "shippingFee": 500}, "expect": 6500}
+    ]},
+    {"id": "K4", "name": "Stock after payment", "formula": "stockBefore - quantityOrdered", "examples": [
+      {"given": {"stockBefore": 5, "quantityOrdered": 2}, "expect": 3},
+      {"given": {"stockBefore": 1, "quantityOrdered": 1}, "expect": 0}
+    ]},
+    {"id": "K5", "name": "Stock after cancel or refund", "formula": "stockBefore + quantityReturned", "examples": [
+      {"given": {"stockBefore": 3, "quantityReturned": 2}, "expect": 5},
+      {"given": {"stockBefore": 0, "quantityReturned": 1}, "expect": 1}
+    ]},
+    {"id": "K6", "name": "Return window hours left", "formula": "max(0, 720 - hoursSinceDelivery)", "examples": [
+      {"given": {"hoursSinceDelivery": 240}, "expect": 480},
+      {"given": {"hoursSinceDelivery": 720}, "expect": 0},
+      {"given": {"hoursSinceDelivery": 745}, "expect": 0}
+    ]},
+    {"id": "K7", "name": "Default return refund amount", "formula": "min(itemsSubtotal, orderTotal)", "examples": [
+      {"given": {"itemsSubtotal": 6000, "orderTotal": 6500}, "expect": 6000},
+      {"given": {"itemsSubtotal": 8000, "orderTotal": 8000}, "expect": 8000}
+    ]},
+    {"id": "K8", "name": "Weekly return rate (%)", "formula": "round(returnRequests * 100 / max(1, paidOrders))", "examples": [
+      {"given": {"returnRequests": 2, "paidOrders": 40}, "expect": 5},
+      {"given": {"returnRequests": 0, "paidOrders": 0}, "expect": 0},
+      {"given": {"returnRequests": 1, "paidOrders": 3}, "expect": 33}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "customer",
+      "title": "Buy shoes",
+      "steps": ["Browse the shop and filter by size and category", "Open a shoe and pick a size that is in stock", "Add it to the basket with a quantity", "Check out with a shipping address", "Pay by card"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C26", "C27", "C28"]
+    },
+    {
+      "id": "J2",
+      "role": "customer",
+      "title": "Follow and cancel my orders",
+      "steps": ["Open my orders", "Open an order to see its items, sizes, status and tracking number", "Cancel it while it is still unpaid"],
+      "cases": ["C19", "C20", "C21", "C22"]
+    },
+    {
+      "id": "J3",
+      "role": "customer",
+      "title": "Return shoes that don't fit",
+      "steps": ["Open a delivered order", "Request a return with a reason and note", "Follow the return until it is refunded or rejected"],
+      "cases": ["C12", "C13", "C14", "C15", "C18", "C31"]
+    },
+    {
+      "id": "J4",
+      "role": "owner",
+      "title": "Ship paid orders",
+      "steps": ["See new paid orders on the dashboard", "Open an order and enter the tracking number", "Mark it shipped", "Mark it delivered when it arrives"],
+      "cases": ["C9", "C10", "C11", "C30"]
+    },
+    {
+      "id": "J5",
+      "role": "owner",
+      "title": "Handle a return",
+      "steps": ["Open a requested return", "Approve it, or reject it with a note", "Mark the parcel received", "Refund the customer"],
+      "cases": ["C16", "C17", "C23", "C24"]
+    },
+    {"id": "J6", "role": "owner", "title": "Cancel a paid order that can't be fulfilled", "steps": ["Open the paid order", "Choose Cancel and refund", "Write a note explaining why"], "cases": [
+      "C36",
+      "C37"
+    ]},
+    {
+      "id": "J7",
+      "role": "owner",
+      "title": "Manage shoes and stock",
+      "steps": ["Add or edit a shoe and set whether it is visible in the shop", "Set the quantity in stock for each size", "Watch for low stock alerts"],
+      "cases": ["C25", "C29", "C32", "C33", "C34"]
+    },
+    {"id": "J8", "role": "owner", "title": "Review weekly sales", "steps": ["Open the weekly sales summary", "Read total sales, order count, best sellers and return rate"], "cases": [
+      "C35"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Places an order that qualifies for free shipping", "rules": ["R3", "R14", "R15", "R16", "R24"], "kind": "happy", "expect": "Jess orders 2 pairs of a $40.00 sneaker in size 40 (5 in stock). The order is PLACED with Placed at recorded, items subtotal $80.00, shipping fee $0.00, total $80.00; each item has unit price $40.00; size 40 stock is still 5."},
+    {"id": "C2", "title": "Pays for an order and stock goes down", "rules": ["R1", "R4", "R25"], "kind": "happy", "expect": "Jess pays the $80.00 order by card. The order is PAID, size 40 stock drops from 5 to 3, the owner gets a 'paid order' notification, and no low-stock notification is sent because 3 is above 2."},
+    {"id": "C3", "title": "Subtotal of exactly $75.00 still pays shipping", "rules": ["R14", "R15"], "kind": "edge", "expect": "An order of one $75.00 boot has items subtotal $75.00, shipping fee $5.00 and total $80.00."},
+    {"id": "C4", "title": "Subtotal just over $75.00 ships free", "rules": ["R14", "R15"], "kind": "edge", "expect": "An order with items subtotal $75.01 has shipping fee $0.00 and total $75.01."},
+    {"id": "C5", "title": "Cannot add a sold-out size", "rules": ["R2"], "kind": "refusal", "expect": "Size 42 of a sneaker has 0 in stock; adding it to the basket is refused with a 'sold out' message and the basket is unchanged."},
+    {"id": "C6", "title": "Cannot order more pairs than are in stock", "rules": ["R3"], "kind": "refusal", "expect": "Size 38 has 1 pair in stock; asking for 2 is refused and no order is placed."},
+    {"id": "C7", "title": "Payment refused when the size sold out after placing", "rules": ["R4", "R2"], "kind": "refusal", "expect": "Jess placed an order for 1 pair in size 41 when 1 was in stock; another customer paid first and stock is now 0. Jess's payment is refused, her order stays PLACED and size 41 stock stays 0."},
+    {"id": "C8", "title": "Single-item order below the threshold", "rules": ["R14", "R15"], "kind": "happy", "expect": "An order of one $60.00 sandal has items subtotal $60.00, shipping fee $5.00 and total $65.00."},
+    {"id": "C9", "title": "Cannot ship without a tracking number", "rules": ["R6"], "kind": "refusal", "expect": "Sam tries to mark a PAID order shipped with no tracking number; it is refused and the order stays PAID."},
+    {"id": "C10", "title": "Ships an order with tracking", "rules": ["R6", "R26"], "kind": "happy", "expect": "Sam enters tracking number TRK123456 and marks the PAID order shipped. It is SHIPPED and the customer gets a notification showing TRK123456."},
+    {"id": "C11", "title": "Marks an order delivered", "rules": ["R24"], "kind": "happy", "expect": "Sam marks a SHIPPED order delivered; it is DELIVERED and Delivered at is recorded as the current time."},
+    {"id": "C12", "title": "Requests a return within 30 days", "rules": ["R7", "R25", "R24"], "kind": "happy", "expect": "Jess's order was delivered 10 days ago; she requests a return with reason 'Doesn't fit'. The return is REQUESTED with Requested at recorded, and the owner gets a 'return requested' notification."},
+    {"id": "C13", "title": "Return refused after 30 days", "rules": ["R7"], "kind": "refusal", "expect": "An order delivered at 2026-10-01 12:00 UTC: a return requested at 2026-10-31 11:00 UTC is accepted; one requested at 2026-10-31 13:00 UTC on another such order is refused and no return is created."},
+    {"id": "C14", "title": "Return refused for an order not yet delivered", "rules": ["R7"], "kind": "refusal", "expect": "Jess tries to request a return on a SHIPPED order; it is refused and no return is created."},
+    {"id": "C15", "title": "Worn shoes are rejected with a note", "rules": ["R8", "R9"], "kind": "refusal", "expect": "Sam tries to reject a REQUESTED return without a note and is refused; with the note 'Soles show wear' the return becomes REJECTED, no refund is recorded and stock is unchanged."},
+    {"id": "C16", "title": "Return refunded and stock goes back up", "rules": ["R10", "R23", "R26", "R9"], "kind": "happy", "expect": "Jess's order was 1 pair of $60.00 sneakers in size 40 plus $5.00 shipping (total $65.00), and size 40 stock is 3. Sam approves (refund amount $60.00), marks the parcel received and refunds. The return is REFUNDED with refund amount $60.00, size 40 stock is 4, and Jess gets a refund notification."},
+    {"id": "C17", "title": "Refund amount cannot exceed the order total", "rules": ["R23"], "kind": "refusal", "expect": "On the $65.00 order, Sam sets the refund amount to $70.00 and tries to refund; it is refused and the return stays RECEIVED."},
+    {"id": "C18", "title": "Only one open return per order", "rules": ["R22"], "kind": "refusal", "expect": "Jess already has a REQUESTED return on her order; a second return request on the same order is refused."},
+    {"id": "C19", "title": "Customer cancels an unpaid order", "rules": ["R12"], "kind": "happy", "expect": "Jess cancels her PLACED order; it is CANCELLED, no refund is recorded and stock for every size is unchanged."},
+    {"id": "C20", "title": "Customer cannot cancel a paid order", "rules": ["R11"], "kind": "refusal", "expect": "Jess tries to cancel her PAID order; it is refused and the order stays PAID."},
+    {"id": "C21", "title": "Unpaid order is cancelled after 1 hour", "rules": ["R13"], "kind": "happy", "expect": "An order placed 70 minutes ago and still PLACED is CANCELLED when the sweep runs; stock is unchanged and no refund is recorded. An order placed 50 minutes ago stays PLACED."},
+    {"id": "C22", "title": "Customer sees only their own orders", "rules": ["R17"], "kind": "refusal", "expect": "Jess's order list shows only her orders; opening another customer's order or return is refused."},
+    {"id": "C23", "title": "Customer cannot handle returns or ship orders", "rules": ["R18"], "kind": "refusal", "expect": "Jess tries to approve her own return or mark an order shipped; both are refused and nothing changes."},
+    {"id": "C24", "title": "Return ends only as refunded or rejected", "rules": ["R9"], "kind": "edge", "expect": "A return offers no exchange option; the only final states are REFUNDED and REJECTED."},
+    {"id": "C25", "title": "Customer cannot edit shoes or stock", "rules": ["R18"], "kind": "refusal", "expect": "Jess tries to change the stock of a size or a shoe's price; it is refused and nothing changes."},
+    {"id": "C26", "title": "Hidden shoe is not sold", "rules": ["R19"], "kind": "refusal", "expect": "A shoe with Visible in shop off does not appear in the storefront, and adding it to the basket is refused."},
+    {"id": "C27", "title": "Price change does not affect placed orders", "rules": ["R16"], "kind": "edge", "expect": "After Jess's order with unit price $40.00 is placed, Sam changes the shoe's price to $45.00; Jess's order item still shows $40.00 and the order total is unchanged."},
+    {"id": "C28", "title": "Empty basket, zero quantity or missing address is refused", "rules": ["R21"], "kind": "refusal", "expect": "Checking out with an empty basket, an item quantity of 0, or no shipping address is refused and no order is placed."},
+    {"id": "C29", "title": "Stock cannot be negative", "rules": ["R20"], "kind": "refusal", "expect": "Sam sets size 39 stock to -1; it is refused and stock keeps its previous value."},
+    {"id": "C30", "title": "Placed order cannot be shipped", "rules": ["R1"], "kind": "refusal", "expect": "Sam tries to mark a PLACED (unpaid) order shipped, even with a tracking number; it is refused and the order stays PLACED."},
+    {"id": "C31", "title": "Return refused for a cancelled order", "rules": ["R7"], "kind": "refusal", "expect": "Jess tries to request a return on a CANCELLED order; it is refused."},
+    {"id": "C32", "title": "Duplicate size row is refused", "rules": ["R20"], "kind": "refusal", "expect": "Sam adds a second size 40 stock row for a shoe that already has one; it is refused."},
+    {"id": "C33", "title": "Low stock alert", "rules": ["R25", "R4"], "kind": "happy", "expect": "Size 44 has 4 in stock; an order of 2 pairs is paid, stock becomes 2, and Sam gets a low-stock notification for that shoe in size 44."},
+    {"id": "C34", "title": "Owner adds a shoe with stock", "rules": ["R18", "R20"], "kind": "happy", "expect": "Sam adds a $90.00 boot, visible in the shop, with 3 pairs in size 42; it appears in the storefront and filtering by size 42 shows it."},
+    {"id": "C35", "title": "Weekly sales summary", "rules": ["R27"], "kind": "happy", "expect": "In a week with 40 paid, not-cancelled orders totalling $3,200.00 and 2 return requests, the summary shows total sales $3,200.00, 40 orders and a return rate of 5%; a cancelled paid order that week is not counted. Customers cannot open the report."},
+    {"id": "C36", "title": "Owner cancels a paid order with a note", "rules": ["R11", "R5", "R26"], "kind": "happy", "expect": "An $80.00 PAID order of 2 pairs in size 40 (stock now 3) is cancelled by Sam with the note 'Damaged in storage'. The order is CANCELLED, a refund of $80.00 (the full total) is recorded, size 40 stock goes back to 5, and the customer gets a cancelled-and-refunded notification."},
+    {"id": "C37", "title": "Cancelling a paid order needs a note", "rules": ["R11"], "kind": "refusal", "expect": "Sam tries to cancel and refund a PAID order with no note; it is refused and the order stays PAID with stock unchanged."}
+  ]
+}

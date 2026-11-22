@@ -1,0 +1,109 @@
+{
+  "kind": "procedures",
+  "procedures": [
+    {
+      "name": "bookGroom",
+      "label": "Book a groom",
+      "roles": "CUSTOMER",
+      "input": {
+        "dog": {
+          "type": "ref",
+          "entity": "Dog",
+          "label": "Dog",
+          "required": true
+        },
+        "service": {
+          "type": "ref",
+          "entity": "Service",
+          "label": "Service",
+          "required": true
+        },
+        "groomer": {
+          "type": "ref",
+          "entity": "Groomer",
+          "label": "Groomer",
+          "required": true
+        },
+        "startsAt": {
+          "type": "datetime",
+          "label": "Date and time",
+          "required": true
+        },
+        "notes": {
+          "type": "text",
+          "label": "Notes for the groomer"
+        }
+      },
+      "steps": [
+        {
+          "as": "s",
+          "id": "$input.service",
+          "find": "Service"
+        },
+        {
+          "as": "d",
+          "id": "$input.dog",
+          "find": "Dog"
+        },
+        {
+          "as": "g",
+          "id": "$input.groomer",
+          "find": "Groomer"
+        },
+        {
+          "assert": {
+            "$s.active": true
+          },
+          "message": "That service is not offered right now."
+        },
+        {
+          "assert": {
+            "$g.active": true
+          },
+          "message": "That groomer is not taking bookings."
+        },
+        {
+          "assert": {
+            "$d.owner": "$actor.customerProfile.id"
+          },
+          "message": "You can only book your own dogs."
+        },
+        {
+          "as": "made",
+          "data": {
+            "dog": "$input.dog",
+            "notes": "$input.notes",
+            "price": "$s.price",
+            "groomer": "$input.groomer",
+            "service": "$input.service",
+            "customer": "$actor.customerProfile.id",
+            "startsAt": "$input.startsAt",
+            "durationMinutes": "$s.durationMinutes"
+          },
+          "create": "Booking"
+        },
+        {
+          "data": {
+            "amount": {
+              "round": "halfUp",
+              "mulDiv": [
+                "$s.price",
+                25,
+                100
+              ]
+            },
+            "booking": "$made.id",
+            "customer": "$actor.customerProfile.id"
+          },
+          "create": "Payment"
+        }
+      ],
+      "returns": {
+        "id": "$made.id"
+      },
+      "ui": {
+        "successToast": "Booked. Your deposit is paid and the groom is confirmed."
+      }
+    }
+  ]
+}

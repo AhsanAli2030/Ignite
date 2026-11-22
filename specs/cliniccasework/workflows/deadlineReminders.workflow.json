@@ -1,0 +1,19 @@
+{"kind": "schedule", "name": "deadlineReminders", "every": "day at 08:00", "steps": [
+  {
+    "forEach": {"entity": "Deadline", "where": {
+      "completed": false,
+      "dueOn": {"in": [
+        {"shift": [{"startOf": ["$now", "day"]}, "P7D"]},
+        {"shift": [{"startOf": ["$now", "day"]}, "P1D"]}
+      ]}
+    }},
+    "as": "d",
+    "do": [
+      {"notify": {
+        "to": {"roles": ["SOLICITOR"]},
+        "title": "Deadline: {$d.title} is due {date:$d.dueOn}",
+        "kind": "deadlines"
+      }}
+    ]
+  }
+]}

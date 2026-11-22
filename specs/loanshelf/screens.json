@@ -1,0 +1,581 @@
+{
+  "pages": [
+    {
+      "id": "catalogue",
+      "surface": "entry",
+      "path": "/",
+      "title": "Browse the catalogue",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Public catalogue of books with cover, title, author, category and whether a copy is available; search by title or author and filter by category. Opens a book.",
+      "lead": "Search the shelves and see which titles have a copy free to borrow",
+      "empty": "No books in the catalogue yet. Check back soon."
+    },
+    {
+      "id": "catalogue-book",
+      "surface": "entry",
+      "path": "/books/[id]",
+      "title": "Book",
+      "kind": "record",
+      "entity": "Book",
+      "about": "One book for the public: cover, author, ISBN, category and copies available out of copies owned.",
+      "lead": "Details of this title and how many copies are on the shelf"
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for librarians and invited members, with a link back to the catalogue. No sign-up."
+    },
+    {
+      "id": "loans-desk",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Loans desk",
+      "roles": "LIBRARIAN",
+      "kind": "dashboard",
+      "about": "The librarian's day: overdue loans to chase first, loans due in the next few days, what is out today; lend a book and receive a return straight from each row, mark overdue or lost.",
+      "custom": true
+    },
+    {
+      "id": "loans",
+      "surface": "desk",
+      "path": "/desk/loans",
+      "title": "All loans",
+      "roles": "LIBRARIAN",
+      "kind": "list",
+      "entity": "Loan",
+      "about": "Every loan with book, member, borrowed and due dates and state; filter by state (overdue first), search by book or member; open a loan or lend a new book.",
+      "lead": "Every loan, with who has the book and when it is due",
+      "empty": "Nothing has been lent yet. Lend a book to start the record."
+    },
+    {
+      "id": "loan",
+      "surface": "desk",
+      "path": "/desk/loans/[id]",
+      "title": "Loan",
+      "roles": "LIBRARIAN",
+      "kind": "record",
+      "entity": "Loan",
+      "about": "A loan's book, member, dates and renewals, with actions to receive the return, renew, mark overdue or mark lost (with a note), and its history.",
+      "lead": "One loan, its dates and what can happen next"
+    },
+    {
+      "id": "lend",
+      "surface": "desk",
+      "path": "/desk/loans/new",
+      "title": "Lend a book",
+      "roles": "LIBRARIAN",
+      "kind": "form",
+      "entity": "Loan",
+      "about": "Step-by-step lend: choose a member by name or card number, choose a book that has a copy available, confirm borrow date and due date (default 14 days), then lend.",
+      "lead": "Pick the book and the member; the due date follows 14 days later",
+      "custom": true
+    },
+    {
+      "id": "books",
+      "surface": "desk",
+      "path": "/desk/books",
+      "title": "Catalogue",
+      "roles": "LIBRARIAN",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Every book with cover, author, category, copies owned and available; search and filter by category; add or open a book.",
+      "lead": "All the library's titles and how many copies are in",
+      "empty": "The catalogue is empty. Add the first book."
+    },
+    {
+      "id": "book",
+      "surface": "desk",
+      "path": "/desk/books/[id]",
+      "title": "Book",
+      "roles": "LIBRARIAN",
+      "kind": "record",
+      "entity": "Book",
+      "about": "One book's details and copy counts, with its loans (who has it now and past borrowers), and edit.",
+      "lead": "A title, its copies and who has borrowed it"
+    },
+    {
+      "id": "book-new",
+      "surface": "desk",
+      "path": "/desk/books/new",
+      "title": "Add a book",
+      "roles": "LIBRARIAN",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Create a book: title, author, ISBN, category, cover, copies owned and available.",
+      "lead": "Add a new title to the catalogue"
+    },
+    {
+      "id": "book-edit",
+      "surface": "desk",
+      "path": "/desk/books/[id]/edit",
+      "title": "Edit book",
+      "roles": "LIBRARIAN",
+      "kind": "form",
+      "entity": "Book",
+      "about": "Edit a book's details, cover and copy counts.",
+      "lead": "Correct a title's details or copy counts"
+    },
+    {
+      "id": "members",
+      "surface": "desk",
+      "path": "/desk/members",
+      "title": "Members",
+      "roles": "LIBRARIAN",
+      "kind": "content",
+      "about": "Members with card number, email, phone and joined date; search by name, email or card number; open a member or add one.",
+      "lead": "Everyone who can borrow from the library",
+      "empty": "No members yet. Add the first member and invite them to sign in.",
+      "custom": true
+    },
+    {
+      "id": "member",
+      "surface": "desk",
+      "path": "/desk/members/[id]",
+      "title": "Member",
+      "roles": "LIBRARIAN",
+      "kind": "content",
+      "about": "One member's details with current and past loans; edit details, lend them a book.",
+      "lead": "A member's details and everything they have borrowed",
+      "custom": true
+    },
+    {
+      "id": "member-new",
+      "surface": "desk",
+      "path": "/desk/members/new",
+      "title": "Add a member",
+      "roles": "LIBRARIAN",
+      "kind": "content",
+      "about": "Create a member with name, email, phone, card number and joined date.",
+      "lead": "Register a member, then invite them to sign in",
+      "custom": true
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "LIBRARIAN",
+      "kind": "content",
+      "about": "Accounts and invitations: invite members to sign in and manage librarian accounts, using userAdmin."
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "LIBRARIAN",
+      "kind": "inbox",
+      "about": "Notices about loans that have become overdue."
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "LIBRARIAN",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step sign-in, close account) and signed-in sessions.",
+      "lead": "Your password, sign-in security and devices"
+    },
+    {
+      "id": "my-loans",
+      "surface": "account",
+      "path": "/my",
+      "title": "My loans",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Loan",
+      "about": "The member's own loans: current ones first with due dates and overdue flags, then history; open a loan to renew.",
+      "lead": "The books you have out, when they are due and what you have returned",
+      "empty": "You have no loans yet. Browse the catalogue and ask at the desk."
+    },
+    {
+      "id": "my-loan",
+      "surface": "account",
+      "path": "/my/loans/[id]",
+      "title": "Loan",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Loan",
+      "about": "One of the member's loans: book, borrowed and due dates, renewals used (max two, not while overdue), with a Renew action.",
+      "lead": "This loan's dates and renewals"
+    },
+    {
+      "id": "my-books",
+      "surface": "account",
+      "path": "/my/books",
+      "title": "Catalogue",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Book",
+      "about": "Search and browse books with availability; filter by category.",
+      "lead": "Browse the shelves and see what is free to borrow",
+      "empty": "No books in the catalogue yet."
+    },
+    {
+      "id": "my-book",
+      "surface": "account",
+      "path": "/my/books/[id]",
+      "title": "Book",
+      "roles": "MEMBER",
+      "kind": "record",
+      "entity": "Book",
+      "about": "A book's details and copies available.",
+      "lead": "About this title and whether a copy is free"
+    },
+    {
+      "id": "my-notifications",
+      "surface": "account",
+      "path": "/my/notifications",
+      "title": "Reminders",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "about": "Gentle reminders when a loan is due soon or overdue."
+    },
+    {
+      "id": "my-settings",
+      "surface": "account",
+      "path": "/my/settings",
+      "title": "Your settings",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "about": "Account settings and signed-in sessions.",
+      "lead": "Your password, sign-in security and devices"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "catalogue"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "LIBRARIAN",
+      "basePath": "/desk",
+      "home": "loans-desk",
+      "menu": "desk"
+    },
+    "account": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/my",
+      "home": "my-loans",
+      "menu": "my"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Library sign-in",
+          "page": "sign-in",
+          "icon": "LibraryBig"
+        }
+      ],
+      "byRole": {
+        "LIBRARIAN": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "Public catalogue",
+            "page": "catalogue",
+            "icon": "BookOpen"
+          }
+        ],
+        "MEMBER": [
+          {
+            "label": "Your settings",
+            "page": "my-settings",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "Public catalogue",
+            "page": "catalogue",
+            "icon": "BookOpen"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© LoanShelf community library"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Lending",
+        "items": [
+          {
+            "label": "Loans desk",
+            "page": "loans-desk",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Loan",
+              "states": [
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "All loans",
+            "page": "loans",
+            "icon": "BookCopy"
+          },
+          {
+            "label": "Lend a book",
+            "page": "lend",
+            "icon": "HandHelping"
+          }
+        ]
+      },
+      {
+        "label": "Shelves",
+        "items": [
+          {
+            "label": "Catalogue",
+            "page": "books",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Add a book",
+            "page": "book-new",
+            "icon": "BookPlus"
+          }
+        ]
+      },
+      {
+        "label": "Members",
+        "items": [
+          {
+            "label": "Members",
+            "page": "members",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Add a member",
+            "page": "member-new",
+            "icon": "UserPlus"
+          },
+          {
+            "label": "People & invites",
+            "page": "people",
+            "icon": "Mail"
+          }
+        ]
+      },
+      {
+        "label": "Notices",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "my": [
+      {
+        "label": "Borrowing",
+        "items": [
+          {
+            "label": "My loans",
+            "page": "my-loans",
+            "icon": "BookCopy",
+            "badge": {
+              "entity": "Loan",
+              "states": [
+                "OVERDUE"
+              ]
+            }
+          },
+          {
+            "label": "Catalogue",
+            "page": "my-books",
+            "icon": "BookOpen"
+          }
+        ]
+      },
+      {
+        "label": "Notices",
+        "items": [
+          {
+            "label": "Reminders",
+            "page": "my-notifications",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Book": {
+        "name": "Book",
+        "plural": "Books",
+        "icon": "BookOpen"
+      },
+      "Loan": {
+        "name": "Loan",
+        "plural": "Loans",
+        "icon": "BookCopy"
+      }
+    },
+    "states": {
+      "loanFlow": {
+        "ON_LOAN": {
+          "text": "On loan",
+          "tone": "info",
+          "icon": "BookMarked"
+        },
+        "OVERDUE": {
+          "text": "Overdue",
+          "tone": "warning",
+          "icon": "AlarmClock"
+        },
+        "RETURNED": {
+          "text": "Returned",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "LOST": {
+          "text": "Lost",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Book.category": {
+        "FICTION": {
+          "text": "Fiction"
+        },
+        "NON_FICTION": {
+          "text": "Non-fiction"
+        },
+        "CHILDREN": {
+          "text": "Children"
+        },
+        "REFERENCE": {
+          "text": "Reference"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      }
+    },
+    "fields": {
+      "Book.copiesTotal": "Copies owned",
+      "Book.copiesAvailable": "Copies available"
+    },
+    "formats": {
+      "Book.cover": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "LIBRARIAN": "loans-desk",
+      "MEMBER": "my-loans"
+    }
+  },
+  "entities": {
+    "Book": {
+      "api": {
+        "list": "LIBRARIAN|MEMBER",
+        "detail": "LIBRARIAN|MEMBER",
+        "create": "LIBRARIAN",
+        "update": "LIBRARIAN",
+        "delete": "LIBRARIAN"
+      },
+      "ui": {
+        "list": [
+          "cover",
+          "title",
+          "author",
+          "category",
+          "copiesAvailable",
+          "copiesTotal"
+        ],
+        "form": [
+          "title",
+          "author",
+          "isbn",
+          "category",
+          "cover",
+          "copiesTotal",
+          "copiesAvailable"
+        ],
+        "search": [
+          "title",
+          "author",
+          "isbn"
+        ],
+        "public": [
+          "title",
+          "author",
+          "isbn",
+          "category",
+          "cover",
+          "copiesAvailable",
+          "copiesTotal"
+        ],
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "loans": [
+            "member",
+            "borrowedOn",
+            "dueOn",
+            "state"
+          ]
+        }
+      }
+    },
+    "Loan": {
+      "api": {
+        "list": "LIBRARIAN|MEMBER",
+        "detail": "LIBRARIAN|MEMBER",
+        "create": "LIBRARIAN",
+        "update": "LIBRARIAN",
+        "delete": "LIBRARIAN"
+      },
+      "ui": {
+        "list": [
+          "book",
+          "member",
+          "borrowedOn",
+          "dueOn",
+          "state"
+        ],
+        "form": [
+          "book",
+          "member",
+          "borrowedOn",
+          "dueOn"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "dueOn"
+      }
+    }
+  }
+}

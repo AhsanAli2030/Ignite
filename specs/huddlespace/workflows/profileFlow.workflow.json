@@ -1,0 +1,85 @@
+{
+  "kind": "stateMachine",
+  "name": "profileFlow",
+  "label": "Person",
+  "subject": "Profile",
+  "initial": "INVITED",
+  "states": [
+    "INVITED",
+    "ACTIVE",
+    "DEACTIVATED"
+  ],
+  "final": [
+    "DEACTIVATED"
+  ],
+  "transitions": [
+    {
+      "action": "acceptInvite",
+      "label": "Accept invite",
+      "from": [
+        "INVITED"
+      ],
+      "to": "ACTIVE",
+      "roles": "MEMBER|ADMIN",
+      "effects": [
+        {
+          "set": {
+            "presence": "ONLINE"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "ADMIN"
+              ]
+            },
+            "title": "{name} accepted their invite"
+          }
+        }
+      ]
+    },
+    {
+      "action": "revokeInvite",
+      "label": "Revoke invite",
+      "from": [
+        "INVITED"
+      ],
+      "to": "DEACTIVATED",
+      "roles": "ADMIN"
+    },
+    {
+      "action": "deactivate",
+      "label": "Deactivate",
+      "from": [
+        "ACTIVE"
+      ],
+      "to": "DEACTIVATED",
+      "roles": "ADMIN",
+      "pre": {
+        "requireNote": "Why is this person being deactivated?",
+        "where": [
+          {
+            "test": {
+              "$row.user": {
+                "ne": "$actor.id"
+              }
+            },
+            "message": "You cannot deactivate your own account."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "presence": "OFFLINE"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Deactivate this person?",
+        "danger": true
+      }
+    }
+  ]
+}

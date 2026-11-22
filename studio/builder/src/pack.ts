@@ -15,6 +15,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS } from '../../../tools/modctl/src/app/views/widgets.ts';
+import { FAMILY_WIDGETS } from '../../../tools/modctl/src/app/views/widgets-families.ts';
 import { supportedFonts } from './fonts.ts';
 
 const read = (root: string, rel: string) => {
@@ -195,6 +196,21 @@ export function workflowPack(root: string): string {
   ].join('\n\n'));
 }
 
+/**
+ * A worked example of a whole kind of business, for the people designing one: a real, proven spec's data model and
+ * workflows. Its words and look aren't a pattern to copy; its shape is.
+ */
+export function behaviourExample(root: string, domain: 'on-demand'): string {
+  if (domain !== 'on-demand' || !existsSync(path.join(root, 'specs/ridehail'))) return '';
+  const m = json(root, 'specs/ridehail/ridehail.manifest.json');
+  const wf = ['dispatch', 'rideFlow', 'offerFlow', 'driverFlow', 'driverSignup', 'riderSignup'];
+  return [
+    '# A worked example: a complete, proven on-demand app. Follow its shape closely; the words are yours.',
+    block('backend (roles, scopes, settings, entities)', pretty(m?.backend), 'json'),
+    ...wf.map((f) => block(`workflows/${f}.workflow.json`, read(root, `specs/ridehail/workflows/${f}.workflow.json`), 'json')),
+  ].join('\n\n');
+}
+
 /** FORMAT.md from `### <n> ` up to (not including) the next `### ` or `## ` heading. */
 function formatSection(root: string, n: string): string {
   const text = read(root, 'docs/app-spec/FORMAT.md');
@@ -229,12 +245,12 @@ function examplePages(root: string, ids: { id: string; what: string }[]): string
     .join('\n\n');
 }
 
-/** How a sign-in page signs in — the form and the demo accounts — without the page around them, which is the app's own design. */
+/** How a sign-in page signs in — the email and password form — without the page around it, which is the app's own design. */
 function signInMechanics(root: string): string {
   const m = json(root, 'specs/haven/haven.manifest.json');
   const login = (m?.frontend?.pages ?? []).find((p: { id: string }) => p.id === m?.frontend?.auth?.signInPage);
   if (!login) return '';
-  const parts = mechanics(login.view, (n) => !!(n.action && typeof n.action === 'object' && 'auth' in n.action) || (n.el === 'each' && JSON.stringify(n).includes('signInAs')));
+  const parts = mechanics(login.view, (n) => !!(n.action && typeof n.action === 'object' && 'auth' in n.action));
   return block('a sign-in page\'s working parts (the page is `layout: "auth"`; everything around these is designed for the app)', pretty(parts), 'json');
 }
 
@@ -242,9 +258,30 @@ function signInMechanics(root: string): string {
  * The Spec stage's screens agent: how an app's areas, navigation, menus, pages and labels are written, and the
  * entities' access and presentation keys — so it plans every page and the way around them, never their markup.
  */
-export function screensPack(root: string): string {
+export function screensPack(root: string, site: 'none' | 'pages' | 'site' = 'site'): string {
   const m = json(root, 'specs/haven/haven.manifest.json');
-  const fe = m?.frontend ?? {};
+  const haven = m?.frontend ?? {};
+  // the example's way in follows this app's: with no public pages, "/" is the sign-in page and nothing else is public;
+  // nobody lands on a public page; the account menu holds the person's own things, the menus the way around
+  const publicIds = new Set<string>((haven.pages ?? []).filter((p: { surface: string }) => haven.surfaces?.[p.surface]?.access === 'public').map((p: { id: string }) => p.id));
+  const keep = (p: { id: string }) => site !== 'none' || !publicIds.has(p.id) || p.id === haven.auth?.signInPage || p.id === haven.auth?.registerPage;
+  const fe = {
+    ...haven,
+    surfaces: site === 'none' ? { ...haven.surfaces, site: { ...haven.surfaces?.site, home: haven.auth?.signInPage } } : haven.surfaces,
+    auth: { ...haven.auth, landing: Object.fromEntries(Object.entries(haven.auth?.landing ?? {}).filter(([k]) => k !== '*')) },
+    navbar: {
+      ...haven.navbar,
+      account: {
+        signedOut: site === 'none' ? (haven.navbar?.account?.signedOut ?? []).slice(0, 1) : haven.navbar?.account?.signedOut,
+        byRole: {
+          GUEST: [{ label: 'Your details', page: 'profile', icon: 'IdCard' }],
+          HOST: [{ label: 'Your details', page: 'profile', icon: 'IdCard' }, { label: 'Your own trips', page: 'trips', icon: 'Luggage' }],
+          '@STAFF': [{ label: 'Your details', page: 'profile', icon: 'IdCard' }],
+        },
+      },
+    },
+    pages: (haven.pages ?? []).filter(keep).map((p: { id: string; path: string }) => (site === 'none' && p.id === haven.auth?.signInPage ? { ...p, path: '/' } : p)),
+  };
   const surfaces = unchrome(fe.surfaces);
   return scrub([
     '# Reference: the frontend\'s shell (FORMAT.md §4) — everything you need is here',
@@ -275,10 +312,74 @@ function minifyJson(text: string): string {
  * words (every element guarantees those), nor the developer sections: why the kit exists, where it is used, how to
  * add an element, what every element guarantees.
  */
-function elementsForPages(root: string): string {
+const SECTIONS = /^### `(featureGrid|ctaBand|priceTable|compareTable|testimonials|teamGrid|logoWall|timeline)`/;
+const SECTION_ROW = /^\| `(tone|level|eyebrow|heading|body|note|cta(?:\.\w+)?|head|size|width|pad|frame|lines|labels|motion)` \|.*\n/gm;
+/** The same fifteen props on every section are said once, on the first, instead of eight times. */
+let sectionPropsSaid = false;
+function sharedSectionProps(part: string): string {
+  if (!SECTIONS.test(part)) return part;
+  if (!sectionPropsSaid) { sectionPropsSaid = true; return `${part}\n\nEvery section (featureGrid, ctaBand, priceTable, compareTable, testimonials, teamGrid, logoWall, timeline) takes the props in rows tone to motion above.\n\n`; }
+  return part.replace(SECTION_ROW, '');
+}
+
+/**
+ * Which kit elements an app can use at all, from its records and areas. The rest keep their line in the catalog and lose their
+ * full reference: nobody writing pages for a salon needs the map's. One rule per element that depends on something; anything
+ * not named here is always there.
+ */
+export function usableElements(manifest: { backend?: { entities?: unknown[]; capabilities?: Record<string, unknown>; chat?: unknown }; frontend?: { surfaces?: Record<string, { layout?: string }>; labels?: { states?: Record<string, unknown> } } } | null | undefined, asked: Iterable<string> = []): (el: string) => boolean {
+  // a manifest names an entity `model`; older callers passed `name`
+  const entities = ((manifest?.backend?.entities ?? []) as { name?: string; model?: string; fields?: Record<string, unknown>; attachments?: unknown }[]).map((e) => ({ ...e, name: e.model ?? e.name }));
+  const fields = new Set(entities.flatMap((e) => Object.keys(e.fields ?? {}).map((f) => f.toLowerCase())));
+  const types = JSON.stringify(entities.map((e) => e.fields));
+  const has = (re: RegExp) => [...fields].some((f) => re.test(f));
+  const areas = Object.values(manifest?.frontend?.surfaces ?? {});
+  const outward = areas.some((s) => s.layout !== 'console');
+  const stays = !!manifest?.backend?.capabilities?.stays || entities.some((e) => /^(stay|booking|reservation)$/i.test(e.name ?? ''));
+  const when: Record<string, boolean> = {
+    map: has(/^(lat|latitude|lng|longitude)$/),
+    calendar: /"date|datetime/.test(types),
+    searchBar: stays || outward,
+    thread: entities.some((e) => /message|thread|note|conversation|comment/i.test(e.name ?? '')),
+    priceSummary: stays || has(/total|price|amount/),
+    reviewSummary: has(/rating/),
+    rating: has(/rating/),
+    gallery: entities.some((e) => /photo|image|gallery|media/i.test(e.name ?? '')) || has(/(image|photo|cover)(url)?s?$/),
+    countdown: /"date|datetime/.test(types),
+    schedule: /"datetime/.test(types),
+    chat: !!manifest?.backend?.chat,
+    attachments: entities.some((e) => !!e.attachments),
+    // a board needs records moving through states (a workflow's labels) or kinds (an enum)
+    board: /"values"/.test(types) || Object.keys(manifest?.frontend?.labels?.states ?? {}).length > 0,
+    // a plan needs a record with a start and an end
+    gantt: entities.some((e) => Object.values(e.fields ?? {}).filter((f) => typeof f === 'string' && /^date(time)?\b/.test(f)).length >= 2),
+  };
+  for (const el of ['splitText', 'marquee', 'countUp', 'imageReveal', 'pattern', 'grain', 'gradientField', 'imageCompare', 'shaderField', 'featureGrid', 'ctaBand', 'priceTable', 'compareTable', 'testimonials', 'teamGrid', 'logoWall', 'timeline']) when[el] = outward;
+  // the families (signature pad, player, seat plan …) are long references: a writer gets one when the person asked for
+  // what it does (`asked`, from the Brief's components), or when a field of the kind it shows is in the data model
+  const want = new Set(asked);
+  const kind = (k: string) => new RegExp(`"${k}(\\?|\\[\\]|"|!|=)`).test(types);
+  const byKind: Record<string, boolean> = {
+    signaturePad: kind('signature'),
+    mediaPlayer: kind('video') || kind('audio'),
+    pdfViewer: kind('pdf'),
+    codeEditor: kind('source'),
+    colorPicker: kind('color'),
+    formBuilder: kind('form'),
+    formRenderer: kind('form'),
+    recurrence: kind('recurrence'),
+    sketch: false,
+  };
+  for (const el of Object.keys(FAMILY_WIDGETS)) when[el] = want.has(el) || !!byKind[el];
+  return (el) => when[el] !== false;
+}
+
+function elementsForPages(root: string, usable: (el: string) => boolean = () => true): string {
+  sectionPropsSaid = false;
   const text = maskDesign(read(root, 'docs/app-spec/ELEMENTS.md'))
     .split(/(?=^## )/m)
     .filter((s) => !/^## (Why elements exist|Where the elements are used|Adding an element|What every element guarantees)\b/.test(s))
+    .map((s) => (s.startsWith('## Reference') ? s.split(/(?=^### `)/m).filter((part) => { const name = /^### `(\w+)`/.exec(part)?.[1]; return !name || usable(name); }).map(sharedSectionProps).join('') : s))
     .join('');
   // the one-node default header and footer look the same in every app: a Studio app composes its own from the
   // chrome blocks, so the writers never see them offered
@@ -307,9 +408,15 @@ function elementsForPages(root: string): string {
  * examples of structure, every JSON example on one line. Example looks are masked and classes removed: the app's
  * own look comes with its context.
  */
-export function pagesPack(root: string): string {
+export function pagesPack(root: string, usable?: (el: string) => boolean, domain?: 'on-demand' | null): string {
   const m = json(root, 'specs/haven/haven.manifest.json');
   const fe = m?.frontend ?? {};
+  const onDemand = domain === 'on-demand' && existsSync(path.join(root, 'specs/ridehail'))
+    ? (() => {
+        const pages = (json(root, 'specs/ridehail/ridehail.manifest.json')?.frontend?.pages ?? []) as { id: string }[];
+        return ['ride', 'driver-home', 'admin-home'].map((id) => block(`example → a proven on-demand page: ${id} (structure only)`, pretty(neutral(pages.find((p) => p.id === id))), 'json')).join('\n\n');
+      })()
+    : '';
   return scrub(minifyJson([
     '# Reference pack for writing pages — everything you need is here. Do not ask for files.',
     '## docs/app-spec/FORMAT.md §1 (conventions)',
@@ -320,7 +427,7 @@ export function pagesPack(root: string): string {
     '## docs/app-spec/FORMAT.md §7 (expressions, predicates and templates)',
     formatPart(root, 7, 8),
     '## docs/app-spec/ELEMENTS.md (the kit elements and their props)',
-    elementsForPages(root),
+    elementsForPages(root, usable),
     '## Examples of the mechanisms (structure only — classes, words, icons and photos are placeholders). There is deliberately no example of a home page, a sign-in layout, or a header and footer: those are designed for each app from its direction, never copied. Every arrangement, word and composition in this app is its own.',
     block('example → frontend.views.<card> (a fragment with params)', pretty(neutral(fe.views?.listingCard)), 'json'),
     examplePages(root, [
@@ -329,7 +436,36 @@ export function pagesPack(root: string): string {
       { id: 'ops-dashboard', what: 'a staff dashboard' },
     ]),
     signInMechanics(root),
+    onDemand,
   ].join('\n\n')));
+}
+
+/** The complex elements whose look every app makes its own (a preset with its parts), when the app shows them. */
+export const COMPLEX_ELEMENTS = ['calendar', 'schedule', 'map', 'gallery', 'chat', 'board', 'gantt', 'notificationCenter', 'attachments', 'dataTable', 'chart'] as const;
+
+/**
+ * The complex elements a brief's app will show, read from the brief alone (the look is designed before the data model
+ * is written): dates mean a calendar, a place a map, photos a gallery, states a board, two dates a plan, and so on.
+ */
+export function briefElements(brief: { records?: { label?: string; key?: string; fields?: { key: string; label?: string; type: string }[] }[]; screens?: { key: string; title?: string; purpose?: string; kind?: string }[]; lifecycles?: unknown[]; notifications?: unknown[]; reports?: unknown[] }): string[] {
+  const fields = (brief.records ?? []).flatMap((r) => r.fields ?? []);
+  const words = (x: { key?: string; label?: string; title?: string; purpose?: string }) => `${x.key ?? ''} ${x.label ?? ''} ${x.title ?? ''} ${x.purpose ?? ''}`.toLowerCase();
+  const screens = brief.screens ?? [];
+  const said = (re: RegExp) => screens.some((x) => re.test(words(x))) || fields.some((f) => re.test(words(f)));
+  const dated = (brief.records ?? []).filter((r) => (r.fields ?? []).filter((f) => f.type === 'date' || f.type === 'datetime').length >= 2);
+  const out = new Set<string>();
+  if (fields.some((f) => f.type === 'date' || f.type === 'datetime') || screens.some((x) => x.kind === 'calendar')) out.add('calendar');
+  if (screens.some((x) => x.kind === 'calendar') && fields.some((f) => f.type === 'datetime')) out.add('schedule');
+  if (said(/\b(map|maps|lat|lng|latitude|longitude|location|address|nearby|route)\b/)) out.add('map');
+  if (fields.some((f) => f.type === 'image') || said(/\b(photo|photos|gallery|image|images)\b/)) out.add('gallery');
+  if (said(/\b(chat|message|messages|conversation|conversations)\b/)) out.add('chat');
+  if ((brief.lifecycles ?? []).length || screens.some((x) => x.kind === 'board')) out.add('board');
+  if (dated.length || said(/\b(gantt|timeline|roadmap)\b/)) out.add('gantt');
+  if ((brief.notifications ?? []).length) out.add('notificationCenter');
+  if (said(/\b(file|files|document|documents|attachment|attachments|upload)\b/)) out.add('attachments');
+  if (screens.some((x) => x.kind === 'list')) out.add('dataTable');
+  if ((brief.reports ?? []).length || screens.some((x) => x.kind === 'dashboard')) out.add('chart');
+  return COMPLEX_ELEMENTS.filter((el) => out.has(el));
 }
 
 /**

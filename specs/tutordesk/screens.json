@@ -1,0 +1,889 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Tutor Desk",
+      "kind": "home",
+      "about": "Front page on ruled notebook paper: a big pencil icon and large Tutor Desk logotype, a line on one-to-one live tutoring, how it works in three steps, and sign in / join buttons",
+      "custom": true
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How lessons work",
+      "kind": "content",
+      "about": "Plain explanation of the journey: enquiry, trial session, weekly one-to-one sessions, homework after each and progress you can see"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for tutor and students, with one-click demo accounts"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join",
+      "kind": "auth",
+      "about": "Students create their account to see sessions, homework and progress"
+    },
+    {
+      "id": "student-home",
+      "surface": "student",
+      "path": "/learn",
+      "title": "My learning",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "Student's next session with join link, homework due soon, recent tutor feedback and a small progress snapshot",
+      "custom": true
+    },
+    {
+      "id": "my-sessions",
+      "surface": "student",
+      "path": "/learn/sessions",
+      "title": "My sessions",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Session",
+      "about": "The student's own sessions, upcoming first, filter by status, open one",
+      "lead": "Every lesson you have booked, upcoming and past",
+      "empty": "No sessions booked yet. Your tutor will schedule your first one."
+    },
+    {
+      "id": "my-session",
+      "surface": "student",
+      "path": "/learn/sessions/[id]",
+      "title": "Lesson on",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Session",
+      "about": "One session: time, duration, meeting link, status, with a cancel action and homework set after it",
+      "lead": "When, how long and how to join"
+    },
+    {
+      "id": "my-homework",
+      "surface": "student",
+      "path": "/learn/homework",
+      "title": "My homework",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Homework",
+      "about": "The student's homework by status and due date, open one to submit",
+      "lead": "What to do and hand in",
+      "empty": "Nothing to do right now. Enjoy the break."
+    },
+    {
+      "id": "my-homework-item",
+      "surface": "student",
+      "path": "/learn/homework/[id]",
+      "title": "Homework",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Homework",
+      "about": "One task: instructions, due date, a box to write and submit the answer, and feedback once reviewed",
+      "lead": "Instructions, your answer and the tutor's feedback",
+      "custom": true
+    },
+    {
+      "id": "my-progress",
+      "surface": "student",
+      "path": "/learn/progress",
+      "title": "My progress",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "ProgressNote",
+      "about": "Shared progress notes with topic ratings over time and a chart of ratings per topic",
+      "lead": "Ratings per topic and notes your tutor shared",
+      "empty": "No progress notes shared yet. They appear after your sessions."
+    },
+    {
+      "id": "my-progress-note",
+      "surface": "student",
+      "path": "/learn/progress/[id]",
+      "title": "Progress note",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "ProgressNote",
+      "about": "One shared note: topic, rating out of 5, the note and the session it came from",
+      "lead": "Tutor's note after a session"
+    },
+    {
+      "id": "student-profile",
+      "surface": "student",
+      "path": "/learn/profile",
+      "title": "My details",
+      "roles": "STUDENT",
+      "kind": "settings",
+      "entity": "Student",
+      "about": "Student edits phone, level and goal; sees subject and tutor",
+      "lead": "Your contact details and learning goal"
+    },
+    {
+      "id": "student-inbox",
+      "surface": "student",
+      "path": "/learn/notifications",
+      "title": "Notifications",
+      "roles": "STUDENT",
+      "kind": "inbox",
+      "about": "Booked and cancelled sessions, new homework and feedback"
+    },
+    {
+      "id": "tutor-dashboard",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Today",
+      "roles": "TUTOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Today's sessions in order, homework waiting for review, new enquiries, KPIs for active students and overdue homework, sessions-per-week chart",
+      "custom": true
+    },
+    {
+      "id": "students",
+      "surface": "desk",
+      "path": "/desk/students",
+      "title": "Students",
+      "roles": "TUTOR|ADMIN",
+      "kind": "list",
+      "entity": "Student",
+      "about": "All students with status, subject and level; filter by status, search by name or email, open one",
+      "lead": "Everyone you teach, by stage",
+      "empty": "No students yet. Add your first enquiry."
+    },
+    {
+      "id": "student-new",
+      "surface": "desk",
+      "path": "/desk/students/new",
+      "title": "New student",
+      "roles": "TUTOR|ADMIN",
+      "kind": "form",
+      "entity": "Student",
+      "about": "Create a student: name, email, phone, subject, level, goal, start date",
+      "lead": "Add an enquiry or a new learner"
+    },
+    {
+      "id": "student",
+      "surface": "desk",
+      "path": "/desk/students/[id]",
+      "title": "Student",
+      "roles": "TUTOR|ADMIN",
+      "kind": "record",
+      "entity": "Student",
+      "about": "Student profile with stage actions (book trial, start lessons, pause, end), and lists of their sessions, homework and progress notes",
+      "lead": "Profile, sessions, homework and progress in one place",
+      "custom": true
+    },
+    {
+      "id": "student-edit",
+      "surface": "desk",
+      "path": "/desk/students/[id]/edit",
+      "title": "Edit student",
+      "roles": "TUTOR|ADMIN",
+      "kind": "form",
+      "entity": "Student",
+      "about": "Edit a student's details",
+      "lead": "Update contact details, level or goal"
+    },
+    {
+      "id": "sessions",
+      "surface": "desk",
+      "path": "/desk/sessions",
+      "title": "Sessions",
+      "roles": "TUTOR|ADMIN",
+      "kind": "list",
+      "entity": "Session",
+      "about": "Calendar of sessions by week and month with list toggle, coloured by status, click to open, book new",
+      "lead": "Your calendar of lessons",
+      "empty": "No sessions scheduled. Book one with a student.",
+      "custom": true
+    },
+    {
+      "id": "session-new",
+      "surface": "desk",
+      "path": "/desk/sessions/new",
+      "title": "Book a session",
+      "roles": "TUTOR|ADMIN",
+      "kind": "form",
+      "entity": "Session",
+      "about": "Create a session: student, start, duration, trial or regular, meeting link",
+      "lead": "Pick the student, time and type"
+    },
+    {
+      "id": "session",
+      "surface": "desk",
+      "path": "/desk/sessions/[id]",
+      "title": "lesson with",
+      "roles": "TUTOR|ADMIN",
+      "kind": "record",
+      "entity": "Session",
+      "about": "Session with complete, cancel and no-show actions, notes, and homework and progress notes set from it",
+      "lead": "Time, student, notes and what followed"
+    },
+    {
+      "id": "session-edit",
+      "surface": "desk",
+      "path": "/desk/sessions/[id]/edit",
+      "title": "Edit session",
+      "roles": "TUTOR|ADMIN",
+      "kind": "form",
+      "entity": "Session",
+      "about": "Edit a session",
+      "lead": "Change time, link or notes"
+    },
+    {
+      "id": "homework",
+      "surface": "desk",
+      "path": "/desk/homework",
+      "title": "Homework",
+      "roles": "TUTOR|ADMIN",
+      "kind": "list",
+      "entity": "Homework",
+      "about": "All homework; filter by status and student, overdue first, open one to review",
+      "lead": "Everything set, by status and due date",
+      "empty": "No homework set yet. Set a task after a session."
+    },
+    {
+      "id": "homework-new",
+      "surface": "desk",
+      "path": "/desk/homework/new",
+      "title": "Set homework",
+      "roles": "TUTOR|ADMIN",
+      "kind": "form",
+      "entity": "Homework",
+      "about": "Create homework: student, session, title, instructions, due date",
+      "lead": "Give a student a task"
+    },
+    {
+      "id": "homework-item",
+      "surface": "desk",
+      "path": "/desk/homework/[id]",
+      "title": "Homework",
+      "roles": "TUTOR|ADMIN",
+      "kind": "record",
+      "entity": "Homework",
+      "about": "Homework with student's answer and a review action that requires feedback",
+      "lead": "The task, the answer and your feedback"
+    },
+    {
+      "id": "homework-edit",
+      "surface": "desk",
+      "path": "/desk/homework/[id]/edit",
+      "title": "Edit homework",
+      "roles": "TUTOR|ADMIN",
+      "kind": "form",
+      "entity": "Homework",
+      "about": "Edit homework",
+      "lead": "Change the task or due date"
+    },
+    {
+      "id": "progress-notes",
+      "surface": "desk",
+      "path": "/desk/progress",
+      "title": "Progress notes",
+      "roles": "TUTOR|ADMIN",
+      "kind": "list",
+      "entity": "ProgressNote",
+      "about": "All notes with topic, rating and visibility; filter by student, search by topic",
+      "lead": "Notes and ratings by student and session",
+      "empty": "No notes yet. Write one after a session."
+    },
+    {
+      "id": "progress-note-new",
+      "surface": "desk",
+      "path": "/desk/progress/new",
+      "title": "New progress note",
+      "roles": "TUTOR|ADMIN",
+      "kind": "form",
+      "entity": "ProgressNote",
+      "about": "Create a note: student, session, topic, rating, note, share with student",
+      "lead": "Rate a topic 1 to 5 and say how it went"
+    },
+    {
+      "id": "progress-note",
+      "surface": "desk",
+      "path": "/desk/progress/[id]",
+      "title": "Progress note",
+      "roles": "TUTOR|ADMIN",
+      "kind": "record",
+      "entity": "ProgressNote",
+      "about": "A note with rating, session, and whether the student can see it",
+      "lead": "One note on one topic"
+    },
+    {
+      "id": "progress-note-edit",
+      "surface": "desk",
+      "path": "/desk/progress/[id]/edit",
+      "title": "Edit progress note",
+      "roles": "TUTOR|ADMIN",
+      "kind": "form",
+      "entity": "ProgressNote",
+      "about": "Edit a note",
+      "lead": "Correct the rating or wording"
+    },
+    {
+      "id": "weekly-summary",
+      "surface": "desk",
+      "path": "/desk/weekly-summary",
+      "title": "Weekly teaching summary",
+      "roles": "TUTOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Sessions taught this week, homework overdue, average rating per student, with charts by week"
+    },
+    {
+      "id": "tutor-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "TUTOR|ADMIN",
+      "kind": "inbox",
+      "about": "Homework submitted and sessions cancelled by students"
+    },
+    {
+      "id": "tutor-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Settings",
+      "roles": "TUTOR|ADMIN",
+      "kind": "settings",
+      "about": "Tutor name, email, password and notification preferences",
+      "lead": "Your profile and preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "student": {
+      "layout": "account",
+      "access": "STUDENT",
+      "basePath": "/learn",
+      "home": "student-home",
+      "menu": "student"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "TUTOR|ADMIN",
+      "basePath": "/desk",
+      "home": "tutor-dashboard",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How lessons work",
+        "page": "how-it-works"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "PencilLine"
+        },
+        {
+          "label": "Join as a student",
+          "page": "join",
+          "icon": "GraduationCap"
+        }
+      ],
+      "byRole": {
+        "STUDENT": [
+          {
+            "label": "My learning",
+            "page": "student-home",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "My homework",
+            "page": "my-homework",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "My progress",
+            "page": "my-progress",
+            "icon": "TrendingUp"
+          },
+          {
+            "label": "My details",
+            "page": "student-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "TUTOR": [
+          {
+            "label": "Today",
+            "page": "tutor-dashboard",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Students",
+            "page": "students",
+            "icon": "Users"
+          },
+          {
+            "label": "Sessions",
+            "page": "sessions",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Settings",
+            "page": "tutor-settings",
+            "icon": "Settings2"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Today",
+            "page": "tutor-dashboard",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Students",
+            "page": "students",
+            "icon": "Users"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Settings",
+            "page": "tutor-settings",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Tutor Desk",
+    "about": "One-to-one live tutoring, with every session, task and rating kept in one place.",
+    "columns": [
+      {
+        "title": "Tutor Desk",
+        "links": [
+          {
+            "label": "How lessons work",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Join",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "Today",
+            "page": "tutor-dashboard",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Sessions",
+            "page": "sessions",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Students",
+            "page": "students",
+            "icon": "Users",
+            "badge": {
+              "entity": "Student",
+              "states": [
+                "ENQUIRY"
+              ]
+            }
+          },
+          {
+            "label": "Homework",
+            "page": "homework",
+            "icon": "ClipboardCheck",
+            "badge": {
+              "entity": "Homework",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "Progress notes",
+            "page": "progress-notes",
+            "icon": "Star"
+          }
+        ]
+      },
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "tutor-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "tutor-settings",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    ],
+    "student": [
+      {
+        "label": "Learning",
+        "items": [
+          {
+            "label": "My learning",
+            "page": "student-home",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "My sessions",
+            "page": "my-sessions",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "My homework",
+            "page": "my-homework",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "My progress",
+            "page": "my-progress",
+            "icon": "TrendingUp"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "student-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "student-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Student": {
+        "name": "Student",
+        "plural": "Students",
+        "icon": "GraduationCap"
+      },
+      "Session": {
+        "name": "Session",
+        "plural": "Sessions",
+        "icon": "Video"
+      },
+      "Homework": {
+        "name": "Homework",
+        "plural": "Homework",
+        "icon": "ClipboardList"
+      },
+      "ProgressNote": {
+        "name": "Progress note",
+        "plural": "Progress notes",
+        "icon": "Star"
+      }
+    },
+    "states": {
+      "studentFlow": {
+        "ENQUIRY": {
+          "text": "Enquiry",
+          "tone": "info",
+          "icon": "MessageCircleQuestion"
+        },
+        "TRIAL_BOOKED": {
+          "text": "Trial booked",
+          "tone": "warning",
+          "icon": "CalendarCheck"
+        },
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "Pencil"
+        },
+        "PAUSED": {
+          "text": "Paused",
+          "tone": "muted",
+          "icon": "Pause"
+        },
+        "ENDED": {
+          "text": "Ended",
+          "tone": "neutral",
+          "icon": "Flag"
+        }
+      },
+      "homeworkFlow": {
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "info",
+          "customerText": "To do",
+          "icon": "ClipboardList"
+        },
+        "SUBMITTED": {
+          "text": "Submitted",
+          "tone": "warning",
+          "customerText": "Handed in",
+          "icon": "Send"
+        },
+        "REVIEWED": {
+          "text": "Reviewed",
+          "tone": "success",
+          "customerText": "Marked",
+          "icon": "BadgeCheck"
+        }
+      },
+      "sessionFlow": {
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarClock"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Session.type": {
+        "TRIAL": {
+          "text": "Trial",
+          "icon": "Sparkles"
+        },
+        "REGULAR": {
+          "text": "Regular",
+          "icon": "Repeat"
+        }
+      }
+    },
+    "fields": {
+      "Session.durationMins": "Duration (minutes)",
+      "Homework.dueOn": "Due on",
+      "Homework.submission": "Student's answer",
+      "ProgressNote.rating": "Rating (1–5)",
+      "ProgressNote.sharedWithStudent": "Visible to student"
+    },
+    "formats": {
+      "Student.name": {
+        "avatar": true
+      },
+      "ProgressNote.rating": {
+        "rating": {
+          "scale": 5
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "STUDENT": "student-home",
+      "TUTOR": "tutor-dashboard",
+      "ADMIN": "tutor-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Student": {
+      "api": {
+        "list": "TUTOR|ADMIN",
+        "detail": "TUTOR|ADMIN|STUDENT",
+        "create": "TUTOR|ADMIN",
+        "update": "TUTOR|ADMIN|STUDENT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "subject",
+          "level",
+          "state",
+          "startedOn"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "subject",
+          "level",
+          "goal",
+          "startedOn"
+        ],
+        "search": [
+          "name",
+          "email",
+          "subject"
+        ]
+      },
+      "detail": {
+        "include": {
+          "sessions": [
+            "startsAt",
+            "type",
+            "state"
+          ],
+          "homework": [
+            "title",
+            "dueOn",
+            "state"
+          ],
+          "progressNotes": [
+            "topic",
+            "rating",
+            "sharedWithStudent"
+          ]
+        }
+      }
+    },
+    "Session": {
+      "api": {
+        "list": "TUTOR|ADMIN|STUDENT",
+        "detail": "TUTOR|ADMIN|STUDENT",
+        "create": "TUTOR|ADMIN",
+        "update": "TUTOR|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "student",
+          "startsAt",
+          "durationMins",
+          "type",
+          "state"
+        ],
+        "form": [
+          "student",
+          "startsAt",
+          "durationMins",
+          "type",
+          "meetingLink",
+          "notes"
+        ],
+        "search": [
+          "notes"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "Homework": {
+      "api": {
+        "list": "TUTOR|ADMIN|STUDENT",
+        "detail": "TUTOR|ADMIN|STUDENT",
+        "create": "TUTOR|ADMIN",
+        "update": "TUTOR|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "student",
+          "dueOn",
+          "state"
+        ],
+        "form": [
+          "student",
+          "session",
+          "title",
+          "instructions",
+          "dueOn"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "dueOn",
+        "filters": {
+          "dueBy": {
+            "field": "dueOn",
+            "op": "lte"
+          }
+        }
+      }
+    },
+    "ProgressNote": {
+      "api": {
+        "list": "TUTOR|ADMIN|STUDENT",
+        "detail": "TUTOR|ADMIN|STUDENT",
+        "create": "TUTOR|ADMIN",
+        "update": "TUTOR|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "student",
+          "topic",
+          "rating",
+          "sharedWithStudent",
+          "session"
+        ],
+        "form": [
+          "student",
+          "session",
+          "topic",
+          "rating",
+          "note",
+          "sharedWithStudent"
+        ],
+        "search": [
+          "topic",
+          "note"
+        ],
+        "filters": {
+          "rating": {
+            "field": "rating",
+            "op": "gte"
+          }
+        }
+      }
+    }
+  }
+}

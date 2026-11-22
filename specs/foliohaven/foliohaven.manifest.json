@@ -1,0 +1,1401 @@
+{
+  "version": 2,
+  "app": {"name": "foliohaven", "title": "Folio Haven", "description": "An aesthetic online bookshop with full-background imagery: browse and buy books, and reserve seats at author events on a rich calendar", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5446, "apiPort": 5447}},
+  "backend": {
+    "roles": [
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses and buys books, books event seats"},
+      {"name": "BOOKSELLER", "label": "Bookseller", "staff": true, "description": "Fulfils orders, manages stock and runs events"},
+      {"name": "OWNER", "label": "Shop owner", "staff": true, "description": "Manages catalogue, events, staff and sees reports"}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "Customer", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "EventBooking", "via": "customer"},
+        {"entity": "OrderLine", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Customer",
+        "label": ["name"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "optional": true, "unique": true}, "name": "string", "email": "string!unique", "phone": "string?", "favouriteGenre": {
+          "values": ["FICTION", "NON_FICTION", "POETRY", "CHILDREN", "FANTASY", "MYSTERY"],
+          "optional": true
+        }},
+        "api": {"list": "OWNER|BOOKSELLER|ADMIN", "detail": "CUSTOMER|OWNER|BOOKSELLER|ADMIN", "create": "OWNER|ADMIN", "update": "CUSTOMER|OWNER|ADMIN"},
+        "ui": {"list": ["name", "email", "phone", "favouriteGenre"], "form": ["name", "email", "phone", "favouriteGenre"], "search": ["name", "email"]}
+      },
+      {
+        "model": "Book",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "slug": "slug<-title",
+          "author": "string",
+          "isbn": "string?",
+          "price": "money",
+          "stock": "int=0",
+          "genre": {"values": ["FICTION", "NON_FICTION", "POETRY", "CHILDREN", "FANTASY", "MYSTERY"], "optional": true},
+          "cover": "image?",
+          "description": "text?",
+          "lowStockNotifiedAt": "datetime?"
+        },
+        "system": ["lowStockNotifiedAt"],
+        "api": {"list": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "detail": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "create": "BOOKSELLER|OWNER|ADMIN", "update": "BOOKSELLER|OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "invariants": [
+          {"test": {"$row.price": {"gte": 0}}, "message": "Price can't be negative"},
+          {"test": {"$row.stock": {"gte": 0}}, "message": "Stock can't be negative"}
+        ],
+        "ui": {"list": ["cover", "title", "author", "genre", "price", "stock"], "form": ["title", "author", "isbn", "price", "stock", "genre", "cover", "description"], "search": ["title", "author", "isbn"], "public": ["title", "slug", "author", "price", "stock", "genre", "cover", "description"], "publicKey": "slug", "filters": {"genreIn": {"field": "genre", "op": "in"}}}
+      },
+      {
+        "model": "Event",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "slug": "slug<-title",
+          "description": "text?",
+          "startsAt": "datetime",
+          "endsAt": "datetime",
+          "capacity": "int",
+          "featuredBook": {"relation": "Book", "onDelete": "SetNull", "optional": true, "inverse": "events"},
+          "ticketPrice": "money?",
+          "image": "image?",
+          "seatsBooked": {"sum": "bookings.seats", "where": {"state": ["CONFIRMED", "ATTENDED"]}},
+          "nearlyFullNotifiedAt": "datetime?",
+          "cancelReason": "text?",
+          "cancelledAt": "datetime?",
+          "completedAt": "datetime?",
+          "nearlyFullNotified": "boolean",
+          "seatsTaken": "int"
+        },
+        "system": ["nearlyFullNotifiedAt", "cancelledAt", "completedAt"],
+        "api": {"list": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "detail": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "create": "BOOKSELLER|OWNER|ADMIN", "update": "BOOKSELLER|OWNER|ADMIN"},
+        "invariants": [
+          {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "An event must end after it starts"},
+          {"test": {"$row.capacity": {"gte": 1}}, "message": "An event needs at least 1 seat"},
+          {"test": {"$row.capacity": {"gte": "$row.seatsBooked"}}, "message": "Seats can't be reduced below seats already booked"}
+        ],
+        "ui": {
+          "list": ["title", "startsAt", "endsAt", "capacity", "ticketPrice", "state"],
+          "form": ["title", "description", "startsAt", "endsAt", "capacity", "featuredBook", "ticketPrice", "image", "nearlyFullNotified", "seatsTaken"],
+          "search": ["title"],
+          "dateField": "startsAt",
+          "public": ["title", "slug", "description", "startsAt", "endsAt", "capacity", "featuredBook", "ticketPrice", "image"],
+          "publicKey": "slug"
+        },
+        "publicWhere": {"state": ["SCHEDULED"]}
+      },
+      {
+        "model": "Order",
+        "label": ["orderNumber"],
+        "fields": {"orderNumber": "string!unique", "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "orders"}, "total": "money=0", "placedAt": "datetime=now", "deliveryAddress": "text?", "fulfilment": {"values": ["POST", "COLLECT_IN_SHOP"]}, "refundedTotal": "money=0", "packedAt": "datetime?", "shippedAt": "datetime?", "readyAt": "datetime?", "collectionReminderSentAt": "datetime?", "deliveredAt": "datetime?", "collectedAt": "datetime?", "cancelledAt": "datetime?", "cancelReason": "text?", "reminderSentAt": "datetime?"},
+        "system": ["orderNumber", "total", "placedAt", "refundedTotal", "packedAt", "shippedAt", "readyAt", "collectionReminderSentAt", "deliveredAt", "collectedAt", "cancelledAt"],
+        "numbering": {"field": "orderNumber", "prefix": "FH-", "pad": 5, "start": 1},
+        "api": {"list": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "detail": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "create": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "update": "BOOKSELLER|OWNER|ADMIN"},
+        "invariants": [
+          {
+            "on": ["create"],
+            "test": {"any": [{"$row.fulfilment": "COLLECT_IN_SHOP"}, {"$row.deliveryAddress": {"isNull": false}}]},
+            "message": "A posted order needs a delivery address"
+          }
+        ],
+        "ui": {"list": ["orderNumber", "customer", "total", "fulfilment", "placedAt", "state"], "form": ["customer", "fulfilment", "deliveryAddress"], "search": ["orderNumber"], "dateField": "placedAt"}
+      },
+      {
+        "model": "EventBooking",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "event": {"relation": "Event", "onDelete": "Restrict", "inverse": "bookings"}, "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "eventBookings"}, "seats": "int=1", "bookedAt": "datetime=now", "amountPaid": "money=0", "refundedAmount": "money=0", "checkedInAt": "datetime?", "cancelledAt": "datetime?"},
+        "system": ["reference", "bookedAt", "amountPaid", "refundedAmount", "checkedInAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "EB-", "pad": 5, "start": 1},
+        "api": {"list": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "detail": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "create": "CUSTOMER|BOOKSELLER|OWNER|ADMIN"},
+        "invariants": [{"test": {"$row.seats": {"gte": 1}}, "message": "A booking needs at least 1 seat"}],
+        "ui": {"list": ["reference", "event", "customer", "seats", "amountPaid", "bookedAt", "state"], "form": ["event", "seats"], "search": ["reference"], "dateField": "bookedAt"}
+      },
+      {
+        "model": "OrderLine",
+        "label": ["book", "quantity"],
+        "fields": {"order": {"relation": "Order", "onDelete": "Restrict", "inverse": "lines"}, "book": {"relation": "Book", "onDelete": "Restrict", "inverse": "orderLines"}, "quantity": "int=1", "unitPrice": "money=0", "refundNote": "text?", "refundedAt": "datetime?"},
+        "system": ["unitPrice", "refundedAt"],
+        "api": {"list": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "detail": "CUSTOMER|BOOKSELLER|OWNER|ADMIN", "create": "CUSTOMER|BOOKSELLER|OWNER|ADMIN"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "At least 1 copy per line"}],
+        "ui": {"list": ["order", "book", "quantity", "unitPrice", "state"], "form": ["order", "book", "quantity"], "search": []}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "figtree", "mode": "light", "radius": "md"},
+    "brand": {"name": "Folio Haven", "tagline": "Books to keep, evenings to attend", "logoIcon": "BookOpen"},
+    "design": {
+      "colors": {"background": "#F5EFE0", "foreground": "#231F16", "primary": "#1F4D3A", "primaryForeground": "#F5EFE0", "card": "#FBF7EC", "muted": "#EAE2CE", "mutedForeground": "#5E5846", "accent": "#1F4D3A", "border": "#D4C9AD", "dark": {
+        "background": "#14201A",
+        "foreground": "#EFE8D6",
+        "primary": "#8FC3A3",
+        "primaryForeground": "#10201A",
+        "card": "#1B2A22",
+        "muted": "#243830",
+        "mutedForeground": "#B5BDAF",
+        "accent": "#8FC3A3",
+        "border": "#34473D"
+      }},
+      "typography": {"heading": "nunito", "body": "figtree"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "crisp"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"fullScreenStage": "relative min-h-screen w-full flex items-end overflow-hidden bg-muted", "captionCorner": "absolute left-6 bottom-10 sm:left-10 max-w-md text-primary-foreground", "ctaPair": "flex flex-col sm:flex-row gap-3", "mainAction": "bg-primary text-primary-foreground min-h-10 w-full sm:w-52 px-4 text-sm font-medium", "quietAction": "bg-background text-foreground border border-border min-h-10 w-full sm:w-52 px-4 text-sm font-medium", "textAction": "text-sm text-muted-foreground hover:underline underline-offset-4", "ruledRow": "flex items-center justify-between gap-4 py-4 border-b border-border", "labelPlate": "text-xs uppercase tracking-widest text-muted-foreground", "figureLine": "text-lede text-foreground", "quietPanel": "bg-background py-24", "digestSentence": "text-title font-medium leading-snug text-foreground", "stepDot": "h-2 w-2 rounded-full bg-foreground/30", "bookTitle": "text-display font-bold tracking-tight", "dueSlip": "border border-dashed border-border bg-card px-5 py-4 text-sm text-muted-foreground", "spineRule": "border-l-2 border-primary pl-4"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-medium text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {"title": "font-medium"}},
+        "facts": {"variant": "list"},
+        "status": {"variant": "text"},
+        "dataTable": {"variant": "rows", "parts": {"row": "border-b border-border", "cell": "py-4"}},
+        "calendar": {"variant": "agenda", "parts": {
+          "header": "font-bold text-foreground border-b border-border",
+          "day": "data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "row": "border-b border-border py-4"
+        }},
+        "gallery": {"variant": "grid", "parts": {"tile": "border border-border", "caption": "text-sm text-muted-foreground"}},
+        "schedule": {"variant": "timeline", "parts": {
+          "laneHead": "font-bold text-foreground",
+          "event": "bg-primary text-primary-foreground",
+          "toolbar": "border-b border-border"
+        }},
+        "map": {"variant": "full", "parts": {
+          "pin": "text-primary",
+          "item": "border-b border-border",
+          "card": "bg-card border border-border"
+        }},
+        "chart": {"variant": "split", "parts": {
+          "bar": "fill-primary",
+          "title": "font-bold text-foreground",
+          "header": "border-b border-border"
+        }},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "name", "parts": {"wordmark": "uppercase tracking-widest font-medium text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm font-medium text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"variant": "full", "parts": {"link": "text-lg font-medium text-foreground"}},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-muted/40 border border-border",
+          "card": "bg-card border border-border",
+          "columnTitle": "font-bold text-foreground"
+        }},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary", "row": "border-b border-border", "today": "bg-foreground"}},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "border-b border-border py-4",
+          "groupLabel": "text-sm text-muted-foreground",
+          "unreadDot": "bg-primary"
+        }},
+        "tabs": {"variant": "underline"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 sm:px-10 py-16", "narrow": "max-w-xl mx-auto px-6 py-16"},
+      "density": "spacious",
+      "emphasis": "ink"
+    },
+    "auth": {
+      "signInPage": "login",
+      "registerPage": "join",
+      "landing": {"CUSTOMER": "home", "BOOKSELLER": "staff-dashboard", "OWNER": "staff-dashboard", "ADMIN": "staff-dashboard", "*": "home"},
+      "demoAccounts": [
+        {"label": "Zara Kaur · Admin", "email": "zarakaur@foliohaven.dev", "password": "demo1234"},
+        {"label": "Maya Turner · Customer", "email": "mayaturner@foliohaven.dev", "password": "demo1234"},
+        {"label": "Tom Moreau · Bookseller", "email": "tommoreau@foliohaven.dev", "password": "demo1234"},
+        {"label": "Eleanor Novak · Shop owner", "email": "eleanornovak@foliohaven.dev", "password": "demo1234"}
+      ]
+    },
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "overlay", "class": "bg-background text-foreground border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl items-center gap-6 px-6 py-4 sm:px-10", "children": [
+              {"el": "mobileNav", "label": "Shelves", "class": "text-foreground"},
+              {"el": "brand", "variant": "name", "class": "text-foreground"},
+              {"el": "navLinks", "variant": "plain", "class": "ml-auto text-foreground", "parts": {"link": "text-foreground"}, "label": "The shop", "links": [
+                {"label": "Books", "to": "catalogue"},
+                {"label": "Events", "to": "events-calendar"},
+                {"label": "About", "to": "about"}
+              ]},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "class": "ml-auto md:ml-0 text-foreground", "parts": {"link": "text-foreground"}}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-7xl flex-col gap-3 px-6 py-6 text-sm text-muted-foreground sm:flex-row sm:items-center sm:gap-6 sm:px-10", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "nav", "class": "flex gap-5 sm:ml-auto", "label": "Footer", "children": [
+                {"el": "a", "to": "catalogue", "class": "@textAction", "text": "Books"},
+                {"el": "a", "to": "events-calendar", "class": "@textAction", "text": "Events"},
+                {"el": "a", "to": "about", "class": "@textAction", "text": "Finding us"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 sm:px-10 h-16 flex items-center gap-8", "children": [
+              {"el": "mobileNav", "menu": "account", "label": "Shelf"},
+              {"el": "brand", "variant": "name"},
+              {"el": "navLinks", "menu": "account", "variant": "underline", "label": "Your reading life", "class": "hidden md:flex"},
+              {"el": "div", "class": "ml-auto flex items-center gap-5", "children": [
+                {
+                  "el": "navLinks",
+                  "variant": "plain",
+                  "label": "The shop",
+                  "links": [{"label": "Books", "to": "catalogue"}, {"label": "Events", "to": "events-calendar"}],
+                  "class": "hidden lg:flex"
+                },
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "parts": {"face": "bg-primary text-primary-foreground"}}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 sm:px-10 py-6 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6 text-sm text-muted-foreground", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "footerLinks", "variant": "inline", "class": "sm:ml-auto", "columns": [
+                {"title": "Shop", "lines": [
+                  {"label": "Books", "to": "catalogue"},
+                  {"label": "Events", "to": "events-calendar"},
+                  {"label": "About", "to": "about"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "staff": {"layout": "console", "access": "ADMIN|BOOKSELLER|OWNER", "basePath": "/shop-desk", "home": "staff-dashboard", "menu": "staff", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Shop desk", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4", "children": [
+              {"el": "brand", "variant": "name", "label": "Shop desk", "home": "staff-dashboard"}
+            ]},
+            {"el": "navLinks", "variant": "list", "menu": "staff", "label": "Shop desk sections", "class": "px-2"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-2 border-b border-border bg-background px-3 py-3", "children": [
+              {"el": "mobileNav", "menu": "staff", "label": "Sections", "class": "shrink-0"},
+              {"el": "brand", "variant": "name", "label": "Shop desk", "home": "staff-dashboard", "class": "min-w-0 flex-1 text-center", "parts": {
+                "link": "flex-wrap justify-center gap-x-2 whitespace-normal",
+                "label": "whitespace-nowrap"
+              }},
+              {"el": "div", "class": "flex shrink-0 items-center gap-2", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 sm:px-10 py-3", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Shop desk · orders, shelves and author evenings"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "Books", "page": "catalogue"},
+        {"label": "Events", "page": "events-calendar"},
+        {"label": "About", "page": "about"}
+      ],
+      "account": {"signedOut": [{"label": "Sign in", "page": "login", "icon": "BookOpen"}], "byRole": {
+        "CUSTOMER": [
+          {"label": "My shelf", "page": "account-home", "icon": "Library"},
+          {"label": "My orders", "page": "my-orders", "icon": "Package"},
+          {"label": "My event seats", "page": "my-bookings", "icon": "Ticket"},
+          {"label": "Profile", "page": "profile", "icon": "BookUser"}
+        ],
+        "BOOKSELLER": [
+          {"label": "Shop desk", "page": "staff-dashboard", "icon": "Store"},
+          {"label": "Orders to pack", "page": "orders-board", "icon": "PackageCheck"},
+          {"label": "Event check-in", "page": "event-bookings", "icon": "ScanLine"}
+        ],
+        "OWNER": [
+          {"label": "Shop desk", "page": "staff-dashboard", "icon": "Store"},
+          {"label": "Reports", "page": "reports", "icon": "ChartNoAxesCombined"},
+          {"label": "Customers", "page": "customers", "icon": "Users"}
+        ],
+        "ADMIN": [
+          {"label": "Shop desk", "page": "staff-dashboard", "icon": "Store"},
+          {"label": "Reports", "page": "reports", "icon": "ChartNoAxesCombined"}
+        ]
+      }}
+    },
+    "footer": {"note": "© Folio Haven, independent bookshop", "about": "Books, readings and a quiet corner to get lost in.", "columns": [
+      {"title": "Visit", "links": [
+        {"label": "Books", "page": "catalogue"},
+        {"label": "Events calendar", "page": "events-calendar"},
+        {"label": "About the shop", "page": "about"}
+      ]}
+    ]},
+    "menus": {
+      "account": [
+        {"label": "Reading life", "items": [
+          {"label": "My shelf", "page": "account-home", "icon": "Library"},
+          {"label": "My orders", "page": "my-orders", "icon": "Package"},
+          {"label": "My event seats", "page": "my-bookings", "icon": "Ticket"},
+          {"label": "Notifications", "page": "account-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "profile", "icon": "BookUser"}
+        ]}
+      ],
+      "staff": [
+        {"label": "Today", "items": [
+          {"label": "Dashboard", "page": "staff-dashboard", "icon": "LayoutGrid"},
+          {"label": "Notifications", "page": "staff-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Orders", "items": [
+          {"label": "Orders board", "page": "orders-board", "icon": "PackageCheck", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "Order lines", "page": "order-lines", "icon": "ListOrdered"}
+        ]},
+        {"label": "Shelves", "items": [
+          {"label": "Stock and catalogue", "page": "stock", "icon": "BookCopy"},
+          {"label": "Add book", "page": "book-new", "icon": "BookPlus"}
+        ]},
+        {"label": "Events", "items": [
+          {"label": "Manage events", "page": "events-manage", "icon": "CalendarDays"},
+          {"label": "Event bookings", "page": "event-bookings", "icon": "Ticket"},
+          {"label": "New event", "page": "event-new", "icon": "CalendarPlus"}
+        ]},
+        {"label": "Readers and numbers", "items": [
+          {"label": "Customers", "page": "customers", "icon": "Users"},
+          {"label": "Reports", "page": "reports", "icon": "ChartNoAxesCombined"},
+          {"label": "Settings", "page": "staff-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Book": {"name": "Book", "plural": "Books", "icon": "BookOpen"}, "Event": {"name": "Author event", "plural": "Author events", "icon": "CalendarDays"}, "Order": {"name": "Order", "plural": "Orders", "icon": "Package"}, "Customer": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "EventBooking": {"name": "Event booking", "plural": "Event bookings", "icon": "Ticket"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ListOrdered"}},
+      "states": {
+        "orderFlow": {"PLACED": {"text": "Placed", "tone": "info", "icon": "ShoppingBag"}, "PACKED": {"text": "Packed", "tone": "primary", "icon": "PackageCheck"}, "SHIPPED": {"text": "Shipped", "tone": "primary", "icon": "Truck"}, "READY_FOR_COLLECTION": {"text": "Ready for collection", "tone": "warning", "icon": "Store"}, "DELIVERED": {"text": "Delivered", "tone": "success", "icon": "CircleCheck"}, "COLLECTED": {"text": "Collected", "tone": "success", "icon": "HandHeart"}, "CANCELLED": {"text": "Cancelled", "tone": "danger", "icon": "CircleX"}},
+        "orderLineFlow": {"ACTIVE": {"text": "Active", "tone": "success", "icon": "BookOpen"}, "REFUNDED_OUT_OF_STOCK": {"text": "Refunded, out of stock", "tone": "danger", "icon": "Undo2"}},
+        "eventBookingFlow": {"CONFIRMED": {"text": "Confirmed", "tone": "success", "icon": "Ticket"}, "ATTENDED": {"text": "Attended", "tone": "muted", "icon": "BadgeCheck"}, "CANCELLED": {"text": "Cancelled and refunded", "tone": "danger", "icon": "Undo2"}},
+        "eventFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarClock"}, "COMPLETED": {"text": "Completed", "tone": "muted", "icon": "CalendarCheck"}, "CANCELLED": {"text": "Cancelled by the shop", "tone": "danger", "icon": "CalendarX"}}
+      },
+      "enums": {
+        "Order.fulfilment": {"POST": {"text": "Post", "icon": "Mail"}, "COLLECT_IN_SHOP": {"text": "Collect in shop", "icon": "Store"}},
+        "Book.genre": {"FICTION": {"text": "Fiction"}, "NON_FICTION": {"text": "Non-fiction"}, "POETRY": {"text": "Poetry"}, "CHILDREN": {"text": "Children"}, "FANTASY": {"text": "Fantasy"}, "MYSTERY": {"text": "Mystery"}},
+        "Customer.favouriteGenre": {"FICTION": {"text": "Fiction"}, "NON_FICTION": {"text": "Non-fiction"}, "POETRY": {"text": "Poetry"}, "CHILDREN": {"text": "Children"}, "FANTASY": {"text": "Fantasy"}, "MYSTERY": {"text": "Mystery"}}
+      },
+      "bands": {"Book.stock": [
+        {"lt": 1, "text": "Out of stock", "tone": "danger"},
+        {"lt": 3, "text": "Low stock", "tone": "warning"},
+        {"text": "In stock", "tone": "success"}
+      ]},
+      "fields": {"Order.fulfilment": "Delivery or collection", "Event.capacity": "Seats", "Event.ticketPrice": "Ticket price", "Book.stock": "Copies in stock"},
+      "formats": {"Book.cover": {"image": {"size": "sm", "shape": "square"}}, "Event.image": {"image": {"size": "sm", "shape": "square"}}, "Order.customer": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Folio Haven", "layout": "full", "view": [
+        {"el": "section", "class": "@fullScreenStage", "children": [
+          {"el": "img", "src": "unsplash:1507842217343-583bb7270b66", "alt": "Tall wooden shelves of books under warm lamplight", "eager": true, "width": 2400, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "absolute inset-0 bg-foreground/35"},
+          {"el": "div", "class": "@captionCorner", "children": [
+            {"el": "h1", "class": "text-title font-bold leading-tight", "text": "Books to keep, evenings to attend."},
+            {"el": "p", "class": "mt-3 text-sm opacity-90", "text": "An independent bookshop. Order a book for post or to collect from the counter, or take a seat when an author comes to read."},
+            {"el": "div", "class": "mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm", "children": [
+              {"el": "a", "to": "catalogue", "class": "underline underline-offset-4", "text": "The shelves"},
+              {"el": "a", "to": "events-calendar", "class": "underline underline-offset-4", "text": "This month’s evenings"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto max-w-7xl px-6 pt-40 sm:px-10", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "On the front table"},
+              {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "What we’re pressing into people’s hands this week."}
+            ]},
+            {"el": "a", "to": "catalogue", "class": "@textAction", "text": "All books"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Book", "public": true, "sort": "title:asc", "limit": 4},
+            "as": "b",
+            "class": "mt-12 grid grid-cols-2 gap-x-8 gap-y-14 lg:grid-cols-4",
+            "empty": [
+              {"el": "emptyState", "icon": "BookOpen", "title": "The front table is being restocked", "text": "New titles go out shortly. Meanwhile the events calendar has what’s coming up.", "action": {"label": "See the events", "to": "events-calendar"}, "variant": "plain"}
+            ],
+            "children": [
+              {"el": "card", "variant": "stacked", "image": "$b.cover.url", "title": "{$b.title}", "subtitle": "{$b.author}", "price": "$b.price", "ratio": "portrait", "to": {"page": "book", "params": {"slug": "$b.slug"}}}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mx-auto max-w-3xl px-6 pt-48 pb-48 sm:px-10", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Next at the shop"},
+          {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Readings, talks and signings among the shelves. Seats are paid when you book."},
+          {
+            "el": "each",
+            "source": {"entity": "Event", "public": true, "sort": "startsAt:asc", "limit": 3, "range": {"days": 120}},
+            "as": "e",
+            "class": "mt-10 border-t border-border",
+            "empty": [
+              {"el": "p", "class": "py-8 text-muted-foreground", "text": "No author evenings are on the calendar yet. Check back soon, or browse the books in the meantime."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "event", "params": {"slug": "$e.slug"}}, "class": "@ruledRow py-8 hover:bg-muted/40", "children": [
+                {"el": "span", "class": "w-20 shrink-0 @labelPlate", "text": "{date:$e.startsAt}"},
+                {"el": "span", "class": "flex-1", "children": [
+                  {"el": "strong", "class": "block text-lede font-semibold", "text": "{$e.title}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{weekday:$e.startsAt}, {time:$e.startsAt} · {plural:$e.capacity|# seat|# seats} in the room"}
+                ]},
+                {"el": "span", "class": "text-sm text-foreground", "text": "{money:$e.ticketPrice}"}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "events-calendar", "class": "mt-8 inline-block @textAction", "text": "The whole calendar"}
+        ]}
+      ]},
+      {"id": "catalogue", "surface": "site", "path": "/books", "title": "Books", "layout": "wide", "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "The shelves", "lead": "Every title we stock, with copies left on the shelf today."},
+        {"el": "block", "block": {
+          "type": "productGrid",
+          "entity": "Book",
+          "card": {"title": "title", "subtitle": "author", "price": "price", "image": "cover"},
+          "link": {"page": "book"},
+          "search": true,
+          "facets": ["genre"],
+          "pageSize": 24
+        }}
+      ]},
+      {"id": "book", "surface": "site", "path": "/books/[slug]", "title": "{$page.book.title}", "layout": "full", "load": {"book": {"entity": "Book", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "pt-16", "children": [
+            {"el": "use", "view": "ribbonMark"},
+            {"el": "a", "to": "catalogue", "class": "mt-6 inline-block @textAction", "text": "All books"},
+            {"el": "h1", "class": "@bookTitle mt-4", "text": "{$page.book.title}"},
+            {"el": "p", "class": "mt-2 text-lede text-muted-foreground", "text": "by {$page.book.author}"},
+            {"el": "facts", "variant": "inline", "record": "$page.book", "fields": ["price", "stock", "genre"], "class": "mt-8"}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto grid max-w-7xl gap-16 px-6 py-24 sm:px-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-5", "children": [
+            {"el": "img", "src": "{$page.book.cover.url}", "alt": "Cover of {$page.book.title}", "width": 640, "class": "w-full max-w-sm shadow-sm", "when": {"$page.book.cover": {"isNull": false}}}
+          ]},
+          {"el": "div", "class": "lg:col-span-6 lg:col-start-7", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "About the book"},
+            {"el": "prose", "value": "{$page.book.description}", "variant": "article", "clamp": 12, "class": "mt-4", "when": {"$page.book.description": {"isNull": false}}},
+            {"el": "p", "class": "mt-4 text-muted-foreground", "text": "We haven’t written a note on this one yet. Ask at the counter and we’ll tell you about it.", "when": {"$page.book.description": {"isNull": true}}},
+            {"el": "div", "class": "mt-12 @spineRule", "when": {"$page.book.stock": {"gt": 0}}, "children": [
+              {"el": "p", "class": "@figureLine", "text": "{money:$page.book.price} · {plural:$page.book.stock|# copy|# copies} on the shelf"},
+              {"el": "a", "to": "checkout", "class": "@mainAction mt-5 inline-flex items-center justify-center", "text": "Order this book"},
+              {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "text": "At checkout you choose up to three books, then post or collection from the shop."}
+            ]},
+            {"el": "div", "class": "mt-12 @dueSlip", "when": {"$page.book.stock": {"lte": 0}}, "children": [
+              {"el": "p", "class": "text-foreground", "text": "No copies on the shelf right now."},
+              {"el": "p", "class": "mt-1", "text": "It can’t be ordered until new copies arrive. Have a look at the other books meanwhile."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto max-w-3xl px-6 pb-40 sm:px-10", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Evenings with this book"},
+          {
+            "el": "each",
+            "source": {"entity": "Event", "public": true, "filter": {"where": {"featuredBook": "$page.book.id"}}, "sort": "startsAt:asc", "limit": 10},
+            "as": "e",
+            "class": "mt-8 border-t border-border",
+            "empty": [
+              {"el": "p", "class": "py-8 text-muted-foreground", "text": "No author evenings featuring this book are on the calendar. The events calendar has everything that is coming up."},
+              {"el": "a", "to": "events-calendar", "class": "@textAction", "text": "Open the events calendar"}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "event", "params": {"slug": "$e.slug"}}, "class": "@ruledRow", "children": [
+                {"el": "span", "class": "w-20 shrink-0 @labelPlate", "text": "{date:$e.startsAt}"},
+                {"el": "span", "class": "flex-1 font-semibold", "text": "{$e.title}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{time:$e.startsAt}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "events-calendar", "surface": "site", "path": "/events", "title": "Events calendar", "layout": "wide", "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "Evenings with authors", "lead": "Readings, talks and signings in the shop. Pick an evening to book your seats."},
+        {"el": "calendar", "variant": "agenda", "source": {"entity": "Event", "public": true, "sort": "startsAt:asc", "limit": 100}, "date": "startsAt"},
+        {"el": "section", "class": "mt-24", "children": [
+          {"el": "h2", "class": "text-title font-bold mb-6", "text": "Coming up"},
+          {
+            "el": "each",
+            "tag": "div",
+            "source": {"entity": "Event", "public": true, "sort": "startsAt:asc", "limit": 30},
+            "as": "e",
+            "children": [
+              {"el": "a", "class": "@ruledRow", "to": {"page": "event", "params": {"slug": "$e.slug"}}, "children": [
+                {"el": "span", "class": "flex flex-col", "children": [
+                  {"el": "strong", "class": "text-lede", "text": "{$e.title}"},
+                  {"el": "small", "class": "text-muted-foreground", "text": "{weekday:$e.startsAt} {day:$e.startsAt} {month:$e.startsAt} · {time:$e.startsAt}"}
+                ]},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{plural:$e.capacity|# seat|# seats} · {money:$e.ticketPrice}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarDays", "title": "No evenings scheduled just now", "text": "New author events are added every month. Browse the shelves in the meantime.", "action": {"label": "Browse books", "to": "catalogue"}}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "event", "surface": "site", "path": "/events/[slug]", "title": "{$page.event.title}", "layout": "full", "load": {"event": {"entity": "Event", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "pt-16", "children": [
+            {"el": "use", "view": "ribbonMark"},
+            {"el": "a", "to": "events-calendar", "class": "mt-6 inline-block @textAction", "text": "Events calendar"},
+            {"el": "h1", "class": "@bookTitle mt-4", "text": "{$page.event.title}"},
+            {"el": "p", "class": "mt-3 text-lede text-muted-foreground", "text": "{weekday:$page.event.startsAt} {date:$page.event.startsAt}, {time:$page.event.startsAt}–{time:$page.event.endsAt}"},
+            {"el": "facts", "variant": "inline", "class": "mt-8", "items": [
+              {"label": "Ticket", "value": "{money:$page.event.ticketPrice}", "icon": "Ticket"},
+              {"label": "Room", "value": "{plural:$page.event.capacity|# seat|# seats}", "icon": "Armchair"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto grid max-w-7xl gap-16 px-6 py-24 sm:px-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-7", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "The evening"},
+            {"el": "prose", "value": "{$page.event.description}", "variant": "article", "class": "mt-4", "when": {"$page.event.description": {"isNull": false}}},
+            {"el": "p", "class": "mt-4 text-muted-foreground", "text": "Details of the evening will be added shortly.", "when": {"$page.event.description": {"isNull": true}}},
+            {"el": "div", "class": "mt-14 @spineRule", "when": {"$page.event.featuredBook": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@labelPlate", "text": "The book of the evening"},
+              {"el": "a", "to": {"page": "book", "params": {"slug": "$page.event.featuredBook.slug"}}, "class": "mt-2 inline-block text-lede font-semibold hover:underline underline-offset-4", "text": "{$page.event.featuredBook}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 lg:col-start-9", "children": [
+            {"el": "div", "class": "@dueSlip", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Admit"},
+              {"el": "p", "class": "mt-3 text-foreground", "text": "{date:$page.event.startsAt} · {time:$page.event.startsAt}"},
+              {"el": "p", "class": "mt-1", "text": "{money:$page.event.ticketPrice} a seat, charged when you book"}
+            ]},
+            {"el": "use", "view": "dueSlipEdge"},
+            {"el": "a", "to": {"page": "book-seats", "params": {"slug": "$page.event.slug"}}, "class": "@mainAction mt-8 inline-flex w-full items-center justify-center sm:w-full", "text": "Book seats"},
+            {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "text": "You’ll see the seats left and your total before confirming. Cancel up to 48 hours before it starts for a full refund."}
+          ]}
+        ]},
+        {"el": "section", "class": "relative mx-auto mb-40 h-[60vh] max-w-7xl overflow-hidden", "children": [
+          {"el": "img", "src": "unsplash:1521587760476-6c12a4b040da", "alt": "Rows of chairs between the bookshelves", "width": 1600, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "p", "class": "absolute bottom-6 left-6 max-w-xs bg-background/90 px-4 py-3 text-sm text-foreground", "text": "Doors open a quarter of an hour before. Seating is among the shelves."}
+        ]}
+      ]},
+      {"id": "about", "surface": "site", "path": "/about", "title": "About the shop", "layout": "full", "view": [
+        {"el": "section", "class": "@fullScreenStage bg-foreground", "children": [
+          {"el": "img", "src": "unsplash:1507842217343-583bb7270b66", "alt": "Shelves of the reading room", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover opacity-60"},
+          {"el": "div", "class": "@captionCorner left-6 right-6 sm:left-10 sm:right-auto text-background", "children": [
+            {"el": "h1", "class": "@bookTitle", "text": "A shop with a reading room at the back"},
+            {"el": "p", "class": "text-lede mt-3", "text": "Folio Haven sells books we would keep ourselves, and opens its back room to authors a few evenings a month."}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-3xl mx-auto px-6 py-32", "children": [
+          {"el": "use", "view": "ribbonMark"},
+          {"el": "p", "class": "@digestSentence mt-8", "text": "We started with one long shelf of fiction and a kettle. The kettle is still here; the shelf now runs the length of the shop, with poetry, children's books, mysteries and non-fiction beside it."}
+        ]},
+        {"el": "section", "class": "max-w-5xl mx-auto px-6 pb-32 grid gap-16 md:grid-cols-2", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Opening hours"},
+            {"el": "dl", "class": "mt-6", "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "text": "Monday to Friday"},
+                {"el": "dd", "text": "10:00 – 18:00"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [{"el": "dt", "text": "Saturday"}, {"el": "dd", "text": "10:00 – 17:00"}]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "text": "Sunday"},
+                {"el": "dd", "text": "Closed, unless an author is in"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Post or collection"},
+            {"el": "p", "class": "mt-6 text-muted-foreground", "text": "At checkout, choose to have your books posted or to collect them from the counter. We tell you when a collection order is ready and hold it for 14 days; after that it is cancelled and refunded."},
+            {"el": "p", "class": "mt-4 text-muted-foreground", "text": "If a copy turns out to be gone after you pay, we refund that book alone and send the rest."}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-3xl mx-auto px-6 pb-40", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Finding us"},
+          {"el": "p", "class": "mt-6 text-lede text-muted-foreground", "text": "Look for the green door and the ribbon in the window. Author evenings are held in the reading room; seats are booked on the events calendar."},
+          {"el": "div", "class": "@ctaPair mt-10", "children": [
+            {"el": "a", "to": "events-calendar", "class": "@mainAction inline-flex items-center justify-center", "text": "See the events calendar"},
+            {"el": "a", "to": "catalogue", "class": "@quietAction inline-flex items-center justify-center", "text": "Browse the books"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "max-w-sm mx-auto px-6 py-20 flex flex-col gap-8", "children": [
+          {"el": "brand", "variant": "name"},
+          {"el": "p", "class": "text-muted-foreground", "text": "An independent bookshop with author evenings. Sign in to see your orders and seats."},
+          {"el": "form", "action": {"auth": "signIn"}, "children": [
+            {"el": "field", "name": "email", "label": "Email"},
+            {"el": "field", "name": "password", "label": "Password"},
+            {"el": "error"},
+            {"el": "button", "class": "@mainAction", "action": "submit", "text": "Sign in", "pendingText": "Opening the door…"}
+          ]},
+          {"el": "a", "class": "@textAction", "to": "join", "text": "New here? Create an account"},
+          {"el": "div", "class": "border-t border-border pt-6 flex flex-col gap-2", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Try a demo account"},
+            {"el": "each", "source": "$auth.demoAccounts", "as": "d", "children": [
+              {"el": "button", "class": "@ruledRow text-left w-full", "action": {"signInAs": "$d"}, "children": [
+                {"el": "span", "text": "{$d.label}"},
+                {"el": "small", "class": "text-muted-foreground", "text": "{$d.description}"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create account", "layout": "auth", "view": [
+        {"el": "div", "class": "max-w-sm mx-auto px-6 py-20", "children": [
+          {"el": "brand", "variant": "name"},
+          {"el": "p", "class": "mt-4 text-muted-foreground", "text": "An account lets you order books for post or collection and book seats at author evenings."},
+          {"el": "div", "class": "mt-10", "children": [{"el": "form", "action": {"auth": "register"}, "submit": "Create my account"}]},
+          {"el": "p", "class": "mt-8 text-sm text-muted-foreground", "children": [
+            "Already a reader here? ",
+            {"el": "a", "to": "login", "class": "@textAction", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "account-home", "surface": "account", "path": "/account", "title": "My shelf", "roles": "CUSTOMER", "layout": "wide", "load": {"me": {"principal": "Customer"}}, "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "My shelf", "lead": "Hello {$page.me.name}. Here is what is on its way to you and the evenings you have seats for."},
+        {"el": "figures", "variant": "inline", "class": "mt-10 @digestSentence", "items": [
+          {"label": "orders still with the shop or on their way", "entity": "Order", "state": ["PLACED", "PACKED", "SHIPPED", "READY_FOR_COLLECTION"], "to": {"page": "my-orders"}},
+          {"label": "waiting for you to collect", "entity": "Order", "state": ["READY_FOR_COLLECTION"]},
+          {"label": "seats booked at evenings ahead", "entity": "EventBooking", "state": ["CONFIRMED"], "metric": "sum.seats", "to": {"page": "my-bookings"}}
+        ]},
+        {"el": "section", "class": "mt-24 border-t border-border pt-10", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "On their way to you"},
+            {"el": "a", "to": "my-orders", "class": "@textAction", "text": "All orders"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "PACKED", "SHIPPED", "READY_FOR_COLLECTION"]}, "sort": "placedAt:desc", "limit": 10},
+            "as": "o",
+            "tag": "div",
+            "class": "mt-4",
+            "live": 30,
+            "children": [
+              {"el": "a", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "class": "@ruledRow", "children": [
+                {"el": "span", "class": "flex flex-col", "children": [
+                  {"el": "strong", "class": "text-lede", "text": "Order {$o.orderNumber}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "Placed {date:$o.placedAt} · {$o.fulfilment} · {money:$o.total}"}
+                ]},
+                {"el": "span", "class": "text-sm text-foreground", "text": "{$o.state}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "div", "class": "mt-6", "children": [
+                {"el": "use", "view": "dueSlipEdge"},
+                {"el": "p", "class": "mt-4 text-muted-foreground", "children": [
+                  "Nothing on order just now. ",
+                  {"el": "a", "to": "catalogue", "class": "underline underline-offset-4 text-foreground", "text": "Find your next book"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-24 border-t border-border pt-10", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Evenings ahead"},
+            {"el": "a", "to": "my-bookings", "class": "@textAction", "text": "All seats"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "EventBooking", "filter": {"state": ["CONFIRMED"]}, "sort": "bookedAt:desc", "limit": 10},
+            "as": "b",
+            "tag": "div",
+            "class": "mt-4",
+            "children": [
+              {"el": "a", "to": {"page": "my-booking", "params": {"id": "$b.id"}}, "class": "@ruledRow", "children": [
+                {"el": "span", "class": "flex flex-col", "children": [
+                  {"el": "strong", "class": "text-lede", "text": "{$b.event}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{plural:$b.seats|# seat|# seats} · {money:$b.amountPaid} · ref {$b.reference}"}
+                ]},
+                {"el": "span", "class": "text-sm text-foreground", "text": "{$b.state}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "mt-6 text-muted-foreground", "children": [
+                "No seats booked yet. ",
+                {"el": "a", "to": "events-calendar", "class": "underline underline-offset-4 text-foreground", "text": "See who is reading this month"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-24 border-t border-border pt-10 flex flex-col sm:flex-row gap-3", "children": [
+          {"el": "a", "to": "catalogue", "class": "@mainAction inline-flex items-center justify-center", "text": "Browse the shelves"},
+          {"el": "a", "to": "events-calendar", "class": "@quietAction inline-flex items-center justify-center", "text": "Open the events calendar"}
+        ]}
+      ]},
+      {"id": "checkout", "surface": "account", "path": "/account/checkout", "title": "Checkout", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "Checkout", "lead": "Up to three titles in one order, posted or kept for you at the shop."},
+        {"el": "wizard", "class": "mt-10", "initial": {"qty1": 1}, "onDone": {"to": "my-orders"}, "header": [{"el": "steps", "variant": "numbered"}], "steps": [
+          {"id": "books", "title": "Your books", "children": [
+            {"el": "field", "name": "book1", "label": "First book"},
+            {"el": "field", "name": "qty1", "label": "Copies"},
+            {"el": "div", "class": "mt-8 border-t border-border pt-8", "children": [
+              {"el": "field", "name": "book2", "label": "Second book", "hint": "Optional"},
+              {"el": "field", "name": "qty2", "label": "Copies"}
+            ]},
+            {"el": "div", "class": "mt-8 border-t border-border pt-8", "children": [
+              {"el": "field", "name": "book3", "label": "Third book", "hint": "Optional"},
+              {"el": "field", "name": "qty3", "label": "Copies"}
+            ]},
+            {"el": "button", "class": "@mainAction mt-10", "action": "submit", "text": "Continue"}
+          ]},
+          {"id": "delivery", "title": "Post or collect", "children": [
+            {"el": "choice", "name": "fulfilment", "as": "f", "class": "grid gap-3", "option": {
+              "class": "@ruledRow cursor-pointer px-2 aria-checked:border-primary aria-checked:text-foreground text-muted-foreground",
+              "children": [{"el": "span", "class": "text-lede", "text": "{$f.label}"}]
+            }},
+            {"el": "div", "class": "mt-8", "when": {"$form.fulfilment": "POST"}, "children": [
+              {"el": "field", "name": "deliveryAddress", "label": "Where should we post it?", "rows": 4}
+            ]},
+            {"el": "p", "class": "mt-6 text-sm text-muted-foreground", "when": {"$form.fulfilment": "COLLECT_IN_SHOP"}, "text": "We hold collect-in-shop orders for 14 days once they are ready."},
+            {"el": "div", "class": "mt-10 flex gap-6 items-center", "children": [
+              {"el": "button", "class": "@mainAction", "action": "submit", "text": "Continue"},
+              {"el": "button", "class": "@textAction", "action": "back", "text": "Back"}
+            ]}
+          ]},
+          {"id": "confirm", "title": "Place the order", "run": {"procedure": "placeOrder"}, "children": [
+            {"el": "div", "class": "@dueSlip", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "On this order"},
+              {"el": "p", "class": "mt-2 text-foreground", "text": "{plural:$form.qty1|# copy|# copies} of your first book"},
+              {"el": "p", "class": "mt-1 text-foreground", "when": {"$form.book2": {"isNull": false}}, "text": "{plural:$form.qty2|# copy|# copies} of your second book"},
+              {"el": "p", "class": "mt-1 text-foreground", "when": {"$form.book3": {"isNull": false}}, "text": "{plural:$form.qty3|# copy|# copies} of your third book"},
+              {"el": "p", "class": "mt-3", "text": "{$form.fulfilment}"}
+            ]},
+            {"el": "use", "view": "dueSlipEdge"},
+            {"el": "error"},
+            {"el": "p", "class": "mt-8 text-sm text-muted-foreground", "text": "The shop desk packs it next. You can cancel from My orders until it is shipped or ready to collect."},
+            {"el": "div", "class": "mt-4 flex gap-6 items-center", "children": [
+              {"el": "button", "class": "@mainAction", "action": "submit", "text": "Place order", "pendingText": "Placing…"},
+              {"el": "button", "class": "@textAction", "action": "back", "text": "Back"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "My orders", "lead": "Every book you have ordered, newest first. Open one to see its books or cancel it while it is still being packed."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Order", "sort": "placedAt:desc"},
+          "as": "o",
+          "caption": "Your orders",
+          "columns": [
+            {"label": "Order", "value": "{$o.orderNumber}"},
+            {"label": "Placed", "value": "{date:$o.placedAt}", "hide": "sm"},
+            {"label": "Delivery or collection", "value": "{$o.fulfilment}", "hide": "md"},
+            {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+            {"label": "Status", "status": "$o.state"}
+          ],
+          "to": {"page": "my-order", "params": {"id": "$o.id"}},
+          "empty": "No orders yet. Browse the shelves and your first parcel will appear here."
+        },
+        {"el": "div", "class": "mt-16 @dueSlip", "children": [
+          {"el": "a", "to": "catalogue", "class": "@textAction", "text": "Find your next book"}
+        ]}
+      ]},
+      {"id": "my-order", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.o.orderNumber}", "roles": "CUSTOMER", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "use", "view": "ribbonMark"},
+          {"el": "a", "to": "my-orders", "class": "@textAction inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My orders"]},
+          {"el": "h1", "class": "@bookTitle mt-4", "text": "Order {$page.o.orderNumber}"},
+          {"el": "div", "class": "mt-3", "children": [
+            {"el": "status", "value": "$page.o.state", "audience": "customer", "size": "lg"}
+          ]},
+          {"el": "facts", "record": "$page.o", "fields": ["total", "fulfilment", "placedAt"], "variant": "inline", "class": "mt-6"}
+        ]},
+        {"el": "section", "class": "mt-20", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "The books"},
+          {
+            "el": "each",
+            "source": {"entity": "OrderLine", "filter": {"where": {"order": "$page.o"}}, "limit": 10},
+            "as": "l",
+            "tag": "div",
+            "class": "mt-4",
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "div", "class": "flex flex-col", "children": [
+                  {"el": "strong", "class": "text-lede", "text": "{$l.book}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{plural:$l.quantity|# copy|# copies} at {money:$l.unitPrice}"}
+                ]},
+                {"el": "div", "children": [{"el": "status", "value": "$l.state", "audience": "customer"}]}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "mt-4 text-muted-foreground", "text": "No books on this order."}]
+          }
+        ]},
+        {"el": "section", "class": "mt-20 grid gap-10 md:grid-cols-2", "children": [
+          {"el": "div", "class": "@spineRule", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Delivery or collection"},
+            {"el": "p", "class": "mt-2", "text": "{$page.o.fulfilment}"},
+            {"el": "p", "class": "mt-2 text-muted-foreground whitespace-pre-line", "when": {"$page.o.fulfilment": "POST"}, "text": "{$page.o.deliveryAddress}"},
+            {"el": "p", "class": "mt-2 text-muted-foreground", "when": {"$page.o.fulfilment": "COLLECT_IN_SHOP"}, "text": "We hold collect-in-shop orders for 14 days once they are ready."}
+          ]},
+          {"el": "div", "class": "@spineRule", "when": {"$page.o.refundedTotal": {"gt": 0}}, "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Refunded so far"},
+            {"el": "p", "class": "mt-2 @figureLine", "text": "{money:$page.o.refundedTotal}"},
+            {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "For copies we found we could not send."}
+          ]},
+          {"el": "div", "class": "@spineRule", "when": {"$page.o.state": "CANCELLED"}, "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Why it was cancelled"},
+            {"el": "p", "class": "mt-2", "text": "{$page.o.cancelReason}"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20 border-t border-border pt-10", "when": {"$page.o.state": ["PLACED", "PACKED"]}, "children": [
+          {"el": "p", "class": "text-muted-foreground max-w-xl", "text": "Changed your mind? You can cancel while the order is still with us, before it is shipped or set out for collection."},
+          {"el": "button", "class": "@quietAction mt-4", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "text": "Cancel order", "pendingText": "Cancelling…"}
+        ]},
+        {"el": "section", "class": "mt-20 border-t border-border pt-10", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Its story so far"},
+          {"el": "block", "block": {"type": "timeline", "record": "o", "workflow": "orderFlow", "audience": "customer"}}
+        ]}
+      ]},
+      {"id": "my-bookings", "surface": "account", "path": "/account/seats", "title": "My event seats", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "My event seats", "lead": "Seats at author evenings. You can cancel for a full refund up to 48 hours before an event starts."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "EventBooking", "sort": "bookedAt:desc"},
+          "as": "b",
+          "caption": "Your bookings",
+          "columns": [
+            {"label": "Event", "value": "{$b.event}"},
+            {"label": "Reference", "value": "{$b.reference}", "hide": "sm"},
+            {"label": "Seats", "value": "{plural:$b.seats|# seat|# seats}"},
+            {"label": "Paid", "value": "{money:$b.amountPaid}", "align": "end", "hide": "sm"},
+            {"label": "Status", "status": "$b.state"}
+          ],
+          "to": {"page": "my-booking", "params": {"id": "$b.id"}},
+          "rowActions": ["moves"],
+          "empty": "No seats booked yet. The events calendar shows what is coming up."
+        },
+        {"el": "p", "class": "mt-16 text-lede text-muted-foreground", "children": [
+          "Looking for an evening out? ",
+          {"el": "a", "to": "events-calendar", "class": "underline underline-offset-4", "text": "See the events calendar"}
+        ]}
+      ]},
+      {
+        "id": "my-booking",
+        "surface": "account",
+        "path": "/account/seats/[id]",
+        "title": "Booking {$page.b.reference}",
+        "roles": "CUSTOMER",
+        "layout": "wide",
+        "load": {"b": {"entity": "EventBooking", "by": {"id": "$param.id"}, "live": 20}, "ev": {"entity": "Event", "by": {"id": "$page.b.event"}}},
+        "view": [
+          {"el": "band", "tone": "surface", "pad": "lg", "children": [
+            {"el": "use", "view": "ribbonMark"},
+            {"el": "a", "to": "my-bookings", "class": "@textAction inline-flex items-center gap-1", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My event seats"]},
+            {"el": "h1", "class": "@bookTitle mt-4", "text": "{$page.ev.title}"},
+            {"el": "p", "class": "mt-2 text-lede text-muted-foreground", "text": "{weekday:$page.ev.startsAt} {date:$page.ev.startsAt}, {time:$page.ev.startsAt} to {time:$page.ev.endsAt}"},
+            {"el": "div", "class": "mt-4", "children": [
+              {"el": "status", "value": "$page.b.state", "audience": "customer", "size": "lg"}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-20 grid gap-16 md:grid-cols-5", "children": [
+            {"el": "div", "class": "md:col-span-3", "children": [
+              {"el": "h2", "class": "text-title font-bold", "text": "Your slip"},
+              {"el": "div", "class": "@dueSlip mt-6", "children": [
+                {"el": "dl", "class": "grid grid-cols-2 gap-y-4", "children": [
+                  {"el": "dt", "class": "@labelPlate", "text": "Reference"},
+                  {"el": "dd", "class": "text-foreground", "text": "{$page.b.reference}"},
+                  {"el": "dt", "class": "@labelPlate", "text": "Seats"},
+                  {"el": "dd", "class": "text-foreground", "text": "{plural:$page.b.seats|# seat|# seats}"},
+                  {"el": "dt", "class": "@labelPlate", "text": "Booked"},
+                  {"el": "dd", "class": "text-foreground", "text": "{date:$page.b.bookedAt}"},
+                  {"el": "dt", "class": "@labelPlate", "text": "Paid"},
+                  {"el": "dd", "class": "text-foreground", "text": "{money:$page.b.amountPaid}"}
+                ]},
+                {"el": "div", "class": "mt-4", "when": {"$page.b.refundedAmount": {"gt": 0}}, "children": [
+                  {"el": "p", "class": "text-foreground", "text": "Refunded {money:$page.b.refundedAmount} on {date:$page.b.cancelledAt}"}
+                ]},
+                {"el": "div", "class": "mt-4", "when": {"$page.b.state": "ATTENDED"}, "children": [
+                  {"el": "p", "class": "text-foreground", "text": "Checked in on {date:$page.b.checkedInAt}. We hope you enjoyed the evening."}
+                ]}
+              ]},
+              {"el": "use", "view": "dueSlipEdge"}
+            ]},
+            {"el": "div", "class": "md:col-span-2", "children": [
+              {"el": "div", "class": "@spineRule", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "The evening"},
+                {"el": "a", "to": {"page": "event", "params": {"slug": "$page.ev.slug"}}, "class": "mt-2 block underline underline-offset-4", "text": "Read about {$page.ev.title}"}
+              ]},
+              {"el": "div", "class": "mt-16 border-t border-border pt-8", "when": {"$page.b.state": "CONFIRMED"}, "children": [
+                {"el": "p", "class": "text-muted-foreground", "text": "Can't make it? Cancel up to 48 hours before the evening starts and the full {money:$page.b.amountPaid} comes back to you. After that, speak to the shop."},
+                {"el": "button", "class": "@quietAction mt-4", "action": {"transition": "eventBookingFlow.cancelBooking", "record": "$page.b"}, "unavailable": "disable", "text": "Cancel and refund", "pendingText": "Cancelling…"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-20 border-t border-border pt-10", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "What has happened"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "b",
+              "workflow": "eventBookingFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]
+      },
+      {"id": "book-seats", "surface": "account", "path": "/account/events/[slug]/book", "title": "Book seats · {$page.ev.title}", "roles": "CUSTOMER", "layout": "narrow", "load": {"ev": {"entity": "Event", "by": {"slug": "$params.slug"}}}, "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "back": {"to": "events-calendar", "label": "Events calendar"}, "title": "{$page.ev.title}", "lead": "{datetime:$page.ev.startsAt} · {money:$page.ev.ticketPrice} a seat"},
+        {"el": "p", "class": "@figureLine mt-6", "let": {"left": {"sub": ["$page.ev.capacity", "$page.ev.seatsTaken"]}}, "text": "{plural:$left|# seat|# seats} left of {$page.ev.capacity}."},
+        {"el": "form", "class": "mt-12 flex flex-col gap-6", "action": {"procedure": "bookEvent"}, "initial": {"event": "$page.ev", "seats": 1}, "onDone": {"to": "my-bookings"}, "children": [
+          {"el": "field", "name": "seats", "label": "How many seats?"},
+          {"el": "div", "class": "@dueSlip", "let": {"total": {"mul": [{"coalesce": ["$page.ev.ticketPrice", 0]}, {"coalesce": ["$form.seats", 0]}]}}, "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Due slip"},
+            {"el": "p", "class": "mt-2 text-foreground", "text": "{plural:$form.seats|# seat|# seats} · {money:$total} charged now"}
+          ]},
+          {"el": "use", "view": "dueSlipEdge"},
+          {"el": "error"},
+          {"el": "button", "action": "submit", "class": "@mainAction", "text": "Confirm seats", "pendingText": "Booking…"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your seats are held at once, and you can cancel for a full refund until 48 hours before the event."}
+        ]}
+      ]},
+      {"id": "profile", "surface": "account", "path": "/account/profile", "title": "Profile", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "Customer"}}, "view": [
+        {"el": "pageHeader", "lead": "Your details and favourite genre"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Customer",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["name", "email", "phone", "favouriteGenre"]
+        }}
+      ]},
+      {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "staff-dashboard", "surface": "staff", "path": "/shop-desk", "title": "Shop dashboard", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "Today at the shop", "lead": "What needs a hand before the doors close."},
+        {"el": "div", "class": "@digestSentence max-w-3xl mt-10", "children": [
+          "There are ",
+          {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PLACED"]}}},
+          " orders waiting to be packed and ",
+          {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["PACKED"]}}},
+          " packed and ready to go out. ",
+          {"el": "stat", "source": {"entity": "Order", "filter": {"state": ["READY_FOR_COLLECTION"]}}},
+          " parcels sit on the collection shelf, and ",
+          {"el": "stat", "source": {"entity": "Event", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 30}}},
+          " author evenings are on in the next month."
+        ]},
+        {"el": "div", "class": "@ctaPair mt-8", "children": [
+          {"el": "a", "to": "orders-board", "class": "@mainAction inline-flex items-center justify-center", "text": "Open the orders board"},
+          {"el": "a", "to": "event-bookings", "class": "@quietAction inline-flex items-center justify-center", "text": "Event check-in"}
+        ]},
+        {"el": "section", "class": "mt-24 border-t border-border pt-10", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Next author evenings"},
+            {"el": "a", "to": "events-manage", "class": "@textAction", "text": "All events"}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "mt-4",
+            "source": {"entity": "Event", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 60}, "sort": "startsAt:asc", "limit": 5},
+            "as": "e",
+            "live": 60,
+            "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "div", "class": "min-w-0", "children": [
+                  {"el": "a", "to": {"page": "event-detail", "params": {"id": "$e.id"}}, "class": "font-semibold hover:underline underline-offset-4", "text": "{$e.title}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{day:$e.startsAt} {month:$e.startsAt} · {time:$e.startsAt}"}
+                ]},
+                {"el": "p", "class": "@figureLine whitespace-nowrap", "text": "{$e.seatsTaken} of {$e.capacity} seats"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "py-6 text-muted-foreground", "children": [
+                "No evenings booked in the next two months. ",
+                {"el": "a", "to": "event-new", "class": "underline underline-offset-4", "text": "Schedule one"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-24 grid gap-16 lg:grid-cols-2", "children": [
+          {"el": "div", "class": "border-t border-border pt-10", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Waiting to be packed"},
+            {"el": "p", "class": "@labelPlate mt-2", "text": "Oldest first"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-4",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "placedAt:asc", "limit": 6},
+              "as": "o",
+              "live": 30,
+              "children": [
+                {"el": "li", "class": "@ruledRow", "children": [
+                  {"el": "div", "children": [
+                    {"el": "a", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "class": "font-semibold hover:underline underline-offset-4", "text": "{$o.orderNumber}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$o.customer} · {$o.fulfilment}"}
+                  ]},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{relative:$o.placedAt}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "py-6 text-muted-foreground", "text": "Every order is packed. New ones appear here as they come in."}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "border-t border-border pt-10", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Thin on the shelf"},
+            {"el": "p", "class": "@labelPlate mt-2", "text": "Fewest copies first"},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "Book", "sort": "stock:asc", "limit": 6},
+              "as": "b",
+              "columns": [
+                {"label": "Title", "value": "{$b.title}"},
+                {"label": "Author", "value": "{$b.author}", "hide": "sm"},
+                {"label": "Copies", "value": "{$b.stock}", "align": "end"}
+              ],
+              "to": {"page": "book-edit", "params": {"id": "$b.id"}},
+              "empty": "No books on the shelves yet. Add one from Stock and catalogue."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "orders-board", "surface": "staff", "path": "/shop-desk/orders", "title": "Orders", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "Orders", "lead": "Drag an order to its next step, or open it to refund a single line."},
+        {
+          "el": "board",
+          "class": "mt-10",
+          "source": {"entity": "Order"},
+          "as": "o",
+          "columns": ["PLACED", "PACKED", "SHIPPED", "READY_FOR_COLLECTION", "DELIVERED", "COLLECTED", "CANCELLED"],
+          "title": "{$o.orderNumber}",
+          "subtitle": "{$o.customer} · {money:$o.total}",
+          "meta": "{$o.fulfilment} · placed {day:$o.placedAt} {month:$o.placedAt}",
+          "person": "$o.customer",
+          "to": {"page": "order-detail", "params": {"id": "$o.id"}},
+          "live": 30
+        }
+      ]},
+      {"id": "order-detail", "surface": "staff", "path": "/shop-desk/orders/[id]", "title": "Order", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "orders-board", "label": "Orders"}, "title": "{$page.r.orderNumber}", "lead": "Lines, status and next move", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "stock", "surface": "staff", "path": "/shop-desk/stock", "title": "Stock and catalogue", "layout": "wide", "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "Stock and catalogue", "lead": "Every title on the shelves, its price and the copies left.", "actions": [{"label": "Add book", "to": "book-new", "icon": "BookPlus"}]},
+        {"el": "p", "class": "@figureLine mt-6", "children": [
+          {"el": "stat", "source": {"entity": "Book", "limit": 100}},
+          " titles in the catalogue, fewest copies first, so the low ones sit at the top."
+        ]},
+        {
+          "el": "dataTable",
+          "class": "mt-12",
+          "source": {"entity": "Book", "sort": "stock:asc"},
+          "as": "b",
+          "columns": [
+            {"label": "Title", "value": "{$b.title}", "sort": "title"},
+            {"label": "Author", "value": "{$b.author}", "hide": "sm"},
+            {"label": "Genre", "value": "{$b.genre}", "hide": "md"},
+            {"label": "Price", "value": "{money:$b.price}", "align": "end", "sort": "price"},
+            {"label": "Copies", "value": "{$b.stock}", "align": "end", "sort": "stock", "edit": "stock"}
+          ],
+          "to": {"page": "book-edit", "params": {"id": "$b.id"}},
+          "search": true,
+          "filters": ["genre"],
+          "export": true,
+          "pageSize": 25,
+          "empty": "No books on the shelves yet. Add the first title to start the catalogue.",
+          "caption": "Books"
+        }
+      ]},
+      {"id": "book-new", "surface": "staff", "path": "/shop-desk/stock/new", "title": "Add book", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "stock", "label": "Stock and catalogue"}, "lead": "Add a title to the catalogue"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Book",
+          "mode": "create",
+          "fields": ["title", "author", "isbn", "price", "stock", "genre", "cover", "description"],
+          "onSuccess": {"page": "stock"}
+        }}
+      ]},
+      {"id": "book-edit", "surface": "staff", "path": "/shop-desk/stock/[id]", "title": "Edit {$page.book.title}", "layout": "narrow", "load": {"book": {"entity": "Book", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "back": {"to": "stock", "label": "Stock and catalogue"}, "title": "{$page.book.title}", "lead": "by {$page.book.author} · {$page.book.stock} copies in stock"},
+        {"el": "form", "class": "mt-10", "edit": "$page.book", "fields": ["title", "author", "isbn", "price", "stock", "genre", "cover", "description"], "submit": "Save book", "onDone": {"to": "stock", "toast": "Saved {$result.title}"}},
+        {"el": "p", "class": "@textAction mt-4", "text": "Changes show in the shop at once; a book with no copies can't be added to a basket."}
+      ]},
+      {"id": "events-manage", "surface": "staff", "path": "/shop-desk/events", "title": "Manage events", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Author events, scheduled and past", "actions": [{"label": "New event", "to": "event-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "events-manage"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search author events", "placeholder": "Search author events"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Event", "sort": "startsAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Starts at", "value": "{date:$r.startsAt}"},
+              {"label": "Ends at", "value": "{date:$r.endsAt}", "hide": "sm"},
+              {"label": "Seats", "value": "{$r.capacity}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "event-detail", "params": {"id": "$r.id"}},
+            "caption": "Manage events",
+            "empty": "No events yet. Schedule the first author event."
+          }
+        ]}
+      ]},
+      {"id": "event-new", "surface": "staff", "path": "/shop-desk/events/new", "title": "New event", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "events-manage", "label": "Manage events"}, "lead": "Schedule an author event"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Event",
+          "mode": "create",
+          "fields": ["title", "description", "startsAt", "endsAt", "capacity", "featuredBook", "ticketPrice", "image", "nearlyFullNotified", "seatsTaken"],
+          "onSuccess": {"page": "events-manage"}
+        }}
+      ]},
+      {"id": "event-detail", "surface": "staff", "path": "/shop-desk/events/[id]", "title": "Event", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "load": {"r": {"entity": "Event", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "events-manage", "label": "Manage events"}, "title": "{$page.r.title}", "lead": "Bookings, check-in and moves", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "eventFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "eventFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "event-bookings", "surface": "staff", "path": "/shop-desk/bookings", "title": "Event bookings", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Everyone booked on each event"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "event-bookings"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search event bookings", "placeholder": "Search event bookings"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "EventBooking", "sort": "bookedAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Event", "value": "{$r.event}"},
+              {"label": "Customer", "value": "{$r.customer}", "hide": "sm"},
+              {"label": "Seats", "value": "{$r.seats}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "event-booking", "params": {"id": "$r.id"}},
+            "caption": "Event bookings",
+            "empty": "No bookings yet."
+          }
+        ]}
+      ]},
+      {"id": "event-booking", "surface": "staff", "path": "/shop-desk/bookings/[id]", "title": "Booking", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "load": {"r": {"entity": "EventBooking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "event-bookings", "label": "Event bookings"}, "title": "{$page.r.reference}", "lead": "One booking", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "eventBookingFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "eventBookingFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "order-lines", "surface": "staff", "path": "/shop-desk/lines", "title": "Order lines", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Books within orders"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "OrderLine", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Order", "value": "{$r.order}"},
+              {"label": "Book", "value": "{$r.book}"},
+              {"label": "Quantity", "value": "{$r.quantity}", "hide": "sm"},
+              {"label": "Unit price", "value": "{money:$r.unitPrice}", "hide": "sm", "align": "end"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "order-line", "params": {"id": "$r.id"}},
+            "caption": "Order lines",
+            "empty": "No order lines yet."
+          }
+        ]}
+      ]},
+      {"id": "order-line", "surface": "staff", "path": "/shop-desk/lines/[id]", "title": "Order line", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "load": {"r": {"entity": "OrderLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "order-lines", "label": "Order lines"}, "title": "{$page.r.book}", "lead": "One line of an order", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderLineFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderLineFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "customers", "surface": "staff", "path": "/shop-desk/customers", "title": "Customers", "roles": "ADMIN|OWNER|BOOKSELLER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Readers with accounts"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "customers"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search customers", "placeholder": "Search customers"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Customer", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Email", "value": "{$r.email}"},
+              {"label": "Phone", "value": "{$r.phone}", "hide": "sm"},
+              {"label": "Favourite genre", "value": "{$r.favouriteGenre}", "hide": "sm"}
+            ],
+            "to": {"page": "customer", "params": {"id": "$r.id"}},
+            "caption": "Customers",
+            "empty": "No customers yet. They appear when readers sign up."
+          }
+        ]}
+      ]},
+      {"id": "customer", "surface": "staff", "path": "/shop-desk/customers/[id]", "title": "Customer", "roles": "ADMIN|OWNER|BOOKSELLER", "layout": "wide", "load": {"r": {"entity": "Customer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "customers", "label": "Customers"}, "title": "{$page.r.name}", "lead": "Details with orders and event seats"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "reports", "surface": "staff", "path": "/shop-desk/reports", "title": "Reports", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "Reports", "lead": "How the till and the event room have done, week by week."},
+        {"el": "p", "class": "@digestSentence max-w-3xl mt-10", "children": [
+          "Over the last 30 days the shop took ",
+          {"el": "stat", "source": {"entity": "Order", "period": "30d"}, "metric": "sum.total"},
+          " in book orders and ",
+          {"el": "stat", "source": {"entity": "EventBooking", "period": "30d"}, "metric": "sum.amountPaid"},
+          " in event tickets."
+        ]},
+        {"el": "section", "class": "mt-24 border-t border-border pt-10", "children": [
+          {"el": "chart", "source": {"entity": "Order", "limit": 100}, "field": "total", "date": "placedAt", "by": "week", "periods": 12, "mark": "area", "format": "money", "title": "Weekly sales", "compare": true, "parts": {
+            "delta": "text-foreground",
+            "total": "text-foreground",
+            "axis": "text-foreground"
+          }}
+        ]},
+        {"el": "section", "class": "mt-24 grid gap-16 lg:grid-cols-5", "children": [
+          {"el": "div", "class": "lg:col-span-3 border-t border-border pt-10", "children": [
+            {"el": "chart", "type": "bars", "source": {"entity": "OrderLine", "filter": {"state": ["ACTIVE"]}, "limit": 100}, "field": "quantity", "group": "book", "title": "Best-selling books, copies sold", "parts": {
+              "delta": "text-foreground",
+              "total": "text-foreground",
+              "axis": "text-foreground",
+              "side": "text-foreground"
+            }}
+          ]},
+          {"el": "div", "class": "lg:col-span-2 border-t border-border pt-10", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "Orders by state"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Post and collection together."},
+            {"el": "chart", "type": "donut", "source": {"entity": "Order", "limit": 100}, "field": "count", "group": "fulfilment", "title": "Post or collect in shop", "class": "mt-6", "parts": {
+              "delta": "text-foreground",
+              "total": "text-foreground",
+              "axis": "text-foreground",
+              "side": "text-foreground"
+            }}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-24 border-t border-border pt-10", "children": [
+          {"el": "h2", "class": "text-title font-bold", "text": "Seats filled"},
+          {"el": "p", "class": "@labelPlate mt-2", "text": "Each evening against its room"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "mt-6",
+            "source": {"entity": "Event", "sort": "startsAt:desc", "limit": 12},
+            "as": "e",
+            "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "div", "class": "min-w-0 flex-1", "children": [
+                  {"el": "a", "to": {"page": "event-detail", "params": {"id": "$e.id"}}, "class": "font-semibold hover:underline underline-offset-4", "text": "{$e.title}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{day:$e.startsAt} {month:$e.startsAt} · {$e.state}"}
+                ]},
+                {"el": "div", "class": "w-40 sm:w-64", "children": [
+                  {"el": "meter", "value": "$e.seatsTaken", "max": "$e.capacity", "label": "{$e.seatsTaken} of {$e.capacity}", "format": "hidden", "size": "sm", "parts": {"label": "text-foreground", "value": "text-foreground"}}
+                ]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "py-6 text-muted-foreground", "children": [
+                "No events yet. ",
+                {"el": "a", "to": "event-new", "class": "underline underline-offset-4", "text": "Schedule the first one"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-24 border-t border-border pt-10", "children": [
+          {"el": "chart", "source": {"entity": "EventBooking", "filter": {"state": ["CONFIRMED", "ATTENDED"]}, "limit": 100}, "field": "amountPaid", "date": "bookedAt", "by": "week", "periods": 12, "mark": "column", "format": "money", "title": "Ticket takings by week", "parts": {
+            "delta": "text-foreground",
+            "total": "text-foreground",
+            "axis": "text-foreground"
+          }}
+        ]}
+      ]},
+      {"id": "staff-inbox", "surface": "staff", "path": "/shop-desk/notifications", "title": "Notifications", "roles": "ADMIN|BOOKSELLER|OWNER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "staff-settings", "surface": "staff", "path": "/shop-desk/settings", "title": "Settings", "layout": "wide", "view": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "pageHeader", "title": "Settings", "lead": "Your name, password, devices and how the shop desk looks for you."},
+        {"el": "themeToggle", "variant": "text", "class": "mt-10"},
+        {"el": "block", "block": {"type": "notifications"}, "class": "mt-10"}
+      ]}
+    ],
+    "views": {
+      "ribbonMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "polygon", "points": "34,0 62,0 62,84 48,70 34,84", "fill": "primary", "stroke": "none"},
+          {"kind": "line", "x1": 48, "y1": 8, "x2": 48, "y2": 48, "stroke": "primary-foreground", "strokeWidth": 1, "opacity": 0.4}
+        ]}
+      ],
+      "dueSlipEdge": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 6, "y1": 48, "x2": 90, "y2": 48, "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 6", "round": true},
+          {"kind": "rect", "x": 38, "y": 36, "width": 20, "height": 24, "fill": "none", "stroke": "foreground", "strokeWidth": 2}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-xl px-6 pt-40 pb-32", "children": [
+        {"el": "use", "view": "ribbonMark"},
+        {"el": "h1", "class": "@bookTitle mt-8", "text": "This page isn’t on our shelves"},
+        {"el": "p", "class": "mt-4 text-muted-foreground", "text": "It may have been reshelved or never catalogued. Try the books or the events calendar instead."},
+        {"el": "div", "class": "mt-10 @ctaPair", "children": [
+          {"el": "a", "to": "catalogue", "class": "@mainAction inline-flex items-center justify-center", "text": "Browse the books"},
+          {"el": "a", "to": "events-calendar", "class": "@quietAction inline-flex items-center justify-center", "text": "See the events"}
+        ]}
+      ]}
+    ]
+  }
+}

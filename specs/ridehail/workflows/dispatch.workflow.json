@@ -1,0 +1,16 @@
+{
+  "kind": "dispatch",
+  "name": "rides",
+  "request": {"entity": "Ride", "tier": "rideType", "pickup": ["pickupLat", "pickupLng"], "dropoff": ["dropoffLat", "dropoffLng"], "provider": "driver", "searching": "MATCHING", "since": "searchingSince", "noneFound": "noDrivers", "onboard": ["IN_PROGRESS"], "requester": {"entity": "Rider", "slot": "currentRide"}},
+  "provider": {"entity": "Driver", "tier": "rideType", "position": {"lat": "lat", "lng": "lng", "seenAt": "seenAt", "heading": "heading"}, "slot": "currentRide", "states": ["ONLINE"], "simulated": "isSimulated"},
+  "offer": {"entity": "Offer", "request": "ride", "provider": "driver", "expiresAt": "expiresAt", "pending": "PENDING", "expire": "expire", "copy": {
+    "pickupAddress": "pickupAddress",
+    "dropoffAddress": "dropoffAddress",
+    "fareCents": "fareCents",
+    "distanceM": "distanceM"
+  }},
+  "tier": {"entity": "RideType", "base": "baseCents", "perKm": "perKmCents", "perMin": "perMinCents", "minimum": "minCents", "active": "active"},
+  "match": {"batch": 2, "offerFor": "PT15S", "radiusM": [2000, 16000], "widenEvery": "PT20S", "staleAfter": "PT45S", "giveUpAfter": "PT3M"},
+  "travel": {"roadFactorPct": 130, "speedKph": 30},
+  "simulate": {"accept": "accept", "arrive": "arrive", "start": "start", "complete": "complete"}
+}

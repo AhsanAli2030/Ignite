@@ -43,7 +43,7 @@ export function ElToggle({
   labelOn,
   undo,
   variant = 'heart',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & { entity: string; field: string; target: unknown; label?: string; labelOn?: string; undo?: boolean }) {
@@ -113,7 +113,7 @@ export function ElToggle({
           cn('inline-flex items-center gap-2 rounded-full ds-shape px-3 py-1.5 text-sm font-medium text-foreground underline-offset-4 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring', className),
           on ? 'on' : 'off',
         )}
-        data-studio={mark}
+        data-studio={studio}
       >
         <Icon aria-hidden {...part('toggle', 'icon', parts, cn('size-4 transition-transform duration-200 motion-reduce:transition-none', on && 'scale-110 fill-primary text-primary'))} />
         <span {...part('toggle', 'label', parts, 'underline')}>{name}</span>
@@ -135,7 +135,7 @@ export function ElToggle({
         cn('group/toggle inline-flex size-9 items-center justify-center rounded-full outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring active:scale-90 motion-reduce:active:scale-100', className),
         on ? 'on' : 'off',
       )}
-      data-studio={mark}
+      data-studio={studio}
     >
       <Icon
         aria-hidden

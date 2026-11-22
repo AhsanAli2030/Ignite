@@ -1,0 +1,26 @@
+{"kind": "stateMachine", "name": "ticketFlow", "label": "Ticket", "subject": "Ticket", "initial": "VALID", "states": ["VALID", "SCANNED", "VOID"], "final": ["SCANNED", "VOID"], "transitions": [
+  {
+    "action": "scan",
+    "label": "Scan at door",
+    "from": "VALID",
+    "to": "SCANNED",
+    "roles": "DOOR_STAFF|system",
+    "input": {"performance": {
+      "type": "ref",
+      "entity": "Performance",
+      "required": true,
+      "label": "Tonight's performance"
+    }},
+    "pre": {"where": [
+      {"test": {"$input.performance": "$row.performance"}, "message": "This ticket is for a different performance."},
+      {"test": {"$row.order.state": "PAID"}, "message": "This ticket is void: its order was not paid or was refunded."}
+    ]},
+    "effects": [{"set": {"scannedAt": "$now"}}],
+    "ui": {"successToast": "Valid — welcome in."},
+    "implements": ["R3", "R4", "R5", "R19"]
+  },
+  {"action": "voidTicket", "label": "Void ticket", "from": "VALID", "to": "VOID", "roles": "BOX_OFFICE|MANAGER|system", "pre": {"requireNote": "Why is this ticket being voided?"}, "effects": [{"set": {"voidNote": "$note", "voidedAt": "$now", "qrCode": null}}, {"use": "recountSales"}], "ui": {"confirm": "Void this ticket and put its seat back on sale?", "successToast": "Ticket voided.", "danger": true}, "implements": [
+    "R17",
+    "R19"
+  ]}
+]}

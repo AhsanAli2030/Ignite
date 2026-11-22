@@ -3,6 +3,7 @@
  * The interview stream carries InterviewEvents.
  */
 import type { DimensionKey } from './coverage';
+import type { InterviewQuestion } from './interview';
 import type { Sketch } from './page-sketch';
 import type { AnswerEffects, BriefPatch } from './patch';
 import type { AskControl } from './ask-control';
@@ -114,7 +115,16 @@ export const SITE_BUILD_PHASES = [
   { key: 'done', label: 'Ready' },
 ] as const;
 
-export type PhaseKey = (typeof PHASES)[number]['key'] | (typeof SPEC_PHASES)[number]['key'] | (typeof SITE_BUILD_PHASES)[number]['key'];
+/** A website started from a URL: Studio visits the site, collects its pictures, then reads it into a brief. */
+export const SITE_EXPLORE_PHASES = [
+  { key: 'queued', label: 'Queued' },
+  { key: 'visit', label: 'Visiting the site' },
+  { key: 'collect', label: 'Collecting the logo and images' },
+  { key: 'read', label: 'Reading what it says' },
+  { key: 'done', label: 'Done' },
+] as const;
+
+export type PhaseKey = (typeof PHASES)[number]['key'] | (typeof SPEC_PHASES)[number]['key'] | (typeof SITE_BUILD_PHASES)[number]['key'] | (typeof SITE_EXPLORE_PHASES)[number]['key'];
 
 /** A website page as it is built: planned, being written, checked, being fixed, failed, or visited (with pictures). */
 export type SitePageState = 'planned' | 'writing' | 'checked' | 'fixing' | 'failed' | 'visited';
@@ -122,13 +132,20 @@ export type SitePageState = 'planned' | 'writing' | 'checked' | 'fixing' | 'fail
 export type SiteSectionState = 'queued' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed';
 /** types: the code type-checks; bundle: the production build; pages: every page opens cleanly; forms: every form sends. */
 export type SiteGateKey = 'types' | 'bundle' | 'pages' | 'forms';
-export type JobKind = 'SPEC' | 'BUILD' | 'CHANGE';
+export type JobKind = 'SPEC' | 'BUILD' | 'CHANGE' | 'EXPLORE' | 'LOOK';
+/** A page of a site being explored. */
+export type SiteVisitState = 'visiting' | 'read' | 'skipped' | 'failed';
+/** What exploring found, as it lands in the page's tray. */
+export type SiteFoundKind = 'logo' | 'image' | 'colour' | 'font' | 'form' | 'contact';
 
 /** What a Spec job does at once, each shown as a lane on the Spec page. */
 export type LaneKey = 'schema' | 'workflows' | 'screens' | 'look' | 'seed' | 'check';
 export type LaneState = 'waiting' | 'working' | 'done' | 'failed';
 /** `run`: the generated app answers on its web and API ports — the last gate; the build is then done. */
 export type GateKey = 'check' | 'seed' | 'run';
+
+/** Where an app's design came from, in words for the Spec and Build pages. */
+export type DesignSource = { kind: 'reused' | 'new'; text: string };
 
 export type JobEvent =
   | { type: 'phase'; phase: PhaseKey; label: string }
@@ -164,7 +181,7 @@ export type JobEvent =
   /** Every page and how people get around them: the screens agent's plan, as checked. */
   | { type: 'spec.screens'; plan: ScreensPlan }
   /** The direction the look is drawn from: the person's own words, or a fresh one, facet by facet. */
-  | { type: 'spec.direction'; summary: string; fromPerson: boolean; facets: { key: string; text: string }[] }
+  | { type: 'spec.direction'; summary: string; fromPerson: boolean; facets: { key: string; text: string }[]; source?: DesignSource }
   | { type: 'spec.roles'; roles: RawRole[] }
   | { type: 'spec.entity'; op: 'put' | 'remove'; model: string; entity?: RawEntity; by: 'schema' | 'workflows' | 'editor' | 'merge' }
   | { type: 'spec.workflow'; op: 'put' | 'remove'; key: string; workflow?: RawWorkflow; by: 'workflows' | 'editor' }
@@ -174,7 +191,7 @@ export type JobEvent =
   | { type: 'spec.check'; ok: boolean; errors: number; warnings: number; round: number }
   | { type: 'lane'; lane: LaneKey; state: LaneState; text?: string }
   /** The look the look agent set: its colours and fonts, and the direction it was drawn from. */
-  | { type: 'spec.look'; design: DesignTokens; direction: string }
+  | { type: 'spec.look'; design: DesignTokens; direction: string; art?: { idea: string; language: string } }
   /** What a spec edit changed, in a few words (past tense: "Added an emergency contact"): the name of its version. Sent once, by the editor. */
   | { type: 'spec.title'; title: string }
   /** The editor's one sentence for the app's owner about what the plan does now that it didn't before: the edit's closing line. */
@@ -197,8 +214,10 @@ export type JobEvent =
   | { type: 'build.page'; op: 'put' | 'remove'; id: string; title?: string; path?: string; surface?: string; roles?: string; kind?: 'view' | 'blocks'; sketch?: Sketch[]; state?: PageState; by?: string; errors?: number; reason?: string }
   /** One of the agents building the app (a page writer, the checker, the fixers), as a lane on the Build page. */
   | { type: 'build.agent'; id: string; label: string; model: string; state: LaneState; text?: string }
-  /** A real screenshot of a page of the running app (`url`: the API path that serves it). */
-  | { type: 'build.shot'; page: string; title?: string; url: string }
+  /** A real screenshot of a page of the running app (`url`: the API path that serves it; `path`: the address photographed). */
+  | { type: 'build.shot'; page: string; title?: string; url: string; path?: string }
+  /** The app is running while it is built (the worker started it on build.live): where to open it. */
+  | { type: 'build.app'; webUrl: string }
   /**
    * The page writers ask Studio to start the app now (a command to the worker, not shown): it is generated with the
    * pages written so far, and each ready page is photographed as it really is, while the others are still written.
@@ -237,7 +256,14 @@ export type JobEvent =
   /** `page`: the page's path, or 'chrome' for the header and footer. */
   | { type: 'site.section'; page: string; id: string; title?: string; state: SiteSectionState; error?: string }
   /** The real site answers while it is being built: the Build page shows it filling in. */
-  | { type: 'site.live'; url: string };
+  | { type: 'site.live'; url: string }
+  /* ---- Exploring a site (an EXPLORE job) ---- */
+  /** A page of the source site. `shot`: API path of its picture once read; `note`: why it was skipped or failed. */
+  | { type: 'site.visit'; url: string; path: string; title?: string; state: SiteVisitState; shot?: string; note?: string }
+  /** Something found on the site. `thumb`: API path of a small picture; `value`: a colour's hex, an address… */
+  | { type: 'site.found'; kind: SiteFoundKind; label: string; thumb?: string; value?: string }
+  /** A top-level part of the brief as the agents fill it in. Only for the page: the stored brief changes at the end. */
+  | { type: 'site.brief'; path: string; value: unknown };
 
 /** What a change step did: the chat picks its icon from this. */
 export type StepVerb = 'read' | 'edit' | 'add' | 'remove' | 'look' | 'menu' | 'text' | 'data' | 'check' | 'update' | 'answer';
@@ -249,7 +275,7 @@ export type StepPage = { id: string; title: string; path?: string };
  * a workflow, the screens plan or the look as far as it is complete; the look agent's reasoning; a page.
  */
 export type LiveJobEvent =
-  | { type: 'spec.draft'; kind: 'workflow' | 'screens' | 'look'; key: string; value: unknown }
+  | { type: 'spec.draft'; kind: 'workflow' | 'screens' | 'look' | 'entity' | 'behaviours'; key: string; value: unknown }
   | { type: 'spec.thinking'; agent: string; text: string }
   | { type: 'build.draft'; page: string; title?: string; writer: string; sketch: Sketch[] }
   /** The change agent's reasoning so far this turn (a summary), shown as "Thinking…" in the Preview's chat. */
@@ -393,5 +419,14 @@ export type InterviewEvent =
   | { type: 'coverage'; total: number; byDimension: Record<DimensionKey, number>; weakest: DimensionKey | null }
   /** An edit the person wrote into the brief was read and saved (`POST /brief/edits`): `applied` patches. It ends the stream, as `question.done` ends a turn's. */
   | { type: 'edit.done'; applied: number }
+  // the App interview as one form (the batched interview), live: Studio's read-back as it is written, a line for each thing it notes, each question as it is
+  // written; then the saved form (`questions`) and, at the end, `interview.done`
+  | { type: 'say'; text: string }
+  | { type: 'noted'; text: string }
+  | { type: 'question'; round: number; index: number; question: InterviewQuestion }
+  /** The questions shown while a round was written were refused: they are taken back, a corrected round follows. */
+  | { type: 'retract' }
+  | { type: 'questions'; id: string; batch: number; intro: string; recap: string; questions: InterviewQuestion[] }
+  | { type: 'interview.done'; id: string; summary: string; decided: string[] }
   /** `unsaved`: Studio read the answer and wrote patches that were shown live, but the Brief did not take them (see BRIEF_UNSAVED). */
   | { type: 'error'; message: string; code?: 'unsaved' };

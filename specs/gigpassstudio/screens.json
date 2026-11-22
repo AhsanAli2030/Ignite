@@ -1,0 +1,739 @@
+{
+  "pages": [
+    {
+      "id": "gigs",
+      "surface": "entry",
+      "path": "/",
+      "title": "Upcoming gigs",
+      "kind": "list",
+      "entity": "Gig",
+      "about": "Gigs on sale, soonest first, as poster cards with date, venue and a from-price; open one to choose tickets. Open to guests and signed-in fans.",
+      "lead": "Every gig with tickets on sale",
+      "empty": "No gigs are on sale right now. Check back soon."
+    },
+    {
+      "id": "gig-public",
+      "surface": "entry",
+      "path": "/gigs/[slug]",
+      "title": "Gig",
+      "kind": "record",
+      "entity": "Gig",
+      "about": "One gig: poster, doors time, venue, description, and its ticket types with price and how many are left. Pick quantities, enter name and email and pay by card to check out as a guest or signed in; tickets are emailed once paid.",
+      "custom": true
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password or a sign-in link; fans can go to sign-up."
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Fans create an account with name, email and password to keep their tickets together."
+    },
+    {
+      "id": "my-tickets",
+      "surface": "fan",
+      "path": "/account",
+      "title": "My tickets",
+      "roles": "FAN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "The fan's tickets as cards, upcoming gigs first, each showing its QR code (qrGenerate), gig, ticket type and whether it is valid, scanned in or void.",
+      "lead": "Show the code at the door",
+      "empty": "You have no tickets yet. Browse upcoming gigs to buy some.",
+      "custom": true,
+      "components": [
+        "qrGenerate"
+      ]
+    },
+    {
+      "id": "my-ticket",
+      "surface": "fan",
+      "path": "/account/tickets/[id]",
+      "title": "Ticket",
+      "roles": "FAN",
+      "kind": "record",
+      "entity": "Ticket",
+      "about": "One ticket with its status, gig, ticket type, order and ticket code.",
+      "lead": "Your admission for this gig"
+    },
+    {
+      "id": "my-orders",
+      "surface": "fan",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "FAN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The fan's purchases with reference, gig, total, date and paid or refunded status.",
+      "lead": "Everything you have bought",
+      "empty": "No orders yet. Your purchases will appear here."
+    },
+    {
+      "id": "my-order",
+      "surface": "fan",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "FAN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with total, buyer details, status and the tickets it holds.",
+      "lead": "What you bought and its tickets"
+    },
+    {
+      "id": "fan-inbox",
+      "surface": "fan",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Messages about orders, refunds and cancelled gigs."
+    },
+    {
+      "id": "fan-profile",
+      "surface": "fan",
+      "path": "/account/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "Fan",
+      "about": "Name, phone and contact details, plus accountSettings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your details and sign-in settings"
+    },
+    {
+      "id": "sales-overview",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Sales overview",
+      "kind": "dashboard",
+      "about": "Promoter's home: a launcher of tiles to gigs, ticket types, orders, tickets, door scanner, people and settings, with tickets sold and revenue per gig, and scanned in versus sold for upcoming gigs.",
+      "custom": true
+    },
+    {
+      "id": "gigs-admin",
+      "surface": "desk",
+      "path": "/desk/gigs",
+      "title": "Gigs",
+      "kind": "list",
+      "entity": "Gig",
+      "about": "Every gig with date, venue, capacity and status; filter by status, search by title, create a gig.",
+      "lead": "All your gigs, draft to cancelled",
+      "empty": "No gigs yet. Create your first gig to start selling."
+    },
+    {
+      "id": "gig-new",
+      "surface": "desk",
+      "path": "/desk/gigs/new",
+      "title": "New gig",
+      "kind": "form",
+      "entity": "Gig",
+      "about": "Create a gig: title, doors time, venue, description, poster and capacity.",
+      "lead": "Set up a show; add ticket types next"
+    },
+    {
+      "id": "gig-record",
+      "surface": "desk",
+      "path": "/desk/gigs/[id]",
+      "title": "Gig",
+      "kind": "record",
+      "entity": "Gig",
+      "about": "One gig with its status, put on sale, close sales and cancel moves (cancel needs a reason), and its ticket types.",
+      "lead": "Run this gig and its ticket types"
+    },
+    {
+      "id": "gig-edit",
+      "surface": "desk",
+      "path": "/desk/gigs/[id]/edit",
+      "title": "Edit gig",
+      "kind": "form",
+      "entity": "Gig",
+      "about": "Change a gig's details.",
+      "lead": "Update the show details"
+    },
+    {
+      "id": "ticket-types",
+      "surface": "desk",
+      "path": "/desk/ticket-types",
+      "title": "Ticket types",
+      "kind": "list",
+      "entity": "TicketType",
+      "about": "Every ticket type with its gig, price and number available; search and filter by gig.",
+      "lead": "Prices and numbers for each kind of ticket",
+      "empty": "No ticket types yet. Add one to a gig so fans can buy."
+    },
+    {
+      "id": "ticket-type-new",
+      "surface": "desk",
+      "path": "/desk/ticket-types/new",
+      "title": "New ticket type",
+      "kind": "form",
+      "entity": "TicketType",
+      "about": "Add a ticket type to a gig with name, price and number available.",
+      "lead": "Add a kind of ticket to a gig"
+    },
+    {
+      "id": "ticket-type-edit",
+      "surface": "desk",
+      "path": "/desk/ticket-types/[id]",
+      "title": "Edit",
+      "kind": "form",
+      "entity": "TicketType",
+      "about": "Change a ticket type's name, price, number available and description.",
+      "lead": "Adjust price or numbers"
+    },
+    {
+      "id": "orders",
+      "surface": "desk",
+      "path": "/desk/orders",
+      "title": "Orders",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders, newest first: filter by gig and paid or refunded, search by reference or buyer.",
+      "lead": "Every purchase, with refunds",
+      "empty": "No orders yet. They appear as fans buy tickets."
+    },
+    {
+      "id": "order-record",
+      "surface": "desk",
+      "path": "/desk/orders/[id]",
+      "title": "Order",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with buyer, total, its tickets, and the Mark refunded move with a reason, which voids its tickets.",
+      "lead": "Buyer, tickets and refund"
+    },
+    {
+      "id": "tickets",
+      "surface": "desk",
+      "path": "/desk/tickets",
+      "title": "Tickets",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Every ticket with code, gig, type, buyer and whether it is scanned in, valid or void.",
+      "lead": "Who holds a ticket and who has come in",
+      "empty": "No tickets issued yet."
+    },
+    {
+      "id": "ticket-record",
+      "surface": "desk",
+      "path": "/desk/tickets/[id]",
+      "title": "Ticket",
+      "kind": "record",
+      "entity": "Ticket",
+      "about": "One ticket with status, scan time, order and the Void ticket move with a reason.",
+      "lead": "Scan status and voiding"
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite door staff and manage who can sign in (userAdmin).",
+      "lead": "Invite your door team and manage accounts"
+    },
+    {
+      "id": "owner-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notices about orders and gigs."
+    },
+    {
+      "id": "owner-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your profile",
+      "kind": "settings",
+      "about": "Promoter's own details plus accountSettings and sessions.",
+      "lead": "Your details and sign-in settings"
+    },
+    {
+      "id": "door-scan",
+      "surface": "door",
+      "path": "/door",
+      "title": "Door scanner",
+      "roles": "DOOR_STAFF|OWNER",
+      "kind": "form",
+      "about": "Door home: pick tonight's gig, scan tickets with the camera (qrScan) and see at once valid, already used or void; shows count scanned in so far, with tiles to the ticket list.",
+      "lead": "Pick tonight's gig and scan",
+      "custom": true,
+      "components": [
+        "qrScan"
+      ]
+    },
+    {
+      "id": "door-tickets",
+      "surface": "door",
+      "path": "/door/tickets",
+      "title": "Tickets",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Ticket list for a gig showing code and whether each is scanned in, valid or void; search by code.",
+      "lead": "Who has come in and who has not",
+      "empty": "No tickets for this gig yet."
+    },
+    {
+      "id": "door-profile",
+      "surface": "door",
+      "path": "/door/profile",
+      "title": "Your profile",
+      "kind": "settings",
+      "about": "Door staff's own details plus accountSettings and sessions.",
+      "lead": "Your details and sign-in settings"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "gigs"
+    },
+    "fan": {
+      "layout": "account",
+      "access": "FAN",
+      "basePath": "/account",
+      "home": "my-tickets",
+      "menu": "fan"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/desk",
+      "home": "sales-overview",
+      "menu": "desk"
+    },
+    "door": {
+      "layout": "console",
+      "access": "DOOR_STAFF|OWNER",
+      "basePath": "/door",
+      "home": "door-scan",
+      "menu": "door"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Ticket"
+        },
+        {
+          "label": "Create fan account",
+          "page": "sign-up",
+          "icon": "TicketPlus"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your profile",
+            "page": "owner-profile",
+            "icon": "Megaphone"
+          }
+        ],
+        "DOOR_STAFF": [
+          {
+            "label": "Your profile",
+            "page": "door-profile",
+            "icon": "BadgeCheck"
+          }
+        ],
+        "FAN": [
+          {
+            "label": "Your details",
+            "page": "fan-profile",
+            "icon": "Ticket"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© GigPass",
+    "about": "Tickets for independent live gigs."
+  },
+  "menus": {
+    "fan": [
+      {
+        "label": "Your gigs",
+        "items": [
+          {
+            "label": "My tickets",
+            "page": "my-tickets",
+            "icon": "Ticket"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Notifications",
+            "page": "fan-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Upcoming gigs",
+            "page": "gigs",
+            "icon": "Music"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Gigs",
+        "items": [
+          {
+            "label": "Sales overview",
+            "page": "sales-overview",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Gigs",
+            "page": "gigs-admin",
+            "icon": "Music"
+          },
+          {
+            "label": "Ticket types",
+            "page": "ticket-types",
+            "icon": "Tags"
+          }
+        ]
+      },
+      {
+        "label": "Sales and entry",
+        "items": [
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Tickets",
+            "page": "tickets",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Door scanner",
+            "page": "door-scan",
+            "icon": "ScanLine"
+          }
+        ]
+      },
+      {
+        "label": "Team",
+        "items": [
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          },
+          {
+            "label": "Notifications",
+            "page": "owner-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "door": [
+      {
+        "label": "At the door",
+        "items": [
+          {
+            "label": "Door scanner",
+            "page": "door-scan",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "Tickets",
+            "page": "door-tickets",
+            "icon": "Ticket"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Gig": {
+        "name": "Gig",
+        "plural": "Gigs",
+        "icon": "Music"
+      },
+      "TicketType": {
+        "name": "Ticket type",
+        "plural": "Ticket types",
+        "icon": "Tags"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Receipt"
+      },
+      "Ticket": {
+        "name": "Ticket",
+        "plural": "Tickets",
+        "icon": "Ticket"
+      },
+      "Fan": {
+        "name": "Fan",
+        "plural": "Fans",
+        "icon": "Users"
+      }
+    },
+    "states": {
+      "gigFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "ON_SALE": {
+          "text": "On sale",
+          "tone": "success",
+          "icon": "Ticket"
+        },
+        "CLOSED": {
+          "text": "Sales closed",
+          "tone": "warning",
+          "icon": "Lock"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "orderFlow": {
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "neutral",
+          "icon": "Undo2"
+        }
+      },
+      "ticketFlow": {
+        "VALID": {
+          "text": "Valid",
+          "tone": "success",
+          "icon": "Ticket"
+        },
+        "SCANNED": {
+          "text": "Scanned in",
+          "tone": "info",
+          "icon": "ScanLine"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "fields": {
+      "Gig.startsAt": "Doors open",
+      "TicketType.quantity": "Number available"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "sales-overview",
+      "DOOR_STAFF": "door-scan",
+      "FAN": "my-tickets"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "Fan": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Gig": {
+      "api": {
+        "list": "OWNER|DOOR_STAFF|FAN",
+        "detail": "OWNER|DOOR_STAFF|FAN",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "startsAt",
+          "venue",
+          "capacity",
+          "state"
+        ],
+        "form": [
+          "title",
+          "startsAt",
+          "venue",
+          "description",
+          "poster",
+          "capacity"
+        ],
+        "search": [
+          "title",
+          "venue"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "title",
+          "slug",
+          "startsAt",
+          "venue",
+          "description",
+          "poster",
+          "capacity"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "state": [
+          "ON_SALE"
+        ]
+      },
+      "detail": {
+        "include": {
+          "ticketTypes": [
+            "name",
+            "price",
+            "quantity"
+          ]
+        }
+      }
+    },
+    "TicketType": {
+      "api": {
+        "list": "OWNER|DOOR_STAFF|FAN",
+        "detail": "OWNER|DOOR_STAFF|FAN",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "gig",
+          "name",
+          "price",
+          "quantity"
+        ],
+        "form": [
+          "gig",
+          "name",
+          "price",
+          "quantity",
+          "description"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "gig",
+          "name",
+          "price",
+          "quantity",
+          "description"
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "OWNER|FAN",
+        "detail": "OWNER|FAN",
+        "create": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "gig",
+          "buyerName",
+          "buyerEmail",
+          "total",
+          "paidAt",
+          "state"
+        ],
+        "form": [
+          "gig",
+          "buyerName",
+          "buyerEmail"
+        ],
+        "search": [
+          "reference",
+          "buyerName",
+          "buyerEmail"
+        ],
+        "dateField": "paidAt"
+      },
+      "detail": {
+        "include": {
+          "tickets": [
+            "code",
+            "ticketType",
+            "scannedAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Ticket": {
+      "api": {
+        "list": "OWNER|DOOR_STAFF|FAN",
+        "detail": "OWNER|DOOR_STAFF|FAN",
+        "create": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "ticketType",
+          "order",
+          "scannedAt",
+          "state"
+        ],
+        "form": [
+          "order",
+          "ticketType"
+        ],
+        "search": [
+          "code"
+        ],
+        "dateField": "scannedAt"
+      }
+    }
+  }
+}

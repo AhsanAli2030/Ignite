@@ -11,6 +11,37 @@
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
   --color-rule: var(--rule);
+  /* The accent sure to read here, whatever the palette: drawn marks at 3:1, words at 4.5:1. */
+  --color-mark: var(--mark);
+  --color-mark-text: var(--mark-text);
+
+  /*
+    shadcn's names, so a component vendored from a shadcn registry takes the site's design unchanged. Two of its names mean
+    something else here: its `accent` is a quiet hover surface and its `muted` a quiet background, while the kit's are the one
+    strong colour and secondary text. Vendoring rewrites bg-accent and bg-muted to bg-surface, and text-accent-foreground to
+    text-ink (kit/vendor/LICENSES.md lists what was vendored; kit-fit refuses a piece that gets this wrong).
+  */
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-ink);
+  --color-secondary: var(--surface);
+  --color-secondary-foreground: var(--ink);
+  --color-muted-foreground: var(--muted);
+  --color-accent-foreground: var(--ink);
+  --color-border: var(--rule);
+  --color-input: var(--rule);
+  --color-ring: var(--accent);
+  --color-brand: var(--accent);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 
   --font-heading: var(--font-heading-face);
   --font-body: var(--font-body-face);
@@ -42,6 +73,33 @@
   --gutter: clamp(1.25rem, 4vw, 3.5rem);
 }
 
+/* shadcn's raw variables. On every tone too: declared on :root alone they would be computed once, there, and freeze. */
+:root,
+[data-tone] {
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-ink);
+  --secondary: var(--surface);
+  --secondary-foreground: var(--ink);
+  --muted-foreground: var(--muted);
+  --accent-foreground: var(--ink);
+  --border: var(--rule);
+  --input: var(--rule);
+  --ring: var(--accent);
+  --brand: var(--accent);
+  /* One accent and the ink, in steps: a site keeps its one colour, and neighbours still read apart. */
+  --chart-1: var(--mark);
+  --chart-2: var(--ink);
+  --chart-3: color-mix(in oklab, var(--mark) 62%, var(--canvas));
+  --chart-4: color-mix(in oklab, var(--ink) 55%, var(--canvas));
+  --chart-5: color-mix(in oklab, var(--mark) 36%, var(--canvas));
+}
+
 @layer base {
   /* Only used if src/site/tokens.css leaves one out: anything outside a layer, as tokens.css is, beats these. */
   :root {
@@ -52,6 +110,15 @@
     --accent: #1f4bd8;
     --accent-ink: #ffffff;
     --rule: #d9d9d4;
+    /* src/site/tokens.css writes the real ones, computed so they read on this palette (markTokens in studio-shared). */
+    --accent-mark: var(--accent);
+    --accent-text: var(--accent);
+    --band-mark: color-mix(in oklab, var(--accent) 50%, var(--canvas));
+    --band-text: color-mix(in oklab, var(--accent) 50%, var(--canvas));
+    --accent-surface: color-mix(in oklab, var(--accent-ink) 12%, var(--accent));
+    --band-muted: color-mix(in oklab, var(--canvas) 72%, var(--ink));
+    --mark: var(--accent-mark);
+    --mark-text: var(--accent-text);
     --radius-site-value: 6px;
     --radius-button-value: 6px;
     --type-display: clamp(2.75rem, 1.4rem + 6vw, 6.5rem);
@@ -132,6 +199,8 @@
     --accent: var(--base-accent);
     --accent-ink: var(--base-accent-ink);
     --rule: var(--base-rule);
+    --mark: var(--accent-mark);
+    --mark-text: var(--accent-text);
   }
 
   [data-tone='surface'] {
@@ -142,27 +211,49 @@
     --accent: var(--base-accent);
     --accent-ink: var(--base-accent-ink);
     --rule: color-mix(in oklab, var(--base-rule) 80%, var(--base-ink));
+    --mark: var(--accent-mark);
+    --mark-text: var(--accent-text);
   }
 
   [data-tone='ink'] {
     --canvas: var(--base-ink);
     --surface: color-mix(in oklab, var(--base-canvas) 9%, var(--base-ink));
     --ink: var(--base-canvas);
-    --muted: color-mix(in oklab, var(--base-canvas) 72%, var(--base-ink));
+    --muted: var(--band-muted);
     --rule: color-mix(in oklab, var(--base-canvas) 24%, var(--base-ink));
     /* Moved towards the text colour, so it reads on this background whatever the palette: buttons, links, focus rings. */
     --accent: color-mix(in oklab, var(--base-accent) 50%, var(--base-canvas));
     --accent-ink: var(--base-ink);
+    --mark: var(--band-mark);
+    --mark-text: var(--band-text);
+  }
+
+  /* The cinematic pieces' tone: the darker of the site's two colours, with the lighter on it, so a clip reads as cinema
+     on a light site and on a dark one alike. tokens.css names them (--cine-dark, --cine-light); without them, the ink. */
+  [data-tone='cinema'] {
+    --canvas: var(--cine-dark, var(--base-ink));
+    --surface: color-mix(in oklab, var(--cine-light, var(--base-canvas)) 9%, var(--cine-dark, var(--base-ink)));
+    --ink: var(--cine-light, var(--base-canvas));
+    --muted: color-mix(in oklab, var(--cine-light, var(--base-canvas)) 78%, var(--cine-dark, var(--base-ink)));
+    --rule: color-mix(in oklab, var(--cine-light, var(--base-canvas)) 24%, var(--cine-dark, var(--base-ink)));
+    --accent: color-mix(in oklab, var(--base-accent) 50%, var(--cine-light, var(--base-canvas)));
+    --accent-ink: var(--cine-dark, var(--base-ink));
+    --mark: color-mix(in oklab, var(--base-accent) 55%, var(--cine-light, var(--base-canvas)));
+    --mark-text: color-mix(in oklab, var(--base-accent) 30%, var(--cine-light, var(--base-canvas)));
   }
 
   [data-tone='accent'] {
     --canvas: var(--base-accent);
-    --surface: color-mix(in oklab, var(--base-accent-ink) 12%, var(--base-accent));
+    --surface: var(--accent-surface);
     --ink: var(--base-accent-ink);
-    --muted: color-mix(in oklab, var(--base-accent-ink) 94%, var(--base-accent));
+    /* accentInk on accent is the only pair sure to read here, and it may only just: nothing weaker for words. */
+    --muted: var(--base-accent-ink);
     --rule: color-mix(in oklab, var(--base-accent-ink) 30%, var(--base-accent));
     --accent: var(--base-accent-ink);
     --accent-ink: var(--base-accent);
+    /* accentInk on accent is the one pair every palette promises. */
+    --mark: var(--base-accent-ink);
+    --mark-text: var(--base-accent-ink);
   }
 }
 
@@ -174,6 +265,141 @@
     min-width: 0;
     contain: inline-size;
   }
+
+  /* ShaderField: quiet behind the words, however the field is drawn. On a phone the words take the full width. */
+  .kit-shader-scrim {
+    --scrim: color-mix(in oklab, var(--canvas) 86%, transparent);
+    position: absolute;
+    inset: 0;
+  }
+  /* Words on the accent only just reach 4.5:1 on some palettes, so nothing may tint what is behind them there. */
+  [data-tone='accent'] .kit-shader-scrim { --scrim: var(--canvas); }
+
+  /* BackgroundVideo, VideoBand, ParallaxLayers, ScrollVideo: the veil in the tone's own background colour, so the words
+     on a clip or a photograph read whatever the frame shows. */
+  .kit-video-scrim {
+    position: absolute;
+    inset: 0;
+    --veil: var(--canvas);
+  }
+  .kit-video-scrim[data-strength='soft'] { background: linear-gradient(to top, color-mix(in oklab, var(--veil) 84%, transparent) 0%, color-mix(in oklab, var(--veil) 62%, transparent) 50%, color-mix(in oklab, var(--veil) 46%, transparent) 100%); }
+  .kit-video-scrim[data-strength='strong'] { background: color-mix(in oklab, var(--veil) 84%, transparent); }
+  /* darkest at the foot, and never clear: words placed higher still read on a bright frame */
+  .kit-video-scrim[data-strength='bottom'] { background: linear-gradient(to top, color-mix(in oklab, var(--veil) 92%, transparent) 0%, color-mix(in oklab, var(--veil) 74%, transparent) 50%, color-mix(in oklab, var(--veil) 58%, transparent) 100%); }
+  .kit-shader-scrim[data-at='left'] { background: radial-gradient(75% 95% at 25% 55%, var(--scrim) 30%, transparent 78%); }
+  .kit-shader-scrim[data-at='right'] { background: radial-gradient(75% 95% at 75% 55%, var(--scrim) 30%, transparent 78%); }
+  .kit-shader-scrim[data-at='center'] { background: radial-gradient(75% 95% at 50% 50%, var(--scrim) 30%, transparent 78%); }
+  @media (max-width: 47.99rem) {
+    .kit-shader-scrim[data-at] { background: linear-gradient(to bottom, transparent 4%, var(--scrim) 26% 80%, transparent 98%); }
+  }
+
+  /* A WebGL canvas laid over cards that take the pointer themselves (ProductLineup, Compare3D, MaterialStudy). */
+  [data-webgl-passive] * { pointer-events: none !important; }
+
+  /* Type3D: words hinged at their baseline, swung up in turn. Flat unless it is running and below the fold at load. */
+  .kit-type3d-word {
+    display: inline-block;
+    transform-origin: 50% 100%;
+    transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i, 0) * 0.07s), opacity 0.5s ease-out calc(var(--i, 0) * 0.07s);
+  }
+  .kit-type3d[data-state='out'] .kit-type3d-word {
+    transform: rotateX(-88deg) translateZ(-24px);
+    opacity: 0;
+  }
+  .kit-type3d[data-mode='cascade'] .kit-type3d-word { transform-origin: 50% 50%; }
+  .kit-type3d[data-mode='cascade'][data-state='out'] .kit-type3d-word { transform: translateZ(320px) translateY(-30%); }
+  .kit-type3d[data-mode='cylinder'] .kit-type3d-word { transform-origin: 0% 50%; }
+  .kit-type3d[data-mode='cylinder'][data-state='out'] .kit-type3d-word { transform: rotateY(-80deg) translateZ(40px); }
+  .kit-type3d[data-mode='unblur'] .kit-type3d-word { transition-property: transform, opacity, filter; }
+  .kit-type3d[data-mode='unblur'][data-state='out'] .kit-type3d-word { transform: translateZ(-260px); filter: blur(10px); }
+
+  /* DepthFloor: lines in the tone's own rule colour, fading into the distance. */
+  .kit-depth-floor {
+    background-image:
+      linear-gradient(to right, color-mix(in oklab, var(--mark) 55%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, var(--mark) 55%, transparent) 1px, transparent 1px);
+    background-size: var(--floor-gap, 64px) var(--floor-gap, 64px);
+    mask-image: linear-gradient(to bottom, transparent 0%, black 18%, black 55%, transparent 100%);
+  }
+
+  /* Landscape: a drawn world in the tone's own colours. Far layers fade into the haze of the sky, near ones are nearly the
+     ink (on a light sky) or nearly black (on a dark one); the glow is the accent low on the horizon. */
+  .kit-landscape {
+    --ls-sky: var(--canvas);
+    --ls-glow: color-mix(in oklab, var(--accent) 42%, var(--canvas));
+    --ls-haze: color-mix(in oklab, var(--ls-glow) 34%, var(--ls-sky));
+    --ls-near: color-mix(in oklab, var(--ink) 86%, var(--accent));
+  }
+  .kit-landscape[data-dark] {
+    --ls-sky: color-mix(in oklab, var(--ink) 8%, var(--canvas));
+    --ls-glow: color-mix(in oklab, var(--accent) 34%, var(--canvas));
+    --ls-haze: color-mix(in oklab, var(--ink) 22%, var(--canvas));
+    --ls-near: color-mix(in oklab, #000 55%, var(--canvas));
+  }
+  .kit-landscape[data-hour='day'] { --ls-glow: color-mix(in oklab, var(--accent) 18%, var(--canvas)); }
+  .kit-ls-sky { background: linear-gradient(to bottom, var(--ls-sky) 0%, var(--ls-sky) 30%, var(--ls-glow) 78%, var(--ls-haze) 100%); }
+  .kit-ls-sun {
+    left: 64%;
+    top: 22%;
+    width: clamp(7rem, 16vw, 15rem);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in oklab, var(--accent) 30%, #fff) 0 34%, color-mix(in oklab, var(--accent) 55%, transparent) 36%, transparent 70%);
+    opacity: 0.85;
+  }
+  .kit-landscape[data-dark] .kit-ls-sun { background: radial-gradient(circle, color-mix(in oklab, var(--ink) 92%, var(--canvas)) 0 24%, color-mix(in oklab, var(--ink) 18%, transparent) 27%, transparent 62%); top: 18%; left: 70%; }
+  .kit-landscape[data-hour='day'] .kit-ls-sun { top: 14%; opacity: 0.6; }
+  .kit-ls-cloud { fill: color-mix(in oklab, var(--ls-glow) 30%, #fff); }
+  .kit-landscape[data-dark] .kit-ls-cloud { fill: color-mix(in oklab, var(--ink) 16%, var(--canvas)); }
+  .kit-ls-stars { fill: color-mix(in oklab, var(--ink) 70%, transparent); }
+  .kit-ls-lights { fill: color-mix(in oklab, var(--accent) 60%, #ffd9a0); }
+  .kit-landscape:not([data-dark]) .kit-ls-lights { opacity: 0; }
+  .kit-ls-paper { filter: drop-shadow(0 -6px 12px rgb(0 0 0 / 0.22)); }
+
+  /* Atmosphere washes: light leaks (the accent, burnt in) and fog (the tone's own haze), drifting with the scroll. */
+  .kit-leak, .kit-fog { position: absolute; inset: -20% -30%; }
+  .kit-leak-a { background: radial-gradient(40% 50% at 18% 30%, color-mix(in oklab, var(--accent) 45%, transparent), transparent 70%); mix-blend-mode: screen; opacity: 0.55; }
+  .kit-leak-b { background: radial-gradient(35% 45% at 82% 70%, color-mix(in oklab, var(--accent) 30%, #ffcf8a), transparent 70%); mix-blend-mode: screen; opacity: 0.35; }
+  .kit-fog-a { background: linear-gradient(to top, color-mix(in oklab, var(--canvas) 70%, transparent) 0%, transparent 38%), radial-gradient(60% 18% at 30% 72%, color-mix(in oklab, var(--ink) 10%, var(--canvas)), transparent 70%); opacity: 0.7; }
+  .kit-fog-b { background: radial-gradient(55% 14% at 70% 60%, color-mix(in oklab, var(--ink) 12%, var(--canvas)), transparent 70%); opacity: 0.55; }
+
+  /* PartsBreakdown: the lit part bright, the rest drawn back; numbered dots in the mark colour. */
+  .kit-part { transform-style: preserve-3d; will-change: transform; }
+  .kit-part img { transition: filter 0.4s ease-out; }
+  .kit-part[data-lit='off'] img { filter: saturate(0.55) brightness(0.72); }
+  .kit-part[data-lit='on'] img { filter: drop-shadow(0 0 18px color-mix(in oklab, var(--mark) 45%, transparent)); }
+  .kit-part-dot { background: var(--mark); color: var(--canvas); box-shadow: 0 0 0 4px color-mix(in oklab, var(--mark) 25%, transparent); }
+
+  /* Pieces' small parts: the wall ZoomThrough cuts a word from, the doors of a curtain reveal, words over pictures. */
+  .kit-zoom-wall { fill: var(--canvas); }
+  .kit-dolly-haze { background: radial-gradient(ellipse 38% 30% at 50% 50%, color-mix(in oklab, var(--ink) 7%, transparent), transparent 70%); }
+  .kit-curtain { background: var(--surface); border: 1px solid var(--rule); backface-visibility: hidden; }
+  .kit-subject-foot { background: linear-gradient(to top, color-mix(in oklab, var(--canvas) 92%, transparent) 0%, color-mix(in oklab, var(--canvas) 84%, transparent) 45%, transparent); }
+  .kit-track-words { background: linear-gradient(to top, color-mix(in oklab, var(--canvas) 86%, transparent) 40%, transparent); }
+  .kit-split-words { background: color-mix(in oklab, var(--canvas) 88%, transparent); backdrop-filter: blur(6px); }
+
+  /* Cinematic film over a clip: vignette, grain (an SVG noise tile jittered in steps), cinema bars, light leaks. */
+  .kit-film-vignette { background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, color-mix(in oklab, #000 55%, transparent) 100%); }
+  .kit-film-grain {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.25'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.22;
+    mix-blend-mode: overlay;
+  }
+  .kit-film-bar { background: #050505; }
+  .kit-film-leak { background: radial-gradient(40% 60% at 8% 20%, color-mix(in oklab, var(--accent) 50%, #ffb36b) 0%, transparent 70%), radial-gradient(30% 50% at 95% 85%, color-mix(in oklab, #ff7a59 60%, transparent), transparent 70%); mix-blend-mode: screen; opacity: 0.32; }
+  .kit-motion-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  /* a film's title card, its subtitles, the line between two clips, words spoken over a clip, the reel's scrubber */
+  .kit-title-card { background: #050505; color: #f5f2ea; --muted: #a8a49a; }
+  .kit-subtitle { text-shadow: 0 1px 2px rgb(0 0 0 / 0.85), 0 0 18px rgb(0 0 0 / 0.5); }
+  .kit-split-line { background: color-mix(in oklab, var(--ink) 70%, transparent); box-shadow: 0 0 24px color-mix(in oklab, var(--ink) 40%, transparent); }
+  .kit-spoken { text-shadow: 0 2px 18px rgb(0 0 0 / 0.45); }
+  .kit-mosaic-line { background: color-mix(in oklab, var(--canvas) 70%, transparent); backdrop-filter: blur(8px); }
+  .kit-reel-range { accent-color: var(--accent); }
+  .kit-reel-dialog::backdrop { backdrop-filter: blur(4px); }
+
+  /* Leader lines from a part to its card, drawn on as the card arrives. */
+  .kit-callout-line { fill: none; stroke: var(--mark); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .kit-callout-dot { fill: var(--mark); }
 
   /* SplitText */
   .kit-split-mask {
@@ -371,6 +597,107 @@
     width: max(45%, 24rem);
     background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 35%, transparent), transparent);
     animation: kit-drift-c 53s ease-in-out infinite alternate;
+  }
+}
+
+/* Effects. Each keeps its finished look with no JavaScript, on a browser that can't tie an animation to scrolling, and with reduced motion. */
+.kit-highlight {
+  color: inherit;
+  background: linear-gradient(var(--highlight), var(--highlight)) no-repeat 0 88% / 100% 40%;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  --highlight: color-mix(in oklab, var(--mark) 32%, transparent);
+}
+
+[data-tone='accent'] .kit-highlight {
+  --highlight: color-mix(in oklab, var(--mark) 20%, transparent);
+}
+
+.kit-word {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(0.35em);
+  transition: opacity 320ms ease-out, transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 320ms;
+}
+
+.kit-word[data-on] {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition: opacity 320ms ease-out, transform 320ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s;
+}
+
+/* A digit's wheel. The final digit is the one in the layout; the wheel only appears for the moment it rolls. */
+.kit-roll-wheel {
+  position: relative;
+  display: inline-block;
+  /* clip, not hidden: a box with hidden overflow loses its baseline, and the digits would sit off the commas beside them */
+  overflow: clip;
+  line-height: 1;
+}
+
+.kit-roll-digits {
+  position: absolute;
+  inset: 0 0 auto;
+  display: none;
+  flex-direction: column;
+  text-align: center;
+}
+
+.kit-roll[data-rolling] .kit-roll-final {
+  color: transparent;
+}
+
+.kit-roll[data-rolling] .kit-roll-digits {
+  display: flex;
+  animation: kit-roll-up 900ms cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i) * 60ms) both;
+}
+
+@keyframes kit-roll-up {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(var(--to) * -1em));
+  }
+}
+
+/* With no JavaScript, or until the page wakes up, the first word is the one that shows. */
+html:not([data-hydrated]) .kit-word:not([data-on]) {
+  transition: none;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .kit-highlight {
+      animation: kit-highlight-sweep linear both;
+      animation-timeline: view();
+      animation-range: entry 40% cover 50%;
+    }
+  }
+}
+
+@keyframes kit-highlight-sweep {
+  from {
+    background-size: 0% 40%;
+  }
+}
+
+/* A table's meter grows as it scrolls into view, where the browser can tie an animation to scrolling. Elsewhere it is simply there. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .kit-meter > span {
+      transform-origin: left center;
+      animation: kit-meter-grow linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 40%;
+    }
+  }
+}
+
+@keyframes kit-meter-grow {
+  from {
+    transform: scaleX(0);
   }
 }
 

@@ -1,0 +1,425 @@
+{
+  "gaps": [
+    {
+      "need": "Test C18: PO numbers stay gap-free",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: POs cannot be renumbered or deleted",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Managers see their reports' requests; finance sees all",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Finance invites a person and sets their manager",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Non-finance cannot invite or manage accounts",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: A person cannot be their own manager",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Finance must use two-factor sign-in",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Spend report figures",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Nobody raises a request for someone else",
+      "why": "no route \"me/staff-member\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C1: Employee builds a request and sees the total",
+      "why": "no route \"me/staff-member\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C2: Submitting routes the request to the named manager",
+      "why": "no route \"me/staff-member\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: A manager cannot approve their own request",
+      "why": "no route \"me/staff-member\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C24: Employees see only their own requests",
+      "why": "no route \"me/staff-member\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 7,
+    "failed": 23,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 279,
+        "error": "EMPLOYEE GET staff-members: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list PurchaseRequest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/signoffdesk/purchase-requests?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 0,
+        "error": "list PurchaseRequest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/signoffdesk/purchase-requests?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C27",
+        "name": "Approval history is complete",
+        "ok": false,
+        "ms": 20,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C28",
+        "name": "Withdrawal is not possible once a PO is raised",
+        "ok": false,
+        "ms": 13,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C13",
+        "name": "Items are locked after submit",
+        "ok": false,
+        "ms": 8,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C3",
+        "name": "Submitting with no items is refused",
+        "ok": false,
+        "ms": 5,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C4",
+        "name": "Submitting without a named manager is refused",
+        "ok": false,
+        "ms": 9,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C14",
+        "name": "Sent-back request is fixed and resubmitted",
+        "ok": false,
+        "ms": 10,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C5",
+        "name": "Bad item values are refused",
+        "ok": false,
+        "ms": 7,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C15",
+        "name": "Finance approves large spend",
+        "ok": false,
+        "ms": 12,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C6",
+        "name": "Manager approves a small request straight to Approved",
+        "ok": false,
+        "ms": 9,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C7",
+        "name": "Exactly £5,000 does not need finance",
+        "ok": false,
+        "ms": 11,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C16",
+        "name": "Finance sends back a large request, which restarts at the manager",
+        "ok": false,
+        "ms": 11,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C8",
+        "name": "Over £5,000 goes to finance",
+        "ok": false,
+        "ms": 8,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C17",
+        "name": "Finance raises a PO with the next number",
+        "ok": false,
+        "ms": 12,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C19",
+        "name": "No second PO for a request",
+        "ok": false,
+        "ms": 12,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C11",
+        "name": "Send back needs a note",
+        "ok": false,
+        "ms": 8,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C20",
+        "name": "PO cannot be raised before approval or by non-finance",
+        "ok": false,
+        "ms": 11,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C12",
+        "name": "Reject needs a note and is final",
+        "ok": false,
+        "ms": 20,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C22",
+        "name": "Requester withdraws a request",
+        "ok": false,
+        "ms": 8,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C23",
+        "name": "Withdrawal refused after the manager stage or by someone else",
+        "ok": false,
+        "ms": 9,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C9",
+        "name": "A manager who is not the named approver cannot decide",
+        "ok": false,
+        "ms": 4,
+        "error": "find PurchaseRequest:title=Replacement design laptop: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/signoffdesk/purchase-requests?q=Replacement%20design%20laptop&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-17T16:22:31.340Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: EMPLOYEE GET staff-members: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list PurchaseRequest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/signoffdesk/purchase-requests?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list PurchaseRequest: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/signoffdesk/purchase-requests?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Approval history is complete\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Withdrawal is not possible once a PO is raised\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Items are locked after submit\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Submitting with no items is refused\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Submitting without a named manager is refused\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Sent-back request is fixed and resubmitted\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Bad item values are refused\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Finance approves large spend\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Manager approves a small request straight to Approved\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Exactly £5,000 does not need finance\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Finance sends back a large request, which restarts at the manager\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Over £5,000 goes to finance\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Finance raises a PO with the next number\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"No second PO for a request\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Send back needs a note\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"PO cannot be raised before approval or by non-finance\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Reject needs a note and is final\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Requester withdraws a request\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Withdrawal refused after the manager stage or by someone else\" failed: step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"A manager who is not the named approver cannot decide\" failed: find PurchaseRequest:title=Replacement design laptop: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/signoffdesk/purchase-requests?q=Replacement%20design%20laptop&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "signoffdesk",
+    "database": "signoffdesk_proof_mwkwkglnl3",
+    "passed": 0,
+    "failed": 6,
+    "results": [
+      {
+        "id": "C27",
+        "name": "Approval history is complete",
+        "ok": false,
+        "ms": 2888,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C14",
+        "name": "Sent-back request is fixed and resubmitted",
+        "ok": false,
+        "ms": 1151,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C15",
+        "name": "Finance approves large spend",
+        "ok": false,
+        "ms": 1247,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C6",
+        "name": "Manager approves a small request straight to Approved",
+        "ok": false,
+        "ms": 1108,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C17",
+        "name": "Finance raises a PO with the next number",
+        "ok": false,
+        "ms": 1120,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C22",
+        "name": "Requester withdraws a request",
+        "ok": false,
+        "ms": 1111,
+        "error": "step 1 (createRequest): expected 2xx, got 409 {\"message\":\"Your account has no staff record.\",\"statusCode\":409}"
+      }
+    ]
+  }
+}

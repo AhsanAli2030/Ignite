@@ -1,0 +1,187 @@
+{
+  "kind": "stateMachine",
+  "name": "runSignupFlow",
+  "subject": "RunSignup",
+  "initial": "WAITLISTED",
+  "states": [
+    "WAITLISTED",
+    "CONFIRMED",
+    "LEFT"
+  ],
+  "final": [
+    "LEFT"
+  ],
+  "transitions": [
+    {
+      "action": "promote",
+      "label": "Move off waiting list",
+      "from": [
+        "WAITLISTED"
+      ],
+      "to": "CONFIRMED",
+      "roles": "GROUP_LEADER|ORGANISER|system",
+      "effects": [
+        {
+          "set": {
+            "holdsSpot": true
+          }
+        },
+        {
+          "adjust": "Run",
+          "id": "$row.run",
+          "field": "confirmedCount",
+          "by": 1,
+          "message": "Could not take a place on the run."
+        },
+        {
+          "notify": {
+            "to": "$row.user",
+            "title": "You're confirmed on the run",
+            "kind": "runs"
+          }
+        }
+      ]
+    },
+    {
+      "action": "leave",
+      "label": "Leave run",
+      "from": [
+        "WAITLISTED",
+        "CONFIRMED"
+      ],
+      "to": "LEFT",
+      "roles": "MEMBER|GROUP_LEADER|ORGANISER",
+      "effects": [
+        {
+          "set": {
+            "leftAt": "$now"
+          }
+        },
+        {
+          "if": {
+            "$row.holdsSpot": true
+          },
+          "then": [
+            {
+              "set": {
+                "holdsSpot": false
+              }
+            },
+            {
+              "adjust": "Run",
+              "id": "$row.run",
+              "field": "confirmedCount",
+              "by": -1,
+              "min": 0,
+              "message": "Count error."
+            },
+            {
+              "find": "RunSignup",
+              "where": {
+                "run": "$row.run",
+                "state": "WAITLISTED"
+              },
+              "orderBy": "joinedAt:asc",
+              "as": "next",
+              "require": false
+            },
+            {
+              "if": {
+                "$next.id": {
+                  "isNull": false
+                }
+              },
+              "then": [
+                {
+                  "transition": {
+                    "workflow": "runSignupFlow",
+                    "action": "promote",
+                    "target": "$next.id"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "joinRun",
+      "label": "Join",
+      "subject": "Run",
+      "roles": "MEMBER|GROUP_LEADER|ORGANISER",
+      "when": [
+        "SCHEDULED"
+      ],
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.startsAt": {
+                "gt": "$now"
+              }
+            },
+            "message": "This run has already started."
+          }
+        ],
+        "notExists": [
+          {
+            "entity": "RunSignup",
+            "where": {
+              "run": "$row.id",
+              "member": "$actor.member.id",
+              "state": [
+                "WAITLISTED",
+                "CONFIRMED"
+              ]
+            },
+            "message": "You have already joined this run."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "create": "RunSignup",
+          "data": {
+            "run": "$row.id",
+            "member": "$actor.member.id",
+            "joinedAt": "$now",
+            "user": "$actor.id"
+          },
+          "as": "s"
+        },
+        {
+          "if": {
+            "any": [
+              {
+                "$row.capacity": {
+                  "isNull": true
+                }
+              },
+              {
+                "$row.confirmedCount": {
+                  "lt": "$row.capacity"
+                }
+              }
+            ]
+          },
+          "then": [
+            {
+              "transition": {
+                "workflow": "runSignupFlow",
+                "action": "promote",
+                "target": "$s.id"
+              }
+            }
+          ]
+        }
+      ],
+      "returns": {
+        "id": "$s.id",
+        "message": "You're signed up. Check My runs for your place."
+      }
+    }
+  ]
+}

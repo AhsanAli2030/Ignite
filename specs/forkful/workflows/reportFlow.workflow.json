@@ -1,0 +1,20 @@
+{"kind": "stateMachine", "name": "reportFlow", "label": "Report", "subject": "Report", "initial": "OPEN", "states": ["OPEN", "UPHELD", "DISMISSED"], "final": ["UPHELD", "DISMISSED"], "transitions": [
+  {"action": "uphold", "label": "Uphold", "from": ["OPEN"], "to": "UPHELD", "roles": "MODERATOR", "pre": {"requireNote": "Explain your decision"}, "effects": [
+    {"set": {"decisionNote": "$note", "decidedAt": "$now"}},
+    {"if": {"$row.review": {"isNull": false}}, "then": [
+      {"find": "Review", "id": "$row.review", "as": "rv"},
+      {"set": {"removedAt": "$now"}, "on": "$rv"},
+      {"aggregate": {
+        "entity": "Recipe",
+        "id": "$row.recipe",
+        "set": {"averageRating": {"fn": "avg", "of": "Review.rating", "via": "recipe", "where": {"removedAt": {"isNull": true}}, "scale": 10}, "reviewCount": {
+          "fn": "count",
+          "of": "Review",
+          "via": "recipe",
+          "where": {"removedAt": {"isNull": true}}
+        }}
+      }}
+    ]}
+  ]},
+  {"action": "dismiss", "label": "Dismiss", "from": ["OPEN"], "to": "DISMISSED", "roles": "MODERATOR", "pre": {"requireNote": "Explain your decision"}, "effects": [{"set": {"decisionNote": "$note", "decidedAt": "$now"}}]}
+]}

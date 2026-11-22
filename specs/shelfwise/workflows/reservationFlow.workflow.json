@@ -1,0 +1,13 @@
+{"kind": "stateMachine", "name": "reservationFlow", "label": "Reservation", "subject": "Reservation", "initial": "WAITING", "states": ["WAITING", "READY", "COLLECTED", "CANCELLED"], "final": ["COLLECTED", "CANCELLED"], "transitions": [
+  {"action": "markReady", "label": "Mark ready", "from": ["WAITING"], "to": "READY", "roles": "LIBRARIAN|system", "effects": [
+    {"set": {"holdUntil": {"shift": ["$now", "P7D"]}}},
+    {"notify": {
+      "to": "$row.member.user",
+      "title": "Your reservation is ready to collect",
+      "link": "myLoans",
+      "kind": "reservations"
+    }}
+  ]},
+  {"action": "collect", "label": "Collected", "from": ["READY"], "to": "COLLECTED", "roles": "LIBRARIAN", "effects": [{"set": {"openKey": null}}]},
+  {"action": "cancel", "label": "Cancel", "from": ["WAITING", "READY"], "to": "CANCELLED", "roles": "MEMBER|LIBRARIAN", "effects": [{"set": {"openKey": null}}], "ui": {"confirm": "Cancel this reservation?", "danger": true}}
+]}

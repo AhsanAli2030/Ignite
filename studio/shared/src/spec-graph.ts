@@ -4,6 +4,7 @@
  * and into state machines a viewer can draw. Browser-safe: no generator imports. The Spec agents,
  * the API and the web all read specs through this one file.
  */
+import { mentionsAdmin } from './contract';
 
 /** A manifest field: the `"type[!unique][?][=default]"` shorthand, an enum, or a relation. */
 export type RawField =
@@ -98,8 +99,12 @@ export type ErdDoc = { tables: ErdTable[]; relations: ErdRelation[] };
 
 const col = (name: string, type: string, extra: Partial<ErdColumn> = {}): ErdColumn => ({ name, type, ...extra });
 
-/** The tables every generated app already has: sign-in, sessions and notifications. */
-export function baseTables(roles: string[] = []): ErdDoc {
+/**
+ * The tables every generated app already has: sign-in, sessions and notifications. The Role enum lists the app's own
+ * roles, and ADMIN only when the app has an administrator (the platform's built-in ADMIN and USER values, which no one
+ * in a Studio app holds, are left out of the picture).
+ */
+export function baseTables(roles: string[] = [], admin = false, notifications = true): ErdDoc {
   return {
     tables: [
       {
@@ -117,18 +122,21 @@ export function baseTables(roles: string[] = []): ErdDoc {
           col('expiresAt', 'DateTime'), col('revoked', 'Boolean'), col('createdAt', 'DateTime', { system: true }),
         ],
       },
-      {
-        id: 'Notification', label: 'Notification', kind: 'table', layer: 'base',
+      // only an app that sends or shows notifications has this table (the generator's notifications feature)
+      ...(notifications ? [{
+        id: 'Notification', label: 'Notification', kind: 'table' as const, layer: 'base' as const,
         columns: [
           col('id', 'String', { pk: true }), col('userId', 'String', { fk: true }), col('title', 'String'),
-          col('body', 'String', { nullable: true }), col('readAt', 'DateTime', { nullable: true }), col('createdAt', 'DateTime', { system: true }),
+          col('body', 'String', { nullable: true }), col('link', 'String', { nullable: true }), col('entity', 'String', { nullable: true }),
+          col('recordId', 'String', { nullable: true }), col('kind', 'String', { nullable: true }), col('actorId', 'String', { nullable: true }),
+          col('readAt', 'DateTime', { nullable: true }), col('createdAt', 'DateTime', { system: true }),
         ],
-      },
-      { id: 'Role', label: 'Role', kind: 'enum', layer: 'base', columns: ['ADMIN', 'USER', ...roles].map((r) => col(r, 'value')) },
+      }] : []),
+      { id: 'Role', label: 'Role', kind: 'enum', layer: 'base', columns: [...(admin ? ['ADMIN'] : []), ...roles.filter((r) => r !== 'ADMIN')].map((r) => col(r, 'value')) },
     ],
     relations: [
       { id: 'RefreshToken.userId', from: 'RefreshToken', to: 'User', column: 'userId', optional: false, oneToOne: false, onDelete: 'Cascade' },
-      { id: 'Notification.userId', from: 'Notification', to: 'User', column: 'userId', optional: false, oneToOne: false, onDelete: 'Cascade' },
+      ...(notifications ? [{ id: 'Notification.userId', from: 'Notification', to: 'User', column: 'userId', optional: false, oneToOne: false, onDelete: 'Cascade' }] : []),
     ],
   };
 }
@@ -158,10 +166,22 @@ export function entityTable(e: RawEntity, hasWorkflow: boolean): { table: ErdTab
   return { table: { id: e.model, label: e.model.replace(/([a-z0-9])([A-Z])/g, '$1 $2'), kind: 'table', layer: 'app', columns }, relations };
 }
 
+/**
+ * Does the app send or show notifications — so does it get the Notification table? The generator's rule
+ * (tools/modctl/src/app/emit/platform.ts `usesNotifications`): a notify step, chat, comments, sharing, or a bell, a
+ * notification centre or a notifications block on a page.
+ */
+export function needsNotifications(p: { entities?: RawEntity[]; workflows?: RawWorkflow[]; ui?: unknown; chat?: boolean }): boolean {
+  if (p.chat) return true;
+  if ((p.entities ?? []).some((e) => !!(e as { comments?: unknown }).comments || !!(e as { share?: unknown }).share)) return true;
+  if (/"notify"\s*:\s*\{/.test(JSON.stringify([p.entities ?? [], p.workflows ?? []]))) return true;
+  return /notificationCenter|"bell"|"notifications"/.test(JSON.stringify(p.ui ?? null));
+}
+
 /** The whole diagram: the base tables, then this app's entities and every relation between them. */
 export function erdOf(model: Partial<SpecModel>): ErdDoc {
   const subjects = new Set((model.workflows ?? []).filter((w) => w.kind === 'stateMachine').map((w) => w.subject));
-  const doc = baseTables((model.roles ?? []).map((r) => r.name));
+  const doc = baseTables((model.roles ?? []).map((r) => r.name), mentionsAdmin(model.entities, model.workflows));
   for (const e of model.entities ?? []) {
     const { table, relations } = entityTable(e, subjects.has(e.model));
     doc.tables.push(table);

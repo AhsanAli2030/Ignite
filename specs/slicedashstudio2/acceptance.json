@@ -1,0 +1,42 @@
+{"actors": {}, "cases": [
+  {"id": "C17", "title": "Moves can't skip steps", "rules": ["R18"], "actors": {"k": {"role": "KITCHEN"}}, "steps": [
+    {"as": "k", "do": "orderFlow.markReady", "on": "seed-order-1", "expect": "refused"},
+    {"read": "Order", "on": "seed-order-1", "as": "k", "save": "row", "check": [{"path": "$row.state", "equals": "PLACED"}]}
+  ]},
+  {"id": "C24", "title": "Driver cannot do kitchen moves", "rules": ["R20"], "actors": {"d": {"role": "DRIVER"}, "k": {"role": "KITCHEN"}}, "steps": [
+    {"as": "d", "do": "orderFlow.accept", "on": "seed-order-4", "expect": 403},
+    {"as": "d", "do": "orderFlow.markReady", "on": "seed-order-3", "expect": 403},
+    {"read": "Order", "on": "seed-order-4", "as": "k", "save": "a", "check": [{"path": "$a.state", "equals": "PLACED"}]},
+    {"read": "Order", "on": "seed-order-3", "as": "k", "save": "b", "check": [{"path": "$b.state", "equals": "PREPARING"}]}
+  ]},
+  {
+    "id": "C16",
+    "title": "Kitchen works a pickup order to hand-over",
+    "rules": ["R17", "R18", "R20"],
+    "actors": {"k": {"role": "KITCHEN"}},
+    "steps": [
+      {"as": "k", "do": "orderFlow.accept", "on": "ref:Order:customer=Priya Shah"},
+      {"as": "k", "do": "orderFlow.startPreparing", "on": "ref:Order:customer=Priya Shah"},
+      {"as": "k", "do": "orderFlow.markReady", "on": "ref:Order:customer=Priya Shah"},
+      {"as": "k", "do": "orderFlow.handOver", "on": "ref:Order:customer=Priya Shah"},
+      {"read": "Order", "on": "ref:Order:customer=Priya Shah", "as": "k", "save": "row", "check": [
+        {"path": "$row.state", "equals": "COMPLETED"},
+        {"path": "$row.paymentStatus", "equals": "PAID"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C18", "title": "Delivery order cannot be handed over at the counter", "rules": ["R19"], "actors": {"k": {"role": "KITCHEN"}}, "steps": [
+    {"as": "k", "do": "orderFlow.startPreparing", "on": "seed-order-2"},
+    {"as": "k", "do": "orderFlow.markReady", "on": "seed-order-2"},
+    {"as": "k", "do": "orderFlow.handOver", "on": "seed-order-2", "expect": "refused"},
+    {"read": "Order", "on": "seed-order-2", "as": "k", "save": "row", "check": [{"path": "$row.state", "equals": "READY"}]}
+  ]},
+  {"id": "C19", "title": "Pickup order cannot be taken out for delivery", "rules": ["R19"], "actors": {"k": {"role": "KITCHEN"}}, "steps": [
+    {"as": "k", "do": "orderFlow.accept", "on": "seed-order-1"},
+    {"as": "k", "do": "orderFlow.startPreparing", "on": "seed-order-1"},
+    {"as": "k", "do": "orderFlow.markReady", "on": "seed-order-1"},
+    {"as": "k", "do": "orderFlow.sendOut", "on": "seed-order-1", "expect": "refused"},
+    {"read": "Order", "on": "seed-order-1", "as": "k", "save": "row", "check": [{"path": "$row.state", "equals": "READY"}]}
+  ]}
+]}

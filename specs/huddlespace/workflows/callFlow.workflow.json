@@ -1,0 +1,78 @@
+{
+  "kind": "stateMachine",
+  "name": "callFlow",
+  "label": "Call",
+  "subject": "Call",
+  "initial": "RINGING",
+  "states": [
+    "RINGING",
+    "IN_PROGRESS",
+    "ENDED",
+    "MISSED"
+  ],
+  "final": [
+    "ENDED",
+    "MISSED"
+  ],
+  "transitions": [
+    {
+      "action": "joinCall",
+      "label": "Join call",
+      "from": [
+        "RINGING"
+      ],
+      "to": "IN_PROGRESS",
+      "roles": "MEMBER|ADMIN"
+    },
+    {
+      "action": "markMissed",
+      "label": "Mark missed",
+      "from": [
+        "RINGING"
+      ],
+      "to": "MISSED",
+      "roles": "MEMBER|ADMIN",
+      "effects": [
+        {
+          "set": {
+            "endedAt": "$now",
+            "durationMinutes": 0
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "MEMBER"
+              ]
+            },
+            "title": "Missed call: {title}"
+          }
+        }
+      ]
+    },
+    {
+      "action": "endCall",
+      "label": "End call",
+      "from": [
+        "IN_PROGRESS"
+      ],
+      "to": "ENDED",
+      "roles": "MEMBER|ADMIN",
+      "effects": [
+        {
+          "set": {
+            "endedAt": "$now",
+            "durationMinutes": {
+              "call": "minutesBetween",
+              "args": [
+                "$row.startedAt",
+                "$now"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

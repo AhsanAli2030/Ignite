@@ -39,6 +39,21 @@ const FALLBACK: Record<SiteDimensionKey, string> = {
 
 type Asked = AskedOf<SiteDimensionKey>;
 
+/**
+ * An interviewer's change to a website's brief, as it may be saved: never the person's uploads or the old style flag, and of the kit
+ * record only its reason (what the person's words asked for is code's to hear: `SiteService.settleKit`). Null to drop it.
+ */
+export function sitePatch(p: BriefPatch): BriefPatch | null {
+  const top = p.path.split('.')[0];
+  if (top === 'cinematic' || top === 'assets') return null;
+  if (p.path === 'kit') {
+    const why = 'value' in p ? (p.value as { why?: unknown } | null)?.why : undefined;
+    return typeof why === 'string' ? { path: 'kit.why', value: why } : null;
+  }
+  if (top === 'kit' && p.path !== 'kit.why') return null;
+  return p;
+}
+
 /** One turn of a website's interview: the same stream as an app's, run by the site interviewer over the site Brief. */
 @Injectable()
 export class SiteInterviewService {
@@ -73,7 +88,8 @@ export class SiteInterviewService {
       onLine: (line) => {
         let e: Record<string, unknown>;
         try { e = JSON.parse(line); } catch { return; }
-        const patch = e.type === 'brief.patch' ? patchOfEvent(e) : null;
+        const raw = e.type === 'brief.patch' ? patchOfEvent(e) : null;
+        const patch = raw && sitePatch(raw);
         if (patch) {
           got.patches.push(patch);
           const note = noteOf(e.note);

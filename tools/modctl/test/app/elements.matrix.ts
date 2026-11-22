@@ -25,7 +25,7 @@ const ALL = ['elements', 'shopcart', 'norde', 'volt', 'ember', 'afterglow', 'fou
 const DESIGNS = flag('only') ? ALL.filter((d) => flag('only')!.split(',').includes(d)) : ALL;
 const MEMBER = { email: 'ava@elements.dev', password: 'member1234' };
 const STUDIO = { email: 'studio@elements.dev', password: 'studio1234' };
-const PHONE = new Set(['inputs', 'display', 'place', 'chrome']);
+const PHONE = new Set(['inputs', 'display', 'place', 'chrome', 'forms']);
 
 interface Shot {
   id: string;
@@ -52,11 +52,13 @@ async function main() {
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const member = await browser.newContext({ viewport: { width: 1360, height: 900 } });
     const studio = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+    const studioPhone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const threadId = await signIn(member, MEMBER).then(async (p) => {
       const r = await p.evaluate(async (u: string) => (await fetch(u, { credentials: 'include' })).json(), `${API}/elements/threads?limit=1`);
       return (r.data?.[0]?.id as string) ?? '';
     });
     await signIn(studio, STUDIO);
+    await signIn(studioPhone, STUDIO);
     const shots: Shot[] = [
       { id: 'home', path: '/' },
       { id: 'display', path: '/display' },
@@ -69,6 +71,9 @@ async function main() {
       ...(threadId ? [{ id: 'thread', path: `/me/messages/${threadId}`, as: MEMBER }] : []),
       { id: 'studio', path: '/studio', as: STUDIO },
       { id: 'charts', path: '/studio/charts', as: STUDIO },
+      { id: 'kinds', path: '/studio/kinds', as: STUDIO },
+      { id: 'gear', path: '/studio/kinds/softbox-kit', as: STUDIO },
+      { id: 'forms', path: '/studio/forms', as: STUDIO },
     ];
     for (const design of DESIGNS) {
       const t0 = Date.now();
@@ -77,7 +82,7 @@ async function main() {
       for (const s of shots) {
         const ctx = s.as === MEMBER ? member : s.as === STUDIO ? studio : desktop;
         await shoot(ctx, design, s, false);
-        if (PHONE.has(s.id)) await shoot(phone, design, s, true);
+        if (PHONE.has(s.id)) await shoot(s.as === STUDIO ? studioPhone : phone, design, s, true);
       }
       console.log(`  ${findings.some((f) => f.design === design) ? '✗' : '✓'} ${design.padEnd(10)} ${shots.length} pages (+${PHONE.size} at phone size) in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     }
@@ -94,9 +99,15 @@ async function main() {
 }
 
 async function gen(extra: string[]) {
-  await execa('bun', ['tools/modctl/src/cli.ts', 'app:gen', 'elements', ...extra], { cwd: REPO });
-  // the dev server picks the new files up on the next request
+  // a design is web files only: the gallery's database is never pushed or re-seeded here
+  await execa('bun', ['tools/modctl/src/cli.ts', 'app:gen', 'elements', '--no-db', ...extra], { cwd: REPO });
+  // the dev server picks the new files up on the next request; the API restarts if its files changed
   await new Promise((r) => setTimeout(r, 2500));
+  for (let i = 0; i < 120; i++) {
+    if (await fetch(`${API}/health`).then((x) => x.ok, () => false)) return;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error('the gallery API did not come back after regenerating');
 }
 
 async function signIn(ctx: any, who: typeof MEMBER) {

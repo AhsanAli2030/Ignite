@@ -1,0 +1,434 @@
+{
+  "gaps": [
+    {
+      "need": "Employee are invited by email",
+      "why": "each employee has a record of their own, and the app can't invite people into a role that has one yet",
+      "closest": "Employee accounts are set up by the people who run the app"
+    },
+    {
+      "need": "Test C18: A £25.00 claim needs no receipt",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: A £25.01 claim without a receipt is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: A zero claim is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: A claim dated in the future is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Managers see their team",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Year end carries over up to 5 days",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Year end below the limit carries everything",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Only HR changes the carry-over limit",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: HR sets a part-timer's allowance",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Managers cannot change allowances",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Negative allowance is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: A second balance for the same year is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: A new person gets this year's balance",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: The line manager is told about new requests",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C39: HR sees who is running low",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C40: Only approved leave is on the calendar",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C41: Only HR manages accounts",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C1: Amira requests a week of annual leave",
+      "why": "no route \"me/leave-balance\": a person's own row is \"me/employee\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C13: A manager who is not the line manager cannot decide",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C15: Employees and HR cannot approve",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C5: Annual leave using exactly the remaining days is accepted",
+      "why": "no route \"me/leave-balance\": a person's own row is \"me/employee\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C6: Annual leave over the remaining days is refused",
+      "why": "no route \"me/leave-balance\": a person's own row is \"me/employee\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C16: Rejecting without a note is refused",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C7: Sick leave does not use the allowance",
+      "why": "no route \"me/leave-balance\": a person's own row is \"me/employee\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: Daniel approves Amira's annual leave",
+      "why": "no route \"me/leave-balance\": a person's own row is \"me/employee\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C11: Cancelling approved annual leave gives the days back",
+      "why": "no route \"me/leave-balance\": a person's own row is \"me/employee\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C12: Cancelling pending leave leaves the balance alone",
+      "why": "no route \"me/leave-balance\": a person's own row is \"me/employee\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C17: Rejecting with a note",
+      "why": "no route \"me/leave-balance\": a person's own row is \"me/employee\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C42: Approval re-checks the balance",
+      "why": "this app has no sign-up",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Rules R17, R18, R27, the manager notification when a claim is submitted (R33), and a changeable carry-over limit (R23).",
+      "why": "They need entity-level hooks or a company setting, and workflow files can only add them to transitions and procedures. Expense claims are created through the plain form, not a procedure. I can't define settings or change entity access.",
+      "closest": "The `closeYear` procedure takes the carry-over limit as an input that defaults to 5. Approving a claim refuses one over £25 without a receipt. The `requestLeave` procedure covers the leave rules and notifies the manager."
+    }
+  ],
+  "api": {
+    "passed": 12,
+    "failed": 13,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 2652
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 4,
+        "error": "list ExpenseClaim: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list ExpenseClaim: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C33",
+        "name": "HR pays an approved claim",
+        "ok": false,
+        "ms": 17,
+        "error": "find ExpenseClaim:id=seed-expense-claim-3: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C2",
+        "name": "Leave over a weekend skips Saturday and Sunday",
+        "ok": false,
+        "ms": 64,
+        "error": "step 1 (requestLeave): expected 2xx, got 409 {\"message\":\"You don't have enough annual leave remaining for those days.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C3",
+        "name": "Last day before first day is refused",
+        "ok": true,
+        "ms": 11
+      },
+      {
+        "id": "C34",
+        "name": "Marking paid is refused for managers and unapproved claims",
+        "ok": false,
+        "ms": 11,
+        "error": "find ExpenseClaim:id=seed-expense-claim-4: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Weekend-only request is refused",
+        "ok": true,
+        "ms": 49
+      },
+      {
+        "id": "C14",
+        "name": "A manager cannot approve their own request",
+        "ok": false,
+        "ms": 13,
+        "error": "step 1 (requestLeave): expected 2xx, got 409 {\"message\":\"No employee profile for your account.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C35",
+        "name": "Amira withdraws a submitted claim",
+        "ok": false,
+        "ms": 6,
+        "error": "find ExpenseClaim:id=seed-expense-claim-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C36",
+        "name": "Withdrawing is refused when approved",
+        "ok": false,
+        "ms": 4,
+        "error": "find ExpenseClaim:id=seed-expense-claim-4: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C8",
+        "name": "Overlapping leave is refused",
+        "ok": false,
+        "ms": 39,
+        "error": "step 1 (requestLeave): expected 2xx, got 409 {\"message\":\"You don't have enough annual leave remaining for those days.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C9",
+        "name": "Cancelled leave does not block new dates",
+        "ok": false,
+        "ms": 33,
+        "error": "step 1 (requestLeave): expected 2xx, got 409 {\"message\":\"You don't have enough annual leave remaining for those days.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C37",
+        "name": "Final states stay final (leave half)",
+        "ok": false,
+        "ms": 75,
+        "error": "step 1 (requestLeave): expected 2xx, got 409 {\"message\":\"You have no leave balance for that year. Ask HR.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C43",
+        "name": "Leave across New Year is refused",
+        "ok": true,
+        "ms": 17
+      },
+      {
+        "id": "C24",
+        "name": "HR sees everyone",
+        "ok": true,
+        "ms": 58
+      },
+      {
+        "id": "C22",
+        "name": "Employees see only their own records",
+        "ok": false,
+        "ms": 7,
+        "error": "bad target \"seed-expense-claim-2\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C44",
+        "name": "Daniel approves Amira's expense claim",
+        "ok": false,
+        "ms": 9,
+        "error": "bad target \"seed-expense-claim-1\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  },
+  "at": "2026-11-17T17:12:16.346Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list ExpenseClaim: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list ExpenseClaim: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C33",
+      "message": "The test \"HR pays an approved claim\" failed: find ExpenseClaim:id=seed-expense-claim-3: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Leave over a weekend skips Saturday and Sunday\" failed: step 1 (requestLeave): expected 2xx, got 409 {\"message\":\"You don't have enough annual leave remaining for those days.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C34",
+      "message": "The test \"Marking paid is refused for managers and unapproved claims\" failed: find ExpenseClaim:id=seed-expense-claim-4: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"A manager cannot approve their own request\" failed: step 1 (requestLeave): expected 2xx, got 409 {\"message\":\"No employee profile for your account.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C35",
+      "message": "The test \"Amira withdraws a submitted claim\" failed: find ExpenseClaim:id=seed-expense-claim-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C36",
+      "message": "The test \"Withdrawing is refused when approved\" failed: find ExpenseClaim:id=seed-expense-claim-4: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Overlapping leave is refused\" failed: step 1 (requestLeave): expected 2xx, got 409 {\"message\":\"You don't have enough annual leave remaining for those days.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Cancelled leave does not block new dates\" failed: step 1 (requestLeave): expected 2xx, got 409 {\"message\":\"You don't have enough annual leave remaining for those days.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C37",
+      "message": "The test \"Final states stay final (leave half)\" failed: step 1 (requestLeave): expected 2xx, got 409 {\"message\":\"You have no leave balance for that year. Ask HR.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Employees see only their own records\" failed: bad target \"seed-expense-claim-2\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C44",
+      "message": "The test \"Daniel approves Amira's expense claim\" failed: bad target \"seed-expense-claim-1\" (expected $alias or Entity:field=value)"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "timeoffdesk",
+    "database": "timeoffdesk_proof_mwkye0061v",
+    "passed": 1,
+    "failed": 5,
+    "results": [
+      {
+        "id": "C33",
+        "name": "HR pays an approved claim",
+        "ok": false,
+        "ms": 577,
+        "error": "find ExpenseClaim:id=seed-expense-claim-3: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C2",
+        "name": "Leave over a weekend skips Saturday and Sunday",
+        "ok": false,
+        "ms": 28696,
+        "error": "requestLeave (wizard on /me/leave/new): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /me/leave/new, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/requestLeave-mwkyflav.png"
+      },
+      {
+        "id": "C35",
+        "name": "Amira withdraws a submitted claim",
+        "ok": false,
+        "ms": 12,
+        "error": "find ExpenseClaim:id=seed-expense-claim-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C9",
+        "name": "Cancelled leave does not block new dates",
+        "ok": false,
+        "ms": 25992,
+        "error": "requestLeave (wizard on /me/leave/new): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /me/leave/new, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/requestLeave-mwkyg5ei.png"
+      },
+      {
+        "id": "C24",
+        "name": "HR sees everyone",
+        "ok": true,
+        "ms": 152
+      },
+      {
+        "id": "C44",
+        "name": "Daniel approves Amira's expense claim",
+        "ok": false,
+        "ms": 39,
+        "error": "bad target \"seed-expense-claim-1\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  }
+}

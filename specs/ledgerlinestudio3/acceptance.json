@@ -1,0 +1,642 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C15", "title": "Badly written formula cannot be saved", "rules": ["R14"], "actors": {"adv": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "adv",
+      "do": "createRule",
+      "with": {"name": "Bad rule {uid}", "formula": "description has UBER Travel", "priority": 1, "active": true},
+      "expect": "refused"
+    },
+    {"list": "CategorisationRule", "query": {"name": "Bad rule {uid}"}, "as": "adv", "save": "rules", "check": [{"path": "$rules.total", "equals": 0}]}
+  ]},
+  {"id": "C24", "title": "Zero amount is refused", "rules": ["R22"], "actors": {"adv": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "adv",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now-1d", "description": "Zero amount {uid}", "amount": 0},
+      "expect": "refused"
+    },
+    {"list": "Transaction", "query": {"description": "Zero amount {uid}"}, "as": "adv", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C27", "title": "Client cannot manage rules", "rules": ["R33"], "actors": {"l": {"role": "CLIENT"}}, "steps": [
+    {
+      "as": "l",
+      "do": "createRule",
+      "with": {"name": "Rule {uid}", "formula": "if description contains \"UBER\" then Travel", "priority": 1},
+      "expect": 403
+    }
+  ]},
+  {"id": "C28", "title": "One budget per category per month", "rules": ["R24"], "actors": {"a": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "a",
+      "do": "setBudget",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "category": "ref:Category:name=Coffee and dairy supplies", "month": "now", "limit": 50000},
+      "save": "b"
+    },
+    {
+      "as": "a",
+      "do": "setBudget",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "category": "ref:Category:name=Coffee and dairy supplies", "month": "now", "limit": 50000},
+      "expect": "refused"
+    },
+    {
+      "as": "a",
+      "do": "setBudget",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "category": "ref:Category:name=Coffee and dairy supplies", "month": "now+60d", "limit": 0},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C29", "title": "No budget on an Income category", "rules": ["R25"], "actors": {"a": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "a",
+      "do": "setBudget",
+      "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "category": "ref:Category:name=Flower wholesale", "month": "now", "limit": 50000},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C30",
+    "title": "Budget counts Reviewed spend only",
+    "rules": ["R4", "R26"],
+    "actors": {"a": {"role": "ADVISOR"}},
+    "steps": [
+      {
+        "as": "a",
+        "do": "setBudget",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "category": "ref:Category:name=Coffee and dairy supplies", "month": "now", "limit": 50000},
+        "save": "b"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now", "description": "Reviewed {uid}", "amount": 35000},
+        "save": "t1"
+      },
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t1", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+      {"as": "a", "do": "transactionFlow.review", "on": "$t1"},
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now", "description": "Categorised {uid}", "amount": 10000},
+        "save": "t2"
+      },
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t2", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+      {"read": "Budget", "on": "$b", "as": "a", "save": "row", "check": [
+        {"path": "$row.spentCents", "equals": 35000},
+        {"path": "$row.alerted80", "equals": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C31", "title": "Spend over the limit", "rules": ["R26"], "actors": {"a": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "a",
+      "do": "setBudget",
+      "with": {"client": "ref:ClientAccount:businessName=Marlow Garden Design", "category": "ref:Category:name=Fuel and van costs", "month": "now", "limit": 50000},
+      "save": "b"
+    },
+    {
+      "as": "a",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Marlow Garden Design", "date": "now", "description": "Big {uid}", "amount": 60000},
+      "save": "t1"
+    },
+    {"as": "a", "do": "transactionFlow.categorise", "on": "$t1", "with": {"fields": {"category": "ref:Category:name=Fuel and van costs"}}},
+    {"as": "a", "do": "transactionFlow.review", "on": "$t1"},
+    {"read": "Budget", "on": "$b", "as": "a", "save": "row", "check": [
+      {"path": "$row.spentCents", "equals": 60000},
+      {"path": "$row.alerted100", "equals": true}
+    ]}
+  ]},
+  {
+    "id": "C1",
+    "title": "Advisor sees every client",
+    "rules": ["R1"],
+    "actors": {"adv": {"role": "ADVISOR"}},
+    "steps": [
+      {"list": "ClientAccount", "query": {"limit": 100}, "as": "adv", "save": "cs", "check": [{"path": "$cs.total", "gte": 2}]},
+      {"list": "Budget", "query": {"limit": 100}, "as": "adv", "save": "bs", "check": [{"path": "$bs.total", "gte": 2}]}
+    ],
+    "browser": true
+  },
+  {"id": "C2", "title": "Client cannot see another client's books", "rules": ["R1"], "actors": {"adv": {"role": "ADVISOR"}, "cl": {"role": "CLIENT"}}, "steps": [
+    {
+      "as": "adv",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now-1d", "description": "C2 other client row {uid}", "amount": 4500},
+      "save": "t"
+    },
+    {"as": "adv", "do": "transactionFlow.categorise", "on": "$t", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+    {"as": "adv", "do": "transactionFlow.review", "on": "$t"},
+    {"read": "Transaction", "on": "$t", "as": "cl", "expect": 403}
+  ]},
+  {
+    "id": "C32",
+    "title": "80% alert",
+    "rules": ["R27", "R26"],
+    "actors": {"a": {"role": "ADVISOR"}},
+    "steps": [
+      {
+        "as": "a",
+        "do": "setBudget",
+        "with": {"client": "ref:ClientAccount:businessName=Marlow Garden Design", "category": "ref:Category:name=Coffee and dairy supplies", "month": "now", "limit": 50000},
+        "save": "b"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Marlow Garden Design", "date": "now", "description": "First {uid}", "amount": 38000},
+        "save": "t1"
+      },
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t1", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+      {"as": "a", "do": "transactionFlow.review", "on": "$t1"},
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Marlow Garden Design", "date": "now", "description": "Second {uid}", "amount": 2500},
+        "save": "t2"
+      },
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t2", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+      {"as": "a", "do": "transactionFlow.review", "on": "$t2"},
+      {"read": "Budget", "on": "$b", "as": "a", "save": "row", "check": [
+        {"path": "$row.spentCents", "equals": 40500},
+        {"path": "$row.alerted80", "equals": true},
+        {"path": "$row.alerted100", "equals": false}
+      ]},
+      {
+        "list": "BudgetAlert",
+        "query": {"client": "ref:ClientAccount:businessName=Marlow Garden Design", "category": "ref:Category:name=Coffee and dairy supplies"},
+        "as": "a",
+        "save": "al",
+        "check": [{"path": "$al.total", "equals": 1}, {"path": "$al.data.0.percentUsed", "equals": 81}]
+      }
+    ],
+    "browser": true
+  },
+  {
+    "id": "C4",
+    "title": "Client sees Reviewed rows only",
+    "rules": ["R3"],
+    "actors": {"adv": {"role": "ADVISOR"}, "cl": {"role": "CLIENT"}},
+    "steps": [
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now-1d", "description": "C4 reviewed {uid}", "amount": 4500},
+        "save": "a"
+      },
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now-1d", "description": "C4 imported {uid}", "amount": 3000},
+        "save": "b"
+      },
+      {"as": "adv", "do": "transactionFlow.categorise", "on": "$a", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+      {"as": "adv", "do": "transactionFlow.review", "on": "$a"},
+      {"read": "Transaction", "on": "$a", "as": "cl", "save": "ra", "check": [{"path": "$ra.state", "equals": "REVIEWED"}]},
+      {"read": "Transaction", "on": "$b", "as": "cl", "expect": 403}
+    ],
+    "browser": true
+  },
+  {"id": "C33", "title": "100% alert at exactly the limit", "rules": ["R28"], "actors": {"a": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "a",
+      "do": "setBudget",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "category": "ref:Category:name=Fuel and van costs", "month": "now", "limit": 50000},
+      "save": "b"
+    },
+    {
+      "as": "a",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now", "description": "First {uid}", "amount": 48000},
+      "save": "t1"
+    },
+    {"as": "a", "do": "transactionFlow.categorise", "on": "$t1", "with": {"fields": {"category": "ref:Category:name=Fuel and van costs"}}},
+    {"as": "a", "do": "transactionFlow.review", "on": "$t1"},
+    {
+      "as": "a",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now", "description": "Second {uid}", "amount": 2000},
+      "save": "t2"
+    },
+    {"as": "a", "do": "transactionFlow.categorise", "on": "$t2", "with": {"fields": {"category": "ref:Category:name=Fuel and van costs"}}},
+    {"as": "a", "do": "transactionFlow.review", "on": "$t2"},
+    {"read": "Budget", "on": "$b", "as": "a", "save": "row", "check": [
+      {"path": "$row.spentCents", "equals": 50000},
+      {"path": "$row.alerted80", "equals": true},
+      {"path": "$row.alerted100", "equals": true}
+    ]},
+    {
+      "list": "BudgetAlert",
+      "query": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "category": "ref:Category:name=Fuel and van costs"},
+      "as": "a",
+      "save": "al",
+      "check": [{"path": "$al.total", "equals": 2}]
+    }
+  ]},
+  {"id": "C5", "title": "Reviewing without a category is refused", "rules": ["R5"], "actors": {"adv": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "adv",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now-1d", "description": "C5 no category {uid}", "amount": 2500},
+      "save": "t"
+    },
+    {"as": "adv", "do": "transactionFlow.categorise", "on": "$t"},
+    {"as": "adv", "do": "transactionFlow.review", "on": "$t", "expect": "refused"},
+    {"read": "Transaction", "on": "$t", "as": "adv", "save": "row", "check": [{"path": "$row.state", "equals": "CATEGORISED"}]}
+  ]},
+  {"id": "C41", "title": "Client can view but not change budgets", "rules": ["R33"], "actors": {"c": {"role": "CLIENT"}}, "steps": [
+    {
+      "as": "c",
+      "do": "setBudget",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "category": "ref:Category:name=Fuel and van costs", "month": "now+0d", "limit": 80000},
+      "expect": 403
+    }
+  ]},
+  {
+    "id": "C6",
+    "title": "Transaction goes through its lifecycle",
+    "rules": ["R6"],
+    "actors": {"adv": {"role": "ADVISOR"}},
+    "steps": [
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now-1d", "description": "C6 lifecycle {uid}", "amount": 2500},
+        "save": "t"
+      },
+      {"read": "Transaction", "on": "$t", "as": "adv", "save": "r1", "check": [{"path": "$r1.state", "equals": "IMPORTED"}]},
+      {"as": "adv", "do": "transactionFlow.categorise", "on": "$t", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+      {"read": "Transaction", "on": "$t", "as": "adv", "save": "r2", "check": [{"path": "$r2.state", "equals": "CATEGORISED"}]},
+      {"as": "adv", "do": "transactionFlow.review", "on": "$t"},
+      {"read": "Transaction", "on": "$t", "as": "adv", "save": "r3", "check": [{"path": "$r3.state", "equals": "REVIEWED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C34", "title": "One review crosses both thresholds", "rules": ["R28"], "actors": {"a": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "a",
+      "do": "setBudget",
+      "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "category": "ref:Category:name=Coffee and dairy supplies", "month": "now", "limit": 50000},
+      "save": "b"
+    },
+    {
+      "as": "a",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now", "description": "First {uid}", "amount": 35000},
+      "save": "t1"
+    },
+    {"as": "a", "do": "transactionFlow.categorise", "on": "$t1", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+    {"as": "a", "do": "transactionFlow.review", "on": "$t1"},
+    {
+      "as": "a",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now", "description": "Second {uid}", "amount": 17500},
+      "save": "t2"
+    },
+    {"as": "a", "do": "transactionFlow.categorise", "on": "$t2", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+    {"as": "a", "do": "transactionFlow.review", "on": "$t2"},
+    {
+      "list": "BudgetAlert",
+      "query": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "category": "ref:Category:name=Coffee and dairy supplies"},
+      "as": "a",
+      "save": "al",
+      "check": [{"path": "$al.total", "equals": 2}]
+    }
+  ]},
+  {"id": "C7", "title": "Client cannot move a transaction", "rules": ["R6"], "actors": {"adv": {"role": "ADVISOR"}, "cl": {"role": "CLIENT"}}, "steps": [
+    {
+      "as": "adv",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now-1d", "description": "C7 client move {uid}", "amount": 2500},
+      "save": "t"
+    },
+    {"as": "adv", "do": "transactionFlow.categorise", "on": "$t", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+    {"as": "cl", "do": "transactionFlow.review", "on": "$t", "expect": 403},
+    {"as": "adv", "do": "transactionFlow.review", "on": "$t"},
+    {"as": "cl", "do": "transactionFlow.reopen", "on": "$t", "with": {"note": "client reopen"}, "expect": 403},
+    {"read": "Transaction", "on": "$t", "as": "adv", "save": "row", "check": [{"path": "$row.state", "equals": "REVIEWED"}]}
+  ]},
+  {"id": "C36", "title": "Spending below 80% sends no alert", "rules": ["R27"], "actors": {"a": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "a",
+      "do": "setBudget",
+      "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "category": "ref:Category:name=Fuel and van costs", "month": "now", "limit": 50000},
+      "save": "b"
+    },
+    {
+      "as": "a",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now", "description": "Row {uid}", "amount": 39500},
+      "save": "t1"
+    },
+    {"as": "a", "do": "transactionFlow.categorise", "on": "$t1", "with": {"fields": {"category": "ref:Category:name=Fuel and van costs"}}},
+    {"as": "a", "do": "transactionFlow.review", "on": "$t1"},
+    {"read": "Budget", "on": "$b", "as": "a", "save": "row", "check": [
+      {"path": "$row.spentCents", "equals": 39500},
+      {"path": "$row.alerted80", "equals": false}
+    ]},
+    {
+      "list": "BudgetAlert",
+      "query": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "category": "ref:Category:name=Fuel and van costs"},
+      "as": "a",
+      "save": "al",
+      "check": [{"path": "$al.total", "equals": 0}]
+    }
+  ]},
+  {
+    "id": "C8",
+    "title": "Reopen needs a note and takes spend off the budget",
+    "rules": ["R7", "R4"],
+    "actors": {"adv": {"role": "ADVISOR"}, "cl": {"role": "CLIENT"}},
+    "steps": [
+      {
+        "as": "adv",
+        "do": "setBudget",
+        "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "category": "ref:Category:name=Coffee and dairy supplies", "month": "now", "limit": 50000},
+        "save": "bud"
+      },
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now-1d", "description": "C8 big {uid}", "amount": 40000},
+        "save": "a"
+      },
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now-1d", "description": "C8 small {uid}", "amount": 5000},
+        "save": "b"
+      },
+      {"as": "adv", "do": "transactionFlow.categorise", "on": "$a", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+      {"as": "adv", "do": "transactionFlow.categorise", "on": "$b", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}},
+      {"as": "adv", "do": "transactionFlow.review", "on": "$a"},
+      {"as": "adv", "do": "transactionFlow.review", "on": "$b"},
+      {"read": "Budget", "on": "$bud", "as": "adv", "save": "b1", "check": [{"path": "$b1.spentCents", "equals": 45000}]},
+      {"as": "adv", "do": "transactionFlow.reopen", "on": "$b", "expect": "refused"},
+      {"as": "adv", "do": "transactionFlow.reopen", "on": "$b", "with": {"note": "wrong supplier"}},
+      {"read": "Transaction", "on": "$b", "as": "adv", "save": "rb", "check": [{"path": "$rb.state", "equals": "CATEGORISED"}]},
+      {"read": "Budget", "on": "$bud", "as": "adv", "save": "b2", "check": [{"path": "$b2.spentCents", "equals": 40000}]},
+      {"read": "Transaction", "on": "$b", "as": "cl", "expect": 403}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C9",
+    "title": "Imported rows start Imported with no category",
+    "rules": ["R9", "R6"],
+    "actors": {"adv": {"role": "ADVISOR"}},
+    "steps": [
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now-3d", "description": "C9 one {uid}", "amount": 1000},
+        "save": "t1"
+      },
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now-2d", "description": "C9 two {uid}", "amount": 2000},
+        "save": "t2"
+      },
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now-1d", "description": "C9 three {uid}", "amount": 3000},
+        "save": "t3"
+      },
+      {"read": "Transaction", "on": "$t1", "as": "adv", "save": "r1", "check": [
+        {"path": "$r1.state", "equals": "IMPORTED"},
+        {"path": "$r1.categoryId", "isNull": true},
+        {"path": "$r1.amount", "equals": 1000}
+      ]},
+      {"read": "Transaction", "on": "$t2", "as": "adv", "save": "r2", "check": [
+        {"path": "$r2.state", "equals": "IMPORTED"},
+        {"path": "$r2.categoryId", "isNull": true},
+        {"path": "$r2.amount", "equals": 2000}
+      ]},
+      {"read": "Transaction", "on": "$t3", "as": "adv", "save": "r3", "check": [
+        {"path": "$r3.state", "equals": "IMPORTED"},
+        {"path": "$r3.categoryId", "isNull": true},
+        {"path": "$r3.amount", "equals": 3000}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C12",
+    "title": "Rules categorise matching rows on import",
+    "rules": ["R11", "R12"],
+    "actors": {"adv": {"role": "ADVISOR"}},
+    "steps": [
+      {"as": "adv", "do": "createRule", "with": {
+        "name": "Shell fuel {uid}",
+        "client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating",
+        "formula": "if description contains \"SHELL\" then Fuel",
+        "priority": 1,
+        "active": true
+      }},
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now-1d", "description": "SHELL STATION 42", "amount": 6000},
+        "save": "s"
+      },
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now-1d", "description": "TOOLSTATION", "amount": 3500},
+        "save": "t"
+      },
+      {"read": "Transaction", "on": "$s", "as": "adv", "save": "rs", "check": [
+        {"path": "$rs.state", "equals": "CATEGORISED"},
+        {"path": "$rs.categoryId", "isNull": false}
+      ]},
+      {"read": "Transaction", "on": "$t", "as": "adv", "save": "rt", "check": [
+        {"path": "$rt.state", "equals": "IMPORTED"},
+        {"path": "$rt.categoryId", "isNull": true}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C17",
+    "title": "Advisor picks a category and it saves",
+    "rules": ["R17"],
+    "actors": {"adv": {"role": "ADVISOR"}},
+    "steps": [
+      {
+        "as": "adv",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Marlow Garden Design", "date": "now-1d", "description": "Diesel {uid}", "amount": 4500},
+        "save": "tx"
+      },
+      {"as": "adv", "do": "transactionFlow.categorise", "on": "$tx", "with": {"fields": {"category": "ref:Category:name=Fuel and van costs"}}},
+      {"read": "Transaction", "on": "$tx", "as": "adv", "save": "row", "check": [
+        {"path": "$row.categoryId", "equals": "ref:Category:name=Fuel and van costs"},
+        {"path": "$row.state", "equals": "CATEGORISED"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C18", "title": "Another client's category is refused", "rules": ["R23"], "actors": {"adv": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "adv",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Hollis Plumbing & Heating", "date": "now-1d", "description": "Parts {uid}", "amount": 6000},
+      "save": "tx"
+    },
+    {"as": "adv", "do": "transactionFlow.categorise", "on": "$tx", "with": {"fields": {"category": "ref:Category:name=Coffee and dairy supplies"}}, "expect": "refused"},
+    {"read": "Transaction", "on": "$tx", "as": "adv", "save": "row", "check": [
+      {"path": "$row.categoryId", "isNull": true},
+      {"path": "$row.state", "equals": "IMPORTED"}
+    ]}
+  ]},
+  {"id": "C3", "title": "Client cannot change a transaction", "rules": ["R2"], "actors": {"adv": {"role": "ADVISOR"}, "lucia": {"role": "CLIENT"}}, "steps": [
+    {
+      "as": "adv",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now-5d", "description": "C3 coffee order {uid}", "amount": 4500},
+      "save": "tx"
+    },
+    {
+      "as": "lucia",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now-5d", "description": "C3 client import {uid}", "amount": 9900},
+      "expect": 403
+    },
+    {"as": "lucia", "do": "transactionFlow.categorise", "on": "$tx", "expect": 403},
+    {"read": "Transaction", "on": "$tx", "as": "adv", "save": "after", "check": [
+      {"path": "$after.amount", "equals": 4500},
+      {"path": "$after.state", "equals": "IMPORTED"}
+    ]}
+  ]},
+  {"id": "C11", "title": "A near-duplicate is still imported", "rules": ["R10"], "actors": {"adv": {"role": "ADVISOR"}}, "steps": [
+    {
+      "as": "adv",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now-40d", "description": "BOOKER WHOLESALE {uid}", "amount": 12000},
+      "save": "first"
+    },
+    {
+      "as": "adv",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Bianchi Corner Café", "date": "now-40d", "description": "BOOKER WHOLESALE {uid}", "amount": 12100},
+      "save": "second"
+    },
+    {"read": "Transaction", "on": "$second", "as": "adv", "save": "row", "check": [
+      {"path": "$row.amount", "equals": 12100},
+      {"path": "$row.state", "equals": "IMPORTED"},
+      {"path": "$row.id", "equals": "$second.id"}
+    ]},
+    {"list": "Transaction", "query": {"limit": 100}, "as": "adv", "save": "rows"}
+  ]},
+  {
+    "id": "C23",
+    "title": "Status filter",
+    "rules": ["R21"],
+    "actors": {"a": {"role": "ADVISOR"}},
+    "steps": [
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now-1d", "description": "Row 1 {uid}", "amount": 1000},
+        "save": "t1"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now-1d", "description": "Row 2 {uid}", "amount": 1000},
+        "save": "t2"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now-1d", "description": "Row 3 {uid}", "amount": 1000},
+        "save": "t3"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now-1d", "description": "Row 4 {uid}", "amount": 1000},
+        "save": "t4"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now-1d", "description": "Row 5 {uid}", "amount": 1000},
+        "save": "t5"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now-1d", "description": "Row 6 {uid}", "amount": 1000},
+        "save": "t6"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now-1d", "description": "Row 7 {uid}", "amount": 1000},
+        "save": "t7"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now-1d", "description": "Row 8 {uid}", "amount": 1000},
+        "save": "t8"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now-1d", "description": "Row 9 {uid}", "amount": 1000},
+        "save": "t9"
+      },
+      {
+        "as": "a",
+        "do": "importRow",
+        "with": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "date": "now-1d", "description": "Row 10 {uid}", "amount": 1000},
+        "save": "t10"
+      },
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t1", "with": {}},
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t2", "with": {}},
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t3", "with": {}},
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t4", "with": {}},
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t5", "with": {}},
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t6", "with": {}},
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t7", "with": {}},
+      {"as": "a", "do": "transactionFlow.categorise", "on": "$t8", "with": {}},
+      {"list": "Transaction", "query": {"client": "ref:ClientAccount:businessName=Tidewater Print Studio", "state": "IMPORTED"}, "as": "a", "save": "rows", "check": [
+        {"path": "$rows.total", "equals": 2}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C35", "title": "Alerts are not repeated", "rules": ["R29"], "actors": {"adv": {"role": "ADVISOR"}}, "steps": [
+    {"as": "adv", "do": "setBudget", "with": {
+      "client": "ref:ClientAccount:businessName=Marlow Garden Design",
+      "category": "ref:Category:name=Fuel and van costs",
+      "month": "now",
+      "limit": 50000
+    }},
+    {
+      "as": "adv",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Marlow Garden Design", "date": "now", "description": "Fuel top-up {uid}", "amount": 40500},
+      "save": "t1"
+    },
+    {"as": "adv", "do": "transactionFlow.categorise", "on": "$t1", "with": {"fields": {"category": "ref:Category:name=Fuel and van costs"}}},
+    {"as": "adv", "do": "transactionFlow.review", "on": "$t1"},
+    {"list": "BudgetAlert", "query": {"client": "ref:ClientAccount:businessName=Marlow Garden Design"}, "as": "adv", "save": "a1"},
+    {
+      "as": "adv",
+      "do": "importRow",
+      "with": {"client": "ref:ClientAccount:businessName=Marlow Garden Design", "date": "now", "description": "Fuel second {uid}", "amount": 2000},
+      "save": "t2"
+    },
+    {"as": "adv", "do": "transactionFlow.categorise", "on": "$t2", "with": {"fields": {"category": "ref:Category:name=Fuel and van costs"}}},
+    {"as": "adv", "do": "transactionFlow.review", "on": "$t2"},
+    {"list": "BudgetAlert", "query": {"client": "ref:ClientAccount:businessName=Marlow Garden Design"}, "as": "adv", "save": "a2", "check": [{"path": "$a2.total", "equals": "$a1.total"}]},
+    {"as": "adv", "do": "transactionFlow.reopen", "on": "$t2", "with": {"note": "Checking amount"}},
+    {"as": "adv", "do": "transactionFlow.review", "on": "$t2"},
+    {"list": "BudgetAlert", "query": {"client": "ref:ClientAccount:businessName=Marlow Garden Design"}, "as": "adv", "save": "a3", "check": [{"path": "$a3.total", "equals": "$a1.total"}]}
+  ]}
+]}

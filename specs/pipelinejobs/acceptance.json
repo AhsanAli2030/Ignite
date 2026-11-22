@@ -1,0 +1,158 @@
+{"actors": {}, "cases": [
+  {"id": "C26", "title": "Part with zero quantity is refused", "rules": ["R21"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"as": "o", "do": "addPart", "on": "seed-job-3", "with": {"description": "Test elbow {uid}", "quantity": 0, "unitCost": 500}, "expect": "refused"},
+    {"as": "o", "do": "addPart", "on": "seed-job-3", "with": {"description": "Test elbow {uid}", "quantity": 1, "unitCost": -100}, "expect": "refused"},
+    {"list": "JobPart", "query": {"job": "seed-job-3", "description": "Test elbow {uid}"}, "as": "o", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C7", "title": "Plumber can't assign, invoice or mark paid", "rules": ["R1"], "actors": {"d": {"role": "PLUMBER"}}, "steps": [
+    {"as": "d", "do": "jobFlow.assign", "on": "seed-job-1", "expect": 403},
+    {"as": "d", "do": "jobFlow.reassign", "on": "seed-job-1", "expect": 403},
+    {"as": "d", "do": "jobFlow.cancel", "on": "seed-job-1", "with": {"note": "Not needed"}, "expect": 403},
+    {"as": "d", "do": "jobFlow.invoice", "on": "seed-job-1", "expect": 403},
+    {"as": "d", "do": "jobFlow.markPaid", "on": "seed-job-1", "with": {"paymentMethod": "CASH"}, "expect": 403},
+    {"read": "Job", "on": "seed-job-1", "as": "d", "save": "row", "check": [{"path": "$row.state", "equals": "NEW"}]}
+  ]},
+  {"id": "C10", "title": "Plumber can't act on someone else's job", "rules": ["R2"], "actors": {"d": {"role": "PLUMBER"}}, "steps": [
+    {"as": "d", "do": "jobFlow.arrive", "on": "seed-job-2", "expect": 403},
+    {"as": "d", "do": "jobFlow.complete", "on": "seed-job-2", "expect": 403}
+  ]},
+  {
+    "id": "C13",
+    "title": "Plumber records parts on own job",
+    "rules": ["R22"],
+    "actors": {"d": {"role": "PLUMBER"}},
+    "steps": [
+      {"as": "d", "do": "addPart", "on": "seed-job-3", "with": {"description": "Compression valve", "quantity": 2, "unitCost": 1500}, "save": "p1"},
+      {"as": "d", "do": "addPart", "on": "seed-job-3", "with": {"description": "Washer kit", "quantity": 1, "unitCost": 1500}, "save": "p2"},
+      {"read": "JobPart", "on": "$p1", "as": "d", "save": "r1", "check": [
+        {"path": "$r1.lineTotal", "equals": 3000},
+        {"path": "$r1.jobId", "equals": "seed-job-3"}
+      ]},
+      {"read": "JobPart", "on": "$p2", "as": "d", "save": "r2", "check": [{"path": "$r2.lineTotal", "equals": 1500}]}
+    ],
+    "browser": true
+  },
+  {"id": "C20", "title": "Cancelling needs a note and the right stage", "rules": ["R15", "R1"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"as": "o", "do": "jobFlow.cancel", "on": "seed-job-2", "with": {}, "expect": "refused"},
+    {"as": "o", "do": "jobFlow.cancel", "on": "seed-job-3", "with": {"note": "Customer fixed it"}, "expect": "refused"},
+    {"as": "o", "do": "jobFlow.cancel", "on": "seed-job-2", "with": {"note": "Customer fixed it"}, "save": "j"},
+    {"read": "Job", "on": "$j", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]}
+  ]},
+  {"id": "C22", "title": "Plumber can't add a part to someone else's job", "rules": ["R22"], "actors": {"d": {"role": "PLUMBER"}}, "steps": [
+    {"as": "d", "do": "addPart", "on": "seed-job-4", "with": {"description": "Washer kit", "quantity": 1, "unitCost": 1500}, "expect": 403}
+  ]},
+  {"id": "C3", "title": "Assigning without a slot is refused", "rules": ["R5"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"as": "o", "do": "jobFlow.assign", "on": "seed-job-1", "with": {"fields": {"plumber": "ref:Plumber:name=Dave Okafor"}}, "expect": "refused"},
+    {"read": "Job", "on": "seed-job-1", "as": "o", "save": "row", "check": [
+      {"path": "$row.state", "equals": "NEW"},
+      {"path": "$row.plumberId", "isNull": true}
+    ]}
+  ]},
+  {"id": "C4", "title": "Slot ending before it starts is refused", "rules": ["R6"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {
+      "as": "o",
+      "do": "jobFlow.assign",
+      "on": "seed-job-1",
+      "with": {"fields": {
+        "plumber": "ref:Plumber:name=Dave Okafor",
+        "slotStart": "now+4d@10:00",
+        "slotEnd": "now+4d@09:00"
+      }},
+      "expect": "refused"
+    },
+    {
+      "as": "o",
+      "do": "jobFlow.assign",
+      "on": "seed-job-1",
+      "with": {"fields": {
+        "plumber": "ref:Plumber:name=Dave Okafor",
+        "slotStart": "now+4d@10:00",
+        "slotEnd": "now+4d@10:00"
+      }},
+      "expect": "refused"
+    },
+    {"read": "Job", "on": "seed-job-1", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "NEW"}]}
+  ]},
+  {"id": "C23", "title": "Return visit needs a note", "rules": ["R15", "R1"], "actors": {"o": {"role": "OFFICE"}}, "steps": [
+    {"as": "o", "do": "jobFlow.returnVisit", "on": "seed-job-3", "with": {}, "expect": "refused"},
+    {"as": "o", "do": "jobFlow.returnVisit", "on": "seed-job-3", "with": {"note": "Part on order"}},
+    {"read": "Job", "on": "seed-job-3", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "ASSIGNED"}]}
+  ]},
+  {
+    "id": "C17",
+    "title": "Office marks the job paid",
+    "rules": ["R10"],
+    "actors": {"o": {"role": "OFFICE"}},
+    "steps": [
+      {"as": "o", "do": "jobFlow.invoice", "on": "seed-job-4", "with": {}},
+      {"as": "o", "do": "jobFlow.markPaid", "on": "seed-job-4", "with": {"paymentMethod": "BANK_TRANSFER"}},
+      {"read": "Job", "on": "seed-job-4", "as": "o", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PAID"},
+        {"path": "$row.paidAt", "isNull": false}
+      ]},
+      {"list": "Invoice", "query": {"job": "seed-job-4"}, "as": "o", "save": "inv", "check": [
+        {"path": "$inv.data.0.paymentMethod", "equals": "BANK_TRANSFER"},
+        {"path": "$inv.data.0.paidOn", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C9",
+    "title": "Plumber marks arrived",
+    "rules": ["R2", "R16"],
+    "actors": {"o": {"role": "OFFICE"}, "d": {"role": "PLUMBER"}},
+    "steps": [
+      {"read": "Job", "on": "seed-job-2", "as": "o", "save": "job"},
+      {"as": "o", "do": "jobFlow.reassign", "on": "$job", "with": {
+        "fields": {"plumber": "ref:Plumber:email=daveokafor@pipelinejobs.dev", "slotStart": "now+{n}d@09:00", "slotEnd": "now+{n}d@11:00"}
+      }},
+      {"as": "d", "do": "jobFlow.arrive", "on": "$job", "save": "after"},
+      {"read": "Job", "on": "$job", "as": "d", "save": "row", "check": [
+        {"path": "$row.state", "equals": "ON_SITE"},
+        {"path": "$row.arrivedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C11", "title": "Completing without hours or signature is refused", "rules": ["R4"], "actors": {"d": {"role": "PLUMBER"}}, "steps": [
+    {"read": "Job", "on": "seed-job-3", "as": "d", "save": "job"},
+    {"as": "d", "do": "jobFlow.complete", "on": "$job", "with": {"fields": {"hoursWorked": 0}}, "expect": "refused"},
+    {"read": "Job", "on": "$job", "as": "d", "save": "row", "check": [{"path": "$row.state", "equals": "ON_SITE"}]}
+  ]},
+  {
+    "id": "C12",
+    "title": "Plumber completes a job",
+    "rules": ["R4", "R17", "R24"],
+    "actors": {"d": {"role": "PLUMBER"}},
+    "steps": [
+      {"read": "Job", "on": "seed-job-3", "as": "d", "save": "job"},
+      {"as": "d", "do": "jobFlow.complete", "on": "$job", "with": {"fields": {"hoursWorked": 2}}},
+      {"read": "Job", "on": "$job", "as": "d", "save": "row", "check": [
+        {"path": "$row.state", "equals": "COMPLETED"},
+        {"path": "$row.signedAt", "isNull": false},
+        {"path": "$row.hoursWorked", "equals": 2}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C14",
+    "title": "Office invoices the job",
+    "rules": ["R7", "R8", "R9", "R13", "R14"],
+    "actors": {"o": {"role": "OFFICE"}, "d": {"role": "PLUMBER"}},
+    "steps": [
+      {"read": "Job", "on": "seed-job-1", "as": "o", "save": "job"},
+      {"as": "o", "do": "jobFlow.assign", "on": "$job", "with": {
+        "fields": {"plumber": "ref:Plumber:email=daveokafor@pipelinejobs.dev", "slotStart": "now+{n}d@09:00", "slotEnd": "now+{n}d@11:00"}
+      }},
+      {"as": "d", "do": "jobFlow.arrive", "on": "$job"},
+      {"as": "d", "do": "addPart", "on": "$job", "with": {"description": "Test part", "quantity": 3, "unitCost": 1500}},
+      {"as": "d", "do": "jobFlow.complete", "on": "$job", "with": {"fields": {"hoursWorked": 2}}},
+      {"as": "o", "do": "jobFlow.invoice", "on": "$job"},
+      {"read": "Job", "on": "$job", "as": "o", "save": "row", "check": [{"path": "$row.state", "equals": "INVOICED"}]},
+      {"list": "Invoice", "query": {"job": "$job.id"}, "as": "o", "save": "inv", "check": [{"path": "$inv.total", "equals": 1}]}
+    ],
+    "browser": true
+  }
+]}

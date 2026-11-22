@@ -1,0 +1,280 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to DailyDone with email and password; nothing else is public."
+    },
+    {
+      "id": "today",
+      "surface": "app",
+      "path": "/app",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "entity": "Task",
+      "about": "The day plan: a quick-add box for a new task, then overdue tasks and tasks due today, each with a one-tap Mark done button (and Reopen for ones just ticked off), plus a count of what is left today.",
+      "custom": true
+    },
+    {
+      "id": "tasks",
+      "surface": "app",
+      "path": "/app/tasks",
+      "title": "All tasks",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Every task, filterable by status, due date and priority, searchable by title; tick off or reopen from the row, and set or change a task's repeat rule (every day, every Mon and Wed) with the recurring editor.",
+      "lead": "Every task you have planned, done or not.",
+      "empty": "No tasks yet. Add your first one to start planning your day.",
+      "custom": true,
+      "components": [
+        "recurringEditor"
+      ]
+    },
+    {
+      "id": "task",
+      "surface": "app",
+      "path": "/app/tasks/[id]",
+      "title": "Task",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task with notes, due date, priority, repeat rule and completed time; mark it done, reopen it, edit or delete it.",
+      "lead": "Details of one task, with its due date, priority and repeat rule."
+    },
+    {
+      "id": "task-new",
+      "surface": "app",
+      "path": "/app/tasks/new",
+      "title": "New task",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Create a task: title, notes, due date, priority and an optional repeat rule.",
+      "lead": "Add something to get done."
+    },
+    {
+      "id": "task-edit",
+      "surface": "app",
+      "path": "/app/tasks/[id]/edit",
+      "title": "Edit task",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Edit a task's title, notes, due date, priority and repeat rule.",
+      "lead": "Change the details of this task."
+    },
+    {
+      "id": "notifications",
+      "surface": "app",
+      "path": "/app/notifications",
+      "title": "Notifications",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "The morning summaries of tasks due today and overdue, newest first, with unread ones marked."
+    },
+    {
+      "id": "settings",
+      "surface": "app",
+      "path": "/app/settings",
+      "title": "Settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Account settings: password, email, two-step sign-in, closing the account, and the devices signed in.",
+      "lead": "Your password, sign-in security and devices."
+    },
+    {
+      "id": "profile",
+      "surface": "app",
+      "path": "/app/profile",
+      "title": "Your profile",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Your own details: name and email shown on your account.",
+      "lead": "Your name and how DailyDone greets you."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "app": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/app",
+      "home": "today",
+      "menu": "app"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "OWNER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your profile",
+            "page": "profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Your settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© DailyDone"
+  },
+  "menus": {
+    "app": [
+      {
+        "label": "My day",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "SunMedium",
+            "badge": {
+              "entity": "Task",
+              "states": [
+                "TODO"
+              ]
+            }
+          },
+          {
+            "label": "All tasks",
+            "page": "tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "New task",
+            "page": "task-new",
+            "icon": "Plus"
+          },
+          {
+            "label": "Summaries",
+            "page": "notifications",
+            "icon": "Sunrise",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "CircleCheck"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "info",
+          "icon": "Circle"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      }
+    },
+    "enums": {
+      "Task.priority": {
+        "LOW": {
+          "text": "Low",
+          "icon": "ArrowDown"
+        },
+        "NORMAL": {
+          "text": "Normal",
+          "icon": "Minus"
+        },
+        "HIGH": {
+          "text": "High",
+          "icon": "ArrowUp"
+        }
+      }
+    },
+    "fields": {
+      "Task.dueDate": "Due date",
+      "Task.repeat": "Repeat",
+      "Task.completedAt": "Completed at"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "today"
+    }
+  },
+  "entities": {
+    "Task": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "dueDate",
+          "priority",
+          "repeat",
+          "state"
+        ],
+        "form": [
+          "title",
+          "notes",
+          "dueDate",
+          "priority",
+          "repeat"
+        ],
+        "search": [
+          "title",
+          "notes"
+        ],
+        "dateField": "dueDate",
+        "filters": {
+          "dueFrom": {
+            "field": "dueDate",
+            "op": "gte"
+          },
+          "dueTo": {
+            "field": "dueDate",
+            "op": "lte"
+          },
+          "priorityIs": {
+            "field": "priority",
+            "op": "in"
+          }
+        }
+      }
+    }
+  }
+}

@@ -9,6 +9,7 @@
  *                     [--scope=data]          only app + backend + workflows + seed (no frontend yet)
  *   modctl app:create <app> [--replace]     new project gen-projects/<app>, DB, seed, scenarios
  *   modctl app:gen    <app> [--check]       regenerate into the existing project (+ db push)
+ *                     [--no-db]               code + prisma generate only; the database is left alone
  *                     [--keep-chassis]        skip pruning unused base-project files
  *                     [--seed]                + upsert seed data and replay scenarios (once per DB)
  *                     [--design-from=<other>] a preview in another app's design and theme (app:gen <app> restores its own)
@@ -17,19 +18,24 @@
  *                                           (a built app keeps its pages) and never resets the DB. The Spec stage
  *                                           runs it, so demo data is proven in the database before any build.
  *   modctl app:test   <app> [--only=T07]    API scenario suite against an isolated test DB
- *   modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file>]
- *                                           demo data from the data model (no AI, deterministic)
+ *   modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file>] [--names=<file>] [--admin=no]
+ *                                           demo data from the data model (no AI, deterministic);
+ *                                           names and titles from seed/names.json when there is one
  *   modctl app:schemas                      (re)write the JSON Schemas for editors
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, relative } from 'node:path';
 import { execa } from 'execa';
 import { z } from 'zod';
 import { REPO } from '../manifests';
 import { applyPins } from '../codemod';
+import { pruneStaleUserPins } from '../app/user-pins';
+import { reconcileIdentities } from '../codemod/prisma';
+import type { ModulePins } from '../types';
 import { writeOutputs } from '../gen/writer';
 import { appOwner } from '../app/owner';
-import { autoseed, type Volume } from '../app/autoseed';
+import { autoseed, type SeedNames, type Volume } from '../app/autoseed';
 import { loadApp } from '../app/model';
 import { planApp, type AppPlan } from '../app/pipeline';
 import { pointAtOwnClient } from '../app/prisma-client';
@@ -37,8 +43,10 @@ import { isPristineChassis, pruneChassis, type PruneResult } from '../app/prune'
 import { ManifestSchema, SeedCatalogSchema, SeedScenariosSchema, SeedUsersSchema, WorkflowFileSchema } from '../app/schema';
 import { TEXTS, textDoc } from '../app/text';
 import { withElementsReference } from '../app/views/elements-doc';
-import { createProjectShell } from './project';
+import { apiEngines, apiPackages, webEngines, webPackages } from '../app/engines';
+import { createProjectShell, ensureApiPackages, ensureEnginePackages, ensureWebPackages } from './project';
 import { printGenResult } from './gen';
+import { localBin } from '../app/local-bin';
 
 export interface AppOpts {
   spec?: string;
@@ -57,17 +65,29 @@ export interface AppOpts {
   designFrom?: string;
   /** app:check only: `data` checks app + backend + workflows + seed, before a frontend exists. */
   scope?: 'all' | 'data';
+  /** app:test only: a throwaway database made for this run and dropped after it. */
+  fresh?: boolean;
+  /** app:test only: write the results here as JSON. */
+  out?: string;
+  /** app:test only: play the main journeys through the real screens at this web address. */
+  browser?: string;
+  headed?: boolean;
+  /** app:check only: the behaviour lints stop the build instead of warning (Studio's builds). */
+  strictBehaviour?: boolean;
+  /** app:gen only: write the code and run `prisma generate`, but leave the app's database alone (no push, no seed). */
+  noDb?: boolean;
 }
 
-function report(plan: { diagnostics: AppPlan['diagnostics'] }, json?: boolean): boolean {
+function report(plan: { diagnostics: AppPlan['diagnostics'] }, json?: boolean, building = false): boolean {
   const d = plan.diagnostics;
   if (json) console.log(JSON.stringify({ errors: d.errors, warnings: d.warnings }, null, 2));
   else if (d.items.length) console.log(d.format());
-  return d.ok;
+  // a mistake in the tests (acceptance.json) is for `app:check` and `app:test` to refuse: it says nothing about the app, so it never stops a build
+  return building ? d.errors.every((e) => e.where.startsWith('acceptance.json')) : d.ok;
 }
 
 export async function runAppCheck(app: string, opts: AppOpts = {}): Promise<number> {
-  const plan = planApp(app, { specDir: opts.spec, scope: opts.scope });
+  const plan = planApp(app, { specDir: opts.spec, scope: opts.scope, strictBehaviour: opts.strictBehaviour });
   const ok = report(plan, opts.json);
   if (!('model' in plan)) return 1;
   if (!opts.json) {
@@ -85,24 +105,27 @@ export async function runAppCheck(app: string, opts: AppOpts = {}): Promise<numb
 /**
  * app:autoseed — writes seed/users.json and seed/catalog.json from the data model (no AI, same
  * output every time). Reads the model without the current seed, which a schema change may have
- * made stale. `--people` is a JSON file of { role, name } for the demo users' names.
+ * made stale. `--people` is a JSON file of { role, name } for the demo users' names. The words people read (names,
+ * titles) come from seed/names.json when the spec has one (entity → field → values; `--names` reads another file).
  */
-export async function runAppAutoseed(app: string, opts: AppOpts & { volume?: Volume; people?: string } = {}): Promise<number> {
+export async function runAppAutoseed(app: string, opts: AppOpts & { volume?: Volume; people?: string; names?: string; admin?: boolean } = {}): Promise<number> {
   const { model, diagnostics } = loadApp(app, { specDir: opts.spec, scope: 'data', seed: false });
   if (!model) {
     report({ diagnostics }, opts.json);
     return 1;
   }
   const people = opts.people ? (JSON.parse(readFileSync(opts.people, 'utf8')) as { role: string; name: string }[]) : undefined;
-  const out = autoseed(model, { volume: opts.volume, people });
   const dir = join(model.specDir, 'seed');
+  const namesFile = opts.names ?? join(dir, 'names.json');
+  const names = existsSync(namesFile) ? (JSON.parse(readFileSync(namesFile, 'utf8')) as SeedNames) : undefined;
+  const out = autoseed(model, { volume: opts.volume, people, names, ...(opts.admin === false ? { admin: false } : {}) });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'users.json'), `${JSON.stringify({ users: out.users }, null, 2)}\n`);
   writeFileSync(join(dir, 'catalog.json'), `${JSON.stringify(out.catalog, null, 2)}\n`);
   const rows = Object.values(out.counts).reduce((a, b) => a + b, 0);
   if (opts.json) {
     const demo = out.users.filter((u, i, all) => all.findIndex((x) => x.role === u.role) === i);
-    console.log(JSON.stringify({ counts: out.counts, rows, users: out.users.length, demo, skipped: out.skipped }));
+    console.log(JSON.stringify({ counts: out.counts, rows, users: out.users.length, demo, skipped: out.skipped, nameable: out.nameable }));
   } else {
     console.log(`✓ ${model.title}: ${out.users.length} users · ${rows} rows in ${Object.keys(out.counts).length} entities → ${relative(process.cwd(), dir) || dir}`);
     for (const [e, why] of Object.entries(out.skipped)) console.log(`  ! ${e} not seeded: ${why}`);
@@ -110,21 +133,64 @@ export async function runAppAutoseed(app: string, opts: AppOpts & { volume?: Vol
   return 0;
 }
 
-async function inApi(root: string, args: string[], env: Record<string, string> = {}) {
-  await execa('npx', args, { cwd: join(root, 'api'), stdio: 'inherit', env: { ...process.env, ...env } });
+/**
+ * The app's pins into its base project. First the `User` back-relations are brought in line with the current model
+ * (S6): a renamed or dropped inverse must not leave a stale line that breaks `prisma generate`.
+ */
+function applyAppPins(root: string, pins: ModulePins): ReturnType<typeof applyPins> {
+  const file = join(root, 'api', 'prisma', 'schema', 'auth.prisma');
+  if (pins.identity?.length && existsSync(file)) {
+    const before = readFileSync(file, 'utf8');
+    const after = reconcileIdentities(before, 'User', pins.identity);
+    if (after !== before) {
+      writeFileSync(file, after);
+      console.log('  pin:    User back-relations brought in line with the model');
+    }
+  }
+  return applyPins(pins, { apps: root });
 }
 
+async function inApi(root: string, args: string[], env: Record<string, string> = {}) {
+  // the project's own copy of the tool, not npx (about 8 s of start-up saved per call)
+  const run = localBin(join(root, 'api'), args[0], args.slice(1));
+  await execa(run.cmd, run.args, { cwd: join(root, 'api'), stdio: 'inherit', env: { ...process.env, ...env } });
+}
+
+/** The app's Prisma schema as one hash (every file in api/prisma/schema), or null when there is none. */
+function schemaHash(root: string): string | null {
+  const dir = join(root, 'api', 'prisma', 'schema');
+  if (!existsSync(dir)) return null;
+  const h = createHash('sha256');
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.prisma')).sort()) h.update(f).update('\0').update(readFileSync(join(dir, f)));
+  return h.digest('hex');
+}
+const schemaStamp = (root: string) => join(root, 'api', 'prisma', '.schema-hash');
+
 export async function dbPushAndSeed(root: string, opts: { reset: boolean; seed: boolean; acceptDataLoss?: boolean }): Promise<void> {
-  console.log('\n  db: prisma generate …');
-  await inApi(root, ['prisma', 'generate']);
+  // the schema is the one last generated and pushed here, and its client is on disk: nothing for Prisma to do (a
+  // regenerate that only changed pages — every live round of a build, its end, a Preview change — saves ~15 s)
+  const hash = schemaHash(root);
+  const quiet = !opts.reset && !opts.seed && !opts.acceptDataLoss;
+  if (quiet && hash && existsSync(join(root, 'api', 'src', 'generated', 'prisma')) && existsSync(schemaStamp(root)) && readFileSync(schemaStamp(root), 'utf8').trim() === hash) {
+    console.log('\n  db: schema unchanged — prisma generate and db push skipped');
+    return;
+  }
+  // Prisma 7's push no longer generates, so the two don't depend on each other: run them side by side
+  // (the seed below still waits for both).
   // Never destructive by default: a plain push only adds/changes structure.
   // --reset-db (user-requested) wipes the dev database; Prisma itself also
   // refuses that from an AI agent without the user's explicit consent.
-  console.log(`  db: prisma db push${opts.reset ? ' --force-reset' : ''} …`);
-  await inApi(root, ['prisma', 'db', 'push', ...(opts.reset ? ['--force-reset'] : []), ...(opts.acceptDataLoss ? ['--accept-data-loss'] : [])]);
+  console.log(`\n  db: prisma generate · prisma db push${opts.reset ? ' --force-reset' : ''} …`);
+  await Promise.all([
+    inApi(root, ['prisma', 'generate']),
+    inApi(root, ['prisma', 'db', 'push', ...(opts.reset ? ['--force-reset'] : []), ...(opts.acceptDataLoss ? ['--accept-data-loss'] : [])]),
+  ]);
+  // generated and pushed: the next run with this schema can skip both
+  if (hash) writeFileSync(schemaStamp(root), `${hash}\n`);
   if (opts.seed) {
     console.log('  db: seed …');
-    await execa('npx', ['tsx', 'prisma/seed.ts'], { cwd: join(root, 'api'), stdio: 'inherit' });
+    const seed = localBin(join(root, 'api'), 'tsx', ['prisma/seed.ts']);
+    await execa(seed.cmd, seed.args, { cwd: join(root, 'api'), stdio: 'inherit' });
   }
 }
 
@@ -146,7 +212,7 @@ function printPruneResult(r: PruneResult, check: boolean): void {
 
 export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<number> {
   const plan = planApp(app, { specDir: opts.spec });
-  if (!report(plan) || !('model' in plan)) {
+  if (!report(plan, false, true) || !('model' in plan)) {
     console.error('\n✗ fix the spec first (bun run app:check ' + app + ')');
     return 1;
   }
@@ -163,7 +229,7 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
   const shell = await createProjectShell(app, {
     webPort: opts.webPort ?? model.webPort,
     apiPort: opts.apiPort ?? model.apiPort,
-    extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000' },
+    extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000', APP_WEB_URL: `http://localhost:${model.webPort}`, ...(model.dispatch?.simulate ? { APP_DISPATCH_SIM: 'on' } : {}) },
   });
   if (typeof shell === 'number') return shell;
 
@@ -171,7 +237,12 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
   printGenResult(app, false, result);
   // The base project's own screens and every base file the app never imports go (see app/prune.ts).
   if (!opts.keepChassis) printPruneResult(pruneChassis(root, plan.files, { fresh: true }), false);
-  const pins = applyPins(plan.pins, { apps: root });
+  for (const f of pruneStaleUserPins(root, plan.pins)) console.log(`  pin:    identity - User.${f} (stale)`);
+  // the packages the app's kit engines and platform features need (an editor, spreadsheets …), as app:gen adds them
+  await ensureWebPackages(root);
+  await ensureApiPackages(root, apiPackages(apiEngines(plan.model)));
+  await ensureEnginePackages(root, webPackages(webEngines(plan.model)));
+  const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
   if (!ownPrismaClient(root, false)) return 1;
 
@@ -199,7 +270,7 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
  */
 export async function runAppData(app: string, opts: AppOpts = {}): Promise<number> {
   const plan = planApp(app, { specDir: opts.spec, scope: 'data' });
-  if (!report(plan) || !('model' in plan)) {
+  if (!report(plan, false, true) || !('model' in plan)) {
     console.error(`\n✗ fix the spec first (bun run app:check ${app} --scope=data)`);
     return 1;
   }
@@ -207,12 +278,14 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
   const root = join(REPO, 'gen-projects', app);
   const fresh = !existsSync(root);
   if (fresh) {
-    const shell = await createProjectShell(app, { webPort: opts.webPort ?? model.webPort, apiPort: opts.apiPort ?? model.apiPort, extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000' } });
+    const shell = await createProjectShell(app, { webPort: opts.webPort ?? model.webPort, apiPort: opts.apiPort ?? model.apiPort, extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000', APP_WEB_URL: `http://localhost:${opts.webPort ?? model.webPort}`, ...(model.dispatch?.simulate ? { APP_DISPATCH_SIM: 'on' } : {}) } });
     if (typeof shell === 'number') return shell;
   }
   const result = writeOutputs(plan.files, { root, moduleName: app, force: fresh || opts.force, owner: appOwner(app), partial: true, adopt: (rel) => isPristineChassis(root, rel) });
   printGenResult(app, false, result);
-  const pins = applyPins(plan.pins, { apps: root });
+  for (const f of pruneStaleUserPins(root, plan.pins)) console.log(`  pin:    identity - User.${f} (stale)`);
+  await ensureApiPackages(root, apiPackages(apiEngines(plan.model)));
+  const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
   if (!ownPrismaClient(root, false)) return 1;
   // --reset-db: a data model the rows already loaded can't take (Studio's Spec stage, as its user approved)
@@ -225,7 +298,7 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
 export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number> {
   const plan = planApp(app, { specDir: opts.spec, designFrom: opts.designFrom });
   if (opts.designFrom) console.log(`  design: ${opts.designFrom}'s design and theme, for a preview — \`app:gen ${app}\` puts ${app}'s own back`);
-  if (!report(plan) || !('model' in plan)) return 1;
+  if (!report(plan, false, true) || !('model' in plan)) return 1;
   const root = join(REPO, 'gen-projects', app);
   if (!existsSync(root)) {
     console.error(`✗ gen-projects/${app} doesn't exist — run \`bun run app:create ${app}\` first.`);
@@ -246,9 +319,21 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
     ownPrismaClient(root, true);
     return 0;
   }
-  const pins = applyPins(plan.pins, { apps: root });
+  await ensureWebPackages(root);
+  for (const f of pruneStaleUserPins(root, plan.pins)) console.log(`  pin:    identity - User.${f} (stale)`);
+  await ensureApiPackages(root, apiPackages(apiEngines(plan.model)));
+  await ensureEnginePackages(root, webPackages(webEngines(plan.model)));
+  const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
   if (!ownPrismaClient(root, false)) return 1;
+  if (opts.noDb) {
+    // the code and the Prisma client only: proof runs and regression sweeps use throwaway databases
+    if (opts.resetDb || opts.seed) console.error('  ! --no-db: --reset-db and --seed are ignored');
+    console.log('\n  db: prisma generate (--no-db: the database is left as it is) …');
+    await inApi(root, ['prisma', 'generate']);
+    console.log('  → restart the dev servers to pick up the changes.');
+    return 0;
+  }
   await dbPushAndSeed(root, { reset: !!opts.resetDb, seed: !!opts.seed || !!opts.resetDb, acceptDataLoss: !!opts.acceptDataLoss });
   // Scenarios are marker-guarded, so asking again on the same database is a no-op.
   if ((opts.seed || opts.resetDb) && opts.scenarios !== false && plan.model.seed.scenarios?.scenarios.length) {
@@ -261,13 +346,14 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
 }
 
 export async function runAppTest(app: string, opts: AppOpts = {}): Promise<number> {
-  const plan = planApp(app, { specDir: opts.spec });
+  // the data scope: the rules can be proven before a single page exists
+  const plan = planApp(app, { specDir: opts.spec, scope: opts.scope });
   if (!('model' in plan)) {
     report(plan);
     return 1;
   }
   const { runApiSuite } = await import('../app/test-runner');
-  return runApiSuite(plan.model, join(REPO, 'gen-projects', app), { only: opts.only });
+  return runApiSuite(plan.model, join(REPO, 'gen-projects', app), { only: opts.only, fresh: opts.fresh, out: opts.out, browser: opts.browser, headed: opts.headed });
 }
 
 /** Put a spec's JSON files in the house format (compact: what fits in 120 columns stays on one line). */

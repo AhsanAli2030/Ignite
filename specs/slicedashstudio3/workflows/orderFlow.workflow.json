@@ -1,0 +1,231 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Accept",
+      "from": "PLACED",
+      "to": "ACCEPTED",
+      "roles": "OWNER|KITCHEN",
+      "effects": [
+        {"set": {"acceptedAt": "$now"}},
+        {"notify": {"to": "$row.customer.user", "title": "Your order has been accepted", "kind": "orders"}}
+      ],
+      "implements": ["R12", "R21"]
+    },
+    {"action": "startPreparing", "label": "Start preparing", "from": "ACCEPTED", "to": "PREPARING", "roles": "OWNER|KITCHEN", "implements": ["R12"]},
+    {
+      "action": "markReady",
+      "label": "Mark ready",
+      "from": "PREPARING",
+      "to": "READY",
+      "roles": "OWNER|KITCHEN",
+      "effects": [
+        {"set": {"readyAt": "$now"}},
+        {"notify": {"to": "$row.customer.user", "title": "Your order is ready", "kind": "orders"}},
+        {"if": {"$row.fulfilment": "DELIVERY", "$row.driver": {"isNull": false}}, "then": [
+          {"find": "Driver", "id": "$row.driver", "as": "drv"},
+          {"notify": {"to": "$drv.user", "title": "A delivery is ready for you", "kind": "deliveries"}}
+        ]}
+      ],
+      "implements": ["R12", "R21", "R22"]
+    },
+    {
+      "action": "handOver",
+      "label": "Handed to customer",
+      "from": "READY",
+      "to": "COMPLETED",
+      "roles": "OWNER|KITCHEN",
+      "pre": {"where": [
+        {"test": {"$row.fulfilment": "PICKUP"}, "message": "Only pickup orders are handed over; delivery orders are sent out."}
+      ]},
+      "effects": [{"set": {"completedAt": "$now"}}],
+      "implements": ["R12", "R13"]
+    },
+    {
+      "action": "sendOut",
+      "label": "Send out for delivery",
+      "from": "READY",
+      "to": "OUT_FOR_DELIVERY",
+      "roles": "OWNER|KITCHEN|DRIVER",
+      "pre": {"where": [
+        {"test": {"$row.fulfilment": "DELIVERY"}, "message": "Only delivery orders can be sent out."},
+        {"test": {"$row.driver": {"isNull": false}}, "message": "Assign a driver first."},
+        {"test": {"any": [{"$actor.role": {"ne": "DRIVER"}}, {"$row.driver.user": "$actor.id"}]}, "message": "This delivery is assigned to another driver."}
+      ]},
+      "effects": [
+        {"notify": {"to": "$row.customer.user", "title": "Your order is out for delivery", "kind": "orders"}}
+      ],
+      "implements": ["R7", "R12", "R14", "R21"]
+    },
+    {
+      "action": "markDelivered",
+      "label": "Delivered",
+      "from": "OUT_FOR_DELIVERY",
+      "to": "COMPLETED",
+      "roles": "OWNER|DRIVER",
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": {"ne": "DRIVER"}}, {"$row.driver.user": "$actor.id"}]}, "message": "This delivery is assigned to another driver."}
+      ]},
+      "effects": [{"set": {"completedAt": "$now"}}],
+      "implements": ["R7", "R12"]
+    },
+    {
+      "action": "customerCancel",
+      "label": "Cancel order",
+      "from": "PLACED",
+      "to": "CANCELLED",
+      "roles": "CUSTOMER",
+      "effects": [
+        {"set": {"cancelledAt": "$now"}},
+        {"notify": {"to": "$row.customer.user", "title": "Your order was cancelled", "kind": "orders"}}
+      ],
+      "ui": {"confirm": "Cancel this order?", "danger": true},
+      "implements": ["R6", "R12", "R21"]
+    },
+    {
+      "action": "shopCancel",
+      "label": "Cancel order",
+      "from": ["PLACED", "ACCEPTED", "PREPARING", "READY"],
+      "to": "CANCELLED",
+      "roles": "OWNER|KITCHEN",
+      "pre": {"requireNote": "Why is the order being cancelled?"},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Your order was cancelled",
+          "body": "{$note}",
+          "kind": "orders"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this order?", "danger": true},
+      "implements": ["R12", "R15", "R21"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "assignDriver",
+      "label": "Assign driver",
+      "subject": "Order",
+      "roles": "OWNER|KITCHEN",
+      "when": ["PLACED", "ACCEPTED", "PREPARING", "READY"],
+      "input": {"driver": {"type": "ref", "entity": "Driver", "required": true, "label": "Driver"}},
+      "pre": {"where": [{"test": {"$row.fulfilment": "DELIVERY"}, "message": "Only delivery orders have a driver."}]},
+      "steps": [
+        {"find": "Driver", "id": "$input.driver", "as": "d"},
+        {"assert": {"$d.onShift": true}, "message": "That driver is not on shift."},
+        {"set": {"driver": "$input.driver"}},
+        {"if": {"$row.state": "READY"}, "then": [
+          {"notify": {"to": "$d.user", "title": "A delivery is ready for you", "kind": "deliveries"}}
+        ]}
+      ],
+      "ui": {"successToast": "Driver assigned."},
+      "implements": ["R25", "R22"]
+    },
+    {
+      "name": "placeOrder",
+      "label": "Place order",
+      "roles": "CUSTOMER",
+      "input": {"fulfilment": {"type": "enumOf", "of": "Order.fulfilment", "required": true, "label": "Pickup or delivery"}, "phone": {"type": "string", "required": true, "label": "Phone"}, "deliveryAddress": {"type": "text", "label": "Delivery address"}, "paymentMethod": {"type": "enumOf", "of": "Order.paymentMethod", "required": true, "label": "Payment"}, "notes": {"type": "text", "label": "Notes"}, "item1": {"type": "ref", "entity": "MenuItem", "required": true, "label": "Item 1"}, "size1": {"type": "ref", "entity": "ItemSize", "label": "Size 1"}, "topping1": {"type": "ref", "entity": "Topping", "label": "Extra topping 1"}, "quantity1": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Quantity 1"}, "requests1": {"type": "string", "label": "Requests 1"}, "item2": {"type": "ref", "entity": "MenuItem", "label": "Item 2"}, "size2": {"type": "ref", "entity": "ItemSize", "label": "Size 2"}, "topping2": {"type": "ref", "entity": "Topping", "label": "Extra topping 2"}, "quantity2": {"type": "int", "min": 1, "max": 50, "label": "Quantity 2"}, "requests2": {"type": "string", "label": "Requests 2"}, "item3": {"type": "ref", "entity": "MenuItem", "label": "Item 3"}, "size3": {"type": "ref", "entity": "ItemSize", "label": "Size 3"}, "topping3": {"type": "ref", "entity": "Topping", "label": "Extra topping 3"}, "quantity3": {"type": "int", "min": 1, "max": 50, "label": "Quantity 3"}, "requests3": {
+        "type": "string",
+        "label": "Requests 3"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.phone": {"isNull": false}}, "message": "A phone number is needed."},
+        {
+          "test": {"any": [{"$input.fulfilment": "PICKUP"}, {"$input.deliveryAddress": {"isNull": false}}]},
+          "message": "A delivery order needs a delivery address."
+        },
+        {
+          "test": {"any": [{"$input.item2": {"isNull": true}}, {"$input.quantity2": {"isNull": false}}]},
+          "message": "Give a quantity for item 2."
+        },
+        {
+          "test": {"any": [{"$input.item3": {"isNull": true}}, {"$input.quantity3": {"isNull": false}}]},
+          "message": "Give a quantity for item 3."
+        }
+      ]},
+      "steps": [
+        {
+          "create": "Order",
+          "data": {"customer": "$actor.customer.id", "fulfilment": "$input.fulfilment", "phone": "$input.phone", "deliveryAddress": "$input.deliveryAddress", "paymentMethod": "$input.paymentMethod", "notes": "$input.notes", "placedAt": "$now", "deliveryFee": {"if": {"$input.fulfilment": "DELIVERY"}, "then": 300, "else": 0}},
+          "as": "o"
+        },
+        {"find": "MenuItem", "id": "$input.item1", "as": "mi1"},
+        {"assert": {"$mi1.available": true}, "message": "That item is not available."},
+        {
+          "create": "OrderLine",
+          "data": {"order": "$o.id", "menuItem": "$input.item1", "quantity": "$input.quantity1", "unitPrice": "$mi1.price", "requests": "$input.requests1"},
+          "as": "ln1"
+        },
+        {"if": {"$input.size1": {"isNull": false}}, "then": [
+          {"find": "ItemSize", "id": "$input.size1", "as": "sz1"},
+          {"assert": {"$sz1.menuItem": "$input.item1"}, "message": "That size belongs to another item."},
+          {"set": {"size": "$input.size1", "unitPrice": "$sz1.price"}, "on": "$ln1"}
+        ]},
+        {"if": {"$input.topping1": {"isNull": false}}, "then": [
+          {"find": "Topping", "id": "$input.topping1", "as": "tp1"},
+          {"assert": {"$tp1.available": true}, "message": "That topping is not available."},
+          {"assert": {"$mi1.category": "PIZZA"}, "message": "Extra toppings are for pizzas only."},
+          {"find": "OrderLine", "id": "$ln1.id", "as": "ln1b"},
+          {"set": {"unitPrice": {"add": ["$ln1b.unitPrice", "$tp1.price"]}}, "on": "$ln1b"}
+        ]},
+        {"if": {"$input.item2": {"isNull": false}}, "then": [
+          {"find": "MenuItem", "id": "$input.item2", "as": "mi2"},
+          {"assert": {"$mi2.available": true}, "message": "That item is not available."},
+          {
+            "create": "OrderLine",
+            "data": {"order": "$o.id", "menuItem": "$input.item2", "quantity": "$input.quantity2", "unitPrice": "$mi2.price", "requests": "$input.requests2"},
+            "as": "ln2"
+          },
+          {"if": {"$input.size2": {"isNull": false}}, "then": [
+            {"find": "ItemSize", "id": "$input.size2", "as": "sz2"},
+            {"assert": {"$sz2.menuItem": "$input.item2"}, "message": "That size belongs to another item."},
+            {"set": {"size": "$input.size2", "unitPrice": "$sz2.price"}, "on": "$ln2"}
+          ]},
+          {"if": {"$input.topping2": {"isNull": false}}, "then": [
+            {"find": "Topping", "id": "$input.topping2", "as": "tp2"},
+            {"assert": {"$tp2.available": true}, "message": "That topping is not available."},
+            {"assert": {"$mi2.category": "PIZZA"}, "message": "Extra toppings are for pizzas only."},
+            {"find": "OrderLine", "id": "$ln2.id", "as": "ln2b"},
+            {"set": {"unitPrice": {"add": ["$ln2b.unitPrice", "$tp2.price"]}}, "on": "$ln2b"}
+          ]}
+        ]},
+        {"if": {"$input.item3": {"isNull": false}}, "then": [
+          {"find": "MenuItem", "id": "$input.item3", "as": "mi3"},
+          {"assert": {"$mi3.available": true}, "message": "That item is not available."},
+          {
+            "create": "OrderLine",
+            "data": {"order": "$o.id", "menuItem": "$input.item3", "quantity": "$input.quantity3", "unitPrice": "$mi3.price", "requests": "$input.requests3"},
+            "as": "ln3"
+          },
+          {"if": {"$input.size3": {"isNull": false}}, "then": [
+            {"find": "ItemSize", "id": "$input.size3", "as": "sz3"},
+            {"assert": {"$sz3.menuItem": "$input.item3"}, "message": "That size belongs to another item."},
+            {"set": {"size": "$input.size3", "unitPrice": "$sz3.price"}, "on": "$ln3"}
+          ]},
+          {"if": {"$input.topping3": {"isNull": false}}, "then": [
+            {"find": "Topping", "id": "$input.topping3", "as": "tp3"},
+            {"assert": {"$tp3.available": true}, "message": "That topping is not available."},
+            {"assert": {"$mi3.category": "PIZZA"}, "message": "Extra toppings are for pizzas only."},
+            {"find": "OrderLine", "id": "$ln3.id", "as": "ln3b"},
+            {"set": {"unitPrice": {"add": ["$ln3b.unitPrice", "$tp3.price"]}}, "on": "$ln3b"}
+          ]}
+        ]},
+        {"find": "Order", "id": "$o.id", "as": "o2"},
+        {"assert": {"any": [{"$input.fulfilment": "PICKUP"}, {"$o2.subtotal": {"gte": 1200}}]}, "message": "Delivery orders need a minimum of 12.00."},
+        {"notify": {"to": {"roles": ["KITCHEN"]}, "title": "New order placed", "link": "ordersBoard", "kind": "orders"}}
+      ],
+      "returns": {"id": "$o.id", "message": "Order placed."},
+      "ui": {"successToast": "Order placed."},
+      "implements": ["R1", "R2", "R3", "R4", "R9", "R10", "R11", "R16", "R17", "R18", "R20", "R23", "R24", "R27"]
+    }
+  ]
+}

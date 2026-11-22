@@ -1,0 +1,14 @@
+{"kind": "schedule", "name": "lateReturns", "every": "hour", "steps": [
+  {
+    "forEach": {"entity": "Booking", "where": {
+      "state": ["PICKED_UP"],
+      "returnDate": {"lt": "$now"},
+      "lateNotifiedAt": {"isNull": true}
+    }},
+    "as": "b",
+    "do": [
+      {"set": {"lateNotifiedAt": "$now"}, "on": "$b"},
+      {"notify": {"to": {"roles": ["AGENT"]}, "title": "Late return: {$b.reference}", "kind": "late"}}
+    ]
+  }
+]}

@@ -23,7 +23,7 @@ function pageList(current: number, total: number): (number | 'gap')[] {
   return out;
 }
 
-export function ElPagination({ source, pageSize, param = 'page', variant = 'numbered', mark, parts, className }: ElBase & { source: ViewQuery; pageSize?: number; param?: string }) {
+export function ElPagination({ source, pageSize, param = 'page', variant = 'numbered', studio, parts, className }: ElBase & { source: ViewQuery; pageSize?: number; param?: string }) {
   const search = useSearchParams();
   const pathname = usePathname();
   const size = pageSize ?? source.limit ?? 20;
@@ -64,7 +64,7 @@ export function ElPagination({ source, pageSize, param = 'page', variant = 'numb
   const from = (current - 1) * size + 1;
   const to = Math.min(current * size, list.total);
   return (
-    <nav aria-label={t('el.pagination.label')} {...part('pagination', 'root', parts, cn('flex flex-wrap items-center justify-center gap-1', variant === 'simple' && 'justify-between', className))} data-studio={mark}>
+    <nav aria-label={t('el.pagination.label')} data-variant={variant} {...part('pagination', 'root', parts, cn('flex flex-wrap items-center justify-center gap-1', variant === 'simple' && 'justify-between', className))} data-studio={studio}>
       {arrow('prev')}
       {variant === 'simple' ? (
         <span {...part('pagination', 'summary', parts, 'text-sm text-muted-foreground tabular-nums')}>
@@ -77,7 +77,7 @@ export function ElPagination({ source, pageSize, param = 'page', variant = 'numb
               …
             </span>
           ) : p === current ? (
-            <span key={p} aria-current="page" {...part('pagination', 'page', parts, cn(btn, 'bg-foreground text-background tabular-nums'), 'current')}>
+            <span key={p} aria-current="page" {...part('pagination', 'page', parts, cn(btn, 'bg-[var(--sel,var(--foreground))] text-[var(--sel-fg,var(--background))] tabular-nums'), 'current')}>
               {number(p)}
             </span>
           ) : (

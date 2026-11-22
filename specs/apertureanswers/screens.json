@@ -1,0 +1,1092 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Aperture Answers",
+      "kind": "home",
+      "about": "Quiet gallery-style landing: a short pitch, a search box, most-voted recent questions, unanswered questions needing help, topics by category and top contributors, with a prompt to ask or join"
+    },
+    {
+      "id": "questions",
+      "surface": "site",
+      "path": "/questions",
+      "title": "Questions",
+      "kind": "list",
+      "entity": "Question",
+      "about": "Public question list sorted by newest, most votes or unanswered; search by text and filter by topic; each row shows score, answer count, topic and answered state",
+      "lead": "Everything photographers are asking, newest first",
+      "empty": "No questions match yet. Try another topic or ask the first one."
+    },
+    {
+      "id": "question",
+      "surface": "site",
+      "path": "/questions/[id]",
+      "title": "Question",
+      "kind": "record",
+      "entity": "Question",
+      "about": "One question with photo, details, topic, asker and answers ranked by vote score with the accepted one first; signed-in members vote, report and write an answer, the asker accepts or switches the accepted answer, moderators close, reopen or hide with a note; signed-out visitors are invited to sign in",
+      "lead": "The question and its answers, best first",
+      "custom": true
+    },
+    {
+      "id": "topics",
+      "surface": "site",
+      "path": "/topics",
+      "title": "Topics",
+      "kind": "list",
+      "entity": "Topic",
+      "about": "Topics grouped by category with their descriptions; open one to see its questions",
+      "lead": "Browse by Gear, Technique, Editing and Business",
+      "empty": "No topics have been created yet."
+    },
+    {
+      "id": "topic",
+      "surface": "site",
+      "path": "/topics/[id]",
+      "title": "Topic",
+      "kind": "record",
+      "entity": "Topic",
+      "about": "A topic's description and category with the list of its questions and a button to ask in this topic",
+      "lead": "What the community asks about this topic"
+    },
+    {
+      "id": "people",
+      "surface": "site",
+      "path": "/people",
+      "title": "Contributors",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Public leaderboard of members by reputation with avatar and display name; open one for their profile",
+      "lead": "Photographers ranked by reputation",
+      "empty": "No contributors yet. Join and be the first."
+    },
+    {
+      "id": "member-public",
+      "surface": "site",
+      "path": "/people/[id]",
+      "title": "Member profile",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "Public profile with avatar, bio, reputation, and the questions and answers this member has posted",
+      "lead": "A photographer's reputation and contributions"
+    },
+    {
+      "id": "guidelines",
+      "surface": "site",
+      "path": "/guidelines",
+      "title": "Community guidelines",
+      "kind": "content",
+      "about": "How to ask a good question, how voting and reputation work (+10 per upvote, +15 for an accepted answer), what gets reported and how moderators decide"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password, with one-click demo accounts for Maya, Tom and Priya"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join",
+      "kind": "auth",
+      "about": "Create a member account with a display name, email and password"
+    },
+    {
+      "id": "member-dashboard",
+      "surface": "member",
+      "path": "/me",
+      "title": "Your corner",
+      "roles": "MEMBER",
+      "kind": "dashboard",
+      "about": "Maya's overview: reputation, questions asked, answers given, how many of her questions are answered, her latest questions awaiting answers and recent answers to them"
+    },
+    {
+      "id": "ask",
+      "surface": "member",
+      "path": "/me/ask",
+      "title": "Ask a question",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Question",
+      "about": "Post a question with title, details, a topic and an optional photo",
+      "lead": "Describe what you tried, add a photo if it helps"
+    },
+    {
+      "id": "my-questions",
+      "surface": "member",
+      "path": "/me/questions",
+      "title": "Your questions",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Question",
+      "about": "The member's own questions with score, answer count and state; open one to accept an answer",
+      "lead": "Questions you have asked and whether they are answered",
+      "empty": "You haven't asked anything yet. Ask your first question."
+    },
+    {
+      "id": "my-answers",
+      "surface": "member",
+      "path": "/me/answers",
+      "title": "Your answers",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Answer",
+      "about": "The member's own answers with score and the question each belongs to",
+      "lead": "Answers you have given and how they are voted",
+      "empty": "You haven't answered yet. Browse unanswered questions to help out."
+    },
+    {
+      "id": "answer-new",
+      "surface": "member",
+      "path": "/me/questions/[id]/answer",
+      "title": "Write an answer",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Answer",
+      "about": "Form to post an answer with text and an optional photo on the question being viewed",
+      "lead": "Share what worked for you"
+    },
+    {
+      "id": "report-new",
+      "surface": "member",
+      "path": "/me/questions/[id]/report",
+      "title": "Report a post",
+      "roles": "MEMBER",
+      "kind": "form",
+      "entity": "Report",
+      "about": "Form to report a question or answer with a reason and optional details",
+      "lead": "Tell moderators what is wrong; nothing is hidden automatically"
+    },
+    {
+      "id": "my-votes",
+      "surface": "member",
+      "path": "/me/votes",
+      "title": "Your votes",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Vote",
+      "about": "The member's votes with the post and value",
+      "lead": "Posts you have voted up or down",
+      "empty": "You haven't voted yet. Upvote answers that helped you."
+    },
+    {
+      "id": "my-reports",
+      "surface": "member",
+      "path": "/me/reports",
+      "title": "Your reports",
+      "roles": "MEMBER",
+      "kind": "list",
+      "entity": "Report",
+      "about": "Reports the member filed with reason, state and moderator outcome",
+      "lead": "Posts you flagged and what moderators decided",
+      "empty": "You haven't reported anything."
+    },
+    {
+      "id": "notifications",
+      "surface": "member",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "roles": "MEMBER",
+      "kind": "inbox",
+      "about": "New answers to your questions, accepted answers and hidden posts, newest first, with mark as read"
+    },
+    {
+      "id": "profile",
+      "surface": "member",
+      "path": "/me/profile",
+      "title": "Your profile",
+      "roles": "MEMBER",
+      "kind": "settings",
+      "entity": "MemberProfile",
+      "about": "Edit display name, bio and avatar; see current reputation",
+      "lead": "How other photographers see you"
+    },
+    {
+      "id": "staff-dashboard",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Desk",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Pending reports, questions asked this week, share answered, new members, hidden posts and banned members, with charts of questions per day and reports by reason"
+    },
+    {
+      "id": "report-queue",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Report queue",
+      "kind": "list",
+      "entity": "Report",
+      "about": "Reports with reason, reported post, reporter and state, pending first; filter by state and reason",
+      "lead": "Reports waiting for a decision",
+      "empty": "The queue is clear. Nothing is waiting for review."
+    },
+    {
+      "id": "report",
+      "surface": "desk",
+      "path": "/desk/reports/[id]",
+      "title": "Report",
+      "kind": "record",
+      "entity": "Report",
+      "about": "A report beside the reported question or answer in full; the moderator hides the post and closes the report, or leaves it and dismisses, each with a note; can also ban the author",
+      "lead": "Read the post and decide",
+      "custom": true
+    },
+    {
+      "id": "members",
+      "surface": "desk",
+      "path": "/desk/members",
+      "title": "Members",
+      "kind": "list",
+      "entity": "MemberProfile",
+      "about": "Members with reputation and banned state; search by name, filter banned; open one to ban or lift a ban",
+      "lead": "Everyone in the community",
+      "empty": "No members yet."
+    },
+    {
+      "id": "member",
+      "surface": "desk",
+      "path": "/desk/members/[id]",
+      "title": "Member",
+      "kind": "record",
+      "entity": "MemberProfile",
+      "about": "Member details, reputation, questions, answers and reports against them; ban with a note, admins lift bans",
+      "lead": "A member's standing and history"
+    },
+    {
+      "id": "staff-questions",
+      "surface": "desk",
+      "path": "/desk/questions",
+      "title": "All questions",
+      "kind": "list",
+      "entity": "Question",
+      "about": "Every question with state, score and answer count; filter by state and topic; open one to close, reopen, hide or restore",
+      "lead": "Every question including closed and hidden ones",
+      "empty": "No questions yet."
+    },
+    {
+      "id": "staff-question",
+      "surface": "desk",
+      "path": "/desk/questions/[id]",
+      "title": "Question",
+      "kind": "record",
+      "entity": "Question",
+      "about": "Question with its answers and the close, reopen, hide and restore actions with notes",
+      "lead": "Moderate this question"
+    },
+    {
+      "id": "staff-answers",
+      "surface": "desk",
+      "path": "/desk/answers",
+      "title": "All answers",
+      "kind": "list",
+      "entity": "Answer",
+      "about": "Every answer with question, author, score and state; filter hidden",
+      "lead": "Every answer including hidden ones",
+      "empty": "No answers yet."
+    },
+    {
+      "id": "staff-answer",
+      "surface": "desk",
+      "path": "/desk/answers/[id]",
+      "title": "Answer",
+      "kind": "record",
+      "entity": "Answer",
+      "about": "Answer in full with its question, author, score and the hide and restore actions with a note",
+      "lead": "Moderate this answer"
+    },
+    {
+      "id": "staff-topics",
+      "surface": "desk",
+      "path": "/desk/topics",
+      "title": "Manage topics",
+      "kind": "list",
+      "entity": "Topic",
+      "about": "Topics by category with a button to add and edit",
+      "lead": "The tags members file questions under",
+      "empty": "No topics yet. Add one."
+    },
+    {
+      "id": "topic-new",
+      "surface": "desk",
+      "path": "/desk/topics/new",
+      "title": "New topic",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Topic",
+      "about": "Create a topic with slug, name, description and category",
+      "lead": "Add a topic members can tag"
+    },
+    {
+      "id": "topic-edit",
+      "surface": "desk",
+      "path": "/desk/topics/[id]/edit",
+      "title": "Edit topic",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Topic",
+      "about": "Edit an existing topic",
+      "lead": "Change a topic's name, description or category"
+    },
+    {
+      "id": "staff-votes",
+      "surface": "desk",
+      "path": "/desk/votes",
+      "title": "Votes",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Vote",
+      "about": "All votes with voter, post and value; filter by value",
+      "lead": "Every vote cast, for spotting odd patterns",
+      "empty": "No votes yet."
+    },
+    {
+      "id": "moderation-summary",
+      "surface": "desk",
+      "path": "/desk/moderation-summary",
+      "title": "Weekly moderation summary",
+      "roles": "MODERATOR",
+      "kind": "dashboard",
+      "about": "This week's reports received, actioned and dismissed, posts hidden and members banned, with a daily chart"
+    },
+    {
+      "id": "community-summary",
+      "surface": "desk",
+      "path": "/desk/community-summary",
+      "title": "Weekly community summary",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "This week's new members, questions asked and share of questions answered, with trends and a top contributors table"
+    },
+    {
+      "id": "staff-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "MODERATOR|ADMIN",
+      "kind": "inbox",
+      "about": "New report alerts and other staff notices, newest first"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "member": {
+      "layout": "account",
+      "access": "MEMBER",
+      "basePath": "/me",
+      "home": "member-dashboard",
+      "menu": "member"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "MODERATOR|ADMIN",
+      "basePath": "/desk",
+      "home": "staff-dashboard",
+      "menu": "staff"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Questions",
+        "page": "questions"
+      },
+      {
+        "label": "Topics",
+        "page": "topics"
+      },
+      {
+        "label": "Contributors",
+        "page": "people"
+      },
+      {
+        "label": "Guidelines",
+        "page": "guidelines"
+      }
+    ],
+    "search": {
+      "page": "questions",
+      "param": "q",
+      "placeholder": "Search questions"
+    },
+    "notifications": {
+      "roles": "MEMBER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Aperture"
+        },
+        {
+          "label": "Join the community",
+          "page": "join",
+          "icon": "Camera"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "Your corner",
+            "page": "member-dashboard",
+            "icon": "Aperture"
+          },
+          {
+            "label": "Ask a question",
+            "page": "ask",
+            "icon": "CircleHelp"
+          },
+          {
+            "label": "Your questions",
+            "page": "my-questions",
+            "icon": "MessageSquareText"
+          },
+          {
+            "label": "Your answers",
+            "page": "my-answers",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Your profile",
+            "page": "profile",
+            "icon": "Contact"
+          }
+        ],
+        "MODERATOR": [
+          {
+            "label": "The desk",
+            "page": "staff-dashboard",
+            "icon": "Gavel"
+          },
+          {
+            "label": "Report queue",
+            "page": "report-queue",
+            "icon": "Flag"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "moderation-summary",
+            "icon": "ChartNoAxesColumn"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "The desk",
+            "page": "staff-dashboard",
+            "icon": "Gavel"
+          },
+          {
+            "label": "Members",
+            "page": "members",
+            "icon": "Users"
+          },
+          {
+            "label": "Community summary",
+            "page": "community-summary",
+            "icon": "ChartLine"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Aperture Answers",
+    "about": "A quiet place for photographers to ask, answer and learn.",
+    "columns": [
+      {
+        "title": "Community",
+        "links": [
+          {
+            "label": "Questions",
+            "page": "questions"
+          },
+          {
+            "label": "Topics",
+            "page": "topics"
+          },
+          {
+            "label": "Contributors",
+            "page": "people"
+          }
+        ]
+      },
+      {
+        "title": "Good to know",
+        "links": [
+          {
+            "label": "Guidelines",
+            "page": "guidelines"
+          },
+          {
+            "label": "Join",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "member": [
+      {
+        "label": "Your corner",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "member-dashboard",
+            "icon": "Aperture"
+          },
+          {
+            "label": "Ask a question",
+            "page": "ask",
+            "icon": "CircleHelp"
+          },
+          {
+            "label": "Your questions",
+            "page": "my-questions",
+            "icon": "MessageSquareText"
+          },
+          {
+            "label": "Your answers",
+            "page": "my-answers",
+            "icon": "PenLine"
+          }
+        ]
+      },
+      {
+        "label": "Activity",
+        "items": [
+          {
+            "label": "Votes cast",
+            "page": "my-votes",
+            "icon": "ThumbsUp"
+          },
+          {
+            "label": "Reports filed",
+            "page": "my-reports",
+            "icon": "Flag"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Your profile",
+            "page": "profile",
+            "icon": "Contact"
+          }
+        ]
+      }
+    ],
+    "staff": [
+      {
+        "label": "Moderation",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "staff-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Report queue",
+            "page": "report-queue",
+            "icon": "Flag",
+            "badge": {
+              "entity": "Report",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "All questions",
+            "page": "staff-questions",
+            "icon": "MessageSquareText"
+          },
+          {
+            "label": "All answers",
+            "page": "staff-answers",
+            "icon": "MessageSquareQuote"
+          },
+          {
+            "label": "Notifications",
+            "page": "staff-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Community",
+        "items": [
+          {
+            "label": "Members",
+            "page": "members",
+            "icon": "Users"
+          },
+          {
+            "label": "Topics",
+            "page": "staff-topics",
+            "icon": "Tags"
+          },
+          {
+            "label": "Votes",
+            "page": "staff-votes",
+            "icon": "ThumbsUp",
+            "roles": "ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Weekly summaries",
+        "items": [
+          {
+            "label": "Moderation",
+            "page": "moderation-summary",
+            "icon": "ShieldCheck",
+            "roles": "MODERATOR"
+          },
+          {
+            "label": "Community",
+            "page": "community-summary",
+            "icon": "ChartLine",
+            "roles": "ADMIN"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Question": {
+        "name": "Question",
+        "plural": "Questions",
+        "icon": "CircleHelp"
+      },
+      "Answer": {
+        "name": "Answer",
+        "plural": "Answers",
+        "icon": "MessageSquareQuote"
+      },
+      "Topic": {
+        "name": "Topic",
+        "plural": "Topics",
+        "icon": "Tags"
+      },
+      "Vote": {
+        "name": "Vote",
+        "plural": "Votes",
+        "icon": "ThumbsUp"
+      },
+      "MemberProfile": {
+        "name": "Member",
+        "plural": "Members",
+        "icon": "Camera"
+      },
+      "Report": {
+        "name": "Report",
+        "plural": "Reports",
+        "icon": "Flag"
+      }
+    },
+    "states": {
+      "questionFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "info",
+          "icon": "CircleDot"
+        },
+        "ANSWERED": {
+          "text": "Answered",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "muted",
+          "icon": "Lock"
+        },
+        "HIDDEN": {
+          "text": "Hidden",
+          "tone": "danger",
+          "icon": "EyeOff"
+        }
+      },
+      "answerFlow": {
+        "VISIBLE": {
+          "text": "Visible",
+          "tone": "success",
+          "icon": "Eye"
+        },
+        "HIDDEN": {
+          "text": "Hidden",
+          "tone": "danger",
+          "icon": "EyeOff"
+        }
+      },
+      "reportFlow": {
+        "PENDING": {
+          "text": "Pending",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "ACTIONED": {
+          "text": "Actioned",
+          "tone": "success",
+          "icon": "Gavel"
+        },
+        "DISMISSED": {
+          "text": "Dismissed",
+          "tone": "muted",
+          "icon": "X"
+        }
+      },
+      "memberProfileFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "UserCheck"
+        },
+        "BANNED": {
+          "text": "Banned",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Topic.category": {
+        "GEAR": {
+          "text": "Gear",
+          "icon": "Camera"
+        },
+        "TECHNIQUE": {
+          "text": "Technique",
+          "icon": "Focus"
+        },
+        "EDITING": {
+          "text": "Editing",
+          "icon": "SlidersHorizontal"
+        },
+        "BUSINESS": {
+          "text": "Business",
+          "icon": "Briefcase"
+        }
+      },
+      "Vote.value": {
+        "UP": {
+          "text": "Up",
+          "icon": "ThumbsUp"
+        },
+        "DOWN": {
+          "text": "Down",
+          "icon": "ThumbsDown"
+        }
+      },
+      "Report.reason": {
+        "SPAM": {
+          "text": "Spam"
+        },
+        "RUDE_OR_ABUSIVE": {
+          "text": "Rude or abusive"
+        },
+        "OFF_TOPIC": {
+          "text": "Off topic"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      }
+    },
+    "fields": {
+      "Question.asker": "Asked by",
+      "Question.acceptedAnswer": "Accepted answer",
+      "Question.body": "Details",
+      "Answer.author": "Answered by",
+      "Question.score": "Votes",
+      "Answer.score": "Votes",
+      "Report.reporter": "Reported by",
+      "MemberProfile.displayName": "Display name"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "MEMBER": "questions",
+      "MODERATOR": "report-queue",
+      "ADMIN": "members",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "MemberProfile": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "update": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "reputation",
+          "state"
+        ],
+        "form": [
+          "displayName",
+          "bio",
+          "avatar"
+        ],
+        "search": [
+          "displayName"
+        ],
+        "public": [
+          "displayName",
+          "bio",
+          "reputation",
+          "avatar"
+        ],
+        "publicKey": "displayName",
+        "filters": {}
+      },
+      "publicWhere": {
+        "state": [
+          "ACTIVE"
+        ]
+      },
+      "detail": {
+        "include": {
+          "questions": [
+            "code",
+            "title",
+            "score",
+            "state"
+          ],
+          "answers": [
+            "code",
+            "body",
+            "score",
+            "state"
+          ]
+        }
+      }
+    },
+    "Topic": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "description"
+        ],
+        "form": [
+          "slug",
+          "name",
+          "description",
+          "category"
+        ],
+        "search": [
+          "name",
+          "description"
+        ],
+        "public": [
+          "slug",
+          "name",
+          "description",
+          "category"
+        ],
+        "publicKey": "slug",
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "questions": [
+            "code",
+            "title",
+            "score",
+            "answerCount",
+            "state"
+          ]
+        }
+      }
+    },
+    "Question": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER",
+        "update": "MODERATOR|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "title",
+          "asker",
+          "topic",
+          "score",
+          "answerCount",
+          "state"
+        ],
+        "form": [
+          "title",
+          "body",
+          "topic",
+          "photo",
+          "asker"
+        ],
+        "search": [
+          "title",
+          "body",
+          "code"
+        ],
+        "public": [
+          "code",
+          "title",
+          "body",
+          "photo",
+          "asker",
+          "topic",
+          "acceptedAnswer",
+          "score",
+          "answerCount",
+          "state"
+        ],
+        "publicKey": "code",
+        "filters": {
+          "minScore": {
+            "field": "score",
+            "op": "gte"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "OPEN",
+          "ANSWERED",
+          "CLOSED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "answers": [
+            "code",
+            "body",
+            "author",
+            "score",
+            "state"
+          ]
+        }
+      }
+    },
+    "Answer": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER",
+        "update": "MODERATOR|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "question",
+          "author",
+          "score",
+          "state"
+        ],
+        "form": [
+          "question",
+          "body",
+          "photo",
+          "author"
+        ],
+        "search": [
+          "body",
+          "code"
+        ],
+        "public": [
+          "code",
+          "question",
+          "body",
+          "author",
+          "photo",
+          "score",
+          "state"
+        ],
+        "publicKey": "code",
+        "filters": {}
+      },
+      "publicWhere": {
+        "state": [
+          "VISIBLE"
+        ]
+      }
+    },
+    "Vote": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER"
+      },
+      "ui": {
+        "list": [
+          "voter",
+          "question",
+          "answer",
+          "value"
+        ],
+        "form": [
+          "value",
+          "voter"
+        ],
+        "filters": {}
+      }
+    },
+    "Report": {
+      "api": {
+        "list": "MEMBER|MODERATOR|ADMIN",
+        "detail": "MEMBER|MODERATOR|ADMIN",
+        "create": "MEMBER"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "reason",
+          "question",
+          "answer",
+          "reporter",
+          "state"
+        ],
+        "form": [
+          "reason",
+          "details"
+        ],
+        "search": [
+          "code",
+          "details"
+        ],
+        "filters": {}
+      }
+    }
+  }
+}

@@ -1,0 +1,978 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Ledgerline",
+      "kind": "home",
+      "about": "Calm public front door: what Ledgerline does for small-business owners and their bookkeeper, a clear sign-in call to action and three short feature blocks (reviewed spending, budget rings, daily heatmap)."
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How it works",
+      "kind": "content",
+      "about": "Plain explanation of the monthly rhythm: bookkeeper imports bank rows, rules categorise them, bookkeeper reviews, then clients see only reviewed figures."
+    },
+    {
+      "id": "privacy",
+      "surface": "site",
+      "path": "/privacy",
+      "title": "Privacy",
+      "kind": "content",
+      "about": "Short privacy note: clients see only their own reviewed books and the advisor sees all."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for clients and advisors with one-click demo accounts for Amara, Lucia and Dave."
+    },
+    {
+      "id": "client-dashboard",
+      "surface": "client",
+      "path": "/my",
+      "title": "My budget",
+      "roles": "CLIENT",
+      "kind": "dashboard",
+      "about": "Client's month at a glance: donut chart of reviewed spend by category with a month picker, budget progress rings per category and last-month spend. Reviewed rows only.",
+      "custom": true
+    },
+    {
+      "id": "client-transactions",
+      "surface": "client",
+      "path": "/my/transactions",
+      "title": "My transactions",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Transaction",
+      "about": "Client's own reviewed transactions, newest first, search by description, filter by category and date; read only.",
+      "lead": "Your reviewed transactions, read only",
+      "empty": "Nothing has been reviewed yet. Your bookkeeper will add rows once they have checked them."
+    },
+    {
+      "id": "client-transaction",
+      "surface": "client",
+      "path": "/my/transactions/[id]",
+      "title": "Transaction",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Transaction",
+      "about": "One reviewed transaction: date, description, amount, category and notes; read only.",
+      "lead": "One reviewed entry from your books"
+    },
+    {
+      "id": "client-budgets",
+      "surface": "client",
+      "path": "/my/budgets",
+      "title": "My budgets",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Budget",
+      "about": "Client's monthly budgets with limit and reviewed spend, each shown against its limit; filter by month.",
+      "lead": "Monthly limit for each category",
+      "empty": "No budgets have been set for you yet. Your advisor sets them per category."
+    },
+    {
+      "id": "client-budget",
+      "surface": "client",
+      "path": "/my/budgets/[id]",
+      "title": "Budget ·",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Budget",
+      "about": "One budget: category, month, limit, reviewed spend and the progress ring.",
+      "lead": "How this category is tracking this month"
+    },
+    {
+      "id": "client-calendar",
+      "surface": "client",
+      "path": "/my/calendar",
+      "title": "Spending calendar",
+      "roles": "CLIENT",
+      "kind": "dashboard",
+      "about": "Calendar heatmap with each day shaded by reviewed spend; clicking a day lists that day's transactions.",
+      "custom": true
+    },
+    {
+      "id": "client-categories",
+      "surface": "client",
+      "path": "/my/categories",
+      "title": "My categories",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Client's own categories with chart colour and whether each is expense or income; read only.",
+      "lead": "The groups your spending is sorted into",
+      "empty": "No categories yet; your advisor will set them up."
+    },
+    {
+      "id": "client-inbox",
+      "surface": "client",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "CLIENT",
+      "kind": "inbox",
+      "about": "Client's notifications, including the monthly summary email once everything for the month is reviewed."
+    },
+    {
+      "id": "client-settings",
+      "surface": "client",
+      "path": "/my/settings",
+      "title": "Settings",
+      "roles": "CLIENT",
+      "kind": "settings",
+      "about": "Client's profile, password and notification preferences.",
+      "lead": "Your sign-in and contact details"
+    },
+    {
+      "id": "advisor-dashboard",
+      "surface": "advisor",
+      "path": "/desk",
+      "title": "All clients",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Overview of every client: budget usage rings closest to limit first, counts of Imported and Categorised rows awaiting work, last month's spend per client, and recent budget alerts.",
+      "custom": true
+    },
+    {
+      "id": "clients",
+      "surface": "advisor",
+      "path": "/desk/clients",
+      "title": "Clients",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "list",
+      "entity": "ClientAccount",
+      "about": "All client businesses with code, contact, last month's spend; search by name or email; open one.",
+      "lead": "Every business whose books you keep",
+      "empty": "No clients yet. Add the first business to start importing its transactions."
+    },
+    {
+      "id": "client-detail",
+      "surface": "advisor",
+      "path": "/desk/clients/[id]",
+      "title": "Client",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "record",
+      "entity": "ClientAccount",
+      "about": "One client: contact details, notes, recent transactions, budgets, categories, import batches and a spending-by-category chart.",
+      "lead": "One client's details, books and budgets",
+      "custom": true
+    },
+    {
+      "id": "client-new",
+      "surface": "advisor",
+      "path": "/desk/clients/new",
+      "title": "New client",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "ClientAccount",
+      "about": "Create a client with business name, contact email, phone and notes.",
+      "lead": "Add a small business to your books"
+    },
+    {
+      "id": "client-edit",
+      "surface": "advisor",
+      "path": "/desk/clients/[id]/edit",
+      "title": "Edit client",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "ClientAccount",
+      "about": "Edit a client's contact details and notes.",
+      "lead": "Update this client's details"
+    },
+    {
+      "id": "categories",
+      "surface": "advisor",
+      "path": "/desk/categories",
+      "title": "Categories",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "list",
+      "entity": "Category",
+      "about": "Categories across clients with kind and chart colour; filter by client and kind.",
+      "lead": "Spending and income categories for each client",
+      "empty": "No categories yet. Add some so transactions can be sorted and budgeted."
+    },
+    {
+      "id": "category-new",
+      "surface": "advisor",
+      "path": "/desk/categories/new",
+      "title": "New category",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Create a category for a client with kind and chart colour.",
+      "lead": "Add a category to a client's books"
+    },
+    {
+      "id": "category-edit",
+      "surface": "advisor",
+      "path": "/desk/categories/[id]/edit",
+      "title": "Edit category",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "Category",
+      "about": "Edit a category's name, kind and chart colour.",
+      "lead": "Rename or recolour this category"
+    },
+    {
+      "id": "transactions",
+      "surface": "advisor",
+      "path": "/desk/transactions",
+      "title": "Transactions",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "list",
+      "entity": "Transaction",
+      "about": "Spreadsheet-like grid: inline editing, category dropdown in the cell, two-handle amount range slider above the table, status and client filters, tick rows to bulk recategorise or move to Categorised or Reviewed, and an import button.",
+      "lead": "Every transaction across all clients",
+      "empty": "No transactions yet. Import a bank CSV to get started.",
+      "custom": true
+    },
+    {
+      "id": "transaction",
+      "surface": "advisor",
+      "path": "/desk/transactions/[id]",
+      "title": "Transaction",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "record",
+      "entity": "Transaction",
+      "about": "One transaction with category, notes, import batch, timestamps, and the workflow actions to mark categorised, reviewed or reopen with a note.",
+      "lead": "One entry with its status and history"
+    },
+    {
+      "id": "transaction-new",
+      "surface": "advisor",
+      "path": "/desk/transactions/new",
+      "title": "Add transaction",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "Transaction",
+      "about": "Add one transaction for a client with date, description, amount, category and notes.",
+      "lead": "Enter a single transaction by hand"
+    },
+    {
+      "id": "transaction-edit",
+      "surface": "advisor",
+      "path": "/desk/transactions/[id]/edit",
+      "title": "Edit transaction",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "Transaction",
+      "about": "Edit a transaction's date, description, amount, category and notes.",
+      "lead": "Correct this entry"
+    },
+    {
+      "id": "transaction-import",
+      "surface": "advisor",
+      "path": "/desk/import",
+      "title": "Import transactions",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "ImportBatch",
+      "about": "Step-by-step flow: pick a client, upload a CSV, preview rows, import; rules run on import and the result shows rows imported, categorised and duplicates skipped.",
+      "lead": "Bring in a bank CSV for one client",
+      "custom": true
+    },
+    {
+      "id": "imports",
+      "surface": "advisor",
+      "path": "/desk/imports",
+      "title": "Import history",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "list",
+      "entity": "ImportBatch",
+      "about": "Past import batches with client, file, rows in file, rows imported, duplicates skipped and rows categorised.",
+      "lead": "Every CSV import and what came of it",
+      "empty": "No imports yet. Import a CSV to see its results here."
+    },
+    {
+      "id": "budgets",
+      "surface": "advisor",
+      "path": "/desk/budgets",
+      "title": "Budgets",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "list",
+      "entity": "Budget",
+      "about": "Monthly budgets across clients, each as a progress ring filling with reviewed spend against the limit; filter by client and month.",
+      "lead": "Who is close to their limit this month",
+      "empty": "No budgets yet. Set a monthly limit for a client's category.",
+      "custom": true
+    },
+    {
+      "id": "budget-new",
+      "surface": "advisor",
+      "path": "/desk/budgets/new",
+      "title": "New budget",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "Budget",
+      "about": "Create a budget for a client's category, month and limit.",
+      "lead": "Set a monthly limit for a category"
+    },
+    {
+      "id": "budget-edit",
+      "surface": "advisor",
+      "path": "/desk/budgets/[id]/edit",
+      "title": "Edit budget",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "Budget",
+      "about": "Edit a budget's month and limit.",
+      "lead": "Change this month's limit"
+    },
+    {
+      "id": "rules",
+      "surface": "advisor",
+      "path": "/desk/rules",
+      "title": "Categorisation rules",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "list",
+      "entity": "CategorisationRule",
+      "about": "Rules with priority, client scope and active switch; test and re-run on Imported rows.",
+      "lead": "Rules that sort imported rows, lowest priority number first",
+      "empty": "No rules yet. Write one such as: if description contains UBER then Travel."
+    },
+    {
+      "id": "rule-new",
+      "surface": "advisor",
+      "path": "/desk/rules/new",
+      "title": "New rule",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "CategorisationRule",
+      "about": "Formula editor with syntax highlighting (keywords, text and numbers in different colours), priority, client scope, active switch and a test against sample rows.",
+      "lead": "Write a rule as a text formula",
+      "custom": true
+    },
+    {
+      "id": "rule-edit",
+      "surface": "advisor",
+      "path": "/desk/rules/[id]/edit",
+      "title": "Edit rule",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "form",
+      "entity": "CategorisationRule",
+      "about": "Same highlighted formula editor for an existing rule, with test and re-run on Imported rows.",
+      "lead": "Change how this rule sorts rows",
+      "custom": true
+    },
+    {
+      "id": "advisor-calendar",
+      "surface": "advisor",
+      "path": "/desk/calendar",
+      "title": "Spending calendar",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Calendar heatmap for a chosen client, each day shaded by spend; clicking a day shows that day's transactions.",
+      "custom": true
+    },
+    {
+      "id": "alerts",
+      "surface": "advisor",
+      "path": "/desk/alerts",
+      "title": "Budget alerts",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "list",
+      "entity": "BudgetAlert",
+      "about": "Alerts with client, category, month, threshold and percent used.",
+      "lead": "Every time a client passed 80% or 100% of a limit",
+      "empty": "No alerts. Nobody has passed 80% of a budget yet."
+    },
+    {
+      "id": "advisor-inbox",
+      "surface": "advisor",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "inbox",
+      "about": "Advisor's budget alerts and other notifications."
+    },
+    {
+      "id": "advisor-settings",
+      "surface": "advisor",
+      "path": "/desk/settings",
+      "title": "Settings",
+      "roles": "ADVISOR|ADMIN",
+      "kind": "settings",
+      "about": "Advisor profile, password and notification preferences.",
+      "lead": "Your sign-in and alert preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "client": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/my",
+      "home": "client-dashboard",
+      "menu": "client"
+    },
+    "advisor": {
+      "layout": "console",
+      "access": "ADVISOR|ADMIN",
+      "basePath": "/desk",
+      "home": "advisor-dashboard",
+      "menu": "advisor"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      }
+    ],
+    "notifications": {
+      "roles": "CLIENT|ADVISOR|ADMIN",
+      "page": "client-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "CLIENT": [
+          {
+            "label": "My budget",
+            "page": "client-dashboard",
+            "icon": "PiggyBank"
+          },
+          {
+            "label": "My transactions",
+            "page": "client-transactions",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "Spending calendar",
+            "page": "client-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Settings",
+            "page": "client-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADVISOR": [
+          {
+            "label": "All clients",
+            "page": "advisor-dashboard",
+            "icon": "BookOpenCheck"
+          },
+          {
+            "label": "Transactions",
+            "page": "transactions",
+            "icon": "Table2"
+          },
+          {
+            "label": "Rules",
+            "page": "rules",
+            "icon": "Wand2"
+          },
+          {
+            "label": "Settings",
+            "page": "advisor-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "All clients",
+            "page": "advisor-dashboard",
+            "icon": "BookOpenCheck"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Briefcase"
+          },
+          {
+            "label": "Settings",
+            "page": "advisor-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Ledgerline",
+    "about": "Clear budgets and checked books for small businesses.",
+    "columns": [
+      {
+        "title": "Ledgerline",
+        "links": [
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Privacy",
+            "page": "privacy"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "client": [
+      {
+        "label": "My books",
+        "items": [
+          {
+            "label": "My budget",
+            "page": "client-dashboard",
+            "icon": "PiggyBank"
+          },
+          {
+            "label": "My transactions",
+            "page": "client-transactions",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "My budgets",
+            "page": "client-budgets",
+            "icon": "Target"
+          },
+          {
+            "label": "Spending calendar",
+            "page": "client-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "My categories",
+            "page": "client-categories",
+            "icon": "Tags"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "client-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "client-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ],
+    "advisor": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "All clients",
+            "page": "advisor-dashboard",
+            "icon": "BookOpenCheck"
+          },
+          {
+            "label": "Spending calendar",
+            "page": "advisor-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Budget alerts",
+            "page": "alerts",
+            "icon": "BellRing"
+          }
+        ]
+      },
+      {
+        "label": "Books",
+        "items": [
+          {
+            "label": "Transactions",
+            "page": "transactions",
+            "icon": "Table2",
+            "badge": {
+              "entity": "Transaction",
+              "states": [
+                "IMPORTED"
+              ]
+            }
+          },
+          {
+            "label": "Import CSV",
+            "page": "transaction-import",
+            "icon": "FileUp"
+          },
+          {
+            "label": "Import history",
+            "page": "imports",
+            "icon": "History"
+          },
+          {
+            "label": "Budgets",
+            "page": "budgets",
+            "icon": "Target"
+          },
+          {
+            "label": "Rules",
+            "page": "rules",
+            "icon": "Wand2"
+          }
+        ]
+      },
+      {
+        "label": "Clients",
+        "items": [
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Briefcase"
+          },
+          {
+            "label": "Categories",
+            "page": "categories",
+            "icon": "Tags"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "advisor-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "advisor-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "ClientAccount": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Briefcase"
+      },
+      "Category": {
+        "name": "Category",
+        "plural": "Categories",
+        "icon": "Tags"
+      },
+      "ImportBatch": {
+        "name": "Import",
+        "plural": "Imports",
+        "icon": "FileUp"
+      },
+      "Transaction": {
+        "name": "Transaction",
+        "plural": "Transactions",
+        "icon": "ReceiptText"
+      },
+      "Budget": {
+        "name": "Budget",
+        "plural": "Budgets",
+        "icon": "Target"
+      },
+      "CategorisationRule": {
+        "name": "Categorisation rule",
+        "plural": "Categorisation rules",
+        "icon": "Wand2"
+      },
+      "BudgetAlert": {
+        "name": "Budget alert",
+        "plural": "Budget alerts",
+        "icon": "BellRing"
+      }
+    },
+    "states": {
+      "transactionFlow": {
+        "IMPORTED": {
+          "text": "Imported",
+          "tone": "muted",
+          "icon": "Inbox"
+        },
+        "CATEGORISED": {
+          "text": "Categorised",
+          "tone": "info",
+          "icon": "Tag"
+        },
+        "REVIEWED": {
+          "text": "Reviewed",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      }
+    },
+    "enums": {
+      "Category.kind": {
+        "EXPENSE": {
+          "text": "Expense",
+          "icon": "ArrowUpRight"
+        },
+        "INCOME": {
+          "text": "Income",
+          "icon": "ArrowDownLeft"
+        }
+      },
+      "BudgetAlert.threshold": {
+        "EIGHTY": {
+          "text": "80% used",
+          "icon": "TriangleAlert"
+        },
+        "HUNDRED": {
+          "text": "Limit reached",
+          "icon": "OctagonAlert"
+        }
+      }
+    },
+    "fields": {
+      "Budget.limit": "Monthly limit",
+      "Budget.spentCents": "Reviewed spend",
+      "ClientAccount.lastMonthSpendCents": "Last month's spend"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "CLIENT": "client-dashboard",
+      "ADVISOR": "advisor-dashboard",
+      "ADMIN": "advisor-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "ClientAccount": {
+      "api": {
+        "list": "ADMIN|ADVISOR",
+        "detail": "ADMIN|ADVISOR|CLIENT",
+        "create": "ADMIN|ADVISOR",
+        "update": "ADMIN|ADVISOR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "businessName",
+          "contactEmail",
+          "phone",
+          "lastMonthSpendCents"
+        ],
+        "form": [
+          "businessName",
+          "contactEmail",
+          "phone",
+          "notes"
+        ],
+        "search": [
+          "businessName",
+          "contactEmail",
+          "code"
+        ]
+      },
+      "detail": {
+        "include": {
+          "transactions": [
+            "date",
+            "description",
+            "amount",
+            "category"
+          ],
+          "budgets": [
+            "category",
+            "month",
+            "limit",
+            "spentCents"
+          ],
+          "categories": [
+            "name",
+            "kind",
+            "colour"
+          ]
+        }
+      }
+    },
+    "Category": {
+      "api": {
+        "list": "ADMIN|ADVISOR|CLIENT",
+        "detail": "ADMIN|ADVISOR|CLIENT",
+        "create": "ADMIN|ADVISOR",
+        "update": "ADMIN|ADVISOR",
+        "delete": "ADMIN|ADVISOR"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "client",
+          "kind",
+          "colour"
+        ],
+        "form": [
+          "name",
+          "client",
+          "kind",
+          "colour"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "ImportBatch": {
+      "api": {
+        "list": "ADMIN|ADVISOR",
+        "detail": "ADMIN|ADVISOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "client",
+          "fileName",
+          "rowsInFile",
+          "rowsImported",
+          "duplicatesSkipped",
+          "rowsCategorised",
+          "importedAt"
+        ],
+        "search": [
+          "reference",
+          "fileName"
+        ]
+      }
+    },
+    "Transaction": {
+      "api": {
+        "list": "ADMIN|ADVISOR|CLIENT",
+        "detail": "ADMIN|ADVISOR|CLIENT",
+        "create": "ADMIN|ADVISOR",
+        "update": "ADMIN|ADVISOR",
+        "delete": "ADMIN|ADVISOR"
+      },
+      "ui": {
+        "list": [
+          "date",
+          "client",
+          "description",
+          "amount",
+          "category",
+          "state"
+        ],
+        "form": [
+          "client",
+          "date",
+          "description",
+          "amount",
+          "category",
+          "notes"
+        ],
+        "search": [
+          "description",
+          "notes"
+        ],
+        "dateField": "date",
+        "filters": {
+          "minAmount": {
+            "field": "amount",
+            "op": "gte"
+          },
+          "maxAmount": {
+            "field": "amount",
+            "op": "lte"
+          }
+        }
+      }
+    },
+    "Budget": {
+      "api": {
+        "list": "ADMIN|ADVISOR|CLIENT",
+        "detail": "ADMIN|ADVISOR|CLIENT",
+        "create": "ADMIN|ADVISOR",
+        "update": "ADMIN|ADVISOR",
+        "delete": "ADMIN|ADVISOR"
+      },
+      "ui": {
+        "list": [
+          "client",
+          "category",
+          "month",
+          "limit",
+          "spentCents"
+        ],
+        "form": [
+          "client",
+          "category",
+          "month",
+          "limit"
+        ],
+        "dateField": "month"
+      }
+    },
+    "CategorisationRule": {
+      "api": {
+        "list": "ADMIN|ADVISOR",
+        "detail": "ADMIN|ADVISOR",
+        "create": "ADMIN|ADVISOR",
+        "update": "ADMIN|ADVISOR",
+        "delete": "ADMIN|ADVISOR"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "client",
+          "priority",
+          "active"
+        ],
+        "form": [
+          "name",
+          "client",
+          "formula",
+          "priority",
+          "active"
+        ],
+        "search": [
+          "name",
+          "formula"
+        ]
+      }
+    },
+    "BudgetAlert": {
+      "api": {
+        "list": "ADMIN|ADVISOR",
+        "detail": "ADMIN|ADVISOR"
+      },
+      "ui": {
+        "list": [
+          "client",
+          "category",
+          "month",
+          "threshold",
+          "percentUsed",
+          "sentAt"
+        ]
+      }
+    }
+  }
+}

@@ -55,7 +55,8 @@ const USAGE =
   'usage: modctl <install|remove|list|doctor|gen|project|project:sync> [name] [--dry|--check] [--force] [--root=<dir>]\n' +
   '       modctl project <name> --modules=<a,b> [--web-port=3200] [--api-port=3201]\n' +
   '       modctl project:sync <name> [--dry] [--force]   (push chassis fixes into a project)\n' +
-  '       modctl app:check|app:create|app:data|app:gen|app:test <app> [--spec=<dir>] [--replace] [--reset-db] [--no-scenarios]\n' +
+  '       modctl app:check|app:create|app:data|app:gen|app:test <app> [--spec=<dir>] [--replace] [--reset-db] [--no-scenarios] [--no-db]\n' +
+  '       modctl app:kit-sync [--check]   (the website kit\'s pieces into the app runtime)\n' +
   '       modctl app:schemas   (write tools/modctl/schema/app/*.json)\n' +
   '       modctl app:fmt <app> [--check]   (spec files in the compact house format)';
 
@@ -133,6 +134,12 @@ async function main(): Promise<number> {
         only: args.kv.get('only'),
         designFrom: args.kv.get('design-from'),
         scope: args.kv.get('scope') === 'data' ? ('data' as const) : undefined,
+        strictBehaviour: flags.has('--strict-behaviour'),
+        fresh: flags.has('--fresh'),
+        out: args.kv.get('out'),
+        browser: args.kv.get('browser'),
+        headed: flags.has('--headed'),
+        noDb: flags.has('--no-db'),
       };
       if (args.cmd === 'app:check') return app.runAppCheck(args.name, opts);
       if (args.cmd === 'app:create') return app.runAppCreate(args.name, opts);
@@ -141,7 +148,7 @@ async function main(): Promise<number> {
       return app.runAppTest(args.name, opts);
     }
     case 'app:autoseed': {
-      if (!args.name) throw new Error('usage: modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file.json>] [--spec=<dir>] [--json]');
+      if (!args.name) throw new Error('usage: modctl app:autoseed <app> [--volume=small|medium|large] [--people=<file.json>] [--names=<file.json>] [--admin=yes|no] [--spec=<dir>] [--json]');
       const app = await import('./commands/app');
       const volume = args.kv.get('volume');
       return app.runAppAutoseed(args.name, {
@@ -149,7 +156,14 @@ async function main(): Promise<number> {
         json: args.json,
         volume: volume === 'small' || volume === 'large' ? volume : 'medium',
         people: args.kv.get('people'),
+        names: args.kv.get('names'),
+        // --admin=no: no demo administrator (the app's roles come from a brief without one)
+        admin: args.kv.get('admin') !== 'no',
       });
+    }
+    case 'app:kit-sync': {
+      const { kitSync } = await import('./app/kit-sync');
+      return kitSync(args.check);
     }
     case 'app:schemas': {
       const app = await import('./commands/app');

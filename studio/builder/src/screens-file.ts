@@ -25,6 +25,20 @@ const PlanPage = z.strictObject({
   kind: z.enum(PAGE_KINDS),
   entity: z.string().optional(),
   about: z.string().min(3).max(300),
+  lead: z.string().min(3).max(200).optional(),
+  empty: z.string().min(3).max(200).optional(),
+  custom: z.boolean().optional(),
+  components: z.array(z.string()).optional(),
+  map: z.strictObject({
+    sections: z.array(z.strictObject({
+      id: z.string().regex(/^[a-z][a-z0-9-]*$/),
+      title: z.string().min(1).max(80),
+      intent: z.string().min(3).max(240),
+      shows: z.strictObject({ entity: z.string().min(1), fields: z.array(z.string()).max(14).default([]), filter: z.string().max(160).optional() }).optional(),
+      actions: z.array(z.string()).max(8).optional(),
+      links: z.array(z.string()).max(8).optional(),
+    })).min(1).max(8),
+  }).optional(),
 });
 const EntityKeys = z.strictObject({ api: EntitySchema.shape.api, ui: EntitySchema.shape.ui, publicWhere: EntitySchema.shape.publicWhere, detail: EntitySchema.shape.detail }).partial();
 export const ScreensSchema = z.strictObject({
@@ -66,7 +80,8 @@ function guessKind(p: { id: string; path: string }, auth: { signInPage?: string;
   if (p.id === auth.signInPage || p.id === auth.registerPage) return 'auth';
   if (p.path.includes('[')) return 'record';
   if (/dashboard|insight|report|overview|today/.test(p.id)) return 'dashboard';
-  if (/inbox|message|notification/.test(p.id)) return 'inbox';
+  if (/message|chat|conversation/.test(p.id)) return 'messages';
+  if (/inbox|notification/.test(p.id)) return 'inbox';
   if (/profile|setting|account/.test(p.id)) return 'settings';
   if (/new|create|edit|add/.test(p.id)) return 'form';
   return 'content';
@@ -87,6 +102,9 @@ export function screensFromManifest(m: Manifest, prev: ScreensPlan | null): Scre
       id: p.id, surface: p.surface, path: p.path, title, ...(p.roles ? { roles: p.roles } : {}),
       kind: was?.kind ?? guessKind(p, fe.auth), ...(was?.entity ? { entity: was.entity } : {}),
       about: was?.about ?? `The ${title} page`,
+      ...(was?.lead ? { lead: was.lead } : {}), ...(was?.empty ? { empty: was.empty } : {}), ...(was?.custom ? { custom: true } : {}), ...(was?.components?.length ? { components: was.components } : {}),
+      // its site map stays with the page (the Sitemap shows it after the build too)
+      ...(was?.map ? { map: was.map } : {}),
     };
   });
   const { demoAccounts: _drop, ...auth } = fe.auth as Record<string, unknown>;

@@ -1,0 +1,1 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "job", "name": "finishNearlyDone", "label": "Finish tasks that are nearly done", "each": {"entity": "Task", "where": {"progress": {"gte": 90}}}, "as": "task", "do": [{"set": {"progress": 100}}], "batch": 5, "roles": "ADMIN"}

@@ -1,0 +1,49 @@
+{"kind": "stateMachine", "name": "bookingFlow", "subject": "Booking", "initial": "CONFIRMED", "states": ["CONFIRMED", "CHECKED_IN", "FLOWN", "CANCELLED"], "final": ["FLOWN", "CANCELLED"], "transitions": [
+  {
+    "action": "checkIn",
+    "label": "Check in",
+    "from": ["CONFIRMED"],
+    "to": "CHECKED_IN",
+    "roles": "TRAVELLER|CHECK_IN_AGENT",
+    "pre": {"where": [
+      {
+        "test": {"$row.flight.departureTime": {"gt": "$now", "lte": {"shift": ["$now", "PT24H"]}}},
+        "message": "Check-in opens 24 hours before departure."
+      }
+    ]},
+    "effects": [
+      {"set": {"checkedInAt": "$now"}},
+      {"each": "$row.passengers", "as": "p", "do": [{"set": {"checkedInAt": "$now"}, "on": "$p"}]}
+    ],
+    "ui": {"successToast": "Checked in."}
+  },
+  {"action": "markFlown", "label": "Mark as flown", "from": ["CHECKED_IN"], "to": "FLOWN", "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER", "ui": {"successToast": "Marked as flown."}},
+  {
+    "action": "cancel",
+    "label": "Cancel booking",
+    "from": ["CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "TRAVELLER|RESERVATIONS_AGENT|OPERATIONS_MANAGER",
+    "pre": {"requireNote": "Why is the booking being cancelled?", "where": [
+      {"test": {"$row.flight.state": "SCHEDULED"}, "message": "The flight has already departed or been cancelled."},
+      {"test": {"$row.flight.departureTime": {"gt": {"shift": ["$now", "PT24H"]}}}, "message": "Bookings can't be cancelled within 24 hours of departure."}
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+      {"transition": {"workflow": "paymentFlow", "action": "refund", "targets": "$row.payments", "when": ["PAID"]}}
+    ],
+    "ui": {"confirm": "Cancel this booking? The payment will be refunded in full.", "successToast": "Booking cancelled and refunded.", "danger": true, "noteLabel": "Reason"}
+  },
+  {
+    "action": "cancelByFlight",
+    "label": "Cancel (flight cancelled)",
+    "from": ["CONFIRMED", "CHECKED_IN"],
+    "to": "CANCELLED",
+    "roles": "OPERATIONS_MANAGER|system",
+    "effects": [
+      {"set": {"cancelledAt": "$now", "cancelReason": "Flight cancelled"}},
+      {"transition": {"workflow": "paymentFlow", "action": "refund", "targets": "$row.payments", "when": ["PAID"]}}
+    ],
+    "ui": {"confirm": "Cancel this booking because the flight is cancelled?", "danger": true}
+  }
+]}

@@ -1,0 +1,167 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A client only ever sees their own business's transactions, categories, budgets and charts; the advisor sees every client.", "kind": "permission", "mechanism": "capability", "why": "Clients are separate businesses and their books are private to each of them."},
+    {"id": "R2", "text": "Only the advisor can import, create, edit or delete transactions; clients have read-only access.", "kind": "permission", "mechanism": "capability", "why": "The advisor keeps the books, and clients must not change them."},
+    {"id": "R3", "text": "Clients only see transactions in the Reviewed state, on My transactions, on the spending calendar and in every chart.", "kind": "permission", "mechanism": "capability", "why": "A client never sees a row until the advisor has checked it."},
+    {"id": "R4", "text": "Spend means the total of Reviewed transactions in Expense categories. Budget progress, the donut chart and alerts count only Reviewed rows dated within the month in question. Income rows and rows that are Imported or Categorised are never counted.", "kind": "computation", "mechanism": "capability", "why": "Charts must only show figures the advisor has checked."},
+    {"id": "R5", "text": "A transaction cannot be marked Reviewed unless it has a category.", "kind": "validation", "mechanism": "workflow", "why": "This is the guard on the review move in the lifecycle."},
+    {"id": "R6", "text": "Every new transaction starts as Imported. It moves Imported → Categorised (Mark categorised) → Reviewed (Mark reviewed), and only the advisor can make these moves.", "kind": "automation", "mechanism": "workflow", "why": "This is the transaction lifecycle in the brief."},
+    {"id": "R7", "text": "Reopening a Reviewed transaction needs a note. It moves the transaction back to Categorised, which takes it off the client's screens, charts and budget progress until it is reviewed again.", "kind": "validation", "mechanism": "workflow", "why": "Changes to checked figures need a reason, and unchecked figures must not reach the client."},
+    {"id": "R8", "text": "A Reviewed transaction cannot be edited, recategorised or deleted until it has been reopened.", "kind": "validation", "mechanism": "workflow", "why": "Checked figures stay fixed unless the advisor deliberately reopens them."},
+    {"id": "R9", "text": "The advisor imports a spreadsheet/CSV file with date, description and amount columns for one chosen client. Each row becomes a transaction for that client in the Imported state.", "kind": "automation", "mechanism": "capability", "why": "Bank exports are how transactions arrive today."},
+    {"id": "R10", "text": "On import, a row with the same client, date, amount and description as an existing transaction is skipped as a duplicate. Every other row is imported, and afterwards the advisor sees how many rows were imported and how many duplicates were skipped.", "kind": "validation", "mechanism": "workflow", "why": "Re-importing an overlapping bank export must not double-count spend."},
+    {"id": "R11", "text": "On import, active categorisation rules run in priority order, lowest number first. The first rule that matches sets the row's category and moves the row to Categorised, and any later matches are ignored. Rows that match no rule stay Imported with no category.", "kind": "automation", "mechanism": "workflow", "why": "Rules save the advisor recategorising the same suppliers every month."},
+    {"id": "R12", "text": "Rules only ever move rows to Categorised. Nothing becomes Reviewed automatically.", "kind": "automation", "mechanism": "workflow", "why": "Clients never see a row until the advisor has checked it."},
+    {"id": "R13", "text": "A rule with no client applies to every client, and a rule with a client applies only to that client's transactions. Inactive rules never run.", "kind": "computation", "mechanism": "workflow", "why": "Some suppliers are common to everyone, others belong to one business."},
+    {"id": "R14", "text": "A rule formula is written as: if description contains \"TEXT\" then CATEGORY NAME. The text match ignores upper and lower case. The category is looked up by name among the transaction's own client's categories, and if that client has no category with that name the rule does not match. A formula that does not follow this form cannot be saved.", "kind": "validation", "mechanism": "workflow", "why": "Rules are typed formulas, so a broken one must be caught before it runs."},
+    {"id": "R15", "text": "The formula editor highlights keywords (if, contains, then), quoted text and numbers in different colours.", "kind": "computation", "mechanism": "capability", "why": "Makes typed rules easier to read and fix."},
+    {"id": "R16", "text": "From the rules screen the advisor can re-run the active rules on that client's (or every client's) Imported rows. This uses the same priority logic, and Categorised and Reviewed rows are never touched.", "kind": "automation", "mechanism": "workflow", "why": "After writing a new rule the advisor wants to apply it to rows that are still waiting."},
+    {"id": "R17", "text": "In the transactions grid the advisor edits cells inline and picks the category from a dropdown in the cell. The dropdown offers only that transaction's client's categories.", "kind": "automation", "mechanism": "capability", "why": "This replaces editing in spreadsheets."},
+    {"id": "R18", "text": "The advisor can tick rows and set one category on all of them at once. Ticked rows that are Reviewed are left unchanged, and the advisor is told how many were updated and how many were skipped.", "kind": "automation", "mechanism": "workflow", "why": "Bulk recategorising is the main time saver, but Reviewed rows are locked."},
+    {"id": "R19", "text": "The advisor can move ticked rows to Categorised or Reviewed in bulk. Each row must be allowed to make the move on its own (from the right state, with a category if it is going to Reviewed). Rows that are not allowed stay as they were, and the advisor is told how many moved and how many were skipped.", "kind": "automation", "mechanism": "workflow", "why": "Bulk moves must follow the same lifecycle rules as moving one row."},
+    {"id": "R20", "text": "A two-handle amount slider above the transactions table shows only rows whose amount is between the chosen minimum and maximum, with both ends included.", "kind": "computation", "mechanism": "capability", "why": "Lets the advisor home in on large or small items."},
+    {"id": "R21", "text": "The transactions table can be filtered by status (Imported, Categorised, Reviewed).", "kind": "computation", "mechanism": "capability", "why": "The advisor works through the rows that are still waiting."},
+    {"id": "R22", "text": "A transaction's amount must be greater than zero. Whether it is money in or money out comes from its category's kind (Income or Expense).", "kind": "validation", "mechanism": "capability", "why": "Totals stay consistent with one sign convention."},
+    {"id": "R23", "text": "A transaction's category, and a budget's category, must belong to the same client as the transaction or budget.", "kind": "validation", "mechanism": "workflow", "why": "Each client has their own categories."},
+    {"id": "R24", "text": "A client has at most one budget per category per month. The month is stored as the first day of that month, and the monthly limit must be greater than zero.", "kind": "validation", "mechanism": "capability", "why": "Progress is measured against a single limit each month."},
+    {"id": "R25", "text": "Budgets can only be set on Expense categories.", "kind": "validation", "mechanism": "workflow", "why": "A budget is a spending limit."},
+    {"id": "R26", "text": "Each budget shows as a progress ring that fills with spend as a share of the limit, up to full. The ring turns amber at 80% or more and red at 100% or more, and the actual percentage is shown even when it is over 100.", "kind": "computation", "mechanism": "capability", "why": "The advisor can spot at a glance who is close to a limit."},
+    {"id": "R27", "text": "When reviewing a transaction takes a category's spend for the month to 80% of its limit or more, the advisor gets an alert naming the client, category, month and percentage used.", "kind": "automation", "mechanism": "workflow", "why": "An early warning before a client goes over budget."},
+    {"id": "R28", "text": "When reviewing a transaction takes a category's spend for the month to 100% of its limit or more, the advisor gets a second alert. If a single review crosses both 80% and 100%, both alerts are sent.", "kind": "automation", "mechanism": "workflow", "why": "The advisor needs to know when a limit is reached."},
+    {"id": "R29", "text": "Each alert (80% and 100%) is sent at most once per client, category and month, even if rows are later reopened and reviewed again.", "kind": "automation", "mechanism": "workflow", "why": "Repeated alerts would be noise."},
+    {"id": "R30", "text": "When the last of a client's transactions dated in a month becomes Reviewed (none of that month's rows are left Imported or Categorised), the client gets an in-app notice with that month's total spend.", "kind": "automation", "mechanism": "workflow", "why": "Tells the client their month's books are checked and ready to read."},
+    {"id": "R31", "text": "The spending calendar shades each day by that day's spend compared with the busiest day shown, from level 0 (no spend) to level 4 (the busiest day). Clicking a day lists that day's transactions. Clients see only Reviewed rows, and the advisor sees all rows for the chosen client.", "kind": "computation", "mechanism": "capability", "why": "Shows when money goes out."},
+    {"id": "R32", "text": "The donut chart shows each Expense category's spend for the chosen client and month as a percentage of that month's total spend, to one decimal place.", "kind": "computation", "mechanism": "capability", "why": "Gives the client a clear view of where money goes."},
+    {"id": "R33", "text": "Only the advisor can create, edit or delete clients, categories, budgets and categorisation rules. Clients can view their own budgets but not change them.", "kind": "permission", "mechanism": "capability", "why": "The advisor sets up and maintains each client's books."},
+    {"id": "R34", "text": "Category names are unique within a client.", "kind": "validation", "mechanism": "capability", "why": "Rules look up categories by name, and the dropdown must not be ambiguous."},
+    {"id": "R35", "text": "A category that is used by any transaction or budget cannot be deleted.", "kind": "validation", "mechanism": "workflow", "why": "Deleting it would leave rows and budgets without a category."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Budget used percent", "formula": "round(spent * 100 / limit)", "examples": [
+      {"given": {"spent": 40500, "limit": 50000}, "expect": 81},
+      {"given": {"spent": 0, "limit": 50000}, "expect": 0},
+      {"given": {"spent": 50000, "limit": 50000}, "expect": 100},
+      {"given": {"spent": 60000, "limit": 50000}, "expect": 120},
+      {"given": {"spent": 35000, "limit": 50000}, "expect": 70}
+    ]},
+    {"id": "K2", "name": "Progress ring fill percent", "formula": "min(100, round(spent * 100 / limit))", "examples": [
+      {"given": {"spent": 40500, "limit": 50000}, "expect": 81},
+      {"given": {"spent": 60000, "limit": 50000}, "expect": 100},
+      {"given": {"spent": 0, "limit": 50000}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Budget remaining", "formula": "max(0, limit - spent)", "examples": [
+      {"given": {"limit": 50000, "spent": 35000}, "expect": 15000},
+      {"given": {"limit": 50000, "spent": 50000}, "expect": 0},
+      {"given": {"limit": 50000, "spent": 60000}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "80% alert threshold", "formula": "ceil(limit * 80 / 100)", "examples": [
+      {"given": {"limit": 50000}, "expect": 40000},
+      {"given": {"limit": 999}, "expect": 800}
+    ]},
+    {"id": "K5", "name": "Category share of month's spend (percent, 1 decimal)", "formula": "round(categorySpend * 1000 / totalSpend) / 10", "examples": [
+      {"given": {"categorySpend": 25000, "totalSpend": 100000}, "expect": 25},
+      {"given": {"categorySpend": 10000, "totalSpend": 30000}, "expect": 33.3},
+      {"given": {"categorySpend": 100000, "totalSpend": 100000}, "expect": 100}
+    ]},
+    {"id": "K6", "name": "Category spend after a review", "formula": "spendBefore + amount", "examples": [
+      {"given": {"spendBefore": 38000, "amount": 2500}, "expect": 40500},
+      {"given": {"spendBefore": 0, "amount": 1500}, "expect": 1500}
+    ]},
+    {"id": "K7", "name": "Category spend after a reopen", "formula": "spendBefore - amount", "examples": [
+      {"given": {"spendBefore": 45000, "amount": 5000}, "expect": 40000},
+      {"given": {"spendBefore": 5000, "amount": 5000}, "expect": 0}
+    ]},
+    {"id": "K8", "name": "Calendar shade level", "formula": "ceil(daySpend * 4 / maxDaySpend)", "examples": [
+      {"given": {"daySpend": 0, "maxDaySpend": 10000}, "expect": 0},
+      {"given": {"daySpend": 2500, "maxDaySpend": 10000}, "expect": 1},
+      {"given": {"daySpend": 2600, "maxDaySpend": 10000}, "expect": 2},
+      {"given": {"daySpend": 10000, "maxDaySpend": 10000}, "expect": 4}
+    ]},
+    {"id": "K9", "name": "Rows imported from a file", "formula": "rowsInFile - duplicateRows", "examples": [
+      {"given": {"rowsInFile": 50, "duplicateRows": 3}, "expect": 47},
+      {"given": {"rowsInFile": 10, "duplicateRows": 10}, "expect": 0},
+      {"given": {"rowsInFile": 12, "duplicateRows": 0}, "expect": 12}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "ADVISOR",
+      "title": "Import a client's bank CSV",
+      "steps": ["Open Transactions", "Choose the client and upload the CSV", "See how many rows were imported and how many duplicates were skipped", "See rule-matched rows as Categorised and the rest as Imported"],
+      "cases": ["C9", "C10", "C11", "C12", "C13", "C14"]
+    },
+    {
+      "id": "J2",
+      "role": "ADVISOR",
+      "title": "Categorise and review transactions in the grid",
+      "steps": ["Filter the grid by status and amount range", "Pick categories in the cell dropdowns or tick rows and recategorise in bulk", "Tick rows and mark them Reviewed", "Reopen a Reviewed row with a note if it needs a change"],
+      "cases": ["C5", "C6", "C7", "C8", "C17", "C18", "C19", "C20", "C21", "C22", "C23", "C24"]
+    },
+    {
+      "id": "J3",
+      "role": "ADVISOR",
+      "title": "Write categorisation rules",
+      "steps": ["Open Categorisation rules", "Write a formula in the highlighted editor and set its priority", "Save it as active", "Re-run rules on Imported rows"],
+      "cases": ["C15", "C16", "C25", "C26", "C27"]
+    },
+    {
+      "id": "J4",
+      "role": "ADVISOR",
+      "title": "Set budgets and watch limits",
+      "steps": ["Open Budgets", "Set a monthly limit for a client's Expense category", "Watch the progress rings on All clients", "Receive alerts at 80% and 100%"],
+      "cases": ["C1", "C28", "C29", "C30", "C31", "C32", "C33", "C34", "C35", "C36", "C37"]
+    },
+    {
+      "id": "J5",
+      "role": "CLIENT",
+      "title": "Check my budget and spending",
+      "steps": ["Land on My budget", "See the donut chart and budget rings for the month", "Open My transactions or the spending calendar and click a day"],
+      "cases": ["C2", "C3", "C4", "C38", "C39", "C40", "C41", "C42"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Advisor sees every client", "rules": ["R1"], "kind": "happy", "expect": "Amara's All clients dashboard lists both Bianchi Café (Lucia) and Hollis Plumbing (Dave), each with their budget rings."},
+    {"id": "C2", "title": "Client cannot see another client's books", "rules": ["R1"], "kind": "refusal", "expect": "Lucia's My transactions, Budgets and calendar show only Bianchi Café rows. Opening one of Dave's transactions or budgets by its link is refused, and nothing of Dave's is shown."},
+    {"id": "C3", "title": "Client cannot change a transaction", "rules": ["R2"], "kind": "refusal", "expect": "Lucia trying to edit the amount of her own $45.00 transaction, delete it or import a CSV is refused. The transaction still shows $45.00."},
+    {"id": "C4", "title": "Client sees Reviewed rows only", "rules": ["R3"], "kind": "happy", "expect": "Dave has 5 Reviewed, 3 Categorised and 2 Imported transactions. His My transactions page and his calendar show exactly the 5 Reviewed rows."},
+    {"id": "C5", "title": "Reviewing without a category is refused", "rules": ["R5"], "kind": "refusal", "expect": "Amara tries to mark a Categorised transaction with no category as Reviewed. She is refused with a message that a category is needed, and the transaction stays Categorised."},
+    {"id": "C6", "title": "Transaction goes through its lifecycle", "rules": ["R6"], "kind": "happy", "expect": "A newly imported row is Imported. Amara gives it the Supplies category, marks it categorised (it becomes Categorised), then marks it reviewed (it becomes Reviewed)."},
+    {"id": "C7", "title": "Client cannot move a transaction", "rules": ["R6"], "kind": "refusal", "expect": "Lucia trying to mark one of her transactions reviewed or reopen it is refused, and its status does not change."},
+    {"id": "C8", "title": "Reopen needs a note and takes spend off the budget", "rules": ["R7", "R4"], "kind": "happy", "expect": "Lucia's Supplies spend for October is $450.00 against a $500.00 limit (90%). Amara's reopen without a note is refused. With the note 'wrong supplier' the $50.00 row becomes Categorised, Supplies spend drops to $400.00 (80%), and the row disappears from Lucia's My transactions."},
+    {"id": "C9", "title": "Importing a CSV creates Imported rows", "rules": ["R9", "R6"], "kind": "happy", "expect": "Amara imports a 3-row CSV for Hollis Plumbing with no rules active. 3 new Hollis Plumbing transactions exist, all Imported with no category, with the dates, descriptions and amounts from the file."},
+    {"id": "C10", "title": "Duplicate rows are skipped and counted", "rules": ["R10"], "kind": "refusal", "expect": "Amara imports a 50-row CSV for Bianchi Café in which 3 rows exactly match existing transactions (same date, amount and description). 47 transactions are created, the 3 duplicates are not, and she sees '47 imported, 3 duplicates skipped'."},
+    {"id": "C11", "title": "A near-duplicate is still imported", "rules": ["R10"], "kind": "edge", "expect": "An existing row is 2026-10-03 'BOOKER WHOLESALE' $120.00. A CSV row dated 2026-10-03 'BOOKER WHOLESALE' $121.00 is imported as a new transaction, and the skipped count is 0."},
+    {"id": "C12", "title": "Rules categorise matching rows on import", "rules": ["R11", "R12"], "kind": "happy", "expect": "With the active rule 'if description contains \"SHELL\" then Fuel' (priority 1), importing 'SHELL STATION 42' $60.00 and 'TOOLSTATION' $35.00 for Hollis Plumbing gives: SHELL becomes Categorised with category Fuel, TOOLSTATION stays Imported with no category. Neither row is Reviewed or visible to Dave."},
+    {"id": "C13", "title": "Lowest priority number wins", "rules": ["R11"], "kind": "edge", "expect": "Rule A (priority 1) is 'if description contains \"UBER\" then Travel' and rule B (priority 5) is 'if description contains \"TRIP\" then Meals'. The imported row 'UBER TRIP' gets category Travel."},
+    {"id": "C14", "title": "Inactive and other clients' rules are ignored", "rules": ["R13"], "kind": "edge", "expect": "An inactive rule for SHELL → Fuel does nothing to 'SHELL STATION 42', which stays Imported. An active rule set only for Bianchi Café matching 'BOOKER' does not touch a Hollis Plumbing row 'BOOKER LTD'. An active rule with no client categorises matching rows for both clients."},
+    {"id": "C15", "title": "Badly written formula cannot be saved", "rules": ["R14"], "kind": "refusal", "expect": "Saving the formula 'description has UBER Travel' is refused with a formula error, and no rule is created."},
+    {"id": "C16", "title": "Matching ignores case and needs the client's category", "rules": ["R14"], "kind": "edge", "expect": "'if description contains \"uber\" then Travel' matches 'UBER EATS' for Bianchi Café, which has a Travel category. For Hollis Plumbing, which has no Travel category, the same row stays Imported."},
+    {"id": "C17", "title": "Advisor picks a category in the cell", "rules": ["R17"], "kind": "happy", "expect": "In the grid, the category dropdown on a Hollis Plumbing row lists only Hollis Plumbing's categories (e.g. Fuel, Tools, Van). Choosing Fuel saves straight away, and the row shows Fuel."},
+    {"id": "C18", "title": "Another client's category is refused", "rules": ["R23"], "kind": "refusal", "expect": "Setting a Hollis Plumbing transaction's category to Bianchi Café's Supplies category is refused, and the transaction keeps its previous category."},
+    {"id": "C19", "title": "Bulk recategorise skips Reviewed rows", "rules": ["R18", "R8"], "kind": "edge", "expect": "Amara ticks 4 rows (3 Categorised, 1 Reviewed) and sets the category Supplies. The 3 Categorised rows now have Supplies, the Reviewed row keeps its old category, and she sees '3 updated, 1 skipped'."},
+    {"id": "C20", "title": "Bulk review moves only rows that qualify", "rules": ["R19", "R5"], "kind": "edge", "expect": "Amara ticks 5 Categorised rows, 4 with a category and 1 without, and marks them reviewed. 4 become Reviewed, the one without a category stays Categorised, and she sees '4 moved, 1 skipped'."},
+    {"id": "C21", "title": "Reviewed row cannot be edited", "rules": ["R8"], "kind": "refusal", "expect": "Amara changing the amount of a Reviewed $80.00 transaction, or deleting it, is refused. It stays $80.00 and Reviewed until she reopens it."},
+    {"id": "C22", "title": "Amount slider filters with both ends included", "rules": ["R20"], "kind": "edge", "expect": "The rows are $15.00, $50.00, $120.00 and $300.00. With the slider set from $50.00 to $120.00, exactly the $50.00 and $120.00 rows show."},
+    {"id": "C23", "title": "Status filter", "rules": ["R21"], "kind": "happy", "expect": "Filtering Dave's 10 rows by Imported shows exactly his 2 Imported rows."},
+    {"id": "C24", "title": "Zero amount is refused", "rules": ["R22"], "kind": "refusal", "expect": "Saving a transaction with amount $0.00 is refused, and no transaction is created."},
+    {"id": "C25", "title": "Formula editor highlights its parts", "rules": ["R15"], "kind": "happy", "expect": "In 'if description contains \"UBER\" then Travel', the keywords if/contains/then, the quoted text \"UBER\" and any numbers each show in their own distinct colour."},
+    {"id": "C26", "title": "Re-run rules on Imported rows", "rules": ["R16", "R12"], "kind": "happy", "expect": "Dave has 4 Imported rows, 2 of which contain SHELL, plus 3 Categorised and 5 Reviewed rows. Re-running rules turns the 2 SHELL rows into Categorised with category Fuel. The other 2 stay Imported, and the Categorised and Reviewed rows are unchanged. Nothing becomes Reviewed."},
+    {"id": "C27", "title": "Client cannot manage rules or categories", "rules": ["R33"], "kind": "refusal", "expect": "Lucia trying to create a categorisation rule, a category or a client is refused, and nothing is created."},
+    {"id": "C28", "title": "One budget per category per month", "rules": ["R24"], "kind": "refusal", "expect": "Bianchi Café already has a $500.00 Supplies budget for October 2026. A second Supplies budget for October 2026 is refused. A budget with limit $0.00 is refused."},
+    {"id": "C29", "title": "No budget on an Income category", "rules": ["R25"], "kind": "refusal", "expect": "Setting a budget on Bianchi Café's 'Takings' Income category is refused."},
+    {"id": "C30", "title": "Budget ring counts Reviewed spend only", "rules": ["R4", "R26"], "kind": "happy", "expect": "The Supplies limit is $500.00. October has $350.00 Reviewed and $100.00 Categorised. The ring shows $350.00 used (70%), $150.00 remaining, and is not amber."},
+    {"id": "C31", "title": "Ring over the limit", "rules": ["R26"], "kind": "edge", "expect": "Supplies Reviewed spend of $600.00 against a $500.00 limit gives a full red ring labelled 120% and $0.00 remaining."},
+    {"id": "C32", "title": "80% alert", "rules": ["R27", "R26"], "kind": "happy", "expect": "The Supplies limit is $500.00 and Reviewed spend is $380.00 (76%). Reviewing a $25.00 Supplies row takes spend to $405.00 (81%). Amara gets one alert for Bianchi Café / Supplies / October at 81%, and the ring turns amber."},
+    {"id": "C33", "title": "100% alert at exactly the limit", "rules": ["R28"], "kind": "edge", "expect": "Reviewed spend is $480.00 of $500.00 and the 80% alert has already been sent. Reviewing a $20.00 row takes spend to $500.00 (100%). Amara gets the 100% alert and the ring turns red."},
+    {"id": "C34", "title": "One review crosses both thresholds", "rules": ["R28"], "kind": "edge", "expect": "Spend is $350.00 of $500.00 (70%). Reviewing a $175.00 row takes it to $525.00 (105%), and Amara gets both the 80% and the 100% alerts."},
+    {"id": "C35", "title": "Alerts are not repeated", "rules": ["R29"], "kind": "edge", "expect": "After the 80% alert at $405.00, reviewing another $20.00 row ($425.00, 85%) sends no new alert. Reopening and re-reviewing a row in the same month sends no new 80% alert either."},
+    {"id": "C36", "title": "Spending below 80% sends no alert", "rules": ["R27"], "kind": "edge", "expect": "Reviewing rows until Supplies spend is $395.00 of $500.00 (79%) sends no alert."},
+    {"id": "C37", "title": "Category in use cannot be deleted", "rules": ["R35", "R34"], "kind": "refusal", "expect": "Deleting Hollis Plumbing's Fuel category while 6 transactions use it is refused. Creating a second category called 'Fuel' for Hollis Plumbing is refused, but Bianchi Café can have its own 'Fuel'."},
+    {"id": "C38", "title": "Monthly summary notice to the client", "rules": ["R30"], "kind": "happy", "expect": "Dave's October has one Categorised row left and the rest Reviewed. When Amara reviews it, Dave gets one in-app notice that October is reviewed, with that month's total Reviewed spend. While any October row is still Imported or Categorised, no notice is sent."},
+    {"id": "C39", "title": "Calendar shading and drill-down", "rules": ["R31", "R3"], "kind": "happy", "expect": "Lucia's busiest day shown has $100.00 of Reviewed spend (level 4). A day with $25.00 is level 1, a day with $26.00 is level 2, and a day with nothing is level 0. Clicking the $25.00 day lists that day's Reviewed transactions only."},
+    {"id": "C40", "title": "Donut shares by category", "rules": ["R32", "R4"], "kind": "happy", "expect": "Lucia's October Reviewed Expense spend is $1,000.00 in total: Supplies $250.00, Payroll $650.00, Utilities $100.00. The donut shows 25.0%, 65.0% and 10.0%. Income from Takings is not included."},
+    {"id": "C41", "title": "Client can view but not change budgets", "rules": ["R33"], "kind": "refusal", "expect": "Lucia sees her Supplies budget of $500.00 on Budgets. Trying to change it to $800.00 is refused, and it stays $500.00."},
+    {"id": "C42", "title": "Reopened row leaves the client's chart", "rules": ["R7", "R3"], "kind": "edge", "expect": "After Amara reopens Lucia's $50.00 Supplies row, Lucia's donut Supplies figure drops by $50.00, and the row no longer appears on her calendar or in My transactions."}
+  ]
+}

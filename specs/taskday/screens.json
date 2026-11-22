@@ -1,0 +1,253 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to TaskDay with email and password; nothing else is public."
+    },
+    {
+      "id": "today",
+      "surface": "desk",
+      "path": "/plan",
+      "title": "Today",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "entity": "Task",
+      "about": "The day plan: overdue tasks first, then tasks due today, each with a one-tap Mark done, a quick add-a-task line, and a calm all-clear note when nothing is left.",
+      "custom": true
+    },
+    {
+      "id": "tasks",
+      "surface": "desk",
+      "path": "/plan/tasks",
+      "title": "All tasks",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Every task, soonest due first: filter by status and due date, search by title, tick one done or open it.",
+      "lead": "Everything on your list, open and finished.",
+      "empty": "No tasks yet. Add your first one and it will appear here."
+    },
+    {
+      "id": "task-new",
+      "surface": "desk",
+      "path": "/plan/tasks/new",
+      "title": "New task",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Add a task: title, notes, due date, priority and an optional repeat rule (every weekday, every Monday) set with the recurrence editor.",
+      "lead": "Write it down so you can stop remembering it.",
+      "components": [
+        "recurringEditor"
+      ]
+    },
+    {
+      "id": "task-edit",
+      "surface": "desk",
+      "path": "/plan/tasks/[id]/edit",
+      "title": "Edit task",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Change a task's title, notes, due date, priority or its repeat rule with the recurrence editor.",
+      "lead": "Adjust the details of this task.",
+      "components": [
+        "recurringEditor"
+      ]
+    },
+    {
+      "id": "task",
+      "surface": "desk",
+      "path": "/plan/tasks/[id]",
+      "title": "Task",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task with its notes, due date, priority, repeat rule and completion time; mark it done, reopen it, edit or delete it.",
+      "lead": "Everything about this task and what you can do with it."
+    },
+    {
+      "id": "done",
+      "surface": "desk",
+      "path": "/plan/done",
+      "title": "Done",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Tasks already ticked off, most recently completed first, with a Reopen action for any of them.",
+      "lead": "What you have already finished.",
+      "empty": "Nothing finished yet. Tick off a task from Today and it will land here."
+    },
+    {
+      "id": "settings",
+      "surface": "desk",
+      "path": "/plan/settings",
+      "title": "Settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Your account: password, email, two-step sign-in, active sessions and closing the account.",
+      "lead": "Keep your account safe and tidy."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "account",
+      "access": "OWNER",
+      "basePath": "/plan",
+      "home": "today",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Account settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "TaskDay"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Your day",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "Sun"
+          },
+          {
+            "label": "All tasks",
+            "page": "tasks",
+            "icon": "ListTodo"
+          },
+          {
+            "label": "Done",
+            "page": "done",
+            "icon": "CheckCheck"
+          },
+          {
+            "label": "New task",
+            "page": "task-new",
+            "icon": "Plus"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "info",
+          "icon": "Circle"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CheckCircle2"
+        }
+      }
+    },
+    "enums": {
+      "Task.priority": {
+        "LOW": {
+          "text": "Low",
+          "tone": "muted"
+        },
+        "NORMAL": {
+          "text": "Normal",
+          "tone": "neutral"
+        },
+        "HIGH": {
+          "text": "High",
+          "tone": "danger"
+        }
+      }
+    },
+    "fields": {
+      "Task.dueDate": "Due date",
+      "Task.repeat": "Repeats",
+      "Task.completedAt": "Completed at"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "today"
+    }
+  },
+  "entities": {
+    "Task": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "dueDate",
+          "priority"
+        ],
+        "form": [
+          "title",
+          "notes",
+          "dueDate",
+          "priority",
+          "repeat"
+        ],
+        "search": [
+          "title",
+          "notes"
+        ],
+        "dateField": "dueDate",
+        "filters": {
+          "dueFrom": {
+            "field": "dueDate",
+            "op": "gte"
+          },
+          "dueTo": {
+            "field": "dueDate",
+            "op": "lte"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "setJobPrice",
+    "label": "Set price",
+    "subject": "Job",
+    "roles": "OFFICE",
+    "when": ["UNASSIGNED", "SCHEDULED", "EN_ROUTE", "IN_PROGRESS", "AWAITING_SIGNOFF", "COMPLETED", "NO_ACCESS", "UNSAFE_CAPPED_OFF"],
+    "input": {"price": {"type": "money", "required": true, "min": 0, "label": "Price"}},
+    "steps": [{"set": {"price": "$input.price"}}],
+    "ui": {"successToast": "Price saved."}
+  }
+]}

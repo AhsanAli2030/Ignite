@@ -111,6 +111,8 @@ app-specific is hand-written.
 bun run app:check  <app>           # validate (file#/json/pointer errors, "did you mean")
 bun run app:create <app>           # gen-projects/<app>: project shell + code + DB + seed + scenarios
 bun run app:gen    <app> [--seed]  # regenerate into it ([gen] files rewritten, prisma db push)
+bun run app:kit-sync [--check]     # the chosen pieces of Studio's kit into runtime/web/site (never edit those by hand)
+bun run app:fit  [--only a,b]      # the gallery under every real look, light and dark, desktop and phone (needs the gallery running)
 bun run app:data   <app>           # the data part only (API, schema, seed — no web): DB pushed + demo data loaded;
                                    #   removes nothing, never resets (Studio's Spec stage proves the seed with it)
 bun run app:autoseed <app>         # demo data from the data model (no AI; composite uniques never repeat)

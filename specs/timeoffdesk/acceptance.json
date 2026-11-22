@@ -1,0 +1,131 @@
+{"actors": {}, "cases": [
+  {
+    "id": "C33",
+    "title": "HR pays an approved claim",
+    "rules": ["R28", "R29", "R33"],
+    "actors": {"m": {"role": "MANAGER"}, "h": {"role": "HR"}},
+    "steps": [
+      {"as": "m", "do": "expenseClaimFlow.approve", "on": "ref:ExpenseClaim:id=seed-expense-claim-3", "save": "c", "check": [{"path": "$c.state", "equals": "APPROVED"}]},
+      {"as": "h", "do": "expenseClaimFlow.markPaid", "on": "ref:ExpenseClaim:id=seed-expense-claim-3", "save": "p", "check": [{"path": "$p.state", "equals": "PAID"}, {"path": "$p.paidOn", "isNull": false}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C2",
+    "title": "Leave over a weekend skips Saturday and Sunday",
+    "rules": ["R2"],
+    "actors": {"e": {"role": "EMPLOYEE"}},
+    "steps": [
+      {"as": "e", "do": "requestLeave", "with": {"leaveType": "ANNUAL", "startDate": "2026-03-06", "endDate": "2026-03-09"}, "save": "r"},
+      {"read": "LeaveRequest", "on": "$r", "as": "e", "save": "row", "check": [{"path": "$row.days", "equals": 2}]},
+      {"as": "e", "do": "leaveRequestFlow.cancel", "on": "$r"}
+    ],
+    "browser": true
+  },
+  {"id": "C3", "title": "Last day before first day is refused", "rules": ["R1"], "actors": {"e": {"role": "EMPLOYEE"}}, "steps": [
+    {"as": "e", "do": "requestLeave", "with": {"leaveType": "ANNUAL", "startDate": "2026-03-10", "endDate": "2026-03-09"}, "expect": "refused"}
+  ]},
+  {"id": "C34", "title": "Marking paid is refused for managers and unapproved claims", "rules": ["R28"], "actors": {"m": {"role": "MANAGER"}, "h": {"role": "HR"}}, "steps": [
+    {"as": "m", "do": "expenseClaimFlow.markPaid", "on": "ref:ExpenseClaim:id=seed-expense-claim-4", "expect": "refused"},
+    {"as": "h", "do": "expenseClaimFlow.markPaid", "on": "ref:ExpenseClaim:id=seed-expense-claim-1", "expect": "refused"},
+    {"read": "ExpenseClaim", "on": "ref:ExpenseClaim:id=seed-expense-claim-4", "as": "h", "save": "a", "check": [
+      {"path": "$a.state", "equals": "APPROVED"},
+      {"path": "$a.paidOn", "isNull": true}
+    ]},
+    {"read": "ExpenseClaim", "on": "ref:ExpenseClaim:id=seed-expense-claim-1", "as": "h", "save": "b", "check": [
+      {"path": "$b.state", "equals": "SUBMITTED"},
+      {"path": "$b.paidOn", "isNull": true}
+    ]}
+  ]},
+  {"id": "C4", "title": "Weekend-only request is refused", "rules": ["R3"], "actors": {"e": {"role": "EMPLOYEE"}}, "steps": [
+    {"as": "e", "do": "requestLeave", "with": {"leaveType": "ANNUAL", "startDate": "2026-03-07", "endDate": "2026-03-08"}, "expect": "refused"}
+  ]},
+  {"id": "C14", "title": "A manager cannot approve their own request", "rules": ["R14"], "actors": {"m": {"role": "MANAGER"}}, "steps": [
+    {"as": "m", "do": "requestLeave", "with": {"leaveType": "ANNUAL", "startDate": "now+{n}d", "endDate": "now+{n}d"}, "save": "req"},
+    {"as": "m", "do": "leaveRequestFlow.approve", "on": "$req", "expect": "refused"},
+    {"read": "LeaveRequest", "on": "$req", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "PENDING"}]}
+  ]},
+  {
+    "id": "C35",
+    "title": "Amira withdraws a submitted claim",
+    "rules": ["R30"],
+    "actors": {"e": {"role": "EMPLOYEE"}},
+    "steps": [
+      {"as": "e", "do": "expenseClaimFlow.withdraw", "on": "ref:ExpenseClaim:id=seed-expense-claim-1", "save": "c", "check": [{"path": "$c.state", "equals": "WITHDRAWN"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C36", "title": "Withdrawing is refused when approved", "rules": ["R30", "R31"], "actors": {"e": {"role": "EMPLOYEE"}}, "steps": [
+    {"as": "e", "do": "expenseClaimFlow.withdraw", "on": "ref:ExpenseClaim:id=seed-expense-claim-4", "expect": "refused"},
+    {"read": "ExpenseClaim", "on": "ref:ExpenseClaim:id=seed-expense-claim-4", "as": "e", "save": "a", "check": [{"path": "$a.state", "equals": "APPROVED"}]}
+  ]},
+  {"id": "C8", "title": "Overlapping leave is refused", "rules": ["R7"], "actors": {"e": {"role": "EMPLOYEE"}}, "steps": [
+    {"as": "e", "do": "requestLeave", "with": {"leaveType": "ANNUAL", "startDate": "2026-03-09", "endDate": "2026-03-13"}, "save": "r"},
+    {"as": "e", "do": "requestLeave", "with": {"leaveType": "ANNUAL", "startDate": "2026-03-12", "endDate": "2026-03-16"}, "expect": "refused"},
+    {"as": "e", "do": "leaveRequestFlow.cancel", "on": "$r"}
+  ]},
+  {
+    "id": "C9",
+    "title": "Cancelled leave does not block new dates",
+    "rules": ["R7", "R30"],
+    "actors": {"e": {"role": "EMPLOYEE"}},
+    "steps": [
+      {"as": "e", "do": "requestLeave", "with": {"leaveType": "ANNUAL", "startDate": "2026-03-09", "endDate": "2026-03-13"}, "save": "r"},
+      {"as": "e", "do": "leaveRequestFlow.cancel", "on": "$r"},
+      {"read": "LeaveRequest", "on": "$r", "as": "e", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]},
+      {"as": "e", "do": "requestLeave", "with": {"leaveType": "ANNUAL", "startDate": "2026-03-12", "endDate": "2026-03-16"}, "save": "n"},
+      {"read": "LeaveRequest", "on": "$n", "as": "e", "save": "nrow", "check": [
+        {"path": "$nrow.days", "equals": 3},
+        {"path": "$nrow.state", "equals": "PENDING"}
+      ]},
+      {"as": "e", "do": "leaveRequestFlow.cancel", "on": "$n"}
+    ],
+    "browser": true
+  },
+  {"id": "C37", "title": "Final states stay final (leave half)", "rules": ["R31"], "actors": {"e": {"role": "EMPLOYEE"}, "m": {"role": "MANAGER"}}, "steps": [
+    {
+      "as": "e",
+      "do": "requestLeave",
+      "with": {"leaveType": "ANNUAL", "startDate": "now+{n}0d", "endDate": "now+{n}4d", "reason": "Final state test {uid}"},
+      "save": "lr"
+    },
+    {"as": "m", "do": "leaveRequestFlow.reject", "on": "$lr", "with": {"note": "Not possible then"}},
+    {"as": "m", "do": "leaveRequestFlow.approve", "on": "$lr", "expect": "refused"},
+    {"read": "LeaveRequest", "on": "$lr", "as": "e", "save": "row", "check": [{"path": "$row.state", "equals": "REJECTED"}]}
+  ]},
+  {"id": "C43", "title": "Leave across New Year is refused", "rules": ["R4"], "actors": {"e": {"role": "EMPLOYEE"}}, "steps": [
+    {
+      "as": "e",
+      "do": "requestLeave",
+      "with": {"leaveType": "ANNUAL", "startDate": "now+42d", "endDate": "now+48d", "reason": "Across new year {uid}"},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C24",
+    "title": "HR sees everyone",
+    "rules": ["R21"],
+    "actors": {"hr": {"role": "HR"}},
+    "steps": [
+      {"list": "LeaveRequest", "query": {}, "as": "hr", "save": "lr", "check": [{"path": "$lr.total", "gte": 4}]},
+      {"list": "ExpenseClaim", "query": {}, "as": "hr", "save": "ec", "check": [{"path": "$ec.total", "gte": 4}]},
+      {"list": "LeaveBalance", "query": {}, "as": "hr", "save": "lb", "check": [{"path": "$lb.total", "gte": 4}]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "Employees see only their own records", "rules": ["R19"], "actors": {"e": {"role": "EMPLOYEE"}}, "steps": [
+    {"read": "ExpenseClaim", "on": "seed-expense-claim-2", "as": "e", "expect": 403}
+  ]},
+  {
+    "id": "C44",
+    "title": "Daniel approves Amira's expense claim",
+    "rules": ["R12", "R13", "R32"],
+    "actors": {"m": {"role": "MANAGER"}},
+    "steps": [
+      {"read": "ExpenseClaim", "on": "seed-expense-claim-1", "as": "m", "save": "c", "check": [{"path": "$c.state", "equals": "SUBMITTED"}]},
+      {"as": "m", "do": "expenseClaimFlow.approve", "on": "$c", "save": "ap"},
+      {"read": "ExpenseClaim", "on": "$c", "as": "m", "save": "after", "check": [{"path": "$after.state", "equals": "APPROVED"}]}
+    ],
+    "browser": true
+  }
+]}

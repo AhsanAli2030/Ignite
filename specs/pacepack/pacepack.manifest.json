@@ -1,0 +1,843 @@
+{
+  "version": 2,
+  "app": {
+    "name": "pacepack",
+    "title": "Pacepack",
+    "description": "I run a social running club. Members share updates and photos, chat, vote on things and see our events.",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5506,
+      "apiPort": 5507
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "MEMBER",
+        "label": "Member",
+        "staff": false,
+        "description": "Posts to the feed, comments, likes, chats, votes and sees events"
+      },
+      {
+        "name": "ORGANISER",
+        "label": "Organiser",
+        "staff": true,
+        "description": "Runs the club: manages groups, leaders, events and polls, and moderates everything"
+      },
+      {
+        "name": "GROUP_LEADER",
+        "label": "Group leader",
+        "staff": true,
+        "description": "Leads one running group: posts announcements and manages that group's runs"
+      }
+    ],
+    "scopes": [
+      {
+        "role": "MEMBER",
+        "principal": "Member",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Membership",
+            "via": "member"
+          },
+          {
+            "entity": "Post",
+            "via": "author"
+          },
+          {
+            "entity": "Story",
+            "via": "author"
+          },
+          {
+            "entity": "Comment",
+            "via": "author"
+          },
+          {
+            "entity": "Reaction",
+            "via": "member"
+          },
+          {
+            "entity": "Poll",
+            "via": "createdBy"
+          },
+          {
+            "entity": "RunSignup",
+            "via": "member"
+          },
+          {
+            "entity": "PollVote",
+            "via": "member"
+          },
+          {
+            "entity": "PollOption",
+            "through": "poll"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "Member",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "string!unique",
+          "avatar": "string?",
+          "bio": "text?",
+          "joinedOn": "date=now"
+        }
+      },
+      {
+        "model": "RunningGroup",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "pace": "string",
+          "description": "text?"
+        }
+      },
+      {
+        "model": "Membership",
+        "label": [
+          "member",
+          "group"
+        ],
+        "fields": {
+          "group": {
+            "relation": "RunningGroup",
+            "onDelete": "Cascade",
+            "inverse": "memberships"
+          },
+          "member": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "memberships"
+          },
+          "isLeader": "boolean=false",
+          "joinedOn": "date=now",
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "inverse": "memberships"
+          }
+        },
+        "unique": [
+          [
+            "group",
+            "member"
+          ]
+        ]
+      },
+      {
+        "model": "Post",
+        "label": [
+          "body"
+        ],
+        "fields": {
+          "author": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "posts"
+          },
+          "body": "text",
+          "photo": "string?",
+          "group": {
+            "relation": "RunningGroup",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "posts"
+          },
+          "postedAt": "datetime=now",
+          "isAnnouncement": "boolean=false"
+        },
+        "system": [
+          "postedAt"
+        ]
+      },
+      {
+        "model": "Story",
+        "label": [
+          "caption"
+        ],
+        "fields": {
+          "author": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "stories"
+          },
+          "photo": "string",
+          "caption": "string?",
+          "postedAt": "datetime=now",
+          "expiresAt": "datetime?"
+        },
+        "system": [
+          "postedAt",
+          "expiresAt"
+        ],
+        "hooks": {
+          "afterWrite": [
+            {
+              "set": {
+                "expiresAt": {
+                  "shift": [
+                    "$row.postedAt",
+                    {
+                      "hours": 24
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "model": "Comment",
+        "label": [
+          "body"
+        ],
+        "fields": {
+          "post": {
+            "relation": "Post",
+            "onDelete": "Cascade",
+            "inverse": "comments"
+          },
+          "author": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "comments"
+          },
+          "body": "string",
+          "postedAt": "datetime=now"
+        },
+        "system": [
+          "postedAt"
+        ]
+      },
+      {
+        "model": "Reaction",
+        "label": [
+          "emoji"
+        ],
+        "fields": {
+          "post": {
+            "relation": "Post",
+            "onDelete": "Cascade",
+            "inverse": "reactions"
+          },
+          "member": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "reactions"
+          },
+          "emoji": "string",
+          "reactedAt": "datetime=now"
+        },
+        "system": [
+          "reactedAt"
+        ],
+        "unique": [
+          [
+            "post",
+            "member"
+          ]
+        ]
+      },
+      {
+        "model": "Poll",
+        "label": [
+          "question"
+        ],
+        "fields": {
+          "question": "string",
+          "createdBy": {
+            "relation": "Member",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "polls"
+          },
+          "group": {
+            "relation": "RunningGroup",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "polls"
+          },
+          "closesAt": "datetime?",
+          "closedAt": "datetime?"
+        },
+        "system": [
+          "closedAt"
+        ]
+      },
+      {
+        "model": "Run",
+        "label": [
+          "title"
+        ],
+        "fields": {
+          "title": "string",
+          "group": {
+            "relation": "RunningGroup",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "runs"
+          },
+          "startsAt": "datetime",
+          "meetingPoint": "string",
+          "distanceKm": "int?",
+          "kind": {
+            "values": [
+              "RUN",
+              "SOCIAL"
+            ],
+            "default": "RUN"
+          },
+          "capacity": "int?",
+          "confirmedCount": "int=0",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?"
+        },
+        "system": [
+          "completedAt",
+          "cancelledAt",
+          "confirmedCount"
+        ]
+      },
+      {
+        "model": "PollOption",
+        "label": [
+          "label"
+        ],
+        "fields": {
+          "poll": {
+            "relation": "Poll",
+            "onDelete": "Cascade",
+            "inverse": "options"
+          },
+          "label": "string",
+          "sortOrder": "int?"
+        }
+      },
+      {
+        "model": "RunSignup",
+        "label": [
+          "member",
+          "run"
+        ],
+        "fields": {
+          "run": {
+            "relation": "Run",
+            "onDelete": "Cascade",
+            "inverse": "signups"
+          },
+          "member": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "signups"
+          },
+          "user": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true
+          },
+          "joinedAt": "datetime=now",
+          "holdsSpot": "boolean=false",
+          "leftAt": "datetime?"
+        },
+        "system": [
+          "joinedAt",
+          "holdsSpot",
+          "leftAt"
+        ],
+        "unique": [
+          [
+            "run",
+            "member"
+          ]
+        ]
+      },
+      {
+        "model": "PollVote",
+        "label": [
+          "option"
+        ],
+        "fields": {
+          "poll": {
+            "relation": "Poll",
+            "onDelete": "Cascade",
+            "inverse": "votes"
+          },
+          "option": {
+            "relation": "PollOption",
+            "onDelete": "Cascade",
+            "inverse": "votes"
+          },
+          "member": {
+            "relation": "Member",
+            "onDelete": "Cascade",
+            "inverse": "votes"
+          },
+          "votedAt": "datetime=now"
+        },
+        "system": [
+          "votedAt"
+        ],
+        "unique": [
+          [
+            "poll",
+            "member"
+          ]
+        ]
+      }
+    ],
+    "chat": {
+      "records": [
+        {
+          "entity": "RunningGroup",
+          "members": [
+            "$row.memberships.member.user"
+          ],
+          "staff": "ORGANISER|ADMIN"
+        }
+      ],
+      "files": true
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "bold-tech",
+      "font": "figtree",
+      "mode": "dark",
+      "radius": "xl"
+    },
+    "brand": {
+      "name": "Pacepack",
+      "tagline": "Run together. Post, vote, show up.",
+      "logoIcon": "Footprints"
+    },
+    "design": {
+      "colors": {
+        "background": "#F7F2EA",
+        "foreground": "#0B1F3A",
+        "primary": "#C44700",
+        "primaryForeground": "#FFFFFF",
+        "card": "#FFFFFF",
+        "muted": "#EDE5D8",
+        "mutedForeground": "#4A5A72",
+        "accent": "#C44700",
+        "border": "#D9CEBC",
+        "dark": {
+          "background": "#08172C",
+          "foreground": "#F6F1E9",
+          "primary": "#FF6A13",
+          "primaryForeground": "#0B1F3A",
+          "card": "#102849",
+          "muted": "#17335C",
+          "mutedForeground": "#B7C3D8",
+          "accent": "#FF6A13",
+          "border": "#28456F"
+        }
+      },
+      "typography": {
+        "heading": "young-serif",
+        "body": "figtree",
+        "headingWeight": 400,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper",
+        "scale": "large"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "pill",
+        "shadows": "deep",
+        "radius": "xl"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "centered",
+        "logo": "wordmark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "dark"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "bibTag": "inline-flex items-center gap-2 rounded-xl bg-primary text-primary-foreground font-extrabold uppercase tracking-widest text-[11px] px-3 py-1.5",
+        "splitTime": "font-extrabold tabular-nums tracking-tight text-primary",
+        "paceChip": "inline-flex items-center rounded-full bg-primary/15 text-primary font-bold text-xs px-3 py-1",
+        "leadTile": "rounded-[32px] bg-primary text-primary-foreground p-8 shadow-[0_30px_60px_-20px_rgba(0,0,0,0.55),0_12px_24px_-12px_rgba(0,0,0,0.4)]",
+        "floatTile": "rounded-[28px] bg-card border border-border p-6 shadow-[0_24px_48px_-18px_rgba(0,0,0,0.5),0_8px_16px_-8px_rgba(0,0,0,0.3)]",
+        "laneRow": "flex items-baseline gap-4 border-b border-border py-3",
+        "finishRule": "border-t-4 border-dotted border-primary/60 pt-4",
+        "bibHeadline": "text-display leading-[0.95] text-foreground",
+        "paceDeck": "text-lg text-muted-foreground",
+        "startPill": "rounded-full bg-primary text-primary-foreground font-extrabold uppercase tracking-wider px-6 py-2.5 hover:bg-foreground hover:text-background",
+        "ghostStride": "rounded-full border-2 border-primary text-primary font-extrabold uppercase tracking-wider text-xs px-5 py-2.5 hover:bg-primary hover:text-primary-foreground",
+        "feedStack": "flex flex-col gap-6",
+        "washNote": "rounded-2xl bg-primary/10 text-primary font-semibold px-4 py-3",
+        "mastLink": "text-xs font-extrabold uppercase tracking-widest text-muted-foreground hover:text-primary"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "text-display text-foreground",
+            "eyebrow": "font-extrabold uppercase tracking-widest text-xs text-primary"
+          }
+        },
+        "card": {
+          "variant": "poster",
+          "parts": {
+            "root": "rounded-[28px] border border-border bg-card shadow-[0_24px_48px_-18px_rgba(0,0,0,0.5)]",
+            "title": "text-foreground hover:text-primary",
+            "meta": "font-bold uppercase tracking-wider text-xs text-muted-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "root": "font-extrabold uppercase tracking-widest text-[11px]"
+          }
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "head": "font-extrabold uppercase tracking-wider text-xs text-muted-foreground",
+            "row": "border-b border-border"
+          }
+        },
+        "tabs": {
+          "variant": "underline",
+          "parts": {
+            "tab": "font-extrabold uppercase tracking-widest text-xs"
+          }
+        },
+        "calendar": {
+          "variant": "split",
+          "parts": {
+            "header": "font-extrabold text-foreground",
+            "day": "rounded-full hover:bg-primary/15 data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground",
+            "today": "text-primary font-extrabold"
+          }
+        },
+        "gallery": {
+          "variant": "carousel",
+          "parts": {
+            "image": "rounded-[28px] shadow-[0_24px_48px_-18px_rgba(0,0,0,0.5)]",
+            "caption": "font-semibold text-foreground"
+          }
+        },
+        "schedule": {
+          "variant": "grid",
+          "parts": {
+            "event": "rounded-2xl bg-primary/15 text-foreground border-l-4 border-primary",
+            "weekday": "font-extrabold uppercase tracking-wider text-xs text-muted-foreground"
+          }
+        },
+        "thread": {
+          "variant": "lines",
+          "parts": {
+            "bubble": "text-foreground",
+            "face": "ring-2 ring-primary"
+          }
+        },
+        "chart": {
+          "variant": "kpi",
+          "parts": {
+            "root": "rounded-[28px] bg-card border border-border shadow-[0_24px_48px_-18px_rgba(0,0,0,0.5)]",
+            "total": "text-display text-primary"
+          }
+        },
+        "figures": {
+          "variant": "lead",
+          "parts": {
+            "value": "text-display text-primary",
+            "label": "font-bold uppercase tracking-wider text-xs text-muted-foreground"
+          }
+        },
+        "brand": {
+          "variant": "name",
+          "parts": {
+            "wordmark": "text-foreground tracking-tight"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "font-extrabold uppercase tracking-widest text-xs text-muted-foreground hover:text-primary"
+          }
+        },
+        "accountMenu": {
+          "variant": "button",
+          "face": "circle",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "link": "font-extrabold uppercase tracking-widest text-foreground hover:text-primary"
+          }
+        },
+        "chat": {
+          "variant": "split",
+          "parts": {
+            "bubble": "rounded-3xl bg-muted text-foreground",
+            "unread": "bg-primary text-primary-foreground",
+            "conversation": "rounded-2xl hover:bg-primary/10"
+          }
+        },
+        "board": {
+          "variant": "lanes",
+          "parts": {
+            "card": "rounded-2xl bg-card border border-border shadow-[0_14px_28px_-14px_rgba(0,0,0,0.5)]",
+            "columnTitle": "font-extrabold uppercase tracking-wider text-xs text-primary"
+          }
+        },
+        "gantt": {
+          "variant": "table",
+          "parts": {
+            "bar": "rounded-full bg-primary text-primary-foreground",
+            "today": "bg-primary/60"
+          }
+        },
+        "notificationCenter": {
+          "variant": "split",
+          "parts": {
+            "item": "rounded-2xl hover:bg-primary/10",
+            "unreadDot": "bg-primary",
+            "groupLabel": "font-extrabold uppercase tracking-widest text-xs text-primary"
+          }
+        },
+        "headerBar": {
+          "variant": "sticky",
+          "parts": {
+            "root": "bg-background text-foreground border-b border-border"
+          }
+        },
+        "sideBar": {
+          "variant": "open",
+          "parts": {
+            "root": "bg-card text-foreground"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-[1280px] mx-auto px-6 md:px-12 py-8",
+        "narrow": "max-w-2xl mx-auto px-6 py-8"
+      },
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "views": {
+      "paceBib": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 14,
+              "y": 20,
+              "width": 68,
+              "height": 52,
+              "rx": 10,
+              "fill": "primary",
+              "stroke": "foreground",
+              "strokeWidth": 2,
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 22,
+              "cy": 28,
+              "r": 3,
+              "fill": "background"
+            },
+            {
+              "kind": "circle",
+              "cx": 74,
+              "cy": 28,
+              "r": 3,
+              "fill": "background"
+            },
+            {
+              "kind": "line",
+              "x1": 28,
+              "y1": 50,
+              "x2": 68,
+              "y2": 50,
+              "stroke": "primary-foreground",
+              "strokeWidth": 6,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 34,
+              "y1": 62,
+              "x2": 62,
+              "y2": 62,
+              "stroke": "primary-foreground",
+              "strokeWidth": 2,
+              "strokeDasharray": "3 4",
+              "round": true
+            }
+          ]
+        }
+      ],
+      "routeLine": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "path",
+              "d": "M8 70 C 24 20, 40 90, 56 44 S 82 30, 88 22",
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 4,
+              "strokeDasharray": "2 8",
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 8,
+              "cy": 70,
+              "r": 5,
+              "fill": "foreground"
+            },
+            {
+              "kind": "circle",
+              "cx": 88,
+              "cy": 22,
+              "r": 6,
+              "fill": "primary",
+              "stroke": "foreground",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 56,
+              "y1": 52,
+              "x2": 56,
+              "y2": 60,
+              "stroke": "foreground",
+              "strokeWidth": 2,
+              "round": true
+            }
+          ]
+        }
+      ],
+      "bibTag": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "rect",
+              "x": 12,
+              "y": 22,
+              "width": 72,
+              "height": 52,
+              "rx": 14,
+              "fill": "primary"
+            },
+            {
+              "kind": "circle",
+              "cx": 24,
+              "cy": 32,
+              "r": 3,
+              "fill": "background"
+            },
+            {
+              "kind": "circle",
+              "cx": 72,
+              "cy": 32,
+              "r": 3,
+              "fill": "background"
+            },
+            {
+              "kind": "line",
+              "x1": 28,
+              "y1": 54,
+              "x2": 68,
+              "y2": 54,
+              "stroke": "primary-foreground",
+              "strokeWidth": 6,
+              "round": true
+            }
+          ]
+        }
+      ],
+      "paceLanes": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "line",
+              "x1": 6,
+              "y1": 30,
+              "x2": 90,
+              "y2": 30,
+              "stroke": "border",
+              "strokeWidth": 2,
+              "strokeDasharray": "2 6",
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 6,
+              "y1": 48,
+              "x2": 90,
+              "y2": 48,
+              "stroke": "border",
+              "strokeWidth": 2,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 6,
+              "y1": 66,
+              "x2": 90,
+              "y2": 66,
+              "stroke": "border",
+              "strokeWidth": 2,
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 62,
+              "cy": 48,
+              "r": 8,
+              "fill": "primary"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

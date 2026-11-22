@@ -12,31 +12,38 @@
  * Exit 0: written, compiled, built, visited. 2: still failing, or a cost limit.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { cleanReason, siteBriefSchema, type PlanPage, type StopKind, type PlanSection, type SiteLook, type SitePageState, type SitePlan, type SiteSectionState } from 'studio-shared';
+import { cleanReason, modelRefs, sceneRefs, siteBriefSchema, type SiteBrief, type PlanPage, type StopKind, type PlanSection, type SiteLook, type SitePageState, type SitePlan, type SiteSectionState } from 'studio-shared';
 import { abort, costStopped, def, reply, run, setMaxCost, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
-import { effort, model, modelProblem } from '../models.ts';
+import { effort, model, modelLabel, modelProblem } from '../models.ts';
 import { stopIn, writeStop } from '../stop.ts';
-import { KIT_DIR, arg, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, sectionIdsOf, siteDir, specDir, writeAtomic } from './common.ts';
+import { KIT_DIR, arg, kitDoc, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, sectionIdsOf, siteDir, specDir, writeAtomic } from './common.ts';
+import { readModels } from './model-source.ts';
+import { readPictures } from './picture-source.ts';
+import { readVideos } from './video-source.ts';
+import { BELONGS_AT, judgeBlock } from './block-judge.ts';
+import { blockSectionSource } from './block-source.ts';
 import { loadCheckContext } from './checker.ts';
-import { designRules, familyOf, readFullDirection } from './seed.ts';
+import { designRules, familyOf, fingerprintOf, readFullDirection } from './seed.ts';
 import { SiteFiles } from './files.ts';
 import { STUB_MARK, componentName, footerStubSource, headerStubSource, sectionFile, sectionStubSource } from './generate.ts';
+import { shaderRules } from './industry.ts';
 import { Inspector, sendForm, type Issue, type Mode } from './inspector.ts';
 import { LiveTypes } from './live-types.ts';
-import { scaffold } from './scaffold.ts';
+import { commit, prepare, promote, WAIT_MS, type Prepared } from './library-save.ts';
+import { addPageRoutes, scaffold, syncModels, syncPictures, syncVideos } from './scaffold.ts';
+import { checkOptions } from './style.ts';
 import { buildTail, nextBuild, tsc, type TscError } from './typecheck.ts';
 
 const MAX_WRITERS = 8;
 /** A writer's tries: after these, the final pass takes over. */
 const MAX_TRIES = 3;
 
-const kitDoc = () => readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8');
 const hash = (v: unknown) => createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 
 const pageEvent = (p: { path: string; title: string }, state: SitePageState, extra: { by?: string; error?: string; reason?: string } = {}) => emit({ type: 'site.page', path: p.path, title: p.title, state, ...extra });
@@ -47,8 +54,10 @@ type Part = {
   /** Where to look at it on the running site. */
   at: string; target: string;
   stub: string; ask: string;
+  /** The clips, models and depth pictures it shows (`video:hero`): it waits for them in the one run. */
+  media?: string[];
 };
-type Ctx = { slug: string; plan: SitePlan; look: SiteLook; files: SiteFiles; inspector: Inspector; rounds: number; dir: string };
+type Ctx = { slug: string; plan: SitePlan; look: SiteLook; brief: SiteBrief; files: SiteFiles; inspector: Inspector; rounds: number; dir: string; judged: { id: string; score: number; why: string }[] };
 
 const partEvent = (t: Part, state: SiteSectionState, error?: string) => emit({ type: 'site.section', page: t.page, id: t.id, title: t.title, state, ...(error ? { error: error.slice(0, 200) } : {}) });
 
@@ -60,7 +69,7 @@ function systemPrompt(ctx: Ctx, config: string): string {
   const { language, ...look } = ctx.look;
   return [
     prompt('build-section.md'),
-    `# The kit\n${kitDoc()}`,
+    `# The kit\n${kitDoc(ctx.brief)}`,
     `<look>\n${JSON.stringify(look, null, 1)}\n</look>`,
     `<design_language>\n${language || 'Not written down: follow the design direction, and keep to one treatment of headings, labels and rules.'}\n</design_language>`,
     direction ? `<design_direction>\n${direction.lines.map((l) => `- ${l}`).join('\n')}\n</design_direction>` : '',
@@ -78,12 +87,13 @@ function sectionPart(p: PlanPage, s: PlanSection, i: number, header = ''): Part 
     `Write the section "${s.id}" of the page ${p.title} (${p.path}). The file exports \`${name}\`.`,
     i === 0 ? `It is first on the page: its heading is the page's one <h1>.${header ? ` The header above it: ${header}` : ''}` : 'It is not first on the page: its heading is an <h2>.',
     `The section before it: ${near(p.sections[i - 1])}. After it: ${near(p.sections[i + 1])}.`,
-    `<section>\n${JSON.stringify(s, null, 1)}\n</section>`,
+    `<section>\n${JSON.stringify((({ block: _block, ...plain }) => plain)(s), null, 1)}\n</section>`,
   ].join('\n\n');
   return {
     page: p.path, id: s.id, title: s.heading.slice(0, 70) || s.kind, file: sectionFile(p.key, s.id), component: name, ask,
     signature: hash(s),
     at: p.path, target: s.id, stub: sectionStubSource(s),
+    media: [...s.media.filter((m) => /^(video|model|scene):/.test(m)), ...modelRefs(s), ...sceneRefs(s)],
   };
 }
 
@@ -179,6 +189,64 @@ async function writeAll(ctx: Ctx, todo: Part[], system: string, saved: (t: Part)
   if (failed) throw failed.reason;
 }
 
+/* ---------- ready-made sections: drawn at once, proved on this site, and any that don't fit go to a writer ---------- */
+
+const blocksOn = () => process.env.STUDIO_KIT_BLOCKS === 'on';
+const replacedFile = (dir: string) => path.join(dir, '.studio', 'blocks-replaced.json');
+type Replaced = Record<string, { by: 'measure' | 'judge'; why: string }>;
+function readReplaced(dir: string): Replaced {
+  try { return JSON.parse(readFileSync(replacedFile(dir), 'utf8')); } catch { return {}; }
+}
+
+/** What the measurements say of this site's blocks: the ones that fail, and why. */
+async function measureBlocks(ctx: Ctx, drawn: Part[]): Promise<{ part: Part; why: string }[]> {
+  const out: { part: Part; why: string }[] = [];
+  await Promise.all([...new Set(drawn.map((t) => t.page))].map(async (page) => {
+    const mine = drawn.filter((t) => t.page === page);
+    const found = await ctx.inspector.fit(page, mine.map((t) => t.id));
+    for (const t of mine) {
+      const misfits = found.get(t.id) ?? [];
+      if (misfits.length) out.push({ part: t, why: misfits.slice(0, 3).map((m) => m.what).join('; ') });
+    }
+  }));
+  return out;
+}
+
+/** What an eye says, once a block's neighbours exist: the ones that don't read as part of this site. */
+async function judgeBlocks(ctx: Ctx, drawn: Part[]): Promise<{ part: Part; why: string; score: number }[]> {
+  const out: { part: Part; why: string; score: number }[] = [];
+  const scores: { part: Part; shot: Buffer }[] = [];
+  for (const page of new Set(drawn.map((t) => t.page))) {
+    const mine = drawn.filter((t) => t.page === page);
+    const shots = await ctx.inspector.sectionInContext(page, mine.map((t) => t.id));
+    for (const t of mine) { const shot = shots.get(t.id); if (shot) scores.push({ part: t, shot }); }
+  }
+  const queue = [...scores];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      const v = await judgeBlock(job.part.id, job.shot, ctx.look);
+      if (v) ctx.judged.push({ id: `${job.part.page}#${job.part.id}`, score: v.score, why: v.why });
+      if (v && v.score < BELONGS_AT) out.push({ part: job.part, why: v.why, score: v.score });
+    }
+  }));
+  return out;
+}
+
+/** Hands blocks that don't fit to writers, like any other section. */
+async function replaceBlocks(ctx: Ctx, failed: { part: Part; why: string }[], by: 'measure' | 'judge', system: string, saved: (t: Part) => void) {
+  if (!failed.length) return;
+  const replaced = readReplaced(ctx.files.dir);
+  for (const { part, why } of failed) {
+    log(`block ${part.page} ${part.id} replaced (${by}): ${why}`);
+    replaced[partKey(part)] = { by, why };
+    writeFileSync(path.join(ctx.files.dir, part.file), part.stub);
+    partEvent(part, 'queued');
+  }
+  writeAtomic(replacedFile(ctx.files.dir), JSON.stringify(replaced, null, 1));
+  emit({ type: 'note', text: `${failed.length} ready-made section${failed.length === 1 ? '' : 's'} didn't fit this site: ${failed.length === 1 ? 'a writer takes it' : 'writers take them'} instead` });
+  await writeAll(ctx, failed.map((f) => f.part), system, saved);
+}
+
 /* ---------- fixers ---------- */
 
 /** A website fixer's optional word on why it could not finish: what the site's owner reads on the Build page. */
@@ -209,14 +277,16 @@ function fixerTools(ctx: Ctx, onDone: (stuck?: string) => void): AnyTool[] {
 async function fix(ctx: Ctx, id: string, problems: string, focus: string[]): Promise<string | undefined> {
   let finished = false;
   let why: string | undefined;
+  emit({ type: 'build.agent', id: `fix-${id}`, label: 'Fixer', model: modelLabel(model('FIX')), state: 'working', text: problems.split('\n')[0].slice(0, 120) });
   const agent: Agent = {
     name: `fixer ${id}`, model: model('FIX'), effort: effort('GENERATE'), maxTurns: 24,
-    system: `${prompt('build-fix.md')}\n\n# The kit\n${kitDoc()}`,
+    system: `${prompt('build-fix.md')}\n\n# The kit\n${kitDoc(ctx.brief)}`,
     tools: fixerTools(ctx, (stuck) => { finished = true; why = cleanReason(stuck); }),
   };
   const sources = focus.map((rel) => { const t = ctx.files.read(rel); return t === null ? '' : `--- ${rel}\n${t}`; }).filter(Boolean).join('\n\n');
   await run(agent, `<problems>\n${problems}\n</problems>\n\n<files>\n${sources}\n</files>\n\nAll the files you can write: ${ctx.files.list().join(', ')}\n\nFix these, then call done.`, id);
   if (!finished && !costStopped()) await run(agent, 'You stopped before done. Fix what remains and call done.', `${id}-2`);
+  emit({ type: 'build.agent', id: `fix-${id}`, label: 'Fixer', model: modelLabel(model('FIX')), state: finished ? 'done' : 'failed', text: finished ? 'Fixed' : 'Left to the next round' });
   return why;
 }
 
@@ -235,13 +305,15 @@ const relOf = (dir: string, file: string) => (path.isAbsolute(file) ? path.relat
 /* ---------- the final pass: everything at once, then only what failed ---------- */
 
 /** The compiler's word on the site's own code. Next writes its route types as it builds, so its folder doesn't count. */
-async function typesOnce(ctx: Ctx): Promise<{ ok: boolean; errors: TscError[]; raw: string }> {
+async function typesOnce(ctx: Ctx): Promise<{ ok: boolean; errors: TscError[]; raw: string; timedOut: boolean }> {
   const r = await tsc(ctx.files.dir);
+  // no verdict yet: finalPass reports the gate once it has the production build's answer
+  if (r.timedOut) return { ok: false, errors: [], raw: r.raw, timedOut: true };
   const errors = r.errors.filter((e) => !relOf(ctx.files.dir, e.file).startsWith('.next'));
   const ok = r.ok || (r.errors.length > 0 && !errors.length);
   const byFile = new Set(errors.map((e) => relOf(ctx.files.dir, e.file)));
   emit({ type: 'site.gate', gate: 'types', ok, errors: ok ? 0 : errors.length || 1, ...(ok ? {} : { detail: [...byFile].slice(0, 3).map((f) => `${f.replace(/^src\//, '')}: ${errors.find((e) => relOf(ctx.files.dir, e.file) === f)!.message.slice(0, 120)}`).join('; ') || buildTail(r.raw, 4) }) });
-  return { ok, errors, raw: r.raw };
+  return { ok, errors, raw: r.raw, timedOut: false };
 }
 
 async function bundleOnce(ctx: Ctx): Promise<{ ok: boolean; tail: string }> {
@@ -264,10 +336,21 @@ async function visitPages(ctx: Ctx, pages: PlanPage[]): Promise<Issue[]> {
     emit({ type: 'site.page', path: p.path, title: p.title, state: wrong ? 'failed' : 'visited', ...(wrong ? { error: wrong.what.slice(0, 140) } : {}), shot: `/studio/jobs/${job}/shots/page-${p.key}-desktop.png`, mobileShot: `/studio/jobs/${job}/shots/page-${p.key}-mobile.png` });
     return found;
   }));
-  return all.flat();
+  // words against the pixels behind them: photographs of each section, so two pages at a time
+  const queue = [...pages];
+  const legible = await Promise.all(Array.from({ length: 2 }, async () => {
+    const found: Issue[] = [];
+    for (let p = queue.shift(); p; p = queue.shift()) found.push(...await ctx.inspector.legibility(p).catch((e: Error) => { log(`legibility ${p!.path}: ${e.message.split('\n')[0]}`); return []; }));
+    return found;
+  }));
+  return [...all.flat(), ...legible.flat()];
 }
 
-async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fixRounds: number }> {
+type Quality = { found: number; left: number; byRule: Record<string, number>; polished: boolean; undone: boolean };
+
+const byRule = (issues: Issue[]) => { const out: Record<string, number> = {}; for (const i of issues) out[i.rule ?? '?'] = (out[i.rule ?? '?'] ?? 0) + 1; return out; };
+
+async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fixRounds: number; quality: Quality }> {
   emit({ type: 'phase', phase: 'check', label: 'Final checks' });
   const { plan, files, inspector } = ctx;
   if (!(await inspector.siteUp(90_000))) throw new Stop('The site didn’t start.', {}, 'start');
@@ -282,20 +365,38 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
   // kept until a fixer gives another, and only goes when the page has nothing left failing (below), never because a fixer was silent
   const reasons = new Map<string, string>();
   const about = (path_: string | undefined) => (why?: string) => { if (path_ && why) reasons.set(path_, why); };
+  // what a reader would notice: one polish round once everything else passes, undone if it breaks anything
+  let polish = new Map<string, Issue>();
+  let polished = false;
+  let undone = false;
+  let foundFirst: Issue[] | null = null;
+  let beforePolish: Map<string, string> | null = null;
+  // set by an undo: the files are back to the ones that just passed the compiler
+  let typesKnownGood = false;
   const pageOfForm = (key: string) => plan.pages.find((p) => p.sections.some((s) => s.copy.form === key))?.path ?? '/';
 
   for (let round = 0; ; round++) {
     const stubs = parts.filter((t) => isStub(files, t));
-    const [types, bundle, visits, sent] = await Promise.all([
-      codeChanged ? typesOnce(ctx) : Promise.resolve({ ok: true, errors: [] as TscError[], raw: '' }),
+    const [compiled, bundle, visits, sent] = await Promise.all([
+      codeChanged && !typesKnownGood ? typesOnce(ctx) : Promise.resolve({ ok: true, errors: [] as TscError[], raw: '', timedOut: false }),
       codeChanged ? bundleOnce(ctx) : Promise.resolve({ ok: true, tail: '' }),
       visitPages(ctx, visitPending),
       Promise.all(formsPending.map((f) => sendForm(inspector.base, files.dir, f, pageOfForm(f.key)))),
     ]);
+    typesKnownGood = false;
+    // the compiler never finished, which says nothing about the code; the production build compiles the same types
+    const types = compiled.timedOut && bundle.ok ? { ...compiled, ok: true } : compiled;
+    if (compiled.timedOut) {
+      log(`types timed out twice; ${bundle.ok ? 'the production build passed, so they stand' : 'the production build failed too'}`);
+      emit({ type: 'site.gate', gate: 'types', ok: bundle.ok, errors: bundle.ok ? 0 : 1, detail: bundle.ok ? 'The separate check ran out of time; the production build compiled the types' : 'The separate check ran out of time' });
+    }
     // a fresh visit replaces what that page said last time
     const visited = new Set(visitPending.map((p) => p.path));
     warnings = new Map([...warnings].filter(([, i]) => !visited.has(i.page)));
     for (const i of visits) if (i.level === 'warn') warnings.set(`${i.page}:${i.what}`, i);
+    polish = new Map([...polish].filter(([, i]) => !visited.has(i.page)));
+    for (const i of visits) if (i.level === 'quality') polish.set(`${i.page}:${i.what}`, i);
+    foundFirst ??= [...polish.values()];
     const pageErrors = visits.filter((i) => i.level === 'error');
     emit({ type: 'site.gate', gate: 'pages', ok: !pageErrors.length, errors: pageErrors.length, detail: pageErrors.length ? pageErrors.slice(0, 2).map((i) => `${i.page}: ${i.what}`).join('; ').slice(0, 300) : `${totalVisits} visits on ${ctx.look.palette.dark ? 'desktop, phone and dark' : 'desktop and phone'}: no errors, nothing wider than the screen` });
     const formErrors = sent.flat();
@@ -305,7 +406,40 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
     for (const at of [...reasons.keys()]) if (!failing.has(at)) reasons.delete(at);   // a page that passes has no reason left
 
     const clean = types.ok && bundle.ok && !left.length && !stubs.length;
-    if (clean) break;
+    // polish may never cost a site that passed: if it broke anything, the files go back to how they were
+    if (beforePolish && !clean) {
+      for (const [rel, text] of beforePolish) if (files.read(rel) !== text) writeFileSync(path.join(files.dir, rel), text);
+      for (const rel of files.list()) if (!beforePolish.has(rel)) rmSync(path.join(files.dir, rel), { force: true });
+      log(`polish undone: ${[...(types.ok ? [] : ['types']), ...(bundle.ok ? [] : ['the production build']), ...left.slice(0, 2).map((i) => i.what)].join('; ').slice(0, 300)}`);
+      emit({ type: 'note', text: 'The polish broke something, so it was undone' });
+      beforePolish = null;
+      undone = true;
+      codeChanged = true;
+      typesKnownGood = true;
+      visitPending = plan.pages;
+      continue;
+    }
+    beforePolish = null;
+    if (clean && (polished || !polish.size || costStopped())) break;
+    if (clean) {
+      polished = true;
+      const own = [...polish.values()];
+      beforePolish = new Map(files.list().flatMap((rel) => { const text = files.read(rel); return text === null ? [] : [[rel, text] as [string, string]]; }));
+      emit({ type: 'note', text: `Polishing what a reader would notice: ${own.length} thing${own.length === 1 ? '' : 's'}` });
+      const pages = plan.pages.filter((p) => own.some((i) => i.page === p.path));
+      const settled = await Promise.allSettled(pages.map((p) => {
+        const mine = own.filter((i) => i.page === p.path);
+        const focus = [pageFile(p.path), ...files.list().filter((f) => f.startsWith(`src/sections/${p.key}/`))];
+        return fix(ctx, `polish-${p.key}`, mine.map((i) => `${i.page}: ${i.what}`).join('\n'), focus.slice(0, 14));
+      }));
+      const crash = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (crash && abort.signal.aborted) throw crash.reason;
+      if (crash) log(`a polisher stopped: ${(crash.reason as Error).message}`);
+      codeChanged = true;
+      visitPending = pages;
+      formsPending = [];
+      continue;
+    }
     if (round >= ctx.rounds || costStopped()) {
       if (stubs.length) {
         const message = `${stubs.map((t) => `${t.page === 'chrome' ? '' : `${t.page} → `}${t.id}`).join(', ')} still ${stubs.length === 1 ? 'shows a skeleton' : 'show skeletons'}: ${stubs.length === 1 ? 'its writer' : 'their writers'} didn’t finish.`;
@@ -315,7 +449,7 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
         if (p) pageEvent(p, 'failed', { error: message.slice(0, 140), ...(reason ? { reason } : {}) });
         throw new Stop(message, p ? { page: p.path, ...(reason ? { reason } : {}) } : {});
       }
-      if (!types.ok) throw new Stop(`The code still has ${types.errors.length || 1} type error${types.errors.length === 1 ? '' : 's'}: ${types.errors.slice(0, 2).map((e) => `${e.file}: ${e.message}`).join('; ').slice(0, 400)}`);
+      if (!types.ok && !types.timedOut) throw new Stop(`The code still has ${types.errors.length || 1} type error${types.errors.length === 1 ? '' : 's'}: ${types.errors.slice(0, 2).map((e) => `${e.file}: ${e.message}`).join('; ').slice(0, 400)}`);
       if (!bundle.ok) throw new Stop(`The production build fails: ${bundle.tail.slice(0, 500)}`);
       break; // it runs: worth seeing, with what is left to look at listed
     }
@@ -330,7 +464,7 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
       if (p) pageEvent(p, 'fixing', { by: 'Fixer', error: `${t.id} isn't written yet` });
       jobs.push(fix(ctx, `stub-${t.id}-${round}`, `${t.file} is still a skeleton: its writer didn't finish. Write it with put_file, exporting \`${t.component}\`, following this exactly, on this design:\n\n${t.ask}\n\n<design>\n${JSON.stringify(ctx.look)}\n</design>`, [t.file]).then(about(p?.path)));
     }
-    if (!types.ok) {
+    if (!types.ok && !types.timedOut) {
       const byFile = new Map<string, TscError[]>();
       for (const e of types.errors) { const f = relOf(files.dir, e.file); byFile.set(f, [...(byFile.get(f) ?? []), e]); }
       const groups = [...byFile.entries()];
@@ -366,7 +500,8 @@ async function finalPass(ctx: Ctx, parts: Part[]): Promise<{ gaps: string[]; fix
   }
   // whatever the fixers touched reads as finished now
   for (const t of parts) if (!isStub(files, t)) partEvent(t, 'ready');
-  return { gaps: [...left, ...warnings.values()].map((i) => `${i.page}: ${i.what}`.slice(0, 160)).slice(0, 8), fixRounds };
+  const first = foundFirst ?? [];
+  return { gaps: [...left, ...warnings.values()].map((i) => `${i.page}: ${i.what}`.slice(0, 160)).slice(0, 8), fixRounds, quality: { found: first.length, left: polish.size, byRule: byRule(first), polished, undone } };
 }
 
 /* ---------- main ---------- */
@@ -380,9 +515,14 @@ async function main() {
   setMaxCost(Number(arg('max-cost') ?? 8));
   const problem = authProblem() ?? modelProblem(['BUILD', 'FIX'], ['GENERATE']);
   if (problem) { emit({ type: 'error', message: problem, phase: 'scaffold' }); process.exit(1); }
+  const followDir = arg('follow');
+  if (followDir) return follow(slug, dir, webPort, followDir);
   const plan = readPlan(slug);
   const look = readLook(slug);
   if (!plan || !look) { emit({ type: 'error', message: 'This site has no plan or look to build from.', phase: 'scaffold' }); process.exit(1); }
+  // a plan a one run left unfinished has pages with no words: it is planned again, never built half-empty
+  const empty = plan.pages.filter((p) => !p.sections.length);
+  if (empty.length) { emit({ type: 'error', message: `The plan didn't finish: ${empty.map((p) => p.title).join(', ')} ${empty.length === 1 ? 'has' : 'have'} no words yet. Run the plan again.`, phase: 'scaffold' }); process.exit(1); }
   const assets = readAssets(slug);
   const brief = siteBriefSchema.parse(JSON.parse(readFileSync(path.join(dir, 'brief.json'), 'utf8')));
 
@@ -393,11 +533,11 @@ async function main() {
 
   // what the site's design family refuses is refused here too: writers and fixers alike are told what to do instead
   // a fixer that rewrites a route has to keep every section's wrapper too
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key))), design: designRules(familyOf(readFullDirection(slug))), sectionIds: sectionIdsOf(() => plan) };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief)], sectionIds: sectionIdsOf(() => plan) };
   const siteRoot = siteDir(slug);
   const types = new LiveTypes(siteRoot);
   const inspector = new Inspector(`http://localhost:${webPort}`);
-  const ctx: Ctx = { slug, plan, look, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types) };
+  const ctx: Ctx = { slug, plan, look, brief, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types), judged: [] };
 
   // the home hero first (it primes the cache), then the header and footer, then everything else in page order
   const sections = plan.pages.flatMap((p) => p.sections.map((s, i) => sectionPart(p, s, i, plan.chrome.header)));
@@ -406,14 +546,38 @@ async function main() {
   const design = hash([look.language, pieces]);
   const hashes = readHashes(siteRoot);
 
+  // a ready-made section needs no writer: its file is there the moment the site is, drawn from the plan's words
+  const direction = readFullDirection(slug);
+  const replaced = readReplaced(siteRoot);
+  const plainFiles = new SiteFiles(slug, check);
+  const drawn: Part[] = [];
+  const blockOf = new Map<string, { block: NonNullable<PlanSection['block']>; s: PlanSection; first: boolean }>();
+  if (blocksOn() && direction) for (const p of plan.pages) p.sections.forEach((s, i) => { if (s.block && !replaced[`${p.path}#${s.id}`]) blockOf.set(`${p.path}#${s.id}`, { block: s.block, s, first: i === 0 }); });
+
   const todo: Part[] = [];
   for (const t of parts) {
+    const placed = blockOf.get(partKey(t));
+    if (placed) {
+      const keyed = { ...t, signature: hash([t.signature, look.voice]) };
+      if (hashes[partKey(t)] === partHash(keyed, design) && !isStub(ctx.files, t)) { partEvent(t, 'ready'); drawn.push(t); continue; }
+      const r = plainFiles.put(t.file, blockSectionSource(placed.block, placed.s, plan, look, fingerprintOf(direction!), placed.first));
+      if (r.ok) {
+        hashes[partKey(t)] = partHash(keyed, design);
+        partEvent(t, 'ready');
+        drawn.push(t);
+        continue;
+      }
+      log(`block ${partKey(t)} refused at the last check: ${r.reasons.join(' ')}`);
+    }
     if (hashes[partKey(t)] === partHash(t, design) && !isStub(ctx.files, t)) { partEvent(t, 'ready'); continue; }
     writeFileSync(path.join(siteRoot, t.file), t.stub);
     partEvent(t, 'queued');
     todo.push(t);
   }
-  if (parts.length > todo.length) emit({ type: 'note', text: `Kept ${parts.length - todo.length} part${parts.length - todo.length === 1 ? '' : 's'} already written for this plan` });
+  writeAtomic(hashesFile(siteRoot), JSON.stringify(hashes));
+  if (drawn.length) emit({ type: 'note', text: `${drawn.length} ready-made section${drawn.length === 1 ? '' : 's'} drawn from the plan, with no writer` });
+  const kept = parts.length - todo.length - drawn.length;
+  if (kept > 0) emit({ type: 'note', text: `Kept ${kept} part${kept === 1 ? '' : 's'} already written for this plan` });
   for (const p of plan.pages) if (!todo.some((t) => t.page === p.path)) pageEvent(p, 'checked');
   emit({ type: 'note', text: 'Set up the kit, the colours, fonts, forms, navigation and every page, with a skeleton for each section' });
   emit({ type: 'site.scaffolded' });
@@ -422,19 +586,317 @@ async function main() {
   // plan, so it is not always the plan's first); said before any writer starts
   const begins = todo.find((t) => t.page !== 'chrome');
   if (begins) emit({ type: 'build.lead', page: begins.page });
+
+  // the design goes into the library beside the writers and the last checks, so it is ready when they are: it can't
+  // fail the build, and only a build that passes with nothing left over saves it
+  const library: Promise<Prepared | null> = prepare(slug, brief, assets).catch((e) => { log(`design library: ${(e as Error).message}`); return null; });
+
   emit({ type: 'phase', phase: 'pages', label: 'Writing the site' });
   inspector.warm();
   types.warm();
-  await writeAll(ctx, todo, systemPrompt(ctx, readFileSync(path.join(siteRoot, 'src/site/config.ts'), 'utf8')), (t) => {
+  const system = systemPrompt(ctx, readFileSync(path.join(siteRoot, 'src/site/config.ts'), 'utf8'));
+  const saved = (t: Part) => {
     hashes[partKey(t)] = partHash(t, design);
     writeAtomic(hashesFile(siteRoot), JSON.stringify(hashes));
-  });
+  };
+  // blocks are measured on the running site as the writers start, and any that fail join them
+  const measured = drawn.length
+    ? measureBlocks(ctx, drawn).catch((e) => { log(`measuring the blocks: ${(e as Error).message}`); return []; }).then(async (failed) => { await replaceBlocks(ctx, failed, 'measure', system, saved); return failed; })
+    : Promise.resolve([]);
+  const [, failedMeasure] = await Promise.all([writeAll(ctx, todo, system, saved), measured]);
+  if (costStopped()) throw new Stop('The cost limit was reached while writing.');
+  // an eye, now that each block has its neighbours
+  const standing = drawn.filter((t) => !failedMeasure.some((f) => f.part === t));
+  const failedEye = standing.length ? await judgeBlocks(ctx, standing).catch((e) => { log(`judging the blocks: ${(e as Error).message}`); return []; }) : [];
+  await replaceBlocks(ctx, failedEye, 'judge', system, saved);
   if (costStopped()) throw new Stop('The cost limit was reached while writing.');
 
-  const result = await finalPass(ctx, parts);
+  const result = { ...(await finalPass(ctx, parts)), blocks: { drawn: drawn.length, measureFailed: failedMeasure.length, judgeFailed: failedEye.length, judged: ctx.judged } };
   writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
   await inspector.close();
+  await saveDesign(slug, brief, library, result.gaps);
   process.exit(0);
+}
+
+/* ---------- the one run: the Build follows the Plan, and each page starts the moment it is planned ---------- */
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const readJson = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; } };
+const WAIT_DESIGN_MS = 8 * 60_000;
+/** A section whose clip, model or depth picture is still being prepared waits this long at most, then is written anyway. */
+const MEDIA_WAIT_MS = 4 * 60_000;
+
+/**
+ * The writers of a one run: a queue that grows as pages arrive, up to MAX_WRITERS at once (the first alone until its
+ * prompt is cached), closed when the Plan has ended and every page is in. Each writer slot is an agent the Build page
+ * shows (`w1`…). A section whose media aren't ready yet goes after the others.
+ */
+class Pool {
+  private queue: { t: Part; since: number }[] = [];
+  private inFlight = new Map<string, Part>();
+  private workers: Promise<void>[] = [];
+  private closed = false;
+  private failure: unknown = null;
+  constructor(private ctx: Ctx, private system: string, private saved: (t: Part) => void, private landed: (t: Part, ok: boolean) => void, private mediaReady: (t: Part) => boolean) {}
+
+  add(parts: Part[]) {
+    const keys = new Set(parts.map(partKey));
+    this.queue = this.queue.filter((x) => !keys.has(partKey(x.t)));
+    for (const t of parts) { this.queue.push({ t, since: Date.now() }); partEvent(t, 'queued'); }
+    if (!this.workers.length) this.start();
+  }
+
+  /** Whether any part of this page (a path) is being written right now (queued ones are dropped, not waited for). */
+  busyOn(page: string) { return [...this.inFlight.values()].some((t) => t.page === page); }
+  /** Drops this page's queued parts: a newer version of the page replaces them (its own parts are added after). */
+  drop(page: string) { this.queue = this.queue.filter((x) => x.t.page !== page); }
+  idle() { return !this.queue.length && !this.inFlight.size; }
+  close() { this.closed = true; }
+  async done() { await Promise.all(this.workers); if (this.failure) throw this.failure; }
+
+  private next(): Part | null {
+    if (!this.queue.length) return null;
+    const i = this.queue.findIndex((x) => this.mediaReady(x.t) || Date.now() - x.since > MEDIA_WAIT_MS || this.closed);
+    if (i === -1) return null;
+    return this.queue.splice(i, 1)[0].t;
+  }
+
+  private start() {
+    let opened!: () => void;
+    const cached = new Promise<void>((r) => { opened = r; });
+    const slot = async (n: number, onStart?: () => void) => {
+      let resting = true;
+      let worked = false;
+      for (;;) {
+        if (this.failure || abort.signal.aborted) return;
+        const t = this.next();
+        if (!t) {
+          if (this.closed && !this.queue.length) break;
+          if (!resting) { resting = true; emit({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: modelLabel(model('BUILD')), state: 'waiting', text: 'Waiting for the next page' }); }
+          await sleep(400);
+          continue;
+        }
+        resting = false;
+        worked = true;
+        this.inFlight.set(partKey(t), t);
+        const where = t.page === 'chrome' ? t.title : `${this.ctx.plan.pages.find((p) => p.path === t.page)?.title ?? t.page} · ${t.title}`;
+        emit({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: modelLabel(model('BUILD')), state: 'working', text: where.slice(0, 120) });
+        try {
+          const ok = await writePart(this.ctx, t, this.system, () => this.saved(t), onStart);
+          onStart = undefined;
+          this.landed(t, ok);
+        } catch (e) {
+          this.failure = e;
+        } finally {
+          this.inFlight.delete(partKey(t));
+        }
+      }
+      if (worked) emit({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: modelLabel(model('BUILD')), state: 'done', text: 'Finished' });
+    };
+    const first = slot(1, () => opened());
+    this.workers.push(first);
+    // the rest once the first writer's prompt is cached (its first streamed event), or after 30 s
+    this.workers.push((async () => {
+      await Promise.race([cached, first, sleep(30_000)]);
+      await Promise.all(Array.from({ length: MAX_WRITERS - 1 }, (_, i) => slot(i + 2)));
+    })());
+  }
+}
+
+/**
+ * The Build of a one run (`--follow <the Plan's job folder>`): set up as soon as the design and the shell are ready,
+ * the header and footer written at once, and every page joining the writers the moment the Plan hands it over
+ * (`pages/<key>.json`, a newer version only once that page's sections in flight have landed). When the Plan has ended
+ * and every page is written, the final pass runs on the whole plan, as in a Build of its own.
+ */
+async function follow(slug: string, dir: string, webPort: number, specJob: string) {
+  const has = (f: string) => existsSync(path.join(specJob, f));
+  const ended = () => readJson<{ ok: boolean; reason?: string }>(path.join(specJob, 'spec.end'));
+  const failedPlan = (e: { ok: boolean; reason?: string }) => new Stop(`The plan stopped${e.reason ? `: ${e.reason}` : ''}, so the build stops too.`);
+  emit({ type: 'phase', phase: 'scaffold', label: 'Waiting for the design' });
+  const t0 = Date.now();
+  while (!(has('design.ready') && has('shell.ready'))) {
+    const e = ended();
+    if (e && !e.ok) throw failedPlan(e);
+    if (e?.ok) break;
+    if (Date.now() - t0 > WAIT_DESIGN_MS) throw new Stop('The design didn’t arrive in time.');
+    await sleep(1000);
+  }
+  const shell = readPlan(slug);
+  const look = readLook(slug);
+  if (!shell || !look) throw new Stop('This site has no plan or look to build from.');
+  const assets = readAssets(slug);
+  const brief = siteBriefSchema.parse(JSON.parse(readFileSync(path.join(dir, 'brief.json'), 'utf8')));
+
+  emit({ type: 'phase', phase: 'scaffold', label: 'Setting up the site' });
+  for (const p of shell.pages) pageEvent(p, 'planned');
+  // the Plan owns site-specs/<slug>/brief.json in a one run: the Build doesn't write it
+  scaffold(slug, webPort, { plan: shell, look, brief, assets }, { keepSections: true });
+  // a writer or fixer that rewrites a route has to keep every section's wrapper too; the plan grows as pages are handed over
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief)], sectionIds: sectionIdsOf(() => ctx.plan) };
+  const siteRoot = siteDir(slug);
+  const types = new LiveTypes(siteRoot);
+  const inspector = new Inspector(`http://localhost:${webPort}`);
+  const ctx: Ctx = { slug, plan: shell, look, brief, dir, rounds: Number(arg('rounds') ?? 3), inspector, files: new SiteFiles(slug, check, undefined, types), judged: [] };
+  const pieces = ctx.files.list().filter((f) => f.startsWith('src/components/')).map((f) => ctx.files.read(f));
+  const design = hash([look.language, pieces]);
+  const hashes = readHashes(siteRoot);
+  const saved = (t: Part) => {
+    hashes[partKey(t)] = partHash(t, design);
+    writeAtomic(hashesFile(siteRoot), JSON.stringify(hashes));
+  };
+  const kept = (t: Part) => hashes[partKey(t)] === partHash(t, design) && !isStub(ctx.files, t);
+  emit({ type: 'note', text: 'Set up the kit, the colours, fonts, forms and navigation; each page joins as soon as it is planned' });
+  emit({ type: 'site.scaffolded' });
+
+  emit({ type: 'phase', phase: 'pages', label: 'Writing the site' });
+  inspector.warm();
+  types.warm();
+  // the system prompt has the whole site map from the shell: one cached prompt for every writer, whenever it joins
+  const system = systemPrompt(ctx, readFileSync(path.join(siteRoot, 'src/site/config.ts'), 'utf8'));
+  const parts = new Map<string, Part>();
+  const pending = new Map<string, Set<string>>();
+  const job = need('job');
+  const shots = path.join(dir, 'shots');
+  mkdirSync(shots, { recursive: true });
+  const pictured = new Set<string>();
+  // a page whose parts are all written is photographed once, as the site shows it now
+  const picture = (p: PlanPage) => {
+    if (pictured.has(p.key)) return;
+    pictured.add(p.key);
+    pageEvent(p, 'checked');
+    const file = path.join(shots, `page-${p.key}-live.png`);
+    void inspector.visit(p, 'desktop', file)
+      .then(() => { if (existsSync(file)) emit({ type: 'site.page', path: p.path, title: p.title, state: 'checked', shot: `/studio/jobs/${job}/shots/page-${p.key}-live.png` }); })
+      .catch((e: Error) => log(`picture ${p.path}: ${e.message.split('\n')[0]}`));
+  };
+  const landed = (t: Part, ok: boolean) => {
+    if (!ok) return;
+    const left = pending.get(t.page);
+    left?.delete(t.id);
+    const p = ctx.plan.pages.find((x) => x.path === t.page);
+    if (p && left && !left.size) picture(p);
+  };
+  // media: a section waits for the clips, models and depth pictures it shows, synced into the site as each is ready
+  const ready = new Set<string>();
+  const mediaStamp = { videos: 0, models: 0, pictures: 0 };
+  const refreshMedia = () => {
+    const at = (f: string) => { try { return statSync(path.join(specDir(slug), f)).mtimeMs; } catch { return 0; } };
+    const now = { videos: at('videos.json'), models: at('models.json'), pictures: at('pictures.json') };
+    if (now.videos !== mediaStamp.videos) { syncVideos(slug); for (const v of readVideos(slug)) ready.add(`video:${v.key}`); }
+    if (now.models !== mediaStamp.models) { syncModels(slug); for (const m of readModels(slug)) ready.add(`model:${m.key}`); }
+    if (now.pictures !== mediaStamp.pictures) { syncPictures(slug); for (const x of readPictures(slug)) ready.add(`scene:${x.key}`); }
+    Object.assign(mediaStamp, now);
+  };
+  refreshMedia();
+  const pool = new Pool(ctx, system, saved, landed, (t) => (t.media ?? []).every((m) => ready.has(m)));
+
+  // a ready-made section needs no writer: drawn the moment its page arrives, proved on the site at the end
+  const direction = readFullDirection(slug);
+  const replaced = readReplaced(siteRoot);
+  const plainFiles = new SiteFiles(slug, check);
+  const drawn = new Map<string, Part>();
+  const drawBlock = (page: PlanPage, t: Part, i: number): boolean => {
+    const sec = page.sections[i];
+    if (!blocksOn() || !direction || !sec?.block || replaced[partKey(t)]) return false;
+    const keyed = { ...t, signature: hash([t.signature, look.voice]) };
+    if (hashes[partKey(t)] === partHash(keyed, design) && !isStub(ctx.files, t)) { partEvent(t, 'ready'); drawn.set(partKey(t), t); return true; }
+    const r = plainFiles.put(t.file, blockSectionSource(sec.block, sec, ctx.plan, look, fingerprintOf(direction), i === 0));
+    if (!r.ok) { log(`block ${partKey(t)} refused at the last check: ${r.reasons.join(' ')}`); return false; }
+    hashes[partKey(t)] = partHash(keyed, design);
+    writeAtomic(hashesFile(siteRoot), JSON.stringify(hashes));
+    partEvent(t, 'ready');
+    drawn.set(partKey(t), t);
+    return true;
+  };
+
+  const chrome = chromeParts(ctx);
+  for (const t of chrome) parts.set(partKey(t), t);
+  const chromeTodo = chrome.filter((t) => { if (kept(t)) { partEvent(t, 'ready'); return false; } return true; });
+  if (chromeTodo.length) pool.add(chromeTodo);
+
+  const taken: Record<string, number> = {};
+  let leadSaid = false;
+  const pagesDir = path.join(specJob, 'pages');
+  const take = () => {
+    if (!existsSync(pagesDir)) return;
+    for (const f of readdirSync(pagesDir).filter((x) => x.endsWith('.json'))) {
+      const got = readJson<{ v: number; page: PlanPage }>(path.join(pagesDir, f));
+      if (!got?.page?.sections?.length || got.v <= (taken[got.page.key] ?? 0)) continue;
+      // a newer version waits until this page's sections in flight have landed
+      if (pool.busyOn(got.page.path)) continue;
+      taken[got.page.key] = got.v;
+      const page = got.page;
+      // a page put again is photographed again once its new sections are in
+      pictured.delete(page.key);
+      ctx.plan = { ...ctx.plan, pages: ctx.plan.pages.map((p) => (p.key === page.key ? page : p)) };
+      addPageRoutes(slug, page);
+      // the old version's sections still waiting for a writer go: a section it no longer has must not be written
+      pool.drop(page.path);
+      for (const k of [...parts.keys()]) if (parts.get(k)!.page === page.path) { parts.delete(k); drawn.delete(k); }
+      const mine = page.sections.map((sec, i) => sectionPart(page, sec, i, ctx.plan.chrome.header));
+      for (const t of mine) parts.set(partKey(t), t);
+      const todo = mine.filter((t, i) => { if (drawBlock(page, t, i)) return false; if (kept(t)) { partEvent(t, 'ready'); return false; } return true; });
+      pending.set(page.path, new Set(todo.map((t) => t.id)));
+      // the page this build begins with: the first one handed over with a section still to write, said once
+      if (!leadSaid && todo.length) { leadSaid = true; emit({ type: 'build.lead', page: page.path }); }
+      pageEvent(page, 'writing');
+      if (todo.length) pool.add(todo);
+      else picture(page);
+    }
+  };
+
+  let endedAt = 0;
+  for (;;) {
+    take();
+    refreshMedia();
+    const e = ended();
+    if (e && !e.ok) { pool.close(); throw failedPlan(e); }
+    if (e?.ok) {
+      endedAt ||= Date.now();
+      take();
+      const missing = ctx.plan.pages.filter((p) => !(taken[p.key] ?? 0));
+      if (!missing.length && pool.idle()) break;
+      // a Plan that passed hands over every page before it ends: one that didn't is a fault, never a wait forever
+      if (missing.length && Date.now() - endedAt > 60_000) { pool.close(); throw new Stop(`The plan ended without ${missing.map((p) => p.title).join(', ')}.`); }
+    }
+    if (costStopped()) throw new Stop('The cost limit was reached while writing.');
+    await sleep(1000);
+  }
+  pool.close();
+  await pool.done();
+  if (costStopped()) throw new Stop('The cost limit was reached while writing.');
+
+  // the whole plan, as the Plan finished it
+  ctx.plan = readPlan(slug) ?? ctx.plan;
+  refreshMedia();
+  const library: Promise<Prepared | null> = prepare(slug, brief, assets).catch((e) => { log(`design library: ${(e as Error).message}`); return null; });
+  // the ready-made sections, measured on the running site and then looked at beside their neighbours
+  const blocks = [...drawn.values()];
+  const failedMeasure = blocks.length ? await measureBlocks(ctx, blocks).catch((e) => { log(`measuring the blocks: ${(e as Error).message}`); return []; }) : [];
+  await replaceBlocks(ctx, failedMeasure, 'measure', system, saved);
+  const standing = blocks.filter((t) => !failedMeasure.some((f) => f.part === t));
+  const failedEye = standing.length ? await judgeBlocks(ctx, standing).catch((e) => { log(`judging the blocks: ${(e as Error).message}`); return []; }) : [];
+  await replaceBlocks(ctx, failedEye, 'judge', system, saved);
+  if (costStopped()) throw new Stop('The cost limit was reached while writing.');
+  const result = { ...(await finalPass(ctx, [...parts.values()])), blocks: { drawn: blocks.length, measureFailed: failedMeasure.length, judgeFailed: failedEye.length, judged: ctx.judged } };
+  writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
+  await inspector.close();
+  await saveDesign(slug, brief, library, result.gaps);
+  process.exit(0);
+}
+
+/** What the library does with a site that passed: save its design if nothing was left over, and promote a seed it reused. */
+async function saveDesign(slug: string, brief: Parameters<typeof prepare>[1], pending: Promise<Prepared | null>, gaps: string[]) {
+  try {
+    const waited = await Promise.race([pending, new Promise<null>((resolve) => setTimeout(() => resolve(null), WAIT_MS))]);
+    if (gaps.length) { log('design library: not saved: the build left things to look at'); return; }
+    log(`design library: ${commit(slug, brief, waited)}`);
+    const promoted = promote(slug);
+    if (promoted) log(`design library: ${promoted}`);
+  } catch (e) {
+    log(`design library: ${(e as Error).message}`);
+  }
 }
 
 main().catch((e) => {

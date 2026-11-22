@@ -1,0 +1,13 @@
+{"kind": "schedule", "name": "dueReminders", "every": "day at 08:00", "steps": [
+  {"forEach": {"entity": "Loan", "where": {"state": ["ON_LOAN"], "reminderSentAt": {"isNull": true}}}, "as": "l", "do": [
+    {"if": {"$l.dueOn": {"lte": {"shift": ["$now", "P2D"]}}}, "then": [
+      {"notify": {
+        "to": "$l.member.user",
+        "title": "A loan is due soon",
+        "body": "Due back on {date:$l.dueOn}",
+        "kind": "loans"
+      }},
+      {"set": {"reminderSentAt": "$now"}, "on": "$l"}
+    ]}
+  ]}
+]}

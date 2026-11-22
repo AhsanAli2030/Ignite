@@ -1,0 +1,140 @@
+{
+  "v": 1,
+  "id": "worksheet-tick-a32c",
+  "status": "proven",
+  "origin": "8b4694143354",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "A single flat sheet of ruled tables in a margin-and-work grid, where every section ends on a double-ruled sentence with a tick.",
+    "suits": "Professional services, software and B2B businesses whose buyers value precision, auditability and plain proof of how things work.",
+    "avoid": "Playful, image-led or emotional brands, hospitality, fashion, and anything that depends on photography or large visual atmosphere.",
+    "mood": "Exact, quiet, orderly, trustworthy",
+    "surface": "light",
+    "density": "dense",
+    "aliases": [
+      "software companies",
+      "professional services",
+      "consultancies",
+      "B2B services",
+      "agencies",
+      "firms",
+      "platforms",
+      "fintech",
+      "advisory practices"
+    ]
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "continuous",
+    "lists": "tables",
+    "pictures": "drawn-only",
+    "opening": "product-drawing",
+    "ending": "form-first",
+    "header": "bar",
+    "footer": "columns",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Worksheet Tick",
+    "idea": "The site reads like a checked worksheet: a narrow reference margin, wide ruled columns, every section ticked off and closed with a double-ruled conclusion.",
+    "photos": "none",
+    "paper": false,
+    "structure": [
+      "Every page-level Section is `tone=\"canvas\"` with `pad=\"sm\"` or `pad=\"md\"`, holding `Container width=\"wide\"`. There are no colour bands, panels, cards or shadows anywhere; one sheet runs from header to footer.",
+      "Each section uses the worksheet grid `grid gap-6 md:grid-cols-12`: heading and any short note in a narrow margin, `md:col-span-3`, and the work in `md:col-span-9`. The grid never splits evenly, and all text is left aligned.",
+      "Every third section or so swaps the weights to break the margin: heading in `md:col-span-7`, then the content starting further in at `md:col-start-4 md:col-span-9`, so the left edge steps rather than holds.",
+      "Sections are divided only by a single `border-t border-rule`, on the grid element, and the top edge of the work column aligns with the top of the heading.",
+      "Every section's work ends with a closing row: `mt-6 flex items-start gap-3 border-b-4 border-double border-ink pb-3 font-semibold`, with an accent tick SVG and one plain sentence stating what the section has established. This is the double rule of a totalled column, in words; it holds no invented figure.",
+      "Density is high and reading columns are short: prose is `max-w-prose`, at most two paragraphs together, and anything countable or comparable goes into a table instead.",
+      "At 390 px the grid is one column, margin heading above its work, and tables keep at most 2 or 3 columns: secondary columns take `hidden md:table-cell` and their content repeats under the first cell in `block text-sm text-muted md:hidden`."
+    ],
+    "headings": "Section headings sit in the margin column: `text-2xl font-semibold md:text-3xl`, left aligned, wrapped to about `max-w-[18ch]`, with the wider variant at `text-title`. No label above and no number. Small text is `text-sm text-muted` in sentence case, and column headings are `text-left text-sm font-medium text-muted`, never in capitals and never tracked.",
+    "lists": "Everything repeated is a real `<table className=\"w-full border-collapse\">` with `<thead>` headers, `border-b border-ink` under the header row, `border-b border-rule` between rows, cells in `py-3 pr-4 align-top`, and figures in `text-right tabular-nums`. Features: Task, What it does, Result. Pricing: plans as columns with features as rows on desktop, and one small table per plan on phones. Security: Control, What it means. Steps: rows with a Step column of plain integers, or StickySteps for one real sequence. FAQs and team are tables too: Question and Answer rows; Name, Role and a line. Status cells carry an accent tick SVG where the site's words support it.",
+    "pictures": "No photographs. Instead, worksheets drawn in code from the site's own words: inline tables and SVG showing lines, entries, matches and exceptions, with connecting strokes and ticks, each captioned `Illustrative sample, not client data` in `text-sm text-muted`. At most one drawn sheet per page beyond the opening, and no decorative shapes or icon sets.",
+    "tones": [
+      "canvas"
+    ],
+    "toneRule": "Every section stays `canvas` so the page never breaks. `bg-surface` is used only as a highlighter on table header rows and the row being matched, and `bg-accent` only on buttons and the small tick marks.",
+    "scales": [
+      "editorial",
+      "calm"
+    ],
+    "radius": [
+      0,
+      2
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One solid `LinkButton` per screen at most, labelled `Request a demo` or a verb and noun, with no arrow; `magnetic` on the header one only. Secondary actions are table-row text links in `font-medium underline underline-offset-4 hover:text-accent`, and whole rows may link to their page.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "sticky-steps",
+      "magnetic",
+      "scroll-progress"
+    ],
+    "fonts": [
+      [
+        "newsreader",
+        "public-sans"
+      ],
+      [
+        "familjen-grotesk",
+        "source-serif"
+      ],
+      [
+        "archivo",
+        "ibm-plex-serif"
+      ]
+    ],
+    "colours": [
+      "The canvas is the one quiet field for the whole page, the surface tint only highlights header rows and the row being checked, the ink draws every rule, and the accent marks ticks and the one action."
+    ],
+    "heroes": [
+      "The h1 in `text-display font-semibold max-w-[14ch]` sits at `md:col-span-8` with one `text-lede text-muted` line and the demo button at `md:col-span-4 md:self-end`; below it a client-component worksheet at `md:col-start-3 md:col-span-10` plays out, with rows ticking one by one through `motion/react` opacity and transforms until a double-ruled last row reads as complete. At 390 px it shows Item, Amount and a tick column only, captioned as an illustrative sample."
+    ],
+    "innerOpenings": [
+      "The page title in `text-title font-semibold` at `md:col-span-7`, with a one-sentence answer in `text-lede text-muted` at `md:col-start-6 md:col-span-7` beneath it, stepping right, and a `border-b border-ink` under the whole block. No picture and no button unless it is the page's only action."
+    ],
+    "closings": [
+      "The real demo form, ready to use: margin heading and one line of what happens next at `md:col-span-3`, `<SiteForm id=\"enquiry\" submitLabel=\"Request a demo\" />` at `md:col-span-6`, finished with a `border-b-4 border-double border-ink`. It stays on the canvas with no band or panel behind it."
+    ],
+    "headers": [
+      "A solid sticky `ScrollHeader className=\"bg-canvas border-b border-ink\"` with `Container width=\"wide\"` and `flex h-16 items-baseline justify-between pt-5`: logo left, plain text links and `LinkButton size=\"sm\" magnetic` for `site.nav.cta` right. Below `md`: logo and `MobileMenu`."
+    ],
+    "footers": [
+      "Under a `border-t-4 border-double border-ink`, `site.footer.columns` set as ruled columns at `grid grid-cols-2 gap-6 md:grid-cols-12`, each column `md:col-span-2` with a `border-b border-ink` sentence-case header and links in `border-b border-rule py-2` rows, contact details in a wider `col-span-2 md:col-span-4`. `site.footer.note` is `text-sm text-muted` beneath."
+    ],
+    "rhythms": [
+      "Close-packed and even, `pad=\"sm\"` for table sections and `pad=\"md\"` around the one sticky sequence, with the eye tracking down rule after rule; each section closes on its double-ruled line, and the sticky sequence is the page's only slowing-down."
+    ],
+    "pageShape": "Home leads with the drawn worksheet showing what the work looks like, under a plain promise and the demo action. Then a features table of tasks and results, a StickySteps sequence of 3 to 5 stages from start to finish, a security table of controls, a pricing summary table linking to Pricing, a short FAQ table for common objections, and the demo form. No `eyebrow`; no `media`; plan a one-sentence `conclusion` per section for its closing row, and no figures the brief doesn't give.",
+    "example": "Security section: `grid gap-6 border-t border-rule pt-8 md:grid-cols-12`, with the h2 `text-2xl font-semibold md:text-3xl` and a `text-sm text-muted` note at `md:col-span-3`. At `md:col-span-9`, a `w-full border-collapse` table with Control and What it means columns, a `bg-surface` header row with `border-b border-ink`, rows arriving via `Stagger as=\"tbody\"` and `StaggerItem as=\"tr\"` split by `border-b border-rule`. It closes on a `mt-6 flex items-start gap-3 border-b-4 border-double border-ink pb-3 font-semibold` row with an accent tick and one sentence of conclusion."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Section headings sit in the margin at `md:col-span-3` as `text-2xl font-semibold md:text-3xl max-w-[18ch]` beside the work at `md:col-span-9`, and every third section or so steps the edge with a `text-title` heading at `md:col-span-7` and the work at `md:col-start-4 md:col-span-9`, always with no label or number above the heading and small text in sentence case as `text-sm text-muted`. Everything repeated (features, steps, controls, questions, plans, people) goes through `RuledTable`, whose rows stagger in, and every section's work ends on `ClosingLine` with one plain sentence of what it has established. Secondary links are `font-medium underline underline-offset-4 hover:text-accent`, whole rows may link through `RuledTable`, and there is at most one solid `LinkButton` per screen with no arrow, magnetic only in the header. Numerals are `tabular-nums`, right aligned in `text-right` cells, plain integers in a Step column and never counted up; real figures appear only where the site's words give them, and sample figures live only in a drawn sheet captioned `Illustrative sample, not client data`. Sections stay `tone=\"canvas\"` in `Container width=\"wide\"`, close-packed at `pad=\"sm\"` with `pad=\"md\"` around the single `StickySteps`, split by one `border-t border-rule` on the grid element, with `bg-surface` only as a highlighter on table header rows and on the row being matched or flagged. The site speaks quietly in a `text-sm text-muted` margin note beside a `max-w-prose` paragraph, and at its strongest in a `text-display` statement over a `MarkedSheet` running down to its `border-b-4 border-double border-ink` conclusion. A page's one memorable moment may break any of these rules, for instance a `IdeaMark` drawn large across the work column, and every page that ends on the form uses `<SiteForm id=\"demoRequest\" submitLabel=\"Request a demo\" />` at `md:col-span-6`, finished with the same double rule."
+  },
+  "chrome": {
+    "header": "A solid sticky `ScrollHeader className=\"bg-canvas border-b border-ink\"` that never hides or changes on scroll, holding `Container width=\"wide\"` with `flex h-16 items-baseline justify-between pt-5`. On desktop the wordmark `Logo` sits left, and plain text `ActiveLink`s (`text-muted hover:text-ink`, active `text-ink underline underline-offset-4`) sit right, followed by `LinkButton size=\"sm\" magnetic` for `site.nav.cta`, with no arrow. Below `md` it holds only the wordmark and `MobileMenu` with `site.nav.links` and `site.nav.cta`.",
+    "footer": "The sheet closes under a `border-t-4 border-double border-ink`, still on the canvas, with `Container width=\"wide\"` and `grid grid-cols-2 gap-6 md:grid-cols-12`: each of `site.footer.columns` at `md:col-span-2`, with a sentence-case header on a `border-b border-ink` and links in `border-b border-rule py-2` rows. Contact details that exist in `site.contact` take a wider `col-span-2 md:col-span-4` ruled column on the right, and on a phone the link columns sit in pairs with contact full width beneath. `site.footer.note` is `text-sm text-muted` beneath the grid, beside a small `IdeaMark className=\"w-12\"`."
+  },
+  "pieces": [
+    {
+      "file": "ruled-table.tsx",
+      "role": "device"
+    },
+    {
+      "file": "closing-line.tsx",
+      "role": "device"
+    },
+    {
+      "file": "marked-sheet.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

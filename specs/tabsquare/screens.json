@@ -1,0 +1,769 @@
+{
+  "pages": [
+    {
+      "id": "welcome",
+      "surface": "site",
+      "path": "/",
+      "title": "Tab Square",
+      "kind": "home",
+      "about": "Public landing page: mint-green hero about splitting shared costs with friends, three steps (add an expense, see who owes whom, settle up), foreign-currency note, and Sign in / Create account buttons",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign in with demo account cards for Maya, Sam and Alex"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Sign up with name, email and password; groups you were added to by email appear straight away"
+    },
+    {
+      "id": "home",
+      "surface": "app",
+      "path": "/app",
+      "title": "Home",
+      "roles": "ADMIN|MEMBER",
+      "kind": "dashboard",
+      "about": "Your overall balance across active groups (owed to you, you owe), a card per active group with your balance there, latest expenses, and buttons to add an expense or start a group",
+      "custom": true
+    },
+    {
+      "id": "groups",
+      "surface": "app",
+      "path": "/app/groups",
+      "title": "Groups",
+      "kind": "list",
+      "entity": "Group",
+      "about": "Active groups you belong to with currency and created date; search by name, open one, start a new one",
+      "lead": "Every group you share costs in",
+      "empty": "You are not in any group yet. Start one for your flat or next trip and add friends by email."
+    },
+    {
+      "id": "archived-groups",
+      "surface": "app",
+      "path": "/app/groups/archived",
+      "title": "Archived groups",
+      "roles": "ADMIN|MEMBER",
+      "kind": "list",
+      "entity": "Group",
+      "about": "Only archived groups, readable; the group admin can open one and unarchive it",
+      "lead": "Old trips and flats, still readable",
+      "empty": "Nothing archived. Groups you archive once everyone is settled up will wait here."
+    },
+    {
+      "id": "group-new",
+      "surface": "app",
+      "path": "/app/groups/new",
+      "title": "New group",
+      "kind": "form",
+      "entity": "Group",
+      "about": "Create a group with name, description and currency; you become its admin",
+      "lead": "Name it, pick its currency, then add friends by email"
+    },
+    {
+      "id": "group-detail",
+      "surface": "app",
+      "path": "/app/groups/[id]",
+      "title": "{$page.group.name}",
+      "roles": "ADMIN|MEMBER",
+      "kind": "record",
+      "entity": "Group",
+      "about": "One group: members, recent expenses with who added them, balances, the simplified who-pays-whom, and actions to add an expense, record a settlement, archive or unarchive (admin)",
+      "lead": "Members, recent expenses and who owes whom in one place",
+      "custom": true
+    },
+    {
+      "id": "group-edit",
+      "surface": "app",
+      "path": "/app/groups/[id]/edit",
+      "title": "Edit group",
+      "kind": "form",
+      "entity": "Group",
+      "about": "Edit the group's name, description and currency",
+      "lead": "Rename the group or change its description"
+    },
+    {
+      "id": "group-spending",
+      "surface": "app",
+      "path": "/app/groups/[id]/spending",
+      "title": "Group spending",
+      "roles": "ADMIN|MEMBER",
+      "kind": "dashboard",
+      "about": "Spending by category chart for one group in the group's currency, total spent, date range filter, biggest expenses; deleted expenses excluded",
+      "custom": true
+    },
+    {
+      "id": "balances",
+      "surface": "app",
+      "path": "/app/groups/[id]/balances",
+      "title": "Balances",
+      "roles": "ADMIN|MEMBER",
+      "kind": "dashboard",
+      "about": "Per member: paid, share, settlements and net balance; the fewest-payments plan of who pays whom, each with a button to record that settlement",
+      "custom": true
+    },
+    {
+      "id": "expenses",
+      "surface": "app",
+      "path": "/app/expenses",
+      "title": "Expenses",
+      "kind": "list",
+      "entity": "Expense",
+      "about": "Expenses of a group: description, date, payer, amount in group currency, category, status; filter by group, category and deleted; deleted ones stay marked",
+      "lead": "Every shared cost, newest first",
+      "empty": "No expenses yet. Add the first one and the app works out who owes whom."
+    },
+    {
+      "id": "expense-new",
+      "surface": "app",
+      "path": "/app/expenses/new",
+      "title": "Add expense",
+      "roles": "ADMIN|MEMBER",
+      "kind": "form",
+      "entity": "Expense",
+      "about": "Add an expense: what for, amount, currency paid in (rate fetched for the date, can be overridden), payer, split equally, by exact amounts or by percentages with a live check that shares add up, category and note",
+      "lead": "Quick to add, equal, exact or percentage split",
+      "custom": true
+    },
+    {
+      "id": "expense-detail",
+      "surface": "app",
+      "path": "/app/expenses/[id]",
+      "title": "{$page.expense.description}",
+      "roles": "ADMIN|MEMBER",
+      "kind": "record",
+      "entity": "Expense",
+      "about": "One expense with amount, currency and rate, payer, date, category, who added it and when last edited, each person's share, and a Delete action for the person who added it",
+      "lead": "Who paid, who owes and who changed it"
+    },
+    {
+      "id": "expense-edit",
+      "surface": "app",
+      "path": "/app/expenses/[id]/edit",
+      "title": "Edit expense",
+      "kind": "form",
+      "entity": "Expense",
+      "about": "Edit details, amount or split of an expense; the last-edited time updates",
+      "lead": "Only the person who added it can change it"
+    },
+    {
+      "id": "settlements",
+      "surface": "app",
+      "path": "/app/settlements",
+      "title": "Settlements",
+      "kind": "list",
+      "entity": "Settlement",
+      "about": "Payments between members: who paid whom, amount, date, note; filter by group",
+      "lead": "Payments friends have made to clear what is owed",
+      "empty": "No settlements yet. When someone pays someone back, record it here."
+    },
+    {
+      "id": "settlement-new",
+      "surface": "app",
+      "path": "/app/settlements/new",
+      "title": "Record settlement",
+      "kind": "form",
+      "entity": "Settlement",
+      "about": "Record a payment from one member to another in a group; either person can record it",
+      "lead": "Counts straight away and balances update at once"
+    },
+    {
+      "id": "settlement-detail",
+      "surface": "app",
+      "path": "/app/settlements/[id]",
+      "title": "Settlement",
+      "roles": "ADMIN|MEMBER",
+      "kind": "record",
+      "entity": "Settlement",
+      "about": "One settlement: payer, recipient, amount, date, note and group",
+      "lead": "One payment between two friends"
+    },
+    {
+      "id": "members",
+      "surface": "app",
+      "path": "/app/members",
+      "title": "Group members",
+      "kind": "list",
+      "entity": "Membership",
+      "about": "Members of a group with email, role, joined date and removed or left status; admin adds people",
+      "lead": "Who is in each group",
+      "empty": "No one here yet. The group admin can add friends by email and they appear straight away."
+    },
+    {
+      "id": "member-add",
+      "surface": "app",
+      "path": "/app/members/new",
+      "title": "Add a friend",
+      "kind": "form",
+      "entity": "Membership",
+      "about": "Group admin adds a person by name and email; they are emailed and need no invite",
+      "lead": "They appear in the group straight away and see it when they sign in"
+    },
+    {
+      "id": "member-detail",
+      "surface": "app",
+      "path": "/app/members/[id]",
+      "title": "{$page.membership.displayName}",
+      "roles": "ADMIN|MEMBER",
+      "kind": "record",
+      "entity": "Membership",
+      "about": "One member with role, dates, balance in the group, a warned Leave action for yourself and a warned Remove action for the admin showing what is owed",
+      "lead": "Their place in the group and what they owe or are owed"
+    },
+    {
+      "id": "transfer-admin",
+      "surface": "app",
+      "path": "/app/groups/[id]/hand-over",
+      "title": "Hand over admin",
+      "roles": "ADMIN|MEMBER",
+      "kind": "form",
+      "entity": "Membership",
+      "about": "The admin picks another current member to become admin, so they can then leave; shows what they owe or are owed",
+      "lead": "A group always needs an admin",
+      "custom": true
+    },
+    {
+      "id": "shares",
+      "surface": "app",
+      "path": "/app/shares",
+      "title": "Shares",
+      "roles": "ADMIN|MEMBER",
+      "kind": "list",
+      "entity": "ExpenseShare",
+      "about": "Shares with expense, member, amount and percentage; filter by member or expense",
+      "lead": "Each member's portion of each expense",
+      "empty": "No shares yet. They are created when an expense is added."
+    },
+    {
+      "id": "share-detail",
+      "surface": "app",
+      "path": "/app/shares/[id]",
+      "title": "Share",
+      "roles": "ADMIN|MEMBER",
+      "kind": "record",
+      "entity": "ExpenseShare",
+      "about": "One share: the expense, the member, their amount and percentage",
+      "lead": "One person's portion of an expense"
+    },
+    {
+      "id": "profile",
+      "surface": "app",
+      "path": "/app/profile",
+      "title": "Profile",
+      "kind": "settings",
+      "entity": "Person",
+      "about": "Edit your display name and see the email groups know you by",
+      "lead": "Your name and email, which is how groups find you"
+    },
+    {
+      "id": "notifications",
+      "surface": "app",
+      "path": "/app/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|MEMBER",
+      "kind": "inbox",
+      "about": "Alerts: added to a group, an expense involving you, a settlement recorded with you"
+    },
+    {
+      "id": "people",
+      "surface": "app",
+      "path": "/app/people",
+      "title": "People",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Person",
+      "about": "Admin directory of registered people with name and email",
+      "lead": "Everyone with an account",
+      "empty": "No one has signed up yet."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "welcome"
+    },
+    "app": {
+      "layout": "account",
+      "access": "ADMIN|MEMBER",
+      "basePath": "/app",
+      "home": "home",
+      "menu": "app"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|MEMBER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Coins"
+        }
+      ],
+      "byRole": {
+        "MEMBER": [
+          {
+            "label": "My balance",
+            "page": "home",
+            "icon": "Scale"
+          },
+          {
+            "label": "My groups",
+            "page": "groups",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Archived trips",
+            "page": "archived-groups",
+            "icon": "Archive"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Smile"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Overview",
+            "page": "home",
+            "icon": "Scale"
+          },
+          {
+            "label": "All people",
+            "page": "people",
+            "icon": "Contact"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Smile"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Tab Square",
+    "about": "Split shared costs with friends and settle up without the awkwardness.",
+    "columns": [
+      {
+        "title": "Tab Square",
+        "links": [
+          {
+            "label": "Create account",
+            "page": "join"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "app": [
+      {
+        "label": "Your tabs",
+        "items": [
+          {
+            "label": "Home",
+            "page": "home",
+            "icon": "House"
+          },
+          {
+            "label": "Groups",
+            "page": "groups",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Archived",
+            "page": "archived-groups",
+            "icon": "Archive"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Expenses",
+            "page": "expenses",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Settlements",
+            "page": "settlements",
+            "icon": "HandCoins"
+          },
+          {
+            "label": "Shares",
+            "page": "shares",
+            "icon": "PieChart"
+          },
+          {
+            "label": "Add expense",
+            "page": "expense-new",
+            "icon": "CirclePlus"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Group members",
+            "page": "members",
+            "icon": "Users"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Smile"
+          },
+          {
+            "label": "All people",
+            "page": "people",
+            "icon": "Contact",
+            "roles": "ADMIN"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Person": {
+        "name": "Person",
+        "plural": "People",
+        "icon": "Contact"
+      },
+      "Group": {
+        "name": "Group",
+        "plural": "Groups",
+        "icon": "UsersRound"
+      },
+      "Membership": {
+        "name": "Group member",
+        "plural": "Group members",
+        "icon": "Users"
+      },
+      "Expense": {
+        "name": "Expense",
+        "plural": "Expenses",
+        "icon": "Receipt"
+      },
+      "ExpenseShare": {
+        "name": "Share",
+        "plural": "Shares",
+        "icon": "PieChart"
+      },
+      "Settlement": {
+        "name": "Settlement",
+        "plural": "Settlements",
+        "icon": "HandCoins"
+      }
+    },
+    "states": {
+      "groupFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      },
+      "expenseFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "Receipt"
+        },
+        "DELETED": {
+          "text": "Deleted",
+          "tone": "danger",
+          "icon": "Trash2"
+        }
+      }
+    },
+    "enums": {
+      "Expense.category": {
+        "FOOD": {
+          "text": "Food",
+          "icon": "Utensils"
+        },
+        "RENT": {
+          "text": "Rent",
+          "icon": "House"
+        },
+        "TRAVEL": {
+          "text": "Travel",
+          "icon": "Plane"
+        },
+        "GROCERIES": {
+          "text": "Groceries",
+          "icon": "ShoppingBasket"
+        },
+        "ENTERTAINMENT": {
+          "text": "Entertainment",
+          "icon": "Ticket"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "Ellipsis"
+        }
+      },
+      "Expense.splitMethod": {
+        "EQUAL": {
+          "text": "Equally"
+        },
+        "EXACT": {
+          "text": "Exact amounts"
+        },
+        "PERCENTAGE": {
+          "text": "Percentages"
+        }
+      },
+      "Membership.groupRole": {
+        "ADMIN": {
+          "text": "Group admin",
+          "icon": "Crown"
+        },
+        "MEMBER": {
+          "text": "Member"
+        }
+      }
+    },
+    "fields": {
+      "Expense.amount": "Total amount",
+      "Expense.currency": "Currency paid in",
+      "Expense.exchangeRate": "Exchange rate",
+      "Expense.amountInGroupCurrency": "In group currency",
+      "Expense.paidBy": "Paid by",
+      "Expense.addedBy": "Added by",
+      "Settlement.fromMember": "Paid by",
+      "Settlement.toMember": "Paid to"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "MEMBER": "home",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Person": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email"
+        ],
+        "form": [
+          "fullName"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Group": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "currency",
+          "createdOn"
+        ],
+        "form": [
+          "name",
+          "description",
+          "currency"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "memberships": [
+            "displayName",
+            "email",
+            "groupRole"
+          ],
+          "expenses": [
+            "description",
+            "amountInGroupCurrency",
+            "date",
+            "paidBy"
+          ],
+          "settlements": [
+            "fromMember",
+            "toMember",
+            "amount",
+            "date"
+          ]
+        }
+      }
+    },
+    "Membership": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "group",
+          "groupRole",
+          "joinedOn"
+        ],
+        "form": [
+          "group",
+          "displayName",
+          "email",
+          "groupRole",
+          "removedOn"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      }
+    },
+    "Expense": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "description",
+          "date",
+          "paidBy",
+          "amountInGroupCurrency",
+          "category"
+        ],
+        "form": [
+          "group",
+          "description",
+          "amount",
+          "currency",
+          "exchangeRate",
+          "amountInGroupCurrency",
+          "date",
+          "paidBy",
+          "splitMethod",
+          "category",
+          "note",
+          "addedBy"
+        ],
+        "search": [
+          "description"
+        ],
+        "dateField": "date"
+      },
+      "detail": {
+        "include": {
+          "shares": [
+            "member",
+            "amount",
+            "percentage"
+          ]
+        }
+      }
+    },
+    "Settlement": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "group",
+          "fromMember",
+          "toMember",
+          "amount",
+          "date"
+        ],
+        "form": [
+          "group",
+          "fromMember",
+          "toMember",
+          "amount",
+          "date",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "date"
+      }
+    },
+    "ExpenseShare": {
+      "api": {
+        "list": "MEMBER|ADMIN",
+        "detail": "MEMBER|ADMIN",
+        "create": "MEMBER|ADMIN",
+        "update": "MEMBER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "expense",
+          "member",
+          "amount",
+          "percentage"
+        ],
+        "form": [
+          "expense",
+          "member",
+          "amount",
+          "percentage"
+        ],
+        "search": []
+      }
+    }
+  }
+}

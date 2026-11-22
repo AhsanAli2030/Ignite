@@ -1,0 +1,424 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {
+    "id": "C21",
+    "title": "Deadline passes while still under offer",
+    "rules": ["R9"],
+    "actors": {"m": {"role": "LISTING_MANAGER"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "createListing",
+        "with": {"title": "Deadline home {uid}", "slug": "c21-{uid}", "address": "1 Test Street", "latitudeMicro": 51000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3, "offersDeadline": "now+2d"},
+        "save": "l"
+      },
+      {"as": "m", "do": "listingFlow.publish", "on": "$l"},
+      {"as": "m", "do": "listingFlow.markUnderOffer", "on": "$l"},
+      {"clock": "+3d"},
+      {"do": "timers"},
+      {"read": "Listing", "on": "$l", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "UNDER_OFFER"},
+        {"path": "$row.deadlineAlertedAt", "isNull": false}
+      ]},
+      {"do": "timers"},
+      {"read": "Listing", "on": "$l", "as": "m", "save": "row2", "check": [{"path": "$row2.deadlineAlertedAt", "equals": "$row.deadlineAlertedAt"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "No alert once the deal is done", "rules": ["R9"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Sold home {uid}", "slug": "c22-{uid}", "address": "2 Test Street", "latitudeMicro": 52000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3, "offersDeadline": "now+2d"},
+      "save": "l"
+    },
+    {"as": "m", "do": "listingFlow.publish", "on": "$l"},
+    {"as": "m", "do": "listingFlow.markUnderOffer", "on": "$l"},
+    {"as": "m", "do": "listingFlow.markSold", "on": "$l"},
+    {"clock": "+3d"},
+    {"do": "timers"},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "row", "check": [
+      {"path": "$row.state", "equals": "SOLD"},
+      {"path": "$row.deadlineAlertedAt", "isNull": true}
+    ]}
+  ]},
+  {"id": "C25", "title": "Back on market and withdraw need a note", "rules": ["R14"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Note test {uid}", "slug": "note-test-{uid}", "address": "1 Test Street", "latitudeMicro": 51000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "save": "l"
+    },
+    {"as": "m", "do": "listingFlow.publish", "on": "$l"},
+    {"as": "m", "do": "listingFlow.markUnderOffer", "on": "$l"},
+    {"as": "m", "do": "listingFlow.backOnMarket", "on": "$l", "expect": "refused"},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "r1", "check": [{"path": "$r1.state", "equals": "UNDER_OFFER"}]},
+    {"as": "m", "do": "listingFlow.withdraw", "on": "$l", "expect": "refused"},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "r2", "check": [{"path": "$r2.state", "equals": "UNDER_OFFER"}]},
+    {"as": "m", "do": "listingFlow.backOnMarket", "on": "$l", "with": {"note": "Buyer's mortgage fell through"}},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "r3", "check": [{"path": "$r3.state", "equals": "LIVE"}]}
+  ]},
+  {
+    "id": "C1",
+    "title": "Daniel publishes a complete draft",
+    "rules": ["R1", "R6", "R2"],
+    "actors": {"m": {"role": "LISTING_MANAGER"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "createListing",
+        "with": {"title": "Home {uid}", "slug": "home-{uid}", "address": "1 Test Street", "latitudeMicro": 51507200, "longitudeMicro": -127600, "price": 45000000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+        "save": "l"
+      },
+      {"as": "m", "do": "addPhoto", "on": "$l", "with": {
+        "image": "https://picsum.photos/seed/a{uid}/800/600",
+        "position": 1,
+        "kind": "GALLERY"
+      }},
+      {"as": "m", "do": "addPhoto", "on": "$l", "with": {
+        "image": "https://picsum.photos/seed/b{uid}/800/600",
+        "position": 2,
+        "kind": "GALLERY"
+      }},
+      {"as": "m", "do": "addPhoto", "on": "$l", "with": {
+        "image": "https://picsum.photos/seed/c{uid}/800/600",
+        "position": 3,
+        "kind": "GALLERY"
+      }},
+      {"as": "m", "do": "listingFlow.publish", "on": "$l"},
+      {"read": "Listing", "on": "$l", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "LIVE"},
+        {"path": "$row.price", "equals": 45000000},
+        {"path": "$row.publishedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C23", "title": "Sold only for sale, let only for rent", "rules": ["R13"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Rental {uid}", "slug": "c23-{uid}", "address": "3 Test Street", "latitudeMicro": 53000000, "longitudeMicro": -1000000, "price": 1500, "listingType": "RENT", "propertyType": "HOUSE", "bedrooms": 2},
+      "save": "l"
+    },
+    {"as": "m", "do": "listingFlow.publish", "on": "$l"},
+    {"as": "m", "do": "listingFlow.markUnderOffer", "on": "$l"},
+    {"as": "m", "do": "listingFlow.markSold", "on": "$l", "expect": "refused"},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "r1", "check": [{"path": "$r1.state", "equals": "UNDER_OFFER"}]},
+    {"as": "m", "do": "listingFlow.markLet", "on": "$l"},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "r2", "check": [{"path": "$r2.state", "equals": "LET"}]}
+  ]},
+  {"id": "C2", "title": "Publishing without a photo is refused", "rules": ["R6"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Home {uid}", "slug": "home-{uid}", "address": "1 Test Street", "latitudeMicro": 51507200, "longitudeMicro": -127600, "price": 45000000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "save": "l"
+    },
+    {"as": "m", "do": "listingFlow.publish", "on": "$l", "expect": "refused"},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "DRAFT"}]}
+  ]},
+  {"id": "C26", "title": "The public cannot manage listings", "rules": ["R18"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Public test {uid}", "slug": "public-test-{uid}", "address": "1 Test Street", "latitudeMicro": 52000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "save": "l"
+    },
+    {
+      "as": "anonymous",
+      "do": "createListing",
+      "with": {"title": "Nope {uid}", "slug": "nope-{uid}", "address": "1 Test Street", "latitudeMicro": 52000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "expect": 403
+    },
+    {
+      "as": "anonymous",
+      "do": "updateListing",
+      "on": "$l",
+      "with": {"title": "Changed", "address": "2 Test Street", "latitudeMicro": 52000000, "longitudeMicro": -1000000, "price": 260000, "bedrooms": 3},
+      "expect": 403
+    },
+    {"as": "anonymous", "do": "listingFlow.publish", "on": "$l", "expect": 403},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "r", "check": [
+      {"path": "$r.state", "equals": "DRAFT"},
+      {"path": "$r.title", "equals": "Public test {uid}"}
+    ]}
+  ]},
+  {"id": "C3", "title": "Publishing with a zero price is refused", "rules": ["R6", "R24"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Home {uid}", "slug": "home-{uid}", "address": "1 Test Street", "latitudeMicro": 51507200, "longitudeMicro": -127600, "price": 0, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C24", "title": "A sold listing cannot move again", "rules": ["R17"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Final sale {uid}", "slug": "c24-{uid}", "address": "4 Test Street", "latitudeMicro": 54000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "save": "l"
+    },
+    {"as": "m", "do": "listingFlow.publish", "on": "$l"},
+    {"as": "m", "do": "listingFlow.markUnderOffer", "on": "$l"},
+    {"as": "m", "do": "listingFlow.markSold", "on": "$l"},
+    {"as": "m", "do": "listingFlow.withdraw", "on": "$l", "with": {"note": "Changed mind"}, "expect": "refused"},
+    {"as": "m", "do": "listingFlow.backOnMarket", "on": "$l", "with": {"note": "Deal fell through"}, "expect": "refused"},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "SOLD"}]}
+  ]},
+  {"id": "C5", "title": "A withdrawn listing cannot be opened by the public", "rules": ["R2"], "actors": {"m": {"role": "LISTING_MANAGER"}, "v": {"role": "VISITOR"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Home {uid}", "slug": "home-{uid}", "address": "1 Test Street", "latitudeMicro": 51507200, "longitudeMicro": -127600, "price": 45000000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "save": "l"
+    },
+    {"as": "m", "do": "listingFlow.withdraw", "on": "$l", "with": {"note": "Owner withdrew"}},
+    {"read": "Listing", "on": "$l", "as": "v", "expect": 403}
+  ]},
+  {"id": "C32", "title": "Coordinates out of range are refused", "rules": ["R25"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Lat bad {uid}", "slug": "lat-bad-{uid}", "address": "1 Test Street", "latitudeMicro": 95000000, "longitudeMicro": 0, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Lng bad {uid}", "slug": "lng-bad-{uid}", "address": "1 Test Street", "latitudeMicro": 0, "longitudeMicro": -181000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Edge ok {uid}", "slug": "edge-ok-{uid}", "address": "1 Test Street", "latitudeMicro": 90000000, "longitudeMicro": -180000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "save": "ok"
+    },
+    {"read": "Listing", "on": "$ok", "as": "m", "save": "r", "check": [
+      {"path": "$r.latitudeMicro", "equals": 90000000},
+      {"path": "$r.longitudeMicro", "equals": -180000000}
+    ]}
+  ]},
+  {
+    "id": "C6",
+    "title": "Listing goes under offer with a future deadline",
+    "rules": ["R3", "R4"],
+    "actors": {"m": {"role": "LISTING_MANAGER"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "createListing",
+        "with": {"title": "Home {uid}", "slug": "home-{uid}", "address": "1 Test Street", "latitudeMicro": 51507200, "longitudeMicro": -127600, "price": 45000000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3, "offersDeadline": "now+55h"},
+        "save": "l"
+      },
+      {"as": "m", "do": "addPhoto", "on": "$l", "with": {
+        "image": "https://picsum.photos/seed/a{uid}/800/600",
+        "position": 1,
+        "kind": "GALLERY"
+      }},
+      {"as": "m", "do": "listingFlow.publish", "on": "$l"},
+      {"as": "m", "do": "listingFlow.markUnderOffer", "on": "$l"},
+      {"read": "Listing", "on": "$l", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "UNDER_OFFER"},
+        {"path": "$row.underOfferAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C33", "title": "Rooms must be whole and not negative", "rules": ["R24"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Neg {uid}", "slug": "neg-{uid}", "address": "1 Test Street", "latitudeMicro": 53000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": -1},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Frac {uid}", "slug": "frac-{uid}", "address": "1 Test Street", "latitudeMicro": 53000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 2.5},
+      "expect": "refused"
+    },
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Zero {uid}", "slug": "zero-{uid}", "address": "1 Test Street", "latitudeMicro": 53000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 0},
+      "save": "ok"
+    },
+    {"read": "Listing", "on": "$ok", "as": "m", "save": "r", "check": [{"path": "$r.bedrooms", "equals": 0}]}
+  ]},
+  {"id": "C7", "title": "Under offer without a deadline is refused", "rules": ["R3"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Home {uid}", "slug": "home-{uid}", "address": "1 Test Street", "latitudeMicro": 51507200, "longitudeMicro": -127600, "price": 45000000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+      "save": "l"
+    },
+    {"as": "m", "do": "addPhoto", "on": "$l", "with": {
+      "image": "https://picsum.photos/seed/a{uid}/800/600",
+      "position": 1,
+      "kind": "GALLERY"
+    }},
+    {"as": "m", "do": "listingFlow.publish", "on": "$l"},
+    {"as": "m", "do": "listingFlow.markUnderOffer", "on": "$l", "expect": "refused"},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "LIVE"}]}
+  ]},
+  {"id": "C8", "title": "Under offer with a past deadline is refused", "rules": ["R3"], "actors": {"m": {"role": "LISTING_MANAGER"}}, "steps": [
+    {
+      "as": "m",
+      "do": "createListing",
+      "with": {"title": "Home {uid}", "slug": "home-{uid}", "address": "1 Test Street", "latitudeMicro": 51507200, "longitudeMicro": -127600, "price": 45000000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3, "offersDeadline": "now+1d"},
+      "save": "l"
+    },
+    {"as": "m", "do": "addPhoto", "on": "$l", "with": {
+      "image": "https://picsum.photos/seed/a{uid}/800/600",
+      "position": 1,
+      "kind": "GALLERY"
+    }},
+    {"as": "m", "do": "listingFlow.publish", "on": "$l"},
+    {"clock": "+2d"},
+    {"as": "m", "do": "listingFlow.markUnderOffer", "on": "$l", "expect": "refused"},
+    {"read": "Listing", "on": "$l", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "LIVE"}]}
+  ]},
+  {
+    "id": "C34",
+    "title": "Page views feed most-viewed",
+    "rules": ["R26", "R27"],
+    "actors": {"m": {"role": "LISTING_MANAGER"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "createListing",
+        "with": {"title": "Views A {uid}", "slug": "views-a-{uid}", "address": "1 Test Street", "latitudeMicro": 54000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+        "save": "a"
+      },
+      {
+        "as": "m",
+        "do": "createListing",
+        "with": {"title": "Views B {uid}", "slug": "views-b-{uid}", "address": "1 Test Street", "latitudeMicro": 54000000, "longitudeMicro": -1000000, "price": 250000, "listingType": "SALE", "propertyType": "HOUSE", "bedrooms": 3},
+        "save": "b"
+      },
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$a"},
+      {"as": "anonymous", "do": "recordView", "on": "$b"},
+      {"as": "anonymous", "do": "recordView", "on": "$b"},
+      {"as": "anonymous", "do": "recordView", "on": "$b"},
+      {"as": "anonymous", "do": "recordView", "on": "$b"},
+      {"as": "anonymous", "do": "recordView", "on": "$b"},
+      {"read": "Listing", "on": "$a", "as": "m", "save": "ra", "check": [{"path": "$ra.viewCount", "equals": 12}]},
+      {"read": "Listing", "on": "$b", "as": "m", "save": "rb", "check": [{"path": "$rb.viewCount", "equals": 5}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C12",
+    "title": "Maya books a free slot",
+    "rules": ["R8", "R15", "R20"],
+    "actors": {"v": {"role": "VISITOR"}},
+    "steps": [
+      {"as": "v", "do": "viewingSlotFlow.bookSlot", "on": "ref:ViewingSlot:bookingToken=viewing-slot-1", "with": {"visitorName": "Maya {uid}", "visitorEmail": "maya{uid}@example.com"}, "save": "s"},
+      {"read": "ViewingSlot", "on": "$s", "as": "v", "save": "row", "check": [
+        {"path": "$row.state", "equals": "BOOKED"},
+        {"path": "$row.visitorName", "equals": "Maya {uid}"},
+        {"path": "$row.bookedAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C37",
+    "title": "Daniel marks a viewing completed",
+    "rules": ["R18", "R17"],
+    "actors": {"daniel": {"role": "LISTING_MANAGER"}},
+    "steps": [
+      {"as": "daniel", "do": "viewingSlotFlow.completeViewing", "on": "ref:ViewingSlot:bookingToken=viewing-slot-4", "save": "slot"},
+      {"read": "ViewingSlot", "on": "ref:ViewingSlot:bookingToken=viewing-slot-4", "as": "daniel", "save": "row", "check": [
+        {"path": "$row.state", "equals": "COMPLETED"},
+        {"path": "$row.completedAt", "isNull": false}
+      ]},
+      {"as": "daniel", "do": "viewingSlotFlow.completeViewing", "on": "ref:ViewingSlot:bookingToken=viewing-slot-4", "expect": "refused"},
+      {"as": "daniel", "do": "viewingSlotFlow.cancelSlot", "on": "ref:ViewingSlot:bookingToken=viewing-slot-4", "with": {"note": "Too late to cancel"}, "expect": "refused"},
+      {"as": "daniel", "do": "viewingSlotFlow.cancelBooking", "on": "ref:ViewingSlot:bookingToken=viewing-slot-4", "expect": "refused"}
+    ],
+    "browser": true
+  },
+  {"id": "C13", "title": "A booked slot cannot be booked again", "rules": ["R8"], "actors": {"maya": {"role": "VISITOR"}, "other": {"role": "VISITOR"}}, "steps": [
+    {"as": "maya", "do": "viewingSlotFlow.bookSlot", "on": "ref:ViewingSlot:bookingToken=viewing-slot-3", "with": {
+      "visitorName": "Maya Test",
+      "visitorEmail": "maya{uid}@example.com",
+      "visitorPhone": "+44 7700 900300"
+    }},
+    {"as": "other", "do": "viewingSlotFlow.bookSlot", "on": "ref:ViewingSlot:bookingToken=viewing-slot-3", "with": {"visitorName": "Other Visitor", "visitorEmail": "other{uid}@example.com"}, "expect": 409},
+    {"read": "ViewingSlot", "on": "ref:ViewingSlot:bookingToken=viewing-slot-3", "as": "maya", "save": "slot", "check": [
+      {"path": "$slot.state", "equals": "BOOKED"},
+      {"path": "$slot.visitorName", "equals": "Maya Test"}
+    ]}
+  ]},
+  {"id": "C16", "title": "Booking without an email is refused", "rules": ["R15"], "actors": {"v": {"role": "VISITOR"}}, "steps": [
+    {"read": "ViewingSlot", "on": "ref:ViewingSlot:bookingToken=viewing-slot-3", "as": "v", "save": "s"},
+    {"as": "v", "do": "viewingSlotFlow.bookSlot", "on": "$s", "with": {"visitorName": "Maya"}, "expect": "refused"},
+    {"as": "v", "do": "viewingSlotFlow.bookSlot", "on": "$s", "with": {"visitorName": "Maya", "visitorEmail": "maya@"}, "expect": "refused"},
+    {"read": "ViewingSlot", "on": "$s", "as": "v", "save": "after", "check": [
+      {"path": "$after.state", "equals": "OPEN"},
+      {"path": "$after.visitorName", "isNull": true}
+    ]}
+  ]},
+  {
+    "id": "C19",
+    "title": "Daniel releases a booking",
+    "rules": ["R11"],
+    "actors": {"d": {"role": "LISTING_MANAGER"}},
+    "steps": [
+      {"read": "ViewingSlot", "on": "ref:ViewingSlot:bookingToken=viewing-slot-4", "as": "d", "save": "s", "check": [{"path": "$s.state", "equals": "BOOKED"}]},
+      {"as": "d", "do": "viewingSlotFlow.cancelBooking", "on": "$s"},
+      {"read": "ViewingSlot", "on": "$s", "as": "d", "save": "after", "check": [
+        {"path": "$after.state", "equals": "OPEN"},
+        {"path": "$after.visitorName", "isNull": true},
+        {"path": "$after.visitorEmail", "isNull": true},
+        {"path": "$after.visitorPhone", "isNull": true}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C20",
+    "title": "Daniel cancels a slot with a note",
+    "rules": ["R11", "R14", "R17"],
+    "actors": {"v": {"role": "VISITOR"}, "d": {"role": "LISTING_MANAGER"}},
+    "steps": [
+      {"read": "ViewingSlot", "on": "ref:ViewingSlot:bookingToken=viewing-slot-1", "as": "d", "save": "s"},
+      {"as": "v", "do": "viewingSlotFlow.bookSlot", "on": "$s", "with": {"visitorName": "Ravi Shah", "visitorEmail": "ravi@example.com"}},
+      {"as": "d", "do": "viewingSlotFlow.cancelSlot", "on": "$s", "expect": "refused"},
+      {"as": "d", "do": "viewingSlotFlow.cancelSlot", "on": "$s", "with": {"note": "Vendor unavailable"}},
+      {"read": "ViewingSlot", "on": "$s", "as": "d", "save": "after", "check": [{"path": "$after.state", "equals": "CANCELLED"}]},
+      {"as": "v", "do": "viewingSlotFlow.bookSlot", "on": "$s", "with": {"visitorName": "Ravi Shah", "visitorEmail": "ravi@example.com"}, "expect": "refused"},
+      {"as": "d", "do": "viewingSlotFlow.cancelBooking", "on": "$s", "expect": "refused"}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C35",
+    "title": "Booked viewings show on the team calendar",
+    "rules": ["R18", "R19"],
+    "actors": {"v": {"role": "VISITOR"}, "d": {"role": "LISTING_MANAGER"}},
+    "steps": [
+      {"list": "ViewingSlot", "query": {"bookingToken": "viewing-slot-1"}, "as": "d", "save": "s"},
+      {"as": "v", "do": "viewingSlotFlow.bookSlot", "on": "$s.data.0", "with": {"visitorName": "Maya Test", "visitorEmail": "maya{uid}@example.com"}},
+      {"read": "ViewingSlot", "on": "$s.data.0", "as": "d", "save": "row", "check": [
+        {"path": "$row.state", "equals": "BOOKED"},
+        {"path": "$row.visitorName", "equals": "Maya Test"},
+        {"path": "$row.visitorEmail", "equals": "maya{uid}@example.com"}
+      ]}
+    ],
+    "browser": true
+  }
+]}

@@ -1,0 +1,67 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "PAID", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {"action": "markPaid", "label": "Mark paid", "from": "PLACED", "to": "PAID", "roles": "MANAGER", "effects": [{"set": {"paidAt": "$now"}}]},
+    {"action": "pack", "label": "Pack", "from": "PAID", "to": "PACKED", "roles": "MANAGER"},
+    {"action": "ship", "label": "Ship", "from": "PACKED", "to": "SHIPPED", "roles": "MANAGER", "effects": [
+      {"set": {"shippedAt": "$now"}},
+      {"notify": {"to": "$row.customer.user", "title": "Order {orderNumber} has shipped", "kind": "orders"}}
+    ]},
+    {"action": "deliver", "label": "Mark delivered", "from": "SHIPPED", "to": "DELIVERED", "roles": "MANAGER", "effects": [{"set": {"deliveredAt": "$now"}}]},
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["PLACED", "PAID"],
+      "to": "CANCELLED",
+      "roles": "MANAGER|CUSTOMER",
+      "pre": {"requireNote": "Tell us why you're cancelling"},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+        {"each": "$row.items", "as": "line", "do": [
+          {"adjust": "Book", "id": "$line.book", "field": "stock", "by": "$line.quantity", "message": "Could not restock"}
+        ]},
+        {"notify": {"to": "$row.customer.user", "title": "Order {orderNumber} cancelled", "kind": "orders"}}
+      ],
+      "ui": {"confirm": "Cancel this order?", "danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "placeOrder",
+      "label": "Place order",
+      "roles": "CUSTOMER",
+      "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 20, "label": "Copies"}, "shippingAddress": {"type": "text", "required": true, "label": "Shipping address"}},
+      "steps": [
+        {"find": "Book", "id": "$input.book", "as": "b"},
+        {"adjust": "Book", "id": "$input.book", "field": "stock", "by": {"neg": "$input.quantity"}, "min": 0, "message": "Not enough copies in stock", "as": "s"},
+        {
+          "create": "Order",
+          "data": {"customer": "$actor.customer.id", "customerName": "$actor.customer.fullName", "customerEmail": "$actor.customer.email", "shippingAddress": "$input.shippingAddress", "total": {"mul": ["$b.price", "$input.quantity"]}, "placedAt": "$now"},
+          "as": "o"
+        },
+        {"create": "OrderItem", "data": {
+          "order": "$o.id",
+          "book": "$input.book",
+          "quantity": "$input.quantity",
+          "unitPrice": "$b.price"
+        }},
+        {"notify": {"to": "$actor.id", "title": "Order confirmed: {$b.title}", "kind": "orders"}},
+        {"if": {"$s.after": {"lte": 3}}, "then": [
+          {"notify": {
+            "to": {"roles": ["MANAGER"]},
+            "title": "Low stock: {$b.title} ({$s.after} left)",
+            "kind": "stock"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$o.id", "message": "Order placed."},
+      "implements": ["R1"]
+    }
+  ]
+}

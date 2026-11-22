@@ -1,0 +1,1959 @@
+{
+  "version": 2,
+  "app": {"name": "chilldesk", "title": "Chillist", "description": "Sell fridges: catalogue, orders, delivery and warranty in one place", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5336, "apiPort": 5337}},
+  "backend": {
+    "roles": [
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Browses fridges, orders online, tracks delivery, raises warranty claims"},
+      {"name": "MANAGER", "label": "Shop manager", "staff": true, "description": "Manages catalogue, confirms orders, assigns deliveries, decides warranty claims"},
+      {"name": "DRIVER", "label": "Delivery driver", "staff": true, "description": "Sees assigned deliveries and marks them out for delivery or delivered"}
+    ],
+    "entities": [
+      {
+        "model": "Customer",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?", "defaultAddress": "text?"},
+        "api": {"list": "MANAGER|ADMIN", "detail": "CUSTOMER|MANAGER|ADMIN", "update": "CUSTOMER|MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone", "defaultAddress"], "form": ["fullName", "phone", "defaultAddress"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Driver",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string?", "vehicle": "string?", "active": "boolean=true"},
+        "api": {"list": "MANAGER|ADMIN", "detail": "MANAGER|ADMIN|DRIVER", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN|DRIVER", "delete": "ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone", "vehicle", "active"], "form": ["user", "fullName", "email", "phone", "vehicle", "active"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Product",
+        "label": ["name"],
+        "fields": {
+          "sku": "string!unique",
+          "name": "string",
+          "brand": "string",
+          "type": {"values": ["TOP_FREEZER", "BOTTOM_FREEZER", "SIDE_BY_SIDE", "FRENCH_DOOR", "MINI", "UNDER_COUNTER"]},
+          "description": "text?",
+          "capacityLitres": "int",
+          "price": "money",
+          "stock": "int=0",
+          "warrantyMonths": "int",
+          "photo": "string?",
+          "active": "boolean=true"
+        },
+        "invariants": [{"test": {"$row.stock": {"gte": 0}}, "message": "Stock can't be negative"}],
+        "api": {"list": "CUSTOMER|MANAGER|ADMIN", "detail": "CUSTOMER|MANAGER|ADMIN", "create": "MANAGER|ADMIN", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["photo", "name", "brand", "type", "capacityLitres", "price", "stock"],
+          "form": ["sku", "name", "brand", "type", "description", "capacityLitres", "price", "stock", "warrantyMonths", "photo", "active"],
+          "search": ["name", "brand", "sku"],
+          "public": ["sku", "name", "brand", "type", "description", "capacityLitres", "price", "stock", "warrantyMonths", "photo"],
+          "publicKey": "sku",
+          "filters": {"brand": {"field": "brand", "op": "eq"}, "maxPrice": {"field": "price", "op": "lte"}, "maxStock": {"field": "stock", "op": "lte"}}
+        },
+        "publicWhere": {"active": [true]}
+      },
+      {
+        "model": "Order",
+        "label": ["orderNumber"],
+        "fields": {
+          "orderNumber": "string!unique",
+          "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "orders"},
+          "placedOn": "datetime=now",
+          "deliveryAddress": "text",
+          "phone": "string",
+          "deliveryDate": "date?",
+          "assignedDriver": {"relation": "Driver", "onDelete": "SetNull", "optional": true, "inverse": "deliveries"},
+          "total": "money=0",
+          "paymentStatus": {"values": ["PAID", "REFUNDED"], "default": "PAID"},
+          "stockTaken": "boolean=false",
+          "confirmedAt": "datetime?",
+          "dispatchedAt": "datetime?",
+          "deliveredAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?",
+          "failureNote": "text?",
+          "refundedAt": "datetime?"
+        },
+        "system": ["orderNumber", "placedOn", "total", "paymentStatus", "stockTaken", "confirmedAt", "dispatchedAt", "deliveredAt", "cancelledAt", "refundedAt"],
+        "numbering": {"field": "orderNumber", "prefix": "CH-", "pad": 5, "start": 10001},
+        "detail": {"include": {"items": ["product", "quantity", "unitPrice"]}},
+        "api": {"list": "CUSTOMER|MANAGER|ADMIN|DRIVER", "detail": "CUSTOMER|MANAGER|ADMIN|DRIVER", "create": "CUSTOMER", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["orderNumber", "customer", "placedOn", "deliveryDate", "assignedDriver", "total", "paymentStatus"],
+          "form": ["customer", "deliveryAddress", "phone", "deliveryDate", "assignedDriver"],
+          "search": ["orderNumber", "deliveryAddress"],
+          "dateField": "placedOn",
+          "filters": {}
+        }
+      },
+      {
+        "model": "OrderItem",
+        "label": ["product", "quantity"],
+        "fields": {"order": {"relation": "Order", "onDelete": "Cascade", "inverse": "items"}, "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "orderItems"}, "quantity": "int", "unitPrice": "money"},
+        "invariants": [{"test": {"$row.quantity": {"gte": 1}}, "message": "Quantity must be at least 1"}],
+        "api": {"list": "MANAGER|ADMIN", "detail": "MANAGER|ADMIN", "create": "CUSTOMER", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["order", "product", "quantity", "unitPrice"], "form": ["order", "product", "quantity", "unitPrice"], "search": [], "filters": {}}
+      },
+      {
+        "model": "WarrantyClaim",
+        "label": ["claimNumber"],
+        "fields": {"claimNumber": "string!unique", "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "claims"}, "order": {"relation": "Order", "onDelete": "Restrict", "inverse": "claims"}, "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "claims"}, "issue": "text", "photo": "string?", "raisedOn": "datetime=now", "resolution": {"values": ["REPAIR", "REPLACEMENT", "REFUND"], "optional": true}, "rejectReason": "text?", "decidedAt": "datetime?", "resolvedAt": "datetime?"},
+        "system": ["claimNumber", "raisedOn", "decidedAt", "resolvedAt"],
+        "numbering": {"field": "claimNumber", "prefix": "WC-", "pad": 4, "start": 1001},
+        "api": {"list": "CUSTOMER|MANAGER|ADMIN", "detail": "CUSTOMER|MANAGER|ADMIN", "create": "CUSTOMER", "update": "MANAGER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["claimNumber", "customer", "product", "order", "raisedOn", "resolution"], "form": ["customer", "order", "product", "issue", "photo", "resolution"], "search": ["claimNumber", "issue"], "dateField": "raisedOn", "filters": {}}
+      },
+      {
+        "model": "StockMovement",
+        "label": ["product", "reason"],
+        "fields": {
+          "product": {"relation": "Product", "onDelete": "Cascade", "inverse": "movements"},
+          "order": {"relation": "Order", "onDelete": "SetNull", "optional": true, "inverse": "stockMovements"},
+          "delta": "int",
+          "reason": {"values": ["ORDER_CONFIRMED", "ORDER_CANCELLED", "RESTOCK", "ADJUSTMENT"]},
+          "note": "string?",
+          "occurredAt": "datetime=now"
+        },
+        "system": ["occurredAt"],
+        "api": {"list": "MANAGER|ADMIN", "detail": "MANAGER|ADMIN", "create": "MANAGER|ADMIN"},
+        "ui": {"list": ["product", "delta", "reason", "order", "occurredAt"], "form": ["product", "delta", "reason", "note"], "dateField": "occurredAt", "filters": {}}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "lexend", "mode": "light", "radius": "md"},
+    "brand": {"name": "Chillist", "tagline": "Fridges delivered to your kitchen, and looked after", "logoIcon": "Refrigerator"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#10303A", "primary": "#0A6A6E", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E8F5FA", "mutedForeground": "#47656F", "accent": "#A9DCF0", "border": "#CDE5EF", "dark": {
+        "background": "#0C1C24",
+        "foreground": "#E6F3F8",
+        "primary": "#7ED6D6",
+        "primaryForeground": "#06262B",
+        "card": "#13272F",
+        "muted": "#1B323C",
+        "mutedForeground": "#9DB9C4",
+        "accent": "#A9DCF0",
+        "border": "#2A4550"
+      }},
+      "typography": {"heading": "lexend", "body": "lexend", "headingWeight": 500, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"glassShelf": "border-b-2 border-accent", "shelfRow": "@glassShelf flex items-center justify-between gap-4 py-4 leading-relaxed", "shelfHeading": "text-lg font-medium tracking-tight", "doorSticker": "bg-card border-2 border-accent rounded-lg p-5 sm:p-7 max-w-xl", "stickerLine": "flex items-baseline justify-between gap-4 border-b border-border py-2 text-sm", "coldReadout": "text-display font-light tabular-nums tracking-tight", "litresUnit": "text-sm text-muted-foreground tabular-nums", "compartment": "bg-muted rounded-lg p-5 flex flex-col gap-3", "openDoorBand": "min-h-[70vh] flex flex-col justify-end pt-32 pb-14", "shelfStepBand": "py-14 sm:py-20 border-b-2 border-accent", "stepGutter": "grid gap-6 md:grid-cols-[11rem_1fr] md:gap-12", "stepNumber": "text-2xl font-light tabular-nums text-primary", "staffTitleStrip": "flex items-center justify-between gap-4 border-b border-border py-3", "chillBandForm": "bg-muted py-10 sm:py-16 px-5", "formDoorCard": "bg-card border border-border rounded-lg p-6 sm:p-8 max-w-xl mx-auto", "driverDrop": "@glassShelf flex flex-col gap-3 py-5 text-base leading-relaxed", "failedDropNote": "bg-muted border-l-4 border-primary rounded-md p-4 text-sm", "reachTheDesk": "text-title font-light tracking-tight", "deskFooter": "grid gap-8 md:grid-cols-3 py-12 border-t-2 border-accent", "staffStatusLine": "border-t border-border py-2 text-xs text-muted-foreground tabular-nums", "signInDoorCard": "bg-card border border-border rounded-lg p-6 sm:p-8 w-full max-w-md", "driverNextMove": "w-full rounded-md bg-primary text-primary-foreground px-5 py-3.5 text-base font-medium text-center disabled:opacity-60", "driverQuietMove": "w-full rounded-md border-2 border-border bg-card text-foreground px-5 py-3.5 text-base font-medium text-center hover:border-accent disabled:opacity-60", "nextMoveButton": "inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90", "quietMoveLink": "text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground", "doorMoveNext": "inline-flex items-center justify-center rounded-md bg-primary text-primary-foreground px-5 py-2.5 text-sm font-medium hover:bg-primary/90 disabled:opacity-50", "doorMoveQuiet": "inline-flex items-center justify-center rounded-md px-3 py-2.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50", "stickerLabel": "shrink-0 text-muted-foreground", "stickerValue": "text-right tabular-nums", "doorMoves": "mt-5 flex max-w-xl flex-wrap items-center gap-2", "stickerAction": "inline-flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90", "stickerActionQuiet": "inline-flex items-center justify-center gap-2 rounded-md border border-border px-5 py-2.5 text-sm text-foreground hover:bg-muted", "backLink": "inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground", "orderDoorButton": "inline-flex items-center justify-center gap-2 rounded-md bg-primary text-primary-foreground px-6 py-3 font-medium hover:opacity-90 transition-opacity", "quietFilterInput": "h-10 w-full rounded-md border border-border bg-background px-3 text-sm"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "root": "border-b-2 border-accent pb-4 mb-6",
+          "title": "text-title font-medium tracking-tight",
+          "lead": "text-muted-foreground",
+          "eyebrow": "text-sm text-muted-foreground"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-medium",
+          "control": "bg-background border-border",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-lg overflow-hidden",
+          "media": "bg-muted",
+          "title": "font-medium tracking-tight",
+          "meta": "text-sm text-muted-foreground",
+          "price": "font-medium tabular-nums"
+        }},
+        "facts": {"variant": "list", "parts": {
+          "item": "border-b border-accent py-3",
+          "label": "text-sm text-muted-foreground",
+          "value": "font-medium tabular-nums"
+        }},
+        "status": {"variant": "text", "parts": {"text": "text-sm font-medium"}},
+        "emptyState": {"variant": "plain", "parts": {"title": "font-medium tracking-tight", "text": "text-sm text-muted-foreground"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "head": "text-xs font-medium text-muted-foreground",
+          "row": "border-b border-accent hover:bg-muted",
+          "cell": "py-4 leading-relaxed"
+        }},
+        "tabs": {"variant": "underline", "parts": {"tab": "text-sm font-medium", "count": "tabular-nums text-muted-foreground"}},
+        "dialog": {"variant": "sheet", "parts": {"title": "font-medium tracking-tight"}},
+        "steps": {"variant": "bar", "parts": {"label": "text-sm font-medium"}},
+        "priceSummary": {"variant": "receipt", "parts": {"amount": "tabular-nums", "total": "font-medium tabular-nums"}},
+        "figures": {"variant": "lead", "parts": {
+          "value": "font-light tabular-nums tracking-tight",
+          "label": "text-sm text-muted-foreground",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-medium tracking-tight"}},
+        "navLinks": {"variant": "underline", "parts": {"link": "text-sm font-medium"}},
+        "accountMenu": {"variant": "name", "parts": {"label": "text-sm font-medium", "item": "text-sm"}, "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-base font-medium"}},
+        "headerBar": {"variant": "overlay"},
+        "sideBar": {"variant": "rail", "parts": {"panel": "bg-card text-foreground border-border"}}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-5 sm:px-8 py-8", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-8"}
+    },
+    "auth": {"signInPage": "login", "registerPage": "register", "landing": {"CUSTOMER": "account-home", "MANAGER": "dashboard", "ADMIN": "dashboard", "DRIVER": "my-deliveries", "*": "home"}, "demoAccounts": [
+      {"label": "Mateo Bennett · Admin", "email": "mateobennett@chilldesk.dev", "password": "demo1234"},
+      {"label": "Priya Shah · Customer", "email": "priyashah@chilldesk.dev", "password": "demo1234"},
+      {"label": "Tom Becker · Shop manager", "email": "tombecker@chilldesk.dev", "password": "demo1234"},
+      {"label": "Luis Ortega · Delivery driver", "email": "luisortega@chilldesk.dev", "password": "demo1234"}
+    ]},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "overlay", "class": "bg-background text-foreground data-[state=scrolled]:bg-background data-[state=scrolled]:border-b-2 data-[state=scrolled]:border-accent", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-5 sm:px-8 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4 text-foreground", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "theme": true, "parts": {"trigger": "text-foreground"}},
+                {"el": "navLinks", "label": "Shop", "parts": {"link": "text-foreground"}, "links": [
+                  {"label": "Shop fridges", "to": "shop"},
+                  {"label": "Delivery & warranty", "to": "delivery-warranty"}
+                ]}
+              ]},
+              {"el": "brand", "parts": {"link": "text-foreground", "wordmark": "text-foreground"}},
+              {"el": "div", "class": "hidden sm:flex items-center justify-end gap-4", "children": [
+                {"el": "a", "when": "signedOut", "to": {"page": "login", "next": true}, "class": "text-sm text-foreground hover:text-primary", "text": "Sign in"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-6xl w-full mx-auto px-5 sm:px-8", "children": [
+            {"el": "div", "class": "@deskFooter", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Ring the shop"},
+                {"el": "a", "href": "tel:+448005550142", "class": "@reachTheDesk hover:text-primary", "text": "0800 555 0142"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Monday to Saturday, 8am to 6pm"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Write to a person"},
+                {"el": "a", "href": "mailto:help@chillist.com", "class": "@reachTheDesk hover:text-primary break-words", "text": "help@chillist.com"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "We answer the same working day"}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Waiting on a delivery?"},
+                {"el": "a", "to": "my-orders", "class": "@reachTheDesk hover:text-primary", "text": "Find your order"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "It shows your delivery date and where the fridge has got to"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-t border-border py-6", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "Around the shop", "lines": [
+                  {"label": "Shop fridges", "to": "shop"},
+                  {"label": "Delivery & warranty", "to": "delivery-warranty"},
+                  {"label": "Sign in", "to": "login", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "themeToggle", "variant": "segmented"},
+              {"el": "smallPrint"}
+            ]}
+          ]}
+        ]
+      }},
+      "account": {"layout": "account", "access": "CUSTOMER", "basePath": "/account", "home": "account-home", "menu": "account", "chrome": {
+        "class": "min-h-screen flex flex-col",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "@glassShelf bg-background", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center gap-5", "children": [
+              {"el": "mobileNav", "menu": "account", "show": "tablet"},
+              {"el": "brand"},
+              {"el": "navLinks", "menu": "account", "label": "Your fridges", "class": "hidden lg:block ml-4"},
+              {"el": "div", "class": "ml-auto flex items-center gap-3", "children": [
+                {"el": "a", "to": "shop", "class": "hidden sm:inline text-sm text-muted-foreground hover:text-foreground", "text": "Shop fridges"},
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-20", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-5 sm:px-8", "children": [
+              {"el": "div", "class": "@deskFooter", "children": [
+                {"el": "div", "class": "flex flex-col gap-2 md:col-span-2", "children": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "A question about your fridge? Ring the delivery desk."},
+                  {"el": "a", "href": "tel:+442079460182", "class": "@reachTheDesk tabular-nums hover:text-primary", "text": "020 7946 0182"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Monday to Saturday, 8am to 6pm. Have your order number to hand."},
+                  {"el": "a", "href": "mailto:desk@chilldesk.dev", "class": "text-sm underline underline-offset-4 hover:text-primary", "text": "Or write to desk@chilldesk.dev"}
+                ]},
+                {"el": "div", "class": "flex flex-col gap-5", "children": [
+                  {"el": "footerLinks", "variant": "list", "columns": [
+                    {"title": "While you wait", "lines": [
+                      {"label": "How delivery works", "to": "delivery-warranty"},
+                      {"label": "Report a fault", "to": "claim-new"}
+                    ]}
+                  ]},
+                  {"el": "themeToggle", "variant": "text"},
+                  {"el": "smallPrint"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "MANAGER|ADMIN", "basePath": "/back-office", "home": "dashboard", "menu": "admin", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Back office", "children": [
+            {"el": "brand", "variant": "mark", "home": "dashboard"},
+            {"el": "navLinks", "variant": "list", "menu": "admin", "label": "Back office sections", "class": "flex-1 mt-6"}
+          ]},
+          {"el": "headerBar", "variant": "static", "class": "bg-background", "children": [
+            {"el": "div", "class": "@staffTitleStrip px-5 sm:px-8", "children": [
+              {"el": "div", "class": "flex items-center gap-3 min-w-0", "children": [
+                {"el": "mobileNav", "menu": "admin", "account": false, "label": "Sections"},
+                {"el": "div", "class": "md:hidden", "children": [{"el": "brand", "variant": "name", "home": "dashboard"}]},
+                {"el": "span", "class": "hidden md:inline text-sm text-muted-foreground", "text": "Shop back office"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "themeToggle"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@staffStatusLine px-5 sm:px-8 flex items-center justify-between gap-4", "children": [
+            {"el": "span", "text": "Signed in as {$user.fullName}"},
+            {"el": "smallPrint", "variant": "inline", "note": "Back office"}
+          ]}
+        ]
+      }},
+      "driver": {"layout": "console", "access": "DRIVER", "basePath": "/driver", "home": "my-deliveries", "menu": "driver", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "rail", "label": "Driver's route", "children": [
+            {"el": "brand", "variant": "inline", "home": "my-deliveries"},
+            {"el": "navLinks", "variant": "list", "menu": "driver", "label": "Deliveries", "class": "mt-6 flex-1"},
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "align": "start"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background border-b-2 border-accent", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-2.5", "children": [
+              {"el": "mobileNav", "menu": "driver", "account": false, "theme": true, "label": "Route"},
+              {"el": "brand", "variant": "name", "home": "my-deliveries"},
+              {"el": "div", "class": "flex items-center gap-1", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@staffStatusLine flex items-center justify-between gap-4 px-5 sm:px-8", "children": [
+            {"el": "span", "text": "On the road as {$user.fullName}"},
+            {"el": "span", "class": "hidden sm:inline", "text": "Mark every drop before you leave the door"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Shop fridges", "page": "shop"}, {"label": "Delivery & warranty", "page": "delivery-warranty"}], "search": {"page": "shop", "param": "q", "placeholder": "Search fridges"}, "notifications": {"roles": "CUSTOMER|MANAGER|ADMIN|DRIVER", "page": "account-inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login"},
+        {"label": "Join Chillist", "page": "register", "icon": "Snowflake"}
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {"label": "My orders", "page": "my-orders", "icon": "PackageCheck"},
+          {"label": "Warranty claims", "page": "my-claims", "icon": "ShieldCheck"},
+          {"label": "My details", "page": "account-profile", "icon": "MapPin"}
+        ],
+        "MANAGER": [
+          {"label": "Shop floor", "page": "dashboard", "icon": "Store"},
+          {"label": "Orders", "page": "orders", "icon": "ClipboardList"},
+          {"label": "Claims", "page": "claims", "icon": "ShieldAlert"}
+        ],
+        "ADMIN": [
+          {"label": "Control room", "page": "dashboard", "icon": "SlidersHorizontal"},
+          {"label": "Catalogue", "page": "catalogue", "icon": "Refrigerator"}
+        ],
+        "DRIVER": [
+          {"label": "My route", "page": "my-deliveries", "icon": "Truck"},
+          {"label": "Past drops", "page": "driver-history", "icon": "History"}
+        ]
+      }
+    }},
+    "footer": {
+      "note": "© Chillist",
+      "about": "Fridges delivered to your door by our own drivers.",
+      "columns": [
+        {"title": "Help", "links": [
+          {"label": "Delivery & warranty", "page": "delivery-warranty"},
+          {"label": "Shop fridges", "page": "shop"}
+        ]}
+      ],
+      "trust": [
+        {"icon": "Truck", "title": "Own-driver delivery", "text": "Delivered by our team, not a courier"},
+        {"icon": "ShieldCheck", "title": "Warranty included", "text": "Every fridge covered"}
+      ]
+    },
+    "menus": {
+      "account": [
+        {"label": "Your fridges", "items": [
+          {"label": "Overview", "page": "account-home", "icon": "Snowflake"},
+          {"label": "My orders", "page": "my-orders", "icon": "PackageCheck"},
+          {"label": "Warranty claims", "page": "my-claims", "icon": "ShieldCheck"},
+          {"label": "Notifications", "page": "account-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "My details", "page": "account-profile", "icon": "MapPin"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Sales", "items": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "LayoutGrid"},
+          {"label": "Orders", "page": "orders", "icon": "ClipboardList", "badge": {"entity": "Order", "states": ["PLACED", "DELIVERY_FAILED"]}},
+          {"label": "Order lines", "page": "order-lines", "icon": "ListOrdered"},
+          {"label": "Warranty claims", "page": "claims", "icon": "ShieldAlert", "badge": {"entity": "WarrantyClaim", "states": ["OPEN"]}}
+        ]},
+        {"label": "Shop", "items": [
+          {"label": "Catalogue", "page": "catalogue", "icon": "Refrigerator"},
+          {"label": "Stock movements", "page": "stock", "icon": "Boxes"},
+          {"label": "Customers", "page": "customers", "icon": "Users"},
+          {"label": "Drivers", "page": "drivers", "icon": "Truck"}
+        ]},
+        {"label": "Insight", "items": [
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"},
+          {"label": "Notifications", "page": "admin-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "admin-settings", "icon": "Settings"}
+        ]}
+      ],
+      "driver": [
+        {"label": "Deliveries", "items": [
+          {"label": "My deliveries", "page": "my-deliveries", "icon": "Route"},
+          {"label": "Past deliveries", "page": "driver-history", "icon": "History"},
+          {"label": "Notifications", "page": "driver-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "driver-profile", "icon": "IdCard"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Product": {"name": "Fridge", "plural": "Fridges", "icon": "Refrigerator"}, "Order": {"name": "Order", "plural": "Orders", "icon": "PackageCheck"}, "OrderItem": {"name": "Order line", "plural": "Order lines", "icon": "ListOrdered"}, "WarrantyClaim": {"name": "Warranty claim", "plural": "Warranty claims", "icon": "ShieldAlert"}, "StockMovement": {"name": "Stock movement", "plural": "Stock movements", "icon": "Boxes"}, "Customer": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Driver": {"name": "Driver", "plural": "Drivers", "icon": "Truck"}},
+      "states": {
+        "orderFlow": {
+          "PLACED": {"text": "Placed", "tone": "info", "customerText": "Order received", "icon": "ShoppingCart"},
+          "CONFIRMED": {"text": "Confirmed", "tone": "primary", "customerText": "Confirmed, delivery being arranged", "icon": "BadgeCheck"},
+          "OUT_FOR_DELIVERY": {"text": "Out for delivery", "tone": "warning", "customerText": "On its way", "icon": "Truck"},
+          "DELIVERY_FAILED": {"text": "Delivery failed", "tone": "danger", "customerText": "Delivery missed, we will rebook", "icon": "TriangleAlert"},
+          "DELIVERED": {"text": "Delivered", "tone": "success", "customerText": "Delivered", "icon": "PackageCheck"},
+          "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "Ban"}
+        },
+        "warrantyClaimFlow": {"OPEN": {"text": "Open", "tone": "warning", "icon": "CircleAlert"}, "APPROVED": {"text": "Approved", "tone": "info", "icon": "ThumbsUp"}, "RESOLVED": {"text": "Resolved", "tone": "success", "icon": "CircleCheck"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "CircleX"}}
+      },
+      "enums": {
+        "Product.type": {"TOP_FREEZER": {"text": "Top freezer"}, "BOTTOM_FREEZER": {"text": "Bottom freezer"}, "SIDE_BY_SIDE": {"text": "Side by side"}, "FRENCH_DOOR": {"text": "French door"}, "MINI": {"text": "Mini"}, "UNDER_COUNTER": {"text": "Under counter"}},
+        "Order.paymentStatus": {"PAID": {"text": "Paid", "icon": "CreditCard"}, "REFUNDED": {"text": "Refunded", "icon": "Undo2"}},
+        "WarrantyClaim.resolution": {"REPAIR": {"text": "Repair", "icon": "Wrench"}, "REPLACEMENT": {"text": "Replacement", "icon": "Repeat"}, "REFUND": {"text": "Refund", "icon": "Banknote"}}
+      },
+      "bands": {"Product.stock": [
+        {"lt": 1, "text": "Out of stock", "tone": "danger"},
+        {"lt": 4, "text": "Low stock", "tone": "warning"},
+        {"text": "In stock", "tone": "success"}
+      ]},
+      "fields": {"Product.capacityLitres": "Capacity (litres)", "Product.warrantyMonths": "Warranty (months)"},
+      "formats": {"Product.photo": {"image": {"size": "sm", "shape": "square"}}, "Order.customer": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Chillist", "layout": "full", "view": [
+        {"el": "section", "class": "@openDoorBand max-w-6xl w-full mx-auto px-5 sm:px-8", "children": [
+          {"el": "div", "class": "@stepGutter", "children": [
+            {"el": "div", "class": "flex flex-col gap-1", "children": [
+              {"el": "p", "class": "@stepNumber", "text": "01"},
+              {"el": "p", "class": "@litresUnit", "text": "Choose a fridge"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-8", "children": [
+              {"el": "h1", "class": "ds-display text-display max-w-3xl", "text": "Start with how much you keep cold."},
+              {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "text": "We sell six shapes of fridge, from a mini for the spare room to a French door for a big weekly shop. Pick one to see every model and its litres."},
+              {"el": "nav", "label": "Fridge types", "class": "grid sm:grid-cols-2 gap-x-10", "children": [
+                {"el": "a", "to": {"page": "shop", "query": {"type": "MINI"}}, "class": "@shelfRow hover:text-primary", "children": [
+                  {"el": "span", "class": "@shelfHeading", "text": "Mini"},
+                  {"el": "span", "class": "@litresUnit text-end", "text": "For a desk or spare room"}
+                ]},
+                {"el": "a", "to": {"page": "shop", "query": {"type": "UNDER_COUNTER"}}, "class": "@shelfRow hover:text-primary", "children": [
+                  {"el": "span", "class": "@shelfHeading", "text": "Under counter"},
+                  {"el": "span", "class": "@litresUnit text-end", "text": "Slides beneath the worktop"}
+                ]},
+                {"el": "a", "to": {"page": "shop", "query": {"type": "TOP_FREEZER"}}, "class": "@shelfRow hover:text-primary", "children": [
+                  {"el": "span", "class": "@shelfHeading", "text": "Top freezer"},
+                  {"el": "span", "class": "@litresUnit text-end", "text": "The everyday upright"}
+                ]},
+                {"el": "a", "to": {"page": "shop", "query": {"type": "BOTTOM_FREEZER"}}, "class": "@shelfRow hover:text-primary", "children": [
+                  {"el": "span", "class": "@shelfHeading", "text": "Bottom freezer"},
+                  {"el": "span", "class": "@litresUnit text-end", "text": "Fresh food at eye level"}
+                ]},
+                {"el": "a", "to": {"page": "shop", "query": {"type": "SIDE_BY_SIDE"}}, "class": "@shelfRow hover:text-primary", "children": [
+                  {"el": "span", "class": "@shelfHeading", "text": "Side by side"},
+                  {"el": "span", "class": "@litresUnit text-end", "text": "Fridge one door, freezer the other"}
+                ]},
+                {"el": "a", "to": {"page": "shop", "query": {"type": "FRENCH_DOOR"}}, "class": "@shelfRow hover:text-primary", "children": [
+                  {"el": "span", "class": "@shelfHeading", "text": "French door"},
+                  {"el": "span", "class": "@litresUnit text-end", "text": "Two doors over a freezer drawer"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "w-full border-b-2 border-accent"},
+        {"el": "section", "class": "@shelfStepBand", "children": [
+          {"el": "div", "class": "@stepGutter max-w-6xl mx-auto px-5 sm:px-8", "children": [
+            {"el": "div", "class": "flex flex-col gap-1", "children": [
+              {"el": "p", "class": "@stepNumber", "text": "02"},
+              {"el": "h2", "class": "@shelfHeading", "text": "Order and pay online"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-6", "children": [
+              {"el": "p", "class": "max-w-xl text-muted-foreground", "text": "You pay at checkout, and we only take orders for fridges we have in stock. These are the biggest we carry right now."},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "grid gap-5 sm:grid-cols-3",
+                "as": "p",
+                "source": {"entity": "Product", "public": true, "sort": "capacityLitres:desc", "limit": 3},
+                "empty": [
+                  {"el": "emptyState", "icon": "Refrigerator", "title": "We're restocking", "text": "New fridges are on their way. Ring the shop and we'll tell you what's due."}
+                ],
+                "children": [{"el": "use", "view": "siteFridgeTile", "with": {"p": "$p"}}]
+              },
+              {"el": "a", "to": "shop", "class": "self-start text-primary underline underline-offset-4", "text": "See every fridge we sell"}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "accent", "pad": "lg", "parts": {"inner": "max-w-6xl mx-auto px-5 sm:px-8"}, "children": [
+          {"el": "div", "class": "@stepGutter", "children": [
+            {"el": "div", "class": "flex flex-col gap-1", "children": [
+              {"el": "p", "class": "@stepNumber", "text": "03"},
+              {"el": "h2", "class": "@shelfHeading", "text": "We bring it on our own van"}
+            ]},
+            {"el": "div", "class": "@doorSticker", "children": [
+              {"el": "div", "class": "flex items-end gap-1", "children": [
+                {"el": "div", "class": "h-2 w-8 bg-muted-foreground/30"},
+                {"el": "div", "class": "h-3 w-8 bg-muted-foreground/30"},
+                {"el": "div", "class": "h-4 w-8 bg-primary"},
+                {"el": "div", "class": "h-5 w-8 bg-muted-foreground/30"}
+              ]},
+              {"el": "p", "class": "@shelfHeading mt-4 mb-2", "text": "What to expect on delivery"},
+              {"el": "div", "class": "@stickerLine", "children": [
+                {"el": "span", "class": "text-muted-foreground", "text": "Who brings it"},
+                {"el": "span", "class": "text-end", "text": "One of the shop's own drivers"}
+              ]},
+              {"el": "div", "class": "@stickerLine", "children": [
+                {"el": "span", "class": "text-muted-foreground", "text": "You hear from us"},
+                {"el": "span", "class": "text-end", "text": "When it's confirmed, and when it leaves"}
+              ]},
+              {"el": "div", "class": "@stickerLine", "children": [
+                {"el": "span", "class": "text-muted-foreground", "text": "Nobody home"},
+                {"el": "span", "class": "text-end", "text": "We rebook you for a new date"}
+              ]},
+              {"el": "div", "class": "@stickerLine", "children": [
+                {"el": "span", "class": "text-muted-foreground", "text": "Changed your mind"},
+                {"el": "span", "class": "text-end", "text": "Cancel for a refund until it's on the van"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "py-14 sm:py-24", "children": [
+          {"el": "div", "class": "@stepGutter max-w-6xl mx-auto px-5 sm:px-8", "children": [
+            {"el": "div", "class": "flex flex-col gap-1", "children": [
+              {"el": "p", "class": "@stepNumber", "text": "04"},
+              {"el": "h2", "class": "@shelfHeading", "text": "If it ever goes wrong"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-6", "children": [
+              {"el": "p", "class": "text-title font-light tracking-tight max-w-3xl", "text": "Tell us from your order, with a photo of the fault. The shop manager reads every claim and decides on a repair, a replacement or your money back."},
+              {"el": "p", "class": "@litresUnit max-w-xl", "text": "Each fridge shows its warranty in months on its own page. Your claim is open to you from the day it's delivered."},
+              {"el": "a", "to": "delivery-warranty", "class": "self-start text-primary underline underline-offset-4", "text": "How delivery and claims work"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "shop", "surface": "site", "path": "/shop", "title": "Shop fridges", "layout": "wide", "class": "pt-24 sm:pt-28", "query": {"q": "string", "brand": "string", "type": {"of": "Product.type"}}, "view": [
+        {"el": "pageHeader", "title": "Shop fridges", "lead": "Every model we sell, with its litres, price and how many are left.", "size": "lg"},
+        {"el": "div", "class": "@glassShelf", "children": []},
+        {"el": "form", "action": {"query": "shop"}, "initial": {"q": "$query.q", "brand": "$query.brand", "type": "$query.type"}, "class": "grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto_auto] items-center my-8", "children": [
+          {"el": "input", "name": "q", "label": "Search by name", "placeholder": "Search by name or brand", "class": "@quietFilterInput"},
+          {"el": "input", "name": "type", "type": "select", "label": "Type", "class": "@quietFilterInput"},
+          {"el": "combobox", "name": "brand", "source": {"entity": "Product", "public": true, "limit": 100}, "field": "brand", "placeholder": "Any brand", "parts": {"input": "@quietFilterInput"}},
+          {"el": "button", "action": "submit", "class": "h-10 rounded-md px-4 text-sm text-primary border border-border hover:border-primary", "text": "Show fridges"},
+          {
+            "el": "a",
+            "to": "shop",
+            "when": {"any": [
+              {"$query.q": {"isNull": false}},
+              {"$query.brand": {"isNull": false}},
+              {"$query.type": {"isNull": false}}
+            ]},
+            "class": "text-sm text-muted-foreground underline underline-offset-4 hover:text-primary",
+            "text": "Clear"
+          }
+        ]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-5 grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4",
+          "as": "p",
+          "source": {"entity": "Product", "public": true, "query": {"q": "$query.q", "brand": "$query.brand", "type": "$query.type"}, "sort": "price:asc", "limit": 48},
+          "empty": [
+            {"el": "emptyState", "icon": "Refrigerator", "title": "No fridge matches that", "text": "Try another type or brand, or clear the search and browse everything we sell.", "action": {"label": "Show every fridge", "to": "shop"}}
+          ],
+          "children": [{"el": "use", "view": "siteFridgeTile", "with": {"p": "$p"}}]
+        }
+      ]},
+      {"id": "product", "surface": "site", "path": "/shop/[id]", "title": "{$page.p.name}", "layout": "wide", "class": "pt-24 sm:pt-28", "load": {"p": {"entity": "Product", "by": {"sku": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "shop", "class": "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary mb-6", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All fridges"]},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:gap-14 items-start", "children": [
+          {"el": "div", "class": "@compartment", "children": [
+            {"el": "gallery", "when": {"$page.p.photo": {"isNull": false}}, "variant": "single", "cover": "$page.p.photo", "alt": "{$page.p.brand} {$page.p.name}"},
+            {"el": "div", "when": {"$page.p.photo": {"isNull": true}}, "class": "aspect-[3/4] flex items-center justify-center text-muted-foreground", "children": [{"el": "icon", "icon": "Refrigerator", "label": "No photo yet"}]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "div", "class": "@doorSticker", "children": [
+              {"el": "p", "class": "@litresUnit", "text": "{$page.p.brand}, {$page.p.type}"},
+              {"el": "h1", "class": "ds-display text-title mt-1", "text": "{$page.p.name}"},
+              {"el": "div", "class": "flex flex-wrap items-end justify-between gap-4 my-5", "children": [{"el": "p", "class": "@coldReadout", "text": "{money:$page.p.price}"}]},
+              {"el": "facts", "variant": "list", "parts": {"item": "@stickerLine"}, "items": [
+                {"label": "Capacity", "value": "{$page.p.capacityLitres} L"},
+                {"label": "Warranty", "value": "{$page.p.warrantyMonths} months"},
+                {"label": "Delivery", "value": "Our own van, to your kitchen"},
+                {"label": "Model code", "value": "{$page.p.sku}"}
+              ]}
+            ]},
+            {"el": "p", "when": {"$page.p.stock": {"gte": 4}}, "class": "@litresUnit", "text": "{$page.p.stock} units in stock"},
+            {"el": "p", "when": {"all": [{"$page.p.stock": {"gte": 1}}, {"$page.p.stock": {"lt": 4}}]}, "class": "@litresUnit", "text": "Only {plural:$page.p.stock|# unit|# units} left"},
+            {"el": "a", "when": {"$page.p.stock": {"gte": 1}}, "to": {"page": "checkout", "params": {"id": "$page.p.id"}}, "class": "@orderDoorButton w-full sm:max-w-xl", "text": "Order this fridge"},
+            {"el": "p", "when": {"$page.p.stock": {"lt": 1}}, "class": "text-sm", "text": "Out of stock just now. Ring the shop on 0800 555 0142 to hear when more arrive."}
+          ]}
+        ]},
+        {"el": "section", "when": {"$page.p.description": {"isNull": false}}, "class": "@stepGutter mt-14 border-t-2 border-accent pt-8", "children": [
+          {"el": "h2", "class": "@shelfHeading", "text": "About this fridge"},
+          {"el": "p", "class": "text-lede font-light max-w-2xl", "text": "{$page.p.description}"}
+        ]},
+        {"el": "section", "class": "@stepGutter mt-14", "children": [
+          {"el": "h2", "class": "@shelfHeading", "text": "After you order"},
+          {"el": "div", "children": [
+            {"el": "div", "class": "@shelfRow", "children": [
+              {"el": "span", "text": "We confirm the order and set your delivery date"},
+              {"el": "icon", "icon": "CalendarCheck"}
+            ]},
+            {"el": "div", "class": "@shelfRow", "children": [
+              {"el": "span", "text": "If nobody's home, we rebook rather than charge you again"},
+              {"el": "icon", "icon": "Truck"}
+            ]},
+            {"el": "a", "to": "delivery-warranty", "class": "@shelfRow text-primary", "children": [
+              {"el": "span", "text": "Read how delivery and warranty work"},
+              {"el": "icon", "icon": "ArrowRight"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "delivery-warranty", "surface": "site", "path": "/delivery-and-warranty", "title": "Delivery and warranty", "layout": "full", "view": [
+        {"el": "band", "tone": "ink", "pad": "none", "width": "default", "class": "@openDoorBand", "children": [
+          {"el": "h1", "class": "text-display font-medium tracking-tight max-w-3xl", "text": "What happens after you press order"},
+          {"el": "p", "class": "text-lede mt-5 max-w-2xl", "text": "Our own drivers bring your fridge to your home, and we stay responsible for it for every month of its warranty."}
+        ]},
+        {"el": "div", "class": "@glassShelf w-full flex justify-between px-8 h-3", "label": "Glass shelf", "children": [
+          {"el": "span", "class": "block w-6 h-3 bg-accent"},
+          {"el": "span", "class": "block w-6 h-3 bg-accent"}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "none", "width": "default", "class": "@shelfStepBand", "children": [
+          {"el": "div", "class": "@stepGutter", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stepNumber", "text": "01"},
+              {"el": "h2", "class": "@shelfHeading mt-1", "text": "Home delivery"}
+            ]},
+            {"el": "dl", "children": [
+              {"el": "div", "class": "@shelfRow flex-col items-start sm:flex-row sm:items-baseline", "children": [
+                {"el": "dt", "class": "font-medium shrink-0", "text": "You pay at checkout"},
+                {"el": "dd", "class": "text-muted-foreground sm:text-right", "text": "Your order is placed once the online payment has gone through."}
+              ]},
+              {"el": "div", "class": "@shelfRow flex-col items-start sm:flex-row sm:items-baseline", "children": [
+                {"el": "dt", "class": "font-medium shrink-0", "text": "We confirm it"},
+                {"el": "dd", "class": "text-muted-foreground sm:text-right", "text": "The shop checks your order, sets your fridge aside and arranges a delivery date."}
+              ]},
+              {"el": "div", "class": "@shelfRow flex-col items-start sm:flex-row sm:items-baseline", "children": [
+                {"el": "dt", "class": "font-medium shrink-0", "text": "It goes on the van"},
+                {"el": "dd", "class": "text-muted-foreground sm:text-right", "text": "We send you a notification when your driver sets off with it."}
+              ]},
+              {"el": "div", "class": "@shelfRow flex-col items-start sm:flex-row sm:items-baseline", "children": [
+                {"el": "dt", "class": "font-medium shrink-0", "text": "Changed your mind?"},
+                {"el": "dd", "class": "text-muted-foreground sm:text-right", "text": "Cancel from your order any time before it goes out, and your payment is refunded."}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "accent", "pad": "none", "width": "default", "class": "@shelfStepBand", "children": [
+          {"el": "div", "class": "@stepGutter", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-2xl font-light tabular-nums", "text": "02"},
+              {"el": "h2", "class": "@shelfHeading mt-1", "text": "If nobody is home"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-title font-light tracking-tight max-w-3xl", "text": "Your driver notes what happened, the fridge stays with us, and the shop books a new delivery date."},
+              {"el": "p", "class": "mt-5 max-w-2xl leading-relaxed", "text": "We tell you the new date as soon as it is set. If another delivery won't work for you, we can cancel the order and refund your payment instead."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "none", "width": "default", "class": "@shelfStepBand", "children": [
+          {"el": "div", "class": "@stepGutter", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@stepNumber", "text": "03"},
+              {"el": "h2", "class": "@shelfHeading mt-1", "text": "Warranty claims"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-8", "children": [
+              {"el": "p", "class": "max-w-2xl leading-relaxed", "text": "Every fridge lists its warranty in months on its page, counted for the order it arrived with. If something goes wrong in that time, report it from your account and the shop manager decides what happens next."},
+              {"el": "div", "class": "@doorSticker", "children": [
+                {"el": "h3", "class": "@shelfHeading mb-2", "text": "How a claim works"},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "text-muted-foreground", "text": "You can claim on"},
+                  {"el": "span", "class": "text-right", "text": "A delivered order, within warranty"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "text-muted-foreground", "text": "You tell us"},
+                  {"el": "span", "class": "text-right", "text": "The fault, with a photo if you have one"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "text-muted-foreground", "text": "We decide"},
+                  {"el": "span", "class": "text-right", "text": "Approved, or rejected with the reason"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "text-muted-foreground", "text": "The outcome"},
+                  {"el": "span", "class": "text-right", "text": "Repair, replacement or refund"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center gap-6", "children": [
+                {"el": "a", "to": "claim-new", "class": "inline-flex items-center gap-2 rounded-md bg-primary px-5 py-3 text-sm font-medium text-primary-foreground", "children": [{"el": "icon", "icon": "Wrench"}, "Report a fault"]},
+                {"el": "a", "to": "shop", "class": "text-sm underline underline-offset-4", "text": "See warranty lengths in the shop"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center md:justify-end p-5 md:pr-20", "children": [
+          {"el": "img", "src": "unsplash:1556909114-f6e7ad7d3136", "alt": "A bright white kitchen ready for its new fridge", "eager": true, "width": 1920, "class": "absolute inset-0 h-full w-full object-cover"},
+          {"el": "div", "class": "@signInDoorCard relative", "children": [
+            {"el": "a", "to": "home", "class": "text-sm font-medium", "text": "Chillist"},
+            {"el": "h1", "class": "text-title font-medium tracking-tight mt-5", "text": "Sign in"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-1 mb-6", "text": "Follow your delivery, or tell us about a fault."},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-4", "children": [
+              {"el": "field", "name": "email", "label": "Email address", "autoComplete": "email"},
+              {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "text": "Sign in", "pendingText": "Signing in…", "class": "w-full rounded-md bg-primary px-5 py-3 text-sm font-medium text-primary-foreground"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-5", "children": [
+              "New to Chillist? ",
+              {"el": "a", "to": "register", "class": "text-foreground underline underline-offset-4", "text": "Create your account"}
+            ]},
+            {"el": "h2", "class": "text-sm font-medium mt-7", "text": "Look around with a demo account"},
+            {"el": "each", "source": "$auth.demoAccounts", "as": "d", "tag": "div", "class": "mt-1", "children": [
+              {"el": "button", "action": {"signInAs": "$d"}, "class": "@shelfRow w-full text-left text-sm", "children": [
+                {"el": "span", "class": "font-medium", "text": "{$d.label}"},
+                {"el": "span", "class": "text-muted-foreground text-right", "text": "{$d.description}"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "@chillBandForm min-h-screen flex flex-col justify-center", "children": [
+          {"el": "div", "class": "@formDoorCard w-full", "children": [
+            {"el": "a", "to": "home", "class": "text-sm font-medium", "text": "Chillist"},
+            {"el": "h1", "class": "text-title font-medium tracking-tight mt-5", "text": "Create your account"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-1 mb-6 leading-relaxed", "text": "Tell us where your fridge should go. We'll fill in your address and phone at checkout."},
+            {"el": "form", "action": {"auth": "signIn"}, "columns": 1, "submit": "Join Chillist", "onDone": {"to": "account-home"}},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-5", "children": [
+              "Already joined? ",
+              {"el": "a", "to": "login", "class": "text-foreground underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "account-home", "surface": "account", "path": "/account", "title": "Your Chillist", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Where your fridges are, and anything we still owe you.", "actions": [{"label": "Shop fridges", "to": "shop", "icon": "Refrigerator"}]},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Orders on the way", "entity": "Order", "state": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY"], "hint": "Paid for and not delivered yet", "to": {"page": "my-orders"}},
+          {"label": "Missed deliveries", "entity": "Order", "state": ["DELIVERY_FAILED"], "to": {"page": "my-orders"}},
+          {"label": "Delivered", "entity": "Order", "state": ["DELIVERED"], "to": {"page": "my-orders"}},
+          {"label": "Claims in progress", "entity": "WarrantyClaim", "state": ["OPEN", "APPROVED"], "to": {"page": "my-claims"}}
+        ]},
+        {"el": "div", "class": "@glassShelf w-full mt-6", "children": []},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,36rem)_1fr] lg:gap-16 items-start mt-10", "children": [
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@shelfHeading", "text": "Your next delivery"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"]}, "sort": "placedOn:desc", "limit": 1},
+              "as": "o",
+              "empty": [
+                {"el": "emptyState", "icon": "Refrigerator", "title": "Nothing on the way", "text": "Choose a fridge and its delivery will be tracked here.", "action": {"label": "Browse fridges", "to": "shop"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@doorSticker flex flex-col gap-4", "children": [
+                  {"el": "div", "class": "flex items-end gap-1", "children": [
+                    {"el": "span", "class": "h-2 w-8 bg-primary rounded-sm"},
+                    {"el": "span", "class": "h-3 w-8 bg-muted rounded-sm", "classIf": [
+                      {"when": {"$o.state": ["CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"]}, "class": "bg-primary"}
+                    ]},
+                    {"el": "span", "class": "h-4 w-8 bg-muted rounded-sm", "classIf": [{"when": {"$o.state": ["OUT_FOR_DELIVERY"]}, "class": "bg-primary"}]},
+                    {"el": "span", "class": "h-5 w-8 bg-muted rounded-sm"}
+                  ]},
+                  {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-3", "children": [
+                    {"el": "p", "class": "font-medium tabular-nums", "text": "Order {$o.orderNumber}"},
+                    {"el": "div", "class": "flex items-baseline gap-2 text-sm", "children": [{"el": "status", "value": "$o.state", "audience": "customer"}]}
+                  ]},
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "Delivery date"},
+                    {"el": "p", "class": "@reachTheDesk tabular-nums", "when": {"$o.deliveryDate": {"isNull": false}}, "text": "{date:$o.deliveryDate}"},
+                    {"el": "p", "class": "@reachTheDesk", "when": {"$o.deliveryDate": {"isNull": true}}, "text": "We will confirm a date soon"}
+                  ]},
+                  {"el": "div", "class": "@stickerLine", "children": [
+                    {"el": "span", "class": "text-muted-foreground", "text": "Placed"},
+                    {"el": "span", "class": "tabular-nums", "text": "{date:$o.placedOn}"}
+                  ]},
+                  {"el": "div", "class": "@stickerLine", "children": [
+                    {"el": "span", "class": "text-muted-foreground", "text": "Total paid"},
+                    {"el": "span", "class": "tabular-nums", "text": "{money:$o.total}"}
+                  ]},
+                  {"el": "a", "class": "@stickerAction self-start", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "text": "Track this order"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "flex flex-col", "children": [
+            {"el": "h2", "class": "@shelfHeading", "text": "Warranty claims in progress"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-2",
+              "source": {"entity": "WarrantyClaim", "filter": {"state": ["OPEN", "APPROVED"]}, "sort": "raisedOn:desc", "limit": 4},
+              "as": "c",
+              "empty": [
+                {"el": "p", "class": "py-4 text-sm text-muted-foreground leading-relaxed", "text": "No claims open. If a delivered fridge develops a fault, report it and we will take it from there."},
+                {"el": "a", "class": "text-sm underline underline-offset-4 hover:text-primary", "to": "claim-new", "text": "Report a fault"}
+              ],
+              "children": [
+                {"el": "a", "class": "@shelfRow hover:text-primary", "to": {"page": "claim-detail", "params": {"id": "$c.id"}}, "children": [
+                  {"el": "span", "class": "flex flex-col", "children": [
+                    {"el": "span", "class": "font-medium", "text": "{$c.product}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground tabular-nums", "text": "{$c.claimNumber}, raised {date:$c.raisedOn}"}
+                  ]},
+                  {"el": "span", "class": "text-sm shrink-0", "text": "{$c.state}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16", "children": [
+          {"el": "div", "class": "@staffTitleStrip", "children": [
+            {"el": "h2", "class": "@shelfHeading", "text": "Recent orders"},
+            {"el": "a", "class": "text-sm underline underline-offset-4 hover:text-primary", "to": "my-orders", "text": "All my orders"}
+          ]},
+          {"el": "dataTable", "variant": "rows", "source": {"entity": "Order", "sort": "placedOn:desc", "limit": 5}, "as": "o", "caption": "Recent orders", "empty": "No orders yet. Pick a fridge from the shop and it will appear here.", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "columns": [
+            {"label": "Order", "value": "{$o.orderNumber}"},
+            {"label": "Delivery date", "value": "{date:$o.deliveryDate}", "hide": "sm"},
+            {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+            {"label": "Placed", "value": "{date:$o.placedOn}", "hide": "md"},
+            {"label": "Status", "status": "$o.state"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-orders", "surface": "account", "path": "/account/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Open an order to track it, or to cancel before it goes out on the van.", "actions": [{"label": "Shop fridges", "to": "shop", "icon": "Refrigerator"}]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "on-the-way", "label": "On the way", "count": {"entity": "Order", "filter": {"state": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"]}, "sort": "placedOn:desc", "limit": 50},
+              "as": "o",
+              "caption": "Orders on the way",
+              "empty": "Nothing on the way. Pick a fridge from the shop and you can follow it here.",
+              "to": {"page": "order-detail", "params": {"id": "$o.id"}},
+              "columns": [
+                {"label": "Order", "value": "{$o.orderNumber}"},
+                {"label": "Delivery date", "value": "{date:$o.deliveryDate}"},
+                {"label": "Driver", "value": "{$o.assignedDriver}", "hide": "md"},
+                {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+                {"label": "Placed", "value": "{date:$o.placedOn}", "hide": "sm"},
+                {"label": "Status", "status": "$o.state"}
+              ]
+            }
+          ]},
+          {"id": "delivered", "label": "Delivered", "count": {"entity": "Order", "filter": {"state": ["DELIVERED"]}}, "children": [
+            {"el": "dataTable", "variant": "rows", "source": {"entity": "Order", "filter": {"state": ["DELIVERED"]}, "sort": "placedOn:desc", "limit": 50}, "as": "o", "caption": "Delivered orders", "empty": "Nothing delivered yet. Your fridges will move here once they are in your kitchen.", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "columns": [
+              {"label": "Order", "value": "{$o.orderNumber}"},
+              {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+              {"label": "Delivered on", "value": "{date:$o.deliveredAt}"},
+              {"label": "Status", "status": "$o.state"}
+            ]}
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "children": [
+            {"el": "dataTable", "variant": "rows", "source": {"entity": "Order", "filter": {"state": ["CANCELLED"]}, "sort": "placedOn:desc", "limit": 50}, "as": "o", "caption": "Cancelled orders", "empty": "No cancelled orders. Anything you cancel will be listed here with its refund.", "to": {"page": "order-detail", "params": {"id": "$o.id"}}, "columns": [
+              {"label": "Order", "value": "{$o.orderNumber}"},
+              {"label": "Total", "value": "{money:$o.total}", "align": "end"},
+              {"label": "Payment", "value": "{$o.paymentStatus}", "hide": "sm"},
+              {"label": "Cancelled on", "value": "{date:$o.cancelledAt}"},
+              {"label": "Status", "status": "$o.state"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-16 flex flex-col gap-3 max-w-2xl", "children": [
+          {"el": "p", "class": "@reachTheDesk", "text": "Something wrong with a fridge we delivered?"},
+          {"el": "a", "class": "@stickerActionQuiet self-start", "to": "claim-new", "text": "Report a fault"}
+        ]}
+      ]},
+      {"id": "order-detail", "surface": "account", "path": "/account/orders/[id]", "title": "Order {$page.o.orderNumber}", "roles": "CUSTOMER", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "class": "@backLink mb-6", "to": "my-orders", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my orders"]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,36rem)_1fr] lg:gap-16 items-start", "children": [
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "div", "class": "@doorSticker flex flex-col gap-5", "children": [
+              {"el": "block", "block": {
+                "type": "progress",
+                "record": "o",
+                "workflow": "orderFlow",
+                "path": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERED"]
+              }},
+              {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-3", "children": [
+                {"el": "h1", "class": "@shelfHeading tabular-nums", "text": "Order {$page.o.orderNumber}"},
+                {"el": "div", "class": "flex items-baseline gap-2 text-sm", "children": [
+                  {"el": "status", "value": "$page.o.state", "audience": "customer"},
+                  {"el": "span", "class": "text-muted-foreground tabular-nums", "text": "placed {date:$page.o.placedOn}"}
+                ]}
+              ]},
+              {"el": "div", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Delivery date"},
+                {"el": "p", "class": "@coldReadout", "when": {"$page.o.deliveryDate": {"isNull": false}}, "text": "{date:$page.o.deliveryDate}"},
+                {"el": "p", "class": "@reachTheDesk", "when": {"$page.o.deliveryDate": {"isNull": true}}, "text": "We will confirm a date soon"}
+              ]},
+              {"el": "div", "class": "@failedDropNote", "when": {"$page.o.state": ["DELIVERY_FAILED"]}, "children": [
+                {"el": "p", "class": "font-medium", "text": "We could not deliver this time"},
+                {"el": "p", "text": "{$page.o.failureNote}"},
+                {"el": "p", "class": "text-muted-foreground", "text": "We will rebook and send you the new date."}
+              ]},
+              {"el": "div", "class": "@failedDropNote", "when": {"$page.o.state": ["CANCELLED"]}, "children": [
+                {"el": "p", "class": "font-medium tabular-nums", "text": "Cancelled on {date:$page.o.cancelledAt}"},
+                {"el": "p", "text": "{$page.o.cancelReason}"}
+              ]},
+              {"el": "div", "children": [
+                {"el": "each", "tag": "div", "source": "$page.o.items", "as": "i", "children": [
+                  {"el": "div", "class": "@stickerLine", "children": [
+                    {"el": "span", "class": "font-medium", "text": "{$i.product}"},
+                    {"el": "span", "class": "tabular-nums shrink-0", "text": "{$i.quantity} × {money:$i.unitPrice}"}
+                  ]}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "text-muted-foreground shrink-0", "text": "Deliver to"},
+                  {"el": "span", "class": "text-right whitespace-pre-line", "text": "{$page.o.deliveryAddress}"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "text-muted-foreground", "text": "Phone"},
+                  {"el": "span", "class": "tabular-nums", "text": "{$page.o.phone}"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "when": {"$page.o.assignedDriver": {"isNull": false}}, "children": [
+                  {"el": "span", "class": "text-muted-foreground", "text": "Your driver"},
+                  {"el": "span", "text": "{$page.o.assignedDriver}"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "text-muted-foreground", "text": "Payment"},
+                  {"el": "span", "text": "{$page.o.paymentStatus}"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "when": {"$page.o.refundedAt": {"isNull": false}}, "children": [
+                  {"el": "span", "class": "text-muted-foreground", "text": "Refunded"},
+                  {"el": "span", "class": "tabular-nums", "text": "{date:$page.o.refundedAt}"}
+                ]},
+                {"el": "div", "class": "flex items-baseline justify-between gap-4 pt-4", "children": [
+                  {"el": "span", "class": "font-medium", "text": "Total"},
+                  {"el": "span", "class": "@reachTheDesk tabular-nums", "text": "{money:$page.o.total}"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "class": "@stickerAction", "when": {"$page.o.state": ["DELIVERED"]}, "to": "claim-new", "children": [{"el": "icon", "icon": "ShieldCheck"}, "Report a fault"]},
+              {"el": "button", "class": "@stickerActionQuiet", "when": {"$page.o.state": ["PLACED", "CONFIRMED"]}, "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "text": "Cancel this order", "pendingText": "Cancelling…"},
+              {"el": "p", "class": "text-sm text-muted-foreground leading-relaxed", "when": {"$page.o.state": ["OUT_FOR_DELIVERY"]}, "text": "It is on the van, so it can no longer be cancelled here. Ring the delivery desk if something has changed."}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@shelfHeading", "text": "What has happened so far"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "o",
+              "workflow": "orderFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "checkout", "surface": "account", "path": "/account/checkout/[id]", "title": "Checkout", "roles": "CUSTOMER", "load": {"p": {"entity": "Product", "by": {"id": "$param.id"}}, "me": {"principal": "Customer"}}, "view": [
+        {"el": "div", "class": "@chillBandForm", "children": [
+          {"el": "div", "class": "@formDoorCard", "children": [
+            {"el": "h1", "class": "@shelfHeading", "text": "{$page.p.name}"},
+            {"el": "p", "class": "@litresUnit", "text": "{$page.p.brand}, {$page.p.capacityLitres} L, {$page.p.warrantyMonths} months' warranty"},
+            {"el": "div", "class": "@glassShelf py-4 my-5", "children": [
+              {"el": "p", "class": "@litresUnit", "text": "Price per fridge, delivery included · {$page.p.stock} in stock"},
+              {"el": "p", "class": "@coldReadout", "text": "{money:$page.p.price}"}
+            ]},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Order",
+              "mode": "create",
+              "fields": ["deliveryAddress", "phone", "deliveryDate"],
+              "onSuccess": {"page": "my-orders", "toast": "Order placed"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "my-claims", "surface": "account", "path": "/account/claims", "title": "My warranty claims", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My warranty claims", "lead": "Every fault you have reported, and what we decided.", "actions": [{"label": "Report a fault", "to": "claim-new", "icon": "Wrench"}]},
+        {"el": "div", "class": "@glassShelf flex items-baseline gap-3 py-8", "children": [
+          {"el": "stat", "class": "@coldReadout", "source": {"entity": "WarrantyClaim", "filter": {"state": ["OPEN", "APPROVED"]}}},
+          {"el": "p", "class": "@litresUnit", "text": "still with us, open or approved"}
+        ]},
+        {
+          "el": "dataTable",
+          "variant": "rows",
+          "source": {"entity": "WarrantyClaim", "sort": "raisedOn:desc", "limit": 50},
+          "as": "c",
+          "caption": "Your warranty claims",
+          "columns": [
+            {"label": "Fridge", "value": "{$c.product}"},
+            {"label": "Claim", "value": "{$c.claimNumber}", "hide": "sm"},
+            {"label": "Order", "value": "{$c.order}", "hide": "md"},
+            {"label": "Raised", "value": "{date:$c.raisedOn}"},
+            {"label": "Resolution", "value": "{$c.resolution}", "hide": "sm"},
+            {"label": "Status", "status": "$c.state"}
+          ],
+          "to": {"page": "claim-detail", "params": {"id": "$c.id"}},
+          "empty": "No claims, and we hope it stays that way. If a delivered fridge develops a fault, choose Report a fault."
+        }
+      ]},
+      {"id": "claim-new", "surface": "account", "path": "/account/claims/new", "title": "Report a fault", "roles": "CUSTOMER", "view": [
+        {"el": "div", "class": "@chillBandForm", "children": [
+          {"el": "div", "class": "@formDoorCard", "children": [
+            {"el": "h1", "class": "@shelfHeading", "text": "Report a fault"},
+            {"el": "p", "class": "@litresUnit mb-5", "text": "Claims can be raised on delivered orders, within the fridge's warranty months."},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "WarrantyClaim",
+              "mode": "create",
+              "fields": ["order", "product", "issue", "photo"],
+              "onSuccess": {"page": "my-claims"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "claim-detail", "surface": "account", "path": "/account/claims/[id]", "title": "Warranty claim {$page.c.claimNumber}", "roles": "CUSTOMER", "layout": "wide", "load": {"c": {"entity": "WarrantyClaim", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "class": "@backLink mb-6", "to": "my-claims", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All my claims"]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,36rem)_1fr] lg:gap-16 items-start", "children": [
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "div", "class": "@doorSticker flex flex-col gap-5", "children": [
+              {"el": "div", "class": "flex flex-col gap-1", "label": "How far this claim has come", "children": [
+                {
+                  "el": "div",
+                  "class": "w-1/3 rounded-sm bg-muted px-3 py-1 text-xs text-muted-foreground",
+                  "classIf": [{"when": {"$page.c.state": ["OPEN"]}, "class": "bg-primary text-primary-foreground"}],
+                  "text": "Reported"
+                },
+                {
+                  "el": "div",
+                  "class": "w-2/3 rounded-sm bg-muted px-3 py-1 text-xs text-muted-foreground",
+                  "when": {"not": {"$page.c.state": ["REJECTED"]}},
+                  "classIf": [{"when": {"$page.c.state": ["APPROVED"]}, "class": "bg-primary text-primary-foreground"}],
+                  "text": "Approved"
+                },
+                {"el": "div", "class": "w-2/3 rounded-sm bg-primary px-3 py-1 text-xs text-primary-foreground", "when": {"$page.c.state": ["REJECTED"]}, "text": "Rejected"},
+                {
+                  "el": "div",
+                  "class": "w-full rounded-sm bg-muted px-3 py-1 text-xs text-muted-foreground",
+                  "when": {"not": {"$page.c.state": ["REJECTED"]}},
+                  "classIf": [{"when": {"$page.c.state": ["RESOLVED"]}, "class": "bg-primary text-primary-foreground"}],
+                  "text": "Resolved"
+                }
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-3", "children": [
+                {"el": "h1", "class": "@shelfHeading tabular-nums", "text": "Claim {$page.c.claimNumber}"},
+                {"el": "div", "class": "flex items-baseline gap-2 text-sm", "children": [
+                  {"el": "status", "value": "$page.c.state", "audience": "customer"},
+                  {"el": "span", "class": "text-muted-foreground tabular-nums", "text": "raised {date:$page.c.raisedOn}"}
+                ]}
+              ]},
+              {"el": "div", "children": [
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "text-muted-foreground", "text": "Fridge"},
+                  {"el": "span", "class": "font-medium text-right", "text": "{$page.c.product}"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "text-muted-foreground", "text": "Order"},
+                  {"el": "span", "class": "tabular-nums", "text": "{$page.c.order}"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-1", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "What went wrong"},
+                {"el": "p", "class": "leading-relaxed whitespace-pre-line", "text": "{$page.c.issue}"}
+              ]},
+              {"el": "img", "class": "w-full max-h-80 rounded-md object-cover", "when": {"$page.c.photo": {"isNull": false}}, "src": "{$page.c.photo}", "alt": "Photo of the fault", "width": 560}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "class": "@stickerActionQuiet", "to": {"page": "order-detail", "params": {"id": "$page.c.order.id"}}, "children": [{"el": "icon", "icon": "PackageCheck"}, "See the order"]}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "@shelfHeading", "text": "Our decision"},
+            {"el": "p", "class": "@reachTheDesk", "when": {"$page.c.state": ["OPEN"]}, "text": "We are reading your report. You will get a notification when we have decided."},
+            {"el": "div", "class": "flex flex-col gap-2", "when": {"$page.c.state": ["APPROVED"]}, "children": [
+              {"el": "p", "class": "@reachTheDesk", "text": "Approved. We are putting this right."},
+              {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "Decided {date:$page.c.decidedAt}"},
+              {"el": "p", "class": "text-sm", "when": {"$page.c.resolution": {"isNull": false}}, "text": "How we will fix it: {$page.c.resolution}"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-2", "when": {"$page.c.state": ["RESOLVED"]}, "children": [
+              {"el": "p", "class": "@reachTheDesk", "text": "Sorted. This claim is closed."},
+              {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "Resolved {date:$page.c.resolvedAt}"},
+              {"el": "p", "class": "text-sm", "when": {"$page.c.resolution": {"isNull": false}}, "text": "Outcome: {$page.c.resolution}"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-2", "when": {"$page.c.state": ["REJECTED"]}, "children": [
+              {"el": "p", "class": "@reachTheDesk", "text": "We could not accept this claim."},
+              {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "Decided {date:$page.c.decidedAt}"},
+              {"el": "p", "class": "@failedDropNote", "when": {"$page.c.rejectReason": {"isNull": false}}, "text": "{$page.c.rejectReason}"}
+            ]},
+            {"el": "h2", "class": "@shelfHeading mt-8", "text": "History"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "c",
+              "workflow": "warrantyClaimFlow",
+              "audience": "customer"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader"},
+        {"el": "block", "block": {"type": "notifications", "limit": 30}}
+      ]},
+      {"id": "account-profile", "surface": "account", "path": "/account/profile", "title": "Profile", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "Customer"}}, "view": [
+        {"el": "pageHeader", "lead": "Your details for faster checkout"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Customer",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "phone", "defaultAddress"]
+        }}
+      ]},
+      {"id": "dashboard", "surface": "admin", "path": "/back-office", "title": "Dashboard", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "class": "@staffTitleStrip", "size": "sm", "actions": [
+          {"label": "All orders", "to": "orders", "variant": "ghost", "icon": "ClipboardList"}
+        ]},
+        {"el": "figures", "variant": "lead", "class": "mt-8", "items": [
+          {"label": "Paid orders waiting for you to confirm", "entity": "Order", "state": ["PLACED"], "to": {"page": "orders"}},
+          {"label": "Out on vans", "entity": "Order", "state": ["OUT_FOR_DELIVERY"]},
+          {"label": "Failed drops to rebook", "entity": "Order", "state": ["DELIVERY_FAILED"]},
+          {"label": "Warranty claims open", "entity": "WarrantyClaim", "state": ["OPEN"], "to": {"page": "claims"}}
+        ]},
+        {"el": "hr", "class": "@glassShelf mt-8"},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@shelfHeading", "text": "Confirm next"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "as": "o",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED"]}, "sort": "placedOn:asc", "limit": 10},
+            "empty": [
+              {"el": "emptyState", "icon": "PackageCheck", "title": "Every paid order is confirmed", "text": "New orders land here the moment a customer pays. Meanwhile, check the drops below."}
+            ],
+            "children": [
+              {"el": "li", "class": "@shelfRow", "children": [
+                {"el": "a", "class": "min-w-0 flex-1", "to": {"page": "admin-order", "params": {"id": "$o.id"}}, "children": [
+                  {"el": "span", "class": "block font-medium truncate", "text": "{$o.customer}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$o.orderNumber}, paid {relative:$o.placedOn}"}
+                ]},
+                {"el": "span", "class": "hidden sm:block font-light tabular-nums", "text": "{money:$o.total}"},
+                {"el": "button", "class": "@nextMoveButton", "action": {"transition": "orderFlow.confirm", "record": "$o"}, "text": "Confirm", "pendingText": "Confirming…"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@shelfHeading mb-4", "text": "Failed drops to rebook"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-3 md:grid-cols-2",
+            "as": "f",
+            "source": {"entity": "Order", "filter": {"state": ["DELIVERY_FAILED"]}, "sort": "deliveryDate:asc", "limit": 6},
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "No failed drops, so there is nothing to rebook."}
+            ],
+            "children": [
+              {"el": "div", "class": "@failedDropNote", "children": [
+                {"el": "p", "class": "font-medium", "text": "{$f.customer}, {$f.orderNumber}"},
+                {"el": "p", "class": "mt-1 text-muted-foreground", "when": {"$f.failureNote": {"isNull": false}}, "text": "“{$f.failureNote}”"},
+                {"el": "a", "class": "mt-2 inline-block font-medium text-primary underline underline-offset-4", "to": {"page": "admin-order", "params": {"id": "$f.id"}}, "text": "Set a new delivery date"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@shelfHeading mb-2", "text": "Drops coming up"},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "as": "d",
+            "caption": "Drops coming up, soonest first",
+            "source": {"entity": "Order", "filter": {"state": ["CONFIRMED", "OUT_FOR_DELIVERY"]}, "sort": "deliveryDate:asc", "limit": 12},
+            "columns": [
+              {"label": "Customer", "value": "{$d.customer}"},
+              {"label": "Driver", "value": "{$d.assignedDriver}", "hide": "sm"},
+              {"label": "Address", "value": "{$d.deliveryAddress}", "hide": "lg"},
+              {"label": "Drop date", "value": "{date:$d.deliveryDate}"},
+              {"label": "State", "status": "$d.state", "align": "end"}
+            ],
+            "to": {"page": "admin-order", "params": {"id": "$d.id"}},
+            "empty": "No drops booked yet. Confirm an order and give it a date and a driver."
+          }
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 lg:grid-cols-[3fr_2fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@shelfHeading mb-2", "text": "Claims waiting for a decision"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "as": "c",
+              "caption": "Open warranty claims, oldest first",
+              "source": {"entity": "WarrantyClaim", "filter": {"state": ["OPEN"]}, "sort": "raisedOn:asc", "limit": 8},
+              "columns": [
+                {"label": "Fridge", "value": "{$c.product}"},
+                {"label": "Customer", "value": "{$c.customer}", "hide": "md"},
+                {"label": "Raised", "value": "{date:$c.raisedOn}"},
+                {"label": "State", "status": "$c.state", "align": "end"}
+              ],
+              "to": {"page": "admin-claim", "params": {"id": "$c.id"}},
+              "empty": "No claims are waiting. New faults reported by customers appear here."
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@shelfHeading mb-2", "text": "Three units or fewer"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "as": "p",
+              "source": {"entity": "Product", "query": {"maxStock": 3}, "sort": "stock:asc", "limit": 8},
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground py-4", "text": "Every model is well stocked. Restocks are logged under Stock movements."}
+              ],
+              "children": [
+                {"el": "li", "class": "@shelfRow", "children": [
+                  {"el": "a", "class": "min-w-0 flex-1 truncate font-medium", "to": {"page": "product-edit", "params": {"id": "$p.id"}}, "text": "{$p.name}"},
+                  {"el": "span", "class": "@litresUnit whitespace-nowrap", "text": "{plural:$p.stock|# unit|# units} left"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {
+            "el": "chart",
+            "variant": "area",
+            "title": "Sales by week",
+            "source": {
+              "entity": "Order",
+              "filter": {"state": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED", "DELIVERED"]},
+              "limit": 100
+            },
+            "field": "total",
+            "date": "placedOn",
+            "by": "week",
+            "periods": 10,
+            "format": "money",
+            "compare": true
+          }
+        ]}
+      ]},
+      {"id": "orders", "surface": "admin", "path": "/back-office/orders", "title": "Orders", "roles": "MANAGER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every order from payment to doorstep"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "orders"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search orders", "placeholder": "Search orders"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Order", "sort": "placedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Order number", "value": "{$r.orderNumber}"},
+              {"label": "Customer", "value": "{$r.customer}"},
+              {"label": "Placed on", "value": "{date:$r.placedOn}", "hide": "sm"},
+              {"label": "Delivery date", "value": "{date:$r.deliveryDate}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "admin-order", "params": {"id": "$r.id"}},
+            "caption": "Orders",
+            "empty": "No orders yet. They appear here once a customer pays."
+          }
+        ]}
+      ]},
+      {"id": "admin-order", "surface": "admin", "path": "/back-office/orders/[id]", "title": "Order {$page.o.orderNumber}", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "orders", "label": "All orders"}, "title": "Order for {$page.o.customer}", "size": "sm", "parts": {"row": "@staffTitleStrip"}, "children": [
+          {"el": "div", "class": "flex flex-wrap items-center gap-2 text-sm text-muted-foreground tabular-nums", "children": [
+            {"el": "status", "value": "$page.o.state"},
+            {"el": "span", "when": {"$page.o.state": "PLACED"}, "text": "{datetime:$page.o.placedOn}"},
+            {"el": "span", "when": {"$page.o.state": "CONFIRMED"}, "text": "{datetime:$page.o.confirmedAt}"},
+            {"el": "span", "when": {"$page.o.state": "OUT_FOR_DELIVERY"}, "text": "{datetime:$page.o.dispatchedAt}"},
+            {"el": "span", "when": {"$page.o.state": "DELIVERED"}, "text": "{datetime:$page.o.deliveredAt}"},
+            {"el": "span", "when": {"$page.o.state": "CANCELLED"}, "text": "{datetime:$page.o.cancelledAt}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-10 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] lg:gap-16", "children": [
+          {"el": "div", "children": [
+            {"el": "article", "class": "@doorSticker", "children": [
+              {"el": "div", "class": "flex items-end gap-1", "label": "Order stages", "children": [
+                {"el": "span", "class": "h-2 w-8 rounded-sm bg-border", "classIf": [
+                  {
+                    "when": {"$page.o.state": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED", "DELIVERED"]},
+                    "class": "bg-primary"
+                  }
+                ]},
+                {"el": "span", "class": "h-3 w-8 rounded-sm bg-border", "classIf": [
+                  {
+                    "when": {"$page.o.state": ["CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED", "DELIVERED"]},
+                    "class": "bg-primary"
+                  }
+                ]},
+                {"el": "span", "class": "h-4 w-8 rounded-sm bg-border", "classIf": [
+                  {"when": {"$page.o.state": ["OUT_FOR_DELIVERY", "DELIVERY_FAILED", "DELIVERED"]}, "class": "bg-primary"}
+                ]},
+                {"el": "span", "class": "h-5 w-8 rounded-sm bg-border", "classIf": [{"when": {"$page.o.state": "DELIVERED"}, "class": "bg-primary"}]}
+              ]},
+              {"el": "p", "class": "mt-5 text-title font-light tabular-nums tracking-tight", "text": "{$page.o.orderNumber}"},
+              {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "text": "Placed {datetime:$page.o.placedOn}"},
+              {"el": "div", "class": "mt-4", "children": [
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "@stickerLabel", "text": "Deliver to"},
+                  {"el": "span", "class": "text-right whitespace-pre-line", "text": "{$page.o.deliveryAddress}"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "@stickerLabel", "text": "Phone"},
+                  {"el": "a", "class": "@stickerValue underline-offset-4 hover:underline", "href": "tel:{$page.o.phone}", "text": "{$page.o.phone}"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "@stickerLabel", "text": "Delivery date"},
+                  {"el": "span", "class": "@stickerValue", "when": {"$page.o.deliveryDate": {"isNull": false}}, "text": "{date:$page.o.deliveryDate}"},
+                  {"el": "span", "class": "text-muted-foreground", "when": {"$page.o.deliveryDate": {"isNull": true}}, "text": "Not set yet"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "@stickerLabel", "text": "Driver"},
+                  {"el": "span", "class": "text-right", "when": {"$page.o.assignedDriver": {"isNull": false}}, "text": "{$page.o.assignedDriver}"},
+                  {"el": "span", "class": "text-muted-foreground", "when": {"$page.o.assignedDriver": {"isNull": true}}, "text": "Nobody assigned"}
+                ]}
+              ]},
+              {"el": "h2", "class": "@shelfHeading mt-6", "text": "On this order"},
+              {"el": "each", "tag": "ul", "class": "mt-1", "source": "$page.o.items", "as": "i", "empty": [{"el": "p", "class": "py-2 text-sm text-muted-foreground", "text": "This order has no fridges on it."}], "children": [
+                {"el": "li", "class": "@stickerLine", "children": [
+                  {"el": "span", "text": "{$i.product}"},
+                  {"el": "span", "class": "@stickerValue", "text": "{$i.quantity} × {money:$i.unitPrice}"}
+                ]}
+              ]},
+              {"el": "div", "class": "mt-6 flex items-end justify-between gap-4", "children": [
+                {"el": "div", "class": "text-sm text-muted-foreground tabular-nums", "children": [
+                  {"el": "p", "text": "Total, {$page.o.paymentStatus}"},
+                  {"el": "p", "when": {"$page.o.refundedAt": {"isNull": false}}, "text": "Refunded {datetime:$page.o.refundedAt}"}
+                ]},
+                {"el": "p", "class": "@coldReadout", "text": "{money:$page.o.total}"}
+              ]}
+            ]},
+            {"el": "div", "class": "@failedDropNote mt-5 max-w-xl", "when": {"$page.o.failureNote": {"isNull": false}}, "children": [
+              {"el": "strong", "class": "font-medium", "text": "Driver's note: "},
+              "{$page.o.failureNote}"
+            ]},
+            {"el": "div", "class": "@failedDropNote mt-5 max-w-xl", "when": {"$page.o.cancelReason": {"isNull": false}}, "children": [
+              {"el": "strong", "class": "font-medium", "text": "Why it was cancelled: "},
+              "{$page.o.cancelReason}"
+            ]},
+            {"el": "div", "class": "@doorMoves", "children": [
+              {"el": "button", "class": "@doorMoveNext", "action": {"transition": "orderFlow.confirm", "record": "$page.o"}, "text": "Confirm order", "pendingText": "Confirming…"},
+              {"el": "button", "class": "@doorMoveNext", "action": {"transition": "orderFlow.dispatch", "record": "$page.o"}, "text": "Out for delivery", "pendingText": "Sending out…"},
+              {"el": "button", "class": "@doorMoveNext", "action": {"transition": "orderFlow.deliver", "record": "$page.o"}, "text": "Mark delivered", "pendingText": "Saving…"},
+              {"el": "button", "class": "@doorMoveNext", "action": {"transition": "orderFlow.rebook", "record": "$page.o"}, "text": "Rebook delivery", "pendingText": "Rebooking…"},
+              {"el": "button", "class": "@doorMoveQuiet", "action": {"transition": "orderFlow.failDelivery", "record": "$page.o"}, "text": "Delivery failed"},
+              {"el": "button", "class": "@doorMoveQuiet", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "text": "Cancel order"},
+              {"el": "button", "class": "@doorMoveQuiet", "action": {"transition": "orderFlow.cancelFailed", "record": "$page.o"}, "text": "Cancel and refund"}
+            ]},
+            {"el": "p", "class": "mt-3 max-w-xl text-sm text-muted-foreground", "when": {"$page.o.state": "DELIVERY_FAILED"}, "text": "Save a new delivery date first, then rebook."},
+            {
+              "el": "p",
+              "class": "mt-3 max-w-xl text-sm text-muted-foreground",
+              "when": {"all": [{"$page.o.state": "CONFIRMED"}, {"$page.o.assignedDriver": {"isNull": true}}]},
+              "text": "Assign a driver before this goes out."
+            }
+          ]},
+          {"el": "div", "class": "flex flex-col gap-10", "children": [
+            {"el": "section", "when": {"$page.o.state": ["PLACED", "CONFIRMED", "DELIVERY_FAILED"]}, "children": [
+              {"el": "h2", "class": "@shelfHeading @glassShelf pb-2 mb-4", "text": "Driver and date"},
+              {"el": "block", "block": {
+                "type": "form",
+                "entity": "Order",
+                "mode": "edit",
+                "record": "o",
+                "fields": ["deliveryDate", "assignedDriver"],
+                "onSuccess": {"toast": "Delivery details saved"}
+              }}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@shelfHeading @glassShelf pb-2 mb-4", "text": "What has happened"},
+              {"el": "block", "block": {"type": "timeline", "record": "o", "workflow": "orderFlow", "showNotes": true}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "order-lines", "surface": "admin", "path": "/back-office/order-lines", "title": "Order lines", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What has been sold, line by line"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "OrderItem", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Order", "value": "{$r.order}"},
+              {"label": "Product", "value": "{$r.product}"},
+              {"label": "Quantity", "value": "{$r.quantity}", "hide": "sm"},
+              {"label": "Unit price", "value": "{money:$r.unitPrice}", "hide": "sm", "align": "end"}
+            ],
+            "to": {"page": "order-line", "params": {"id": "$r.id"}},
+            "caption": "Order lines",
+            "empty": "No lines sold yet."
+          }
+        ]}
+      ]},
+      {"id": "order-line", "surface": "admin", "path": "/back-office/order-lines/[id]", "title": "Order line", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"line": {"entity": "OrderItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "class": "@staffTitleStrip", "size": "sm", "back": {"to": "order-lines", "label": "All order lines"}},
+        {"el": "div", "class": "@doorSticker mt-8", "children": [
+          {"el": "p", "class": "text-title font-light tracking-tight mt-5", "text": "{$page.line.product}"},
+          {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "Sold on order {$page.line.order}"},
+          {"el": "facts", "variant": "list", "parts": {"item": "@stickerLine"}, "items": [
+            {"label": "Quantity", "value": "{plural:$page.line.quantity|# fridge|# fridges}"},
+            {"label": "Unit price", "value": "{money:$page.line.unitPrice}"},
+            {"label": "Order", "value": "{$page.line.order}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-5", "children": [
+          {"el": "a", "class": "@nextMoveButton", "to": {"page": "admin-order", "params": {"id": "$page.line.order.id"}}, "text": "Open the order"},
+          {"el": "a", "class": "@quietMoveLink", "to": {"page": "product-edit", "params": {"id": "$page.line.product.id"}}, "text": "Edit this fridge"}
+        ]}
+      ]},
+      {"id": "catalogue", "surface": "admin", "path": "/back-office/catalogue", "title": "Catalogue", "roles": "MANAGER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Fridges for sale, prices and stock", "actions": [{"label": "New product", "to": "product-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "catalogue"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search fridges", "placeholder": "Search fridges"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Product", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Photo", "value": "{$r.photo}"},
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Brand", "value": "{$r.brand}", "hide": "sm"},
+              {"label": "Type", "value": "{$r.type}", "hide": "sm"},
+              {"label": "Capacity (litres)", "value": "{$r.capacityLitres}", "hide": "sm"}
+            ],
+            "caption": "Catalogue",
+            "empty": "The catalogue is empty. Add your first fridge."
+          }
+        ]}
+      ]},
+      {"id": "product-new", "surface": "admin", "path": "/back-office/catalogue/new", "title": "Add fridge", "roles": "MANAGER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "catalogue", "label": "Catalogue"}, "lead": "Add a model to the shop"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Product",
+            "mode": "create",
+            "fields": ["sku", "name", "brand", "type", "description", "capacityLitres", "price", "stock", "warrantyMonths", "photo", "active"],
+            "onSuccess": {"page": "catalogue"}
+          }}
+        ]}
+      ]},
+      {"id": "product-edit", "surface": "admin", "path": "/back-office/catalogue/[id]/edit", "title": "Edit fridge", "roles": "MANAGER|ADMIN", "layout": "narrow", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "catalogue", "label": "Catalogue"}, "lead": "Keep the listing accurate"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Product",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["sku", "name", "brand", "type", "description", "capacityLitres", "price", "stock", "warrantyMonths", "photo", "active"],
+            "onSuccess": {"page": "catalogue"}
+          }}
+        ]}
+      ]},
+      {"id": "claims", "surface": "admin", "path": "/back-office/claims", "title": "Warranty claims", "roles": "MANAGER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Faults waiting for a decision"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "claims"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search warranty claims", "placeholder": "Search warranty claims"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "WarrantyClaim", "sort": "raisedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Claim number", "value": "{$r.claimNumber}"},
+              {"label": "Customer", "value": "{$r.customer}"},
+              {"label": "Product", "value": "{$r.product}", "hide": "sm"},
+              {"label": "Order", "value": "{$r.order}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "admin-claim", "params": {"id": "$r.id"}},
+            "caption": "Warranty claims",
+            "empty": "No claims raised. Good news."
+          }
+        ]}
+      ]},
+      {"id": "admin-claim", "surface": "admin", "path": "/back-office/claims/[id]", "title": "Warranty claim {$page.c.claimNumber}", "roles": "MANAGER|ADMIN", "layout": "wide", "load": {"c": {"entity": "WarrantyClaim", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "claims", "label": "All claims"}, "title": "Fault on {$page.c.product}", "size": "sm", "parts": {"row": "@staffTitleStrip"}, "children": [
+          {"el": "div", "class": "flex flex-wrap items-center gap-2 text-sm text-muted-foreground tabular-nums", "children": [
+            {"el": "status", "value": "$page.c.state"},
+            {"el": "span", "when": {"$page.c.state": "OPEN"}, "text": "{datetime:$page.c.raisedOn}"},
+            {"el": "span", "when": {"$page.c.state": ["APPROVED", "REJECTED"]}, "text": "{datetime:$page.c.decidedAt}"},
+            {"el": "span", "when": {"$page.c.state": "RESOLVED"}, "text": "{datetime:$page.c.resolvedAt}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-10 lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] lg:gap-16", "children": [
+          {"el": "div", "children": [
+            {"el": "article", "class": "@doorSticker", "children": [
+              {"el": "div", "class": "flex items-center gap-2 text-xs text-muted-foreground", "label": "Claim stages", "children": [
+                {
+                  "el": "span",
+                  "class": "border-b-2 border-border pb-1",
+                  "classIf": [
+                    {"when": {"$page.c.state": ["OPEN", "APPROVED", "RESOLVED", "REJECTED"]}, "class": "border-primary text-primary"}
+                  ],
+                  "text": "Open"
+                },
+                {
+                  "el": "span",
+                  "class": "border-b-2 border-border pb-1",
+                  "classIf": [
+                    {"when": {"$page.c.state": ["APPROVED", "RESOLVED"]}, "class": "border-primary text-primary"}
+                  ],
+                  "text": "Approved"
+                },
+                {
+                  "el": "span",
+                  "class": "border-b-2 border-border pb-1",
+                  "classIf": [{"when": {"$page.c.state": "RESOLVED"}, "class": "border-primary text-primary"}],
+                  "text": "Resolved"
+                },
+                {"el": "span", "class": "border-b-2 border-border pb-1 text-destructive", "when": {"$page.c.state": "REJECTED"}, "text": "Rejected"}
+              ]},
+              {"el": "p", "class": "mt-5 text-sm text-muted-foreground tabular-nums", "text": "Claim {$page.c.claimNumber}, raised {datetime:$page.c.raisedOn}"},
+              {"el": "blockquote", "class": "mt-3 text-lede font-light leading-relaxed whitespace-pre-line", "text": "{$page.c.issue}"},
+              {"el": "div", "class": "mt-5", "children": [
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "@stickerLabel", "text": "Customer"},
+                  {"el": "span", "class": "text-right", "text": "{$page.c.customer}"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "@stickerLabel", "text": "Fridge"},
+                  {"el": "span", "class": "text-right", "text": "{$page.c.product}"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "@stickerLabel", "text": "Order"},
+                  {"el": "a", "class": "@stickerValue underline-offset-4 hover:underline", "to": {"page": "admin-order", "params": {"id": "$page.c.order.id"}}, "text": "{$page.c.order}"}
+                ]},
+                {"el": "div", "class": "@stickerLine", "children": [
+                  {"el": "span", "class": "@stickerLabel", "text": "Put right by"},
+                  {"el": "span", "class": "text-right", "when": {"$page.c.resolution": {"isNull": false}}, "text": "{$page.c.resolution}"},
+                  {"el": "span", "class": "text-muted-foreground", "when": {"$page.c.resolution": {"isNull": true}}, "text": "Not chosen yet"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "@failedDropNote mt-5 max-w-xl", "when": {"$page.c.rejectReason": {"isNull": false}}, "children": [
+              {"el": "strong", "class": "font-medium", "text": "Why it was rejected: "},
+              "{$page.c.rejectReason}"
+            ]},
+            {"el": "section", "class": "mt-6 max-w-xl", "when": {"$page.c.state": "APPROVED"}, "children": [
+              {"el": "h2", "class": "@shelfHeading @glassShelf pb-2 mb-4", "text": "How will you put it right?"},
+              {"el": "block", "block": {
+                "type": "form",
+                "entity": "WarrantyClaim",
+                "mode": "edit",
+                "record": "c",
+                "fields": ["resolution"],
+                "onSuccess": {"toast": "Resolution saved"}
+              }}
+            ]},
+            {"el": "div", "class": "@doorMoves", "children": [
+              {"el": "button", "class": "@doorMoveNext", "action": {"transition": "warrantyClaimFlow.approve", "record": "$page.c"}, "text": "Approve claim", "pendingText": "Approving…"},
+              {"el": "button", "class": "@doorMoveNext", "when": {"$page.c.resolution": {"isNull": false}}, "action": {"transition": "warrantyClaimFlow.resolve", "record": "$page.c"}, "text": "Mark resolved", "pendingText": "Saving…"},
+              {"el": "button", "class": "@doorMoveQuiet", "action": {"transition": "warrantyClaimFlow.reject", "record": "$page.c"}, "text": "Reject claim"}
+            ]},
+            {
+              "el": "p",
+              "class": "mt-3 max-w-xl text-sm text-muted-foreground",
+              "when": {"all": [{"$page.c.state": "APPROVED"}, {"$page.c.resolution": {"isNull": true}}]},
+              "text": "Choose repair, replacement or refund, then you can mark it resolved."
+            }
+          ]},
+          {"el": "div", "class": "flex flex-col gap-10", "children": [
+            {"el": "figure", "when": {"$page.c.photo": {"isNull": false}}, "children": [
+              {"el": "img", "class": "w-full rounded-lg border-2 border-accent object-cover", "src": "{$page.c.photo}", "alt": "Photo of the fault on {$page.c.product}", "width": 640},
+              {"el": "figcaption", "class": "mt-2 text-sm text-muted-foreground", "text": "Sent in by {$page.c.customer}"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.c.photo": {"isNull": true}}, "text": "No photo came with this claim. Ask the customer for one before deciding if the fault isn't clear."},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@shelfHeading @glassShelf pb-2 mb-4", "text": "What has happened"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "c",
+                "workflow": "warrantyClaimFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "stock", "surface": "admin", "path": "/back-office/stock", "title": "Stock movements", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Why each fridge count changed"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "StockMovement", "sort": "occurredAt:desc", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Product", "value": "{$r.product}"},
+              {"label": "Delta", "value": "{$r.delta}"},
+              {"label": "Reason", "value": "{$r.reason}", "hide": "sm"},
+              {"label": "Order", "value": "{$r.order}", "hide": "sm"},
+              {"label": "Occurred at", "value": "{date:$r.occurredAt}", "hide": "sm"}
+            ],
+            "caption": "Stock movements",
+            "empty": "No stock movements yet."
+          }
+        ]}
+      ]},
+      {"id": "customers", "surface": "admin", "path": "/back-office/customers", "title": "Customers", "roles": "MANAGER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "People who buy from you"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "customers"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search customers", "placeholder": "Search customers"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Customer", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Full name", "value": "{$r.fullName}"},
+              {"label": "Email", "value": "{$r.email}"},
+              {"label": "Phone", "value": "{$r.phone}", "hide": "sm"},
+              {"label": "Default address", "value": "{$r.defaultAddress}", "hide": "sm"}
+            ],
+            "caption": "Customers",
+            "empty": "No customers yet."
+          }
+        ]}
+      ]},
+      {"id": "drivers", "surface": "admin", "path": "/back-office/drivers", "title": "Drivers", "roles": "MANAGER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Your delivery team"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "drivers"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search drivers", "placeholder": "Search drivers"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Driver", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Full name", "value": "{$r.fullName}"},
+              {"label": "Email", "value": "{$r.email}"},
+              {"label": "Phone", "value": "{$r.phone}", "hide": "sm"},
+              {"label": "Vehicle", "value": "{$r.vehicle}", "hide": "sm"},
+              {"label": "Active", "value": "{$r.active}", "hide": "sm"}
+            ],
+            "caption": "Drivers",
+            "empty": "No drivers yet. Add one to start assigning deliveries."
+          }
+        ]}
+      ]},
+      {"id": "reports", "surface": "admin", "path": "/back-office/reports", "title": "Reports", "roles": "MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Reports", "size": "sm", "parts": {"row": "@staffTitleStrip"}},
+        {"el": "figures", "variant": "lead", "class": "mt-8", "items": [
+          {"label": "Sold in the last 7 days", "entity": "Order", "metric": "sum.total", "period": "7d", "state": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED", "DELIVERED"], "format": "money", "compare": true, "hint": "Cancelled orders not counted"},
+          {"label": "Orders, last 7 days", "entity": "Order", "period": "7d", "state": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED", "DELIVERED"], "compare": true, "to": {"page": "orders"}},
+          {"label": "Delivered, last 30 days", "entity": "Order", "period": "30d", "state": ["DELIVERED"]},
+          {"label": "Claims raised, last 30 days", "entity": "WarrantyClaim", "period": "30d", "compare": true, "to": {"page": "claims"}}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@shelfHeading @glassShelf pb-2 mb-6", "text": "Weekly sales"},
+          {
+            "el": "chart",
+            "variant": "area",
+            "source": {
+              "entity": "Order",
+              "filter": {"state": ["PLACED", "CONFIRMED", "OUT_FOR_DELIVERY", "DELIVERY_FAILED", "DELIVERED"]},
+              "limit": 100
+            },
+            "field": "total",
+            "date": "placedOn",
+            "by": "week",
+            "periods": 12,
+            "format": "money",
+            "title": "Sales by week, last 12 weeks",
+            "compare": true
+          }
+        ]},
+        {"el": "section", "class": "mt-14 grid gap-6 md:grid-cols-[14rem_1fr] md:gap-12", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@shelfHeading", "text": "Best sellers"},
+            {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Fridges sold, by model, across every order line."}
+          ]},
+          {"el": "chart", "type": "bars", "source": {"entity": "OrderItem", "limit": 100}, "group": "product", "field": "quantity", "format": "number", "title": "Units sold by model"}
+        ]},
+        {"el": "section", "class": "mt-14", "children": [
+          {"el": "h2", "class": "@shelfHeading @glassShelf pb-2 mb-6", "text": "Delivery performance"},
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12", "children": [
+            {"el": "div", "class": "@compartment", "children": [
+              {"el": "chart", "type": "bars", "source": {"entity": "Order", "filter": {"state": ["DELIVERED"]}, "limit": 100}, "group": "assignedDriver", "field": "count", "format": "number", "title": "Orders delivered per driver"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h3", "class": "text-sm text-muted-foreground mb-2", "text": "Order to door, latest drops"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Order", "filter": {"state": ["DELIVERED"]}, "sort": "deliveredAt:desc", "limit": 8},
+                "as": "r",
+                "caption": "Latest deliveries",
+                "columns": [
+                  {"label": "Order", "value": "{$r.orderNumber}"},
+                  {"label": "Driver", "value": "{$r.assignedDriver}", "hide": "sm"},
+                  {"label": "Placed", "value": "{date:$r.placedOn}"},
+                  {"label": "Delivered", "value": "{date:$r.deliveredAt}", "align": "end"}
+                ],
+                "to": {"page": "admin-order", "params": {"id": "$r.id"}},
+                "empty": "No deliveries finished yet. They appear here as drivers mark them delivered."
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 pb-8", "children": [
+          {"el": "h2", "class": "@shelfHeading @glassShelf pb-2 mb-6", "text": "Warranty claims"},
+          {"el": "chart", "type": "bars", "source": {"entity": "WarrantyClaim", "limit": 100}, "group": "product", "field": "count", "format": "number", "title": "Claims by model"},
+          {"el": "h3", "class": "mt-10 text-sm text-muted-foreground mb-2", "text": "Time to resolve, latest closed claims"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "WarrantyClaim", "filter": {"state": ["RESOLVED"]}, "sort": "resolvedAt:desc", "limit": 8},
+            "as": "r",
+            "caption": "Latest resolved claims",
+            "columns": [
+              {"label": "Fridge", "value": "{$r.product}"},
+              {"label": "Claim", "value": "{$r.claimNumber}", "hide": "sm"},
+              {"label": "Put right by", "value": "{$r.resolution}", "hide": "md"},
+              {"label": "Raised", "value": "{date:$r.raisedOn}"},
+              {"label": "Resolved", "value": "{date:$r.resolvedAt}", "align": "end"}
+            ],
+            "to": {"page": "admin-claim", "params": {"id": "$r.id"}},
+            "empty": "No claims resolved yet. Approved claims land here once they are marked resolved."
+          }
+        ]}
+      ]},
+      {"id": "admin-inbox", "surface": "admin", "path": "/back-office/notifications", "title": "Notifications", "roles": "MANAGER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader"},
+        {"el": "block", "block": {"type": "notifications", "limit": 30}}
+      ]},
+      {"id": "admin-settings", "surface": "admin", "path": "/back-office/settings", "title": "Settings", "roles": "MANAGER|ADMIN", "layout": "narrow", "load": {"me": {"principal": "Driver"}}, "view": [
+        {"el": "pageHeader", "lead": "Your account and shop defaults"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Driver",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone", "vehicle", "active"]
+        }}
+      ]},
+      {"id": "my-deliveries", "surface": "driver", "path": "/driver", "title": "My deliveries", "roles": "DRIVER", "layout": "wide", "view": [
+        {"el": "pageHeader", "size": "sm", "parts": {"row": "@staffTitleStrip"}, "title": "My deliveries"},
+        {"el": "figures", "variant": "lead", "class": "mt-6", "items": [
+          {"label": "Drops still to make", "entity": "Order", "state": ["CONFIRMED", "OUT_FOR_DELIVERY"], "hint": "Assigned to you and not yet at the door"},
+          {"label": "On the van now", "entity": "Order", "state": ["OUT_FOR_DELIVERY"]},
+          {"label": "Waiting to load", "entity": "Order", "state": ["CONFIRMED"]},
+          {"label": "Missed, back with the shop", "entity": "Order", "state": ["DELIVERY_FAILED"], "to": "driver-history"},
+          {"label": "Dropped off so far", "entity": "Order", "state": ["DELIVERED"], "to": "driver-history"}
+        ]},
+        {"el": "hr", "class": "mt-8 border-0 @glassShelf"},
+        {
+          "el": "each",
+          "as": "day",
+          "groupBy": {"day": "deliveryDate"},
+          "class": "mt-8 flex flex-col gap-12",
+          "source": {"entity": "Order", "filter": {"state": ["CONFIRMED", "OUT_FOR_DELIVERY"]}, "sort": "deliveryDate:asc", "limit": 100},
+          "empty": [
+            {"el": "emptyState", "icon": "Route", "title": "No drops on your list", "text": "When the shop assigns you a delivery it appears here under its date, with the address and phone number.", "action": {"label": "See past deliveries", "to": "driver-history"}}
+          ],
+          "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@shelfHeading text-xl", "children": [
+                "{weekday:$day.date}",
+                {"el": "span", "class": "ml-2 text-sm font-normal text-muted-foreground", "text": "{date:$day.date}"}
+              ]},
+              {"el": "each", "source": "$day.items", "as": "o", "tag": "div", "class": "mt-2", "children": [
+                {"el": "article", "class": "@driverDrop md:grid md:grid-cols-[1fr_15rem] md:gap-10", "children": [
+                  {"el": "div", "class": "flex flex-col gap-1.5", "children": [
+                    {"el": "h3", "class": "text-xl font-medium leading-snug", "children": [
+                      {"el": "a", "class": "hover:text-primary", "to": {"page": "driver-order", "params": {"id": "$o.id"}}, "text": "{$o.deliveryAddress}"}
+                    ]},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$o.customer}, order {$o.orderNumber}"},
+                    {"el": "a", "class": "inline-flex items-center gap-2 py-1 text-lg tabular-nums text-primary", "href": "tel:{$o.phone}", "label": "Ring {$o.customer}", "children": [{"el": "icon", "icon": "Phone", "class": "size-4"}, "{$o.phone}"]},
+                    {"el": "div", "class": "flex items-baseline gap-2 text-sm text-muted-foreground", "children": [
+                      {"el": "status", "value": "$o.state", "variant": "text", "size": "sm"},
+                      {"el": "span", "class": "tabular-nums", "when": {"$o.state": "OUT_FOR_DELIVERY"}, "text": "since {time:$o.dispatchedAt}"},
+                      {"el": "span", "class": "tabular-nums", "when": {"$o.state": "CONFIRMED"}, "text": "on {date:$o.confirmedAt}"}
+                    ]}
+                  ]},
+                  {"el": "div", "class": "mt-3 md:mt-0", "children": [{"el": "use", "view": "driverMoves", "with": {"o": "$o"}}]}
+                ]}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "driver-order", "surface": "driver", "path": "/driver/orders/[id]", "title": "Delivery {$page.o.orderNumber}", "roles": "DRIVER", "layout": "narrow", "load": {"o": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "size": "sm", "parts": {"row": "@staffTitleStrip"}, "back": {"to": "my-deliveries", "label": "My deliveries"}, "title": "Delivery {$page.o.orderNumber}"},
+        {"el": "article", "class": "@doorSticker mt-6", "children": [
+          {"el": "div", "class": "flex items-end gap-1.5", "label": "Delivery stages", "children": [
+            {"el": "span", "class": "h-2 w-8 rounded-sm bg-border", "classIf": [{"when": {"$page.o.state": ["PLACED"]}, "class": "bg-primary"}]},
+            {"el": "span", "class": "h-3 w-8 rounded-sm bg-border", "classIf": [{"when": {"$page.o.state": ["CONFIRMED"]}, "class": "bg-primary"}]},
+            {"el": "span", "class": "h-4 w-8 rounded-sm bg-border", "classIf": [
+              {"when": {"$page.o.state": ["OUT_FOR_DELIVERY", "DELIVERY_FAILED"]}, "class": "bg-primary"}
+            ]},
+            {"el": "span", "class": "h-5 w-8 rounded-sm bg-border", "classIf": [{"when": {"$page.o.state": ["DELIVERED"]}, "class": "bg-primary"}]}
+          ]},
+          {"el": "p", "class": "mt-5 text-title font-medium leading-tight", "text": "{$page.o.deliveryAddress}"},
+          {"el": "a", "class": "mt-3 inline-flex items-center gap-2.5 py-1 text-2xl font-light tabular-nums text-primary", "href": "tel:{$page.o.phone}", "label": "Ring {$page.o.customer}", "children": [{"el": "icon", "icon": "Phone", "class": "size-5"}, "{$page.o.phone}"]},
+          {"el": "div", "class": "mt-5", "children": [
+            {"el": "div", "class": "@stickerLine", "children": [
+              {"el": "span", "class": "text-muted-foreground", "text": "Customer"},
+              {"el": "span", "text": "{$page.o.customer}"}
+            ]},
+            {"el": "div", "class": "@stickerLine", "when": {"$page.o.deliveryDate": {"isNull": false}}, "children": [
+              {"el": "span", "class": "text-muted-foreground", "text": "Delivery date"},
+              {"el": "span", "class": "tabular-nums", "text": "{date:$page.o.deliveryDate}"}
+            ]},
+            {"el": "div", "class": "@stickerLine", "children": [
+              {"el": "span", "class": "text-muted-foreground", "text": "Stage"},
+              {"el": "div", "class": "flex items-baseline gap-2", "children": [
+                {"el": "status", "value": "$page.o.state", "variant": "text", "size": "sm"},
+                {"el": "span", "class": "tabular-nums text-muted-foreground", "when": {"$page.o.state": "CONFIRMED"}, "text": "{datetime:$page.o.confirmedAt}"},
+                {"el": "span", "class": "tabular-nums text-muted-foreground", "when": {"$page.o.state": "OUT_FOR_DELIVERY"}, "text": "{datetime:$page.o.dispatchedAt}"},
+                {"el": "span", "class": "tabular-nums text-muted-foreground", "when": {"$page.o.state": "DELIVERED"}, "text": "{datetime:$page.o.deliveredAt}"}
+              ]}
+            ]}
+          ]},
+          {"el": "h2", "class": "@shelfHeading mt-6", "text": "To unload"},
+          {
+            "el": "each",
+            "source": "$page.o.items",
+            "as": "i",
+            "tag": "div",
+            "class": "mt-1",
+            "empty": [
+              {"el": "p", "class": "py-2 text-sm text-muted-foreground", "text": "No fridges on this order. Ring the shop before you set off."}
+            ],
+            "children": [
+              {"el": "div", "class": "@stickerLine text-base", "children": [
+                {"el": "span", "class": "font-medium", "text": "{$i.product}"},
+                {"el": "span", "class": "tabular-nums", "text": "{plural:$i.quantity|# unit|# units}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "@failedDropNote mt-4 max-w-xl", "when": {"$page.o.state": "DELIVERY_FAILED"}, "children": [
+          {"el": "p", "class": "font-medium", "text": "This drop was missed. The shop will rebook it with a new date."},
+          {"el": "p", "class": "mt-1", "when": {"$page.o.failureNote": {"isNull": false}}, "text": "Your note: {$page.o.failureNote}"}
+        ]},
+        {"el": "div", "class": "mt-4 max-w-xl", "children": [{"el": "use", "view": "driverMoves", "with": {"o": "$page.o"}}]},
+        {"el": "section", "class": "mt-12 max-w-xl", "children": [
+          {"el": "h2", "class": "@shelfHeading @glassShelf pb-2", "text": "How this drop has gone"},
+          {"el": "block", "block": {"type": "timeline", "record": "o", "workflow": "orderFlow"}}
+        ]}
+      ]},
+      {"id": "driver-history", "surface": "driver", "path": "/driver/history", "title": "Past deliveries", "roles": "DRIVER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Drops you have already made"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "driver-history"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search orders", "placeholder": "Search orders"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Order", "sort": "placedOn:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Order number", "value": "{$r.orderNumber}"},
+              {"label": "Customer", "value": "{$r.customer}"},
+              {"label": "Placed on", "value": "{date:$r.placedOn}", "hide": "sm"},
+              {"label": "Delivery date", "value": "{date:$r.deliveryDate}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "driver-order", "params": {"id": "$r.id"}},
+            "caption": "Past deliveries",
+            "empty": "Nothing delivered yet."
+          }
+        ]}
+      ]},
+      {"id": "driver-inbox", "surface": "driver", "path": "/driver/notifications", "title": "Notifications", "roles": "DRIVER", "layout": "narrow", "view": [
+        {"el": "pageHeader"},
+        {"el": "block", "block": {"type": "notifications", "limit": 30}}
+      ]},
+      {"id": "driver-profile", "surface": "driver", "path": "/driver/profile", "title": "Profile", "roles": "DRIVER", "layout": "narrow", "load": {"me": {"principal": "Driver"}}, "view": [
+        {"el": "pageHeader", "lead": "How the shop reaches you"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Driver",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone", "vehicle", "active"]
+        }}
+      ]}
+    ],
+    "views": {
+      "driverMoves": {"params": {"o": {}}, "children": [
+        {"el": "div", "class": "flex flex-col gap-2", "children": [
+          {"el": "button", "class": "@driverNextMove", "action": {"transition": "orderFlow.dispatch", "record": "$o"}, "text": "Out for delivery", "pendingText": "Loading up…"},
+          {"el": "button", "class": "@driverNextMove", "action": {"transition": "orderFlow.deliver", "record": "$o"}, "text": "Delivered", "pendingText": "Saving the drop…"},
+          {"el": "button", "class": "@driverQuietMove", "action": {"transition": "orderFlow.failDelivery", "record": "$o"}, "text": "Delivery failed", "pendingText": "Telling the shop…"}
+        ]}
+      ]},
+      "siteFridgeTile": {"params": {"p": {}}, "children": [
+        {"el": "card", "class": "@compartment", "image": "$p.photo", "title": "{$p.name}", "subtitle": "{$p.brand}, {$p.type}", "meta": "{$p.capacityLitres} L, {$p.warrantyMonths} months' warranty", "price": "$p.price", "ratio": "portrait", "to": {"page": "product", "params": {"id": "$p.sku"}}, "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$p.stock": {"lt": 1}}, "text": "Out of stock"},
+          {"el": "p", "class": "text-sm text-muted-foreground tabular-nums", "when": {"all": [{"$p.stock": {"gte": 1}}, {"$p.stock": {"lt": 4}}]}, "text": "Only {$p.stock} left"}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-6xl mx-auto px-5 sm:px-8 pt-36 pb-24 flex flex-col items-start gap-5", "children": [
+        {"el": "p", "class": "@coldReadout", "text": "404"},
+        {"el": "h1", "class": "ds-display text-title", "text": "Nothing on this shelf."},
+        {"el": "p", "class": "text-lede text-muted-foreground max-w-xl", "text": "That page has moved, or the fridge it showed is no longer on sale."},
+        {"el": "a", "to": "shop", "class": "@orderDoorButton", "text": "See the fridges we have now"}
+      ]}
+    ]
+  }
+}

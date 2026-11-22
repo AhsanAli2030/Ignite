@@ -1,21 +1,5 @@
-// App platform — notifications, human-readable sequences and workflow history.
-// Shared by every generated app; the User back-reference is added to auth.prisma.
-
-model Notification {
-  id        String    @id @default(cuid())
-  userId    String
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String
-  body      String?   @db.Text
-  link      String?
-  entity    String?
-  recordId  String?
-  readAt    DateTime?
-  createdAt DateTime  @default(now())
-
-  @@index([userId, readAt])
-  @@index([userId, createdAt])
-}
+// App platform — human-readable sequences and workflow history, shared by every generated app.
+// (Notifications are a feature: features/notifications/notifications.prisma, only in apps that send any.)
 
 model AppSequence {
   name      String   @id

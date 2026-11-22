@@ -1,0 +1,2748 @@
+{
+  "actors": {
+    "admin": {
+      "role": "ADMIN"
+    }
+  },
+  "cases": [
+    {
+      "id": "D1",
+      "title": "Two drivers accept the same ride at once: exactly one gets it",
+      "rules": [
+        "matching"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        },
+        "b": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 53.6,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "get": "me/driver",
+          "as": "b",
+          "save": "bp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$bp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "b",
+          "on": "$bp"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "b",
+          "with": {
+            "lat": 53.6003,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 53600000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 53609000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "list": "Offer",
+          "as": "b",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "ob"
+        },
+        {
+          "parallel": [
+            {
+              "do": "offerFlow.accept",
+              "as": "a",
+              "on": "$oa.data.0"
+            },
+            {
+              "do": "offerFlow.accept",
+              "as": "b",
+              "on": "$ob.data.0"
+            }
+          ],
+          "wins": 1
+        },
+        {
+          "read": "Ride",
+          "as": "admin",
+          "on": "$ride",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            },
+            {
+              "path": "$row.driver",
+              "isNull": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "title": "A driver is asked about one ride at a time",
+      "rules": [
+        "one active ride per driver"
+      ],
+      "actors": {
+        "r1": {
+          "register": true
+        },
+        "r2": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 54.2,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r1",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 54200000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 54209000,
+            "dropoffLng": -2234000
+          },
+          "save": "one"
+        },
+        {
+          "do": "requestRide",
+          "as": "r2",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 54200000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 54209000,
+            "dropoffLng": -2234000
+          },
+          "save": "two"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "o",
+          "check": [
+            {
+              "path": "$o.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$o.data.0"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "later",
+          "check": [
+            {
+              "path": "$later.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "me",
+          "check": [
+            {
+              "path": "$me.currentRideId",
+              "isNull": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D3",
+      "title": "A rider can't request a second ride while one is active",
+      "rules": [
+        "one active ride per rider"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 54800000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 54809000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 54800000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 54809000,
+            "dropoffLng": -2234000
+          },
+          "save": "again",
+          "expect": 409
+        }
+      ]
+    },
+    {
+      "id": "D4",
+      "title": "Two requests at once from one rider: only one is created",
+      "rules": [
+        "one active ride per rider"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "parallel": [
+            {
+              "do": "requestRide",
+              "as": "r",
+              "with": {
+                "rideType": "$std.id",
+                "pickupAddress": "1 Test Street",
+                "pickupLat": 55400000,
+                "pickupLng": -2240000,
+                "dropoffAddress": "9 Test Road",
+                "dropoffLat": 55409000,
+                "dropoffLng": -2234000
+              }
+            },
+            {
+              "do": "requestRide",
+              "as": "r",
+              "with": {
+                "rideType": "$std.id",
+                "pickupAddress": "1 Test Street",
+                "pickupLat": 55400000,
+                "pickupLng": -2240000,
+                "dropoffAddress": "9 Test Road",
+                "dropoffLat": 55409000,
+                "dropoffLng": -2234000
+              }
+            }
+          ],
+          "wins": 1
+        },
+        {
+          "list": "Ride",
+          "as": "r",
+          "query": {
+            "limit": 10
+          },
+          "save": "rides",
+          "check": [
+            {
+              "path": "$rides.total",
+              "equals": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D5",
+      "title": "The nearest free drivers are offered first",
+      "rules": [
+        "matching"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "near": {
+          "register": "driverSignup"
+        },
+        "mid": {
+          "register": "driverSignup"
+        },
+        "far": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "near",
+          "save": "nearp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$nearp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "near",
+          "on": "$nearp"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "near",
+          "with": {
+            "lat": 56.0005,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "get": "me/driver",
+          "as": "mid",
+          "save": "midp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$midp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "mid",
+          "on": "$midp"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "mid",
+          "with": {
+            "lat": 56.003,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "get": "me/driver",
+          "as": "far",
+          "save": "farp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$farp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "far",
+          "on": "$farp"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "far",
+          "with": {
+            "lat": 56.009,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 56000000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 56009000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "near",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "x",
+          "check": [
+            {
+              "path": "$x.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "as": "mid",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "y",
+          "check": [
+            {
+              "path": "$y.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "as": "far",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "z",
+          "check": [
+            {
+              "path": "$z.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D6",
+      "title": "Offline, unapproved, busy and out-of-range drivers are never offered a ride",
+      "rules": [
+        "eligibility"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "busyr": {
+          "register": true
+        },
+        "off": {
+          "register": "driverSignup"
+        },
+        "new": {
+          "register": "driverSignup"
+        },
+        "busy": {
+          "register": "driverSignup"
+        },
+        "away": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "off",
+          "save": "offp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$offp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "post": "dispatch/position",
+          "as": "off",
+          "with": {
+            "lat": 56.6001,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "post": "dispatch/position",
+          "as": "new",
+          "with": {
+            "lat": 56.6002,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "get": "me/driver",
+          "as": "busy",
+          "save": "busyp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$busyp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "busy",
+          "on": "$busyp"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "busy",
+          "with": {
+            "lat": 56.6003,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "busyr",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 56600000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 56609000,
+            "dropoffLng": -2234000
+          },
+          "save": "first"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "busy",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "o"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "busy",
+          "on": "$o.data.0"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "busy",
+          "with": {
+            "lat": 56.6003,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "get": "me/driver",
+          "as": "away",
+          "save": "awayp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$awayp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "away",
+          "on": "$awayp"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "away",
+          "with": {
+            "lat": 57,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 56600000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 56609000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "off",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "a",
+          "check": [
+            {
+              "path": "$a.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "as": "new",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "b",
+          "check": [
+            {
+              "path": "$b.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "as": "busy",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "c",
+          "check": [
+            {
+              "path": "$c.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "as": "away",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "d",
+          "check": [
+            {
+              "path": "$d.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D7",
+      "title": "A driver whose app has gone quiet isn't offered rides",
+      "rules": [
+        "eligibility"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "quiet": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "quiet",
+          "save": "quietp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$quietp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "quiet",
+          "on": "$quietp"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "quiet",
+          "with": {
+            "lat": 57.2,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "clock": "+2m"
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 57200000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 57209000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "quiet",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "o",
+          "check": [
+            {
+              "path": "$o.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D8",
+      "title": "An offer runs out after 15 seconds and moves on to the next driver",
+      "rules": [
+        "offers"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        },
+        "b": {
+          "register": "driverSignup"
+        },
+        "c": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 57.8001,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "get": "me/driver",
+          "as": "b",
+          "save": "bp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$bp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "b",
+          "on": "$bp"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "b",
+          "with": {
+            "lat": 57.8002,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "get": "me/driver",
+          "as": "c",
+          "save": "cp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$cp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "c",
+          "on": "$cp"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "c",
+          "with": {
+            "lat": 57.8003,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 57800000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 57809000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "clock": "+10s"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "c",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "early",
+          "check": [
+            {
+              "path": "$early.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "clock": "+6s"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "c",
+          "with": {
+            "lat": 57.8003,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "c",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "late",
+          "check": [
+            {
+              "path": "$late.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$oa.data.0",
+          "expect": 409
+        }
+      ]
+    },
+    {
+      "id": "D9",
+      "title": "A rider cancelling during an offer closes it, and accepting it then is refused",
+      "rules": [
+        "offers"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 58.4,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 58400000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 58409000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "o"
+        },
+        {
+          "do": "rideFlow.cancelByRider",
+          "as": "r",
+          "on": "$ride"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$o.data.0",
+          "expect": 409
+        },
+        {
+          "read": "Ride",
+          "as": "r",
+          "on": "$ride",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "left",
+          "check": [
+            {
+              "path": "$left.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 58400000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 58409000,
+            "dropoffLng": -2234000
+          },
+          "save": "next"
+        }
+      ]
+    },
+    {
+      "id": "D10",
+      "title": "When nobody answers for 3 minutes the ride ends, and the rider can ask again",
+      "rules": [
+        "no drivers"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 59000000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 59009000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "clock": "+3m"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "read": "Ride",
+          "as": "r",
+          "on": "$ride",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "NO_DRIVERS"
+            }
+          ]
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 59000000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 59009000,
+            "dropoffLng": -2234000
+          },
+          "save": "next"
+        }
+      ]
+    },
+    {
+      "id": "D11",
+      "title": "A driver who can't make it sends the ride back to matching, and isn't offered it again",
+      "rules": [
+        "matching"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        },
+        "b": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 59.6001,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 59600000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 59609000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$oa.data.0"
+        },
+        {
+          "do": "rideFlow.cancelByDriver",
+          "as": "a",
+          "on": "$ride",
+          "with": {
+            "note": "Car trouble"
+          }
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 59.6001,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "get": "me/driver",
+          "as": "b",
+          "save": "bp"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$bp",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "b",
+          "on": "$bp"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "b",
+          "with": {
+            "lat": 59.6002,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "x",
+          "check": [
+            {
+              "path": "$x.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "list": "Offer",
+          "as": "b",
+          "query": {
+            "state": "PENDING"
+          },
+          "save": "y",
+          "check": [
+            {
+              "path": "$y.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "me",
+          "check": [
+            {
+              "path": "$me.currentRideId",
+              "isNull": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F1",
+      "title": "The price shown before booking is what is recorded",
+      "rules": [
+        "pricing"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "reads/dispatch.quote",
+          "as": "anonymous",
+          "query": {
+            "pickupLat": 60200000,
+            "pickupLng": -2240000,
+            "dropoffLat": 60209000,
+            "dropoffLng": -2234000
+          },
+          "save": "q",
+          "check": [
+            {
+              "path": "$q.data.0.code",
+              "equals": "standard"
+            },
+            {
+              "path": "$q.data.0.fareCents",
+              "equals": 500
+            },
+            {
+              "path": "$q.data.0.distanceM",
+              "equals": 1371
+            },
+            {
+              "path": "$q.data.0.durationS",
+              "equals": 165
+            }
+          ]
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 60200000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 60209000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "read": "Ride",
+          "as": "r",
+          "on": "$ride",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.fareCents",
+              "equals": 500
+            },
+            {
+              "path": "$row.distanceM",
+              "equals": 1371
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F2",
+      "title": "A very short trip costs the minimum fare",
+      "rules": [
+        "pricing"
+      ],
+      "actors": {},
+      "steps": [
+        {
+          "get": "reads/dispatch.quote",
+          "as": "anonymous",
+          "query": {
+            "pickupLat": 60800000,
+            "pickupLng": -2240000,
+            "dropoffLat": 60800800,
+            "dropoffLng": -2240000
+          },
+          "save": "q",
+          "check": [
+            {
+              "path": "$q.data.0.fareCents",
+              "equals": 500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F3",
+      "title": "Each ride type has its own price for the same trip",
+      "rules": [
+        "pricing"
+      ],
+      "actors": {},
+      "steps": [
+        {
+          "get": "reads/dispatch.quote",
+          "as": "anonymous",
+          "query": {
+            "pickupLat": 61400000,
+            "pickupLng": -2240000,
+            "dropoffLat": 61550000,
+            "dropoffLng": -2130000
+          },
+          "save": "q",
+          "check": [
+            {
+              "path": "$q.total",
+              "equals": 3
+            },
+            {
+              "path": "$q.data.0.fareCents",
+              "equals": 3926
+            },
+            {
+              "path": "$q.data.1.code",
+              "equals": "xl"
+            },
+            {
+              "path": "$q.data.1.fareCents",
+              "equals": 5593
+            },
+            {
+              "path": "$q.data.2.code",
+              "equals": "premium"
+            },
+            {
+              "path": "$q.data.2.fareCents",
+              "equals": 6933
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F4",
+      "title": "A driver earns the fare minus commission, and it adds up",
+      "rules": [
+        "earnings"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 62,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 62000000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 62009000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$oa.data.0"
+        },
+        {
+          "do": "rideFlow.arrive",
+          "as": "a",
+          "on": "$ride"
+        },
+        {
+          "do": "rideFlow.start",
+          "as": "a",
+          "on": "$ride"
+        },
+        {
+          "do": "rideFlow.complete",
+          "as": "a",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "as": "a",
+          "on": "$ride",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "COMPLETED"
+            },
+            {
+              "path": "$row.commissionCents",
+              "equals": 100
+            },
+            {
+              "path": "$row.earningCents",
+              "equals": 400
+            }
+          ]
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "me",
+          "check": [
+            {
+              "path": "$me.earnedCents",
+              "equals": 400
+            },
+            {
+              "path": "$me.tripsDone",
+              "equals": 1
+            },
+            {
+              "path": "$me.currentRideId",
+              "isNull": true
+            }
+          ]
+        },
+        {
+          "get": "me/rider",
+          "as": "r",
+          "save": "them",
+          "check": [
+            {
+              "path": "$them.currentRideId",
+              "isNull": true
+            },
+            {
+              "path": "$them.ridesTaken",
+              "equals": 1
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "F5",
+      "title": "Cancelling within the waiting time is free",
+      "rules": [
+        "cancellation"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 62.6,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 62600000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 62609000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$oa.data.0"
+        },
+        {
+          "do": "rideFlow.arrive",
+          "as": "a",
+          "on": "$ride"
+        },
+        {
+          "clock": "+1m"
+        },
+        {
+          "do": "rideFlow.cancelByRider",
+          "as": "r",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "as": "r",
+          "on": "$ride",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.cancelFeeCents",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F6",
+      "title": "Cancelling after the driver has waited costs the fee",
+      "rules": [
+        "cancellation"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 63.2,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 63200000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 63209000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$oa.data.0"
+        },
+        {
+          "do": "rideFlow.arrive",
+          "as": "a",
+          "on": "$ride"
+        },
+        {
+          "clock": "+3m"
+        },
+        {
+          "do": "rideFlow.cancelByRider",
+          "as": "r",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "as": "r",
+          "on": "$ride",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.cancelFeeCents",
+              "equals": 300
+            },
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "me",
+          "check": [
+            {
+              "path": "$me.currentRideId",
+              "isNull": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "F7",
+      "title": "A rider can't be marked a no-show before the waiting time is up",
+      "rules": [
+        "cancellation"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 63.8,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 63800000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 63809000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$oa.data.0"
+        },
+        {
+          "do": "rideFlow.arrive",
+          "as": "a",
+          "on": "$ride"
+        },
+        {
+          "do": "rideFlow.riderNoShow",
+          "as": "a",
+          "on": "$ride",
+          "expect": 409
+        },
+        {
+          "clock": "+3m"
+        },
+        {
+          "do": "rideFlow.riderNoShow",
+          "as": "a",
+          "on": "$ride"
+        },
+        {
+          "read": "Ride",
+          "as": "r",
+          "on": "$ride",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.cancelFeeCents",
+              "equals": 300
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P1",
+      "title": "Riders can't see or touch each other's rides",
+      "rules": [
+        "privacy"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "other": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 64400000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 64409000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "read": "Ride",
+          "as": "other",
+          "on": "$ride",
+          "expect": 404
+        },
+        {
+          "do": "rideFlow.cancelByRider",
+          "as": "other",
+          "on": "$ride",
+          "expect": 404
+        },
+        {
+          "list": "Ride",
+          "as": "other",
+          "query": {
+            "limit": 5
+          },
+          "save": "l",
+          "check": [
+            {
+              "path": "$l.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "title": "A driver can't act on a ride that isn't theirs",
+      "rules": [
+        "privacy"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        },
+        "b": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 65,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 65000000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 65009000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$oa.data.0"
+        },
+        {
+          "do": "rideFlow.arrive",
+          "as": "b",
+          "on": "$ride",
+          "expect": 404
+        },
+        {
+          "read": "Ride",
+          "as": "b",
+          "on": "$ride",
+          "expect": 404
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "title": "A driver can't accept an offer made to someone else",
+      "rules": [
+        "privacy"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        },
+        "b": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 65.6,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 65600000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 65609000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "b",
+          "on": "$oa.data.0",
+          "expect": 404
+        }
+      ]
+    },
+    {
+      "id": "P4",
+      "title": "Only the two people on a ride (and the office) can see where the car is",
+      "rules": [
+        "privacy"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "other": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        },
+        "b": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 66.2,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 66200000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 66209000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$oa.data.0"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 66.2015,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "get": "reads/dispatch.track",
+          "as": "r",
+          "query": {
+            "request": "$ride.id"
+          },
+          "save": "t",
+          "check": [
+            {
+              "path": "$t.total",
+              "equals": 3
+            },
+            {
+              "path": "$t.data.2.kind",
+              "equals": "provider"
+            },
+            {
+              "path": "$t.data.2.lat",
+              "equals": 66.2015
+            },
+            {
+              "path": "$t.data.2.etaS",
+              "gt": 0
+            }
+          ]
+        },
+        {
+          "get": "reads/dispatch.track",
+          "as": "a",
+          "query": {
+            "request": "$ride.id"
+          },
+          "save": "u",
+          "check": [
+            {
+              "path": "$u.total",
+              "equals": 3
+            }
+          ]
+        },
+        {
+          "get": "reads/dispatch.track",
+          "as": "other",
+          "query": {
+            "request": "$ride.id"
+          },
+          "expect": 404
+        },
+        {
+          "get": "reads/dispatch.track",
+          "as": "b",
+          "query": {
+            "request": "$ride.id"
+          },
+          "expect": 404
+        },
+        {
+          "get": "reads/dispatch.track",
+          "as": "anonymous",
+          "query": {
+            "request": "$ride.id"
+          },
+          "expect": 401
+        }
+      ]
+    },
+    {
+      "id": "P5",
+      "title": "Only a driver can report a position, and only their own",
+      "rules": [
+        "privacy"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "post": "dispatch/position",
+          "as": "r",
+          "with": {
+            "lat": 66.8,
+            "lng": -2.24,
+            "heading": 90
+          },
+          "expect": 403
+        },
+        {
+          "post": "dispatch/position",
+          "as": "anonymous",
+          "with": {
+            "lat": 66.8,
+            "lng": -2.24,
+            "heading": 90
+          },
+          "expect": 401
+        }
+      ]
+    },
+    {
+      "id": "S1",
+      "title": "A new driver can't go online until approved",
+      "rules": [
+        "approval"
+      ],
+      "actors": {
+        "a": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "p"
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$p",
+          "expect": 409
+        }
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "A rating is given once, and counts towards the driver's average",
+      "rules": [
+        "ratings"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 68,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 68000000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 68009000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$oa.data.0"
+        },
+        {
+          "do": "rideFlow.arrive",
+          "as": "a",
+          "on": "$ride"
+        },
+        {
+          "do": "rideFlow.start",
+          "as": "a",
+          "on": "$ride"
+        },
+        {
+          "do": "rideFlow.complete",
+          "as": "a",
+          "on": "$ride"
+        },
+        {
+          "do": "rateDriver",
+          "as": "r",
+          "on": "$ride",
+          "with": {
+            "stars": 4
+          }
+        },
+        {
+          "do": "rateDriver",
+          "as": "r",
+          "on": "$ride",
+          "with": {
+            "stars": 5
+          },
+          "expect": 409
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "me",
+          "check": [
+            {
+              "path": "$me.ratingSum",
+              "equals": 4
+            },
+            {
+              "path": "$me.ratingCount",
+              "equals": 1
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "S3",
+      "title": "A driver can't go offline in the middle of a ride",
+      "rules": [
+        "availability"
+      ],
+      "actors": {
+        "r": {
+          "register": true
+        },
+        "a": {
+          "register": "driverSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "shop/ride-types/standard",
+          "as": "anonymous",
+          "save": "std"
+        },
+        {
+          "get": "me/driver",
+          "as": "a",
+          "save": "ap"
+        },
+        {
+          "do": "driverFlow.approve",
+          "as": "admin",
+          "on": "$ap",
+          "with": {
+            "rideType": "$std.id"
+          }
+        },
+        {
+          "do": "driverFlow.goOnline",
+          "as": "a",
+          "on": "$ap"
+        },
+        {
+          "post": "dispatch/position",
+          "as": "a",
+          "with": {
+            "lat": 68.6,
+            "lng": -2.24,
+            "heading": 90
+          }
+        },
+        {
+          "do": "requestRide",
+          "as": "r",
+          "with": {
+            "rideType": "$std.id",
+            "pickupAddress": "1 Test Street",
+            "pickupLat": 68600000,
+            "pickupLng": -2240000,
+            "dropoffAddress": "9 Test Road",
+            "dropoffLat": 68609000,
+            "dropoffLng": -2234000
+          },
+          "save": "ride"
+        },
+        {
+          "do": "timers"
+        },
+        {
+          "list": "Offer",
+          "as": "a",
+          "query": {
+            "state": "PENDING",
+            "limit": 5
+          },
+          "save": "oa"
+        },
+        {
+          "do": "offerFlow.accept",
+          "as": "a",
+          "on": "$oa.data.0"
+        },
+        {
+          "do": "driverFlow.goOffline",
+          "as": "a",
+          "on": "$ap",
+          "expect": 409
+        }
+      ]
+    }
+  ]
+}

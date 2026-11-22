@@ -1,0 +1,775 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Drawing Room",
+      "kind": "home",
+      "about": "The practice's front door: who we are, the kind of house extensions and small buildings we design, and a clear Sign in link for clients and the team",
+      "custom": true
+    },
+    {
+      "id": "practice",
+      "surface": "site",
+      "path": "/practice",
+      "title": "The practice",
+      "kind": "content",
+      "about": "How the six architects work with a client from survey to tender, and how clients follow their project here"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for clients following their project and for the architects"
+    },
+    {
+      "id": "studio-dashboard",
+      "surface": "studio",
+      "path": "/studio/overview",
+      "title": "Studio overview",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "dashboard",
+      "about": "Morning view: phases by state, phases running past their end date, phases waiting with clients, and projects nearing target completion",
+      "custom": true
+    },
+    {
+      "id": "studio-board",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "Studio board",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "dashboard",
+      "about": "Every phase of every project in columns Planned, In progress, With the client and Signed off; move a phase along with start, share, send back with a note, or sign off (principal only)",
+      "custom": true
+    },
+    {
+      "id": "programme",
+      "surface": "studio",
+      "path": "/studio/programme",
+      "title": "Programme",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "dashboard",
+      "about": "All phases on a timeline by project with what each waits on, highlighting phases past their end date and what they hold up",
+      "custom": true
+    },
+    {
+      "id": "projects",
+      "surface": "studio",
+      "path": "/studio/projects",
+      "title": "Projects",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "list",
+      "entity": "Project",
+      "about": "All projects with code, client, lead architect and target date; search by name or address, open one",
+      "lead": "Every live project and the client it is for",
+      "empty": "No projects yet. Add the first one and give it its phases."
+    },
+    {
+      "id": "project",
+      "surface": "studio",
+      "path": "/studio/projects/[id]",
+      "title": "Project",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "record",
+      "entity": "Project",
+      "about": "One project: details, its phases with state and progress, drawings and documents kept on it, and its conversation with the client",
+      "lead": "Phases, drawings and the conversation with the client",
+      "custom": true
+    },
+    {
+      "id": "project-new",
+      "surface": "studio",
+      "path": "/studio/projects/new",
+      "title": "New project",
+      "roles": "ADMIN|PRINCIPAL",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Create a project: name, client, site address, lead architect, start and target dates",
+      "lead": "Start a project for a client"
+    },
+    {
+      "id": "project-edit",
+      "surface": "studio",
+      "path": "/studio/projects/[id]/edit",
+      "title": "Edit project",
+      "roles": "ADMIN|PRINCIPAL",
+      "kind": "form",
+      "entity": "Project",
+      "about": "Edit a project's name, address, lead architect and dates",
+      "lead": "Change a project's details"
+    },
+    {
+      "id": "phases",
+      "surface": "studio",
+      "path": "/studio/phases",
+      "title": "Phases",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "list",
+      "entity": "Phase",
+      "about": "All phases with project, owner, dates, progress and state; filter by state and project",
+      "lead": "Every phase of work across all projects",
+      "empty": "No phases yet. Plan a project's phases to see them here."
+    },
+    {
+      "id": "phase",
+      "surface": "studio",
+      "path": "/studio/phases/[id]",
+      "title": "Phase",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "record",
+      "entity": "Phase",
+      "about": "One phase with its state, progress, owner, dates, the phase it waits on, any note the client sent back, drawings attached, and the moves available to the viewer",
+      "lead": "Dates, owner, what it waits on and its drawings"
+    },
+    {
+      "id": "phase-new",
+      "surface": "studio",
+      "path": "/studio/phases/new",
+      "title": "New phase",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "form",
+      "entity": "Phase",
+      "about": "Add a phase to a project: title, owner, start and end dates",
+      "lead": "Plan a stage of a project's work"
+    },
+    {
+      "id": "phase-edit",
+      "surface": "studio",
+      "path": "/studio/phases/[id]/edit",
+      "title": "Edit phase",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "form",
+      "entity": "Phase",
+      "about": "Edit a phase's title, owner, dates and progress",
+      "lead": "Change dates, owner or progress"
+    },
+    {
+      "id": "clients",
+      "surface": "studio",
+      "path": "/studio/clients",
+      "title": "Clients",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "list",
+      "entity": "Client",
+      "about": "All clients with email and phone; search by name or email",
+      "lead": "The people and households we design for",
+      "empty": "No clients yet. Add a client before starting their project."
+    },
+    {
+      "id": "client",
+      "surface": "studio",
+      "path": "/studio/clients/[id]",
+      "title": "Client",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "record",
+      "entity": "Client",
+      "about": "One client with contact details and the projects designed for them",
+      "lead": "Contact details and their projects"
+    },
+    {
+      "id": "client-new",
+      "surface": "studio",
+      "path": "/studio/clients/new",
+      "title": "New client",
+      "roles": "ADMIN|PRINCIPAL",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Create a client with name, email and phone",
+      "lead": "Add a person or household"
+    },
+    {
+      "id": "client-edit",
+      "surface": "studio",
+      "path": "/studio/clients/[id]/edit",
+      "title": "Edit client",
+      "roles": "ADMIN|PRINCIPAL",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Edit a client's name, email and phone",
+      "lead": "Update contact details"
+    },
+    {
+      "id": "studio-messages",
+      "surface": "studio",
+      "path": "/studio/messages",
+      "title": "Messages",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "messages",
+      "about": "Conversations between the architects and with clients, with video calls for design reviews"
+    },
+    {
+      "id": "studio-inbox",
+      "surface": "studio",
+      "path": "/studio/notifications",
+      "title": "Notifications",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "inbox",
+      "about": "Phases sent back by clients, phases signed off, and other news for the viewer"
+    },
+    {
+      "id": "studio-settings",
+      "surface": "studio",
+      "path": "/studio/settings",
+      "title": "Settings",
+      "roles": "ADMIN|PRINCIPAL|ARCHITECT",
+      "kind": "settings",
+      "about": "Name, password and notification preferences",
+      "lead": "Your profile and how you are notified"
+    },
+    {
+      "id": "my-overview",
+      "surface": "client",
+      "path": "/my/overview",
+      "title": "Overview",
+      "roles": "CLIENT",
+      "kind": "dashboard",
+      "about": "The client's project at a glance: how many phases are signed off, the phase in progress, anything waiting for their review, and the target completion date",
+      "custom": true
+    },
+    {
+      "id": "my-project",
+      "surface": "client",
+      "path": "/my",
+      "title": "My project",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Project",
+      "about": "The client's own project: phases in order with state, drawings to look at, and the conversation and video reviews with the architects",
+      "lead": "Where each phase is, the drawings, and your conversation with the architects",
+      "custom": true
+    },
+    {
+      "id": "my-phases",
+      "surface": "client",
+      "path": "/my/phases",
+      "title": "Phases",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Phase",
+      "about": "The client's phases with dates, progress and state; those waiting for the client are highlighted",
+      "lead": "Each stage of your project and where it stands",
+      "empty": "Your architects have not planned the phases yet."
+    },
+    {
+      "id": "my-phase",
+      "surface": "client",
+      "path": "/my/phases/[id]",
+      "title": "Phase",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Phase",
+      "about": "One phase with its drawings; when it is with the client they can send it back with a note saying what to change",
+      "lead": "Look at the drawings and tell us what you think",
+      "custom": true
+    },
+    {
+      "id": "my-drawings",
+      "surface": "client",
+      "path": "/my/drawings",
+      "title": "Drawings",
+      "roles": "CLIENT",
+      "kind": "content",
+      "about": "All drawings and documents (PDFs, images, CAD exports) kept on the client's project, grouped by phase, to view and download",
+      "custom": true
+    },
+    {
+      "id": "my-messages",
+      "surface": "client",
+      "path": "/my/messages",
+      "title": "Messages",
+      "roles": "CLIENT",
+      "kind": "messages",
+      "about": "The client's conversation with the architects, with video calls for design reviews"
+    },
+    {
+      "id": "my-inbox",
+      "surface": "client",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "CLIENT",
+      "kind": "inbox",
+      "about": "News when a phase is shared with the client and other updates"
+    },
+    {
+      "id": "my-profile",
+      "surface": "client",
+      "path": "/my/profile",
+      "title": "Profile",
+      "roles": "CLIENT",
+      "kind": "settings",
+      "about": "Name, password and notification preferences",
+      "lead": "Your details and how we reach you"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "ADMIN|PRINCIPAL|ARCHITECT",
+      "basePath": "/studio",
+      "home": "studio-board",
+      "menu": "studio"
+    },
+    "client": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/my",
+      "home": "my-project",
+      "menu": "client"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "The practice",
+        "page": "practice"
+      }
+    ],
+    "notifications": {
+      "roles": "CLIENT",
+      "page": "my-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "PencilRuler"
+        }
+      ],
+      "byRole": {
+        "CLIENT": [
+          {
+            "label": "My project",
+            "page": "my-project",
+            "icon": "House"
+          },
+          {
+            "label": "Drawings",
+            "page": "my-drawings",
+            "icon": "Ruler"
+          },
+          {
+            "label": "Talk to the architects",
+            "page": "my-messages",
+            "icon": "MessageSquareText"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "PRINCIPAL": [
+          {
+            "label": "Studio board",
+            "page": "studio-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Programme",
+            "page": "programme",
+            "icon": "GanttChart"
+          },
+          {
+            "label": "Messages",
+            "page": "studio-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ARCHITECT": [
+          {
+            "label": "Studio board",
+            "page": "studio-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "My projects",
+            "page": "projects",
+            "icon": "DraftingCompass"
+          },
+          {
+            "label": "Messages",
+            "page": "studio-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Studio board",
+            "page": "studio-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Users"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Drawing Room architects",
+    "about": "A small architecture practice designing house extensions and small buildings.",
+    "columns": [
+      {
+        "title": "Practice",
+        "links": [
+          {
+            "label": "The practice",
+            "page": "practice"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "studio": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Studio board",
+            "page": "studio-board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Phase",
+              "states": [
+                "WITH_CLIENT"
+              ]
+            }
+          },
+          {
+            "label": "Overview",
+            "page": "studio-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Programme",
+            "page": "programme",
+            "icon": "GanttChart"
+          },
+          {
+            "label": "Phases",
+            "page": "phases",
+            "icon": "Layers"
+          }
+        ]
+      },
+      {
+        "label": "Practice",
+        "items": [
+          {
+            "label": "Projects",
+            "page": "projects",
+            "icon": "DraftingCompass"
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Talk",
+        "items": [
+          {
+            "label": "Messages",
+            "page": "studio-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "studio-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "studio-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "client": [
+      {
+        "label": "Your project",
+        "items": [
+          {
+            "label": "My project",
+            "page": "my-project",
+            "icon": "House"
+          },
+          {
+            "label": "Overview",
+            "page": "my-overview",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Phases",
+            "page": "my-phases",
+            "icon": "Layers",
+            "badge": {
+              "entity": "Phase",
+              "states": [
+                "WITH_CLIENT"
+              ]
+            }
+          },
+          {
+            "label": "Drawings",
+            "page": "my-drawings",
+            "icon": "Ruler"
+          }
+        ]
+      },
+      {
+        "label": "Talk",
+        "items": [
+          {
+            "label": "Messages",
+            "page": "my-messages",
+            "icon": "MessageSquareText"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Client": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Users"
+      },
+      "Project": {
+        "name": "Project",
+        "plural": "Projects",
+        "icon": "DraftingCompass"
+      },
+      "Phase": {
+        "name": "Phase",
+        "plural": "Phases",
+        "icon": "Layers"
+      },
+      "PhaseDependency": {
+        "name": "Dependency",
+        "plural": "Dependencies",
+        "icon": "GitBranch"
+      }
+    },
+    "states": {
+      "phaseFlow": {
+        "PLANNED": {
+          "text": "Planned",
+          "tone": "muted",
+          "icon": "CalendarClock"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "PencilRuler"
+        },
+        "WITH_CLIENT": {
+          "text": "With the client",
+          "tone": "warning",
+          "customerText": "Waiting for your review",
+          "icon": "Eye"
+        },
+        "SIGNED_OFF": {
+          "text": "Signed off",
+          "tone": "success",
+          "customerText": "Agreed",
+          "icon": "BadgeCheck"
+        }
+      }
+    },
+    "fields": {
+      "Phase.startDate": "Starts",
+      "Phase.endDate": "Ends",
+      "Phase.progress": "Progress (%)",
+      "Project.targetDate": "Target completion",
+      "Project.startDate": "Starts"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "CLIENT": "my-project",
+      "PRINCIPAL": "studio-board",
+      "ARCHITECT": "studio-board",
+      "ADMIN": "studio-board",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Client": {
+      "api": {
+        "list": "ADMIN|PRINCIPAL|ARCHITECT",
+        "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+        "create": "ADMIN|PRINCIPAL",
+        "update": "ADMIN|PRINCIPAL",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "projects": [
+            "code",
+            "name",
+            "targetDate"
+          ]
+        }
+      }
+    },
+    "Project": {
+      "api": {
+        "list": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+        "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+        "create": "ADMIN|PRINCIPAL",
+        "update": "ADMIN|PRINCIPAL",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "name",
+          "client",
+          "leadArchitect",
+          "targetDate"
+        ],
+        "form": [
+          "name",
+          "client",
+          "leadArchitect",
+          "address",
+          "description",
+          "startDate",
+          "targetDate"
+        ],
+        "search": [
+          "name",
+          "code",
+          "address"
+        ]
+      },
+      "detail": {
+        "include": {
+          "phases": [
+            "title",
+            "owner",
+            "startDate",
+            "endDate",
+            "progress"
+          ]
+        }
+      }
+    },
+    "Phase": {
+      "api": {
+        "list": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+        "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+        "create": "ADMIN|PRINCIPAL|ARCHITECT",
+        "update": "ADMIN|PRINCIPAL|ARCHITECT",
+        "delete": "ADMIN|PRINCIPAL"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "project",
+          "owner",
+          "startDate",
+          "endDate",
+          "progress"
+        ],
+        "form": [
+          "title",
+          "project",
+          "owner",
+          "startDate",
+          "endDate",
+          "progress"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "startDate"
+      }
+    },
+    "PhaseDependency": {
+      "api": {
+        "list": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+        "detail": "ADMIN|PRINCIPAL|ARCHITECT|CLIENT",
+        "create": "ADMIN|PRINCIPAL|ARCHITECT",
+        "update": "ADMIN|PRINCIPAL|ARCHITECT",
+        "delete": "ADMIN|PRINCIPAL|ARCHITECT"
+      },
+      "ui": {
+        "list": [
+          "phase",
+          "blocker"
+        ],
+        "form": [
+          "phase",
+          "blocker"
+        ]
+      }
+    }
+  }
+}

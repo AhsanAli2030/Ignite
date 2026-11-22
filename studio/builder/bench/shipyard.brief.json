@@ -1,0 +1,393 @@
+{
+  "app": {
+    "name": "Shipyard",
+    "slug": "shipyard",
+    "oneLiner": "A small software agency plans the features of each client's app in order, keeps specs and screenshots on the work, and talks to clients by message and video",
+    "audience": "The agency's developers and leads, and the clients whose apps they build",
+    "locale": "en-GB",
+    "currency": "GBP",
+    "timezone": "Europe/London"
+  },
+  "context": {
+    "persona": "owner",
+    "industry": "Software agency building web and mobile apps for clients",
+    "scale": "One tech lead, six developers, about ten client products at a time",
+    "today": "Tickets in one tool, plans in another, files in chat and clients asking for updates by email",
+    "goals": "Each product's tickets planned with what waits on what, specs, designs and screenshots kept on the ticket, and each client testing finished work and talking to the team, including video demos",
+    "depth": "standard",
+    "depthLocked": true
+  },
+  "roles": [
+    {
+      "key": "lead",
+      "label": "Tech lead",
+      "description": "Plans each product, reviews the code and sends work to the client",
+      "staff": true,
+      "landsOn": "sprintBoard"
+    },
+    {
+      "key": "developer",
+      "label": "Developer",
+      "description": "Builds the tickets of their products and attaches screenshots and notes",
+      "staff": true,
+      "landsOn": "sprintBoard"
+    },
+    {
+      "key": "client",
+      "label": "Client",
+      "description": "Owns a product: follows its tickets, tests finished work and talks to the team",
+      "staff": false,
+      "landsOn": "myProduct"
+    }
+  ],
+  "records": [
+    {
+      "key": "client",
+      "label": "Client",
+      "description": "A company the agency builds software for",
+      "fields": [
+        {
+          "key": "company",
+          "label": "Company",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "contactName",
+          "label": "Contact",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "type": "email",
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "product",
+      "label": "Product",
+      "description": "An app the agency builds for one client; its specs, designs and release notes (PDFs, images) are kept on it",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Product",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "client",
+          "label": "Client",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "client",
+            "many": false
+          }
+        },
+        {
+          "key": "kickoff",
+          "label": "Kick-off",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "launch",
+          "label": "Launch",
+          "type": "date",
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "ticket",
+      "label": "Ticket",
+      "description": "A feature, bug or chore of a product, with dates, an estimate, progress and the tickets it waits on; the developer attaches screenshots and notes",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Ticket",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "product",
+          "label": "Product",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "product",
+            "many": false
+          }
+        },
+        {
+          "key": "kind",
+          "label": "Kind",
+          "type": "enum",
+          "required": true,
+          "options": [
+            "Feature",
+            "Bug",
+            "Chore"
+          ]
+        },
+        {
+          "key": "startDate",
+          "label": "Starts",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "dueDate",
+          "label": "Due",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "estimate",
+          "label": "Estimate (points)",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "progress",
+          "label": "Progress (%)",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "dependsOn",
+          "label": "Waits on",
+          "type": "relation",
+          "required": false,
+          "relation": {
+            "to": "ticket",
+            "many": true
+          }
+        }
+      ]
+    }
+  ],
+  "lifecycles": [
+    {
+      "record": "ticket",
+      "states": [
+        {
+          "key": "BACKLOG",
+          "label": "Backlog"
+        },
+        {
+          "key": "BUILDING",
+          "label": "Building"
+        },
+        {
+          "key": "CODE_REVIEW",
+          "label": "Code review"
+        },
+        {
+          "key": "CLIENT_TESTING",
+          "label": "Client testing"
+        },
+        {
+          "key": "SHIPPED",
+          "label": "Shipped",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "pickUp",
+          "label": "Pick up",
+          "from": [
+            "BACKLOG"
+          ],
+          "to": "BUILDING",
+          "roles": [
+            "developer",
+            "lead"
+          ]
+        },
+        {
+          "key": "review",
+          "label": "Ready for review",
+          "from": [
+            "BUILDING"
+          ],
+          "to": "CODE_REVIEW",
+          "roles": [
+            "developer",
+            "lead"
+          ]
+        },
+        {
+          "key": "rework",
+          "label": "Needs work",
+          "from": [
+            "CODE_REVIEW"
+          ],
+          "to": "BUILDING",
+          "roles": [
+            "lead"
+          ],
+          "needsNote": true
+        },
+        {
+          "key": "toClient",
+          "label": "Send to the client",
+          "from": [
+            "CODE_REVIEW"
+          ],
+          "to": "CLIENT_TESTING",
+          "roles": [
+            "lead"
+          ]
+        },
+        {
+          "key": "reject",
+          "label": "Not right yet",
+          "from": [
+            "CLIENT_TESTING"
+          ],
+          "to": "BUILDING",
+          "roles": [
+            "client",
+            "lead"
+          ],
+          "needsNote": true
+        },
+        {
+          "key": "ship",
+          "label": "Ship it",
+          "from": [
+            "CLIENT_TESTING"
+          ],
+          "to": "SHIPPED",
+          "roles": [
+            "client",
+            "lead"
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "text": "A ticket can't be due before it starts, and a ticket can't wait on itself or on one that waits on it.",
+      "kind": "validation"
+    },
+    {
+      "text": "Only the tech lead sends work to the client; the client ships it or sends it back with a note.",
+      "kind": "permission"
+    },
+    {
+      "text": "A client sees only their own products: the tickets, the files and the conversation.",
+      "kind": "permission"
+    }
+  ],
+  "screens": [
+    {
+      "key": "sprintBoard",
+      "title": "Sprint board",
+      "roles": [
+        "lead",
+        "developer"
+      ],
+      "purpose": "Every ticket of every product by where it is, dragged along as work moves",
+      "kind": "board"
+    },
+    {
+      "key": "roadmap",
+      "title": "Roadmap",
+      "roles": [
+        "lead",
+        "developer"
+      ],
+      "purpose": "All tickets on a timeline with what waits on what, to see what is late and what it blocks",
+      "kind": "calendar"
+    },
+    {
+      "key": "products",
+      "title": "Products",
+      "roles": [
+        "lead",
+        "developer"
+      ],
+      "purpose": "The products, each with its tickets, its files and its conversation with the client",
+      "kind": "list"
+    },
+    {
+      "key": "myProduct",
+      "title": "My product",
+      "roles": [
+        "client"
+      ],
+      "purpose": "The client's product: where each ticket is, what is ready to test, the files, and a conversation (and video demos) with the team",
+      "kind": "record"
+    },
+    {
+      "key": "messages",
+      "title": "Messages",
+      "roles": [
+        "lead",
+        "developer",
+        "client"
+      ],
+      "purpose": "Conversations within the team and with clients, with video calls for demos",
+      "kind": "list"
+    }
+  ],
+  "notifications": [
+    {
+      "when": "A ticket is ready for the client to test",
+      "to": "The client"
+    },
+    {
+      "when": "The client sends a ticket back",
+      "to": "The tech lead and the developers"
+    },
+    {
+      "when": "A ticket ships",
+      "to": "The tech lead"
+    }
+  ],
+  "reports": [],
+  "design": {
+    "direction": "Studio designs an original look",
+    "palette": {
+      "canvas": "",
+      "ink": "",
+      "accent": ""
+    },
+    "typeface": {
+      "heading": "",
+      "body": ""
+    },
+    "density": "compact",
+    "corners": "rounded",
+    "darkMode": true,
+    "fromPerson": false
+  },
+  "demo": {
+    "personas": [
+      {
+        "name": "Dana",
+        "role": "lead",
+        "story": "Plans the roadmap, reviews code and demos finished work to clients on video."
+      },
+      {
+        "name": "Kofi",
+        "role": "developer",
+        "story": "Builds features for two products and attaches screenshots for review."
+      },
+      {
+        "name": "Lena",
+        "role": "client",
+        "story": "Owns a booking app; tests what is ready and sends back what isn't right."
+      }
+    ],
+    "volume": "medium"
+  },
+  "openQuestions": []
+}

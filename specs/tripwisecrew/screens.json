@@ -1,0 +1,995 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Tripwise Crew",
+      "kind": "home",
+      "about": "Travel-magazine landing page: what Tripwise Crew does (day-by-day itinerary, route map, group chat), how an organiser invites friends by email, and sign-in / join buttons",
+      "custom": true
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How it works",
+      "kind": "content",
+      "about": "Plain steps: organiser creates a trip and invites friends by email, friends suggest activities, organiser confirms and orders each day, everyone follows the map and chats"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password, with one-click demo cards for Maya, Theo and Priya"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join the crew",
+      "kind": "auth",
+      "about": "Traveller sign-up using the email address the organiser invited, so the pending invitation is waiting after registering"
+    },
+    {
+      "id": "organiser-dashboard",
+      "surface": "plan",
+      "path": "/organiser/dashboard",
+      "title": "Planning desk",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "dashboard",
+      "about": "KPIs: upcoming trips, suggestions waiting for a decision, confirmed activities, pending invitations; chart of budget by category; next departures list"
+    },
+    {
+      "id": "trips",
+      "surface": "plan",
+      "path": "/organiser/trips",
+      "title": "Trips",
+      "kind": "list",
+      "entity": "Trip",
+      "about": "All trips with name, destination, dates and tag chips; search by name or destination; create a trip; open its plan",
+      "lead": "Every group trip you are organising, with dates and destination",
+      "empty": "No trips yet. Create your first trip and invite the crew."
+    },
+    {
+      "id": "trip-new",
+      "surface": "plan",
+      "path": "/organiser/trips/new",
+      "title": "New trip",
+      "kind": "form",
+      "entity": "Trip",
+      "about": "Create a trip with calendar date pickers for start and end (end cannot be before start), notes and comma-separated tags",
+      "lead": "Name the trip, pick the dates from the calendar and say where you are going"
+    },
+    {
+      "id": "trip-edit",
+      "surface": "plan",
+      "path": "/organiser/trips/[id]/edit",
+      "title": "Edit trip",
+      "kind": "form",
+      "entity": "Trip",
+      "about": "Edit an existing trip with the same fields as the create form",
+      "lead": "Change the dates, destination, notes or tags"
+    },
+    {
+      "id": "trip-plan",
+      "surface": "plan",
+      "path": "/organiser/trips/[id]",
+      "title": "Trip plan",
+      "kind": "record",
+      "entity": "Trip",
+      "about": "Vertical day-by-day timeline with drag-to-reorder of activities inside a day, confirm / decline (with note) / move back to suggested, and a map of stops joined by a route line in day and order sequence; activities without coordinates are listed but not drawn",
+      "lead": "Day by day, with the route on the map",
+      "custom": true
+    },
+    {
+      "id": "trips-calendar",
+      "surface": "plan",
+      "path": "/organiser/calendar",
+      "title": "Trips calendar",
+      "kind": "list",
+      "entity": "Trip",
+      "about": "Calendar of all trips spanning start to end date with tag chips; clicking a trip opens its plan",
+      "lead": "This season's trips on a calendar",
+      "empty": "No trips on the calendar yet. Create a trip to see it here.",
+      "custom": true
+    },
+    {
+      "id": "suggestions",
+      "surface": "plan",
+      "path": "/organiser/suggestions",
+      "title": "Suggestions",
+      "kind": "list",
+      "entity": "Activity",
+      "about": "Activities still in Suggested state across trips, who suggested them, with confirm and decline actions",
+      "lead": "Ideas from the crew waiting for your decision",
+      "empty": "Nothing waiting. When a traveller suggests an activity it lands here."
+    },
+    {
+      "id": "activities",
+      "surface": "plan",
+      "path": "/organiser/activities",
+      "title": "Activities",
+      "kind": "list",
+      "entity": "Activity",
+      "about": "All activities with trip, day, place and state; filter by trip and state; search by title or place",
+      "lead": "Every stop and plan across your trips with its status",
+      "empty": "No activities yet. Add one to a trip or wait for suggestions."
+    },
+    {
+      "id": "activity-new",
+      "surface": "plan",
+      "path": "/organiser/activities/new",
+      "title": "Add an activity",
+      "kind": "form",
+      "entity": "Activity",
+      "about": "Create an activity with trip, title, day, start time, place, optional coordinates and details",
+      "lead": "Add a stop to a trip's day"
+    },
+    {
+      "id": "activity-detail",
+      "surface": "plan",
+      "path": "/organiser/activities/[id]",
+      "title": "Activity",
+      "kind": "record",
+      "entity": "Activity",
+      "about": "Activity facts, state with confirm, decline and reopen actions, move up and down, and its history",
+      "lead": "One stop: when, where and who suggested it"
+    },
+    {
+      "id": "trip-chat",
+      "surface": "plan",
+      "path": "/organiser/trips/[id]/chat",
+      "title": "Chat ·",
+      "kind": "list",
+      "entity": "Message",
+      "about": "Chat thread for one trip with a box to post a message to everyone",
+      "lead": "The group's conversation for this trip",
+      "empty": "Quiet so far. Say hello to the crew.",
+      "custom": true
+    },
+    {
+      "id": "chat",
+      "surface": "plan",
+      "path": "/organiser/chat",
+      "title": "Group chats",
+      "kind": "messages",
+      "entity": "Message",
+      "about": "One conversation per trip, newest first, open one and post messages"
+    },
+    {
+      "id": "invitations",
+      "surface": "plan",
+      "path": "/organiser/invitations",
+      "title": "Invitations",
+      "kind": "list",
+      "entity": "Invitation",
+      "about": "All invitations with trip, email, invited and accepted dates and state; revoke one",
+      "lead": "Who you have invited and who has accepted",
+      "empty": "No invitations sent. Invite friends by email to give them access to a trip."
+    },
+    {
+      "id": "invitation-new",
+      "surface": "plan",
+      "path": "/organiser/invitations/new",
+      "title": "Invite travellers",
+      "kind": "form",
+      "entity": "Invitation",
+      "about": "Choose a trip and enter a traveller email to send the invitation, with the trip's existing invitees shown alongside",
+      "lead": "Send an email invitation to join a trip",
+      "custom": true
+    },
+    {
+      "id": "trip-budget",
+      "surface": "plan",
+      "path": "/organiser/trips/[id]/budget",
+      "title": "Budget ·",
+      "kind": "record",
+      "entity": "BudgetItem",
+      "about": "Per trip budget items table with a donut chart of the sum of amounts grouped by category and the total",
+      "lead": "What the trip is planned to cost, by category",
+      "custom": true
+    },
+    {
+      "id": "budget-items",
+      "surface": "plan",
+      "path": "/organiser/budget",
+      "title": "Budget items",
+      "kind": "list",
+      "entity": "BudgetItem",
+      "about": "All budget items with trip, category, description and amount; filter by trip and category",
+      "lead": "Every planned cost across your trips",
+      "empty": "No costs planned yet. Add flights, lodging and food as you book them."
+    },
+    {
+      "id": "budget-item-new",
+      "surface": "plan",
+      "path": "/organiser/budget/new",
+      "title": "Add a cost",
+      "kind": "form",
+      "entity": "BudgetItem",
+      "about": "Create a budget item with trip, category, description and amount",
+      "lead": "Record a planned cost for a trip"
+    },
+    {
+      "id": "budget-item-edit",
+      "surface": "plan",
+      "path": "/organiser/budget/[id]/edit",
+      "title": "Edit cost",
+      "kind": "form",
+      "entity": "BudgetItem",
+      "about": "Edit a budget item",
+      "lead": "Correct the category, description or amount"
+    },
+    {
+      "id": "crew",
+      "surface": "plan",
+      "path": "/organiser/crew",
+      "title": "Crew",
+      "kind": "list",
+      "entity": "TripMember",
+      "about": "Trip members with trip, traveller and joined date",
+      "lead": "Travellers who have joined each trip",
+      "empty": "Nobody has joined yet. Travellers appear here once they accept an invitation."
+    },
+    {
+      "id": "travellers",
+      "surface": "plan",
+      "path": "/organiser/travellers",
+      "title": "Travellers",
+      "kind": "list",
+      "entity": "Traveller",
+      "about": "Registered travellers with name and email; search by name",
+      "lead": "Everyone registered to travel with you",
+      "empty": "No travellers yet. Invite someone by email."
+    },
+    {
+      "id": "reports",
+      "surface": "plan",
+      "path": "/organiser/reports",
+      "title": "Pre-departure summary",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "dashboard",
+      "about": "Per upcoming trip: activities confirmed versus still suggested, and the budget split by category donut",
+      "custom": true
+    },
+    {
+      "id": "organiser-inbox",
+      "surface": "plan",
+      "path": "/organiser/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications for new suggestions, chat messages and plan changes"
+    },
+    {
+      "id": "organiser-settings",
+      "surface": "plan",
+      "path": "/organiser/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Profile details, password and notification preferences",
+      "lead": "Your profile and notification preferences"
+    },
+    {
+      "id": "my-dashboard",
+      "surface": "mine",
+      "path": "/my/dashboard",
+      "title": "My travels",
+      "roles": "TRAVELLER",
+      "kind": "dashboard",
+      "about": "Next trip countdown, confirmed activities this week, invitations waiting, recent chat messages"
+    },
+    {
+      "id": "my-trips",
+      "surface": "mine",
+      "path": "/my/trips",
+      "title": "My trips",
+      "roles": "TRAVELLER",
+      "kind": "list",
+      "entity": "Trip",
+      "about": "Trips the traveller has joined with dates, destination and tags",
+      "lead": "The trips you have been invited to and accepted",
+      "empty": "No trips yet. Accept an invitation from your organiser to see a trip here."
+    },
+    {
+      "id": "my-trip",
+      "surface": "mine",
+      "path": "/my/trips/[id]",
+      "title": "My trip",
+      "roles": "TRAVELLER",
+      "kind": "record",
+      "entity": "Trip",
+      "about": "Vertical day-by-day timeline of confirmed activities, a map of stops joined by a route line, and a form to suggest an activity",
+      "lead": "The plan, the route and your ideas",
+      "custom": true
+    },
+    {
+      "id": "my-activities",
+      "surface": "mine",
+      "path": "/my/activities",
+      "title": "Activities",
+      "roles": "TRAVELLER",
+      "kind": "list",
+      "entity": "Activity",
+      "about": "Activities for the traveller's trips with state, including their own suggestions",
+      "lead": "All activities on your trips and their status",
+      "empty": "No activities yet. Suggest the first idea."
+    },
+    {
+      "id": "my-suggest",
+      "surface": "mine",
+      "path": "/my/suggest",
+      "title": "Suggest an activity",
+      "roles": "TRAVELLER",
+      "kind": "form",
+      "entity": "Activity",
+      "about": "Form to suggest an activity: trip, title, day, time, place, optional coordinates, details",
+      "lead": "Have an idea? The organiser decides",
+      "custom": true
+    },
+    {
+      "id": "my-chat",
+      "surface": "mine",
+      "path": "/my/chat",
+      "title": "Group chat",
+      "roles": "TRAVELLER",
+      "kind": "messages",
+      "entity": "Message",
+      "about": "One conversation per joined trip, open one and post messages"
+    },
+    {
+      "id": "my-trip-chat",
+      "surface": "mine",
+      "path": "/my/trips/[id]/chat",
+      "title": "Chat ·",
+      "roles": "TRAVELLER",
+      "kind": "list",
+      "entity": "Message",
+      "about": "Chat thread for a trip with a box to post a message",
+      "lead": "Talk plans with the crew",
+      "empty": "Nothing yet. Start the conversation.",
+      "custom": true
+    },
+    {
+      "id": "my-invitations",
+      "surface": "mine",
+      "path": "/my/invitations",
+      "title": "Invitations",
+      "roles": "TRAVELLER",
+      "kind": "list",
+      "entity": "Invitation",
+      "about": "Invitations with trip and state, and an Accept invitation action",
+      "lead": "Trips you have been asked to join",
+      "empty": "No invitations right now."
+    },
+    {
+      "id": "my-inbox",
+      "surface": "mine",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "TRAVELLER",
+      "kind": "inbox",
+      "about": "Notifications for invitations, plan changes and chat messages"
+    },
+    {
+      "id": "my-settings",
+      "surface": "mine",
+      "path": "/my/settings",
+      "title": "Settings",
+      "roles": "TRAVELLER",
+      "kind": "settings",
+      "about": "Name, password and notification preferences",
+      "lead": "Your profile and notification preferences"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "plan": {
+      "layout": "console",
+      "access": "ORGANISER|ADMIN",
+      "basePath": "/organiser",
+      "home": "trips",
+      "menu": "plan"
+    },
+    "mine": {
+      "layout": "account",
+      "access": "TRAVELLER",
+      "basePath": "/my",
+      "home": "my-trips",
+      "menu": "mine"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      }
+    ],
+    "notifications": {
+      "roles": "ORGANISER|TRAVELLER",
+      "page": "organiser-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Backpack"
+        }
+      ],
+      "byRole": {
+        "ORGANISER": [
+          {
+            "label": "Planning desk",
+            "page": "organiser-dashboard",
+            "icon": "Map"
+          },
+          {
+            "label": "My trips",
+            "page": "trips",
+            "icon": "Luggage"
+          },
+          {
+            "label": "Group chats",
+            "page": "chat",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Settings",
+            "page": "organiser-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Planning desk",
+            "page": "organiser-dashboard",
+            "icon": "Compass"
+          },
+          {
+            "label": "All trips",
+            "page": "trips",
+            "icon": "Globe"
+          },
+          {
+            "label": "Travellers",
+            "page": "travellers",
+            "icon": "Users"
+          }
+        ],
+        "TRAVELLER": [
+          {
+            "label": "My travels",
+            "page": "my-dashboard",
+            "icon": "Plane"
+          },
+          {
+            "label": "My trips",
+            "page": "my-trips",
+            "icon": "Tent"
+          },
+          {
+            "label": "Crew chat",
+            "page": "my-chat",
+            "icon": "MessageCircleMore"
+          },
+          {
+            "label": "Settings",
+            "page": "my-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Tripwise Crew",
+    "about": "Plan group trips together: itineraries, maps and chat in one place.",
+    "columns": [
+      {
+        "title": "Explore",
+        "links": [
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Join the crew",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "plan": [
+      {
+        "label": "Plan",
+        "items": [
+          {
+            "label": "Planning desk",
+            "page": "organiser-dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Trips",
+            "page": "trips",
+            "icon": "Luggage"
+          },
+          {
+            "label": "Calendar",
+            "page": "trips-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Suggestions",
+            "page": "suggestions",
+            "icon": "Lightbulb",
+            "badge": {
+              "entity": "Activity",
+              "states": [
+                "SUGGESTED"
+              ]
+            }
+          },
+          {
+            "label": "Activities",
+            "page": "activities",
+            "icon": "MapPin"
+          }
+        ]
+      },
+      {
+        "label": "Crew",
+        "items": [
+          {
+            "label": "Invitations",
+            "page": "invitations",
+            "icon": "MailPlus",
+            "badge": {
+              "entity": "Invitation",
+              "states": [
+                "INVITED"
+              ]
+            }
+          },
+          {
+            "label": "Travellers",
+            "page": "travellers",
+            "icon": "Contact"
+          },
+          {
+            "label": "Group chats",
+            "page": "chat",
+            "icon": "MessagesSquare"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Budget items",
+            "page": "budget-items",
+            "icon": "Wallet"
+          },
+          {
+            "label": "Pre-departure summary",
+            "page": "reports",
+            "icon": "ClipboardCheck"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "organiser-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "mine": [
+      {
+        "label": "My travels",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "my-dashboard",
+            "icon": "Plane"
+          },
+          {
+            "label": "My trips",
+            "page": "my-trips",
+            "icon": "Tent"
+          },
+          {
+            "label": "Activities",
+            "page": "my-activities",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Suggest an idea",
+            "page": "my-suggest",
+            "icon": "Lightbulb"
+          },
+          {
+            "label": "Crew chat",
+            "page": "my-chat",
+            "icon": "MessageCircleMore"
+          },
+          {
+            "label": "Invitations",
+            "page": "my-invitations",
+            "icon": "MailOpen",
+            "badge": {
+              "entity": "Invitation",
+              "states": [
+                "INVITED"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "my-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Trip": {
+        "name": "Trip",
+        "plural": "Trips",
+        "icon": "Luggage"
+      },
+      "Traveller": {
+        "name": "Traveller",
+        "plural": "Travellers",
+        "icon": "Contact"
+      },
+      "Message": {
+        "name": "Message",
+        "plural": "Messages",
+        "icon": "MessageCircle"
+      },
+      "Invitation": {
+        "name": "Invitation",
+        "plural": "Invitations",
+        "icon": "MailPlus"
+      },
+      "BudgetItem": {
+        "name": "Budget item",
+        "plural": "Budget items",
+        "icon": "Wallet"
+      },
+      "TripMember": {
+        "name": "Crew member",
+        "plural": "Crew",
+        "icon": "UsersRound"
+      },
+      "Activity": {
+        "name": "Activity",
+        "plural": "Activities",
+        "icon": "MapPin"
+      }
+    },
+    "states": {
+      "activityFlow": {
+        "SUGGESTED": {
+          "text": "Suggested",
+          "tone": "warning",
+          "customerText": "Waiting for the organiser",
+          "icon": "Lightbulb"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "customerText": "In the plan",
+          "icon": "CircleCheck"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "muted",
+          "customerText": "Not this time",
+          "icon": "CircleX"
+        }
+      },
+      "invitationFlow": {
+        "INVITED": {
+          "text": "Invited",
+          "tone": "info",
+          "customerText": "Waiting for you",
+          "icon": "Send"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "success",
+          "customerText": "You're in",
+          "icon": "BadgeCheck"
+        },
+        "REVOKED": {
+          "text": "Revoked",
+          "tone": "muted",
+          "customerText": "No longer valid",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "BudgetItem.category": {
+        "FLIGHTS": {
+          "text": "Flights",
+          "icon": "Plane"
+        },
+        "LODGING": {
+          "text": "Lodging",
+          "icon": "BedDouble"
+        },
+        "FOOD": {
+          "text": "Food",
+          "icon": "Utensils"
+        },
+        "ACTIVITIES": {
+          "text": "Activities",
+          "icon": "Ticket"
+        },
+        "TRANSPORT": {
+          "text": "Transport",
+          "icon": "Bus"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "Package"
+        }
+      }
+    },
+    "fields": {
+      "Activity.latitudeMicro": "Latitude (millionths of a degree)",
+      "Activity.longitudeMicro": "Longitude (millionths of a degree)",
+      "Activity.locationName": "Place",
+      "Activity.startTime": "Start time",
+      "Activity.suggestedBy": "Suggested by",
+      "Invitation.respondedAt": "Accepted at",
+      "BudgetItem.amount": "Amount"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "ORGANISER": "trips",
+      "ADMIN": "organiser-dashboard",
+      "TRAVELLER": "my-trips",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Trip": {
+      "api": {
+        "list": "ORGANISER|ADMIN|TRAVELLER",
+        "detail": "ORGANISER|ADMIN|TRAVELLER",
+        "create": "ORGANISER|ADMIN",
+        "update": "ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "destination",
+          "startDate",
+          "endDate",
+          "tags"
+        ],
+        "form": [
+          "name",
+          "destination",
+          "startDate",
+          "endDate",
+          "notes",
+          "tags"
+        ],
+        "search": [
+          "name",
+          "destination",
+          "tags"
+        ],
+        "dateField": "startDate"
+      },
+      "detail": {
+        "include": {
+          "activities": [
+            "title",
+            "day",
+            "locationName",
+            "state"
+          ],
+          "budgetItems": [
+            "category",
+            "description",
+            "amount"
+          ],
+          "invitations": [
+            "email",
+            "invitedAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Traveller": {
+      "api": {
+        "list": "ORGANISER|ADMIN",
+        "detail": "ORGANISER|ADMIN|TRAVELLER",
+        "update": "ADMIN|TRAVELLER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email"
+        ],
+        "form": [
+          "fullName"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Message": {
+      "api": {
+        "list": "ORGANISER|ADMIN|TRAVELLER",
+        "detail": "ORGANISER|ADMIN|TRAVELLER",
+        "create": "ORGANISER|TRAVELLER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "trip",
+          "senderName",
+          "body",
+          "sentAt"
+        ],
+        "form": [
+          "trip",
+          "body"
+        ],
+        "search": [
+          "body",
+          "senderName"
+        ],
+        "dateField": "sentAt"
+      }
+    },
+    "Invitation": {
+      "api": {
+        "list": "ORGANISER|ADMIN|TRAVELLER",
+        "detail": "ORGANISER|ADMIN|TRAVELLER",
+        "create": "ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "trip",
+          "email",
+          "invitedAt",
+          "respondedAt"
+        ],
+        "form": [
+          "trip",
+          "email"
+        ],
+        "search": [
+          "email"
+        ],
+        "dateField": "invitedAt"
+      }
+    },
+    "BudgetItem": {
+      "api": {
+        "list": "ORGANISER|ADMIN",
+        "detail": "ORGANISER|ADMIN",
+        "create": "ORGANISER|ADMIN",
+        "update": "ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "trip",
+          "category",
+          "description",
+          "amount"
+        ],
+        "form": [
+          "trip",
+          "category",
+          "description",
+          "amount"
+        ],
+        "search": [
+          "description"
+        ]
+      }
+    },
+    "TripMember": {
+      "api": {
+        "list": "ORGANISER|ADMIN|TRAVELLER",
+        "detail": "ORGANISER|ADMIN",
+        "create": "ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "trip",
+          "traveller",
+          "joinedAt"
+        ],
+        "form": [
+          "trip",
+          "traveller"
+        ],
+        "dateField": "joinedAt"
+      }
+    },
+    "Activity": {
+      "api": {
+        "list": "ORGANISER|ADMIN|TRAVELLER",
+        "detail": "ORGANISER|ADMIN|TRAVELLER",
+        "create": "ORGANISER|ADMIN|TRAVELLER",
+        "update": "ORGANISER|ADMIN",
+        "delete": "ORGANISER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "trip",
+          "day",
+          "locationName",
+          "suggestedBy"
+        ],
+        "form": [
+          "trip",
+          "title",
+          "day",
+          "startTime",
+          "locationName",
+          "latitudeMicro",
+          "longitudeMicro",
+          "details"
+        ],
+        "search": [
+          "title",
+          "locationName"
+        ],
+        "dateField": "day"
+      },
+      "detail": {
+        "include": {}
+      }
+    }
+  }
+}

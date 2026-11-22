@@ -45,13 +45,21 @@ export function hasAny(userRoles: readonly string[], allowed: readonly string[] 
 }
 
 /** Build a URL for a page id, filling `[param]` segments. */
-export function pathFor(pageId: string, params: Record<string, string | number | undefined> = {}, query?: Record<string, unknown>): string {
+/** A link's value as it goes in a URL: a related record (`$c.lesson`, the lesson itself) stands for its id, never "[object Object]". */
+const urlValue = (x: unknown): string => {
+  const v = x && typeof x === 'object' && !Array.isArray(x) && !(x instanceof Date) ? (x as { id?: unknown; slug?: unknown }).id ?? '' : x;
+  return v instanceof Date ? v.toISOString() : String(v ?? '');
+};
+
+export function pathFor(pageId: string, params: Record<string, unknown> = {}, query?: Record<string, unknown>): string {
+  // V16: the automatic console has no page of its own in the spec
+  if (pageId === '@console') return '/console';
   const page = SPEC.pages[pageId] ?? SPEC.flows[pageId];
   if (!page) return '/';
-  let path = page.path.replace(/\[([a-zA-Z0-9]+)\]/g, (_, k: string) => encodeURIComponent(String(params[k] ?? '')));
+  let path = page.path.replace(/\[([a-zA-Z0-9]+)\]/g, (_, k: string) => encodeURIComponent(urlValue(params[k])));
   // a value that isn't there (an unset search param, say) is left out, never written as "undefined"
   const given = Object.entries(query ?? {}).filter(([, x]) => x !== undefined && x !== null && x !== '');
-  if (given.length) path += `?${new URLSearchParams(given.map(([k, x]) => [k, String(x)])).toString()}`;
+  if (given.length) path += `?${new URLSearchParams(given.map(([k, x]) => [k, urlValue(x)])).toString()}`;
   return path;
 }
 
@@ -65,8 +73,9 @@ export function linkFor(link: PageLink | undefined, row: Record<string, any> | n
   for (const name of names) {
     const src = link.param?.[name] ?? (name in (ctx.params ?? {}) && !row ? `$params.${name}` : name);
     const value = src.startsWith('$') ? readPath({ ...ctx, row }, src.slice(1)) : row?.[src];
-    if (value === undefined || value === null || value === '') return undefined;
-    params[name] = String(value);
+    const text = value === undefined || value === null ? '' : urlValue(value);
+    if (text === '') return undefined;
+    params[name] = text;
   }
   return pathFor(link.page, params);
 }
@@ -86,12 +95,43 @@ export function publicHome(): string {
   return s ? pathFor(s.home) : '/';
 }
 
-/** Where a signed-in user with these roles lands. */
+/** Can people with these roles open this page (its area's access, then its own roles)? */
+export function canOpen(page: PageSpec, roles: readonly string[]): boolean {
+  const access = SPEC.surfaces[page.surface]?.access;
+  if (access && access !== 'public' && !hasAny(roles, access)) return false;
+  return !page.roles?.length || hasAny(roles, page.roles);
+}
+
+/** Where a signed-in user with these roles lands: the first landing rule for them whose page they may open. */
 export function landingFor(roles: readonly string[]): string {
   for (const rule of SPEC.auth.landing) {
-    if (rule.roles.length === 0 || roles.some((r) => rule.roles.includes(r))) return pathFor(rule.page);
+    if (rule.roles.length && !roles.some((r) => rule.roles.includes(r))) continue;
+    const page = SPEC.pages[rule.page];
+    if (page && !canOpen(page, roles)) continue;
+    return pathFor(rule.page);
   }
-  return '/';
+  // no rule fits: the home of the first signed-in area they may open, before any public page
+  const area = Object.values(SPEC.surfaces).find((s) => s.access !== 'public' && hasAny(roles, s.access as string[]) && SPEC.pages[s.home]);
+  return area ? pathFor(area.home) : '/';
+}
+
+/** The sign-in, sign-up and email pages: never somewhere to come back to after signing in. */
+const ACCOUNT_PATHS = /^\/(login|forgot|sign-in-link|signup|two-factor|reset\/|verify\/|magic\/|invite\/)/;
+
+/**
+ * Where to go once signed in. `?next` wins only when it is a real page this person came for (a shared record, a
+ * page behind the sign-in): never a sign-in or sign-up page, never a public area's home (the visitor clicked "Sign
+ * in" there, they didn't come for it), never a page their roles can't open. Else `href`, else their landing page.
+ */
+export function afterSignIn(next: string | undefined, roles: readonly string[], href?: string): string {
+  if (next && next.startsWith('/') && !next.startsWith('//')) {
+    const path = next.split(/[?#]/)[0].replace(/(.)\/$/, '$1') || '/';
+    const { page, flow } = pageForPath(path);
+    const publicHome = !!page && SPEC.surfaces[page.surface]?.access === 'public' && SPEC.surfaces[page.surface]?.home === page.id;
+    const useful = flow ? true : page ? page.layout !== 'auth' && !publicHome && canOpen(page, roles) : !ACCOUNT_PATHS.test(path) && path !== '/';
+    if (useful) return next;
+  }
+  return href ?? landingFor(roles);
 }
 
 export function roleLabel(role: string): string {

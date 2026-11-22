@@ -1,0 +1,35 @@
+{"kind": "stateMachine", "name": "courseFlow", "label": "Course", "subject": "Course", "initial": "DRAFT", "states": ["DRAFT", "IN_REVIEW", "PUBLISHED", "ARCHIVED"], "final": ["ARCHIVED"], "transitions": [
+  {"action": "submit", "label": "Submit for review", "from": ["DRAFT"], "to": "IN_REVIEW", "roles": "TEACHER", "pre": {"exists": [{"entity": "Lesson", "where": {"course": "$row.id"}, "message": "Add at least one lesson first."}]}, "effects": [
+    {"set": {"reviewNote": null}},
+    {"notify": {"to": {"roles": ["ADMIN"]}, "title": "Course \"{title}\" is waiting for review", "kind": "approvals"}}
+  ]},
+  {"action": "publish", "label": "Publish", "from": ["IN_REVIEW"], "to": "PUBLISHED", "roles": "ADMIN", "effects": [
+    {"if": {"$row.owner": {"isNull": false}}, "then": [
+      {"notify": {"to": "$row.owner", "title": "Your course \"{title}\" was published", "kind": "approvals"}}
+    ]}
+  ]},
+  {
+    "action": "sendBack",
+    "label": "Send back with a note",
+    "from": ["IN_REVIEW"],
+    "to": "DRAFT",
+    "roles": "ADMIN",
+    "pre": {"requireNote": "What should the teacher fix?"},
+    "effects": [
+      {"set": {"reviewNote": "$note"}},
+      {"if": {"$row.owner": {"isNull": false}}, "then": [
+        {"notify": {
+          "to": "$row.owner",
+          "title": "Your course \"{title}\" was sent back",
+          "body": "{$note}",
+          "kind": "approvals"
+        }}
+      ]}
+    ],
+    "ui": {"noteLabel": "Reviewer's note"}
+  },
+  {"action": "archive", "label": "Archive", "from": ["PUBLISHED"], "to": "ARCHIVED", "roles": "ADMIN", "ui": {
+    "confirm": "Archive this course? Enrolled students keep access; nobody new can enrol.",
+    "danger": true
+  }}
+]}

@@ -1,0 +1,1365 @@
+{
+  "version": 2,
+  "app": {"name": "propertydeck", "title": "PropertyDeck", "description": "Lists buildings for sale, tracks buyer interest and offers, and follows each sale through to completion.", "currency": "USD", "locale": "en-US", "timezone": "UTC", "dev": {"webPort": 5754, "apiPort": 5755}},
+  "backend": {
+    "roles": [
+      {"name": "BROKER", "label": "Broker", "staff": true, "description": "Runs the agency: oversees every sale, invites agents and sees commission."},
+      {"name": "AGENT", "label": "Agent", "staff": true, "description": "Lists buildings, answers buyer enquiries and handles offers through to completion."},
+      {"name": "BUYER", "label": "Buyer", "staff": false, "description": "Browses buildings, sends enquiries and makes offers."}
+    ],
+    "scopes": [
+      {"role": "BUYER", "principal": "BuyerProfile", "userField": "user", "entities": [{"entity": "Enquiry", "via": "buyer"}, {"entity": "Offer", "via": "buyer"}]}
+    ],
+    "entities": [
+      {
+        "model": "BuyerProfile",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "email!unique", "phone": "phone?", "budget": "money?"},
+        "api": {"list": "BROKER|AGENT|BUYER", "detail": "BROKER|AGENT|BUYER", "create": "BROKER|AGENT", "update": "BROKER|AGENT|BUYER", "delete": "BROKER|AGENT"},
+        "ui": {"list": ["fullName", "email", "phone", "budget"], "form": ["user", "fullName", "email", "phone", "budget"], "search": ["fullName", "email"]},
+        "detail": {"include": {
+          "enquiries": ["reference", "building", "message", "viewingAt"],
+          "offers": ["reference", "building", "amount", "state"]
+        }}
+      },
+      {
+        "model": "Building",
+        "label": ["title"],
+        "fields": {"reference": "string!unique", "title": "string", "address": "address", "location": "geo?", "description": "richtext?", "buildingType": {"values": ["RESIDENTIAL", "COMMERCIAL", "MIXED_USE", "INDUSTRIAL"]}, "floors": "int?", "areaSqft": "int?", "yearBuilt": "int?", "askingPrice": "money", "commissionRate": "percent=3", "salePrice": "money?", "commissionAmount": {"computed": "($row.salePrice * $row.commissionRate) / 100", "type": "money"}, "listingAgent": {"relation": "AgentProfile", "onDelete": "Restrict", "inverse": "listings"}, "underOfferAt": "datetime?", "listedAt": "datetime?", "contractAt": "datetime?", "soldAt": "datetime?", "withdrawnAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "salePrice", "underOfferAt", "listedAt", "contractAt", "soldAt", "withdrawnAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "BLD-", "pad": 5, "start": 1},
+        "api": {"list": "BROKER|AGENT|BUYER", "detail": "BROKER|AGENT|BUYER", "create": "BROKER|AGENT", "update": "BROKER|AGENT", "delete": "BROKER|AGENT"},
+        "attachments": true,
+        "invariants": [{"test": {"$row.askingPrice": {"gte": 1}}, "message": "Asking price must be above zero."}],
+        "ui": {
+          "list": ["reference", "title", "address", "buildingType", "askingPrice", "listingAgent", "state"],
+          "form": ["title", "address", "location", "description", "buildingType", "floors", "areaSqft", "yearBuilt", "askingPrice", "commissionRate", "listingAgent"],
+          "search": ["title", "reference"],
+          "public": ["reference", "title", "address", "location", "description", "buildingType", "floors", "areaSqft", "yearBuilt", "askingPrice", "state"],
+          "publicKey": "reference",
+          "filters": {"type": {"field": "buildingType", "op": "in"}, "minPrice": {"field": "askingPrice", "op": "gte"}, "maxPrice": {"field": "askingPrice", "op": "lte"}}
+        },
+        "publicWhere": {"state": ["LISTED", "UNDER_OFFER"]},
+        "detail": {"include": {
+          "enquiries": ["reference", "buyer", "message", "viewingAt"],
+          "offers": ["reference", "buyer", "amount", "validUntil", "state"]
+        }}
+      },
+      {
+        "model": "Enquiry",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "buyer": {"relation": "BuyerProfile", "onDelete": "Restrict", "inverse": "enquiries"}, "building": {"relation": "Building", "onDelete": "Restrict", "inverse": "enquiries"}, "message": "text", "viewingAt": "datetime?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "ENQ-", "pad": 5, "start": 1},
+        "api": {"list": "BROKER|AGENT|BUYER", "detail": "BROKER|AGENT|BUYER", "create": "BUYER", "update": "BUYER", "delete": "BUYER"},
+        "ui": {"list": ["reference", "building", "buyer", "message", "viewingAt"], "form": ["building", "message", "viewingAt"], "search": ["reference", "message"]}
+      },
+      {
+        "model": "Offer",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "buyer": {"relation": "BuyerProfile", "onDelete": "Restrict", "inverse": "offers"}, "building": {"relation": "Building", "onDelete": "Restrict", "inverse": "offers"}, "amount": "money", "conditions": "text?", "validUntil": "date?", "acceptedAt": "datetime?", "rejectedAt": "datetime?", "withdrawnAt": "datetime?"},
+        "system": ["reference", "acceptedAt", "rejectedAt", "withdrawnAt"],
+        "numbering": {"field": "reference", "prefix": "OFR-", "pad": 5, "start": 1},
+        "api": {"list": "BROKER|AGENT|BUYER", "detail": "BROKER|AGENT|BUYER", "create": "BUYER", "update": "BUYER", "delete": "BUYER"},
+        "invariants": [{"test": {"$row.amount": {"gte": 1}}, "message": "Offer must be above zero."}],
+        "ui": {"list": ["reference", "building", "buyer", "amount", "validUntil", "state"], "form": ["building", "amount", "conditions", "validUntil"], "search": ["reference"]}
+      },
+      {
+        "model": "AgentProfile",
+        "label": ["fullName"],
+        "fields": {"fullName": "string", "email": "email!unique", "phone": "phone?", "licenceNumber": "string?"},
+        "api": {"list": "BROKER|AGENT", "detail": "BROKER|AGENT", "create": "BROKER|AGENT", "update": "BROKER|AGENT", "delete": "BROKER|AGENT"},
+        "ui": {"list": ["fullName", "email", "phone", "licenceNumber"], "form": ["fullName", "email", "phone", "licenceNumber"], "search": ["fullName", "email"]},
+        "detail": {"include": {"listings": ["reference", "title", "askingPrice", "state"]}}
+      }
+    ],
+    "auth": {"reset": true, "verify": "BUYER", "invite": {"by": "BROKER", "roles": "AGENT|BROKER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "BROKER"}
+  },
+  "frontend": {
+    "theme": {"font": "urbanist", "mode": "dark", "preset": "graphite", "radius": "sm"},
+    "brand": {"name": "PropertyDeck", "tagline": "Every building, buyer and offer, to completion", "logoIcon": "Building2"},
+    "design": {
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10 py-12", "narrow": "max-w-2xl mx-auto px-6 py-12"},
+      "shape": {"buttons": "square", "corners": "square", "shadows": "deep"},
+      "colors": {
+        "card": "#F3F6FA",
+        "dark": {"card": "#1A2128", "muted": "#232C35", "accent": "#FF6A48", "border": "#34404B", "primary": "#FF6140", "background": "#12171C", "foreground": "#EBEFF3", "mutedForeground": "#A9B5C1", "primaryForeground": "#12171C"},
+        "muted": "#CDD5E0",
+        "accent": "#C22A2A",
+        "border": "#B3BECC",
+        "primary": "#C22A2A",
+        "background": "#DDE3EC",
+        "foreground": "#14202B",
+        "mutedForeground": "#4A5865",
+        "primaryForeground": "#FFFFFF"
+      },
+      "footer": {"tone": "light"},
+      "header": {"logo": "wordmark", "layout": "classic"},
+      "styles": {"ruledRow": "border-b border-border py-4 flex items-baseline justify-between gap-4", "washNote": "text-sm text-primary bg-primary/10 px-4 py-3", "deckPanel": "bg-card border border-border p-6 shadow-2xl", "monoLabel": "font-mono text-xs uppercase tracking-widest text-muted-foreground", "quietNote": "text-sm text-muted-foreground border-l-2 border-border pl-4", "saleStage": "font-mono text-xs uppercase tracking-widest text-primary", "figureLine": "font-semibold tracking-tight leading-none text-title text-foreground", "growButton": "inline-flex items-center px-4 py-2 rounded-sm bg-foreground text-background transition-transform hover:scale-105 active:scale-95", "riderStrip": "inline-flex items-center px-3 py-1 bg-primary/10 text-primary text-xs uppercase tracking-widest border-l-4 border-primary", "signalMark": "text-primary", "storeyRule": "border-t border-border pt-4 flex items-baseline justify-between gap-4", "askingPrice": "font-bold tracking-tight leading-none text-title text-foreground", "sectionRule": "border-t border-border pt-8 mt-12", "leadSentence": "text-lede text-foreground max-w-2xl", "listingPanel": "bg-card border border-border p-6 shadow-xl", "outlineButton": "inline-flex items-center px-4 py-2 rounded-sm border border-border text-foreground transition-transform hover:scale-105 active:scale-95", "signBoardHead": "text-display font-bold tracking-tighter leading-none text-foreground border-b-4 border-primary pb-4", "tightHeadline": "text-display font-semibold tracking-tighter leading-none text-foreground"},
+      "account": {"nav": "tabs"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "spacing": "comfortable",
+      "elements": {
+        "band": {},
+        "card": {
+          "parts": {"root": "bg-card border border-border shadow-2xl", "title": "font-bold tracking-tight leading-none"},
+          "variant": "overlay"
+        },
+        "tabs": {"variant": "segmented"},
+        "brand": {"parts": {"wordmark": "font-bold tracking-tight text-foreground"}, "variant": "name"},
+        "status": {"parts": {"root": "font-mono text-xs uppercase tracking-wider"}, "variant": "text"},
+        "figures": {
+          "parts": {"label": "text-xs uppercase tracking-wider text-muted-foreground", "value": "font-bold tracking-tight leading-none text-foreground"},
+          "variant": "inline"
+        },
+        "filters": {"variant": "bar"},
+        "navLinks": {"parts": {"link": "text-sm text-foreground hover:text-primary"}, "variant": "pill"},
+        "dataTable": {
+          "parts": {"row": "border-b border-border", "head": "text-xs uppercase tracking-wider text-muted-foreground"},
+          "variant": "lined"
+        },
+        "mobileNav": {"variant": "sheet"},
+        "pageHeader": {
+          "parts": {"lead": "text-muted-foreground", "title": "text-title font-bold tracking-tight leading-none text-foreground", "eyebrow": "text-xs uppercase tracking-widest text-primary"},
+          "variant": "standard"
+        },
+        "accountMenu": {"face": "none", "panel": "dropdown", "variant": "text", "signedOut": "links"},
+        "gantt": {"variant": "roadmap"},
+        "board": {"variant": "lanes"},
+        "chart": {"variant": "split"},
+        "attachments": {"variant": "grid"},
+        "notificationCenter": {"variant": "cards"},
+        "calendar": {"variant": "year"},
+        "schedule": {"variant": "timeline"}
+      },
+      "sections": {"align": "left"},
+      "typography": {"body": "urbanist", "scale": "large", "labels": "upper", "heading": "league-spartan", "headingCase": "normal", "headingWeight": 700, "headingTracking": "tight"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"BROKER": "sales-board", "AGENT": "sales-board", "BUYER": "browse-buildings"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "public-listings", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "px-3 pt-3 md:px-6 md:pt-4", "children": [
+            {"el": "div", "class": "mx-auto max-w-6xl flex items-center justify-between gap-4 bg-card border border-border shadow-2xl px-4 py-2 md:px-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "label": "Menu", "notes": [{"label": "Buildings listed or under offer, updated as sales move"}]},
+                {"el": "brand", "variant": "name"}
+              ]},
+              {"el": "navLinks", "variant": "pill", "label": "Main", "links": [
+                {"label": "Buildings for sale", "to": "public-listings", "exact": true},
+                {"label": "Your deck", "to": "browse-buildings", "roles": "BUYER"},
+                {"label": "Sales board", "to": "sales-board", "roles": "BROKER|AGENT"}
+              ]},
+              {"el": "accountMenu", "variant": "text", "label": "Your deck", "panel": "dropdown", "signedOut": "links", "face": "none"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-24 border-t border-border overflow-hidden", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 pt-8 flex flex-col md:flex-row md:items-baseline md:justify-between gap-4", "children": [
+              {"el": "footerLinks", "variant": "inline", "columns": [
+                {"title": "PropertyDeck", "lines": [
+                  {"label": "Buildings for sale", "to": "public-listings"},
+                  {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                  {"label": "Create a buyer account", "to": "sign-up", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "smallPrint", "variant": "inline", "note": "Offers are reviewed by the listing agent."},
+                {"el": "themeToggle", "variant": "text"}
+              ]}
+            ]},
+            {"el": "div", "class": "px-4 md:px-8 pt-6 pb-2", "children": [
+              {"el": "brand", "variant": "name", "parts": {
+                "wordmark": "block text-[15vw] leading-none tracking-tighter font-bold text-foreground"
+              }}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "BROKER|AGENT", "basePath": "/desk", "home": "sales-board", "menu": "desk", "chrome": {
+        "frame": "drawer",
+        "class": "bg-background",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b-4 border-primary bg-card", "children": [
+            {"el": "div", "class": "grid grid-cols-3 items-center h-14 px-4 md:px-8", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "show": "always", "menu": "desk", "side": "top", "label": "Storeys", "icon": "Layers", "variant": "full", "notes": [{"label": "Listed → under offer → contract → sold"}]}
+              ]},
+              {"el": "div", "class": "flex justify-center", "children": [{"el": "brand", "variant": "name", "label": "Desk"}]},
+              {"el": "div", "class": "flex items-center justify-end gap-4", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "text", "label": "My desk", "panel": "dropdown", "face": "none", "align": "end"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-4 md:px-8 py-3 border-t border-border", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "PropertyDeck desk · every sale, storey by storey"}
+          ]}
+        ]
+      }},
+      "buyer": {"layout": "account", "access": "BUYER", "basePath": "/buy", "home": "browse-buildings", "menu": "buyer", "chrome": {
+        "frame": "column",
+        "class": "bg-background",
+        "main": "max-w-2xl mx-auto w-full px-6",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto w-full px-6 pt-10 flex flex-col items-center gap-2", "children": [
+              {"el": "use", "view": "riderStripMark"},
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "@deckPanel w-full mt-6 py-3 flex flex-wrap items-center justify-between gap-3", "children": [
+                {"el": "navLinks", "variant": "pill", "menu": "buyer", "label": "Your buying", "phone": "scroll"},
+                {"el": "div", "class": "flex items-center gap-2 border-l border-border pl-3", "children": [
+                  {"el": "accountMenu", "variant": "text", "label": "Your details", "panel": "dropdown", "signedOut": "links"},
+                  {"el": "mobileNav", "menu": "buyer"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-2xl mx-auto w-full px-6 py-4 mt-16 border-t border-border flex items-center justify-center", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "The listing agent answers every offer and enquiry"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "BROKER|AGENT", "page": "desk-notifications"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in"}, {"label": "Create account", "page": "sign-up"}],
+      "byRole": {"BROKER": [{"label": "Your profile", "page": "desk-settings", "icon": "KeyRound"}], "AGENT": [{"label": "Your profile", "page": "desk-settings", "icon": "IdCard"}], "BUYER": [{"label": "Your details", "page": "buyer-profile", "icon": "Contact"}]}
+    }},
+    "footer": {"note": "© PropertyDeck", "about": "Every building, buyer and offer, to completion.", "columns": [
+      {"title": "Buy", "links": [
+        {"label": "Buildings for sale", "page": "public-listings"},
+        {"label": "Sign in", "page": "sign-in"}
+      ]}
+    ]},
+    "menus": {
+      "desk": [
+        {"label": "Sales", "items": [
+          {"label": "Sales board", "page": "sales-board", "icon": "Columns3"},
+          {"label": "Buildings", "page": "buildings", "icon": "Building2"},
+          {"label": "Offers", "page": "offers", "icon": "HandCoins", "badge": {"entity": "Offer", "states": ["SUBMITTED"]}},
+          {"label": "Enquiries", "page": "enquiries", "icon": "MessageSquareText"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Buyers", "page": "buyers", "icon": "Users"},
+          {"label": "Agents", "page": "agents", "icon": "BadgeCheck", "roles": "BROKER"},
+          {"label": "Access", "page": "people", "icon": "UserCog", "roles": "BROKER"}
+        ]},
+        {"label": "Insight", "items": [
+          {"label": "Sales and commission", "page": "sales-report", "icon": "ChartNoAxesCombined", "roles": "BROKER"},
+          {"label": "Notifications", "page": "desk-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "buyer": [
+        {"label": "Your deck", "items": [
+          {"label": "Buildings", "page": "browse-buildings", "icon": "Building2"},
+          {"label": "Your offers", "page": "my-offers", "icon": "HandCoins"},
+          {"label": "Your enquiries", "page": "my-enquiries", "icon": "MessageSquareText"},
+          {"label": "Notifications", "page": "buyer-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"BuyerProfile": {"name": "Buyer", "plural": "Buyers", "icon": "Users"}, "Building": {"name": "Building", "plural": "Buildings", "icon": "Building2"}, "Enquiry": {"name": "Enquiry", "plural": "Enquiries", "icon": "MessageSquareText"}, "Offer": {"name": "Offer", "plural": "Offers", "icon": "HandCoins"}, "AgentProfile": {"name": "Agent", "plural": "Agents", "icon": "BadgeCheck"}},
+      "states": {
+        "buildingFlow": {"LISTED": {"text": "Listed", "tone": "info", "icon": "Tag"}, "UNDER_OFFER": {"text": "Under offer", "tone": "warning", "icon": "HandCoins"}, "CONTRACT": {"text": "Contract", "tone": "primary", "icon": "FileSignature"}, "SOLD": {"text": "Sold", "tone": "success", "icon": "KeyRound"}, "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "icon": "Undo2"}},
+        "offerFlow": {"SUBMITTED": {"text": "Submitted", "tone": "info", "customerText": "Awaiting a decision", "icon": "Send"}, "ACCEPTED": {"text": "Accepted", "tone": "success", "icon": "CircleCheck"}, "REJECTED": {"text": "Rejected", "tone": "danger", "customerText": "Declined", "icon": "CircleX"}, "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "Undo2"
+        }}
+      },
+      "enums": {"Building.buildingType": {
+        "RESIDENTIAL": {"text": "Residential", "icon": "House"},
+        "COMMERCIAL": {"text": "Commercial", "icon": "Store"},
+        "MIXED_USE": {"text": "Mixed use", "icon": "Blocks"},
+        "INDUSTRIAL": {"text": "Industrial", "icon": "Factory"}
+      }},
+      "fields": {"Building.askingPrice": "Asking price", "Building.areaSqft": "Area (sq ft)", "Building.commissionAmount": "Commission earned", "Building.commissionRate": "Commission %"}
+    },
+    "pages": [
+      {"id": "public-listings", "surface": "entry", "path": "/", "title": "Buildings for sale", "layout": "wide", "query": {"type": {"of": "Building.buildingType", "multiple": true}, "minPrice": "money", "maxPrice": "money"}, "view": [
+        {"el": "section", "class": "grid gap-6 md:grid-cols-12", "children": [
+          {"el": "div", "class": "md:col-span-7 md:row-span-2 @listingPanel flex flex-col justify-between gap-10 p-8 md:p-10", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "PropertyDeck · the agency's board"},
+            {"el": "h1", "class": "@signBoardHead", "text": "Whole buildings, on the market now"},
+            {"el": "p", "class": "@leadSentence", "text": "Lofts, office blocks, warehouses and corner shops our agents are selling right now. Every one below is still listed or under offer, with its asking price in full."},
+            {"el": "a", "href": "#listings", "class": "@growButton self-start", "text": "See the buildings"}
+          ]},
+          {"el": "div", "class": "md:col-span-5 @deckPanel flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "p", "class": "@saleStage", "text": "Just listed"},
+              {"el": "use", "view": "riderStripMark"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "Building", "public": true, "sort": "reference:desc", "limit": 3},
+              "as": "t",
+              "tag": "div",
+              "children": [
+                {"el": "a", "to": {"page": "public-building", "params": {"id": "$t.reference"}}, "class": "@ruledRow hover:text-primary", "children": [
+                  {"el": "span", "class": "font-semibold", "text": "{$t.title}"},
+                  {"el": "span", "class": "font-bold tracking-tight", "text": "{money:$t.askingPrice}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "@quietNote", "text": "Nothing newly listed this week. Browse the buildings under offer below."}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "md:col-span-5 bg-primary/10 border-l-4 border-primary p-6 flex flex-col gap-3", "children": [
+            {"el": "p", "class": "@saleStage", "text": "On the market"},
+            {"el": "p", "class": "text-foreground", "children": [
+              {"el": "stat", "source": {"entity": "Building", "public": true}, "class": "@figureLine"},
+              " buildings are listed or under offer. You can still make yours."
+            ]}
+          ]}
+        ]},
+        {"el": "section", "id": "listings", "class": "grid gap-6 md:grid-cols-12 @sectionRule", "children": [
+          {"el": "div", "class": "md:col-span-3 flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Find a building"},
+            {"el": "p", "class": "@quietNote", "text": "Narrow by type and asking price. Only buildings still listed or under offer are shown."}
+          ]},
+          {"el": "div", "class": "md:col-span-9", "children": [
+            {"el": "filters", "page": "public-listings", "count": {"entity": "Building", "public": true}, "sections": [
+              {"kind": "choice", "title": "Type", "param": "type"},
+              {"kind": "range", "title": "Asking price", "min": "minPrice", "max": "maxPrice", "bounds": [0, 5000000], "step": 10000, "histogram": {"entity": "Building", "public": true, "limit": 100}, "field": "askingPrice"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-12 mt-10", "children": [
+          {"el": "div", "class": "md:col-span-3 flex flex-col gap-2", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Buildings for sale"},
+            {"el": "p", "class": "@monoLabel", "text": "Newest listing first"}
+          ]},
+          {"el": "div", "class": "md:col-span-4 flex flex-col", "children": [
+            {
+              "el": "each",
+              "source": {
+                "entity": "Building",
+                "public": true,
+                "query": {"type": "$query.type", "minPrice": "$query.minPrice", "maxPrice": "$query.maxPrice"},
+                "sort": "reference:desc",
+                "limit": 50
+              },
+              "as": "b",
+              "tag": "div",
+              "class": "flex flex-col gap-4",
+              "children": [
+                {"el": "card", "variant": "compact", "title": "{$b.title}", "subtitle": "{$b.address.city}", "meta": "{$b.buildingType} · {number:$b.areaSqft} sq ft · {plural:$b.floors|# floor|# floors}", "price": "$b.askingPrice", "status": "$b.state", "to": {"page": "public-building", "params": {"id": "$b.reference"}}}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Building2", "title": "No building matches those filters", "text": "Widen the price range or pick another type to see more of what we're selling.", "action": {"label": "Clear the filters", "to": "public-listings"}, "variant": "dashed"}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "md:col-span-5 md:sticky md:top-24 self-start w-full", "children": [
+            {
+              "el": "map",
+              "as": "p",
+              "source": {
+                "entity": "Building",
+                "public": true,
+                "query": {"type": "$query.type", "minPrice": "$query.minPrice", "maxPrice": "$query.maxPrice"},
+                "limit": 100
+              },
+              "geo": "location",
+              "title": "{$p.title}"
+            }
+          ]}
+        ]},
+        {"el": "band", "tone": "ink", "pad": "lg", "class": "mt-16", "children": [
+          {"el": "div", "class": "grid gap-8 md:grid-cols-12 items-end", "children": [
+            {"el": "div", "class": "md:col-span-3", "children": [{"el": "p", "class": "@saleStage", "text": "For buyers"}]},
+            {"el": "div", "class": "md:col-span-6 flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "@tightHeadline", "text": "Want to make an offer?"},
+              {"el": "p", "class": "text-lede", "text": "Create a buyer account to ask the listing agent a question, request a viewing, or put an offer on a building. You'll hear here when an offer is accepted or declined."}
+            ]},
+            {"el": "div", "class": "md:col-span-3 flex flex-col gap-3 md:items-end", "children": [
+              {"el": "a", "to": "sign-up", "class": "@growButton", "text": "Create a buyer account"},
+              {"el": "a", "to": {"page": "sign-in", "next": true}, "class": "text-sm underline-offset-4 hover:underline", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "public-building", "surface": "entry", "path": "/buildings/[id]", "title": "{$page.b.title}", "layout": "wide", "load": {"b": {"entity": "Building", "by": {"reference": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "public-listings", "class": "@monoLabel inline-flex items-center gap-2 hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All buildings for sale"]},
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "mt-6", "label": "About this building", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-12 items-end", "children": [
+            {"el": "div", "class": "md:col-span-8 flex flex-col gap-5", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "span", "class": "@riderStrip", "text": "{$page.b.buildingType}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "class": "@saleStage"}]}
+              ]},
+              {"el": "h1", "class": "@signBoardHead", "text": "{$page.b.title}"},
+              {"el": "facts", "variant": "inline", "record": "$page.b", "fields": ["address"], "class": "@leadSentence"},
+              {"el": "p", "class": "@monoLabel", "text": "Ref. {$page.b.reference}"}
+            ]},
+            {"el": "div", "class": "md:col-span-4 flex flex-col gap-4 md:items-end", "children": [
+              {"el": "use", "view": "storeyElevation"},
+              {"el": "p", "class": "@monoLabel", "text": "Asking price"},
+              {"el": "p", "class": "@askingPrice text-display", "text": "{money:$page.b.askingPrice}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-10 md:grid-cols-12 @sectionRule", "children": [
+          {"el": "div", "class": "md:col-span-3", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Details"},
+            {"el": "p", "class": "@quietNote mt-4", "text": "The building as the agency has measured and described it."}
+          ]},
+          {"el": "div", "class": "md:col-span-9 flex flex-col gap-10", "children": [
+            {"el": "facts", "variant": "tiles", "record": "$page.b", "fields": ["buildingType", "floors", "areaSqft", "yearBuilt", "askingPrice"]},
+            {"el": "prose", "record": "$page.b", "field": "description", "variant": "article", "clamp": 12}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-10 md:grid-cols-12 @sectionRule", "children": [
+          {"el": "div", "class": "md:col-span-3", "children": [{"el": "p", "class": "@saleStage", "text": "Next step"}]},
+          {"el": "div", "class": "md:col-span-9 @deckPanel flex flex-col gap-6", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Interested? Sign in to get in touch"},
+            {"el": "p", "class": "text-muted-foreground max-w-xl", "text": "With a buyer account you can ask the listing agent about {$page.b.title}, request a viewing, or make an offer on it. Your offers and questions stay in one list you can follow."},
+            {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+              {"el": "a", "to": {"page": "sign-up"}, "class": "@growButton", "text": "Create a buyer account"},
+              {"el": "a", "to": {"page": "sign-in", "next": true}, "class": "@outlineButton", "text": "I already have an account"},
+              {"el": "a", "to": "public-listings", "class": "text-sm text-muted-foreground underline-offset-4 hover:underline hover:text-primary", "text": "Keep browsing"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2", "children": [
+          {"el": "band", "tone": "ink", "pad": "lg", "children": [
+            {"el": "div", "class": "flex flex-col justify-between gap-12 h-full p-6 md:p-12", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "space-y-6", "children": [
+                {"el": "use", "view": "storeyElevation"},
+                {"el": "p", "class": "@tightHeadline", "text": "Every storey of the sale, from board to keys."},
+                {"el": "p", "class": "@monoLabel", "text": "Listed · Under offer · Contract · Sold"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-6 md:p-12", "children": [
+            {"el": "div", "class": "w-full max-w-sm space-y-10", "children": [
+              {"el": "section", "class": "space-y-6", "children": [
+                {"el": "h1", "class": "@signBoardHead", "text": "Sign in"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Agents and the broker go to the sales board; buyers go to the buildings for sale."},
+                {"el": "form", "action": {"auth": "signIn"}, "children": [
+                  {"el": "field", "name": "email", "label": "Email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@growButton w-full justify-center", "text": "Sign in", "pendingText": "Signing in…"}
+                ]}
+              ]},
+              {"el": "section", "class": "@sectionRule space-y-3", "children": [
+                {"el": "h2", "class": "text-lg font-bold", "text": "New here?"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Buyers open their own account to ask about a building and make offers."},
+                {"el": "div", "class": "flex flex-wrap gap-4", "children": [
+                  {"el": "a", "to": "sign-up", "class": "@outlineButton", "text": "Create a buyer account"},
+                  {"el": "a", "to": "public-listings", "class": "text-sm underline self-center", "text": "Browse buildings first"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create your buyer account", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2", "children": [
+          {"el": "band", "tone": "ink", "pad": "lg", "class": "flex flex-col justify-between p-10 md:p-16", "children": [
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "space-y-6", "children": [
+              {"el": "use", "view": "storeyElevation"},
+              {"el": "p", "class": "@tightHeadline", "text": "Every offer starts on the ground floor."},
+              {"el": "p", "class": "@leadSentence", "text": "Register once to ask about a building, book a viewing and put in an offer. The listing agent answers you here."}
+            ]},
+            {"el": "p", "class": "@monoLabel", "text": "Listed · Under offer · Contract · Sold"}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center p-8 md:p-16 bg-background", "children": [
+            {"el": "div", "class": "w-full max-w-md space-y-8", "children": [
+              {"el": "h1", "class": "@signBoardHead", "text": "Create your buyer account"},
+              {"el": "form", "action": {"auth": "register"}, "onDone": {"to": "browse-buildings", "toast": "Welcome to PropertyDeck."}},
+              {"el": "section", "class": "@sectionRule space-y-3", "children": [
+                {"el": "h2", "class": "@monoLabel", "text": "Already have an account?"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                  {"el": "a", "to": "sign-in", "class": "text-primary hover:underline", "text": "Sign in"},
+                  " to see your offers, or ",
+                  {"el": "a", "to": "public-listings", "class": "text-primary hover:underline", "text": "keep browsing buildings for sale"},
+                  "."
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sales-board", "surface": "desk", "path": "/desk", "title": "Sales board", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-end justify-between gap-8", "children": [
+          {"el": "div", "class": "flex-1", "children": [
+            {"el": "pageHeader", "eyebrow": "The desk", "title": "Sales board", "actions": [
+              {"label": "New building", "to": "building-new", "icon": "Plus"},
+              {"label": "All buildings", "to": "buildings", "variant": "outline"}
+            ]},
+            {"el": "figures", "class": "mt-6", "variant": "inline", "items": [
+              {"label": "offers waiting on a decision", "entity": "Offer", "state": ["SUBMITTED"], "to": "offers"},
+              {"label": "enquiries and viewing requests this week", "entity": "Enquiry", "period": "7d", "to": "enquiries"},
+              {"label": "sales in progress", "entity": "Building", "state": ["UNDER_OFFER", "CONTRACT"], "to": "buildings"}
+            ]}
+          ]},
+          {"el": "div", "class": "hidden md:block", "children": [{"el": "use", "view": "storeyElevation"}]}
+        ]},
+        {"el": "section", "class": "mt-10", "label": "Sales by stage", "children": [
+          {"el": "board", "variant": "lanes", "source": {"entity": "Building"}, "as": "b", "columns": ["LISTED", "UNDER_OFFER", "CONTRACT", "SOLD"], "title": "{$b.title}", "subtitle": "{$b.reference} · {money:$b.askingPrice}", "person": "$b.listingAgent", "tag": "buildingType", "to": {"page": "building-detail", "params": {"id": "$b.id"}}, "add": "building-new", "live": 30}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-10 lg:grid-cols-12 items-start", "children": [
+          {"el": "div", "class": "lg:col-span-8", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "span", "class": "@riderStrip", "text": "Needs you"},
+                {"el": "h2", "class": "text-title font-bold tracking-tight leading-none", "text": "Offers awaiting a decision"}
+              ]},
+              {"el": "a", "to": "offers", "class": "@outlineButton text-sm", "text": "All offers"}
+            ]},
+            {
+              "el": "dataTable",
+              "variant": "lined",
+              "source": {"entity": "Offer", "filter": {"state": ["SUBMITTED"]}, "sort": "createdAt:asc", "limit": 50},
+              "as": "o",
+              "columns": [
+                {"label": "Offer", "value": "{$o.reference}"},
+                {"label": "Buyer", "value": "{$o.buyer}"},
+                {"label": "Building", "value": "{$o.building}"},
+                {"label": "Amount", "value": "{money:$o.amount}", "align": "end"},
+                {"label": "Valid until", "value": "{date:$o.validUntil}", "hide": "md"},
+                {"label": "Conditions", "value": "{$o.conditions}", "hide": "lg"},
+                {"label": "Stage", "status": "$o.state"}
+              ],
+              "to": {"page": "offer-detail", "params": {"id": "$o.id"}},
+              "rowActions": ["moves"],
+              "empty": "No offers are waiting. New ones from buyers land here, oldest first; accepting one puts its building under offer.",
+              "caption": "Offers awaiting a decision, oldest first"
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "chart", "variant": "split", "source": {"entity": "Building", "filter": {"state": ["SOLD"]}, "limit": 100}, "field": "salePrice", "date": "soldAt", "by": "month", "periods": 6, "format": "money", "title": "Sale value completed, by month", "compare": true}
+          ]}
+        ]}
+      ]},
+      {"id": "buildings", "surface": "desk", "path": "/desk/buildings", "title": "Buildings", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every building the agency has listed.", "actions": [{"label": "New building", "to": "building-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Building",
+          "search": true,
+          "rowLink": {"page": "building-detail"},
+          "empty": "No buildings yet. Add the first listing to start tracking its sale.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Listed", "state": ["LISTED"]},
+            {"label": "Under offer", "state": ["UNDER_OFFER"]},
+            {"label": "Contract", "state": ["CONTRACT"]},
+            {"label": "Sold", "state": ["SOLD"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ],
+          "facets": ["buildingType"]
+        }}
+      ]},
+      {"id": "building-new", "surface": "desk", "path": "/desk/buildings/new", "title": "New building", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "buildings", "label": "Buildings"}, "lead": "Add a building to the market."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a building to the market."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Building",
+              "mode": "create",
+              "fields": ["title", "address", "location", "description", "buildingType", "floors", "areaSqft", "yearBuilt", "askingPrice", "commissionRate", "listingAgent"],
+              "onSuccess": {"page": "buildings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "building-edit", "surface": "desk", "path": "/desk/buildings/[id]/edit", "title": "Edit building", "layout": "wide", "load": {"r": {"entity": "Building", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "buildings", "label": "Buildings"}, "lead": "Keep the listing accurate."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Keep the listing accurate."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Building",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "address", "location", "description", "buildingType", "floors", "areaSqft", "yearBuilt", "askingPrice", "commissionRate", "listingAgent"],
+              "onSuccess": {"page": "buildings"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "building-detail", "surface": "desk", "path": "/desk/buildings/[id]", "title": "{$page.b.title}", "layout": "wide", "load": {"b": {"entity": "Building", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4", "children": [
+            {"el": "a", "to": "buildings", "class": "@monoLabel inline-flex items-center gap-2 hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All buildings"]},
+            {"el": "a", "to": {"page": "building-edit", "params": {"id": "$page.b.id"}}, "class": "@outlineButton gap-2", "children": [{"el": "icon", "icon": "PencilLine"}, "Edit details"]}
+          ]},
+          {"el": "div", "class": "mt-6 grid gap-8 md:grid-cols-[1fr_auto] items-end", "children": [
+            {"el": "div", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "span", "class": "@saleStage", "text": "{$page.b.reference}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.b.state"}]}
+              ]},
+              {"el": "h1", "class": "@signBoardHead mt-3", "text": "{$page.b.title}"},
+              {"el": "p", "class": "@leadSentence mt-4", "text": "{$page.b.address.line1}, {$page.b.address.city}"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2", "children": [
+                "Listed by ",
+                {"el": "a", "to": {"page": "agent-detail", "params": {"id": "$page.b.listingAgent.id"}}, "roles": "BROKER", "class": "underline hover:text-primary", "text": "{$page.b.listingAgent.fullName}"},
+                {"el": "span", "roles": "AGENT", "text": "{$page.b.listingAgent.fullName}"}
+              ]}
+            ]},
+            {"el": "div", "class": "flex items-end gap-6", "children": [
+              {"el": "use", "view": "storeyElevation"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "Asking price"},
+                {"el": "p", "class": "@askingPrice mt-2", "text": "{money:$page.b.askingPrice}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "section", "label": "Photos", "children": [
+              {"el": "h2", "class": "@monoLabel mb-4", "text": "Photos"},
+              {"el": "gallery", "variant": "mosaic"},
+              {"el": "attachments", "class": "mt-6", "record": "$page.b", "title": "Add or remove photos", "accept": ["image"]}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "The building"},
+              {"el": "facts", "class": "mt-6", "variant": "tiles", "record": "$page.b", "fields": ["buildingType", "floors", "areaSqft", "yearBuilt", "askingPrice", "listedAt"]},
+              {"el": "prose", "class": "mt-8", "record": "$page.b", "field": "description", "clamp": 10}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Offers"},
+                {"el": "span", "class": "@monoLabel", "text": "Newest first"}
+              ]},
+              {
+                "el": "dataTable",
+                "class": "mt-6",
+                "source": {"entity": "Offer", "filter": {"where": {"building": "$page.b"}}, "sort": "createdAt:desc", "limit": 50},
+                "as": "o",
+                "columns": [
+                  {"label": "Offer", "value": "{$o.reference}"},
+                  {"label": "Buyer", "value": "{$o.buyer.fullName}"},
+                  {"label": "Amount", "value": "{money:$o.amount}", "align": "end"},
+                  {"label": "Valid until", "value": "{date:$o.validUntil}", "hide": "sm"},
+                  {"label": "Stage", "status": "$o.state"}
+                ],
+                "to": {"page": "offer-detail", "params": {"id": "$o.id"}},
+                "empty": "No offers on this building yet. When a buyer makes one, it lands here for you to accept or reject.",
+                "caption": "Offers on this building"
+              }
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Enquiries"},
+              {
+                "el": "each",
+                "class": "mt-4",
+                "source": {"entity": "Enquiry", "filter": {"where": {"building": "$page.b"}}, "sort": "createdAt:desc", "limit": 50},
+                "as": "e",
+                "empty": [
+                  {"el": "emptyState", "icon": "MessageSquareText", "title": "No enquiries yet", "text": "Questions and viewing requests from buyers about this building will show here."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "div", "class": "min-w-0", "children": [
+                      {"el": "a", "to": {"page": "enquiry-detail", "params": {"id": "$e.id"}}, "class": "font-semibold hover:text-primary", "text": "“{$e.message}”"},
+                      {"el": "p", "class": "text-sm text-muted-foreground mt-1", "children": [
+                        {"el": "span", "class": "@monoLabel", "text": "{$e.reference}"},
+                        " · from ",
+                        {"el": "a", "to": {"page": "buyer-detail", "params": {"id": "$e.buyer.id"}}, "class": "underline hover:text-primary", "text": "{$e.buyer.fullName}"}
+                      ]}
+                    ]},
+                    {"el": "p", "class": "text-sm text-right shrink-0", "when": {"$e.viewingAt": {"isNull": false}}, "text": "Viewing {datetime:$e.viewingAt}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-8", "children": [
+            {"el": "div", "class": "@deckPanel", "children": [
+              {"el": "span", "class": "@riderStrip", "text": "Sale stage"},
+              {"el": "div", "class": "mt-4 flex flex-col gap-3", "when": {"$page.b.state": "LISTED"}, "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "On the market. Accepting a buyer's offer marks it under offer for you."},
+                {"el": "button", "class": "@growButton justify-center", "action": {"transition": "buildingFlow.markUnderOffer", "record": "$page.b"}, "text": "Mark under offer", "pendingText": "Saving…"}
+              ]},
+              {"el": "div", "class": "mt-4 flex flex-col gap-3", "when": {"$page.b.state": "UNDER_OFFER"}, "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Under offer since {date:$page.b.underOfferAt}."},
+                {"el": "button", "class": "@growButton justify-center", "action": {"transition": "buildingFlow.signContract", "record": "$page.b"}, "text": "Contract signed", "pendingText": "Saving…"},
+                {"el": "button", "class": "@outlineButton justify-center", "action": {"transition": "buildingFlow.offerFellThrough", "record": "$page.b"}, "text": "Back on market", "pendingText": "Saving…"}
+              ]},
+              {"el": "div", "class": "mt-4", "when": {"$page.b.state": "CONTRACT"}, "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Contract signed {date:$page.b.contractAt}. Enter the final price to complete the sale."},
+                {"el": "form", "class": "mt-4", "action": {"transition": "buildingFlow.completeSale", "record": "$page.b"}, "fields": [{"name": "salePrice", "label": "Final sale price"}], "submit": "Complete sale"}
+              ]},
+              {"el": "p", "class": "@washNote mt-4", "when": {"$page.b.state": "SOLD"}, "text": "Sold on {date:$page.b.soldAt}. The roof is on."},
+              {"el": "div", "class": "mt-4", "when": {"$page.b.state": "WITHDRAWN"}, "children": [
+                {"el": "p", "class": "text-sm", "text": "Withdrawn on {date:$page.b.withdrawnAt}."},
+                {"el": "p", "class": "@quietNote mt-3", "when": {"$page.b.stateNote": {"isNull": false}}, "text": "{$page.b.stateNote}"}
+              ]},
+              {"el": "div", "class": "mt-6 border-t border-border pt-4", "when": {"$page.b.state": ["LISTED", "UNDER_OFFER"]}, "children": [
+                {"el": "button", "class": "text-sm text-muted-foreground underline hover:text-primary", "action": {"transition": "buildingFlow.withdraw", "record": "$page.b"}, "text": "Withdraw listing", "pendingText": "Withdrawing…"}
+              ]}
+            ]},
+            {"el": "div", "class": "@listingPanel", "when": {"$page.b.state": "SOLD"}, "children": [
+              {"el": "p", "class": "@saleStage", "text": "Commission earned"},
+              {"el": "p", "class": "@askingPrice mt-3", "text": "{money:$page.b.commissionAmount}"},
+              {"el": "facts", "class": "mt-4", "record": "$page.b", "fields": ["salePrice", "commissionRate", "soldAt"]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@monoLabel", "text": "History"},
+              {"el": "block", "block": {"type": "timeline", "record": "b", "workflow": "buildingFlow"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "offers", "surface": "desk", "path": "/desk/offers", "title": "Offers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Offers waiting for a decision, and those already decided."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Offer",
+          "search": true,
+          "rowLink": {"page": "offer-detail"},
+          "empty": "No offers yet. They appear here when a buyer makes one.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Submitted", "state": ["SUBMITTED"]},
+            {"label": "Accepted", "state": ["ACCEPTED"]},
+            {"label": "Rejected", "state": ["REJECTED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ]
+        }}
+      ]},
+      {"id": "offer-detail", "surface": "desk", "path": "/desk/offers/[id]", "title": "Offer", "layout": "wide", "load": {"r": {"entity": "Offer", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "offers", "label": "Offers"}, "title": "{$page.r.reference}", "lead": "Review the offer and decide.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "offerFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "offerFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "enquiries", "surface": "desk", "path": "/desk/enquiries", "title": "Enquiries", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Questions and viewing requests from buyers."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Enquiry",
+          "search": true,
+          "rowLink": {"page": "enquiry-detail"},
+          "empty": "No enquiries yet."
+        }}
+      ]},
+      {"id": "enquiry-detail", "surface": "desk", "path": "/desk/enquiries/[id]", "title": "Enquiry", "layout": "wide", "load": {"r": {"entity": "Enquiry", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "enquiries", "label": "Enquiries"}, "title": "{$page.r.reference}", "lead": "What the buyer asked."}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "buyers", "surface": "desk", "path": "/desk/buyers", "title": "Buyers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone registered to buy."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "BuyerProfile",
+          "search": true,
+          "rowLink": {"page": "buyer-detail"},
+          "empty": "No buyers have registered yet."
+        }}
+      ]},
+      {"id": "buyer-detail", "surface": "desk", "path": "/desk/buyers/[id]", "title": "Buyer", "layout": "wide", "load": {"r": {"entity": "BuyerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "buyers", "label": "Buyers"}, "title": "{$page.r.fullName}", "lead": "A buyer's details and history with us."}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "enquiries",
+            "columns": ["reference", "building", "message", "viewingAt"],
+            "title": "Enquiries"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "offers",
+            "columns": ["reference", "building", "amount", "state"],
+            "title": "Offers"
+          }}
+        ]}
+      ]},
+      {"id": "agents", "surface": "desk", "path": "/desk/agents", "title": "Agents", "roles": "BROKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your agents and their licences."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "AgentProfile",
+          "search": true,
+          "rowLink": {"page": "agent-detail"},
+          "empty": "No agents yet. Invite one from People."
+        }}
+      ]},
+      {"id": "agent-detail", "surface": "desk", "path": "/desk/agents/[id]", "title": "Agent", "roles": "BROKER", "layout": "wide", "load": {"r": {"entity": "AgentProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "agents", "label": "Agents"}, "title": "{$page.r.fullName}", "lead": "An agent and their listings."}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "listings",
+            "columns": ["reference", "title", "askingPrice", "state"],
+            "title": "Listings"
+          }}
+        ]}
+      ]},
+      {"id": "sales-report", "surface": "desk", "path": "/desk/reports", "title": "Sales and commission", "roles": "BROKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Completed sales", "title": "Sales and commission", "lead": "Every figure here comes from buildings marked sold, at their final sale price."},
+        {"el": "section", "label": "Sales at a glance", "class": "mt-8", "children": [
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "Buildings sold", "entity": "Building", "state": ["SOLD"]},
+            {"label": "Total sale value", "entity": "Building", "state": ["SOLD"], "metric": "sum.salePrice", "format": "money"},
+            {"label": "Commission earned", "entity": "Building", "state": ["SOLD"], "metric": "sum.commissionAmount", "format": "money"},
+            {"label": "Sold in the last 30 days", "entity": "Building", "state": ["SOLD"], "period": "30d", "compare": true}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-10 md:grid-cols-12", "children": [
+          {"el": "div", "class": "md:col-span-3", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight leading-none", "text": "By agent"},
+            {"el": "p", "class": "@quietNote mt-4", "text": "Sale value of each agent's completed sales. Open an agent to see what they still have on the market."},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-6",
+              "source": {"entity": "AgentProfile", "sort": "fullName:asc", "limit": 30},
+              "as": "a",
+              "children": [
+                {"el": "li", "class": "@ruledRow py-2", "children": [
+                  {"el": "a", "class": "text-sm text-foreground hover:text-primary", "to": {"page": "agent-detail", "params": {"id": "$a.id"}}, "text": "{$a.fullName}"},
+                  {"el": "icon", "icon": "ArrowUpRight", "class": "size-4 text-muted-foreground"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "No agents yet. Invite one from Access."}
+              ]
+            }
+          ]},
+          {"el": "div", "class": "md:col-span-9", "children": [
+            {"el": "chart", "variant": "bare", "type": "bars", "group": "listingAgent", "source": {"entity": "Building", "filter": {"state": ["SOLD"]}, "limit": 100}, "field": "salePrice", "format": "money", "title": "Sale value by agent"}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-10 md:grid-cols-12", "children": [
+          {"el": "div", "class": "md:col-span-3", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight leading-none", "text": "By month"},
+            {"el": "p", "class": "@quietNote mt-4", "text": "Sale value by the month each sale completed, against the twelve months before."}
+          ]},
+          {"el": "div", "class": "md:col-span-9", "children": [
+            {"el": "chart", "variant": "split", "source": {"entity": "Building", "filter": {"state": ["SOLD"]}, "limit": 100}, "field": "salePrice", "date": "soldAt", "by": "month", "periods": 12, "format": "money", "mark": "column", "title": "Sale value by month", "compare": true}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-6", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight leading-none", "text": "Completed sales"},
+            {"el": "span", "class": "@monoLabel", "text": "Latest first"}
+          ]},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Building", "filter": {"state": ["SOLD"]}, "sort": "soldAt:desc"},
+            "as": "b",
+            "caption": "Completed sales",
+            "columns": [
+              {"label": "Ref", "value": "{$b.reference}", "hide": "sm"},
+              {"label": "Building", "value": "{$b.title}"},
+              {"label": "Agent", "value": "{$b.listingAgent}", "hide": "md"},
+              {"label": "Sold", "value": "{date:$b.soldAt}", "sort": "soldAt"},
+              {"label": "Sale price", "value": "{money:$b.salePrice}", "align": "end", "sort": "salePrice", "total": "sum:salePrice"},
+              {"label": "Commission", "value": "{money:$b.commissionAmount}", "align": "end"}
+            ],
+            "to": {"page": "building-detail", "params": {"id": "$b.id"}},
+            "search": true,
+            "export": true,
+            "pageSize": 25,
+            "empty": "No sales completed yet. When a building on contract is marked sold, it appears here with its commission."
+          }
+        ]}
+      ]},
+      {"id": "people", "surface": "desk", "path": "/desk/people", "title": "People", "roles": "BROKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Access", "title": "People", "lead": "Invite agents by email and see who can sign in to the desk."},
+        {"el": "section", "class": "grid gap-8 md:grid-cols-12 mt-8", "children": [
+          {"el": "div", "class": "md:col-span-4", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "Invite an agent"},
+            {"el": "p", "class": "@quietNote mt-4", "text": "Use Invite on the list to send an agent an email link. They choose a password, sign in, and can then list buildings and handle offers."}
+          ]},
+          {"el": "div", "class": "md:col-span-8", "children": [{"el": "userAdmin", "variant": "table"}]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-bold tracking-tight mb-4", "text": "Who has access"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "AgentProfile", "sort": "fullName:asc"},
+            "as": "a",
+            "columns": [
+              {"label": "Name", "value": "{$a.fullName}"},
+              {"label": "Email", "value": "{$a.email}"},
+              {"label": "Phone", "value": "{$a.phone}", "hide": "sm"},
+              {"label": "Licence", "value": "{$a.licenceNumber}", "hide": "md"}
+            ],
+            "to": {"page": "agent-detail", "params": {"id": "$a.id"}},
+            "empty": "No agents yet. Invite one above and they will appear here once they join.",
+            "caption": "Agents in the agency"
+          },
+          {"el": "a", "to": "agents", "class": "@outlineButton mt-6", "text": "All agents and their listings"}
+        ]}
+      ]},
+      {"id": "desk-notifications", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-settings", "surface": "desk", "path": "/desk/settings", "title": "Your profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your profile", "lead": "How you sign in to the desk, and where you are signed in now."},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel", "text": "Password and email"},
+          {"el": "p", "class": "@quietNote mt-2 mb-6", "text": "Change your sign-in email and password."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile"]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel", "text": "Two-step sign-in"},
+          {"el": "p", "class": "@quietNote mt-2 mb-6", "text": "Turn two-step sign-in on or off for your account."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["security"]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel", "text": "Where you're signed in"},
+          {"el": "p", "class": "@quietNote mt-2 mb-6", "text": "Sign out of any device you don't recognise."},
+          {"el": "sessions", "variant": "list"}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel", "text": "Close your account"},
+          {"el": "p", "class": "@quietNote mt-2 mb-6", "text": "Closing is permanent and asks you to confirm first."},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["data"]}
+        ]}
+      ]},
+      {
+        "id": "browse-buildings",
+        "surface": "buyer",
+        "path": "/buy",
+        "title": "Buildings for sale",
+        "layout": "wide",
+        "query": {"q": "string", "type": {"of": "Building.buildingType", "multiple": true}, "minPrice": "money", "maxPrice": "money"},
+        "view": [
+          {"el": "h1", "class": "@signBoardHead", "text": "Buildings for sale"},
+          {"el": "figures", "class": "mt-6", "items": [
+            {"label": "Your offers awaiting a decision", "entity": "Offer", "state": ["SUBMITTED"], "to": "my-offers"},
+            {"label": "Your accepted offers", "entity": "Offer", "state": ["ACCEPTED"], "to": "my-offers"},
+            {"label": "Your enquiries", "entity": "Enquiry", "to": "my-enquiries"}
+          ]},
+          {"el": "section", "class": "@sectionRule", "children": [
+            {"el": "h2", "class": "@monoLabel", "text": "Find a building"},
+            {"el": "form", "class": "mt-4 flex flex-wrap gap-3 items-end", "action": {"query": "browse-buildings"}, "initial": {"q": "$query.q"}, "children": [
+              {"el": "field", "name": "q", "label": "Title or address", "placeholder": "Harbour View, Canal Street…"},
+              {"el": "button", "action": "submit", "class": "@growButton", "text": "Search"}
+            ]},
+            {"el": "filters", "class": "mt-4", "page": "browse-buildings", "count": {"entity": "Building", "filter": {"state": ["LISTED", "UNDER_OFFER"]}}, "sections": [
+              {"kind": "choice", "title": "Type", "param": "type"},
+              {"kind": "range", "title": "Asking price", "min": "minPrice", "max": "maxPrice", "bounds": [0, 5000000], "step": 10000}
+            ]}
+          ]},
+          {"el": "section", "class": "@sectionRule", "children": [
+            {"el": "h2", "class": "@monoLabel", "text": "Listed and under offer"},
+            {
+              "el": "each",
+              "class": "mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+              "as": "b",
+              "source": {
+                "entity": "Building",
+                "filter": {"state": ["LISTED", "UNDER_OFFER"]},
+                "query": {"q": "$query.q", "type": "$query.type", "minPrice": "$query.minPrice", "maxPrice": "$query.maxPrice"},
+                "sort": "createdAt:desc",
+                "limit": 60
+              },
+              "empty": [
+                {"el": "emptyState", "icon": "Building2", "title": "No buildings match", "text": "Nothing listed fits that search. Clear the filters to see every building for sale.", "action": {"label": "Show all buildings", "to": "browse-buildings"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "card", "variant": "stacked", "title": "{$b.title}", "subtitle": "{$b.address.line1}", "meta": "{$b.buildingType} · {plural:$b.floors|# floor|# floors} · {number:$b.areaSqft} sq ft", "status": "$b.state", "price": "$b.askingPrice", "to": {"page": "buyer-building", "params": {"id": "$b.id"}}}
+              ]
+            }
+          ]}
+        ]
+      },
+      {"id": "buyer-building", "surface": "buyer", "path": "/buy/buildings/[id]", "title": "{$page.b.title}", "layout": "wide", "load": {"b": {"entity": "Building", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "a", "to": "browse-buildings", "class": "@monoLabel inline-flex items-center gap-2 hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All buildings for sale"]},
+          {"el": "div", "class": "mt-6 grid gap-8 md:grid-cols-[1fr_auto] items-end", "children": [
+            {"el": "div", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "span", "class": "@saleStage", "text": "{$page.b.reference}"},
+                {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "audience": "customer"}]}
+              ]},
+              {"el": "h1", "class": "@signBoardHead mt-3", "text": "{$page.b.title}"},
+              {"el": "p", "class": "@leadSentence mt-4", "text": "{$page.b.address.line1}, {$page.b.address.city}"}
+            ]},
+            {"el": "div", "class": "flex items-end gap-6", "children": [
+              {"el": "use", "view": "storeyElevation"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "Asking price"},
+                {"el": "p", "class": "@askingPrice mt-2", "text": "{money:$page.b.askingPrice}"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "label": "Photos", "children": [
+          {"el": "h2", "class": "@monoLabel mb-4", "text": "Photos"},
+          {"el": "attachments", "record": "$page.b", "variant": "grid"}
+        ]},
+        {"el": "div", "class": "@sectionRule grid gap-12 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-bold tracking-tight", "text": "About this building"},
+            {"el": "facts", "class": "mt-6", "variant": "tiles", "record": "$page.b", "fields": ["buildingType", "floors", "areaSqft", "yearBuilt", "askingPrice"]},
+            {"el": "prose", "class": "mt-8", "record": "$page.b", "field": "description", "clamp": 10}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-8", "children": [
+            {"el": "div", "class": "@deckPanel", "when": {"$page.b.state": ["LISTED", "UNDER_OFFER"]}, "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "span", "class": "@riderStrip", "text": "Make an offer"}]},
+              {"el": "p", "class": "@quietNote mt-4", "text": "Your offer goes straight to the listing agent, who accepts or declines it. You can withdraw it any time before then."},
+              {
+                "el": "form",
+                "class": "mt-4",
+                "action": {"procedure": "makeOffer", "record": "$page.b"},
+                "fields": [
+                  {"name": "amount", "label": "Your offer"},
+                  {"name": "conditions", "label": "Conditions", "rows": 3, "placeholder": "Subject to survey, finance…"}
+                ],
+                "submit": "Send offer",
+                "onDone": {"to": "my-offers"}
+              }
+            ]},
+            {"el": "div", "class": "@washNote", "when": {"$page.b.state": ["CONTRACT", "SOLD", "WITHDRAWN"]}, "text": "This building is no longer taking offers."},
+            {"el": "div", "class": "@listingPanel", "children": [
+              {"el": "p", "class": "@saleStage", "text": "Ask about this building"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Ask a question or suggest a time to view; the agent answers in your enquiries."},
+              {
+                "el": "form",
+                "class": "mt-4",
+                "action": {"procedure": "sendEnquiry", "record": "$page.b"},
+                "fields": [
+                  {"name": "message", "label": "Your question", "rows": 4},
+                  {"name": "viewingAt", "label": "Preferred viewing (optional)"}
+                ],
+                "submit": "Send enquiry",
+                "onDone": {"to": "my-enquiries"}
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-offers", "surface": "buyer", "path": "/buy/offers", "title": "Your offers", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your offers", "lead": "Every offer you have made, newest first. Open one to see its conditions, or withdraw it while it is still open."},
+        {"el": "tabs", "param": "state", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Offer", "sort": "createdAt:desc"},
+              "as": "o",
+              "columns": [
+                {"label": "Building", "value": "{$o.building.title}"},
+                {"label": "Amount", "value": "{money:$o.amount}", "align": "end"},
+                {"label": "Valid until", "value": "{date:$o.validUntil}", "hide": "sm"},
+                {"label": "State", "status": "$o.state"}
+              ],
+              "to": {"page": "my-offer", "params": {"id": "$o.id"}},
+              "rowActions": ["moves"],
+              "empty": "You haven't made an offer yet. Browse the buildings for sale and make one from a building's page."
+            }
+          ]},
+          {"id": "submitted", "label": "Awaiting", "count": {"entity": "Offer", "filter": {"state": ["SUBMITTED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Offer", "filter": {"state": ["SUBMITTED"]}, "sort": "createdAt:desc"},
+              "as": "o",
+              "columns": [
+                {"label": "Building", "value": "{$o.building.title}"},
+                {"label": "Amount", "value": "{money:$o.amount}", "align": "end"},
+                {"label": "Valid until", "value": "{date:$o.validUntil}", "hide": "sm"}
+              ],
+              "to": {"page": "my-offer", "params": {"id": "$o.id"}},
+              "rowActions": ["moves"],
+              "empty": "No offers waiting on a decision."
+            }
+          ]},
+          {"id": "accepted", "label": "Accepted", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Offer", "filter": {"state": ["ACCEPTED"]}, "sort": "createdAt:desc"},
+              "as": "o",
+              "columns": [
+                {"label": "Building", "value": "{$o.building.title}"},
+                {"label": "Amount", "value": "{money:$o.amount}", "align": "end"},
+                {"label": "Accepted", "value": "{date:$o.acceptedAt}", "hide": "sm"}
+              ],
+              "to": {"page": "my-offer", "params": {"id": "$o.id"}},
+              "rowActions": ["moves"],
+              "empty": "None of your offers has been accepted yet."
+            }
+          ]},
+          {"id": "rejected", "label": "Declined", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Offer", "filter": {"state": ["REJECTED"]}, "sort": "createdAt:desc"},
+              "as": "o",
+              "columns": [
+                {"label": "Building", "value": "{$o.building.title}"},
+                {"label": "Amount", "value": "{money:$o.amount}", "align": "end"},
+                {"label": "Declined", "value": "{date:$o.rejectedAt}", "hide": "sm"}
+              ],
+              "to": {"page": "my-offer", "params": {"id": "$o.id"}},
+              "empty": "No declined offers."
+            }
+          ]},
+          {"id": "withdrawn", "label": "Withdrawn", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Offer", "filter": {"state": ["WITHDRAWN"]}, "sort": "createdAt:desc"},
+              "as": "o",
+              "columns": [
+                {"label": "Building", "value": "{$o.building.title}"},
+                {"label": "Amount", "value": "{money:$o.amount}", "align": "end"},
+                {"label": "Withdrawn", "value": "{date:$o.withdrawnAt}", "hide": "sm"}
+              ],
+              "to": {"page": "my-offer", "params": {"id": "$o.id"}},
+              "empty": "You haven't withdrawn any offers."
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "@quietNote mt-8", "children": [
+          {"el": "p", "text": "Looking for another building? "},
+          {"el": "a", "to": "browse-buildings", "class": "@signalMark underline", "text": "Browse buildings for sale"}
+        ]}
+      ]},
+      {
+        "id": "my-offer",
+        "surface": "buyer",
+        "path": "/buy/offers/[id]",
+        "title": "Offer {$page.offer.reference}",
+        "layout": "narrow",
+        "load": {"offer": {"entity": "Offer", "by": {"id": "$param.id"}}, "building": {"entity": "Building", "by": {"id": "$page.offer.building"}}},
+        "view": [
+          {"el": "a", "to": "my-offers", "class": "@monoLabel inline-flex items-center gap-2 hover:text-primary", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Your offers"]},
+          {"el": "band", "tone": "ink", "pad": "md", "class": "mt-6", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "Offer {$page.offer.reference}"},
+                {"el": "h1", "class": "text-title font-bold tracking-tight leading-none", "text": "{$page.offer.building}"},
+                {"el": "div", "children": [
+                  {"el": "status", "value": "$page.offer.state", "audience": "customer", "size": "md"}
+                ]}
+              ]},
+              {"el": "use", "view": "riderStripMark"}
+            ]},
+            {"el": "div", "class": "mt-8 flex flex-wrap items-baseline justify-between gap-4", "children": [
+              {"el": "p", "class": "@askingPrice", "text": "{money:$page.offer.amount}"},
+              {"el": "p", "class": "text-sm", "when": {"$page.offer.validUntil": {"isNull": false}}, "text": "Valid until {date:$page.offer.validUntil}"}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-10 space-y-6", "children": [
+            {"el": "h2", "class": "@monoLabel", "text": "Your offer"},
+            {"el": "p", "class": "@washNote", "when": {"$page.offer.state": "SUBMITTED"}, "text": "The listing agent is looking at your offer. You'll get a notification the moment they accept or decline it."},
+            {"el": "p", "class": "@washNote", "when": {"$page.offer.state": "ACCEPTED"}, "text": "Accepted on {date:$page.offer.acceptedAt}. The building is now under offer to you, and the agent will be in touch about the contract."},
+            {"el": "p", "class": "@quietNote", "when": {"$page.offer.state": "REJECTED"}, "text": "Declined on {date:$page.offer.rejectedAt}. If the building is still for sale you can make a new offer from its page."},
+            {"el": "p", "class": "@quietNote", "when": {"$page.offer.state": "WITHDRAWN"}, "text": "You withdrew this offer on {date:$page.offer.withdrawnAt}."},
+            {"el": "div", "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "@monoLabel", "text": "Amount offered"},
+                {"el": "strong", "text": "{money:$page.offer.amount}"}
+              ]},
+              {
+                "el": "div",
+                "class": "@ruledRow",
+                "children": [
+                  {"el": "span", "class": "@monoLabel", "text": "Valid until"},
+                  {"el": "span", "text": "{date:$page.offer.validUntil}"}
+                ],
+                "when": {"$page.offer.validUntil": {"isNull": false}}
+              },
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "@monoLabel", "text": "Reference"},
+                {"el": "span", "text": "{$page.offer.reference}"}
+              ]}
+            ]},
+            {"el": "div", "when": {"$page.offer.conditions": {"isNull": false}}, "class": "space-y-2", "children": [
+              {"el": "h3", "class": "@monoLabel", "text": "Your conditions"},
+              {"el": "p", "class": "text-foreground whitespace-pre-line", "text": "{$page.offer.conditions}"}
+            ]},
+            {"el": "div", "when": {"$page.offer.state": ["SUBMITTED", "ACCEPTED"]}, "class": "pt-2", "children": [
+              {"el": "button", "class": "@outlineButton", "action": {"transition": "offerFlow.withdrawOffer", "record": "$page.offer"}, "text": "Withdraw this offer", "pendingText": "Withdrawing…"}
+            ]}
+          ]},
+          {"el": "section", "class": "@sectionRule", "children": [
+            {"el": "h2", "class": "@monoLabel", "text": "The building"},
+            {"el": "div", "class": "@listingPanel mt-4 space-y-4", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h3", "class": "text-2xl font-bold tracking-tight leading-none", "text": "{$page.building.title}"},
+                {"el": "span", "class": "@saleStage", "text": "{$page.building.buildingType}"}
+              ]},
+              {"el": "p", "class": "text-muted-foreground", "text": "{$page.building.address.line1}"},
+              {"el": "div", "class": "@storeyRule", "children": [
+                {"el": "span", "class": "@monoLabel", "text": "Asking price"},
+                {"el": "strong", "class": "text-xl font-bold tracking-tight", "text": "{money:$page.building.askingPrice}"}
+              ]},
+              {"el": "a", "class": "@growButton", "to": {"page": "buyer-building", "params": {"id": "$page.building.id"}}, "children": ["Open the building", {"el": "icon", "icon": "ArrowRight", "class": "ml-2"}]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "my-enquiries", "surface": "buyer", "path": "/buy/enquiries", "title": "Your enquiries", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your enquiries", "lead": "The questions and viewing requests you have sent to our agents, newest first."},
+        {
+          "el": "each",
+          "tag": "div",
+          "source": {"entity": "Enquiry", "sort": "createdAt:desc", "limit": 50},
+          "as": "e",
+          "empty": [
+            {"el": "emptyState", "icon": "MessageSquareText", "title": "No enquiries yet", "text": "Find a building you like and ask its agent a question or request a viewing.", "action": {"label": "Browse buildings", "to": "browse-buildings"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "my-enquiry", "params": {"id": "$e.id"}}, "class": "@ruledRow hover:bg-primary/10", "children": [
+              {"el": "span", "class": "flex flex-col gap-1", "children": [
+                {"el": "span", "class": "@monoLabel", "text": "{$e.reference}"},
+                {"el": "strong", "class": "text-lg", "text": "{$e.building.title}"},
+                {"el": "span", "class": "text-muted-foreground", "text": "“{$e.message}”"}
+              ]},
+              {"el": "span", "class": "@saleStage shrink-0", "text": "{datetime:$e.viewingAt}"}
+            ]}
+          ]
+        }
+      ]},
+      {
+        "id": "my-enquiry",
+        "surface": "buyer",
+        "path": "/buy/enquiries/[id]",
+        "title": "Enquiry {$page.e.reference}",
+        "layout": "narrow",
+        "load": {"e": {"entity": "Enquiry", "by": {"id": "$param.id"}}, "b": {"entity": "Building", "by": {"id": "$page.e.building"}}},
+        "view": [
+          {"el": "breadcrumbs", "variant": "back"},
+          {"el": "band", "tone": "surface", "pad": "md", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "Your enquiry · {$page.e.reference}"},
+            {"el": "h1", "class": "@signBoardHead mt-3", "text": "{$page.e.building}"},
+            {"el": "div", "class": "mt-6 flex flex-wrap gap-8", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "Preferred viewing"},
+                {"el": "p", "class": "@figureLine mt-2", "when": {"$page.e.viewingAt": {"isNull": false}}, "text": "{datetime:$page.e.viewingAt}"},
+                {"el": "p", "class": "text-muted-foreground mt-2", "when": {"$page.e.viewingAt": {"isNull": true}}, "text": "No time asked for"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "mt-10", "children": [
+            {"el": "h2", "class": "@monoLabel", "text": "What you asked"},
+            {"el": "blockquote", "class": "text-lede text-foreground mt-4 border-l-4 border-primary pl-5", "text": "{$page.e.message}"},
+            {"el": "p", "class": "@quietNote mt-6", "text": "The listing agent reads every enquiry and replies by email or phone. To ask something else, send a new question from the building's page."}
+          ]},
+          {"el": "section", "class": "@sectionRule", "when": {"$page.b.id": {"isNull": false}}, "children": [
+            {"el": "div", "class": "grid gap-6 sm:grid-cols-[1fr_auto] items-start", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@monoLabel", "text": "The building"},
+                {"el": "h2", "class": "text-title font-bold tracking-tight leading-none mt-3", "text": "{$page.b.title}"},
+                {"el": "p", "class": "text-muted-foreground mt-2", "text": "{$page.b.address.line1}, {$page.b.address.city}"},
+                {"el": "div", "class": "mt-4 flex items-center gap-4", "children": [
+                  {"el": "status", "value": "$page.b.state", "audience": "customer"},
+                  {"el": "span", "class": "@monoLabel", "text": "{$page.b.buildingType}"}
+                ]}
+              ]},
+              {"el": "use", "view": "storeyElevation"}
+            ]},
+            {"el": "div", "class": "@storeyRule mt-6", "children": [
+              {"el": "span", "class": "@monoLabel", "text": "Asking price"},
+              {"el": "span", "class": "@askingPrice", "text": "{money:$page.b.askingPrice}"}
+            ]},
+            {"el": "div", "class": "mt-6", "children": [
+              {"el": "a", "class": "@outlineButton", "to": {"page": "buyer-building", "params": {"id": "$page.b.id"}}, "text": "Open the building"}
+            ]},
+            {"el": "div", "class": "@deckPanel mt-10", "when": {"$page.b.state": ["LISTED", "UNDER_OFFER"]}, "children": [
+              {"el": "h3", "class": "text-title font-bold tracking-tight", "text": "Ready to make an offer?"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-2 mb-6", "text": "Your offer goes to the listing agent, who accepts or declines it. You'll get a notification either way, and you can withdraw it from Your offers."},
+              {
+                "el": "form",
+                "action": {"procedure": "makeOffer", "record": "$page.b"},
+                "fields": [
+                  {"name": "amount", "label": "Your offer"},
+                  {"name": "conditions", "label": "Conditions", "hint": "Financing, survey, completion date — anything the offer depends on.", "rows": 3}
+                ],
+                "submit": "Send offer",
+                "onDone": {"to": "my-offers"}
+              }
+            ]}
+          ]},
+          {"el": "div", "class": "mt-12", "children": [
+            {"el": "a", "class": "text-sm text-muted-foreground hover:text-primary", "to": "my-enquiries", "text": "All your enquiries"}
+          ]}
+        ]
+      },
+      {"id": "buyer-notifications", "surface": "buyer", "path": "/buy/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "buyer-profile", "surface": "buyer", "path": "/buy/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "BuyerProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your details and sign-in."},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "BuyerProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone", "budget"]
+        }}
+      ]}
+    ],
+    "views": {
+      "storeyElevation": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x": 24, "y": 16, "fill": "none", "kind": "rect", "width": 48, "height": 68, "stroke": "foreground", "strokeWidth": 2},
+            {"x1": 24, "x2": 72, "y1": 38, "y2": 38, "kind": "line", "stroke": "border", "strokeWidth": 2},
+            {"x1": 24, "x2": 72, "y1": 61, "y2": 61, "kind": "line", "stroke": "border", "strokeWidth": 2},
+            {"x": 34, "y": 66, "fill": "primary", "kind": "rect", "width": 10, "height": 12, "stroke": "none"},
+            {"x": 52, "y": 66, "fill": "primary", "kind": "rect", "width": 10, "height": 12, "stroke": "none"},
+            {"x": 34, "y": 43, "fill": "primary", "kind": "rect", "width": 10, "height": 12, "stroke": "none"},
+            {"x": 52, "y": 21, "fill": "none", "kind": "rect", "width": 10, "height": 12, "stroke": "border", "strokeWidth": 2}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "riderStripMark": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x1": 16, "x2": 80, "y1": 20, "y2": 20, "kind": "line", "stroke": "foreground", "strokeWidth": 4},
+            {"x1": 28, "x2": 28, "y1": 20, "y2": 38, "kind": "line", "stroke": "foreground", "strokeWidth": 2},
+            {"x1": 68, "x2": 68, "y1": 20, "y2": 38, "kind": "line", "stroke": "foreground", "strokeWidth": 2},
+            {"x": 16, "y": 38, "fill": "primary", "kind": "rect", "width": 64, "height": 24, "stroke": "none"}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-5xl mx-auto px-6 md:px-10 py-24 grid gap-10 md:grid-cols-12", "children": [
+        {"el": "div", "class": "md:col-span-3", "children": [{"el": "p", "class": "@saleStage", "text": "Error 404"}]},
+        {"el": "div", "class": "md:col-span-9 flex flex-col gap-6", "children": [
+          {"el": "h1", "class": "@signBoardHead", "text": "No building at this address"},
+          {"el": "p", "class": "@leadSentence", "text": "The listing may have sold, been withdrawn, or the link was typed wrong. Every building still for sale is on the listings page."},
+          {"el": "div", "class": "flex gap-3", "children": [
+            {"el": "a", "to": "public-listings", "class": "@growButton", "text": "See buildings for sale"},
+            {"el": "a", "to": "sign-in", "class": "@outlineButton", "when": "signedOut", "text": "Sign in"}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+}

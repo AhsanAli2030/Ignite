@@ -1,0 +1,211 @@
+{
+  "pages": [
+    {"id": "home", "surface": "site", "path": "/", "title": "Chairside Studio", "kind": "home", "about": "Public front door: soft hero with a Book online button, featured services with prices, our stylists, a few portfolio pieces and a nudge to see our work"},
+    {"id": "our-work", "surface": "site", "path": "/our-work", "title": "Our work", "kind": "content", "entity": "PortfolioItem", "about": "Masonry wall of published portfolio photos of varying heights, filterable by stylist; pieces with a before photo show a drag slider revealing before and after; hidden pieces never appear", "custom": true},
+    {"id": "services-public", "surface": "site", "path": "/services", "title": "Services and prices", "kind": "list", "entity": "Service", "about": "Bookable services grouped by category (cut, colour, styling, treatment) with duration, price and a Book button", "lead": "Everything we offer, how long it takes and what it costs", "empty": "The menu is being updated; call the salon to book."},
+    {"id": "stylists-public", "surface": "site", "path": "/stylists", "title": "Meet the stylists", "kind": "list", "entity": "StylistProfile", "about": "Cards of stylists taking bookings with photo, specialties and star rating, each opening their profile", "lead": "Pick the person whose work you love", "empty": "Our team page is being updated."},
+    {"id": "stylist-public", "surface": "site", "path": "/stylists/[id]", "title": "Stylist", "kind": "record", "entity": "StylistProfile", "about": "One stylist: photo, bio, specialties, average rating, their published portfolio pieces and a Book with them button", "lead": "Bio, specialties and recent work"},
+    {"id": "rate-visit", "surface": "site", "path": "/rate/[token]", "title": "Rate your visit", "kind": "form", "entity": "VisitRating", "about": "Opened from the emailed link without signing in: tap one to five stars, optionally add a comment, submit; shows a thank-you or an already-rated message", "custom": true},
+    {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "kind": "auth", "about": "Sign-in with a warm photo panel and one-click demo accounts for each role"},
+    {"id": "join", "surface": "site", "path": "/join", "title": "Create your account", "kind": "auth", "about": "Client registration with name, email, phone and optional preferred stylist"},
+    {"id": "account-home", "surface": "account", "path": "/account", "title": "Your visits", "roles": "CLIENT", "kind": "dashboard", "about": "Client home: next booking with cancel and change info, last colour swatch, preferred stylist and a Book again button", "custom": true},
+    {"id": "book", "surface": "account", "path": "/account/book", "title": "Book online", "roles": "CLIENT", "kind": "form", "entity": "Appointment", "about": "Step by step: pick a service, a stylist, a day and a free slot within working hours, optionally tick repeat every 6 weeks, add notes and confirm", "custom": true},
+    {"id": "my-bookings", "surface": "account", "path": "/account/bookings", "title": "My bookings", "roles": "CLIENT", "kind": "list", "entity": "Appointment", "about": "The client's own appointments, upcoming first then past, with state, stylist and a cancel action when more than 24 hours away", "lead": "Your upcoming and past visits", "empty": "No bookings yet. Pick a service and a time to get started."},
+    {"id": "my-booking", "surface": "account", "path": "/account/bookings/[id]", "title": "Booking", "roles": "CLIENT", "kind": "record", "entity": "Appointment", "about": "One of the client's appointments: service, stylist, time, state timeline, cancel with a note, and a rating link after completion", "lead": "Everything about this visit"},
+    {"id": "account-profile", "surface": "account", "path": "/account/profile", "title": "My details", "roles": "CLIENT", "kind": "settings", "entity": "ClientProfile", "about": "Edit name, phone and preferred stylist; view email and last colour swatch", "lead": "Your contact details and preferred stylist"},
+    {"id": "account-inbox", "surface": "account", "path": "/account/notifications", "title": "Notifications", "roles": "CLIENT", "kind": "inbox", "about": "Booking confirmations, reminders and rate-your-visit messages"},
+    {"id": "owner-dashboard", "surface": "salon", "path": "/salon", "title": "Dashboard", "roles": "ADMIN|OWNER", "kind": "dashboard", "about": "Today's bookings, utilisation per stylist chart, no-shows and late cancellations this week, average rating per stylist", "custom": true},
+    {"id": "desk-dashboard", "surface": "salon", "path": "/salon/front-desk", "title": "Front desk", "roles": "FRONT_DESK", "kind": "dashboard", "about": "Who is arriving next, clients waiting to be checked in, late cancellations needing a fee decision and today's no-shows", "custom": true},
+    {"id": "day-calendar", "surface": "salon", "path": "/salon/calendar", "title": "Day calendar", "roles": "ADMIN|OWNER|FRONT_DESK", "kind": "dashboard", "about": "One day with a column per stylist; check in, mark no-show, add phone and walk-in bookings, drag an appointment to a new time or another stylist's column (rejected on overlap or outside working hours)", "custom": true},
+    {"id": "my-day", "surface": "salon", "path": "/salon/my-day", "title": "My day", "roles": "STYLIST", "kind": "dashboard", "about": "The stylist's own appointments today and next with Check in, Start service and Complete buttons; completing opens a colour picker for the swatch and an optional formula", "custom": true},
+    {"id": "appointments", "surface": "salon", "path": "/salon/appointments", "title": "Appointments", "roles": "ADMIN|OWNER|FRONT_DESK|STYLIST", "kind": "list", "entity": "Appointment", "about": "Searchable appointments filtered by state, stylist and date; stylists see only their own", "lead": "Every booking in the diary, past and to come", "empty": "Nothing booked yet. Add a phone or walk-in booking from the day calendar."},
+    {"id": "appointment", "surface": "salon", "path": "/salon/appointments/[id]", "title": "Appointment", "roles": "ADMIN|OWNER|FRONT_DESK|STYLIST", "kind": "record", "entity": "Appointment", "about": "Appointment detail with state moves (check in, start, complete, cancel, no-show), move to another time or stylist, record late fee, notes and colour swatch and formula", "lead": "One visit with its moves, notes, late fee and colour swatch"},
+    {"id": "appointment-new", "surface": "salon", "path": "/salon/appointments/new", "title": "New booking", "roles": "ADMIN|OWNER|FRONT_DESK", "kind": "form", "entity": "Appointment", "about": "Choose client, service, stylist, time and source, with optional repeat every 6 weeks", "lead": "Book a phone call or walk-in"},
+    {"id": "late-cancellations", "surface": "salon", "path": "/salon/late-cancellations", "title": "Late cancellations", "roles": "ADMIN|OWNER|FRONT_DESK", "kind": "list", "entity": "Appointment", "about": "Cancelled appointments flagged late, with the fee charged or a Record late fee action", "lead": "Cancellations under 24 hours, waiting for a fee decision", "empty": "No late cancellations. Everyone gave proper notice."},
+    {"id": "clients", "surface": "salon", "path": "/salon/clients", "title": "Clients", "roles": "ADMIN|OWNER|FRONT_DESK|STYLIST", "kind": "list", "entity": "ClientProfile", "about": "Searchable clients with phone, preferred stylist and last colour swatch", "lead": "Find a client and see their history", "empty": "No clients yet. They appear when they register or are booked in."},
+    {"id": "client", "surface": "salon", "path": "/salon/clients/[id]", "title": "Client", "roles": "ADMIN|OWNER|FRONT_DESK|STYLIST", "kind": "record", "entity": "ClientProfile", "about": "One client: contact details, notes, last swatch, preferred stylist and their appointment history", "lead": "History, colour formulas and notes"},
+    {"id": "client-new", "surface": "salon", "path": "/salon/clients/new", "title": "New client", "roles": "ADMIN|OWNER|FRONT_DESK", "kind": "form", "entity": "ClientProfile", "about": "Create a client with name, email, phone, preferred stylist and notes", "lead": "Add someone who rang or walked in"},
+    {"id": "services", "surface": "salon", "path": "/salon/services", "title": "Services", "roles": "ADMIN|OWNER", "kind": "list", "entity": "Service", "about": "All services with category, duration, price and whether bookable online", "lead": "The menu: lengths and prices", "empty": "No services yet. Add your first cut or colour."},
+    {"id": "service", "surface": "salon", "path": "/salon/services/[id]", "title": "Service", "roles": "ADMIN|OWNER", "kind": "record", "entity": "Service", "about": "One service with edit form and the appointments booked for it", "lead": "Edit length, price and online availability"},
+    {"id": "service-new", "surface": "salon", "path": "/salon/services/new", "title": "New service", "roles": "ADMIN|OWNER", "kind": "form", "entity": "Service", "about": "Create a service with name, category, duration, price and description", "lead": "Add something to the menu"},
+    {"id": "stylists", "surface": "salon", "path": "/salon/stylists", "title": "Stylists", "roles": "ADMIN|OWNER", "kind": "list", "entity": "StylistProfile", "about": "All stylists with chair, working hours, rating and whether they take bookings", "lead": "Your team, chairs and working hours", "empty": "No stylists yet. Add the first member of the team."},
+    {"id": "stylist", "surface": "salon", "path": "/salon/stylists/[id]", "title": "Stylist", "roles": "ADMIN|OWNER", "kind": "record", "entity": "StylistProfile", "about": "One stylist with edit form, working days and hours, rating average and count", "lead": "Profile, hours and ratings"},
+    {"id": "stylist-new", "surface": "salon", "path": "/salon/stylists/new", "title": "New stylist", "roles": "ADMIN|OWNER", "kind": "form", "entity": "StylistProfile", "about": "Create a stylist with photo, bio, specialties, chair and working hours", "lead": "Add a stylist clients can pick"},
+    {"id": "portfolio", "surface": "salon", "path": "/salon/portfolio", "title": "Portfolio", "roles": "ADMIN|OWNER|STYLIST", "kind": "list", "entity": "PortfolioItem", "about": "Portfolio pieces with thumbnail, stylist, published and hidden state; stylists see theirs, owner can hide or unhide any piece", "lead": "Photos of the salon's work", "empty": "No photos yet. Upload your first piece and publish it."},
+    {"id": "portfolio-piece", "surface": "salon", "path": "/salon/portfolio/[id]", "title": "Portfolio piece", "roles": "ADMIN|OWNER|STYLIST", "kind": "record", "entity": "PortfolioItem", "about": "One piece with before and after photos, caption, publish toggle and owner Hide / Unhide", "lead": "Before and after, caption and visibility"},
+    {"id": "portfolio-new", "surface": "salon", "path": "/salon/portfolio/new", "title": "Add a photo", "roles": "ADMIN|OWNER|STYLIST", "kind": "form", "entity": "PortfolioItem", "about": "Upload after photo, optional before photo, title, service and caption, and choose to publish", "lead": "Show off your work; it goes live straight away when published"},
+    {"id": "ratings", "surface": "salon", "path": "/salon/ratings", "title": "Ratings", "roles": "ADMIN|OWNER", "kind": "list", "entity": "VisitRating", "about": "All visit ratings with stylist, stars, comment and date", "lead": "What clients thought of their visits", "empty": "No ratings yet. Clients are emailed after each completed visit."},
+    {"id": "rating", "surface": "salon", "path": "/salon/ratings/[id]", "title": "Rating", "roles": "ADMIN|OWNER", "kind": "record", "entity": "VisitRating", "about": "A rating with stars, comment and the appointment it belongs to", "lead": "One client's feedback"},
+    {"id": "my-ratings", "surface": "salon", "path": "/salon/my-ratings", "title": "My ratings", "roles": "STYLIST", "kind": "list", "entity": "VisitRating", "about": "The stylist's own visit ratings with stars and comments", "lead": "What your clients said", "empty": "No ratings for you yet."},
+    {"id": "weekly-summary", "surface": "salon", "path": "/salon/weekly-summary", "title": "Weekly summary", "roles": "ADMIN|OWNER", "kind": "dashboard", "about": "This week's bookings, no-shows, late cancellations, how full each stylist's diary was and average star rating per stylist", "custom": true},
+    {"id": "salon-inbox", "surface": "salon", "path": "/salon/notifications", "title": "Notifications", "roles": "ADMIN|OWNER|FRONT_DESK|STYLIST", "kind": "inbox", "about": "New bookings, client cancellations and late-cancellation alerts"},
+    {"id": "salon-settings", "surface": "salon", "path": "/salon/settings", "title": "Settings", "roles": "ADMIN|OWNER|FRONT_DESK|STYLIST", "kind": "settings", "about": "Change name, password and light or dark mode", "lead": "Your sign-in and appearance"}
+  ],
+  "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "account": {"layout": "account", "access": "CLIENT", "basePath": "/account", "home": "account-home", "menu": "account"}, "salon": {
+    "layout": "console",
+    "access": "ADMIN|OWNER|FRONT_DESK|STYLIST",
+    "basePath": "/salon",
+    "home": "owner-dashboard",
+    "menu": "salon"
+  }},
+  "navbar": {
+    "links": [
+      {"label": "Services", "page": "services-public"},
+      {"label": "Our work", "page": "our-work"},
+      {"label": "Stylists", "page": "stylists-public"}
+    ],
+    "notifications": {"roles": "CLIENT", "page": "account-inbox"},
+    "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "Scissors"},
+        {"label": "Join the salon", "page": "join", "icon": "Flower2"}
+      ],
+      "byRole": {
+        "CLIENT": [
+          {"label": "Your visits", "page": "account-home", "icon": "Sparkles"},
+          {"label": "Book a chair", "page": "book", "icon": "CalendarPlus"},
+          {"label": "My bookings", "page": "my-bookings", "icon": "CalendarHeart"},
+          {"label": "My details", "page": "account-profile", "icon": "Heart"}
+        ],
+        "OWNER": [
+          {"label": "Salon dashboard", "page": "owner-dashboard", "icon": "Store"},
+          {"label": "Day calendar", "page": "day-calendar", "icon": "CalendarDays"},
+          {"label": "Weekly summary", "page": "weekly-summary", "icon": "ChartNoAxesCombined"}
+        ],
+        "ADMIN": [
+          {"label": "Salon dashboard", "page": "owner-dashboard", "icon": "Store"},
+          {"label": "Day calendar", "page": "day-calendar", "icon": "CalendarDays"},
+          {"label": "Settings", "page": "salon-settings", "icon": "Settings"}
+        ],
+        "FRONT_DESK": [
+          {"label": "Day calendar", "page": "day-calendar", "icon": "CalendarDays"},
+          {"label": "Front desk", "page": "desk-dashboard", "icon": "BellRing"},
+          {"label": "New booking", "page": "appointment-new", "icon": "PhoneCall"}
+        ],
+        "STYLIST": [
+          {"label": "My day", "page": "my-day", "icon": "Scissors"},
+          {"label": "My portfolio", "page": "portfolio", "icon": "Images"},
+          {"label": "My ratings", "page": "my-ratings", "icon": "Star"}
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Chairside Studio",
+    "about": "An independent hair salon: soft colour, careful cuts, unhurried appointments.",
+    "columns": [
+      {"title": "Visit", "links": [
+        {"label": "Services and prices", "page": "services-public"},
+        {"label": "Our work", "page": "our-work"},
+        {"label": "Meet the stylists", "page": "stylists-public"}
+      ]},
+      {"title": "Clients", "links": [
+        {"label": "Sign in", "page": "login"},
+        {"label": "Create an account", "page": "join"}
+      ]}
+    ],
+    "social": [{"network": "instagram", "href": "https://instagram.com"}]
+  },
+  "menus": {
+    "account": [
+      {"label": "Your visits", "items": [
+        {"label": "Overview", "page": "account-home", "icon": "Sparkles"},
+        {"label": "Book a chair", "page": "book", "icon": "CalendarPlus"},
+        {"label": "My bookings", "page": "my-bookings", "icon": "CalendarHeart"},
+        {"label": "Notifications", "page": "account-inbox", "icon": "Bell", "badge": "unread"},
+        {"label": "My details", "page": "account-profile", "icon": "Heart"}
+      ]}
+    ],
+    "salon": [
+      {"label": "Today", "items": [
+        {"label": "Dashboard", "page": "owner-dashboard", "icon": "Store", "roles": "ADMIN|OWNER"},
+        {"label": "Front desk", "page": "desk-dashboard", "icon": "BellRing", "roles": "FRONT_DESK"},
+        {"label": "Day calendar", "page": "day-calendar", "icon": "CalendarDays", "roles": "ADMIN|OWNER|FRONT_DESK"},
+        {"label": "My day", "page": "my-day", "icon": "Scissors", "roles": "STYLIST"},
+        {"label": "Notifications", "page": "salon-inbox", "icon": "Bell", "badge": "unread"}
+      ]},
+      {"label": "Diary", "items": [
+        {"label": "Appointments", "page": "appointments", "icon": "BookOpen", "badge": {"entity": "Appointment", "states": ["CHECKED_IN"]}},
+        {"label": "Late cancellations", "page": "late-cancellations", "icon": "CalendarX", "roles": "ADMIN|OWNER|FRONT_DESK"},
+        {"label": "Clients", "page": "clients", "icon": "Users"}
+      ]},
+      {"label": "Showcase", "items": [
+        {"label": "Portfolio", "page": "portfolio", "icon": "Images"},
+        {"label": "Ratings", "page": "ratings", "icon": "Star", "roles": "ADMIN|OWNER"},
+        {"label": "My ratings", "page": "my-ratings", "icon": "Star", "roles": "STYLIST"}
+      ]},
+      {"label": "Salon", "items": [
+        {"label": "Services", "page": "services", "icon": "SprayCan", "roles": "ADMIN|OWNER"},
+        {"label": "Stylists", "page": "stylists", "icon": "UserRoundCog", "roles": "ADMIN|OWNER"},
+        {"label": "Weekly summary", "page": "weekly-summary", "icon": "ChartNoAxesCombined", "roles": "ADMIN|OWNER"}
+      ]}
+    ]
+  },
+  "labels": {
+    "entities": {"Service": {"name": "Service", "plural": "Services", "icon": "SprayCan"}, "StylistProfile": {"name": "Stylist", "plural": "Stylists", "icon": "Scissors"}, "ClientProfile": {"name": "Client", "plural": "Clients", "icon": "Users"}, "Appointment": {"name": "Appointment", "plural": "Appointments", "icon": "CalendarHeart"}, "PortfolioItem": {"name": "Portfolio piece", "plural": "Portfolio", "icon": "Images"}, "VisitRating": {"name": "Rating", "plural": "Ratings", "icon": "Star"}},
+    "states": {"appointmentFlow": {
+      "BOOKED": {"text": "Booked", "tone": "info", "customerText": "You're booked in", "icon": "CalendarCheck"},
+      "CHECKED_IN": {"text": "Checked in", "tone": "primary", "customerText": "Welcome, take a seat", "icon": "DoorOpen"},
+      "IN_SERVICE": {"text": "In the chair", "tone": "warning", "customerText": "In the chair", "icon": "Scissors"},
+      "COMPLETED": {"text": "Completed", "tone": "success", "customerText": "All done", "icon": "Sparkles"},
+      "CANCELLED": {"text": "Cancelled", "tone": "muted", "customerText": "Cancelled", "icon": "CalendarX"},
+      "NO_SHOW": {"text": "No-show", "tone": "danger", "customerText": "Missed", "icon": "UserX"}
+    }},
+    "enums": {
+      "Appointment.source": {"ONLINE": {"text": "Online", "icon": "Globe"}, "PHONE": {"text": "Phone", "icon": "Phone"}, "WALK_IN": {"text": "Walk-in", "icon": "Footprints"}},
+      "Service.category": {"CUT": {"text": "Cut"}, "COLOUR": {"text": "Colour"}, "STYLING": {"text": "Styling"}, "TREATMENT": {"text": "Treatment"}},
+      "StylistProfile.chair": {"CHAIR_1": {"text": "Chair 1"}, "CHAIR_2": {"text": "Chair 2"}, "CHAIR_3": {"text": "Chair 3"}, "CHAIR_4": {"text": "Chair 4"}, "CHAIR_5": {"text": "Chair 5"}, "CHAIR_6": {"text": "Chair 6"}},
+      "VisitRating.stars": {"ONE": {"text": "1 star"}, "TWO": {"text": "2 stars"}, "THREE": {"text": "3 stars"}, "FOUR": {"text": "4 stars"}, "FIVE": {"text": "5 stars"}}
+    },
+    "fields": {"Appointment.repeatEvery6Weeks": "Repeat every 6 weeks", "Appointment.feeCharged": "Late fee charged", "ClientProfile.notes": "Colour formulas and notes", "StylistProfile.workingHours": "Working hours", "Service.active": "Bookable online", "StylistProfile.active": "Takes bookings", "PortfolioItem.published": "Shown on site"},
+    "formats": {"StylistProfile.photo": {"image": {"size": "sm", "shape": "circle"}}, "PortfolioItem.photo": {"image": {"size": "md", "shape": "square"}}, "PortfolioItem.beforePhoto": {"image": {"size": "sm", "shape": "square"}}}
+  },
+  "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+    "CLIENT": "account-home",
+    "OWNER": "owner-dashboard",
+    "ADMIN": "owner-dashboard",
+    "FRONT_DESK": "day-calendar",
+    "STYLIST": "my-day",
+    "*": "home"
+  }},
+  "entities": {
+    "Service": {
+      "api": {"list": "ADMIN|OWNER|FRONT_DESK|STYLIST|CLIENT", "detail": "ADMIN|OWNER|FRONT_DESK|STYLIST|CLIENT", "create": "ADMIN|OWNER", "update": "ADMIN|OWNER", "delete": "ADMIN|OWNER"},
+      "ui": {"list": ["name", "category", "durationMinutes", "price", "active"], "form": ["name", "category", "durationMinutes", "price", "description", "active"], "search": ["name"], "public": ["name", "category", "durationMinutes", "price", "description", "active"]},
+      "publicWhere": {"active": [true]}
+    },
+    "StylistProfile": {
+      "api": {"list": "ADMIN|OWNER|FRONT_DESK|STYLIST|CLIENT", "detail": "ADMIN|OWNER|FRONT_DESK|STYLIST|CLIENT", "create": "ADMIN|OWNER", "update": "ADMIN|OWNER", "delete": "ADMIN|OWNER"},
+      "ui": {
+        "list": ["name", "chair", "workingHours", "ratingAvg", "ratingCount", "active"],
+        "form": ["name", "photo", "bio", "specialties", "chair", "workingHours", "workStartMinute", "workEndMinute", "workingDays", "active"],
+        "search": ["name", "specialties"],
+        "public": ["name", "photo", "bio", "specialties", "ratingAvg", "ratingCount", "active"]
+      },
+      "publicWhere": {"active": [true]}
+    },
+    "ClientProfile": {
+      "api": {"list": "ADMIN|OWNER|FRONT_DESK|STYLIST", "detail": "ADMIN|OWNER|FRONT_DESK|STYLIST|CLIENT", "create": "ADMIN|OWNER|FRONT_DESK", "update": "ADMIN|OWNER|FRONT_DESK|STYLIST|CLIENT", "delete": "ADMIN|OWNER"},
+      "ui": {"list": ["name", "email", "phone", "preferredStylist", "lastColourSwatch"], "form": ["name", "email", "phone", "preferredStylist", "notes"], "search": ["name", "email", "phone"]},
+      "detail": {"include": {}}
+    },
+    "PortfolioItem": {
+      "api": {"list": "ADMIN|OWNER|STYLIST", "detail": "ADMIN|OWNER|STYLIST", "create": "ADMIN|OWNER|STYLIST", "update": "ADMIN|OWNER|STYLIST", "delete": "ADMIN|OWNER|STYLIST"},
+      "ui": {"list": ["photo", "title", "stylist", "service", "published", "hiddenByOwner"], "form": ["title", "photo", "beforePhoto", "stylist", "service", "caption", "published"], "search": ["title", "caption"], "public": ["title", "photo", "beforePhoto", "stylist", "service", "caption"]},
+      "publicWhere": {"published": [true], "hiddenByOwner": [false]}
+    },
+    "Appointment": {
+      "api": {"list": "ADMIN|OWNER|FRONT_DESK|STYLIST|CLIENT", "detail": "ADMIN|OWNER|FRONT_DESK|STYLIST|CLIENT", "create": "ADMIN|OWNER|FRONT_DESK", "update": "ADMIN|OWNER|FRONT_DESK|STYLIST", "delete": "ADMIN|OWNER"},
+      "ui": {
+        "list": ["startsAt", "client", "stylist", "service", "source", "feeCharged"],
+        "form": ["client", "stylist", "service", "startsAt", "source", "repeatEvery6Weeks", "notes"],
+        "search": ["notes"],
+        "dateField": "startsAt"
+      }
+    },
+    "VisitRating": {
+      "api": {"list": "ADMIN|OWNER|STYLIST", "detail": "ADMIN|OWNER|STYLIST", "create": "ADMIN|OWNER", "update": "ADMIN", "delete": "ADMIN"},
+      "ui": {"list": ["submittedAt", "stylist", "stars", "comment"], "form": ["appointment", "stylist", "stars", "comment"], "search": ["comment"], "dateField": "submittedAt"}
+    }
+  }
+}

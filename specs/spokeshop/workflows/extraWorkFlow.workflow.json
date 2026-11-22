@@ -1,0 +1,119 @@
+{
+  "kind": "stateMachine",
+  "name": "extraWorkFlow",
+  "label": "Extra work lifecycle",
+  "subject": "ExtraWork",
+  "initial": "PROPOSED",
+  "states": [
+    "PROPOSED",
+    "APPROVED",
+    "DECLINED"
+  ],
+  "final": [
+    "APPROVED",
+    "DECLINED"
+  ],
+  "transitions": [
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": [
+        "PROPOSED"
+      ],
+      "to": "APPROVED",
+      "roles": "CUSTOMER|OWNER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.customer.user": "$actor.id"
+                },
+                {
+                  "$actor.role": {
+                    "in": [
+                      "OWNER"
+                    ]
+                  }
+                }
+              ]
+            },
+            "message": "Only the customer on this extra work can do this."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "approvedAt": "$now"
+          }
+        },
+        {
+          "set": {
+            "approvedAmount": "$row.amount"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "OWNER"
+              ]
+            },
+            "title": "Extra work approved on {reference}",
+            "kind": "extraWorks"
+          }
+        }
+      ]
+    },
+    {
+      "action": "decline",
+      "label": "Decline",
+      "from": [
+        "PROPOSED"
+      ],
+      "to": "DECLINED",
+      "roles": "CUSTOMER|OWNER",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.customer.user": "$actor.id"
+                },
+                {
+                  "$actor.role": {
+                    "in": [
+                      "OWNER"
+                    ]
+                  }
+                }
+              ]
+            },
+            "message": "Only the customer on this extra work can do this."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "set": {
+            "declinedAt": "$now"
+          }
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "OWNER"
+              ]
+            },
+            "title": "Extra work declined on {reference}",
+            "kind": "extraWorks"
+          }
+        }
+      ]
+    }
+  ]
+}

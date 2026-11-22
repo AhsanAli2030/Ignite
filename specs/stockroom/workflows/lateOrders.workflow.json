@@ -1,0 +1,16 @@
+{"kind": "schedule", "name": "lateOrders", "every": "day at 08:00", "steps": [
+  {
+    "forEach": {
+      "entity": "PickList",
+      "where": {"state": ["TO_PICK", "PICKING", "READY_TO_SHIP"], "lateNotifiedAt": {"isNull": true}},
+      "limit": 1000
+    },
+    "as": "p",
+    "do": [
+      {"if": {"$p.requiredBy": {"lt": "$now"}}, "then": [
+        {"set": {"lateNotifiedAt": "$now"}, "on": "$p"},
+        {"notify": {"to": {"roles": ["MANAGER"]}, "title": "Order {$p.orderNumber} is late", "kind": "lateOrders"}}
+      ]}
+    ]
+  }
+]}

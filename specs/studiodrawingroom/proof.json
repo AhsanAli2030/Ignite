@@ -1,0 +1,8 @@
+{
+  "gaps": [
+    {"need": "A phase can't end before it starts, and can't wait on itself or on a phase that waits on it (cycle check)", "why": "Phases move through a state machine, but the date and dependency rules belong to field validation on create/edit, which workflow steps can't enforce on plain edits; a cycle check needs graph walking steps don't offer.", "closest": "The phase lifecycle is complete. The date and dependency rules are not enforced by any workflow, so the data layer should add a date-order check if it can."}
+  ],
+  "tier": "simple",
+  "domain": null,
+  "at": "2026-11-11T15:07:28.197Z"
+}

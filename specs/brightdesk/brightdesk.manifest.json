@@ -1,0 +1,182 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "brightdesk", "title": "Brightdesk", "description": "A customer-support helpdesk: an inbox of tickets with the chosen one beside it, customers, comments and every change kept.", "currency": "USD", "locale": "en-US", "timezone": "Europe/London", "dev": {"webPort": 4940, "apiPort": 4941}},
+  "backend": {"roles": [{"name": "LEAD", "label": "Team lead", "staff": true}, {"name": "AGENT", "label": "Agent", "staff": true}], "groups": {"DESK": "ADMIN|LEAD|AGENT", "LEADS": "ADMIN|LEAD"}, "auth": {"magicLink": true}, "entities": [
+    {
+      "model": "Customer",
+      "label": ["name"],
+      "audit": "log",
+      "fields": {"name": "string", "email": "email?", "company": "string?", "plan": {"values": ["FREE", "PRO", "ENTERPRISE"], "default": "FREE"}, "openTickets": {"count": "tickets", "where": {"state": ["NEW", "OPEN", "WAITING"]}}},
+      "api": {"list": "@DESK", "detail": "@DESK", "create": "@DESK", "update": "@DESK", "delete": "@LEADS"},
+      "ui": {"list": ["name", "email", "company", "plan", "openTickets"]},
+      "import": true,
+      "trash": true
+    },
+    {
+      "model": "Ticket",
+      "label": ["number", "subject"],
+      "audit": "log",
+      "version": true,
+      "numbering": {"field": "number", "prefix": "BD-", "pad": 4},
+      "fields": {"number": "string!unique", "subject": "string", "body": "richtext?", "customer": {"relation": "Customer", "onDelete": "Restrict", "inverse": "tickets"}, "assignee": {"relation": "User", "optional": true, "onDelete": "SetNull"}, "priority": {"values": ["LOW", "NORMAL", "HIGH", "URGENT"], "default": "NORMAL"}, "channel": {"values": ["EMAIL", "CHAT", "PHONE"], "default": "EMAIL"}, "dueAt": "datetime?"},
+      "search": {"fulltext": ["subject", "body"]},
+      "api": {"list": "@DESK", "detail": "@DESK", "create": "@DESK", "update": "@DESK", "delete": "@LEADS"},
+      "ui": {"list": ["number", "subject", "customer", "assignee", "priority", "state"], "form": ["subject", "customer", "assignee", "priority", "channel", "dueAt", "body"], "dateField": "dueAt"},
+      "comments": true,
+      "trash": "P30D"
+    }
+  ]},
+  "frontend": {
+    "theme": {"preset": "violet-bloom", "font": "plus-jakarta"},
+    "brand": {"name": "Brightdesk", "logoIcon": "LifeBuoy"},
+    "console": {"roles": "@LEADS"},
+    "auth": {"signInPage": "login", "landing": {"*": "inbox"}, "demoAccounts": [
+      {"label": "Team lead", "email": "lead@brightdesk.dev", "password": "lead12345", "icon": "Crown", "description": "Runs the desk; sees the console"},
+      {"label": "Agent", "email": "agent@brightdesk.dev", "password": "agent12345", "icon": "Headset", "description": "Answers tickets"}
+    ]},
+    "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "desk": {
+      "layout": "console",
+      "access": "@DESK",
+      "basePath": "/desk",
+      "home": "inbox",
+      "menu": "desk"
+    }},
+    "navbar": {"account": {"signedOut": [{"label": "Sign in", "page": "login"}], "byRole": {}}},
+    "menus": {"desk": [
+      {"label": "Support", "items": [
+        {"label": "Inbox", "page": "inbox", "icon": "Inbox", "badge": {"entity": "Ticket", "states": ["NEW"]}},
+        {"label": "All tickets", "page": "tickets", "icon": "Ticket"},
+        {"label": "Customers", "page": "customers", "icon": "Users"}
+      ]}
+    ]},
+    "design": {"styles": {"panel": "rounded-2xl border border-border bg-card p-5"}},
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Brightdesk", "content": [
+        {"type": "hero", "heading": "Every customer question, answered and remembered", "cta": {"label": "Sign in", "page": "login"}}
+      ]},
+      {"id": "login", "surface": "site", "path": "/login", "title": "Sign in", "content": [{"type": "authForm", "mode": "signIn"}]},
+      {"id": "inbox", "surface": "desk", "path": "/desk", "title": "Inbox", "layout": "wide", "load": {"ticket": {"entity": "Ticket", "by": {"id": "$query.ticket"}}}, "view": [
+        {"el": "pageHeader", "title": "Inbox", "lead": "Every open conversation, and the one you chose beside it.", "actions": [{"label": "New ticket", "to": "ticket-new", "icon": "Plus"}]},
+        {"el": "div", "class": "flex flex-wrap items-center justify-end gap-2", "children": [
+          {"el": "tour", "id": "inbox", "steps": [
+            {"target": "[data-el=\"splitView\"]", "title": "Your inbox", "text": "Choose a ticket: it opens beside the list, and the address keeps it, so you can share it."},
+            {"target": "[data-el=\"commandPalette\"]", "title": "Find anything", "text": "Press ⌘K (Ctrl+K) to jump to any ticket or customer."},
+            {"title": "The ⋯ on a row", "text": "Moves a ticket along (take it, solve it) without opening it."}
+          ]},
+          {"el": "commandPalette"}
+        ]},
+        {"el": "splitView", "param": "ticket", "record": "$page.ticket", "empty": "Choose a ticket to read it here", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Ticket", "sort": "number:desc", "filter": {"state": ["NEW", "OPEN", "WAITING"]}},
+            "as": "t",
+            "columns": [
+              {"label": "Ticket", "value": "{$t.number} · {$t.subject}"},
+              {"label": "Customer", "value": "{$t.customer.name}"},
+              {"label": "Status", "status": "$t.state"}
+            ],
+            "to": {"page": "inbox", "query": {"ticket": "$t.id"}},
+            "rowActions": ["moves", "edit"],
+            "caption": "Open tickets",
+            "empty": "Nothing waiting. Nice."
+          },
+          {"el": "div", "class": "grid gap-5", "children": [
+            {"el": "div", "class": "grid gap-1", "children": [
+              {"el": "p", "text": "{$page.ticket.number} · {$page.ticket.customer.name}", "class": "text-xs font-semibold uppercase tracking-wider text-muted-foreground"},
+              {"el": "h2", "text": "{$page.ticket.subject}", "class": "text-xl font-semibold"}
+            ]},
+            {"el": "div", "class": "flex items-center gap-2 text-sm text-muted-foreground", "when": {"$page.ticket.assignee": {"isNull": false}}, "children": [
+              {"el": "span", "text": "With"},
+              {"el": "personCard", "variant": "chip", "person": "$page.ticket.assignee", "sub": "Agent on this ticket"}
+            ]},
+            {"el": "rowActions", "variant": "inline", "record": "$page.ticket", "shown": 3},
+            {"el": "facts", "record": "$page.ticket", "fields": ["priority", "channel", "dueAt"], "edit": true},
+            {"el": "prose", "record": "$page.ticket", "field": "body"},
+            {"el": "comments", "record": "$page.ticket"},
+            {"el": "activityLog", "record": "$page.ticket", "variant": "compact", "comments": false}
+          ]}
+        ]}
+      ]},
+      {"id": "tickets", "surface": "desk", "path": "/desk/tickets", "title": "All tickets", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "All tickets", "lead": "Search, filter, change many at once, or export.", "actions": [{"label": "New ticket", "to": "ticket-new", "icon": "Plus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Ticket", "sort": "number:desc"},
+          "as": "t",
+          "columns": [
+            {"label": "Ticket", "value": "{$t.number} · {$t.subject}", "sort": "number"},
+            {"label": "Customer", "value": "{$t.customer.name}"},
+            {"label": "Priority", "value": "{$t.priority}", "edit": "priority"},
+            {"label": "Status", "status": "$t.state"}
+          ],
+          "to": {"page": "inbox", "query": {"ticket": "$t.id"}},
+          "search": true,
+          "filters": ["state", "priority", "channel"],
+          "views": true,
+          "export": true,
+          "select": true,
+          "bulk": [
+            {"label": "Mark urgent", "field": "priority", "value": "URGENT"},
+            {"label": "Delete", "delete": true, "tone": "danger"}
+          ],
+          "pageSize": 25,
+          "rowActions": ["moves", "edit", "delete"],
+          "caption": "Tickets"
+        }
+      ]},
+      {"id": "ticket-new", "surface": "desk", "path": "/desk/tickets/new", "title": "New ticket", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "New ticket", "back": {"to": "inbox", "label": "Inbox"}},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "form", "create": "Ticket", "fields": ["subject", "customer", "priority", "channel", "body"], "submit": "Open the ticket", "onDone": {
+            "to": {"page": "inbox", "query": {"ticket": "$result.id"}},
+            "toast": "Ticket {$result.number} opened"
+          }}
+        ]}
+      ]},
+      {"id": "customers", "surface": "desk", "path": "/desk/customers", "title": "Customers", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Customers", "lead": "Who writes in, and how many of their tickets are open.", "actions": [
+          {"label": "Import", "to": "customers-import", "icon": "Upload", "variant": "outline"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Customer", "sort": "name:asc"},
+          "as": "c",
+          "columns": [
+            {"label": "Name", "value": "{$c.name}", "sort": "name"},
+            {"label": "Email", "value": "{$c.email}", "hide": "sm"},
+            {"label": "Company", "value": "{$c.company}", "hide": "md"},
+            {"label": "Plan", "value": "{$c.plan}", "edit": "plan"},
+            {"label": "Open tickets", "value": "{$c.openTickets}", "align": "end", "total": "sum:openTickets"}
+          ],
+          "search": true,
+          "filters": ["plan"],
+          "export": true,
+          "pageSize": 25,
+          "rowActions": ["edit", "delete"],
+          "caption": "Customers"
+        }
+      ]},
+      {"id": "customers-import", "surface": "desk", "path": "/desk/customers/import", "title": "Import customers", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Import customers", "back": {"to": "customers", "label": "Customers"}},
+        {"el": "importWizard", "entity": "Customer"}
+      ]}
+    ],
+    "labels": {
+      "states": {"ticketFlow": {
+        "NEW": {"text": "New", "tone": "info"},
+        "OPEN": {"text": "Open", "tone": "primary"},
+        "WAITING": {"text": "Waiting on customer", "tone": "warning"},
+        "SOLVED": {"text": "Solved", "tone": "success"},
+        "CLOSED": {"text": "Closed", "tone": "muted"}
+      }},
+      "enums": {"Ticket.priority": {
+        "LOW": {"text": "Low", "tone": "muted"},
+        "NORMAL": {"text": "Normal"},
+        "HIGH": {"text": "High", "tone": "warning"},
+        "URGENT": {"text": "Urgent", "tone": "danger"}
+      }}
+    }
+  }
+}

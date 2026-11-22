@@ -1,0 +1,131 @@
+{
+  "kind": "stateMachine",
+  "name": "dealFlow",
+  "label": "Deal",
+  "subject": "Deal",
+  "initial": "DISCOVERY",
+  "states": ["DISCOVERY", "DEMO", "PROPOSAL", "NEGOTIATION", "WON", "LOST"],
+  "final": ["WON"],
+  "transitions": [
+    {"action": "toDemo", "label": "Move to Demo", "from": ["DISCOVERY"], "to": "DEMO", "roles": "SALES_REP|SALES_MANAGER", "implements": ["R9"]},
+    {"action": "toProposal", "label": "Move to Proposal", "from": ["DEMO"], "to": "PROPOSAL", "roles": "SALES_REP|SALES_MANAGER", "implements": ["R9"]},
+    {"action": "toNegotiation", "label": "Move to Negotiation", "from": ["PROPOSAL"], "to": "NEGOTIATION", "roles": "SALES_REP|SALES_MANAGER", "implements": ["R9"]},
+    {"action": "backToDiscovery", "label": "Move back to Discovery", "from": ["DEMO"], "to": "DISCOVERY", "roles": "SALES_REP|SALES_MANAGER", "implements": ["R10"]},
+    {"action": "backToDemo", "label": "Move back to Demo", "from": ["PROPOSAL"], "to": "DEMO", "roles": "SALES_REP|SALES_MANAGER", "implements": ["R10"]},
+    {"action": "backToProposal", "label": "Move back to Proposal", "from": ["NEGOTIATION"], "to": "PROPOSAL", "roles": "SALES_REP|SALES_MANAGER", "implements": ["R10"]},
+    {"action": "win", "label": "Mark won", "from": ["NEGOTIATION"], "to": "WON", "roles": "SALES_REP|SALES_MANAGER", "effects": [{"set": {"stalled": false, "wonAt": "$now"}}], "implements": ["R13"]},
+    {"action": "lose", "label": "Mark lost", "from": ["DISCOVERY", "DEMO", "PROPOSAL", "NEGOTIATION"], "to": "LOST", "roles": "SALES_REP|SALES_MANAGER", "pre": {"requireNote": "Why was this deal lost?"}, "effects": [{"set": {"lostReason": "$note", "stalled": false, "lostAt": "$now"}}], "ui": {"danger": true}, "implements": ["R11", "R13"]},
+    {"action": "reopenDeal", "label": "Reopen lost deal", "from": ["LOST"], "to": "DISCOVERY", "roles": "SALES_MANAGER", "effects": [{"set": {"lostReason": null, "lostAt": null, "lastActivityAt": "$now", "stalled": false}}], "implements": [
+      "R12"
+    ]},
+    {"action": "stallDiscovery", "from": "DISCOVERY", "to": "DISCOVERY", "roles": "system", "effects": [{"use": "flagStalled"}], "timeout": {"after": "P14D", "since": "lastActivityAt", "where": {"stalled": false}}, "implements": ["R14", "R15"]},
+    {"action": "stallDemo", "from": "DEMO", "to": "DEMO", "roles": "system", "effects": [{"use": "flagStalled"}], "timeout": {"after": "P14D", "since": "lastActivityAt", "where": {"stalled": false}}, "implements": ["R14", "R15"]},
+    {"action": "stallProposal", "from": "PROPOSAL", "to": "PROPOSAL", "roles": "system", "effects": [{"use": "flagStalled"}], "timeout": {"after": "P14D", "since": "lastActivityAt", "where": {"stalled": false}}, "implements": ["R14", "R15"]},
+    {"action": "stallNegotiation", "from": "NEGOTIATION", "to": "NEGOTIATION", "roles": "system", "effects": [{"use": "flagStalled"}], "timeout": {"after": "P14D", "since": "lastActivityAt", "where": {"stalled": false}}, "implements": ["R14", "R15"]}
+  ],
+  "procedures": [
+    {
+      "name": "addLine",
+      "label": "Add product line",
+      "subject": "Deal",
+      "roles": "SALES_REP|SALES_MANAGER",
+      "when": ["DISCOVERY", "DEMO", "PROPOSAL", "NEGOTIATION"],
+      "input": {"product": {"type": "ref", "entity": "Product", "where": {"active": true}, "required": true, "label": "Product"}, "amount": {"type": "money", "required": true, "min": 0, "label": "Amount"}, "quantity": {
+        "type": "int",
+        "min": 1,
+        "label": "Quantity"
+      }},
+      "steps": [
+        {"find": "Product", "id": "$input.product", "as": "p"},
+        {"assert": {"$p.active": true}, "message": "That product is no longer sold."},
+        {
+          "create": "DealLine",
+          "data": {"deal": "$row.id", "product": "$input.product", "amount": "$input.amount", "quantity": "$input.quantity"},
+          "as": "l"
+        },
+        {"aggregate": {
+          "entity": "Deal",
+          "id": "$row.id",
+          "set": {"value": {"fn": "sum", "of": "DealLine.amount", "via": "deal"}}
+        }}
+      ],
+      "returns": {"id": "$l.id", "message": "Line added."},
+      "implements": ["R21", "R22", "R23"]
+    },
+    {
+      "name": "assignDeal",
+      "label": "Assign to salesperson",
+      "subject": "Deal",
+      "roles": "SALES_REP|SALES_MANAGER",
+      "input": {"owner": {
+        "type": "ref",
+        "entity": "User",
+        "where": {"role": ["SALES_REP", "SALES_MANAGER"]},
+        "required": true,
+        "label": "Salesperson"
+      }},
+      "steps": [{"set": {"owner": "$input.owner"}}],
+      "ui": {"successToast": "Deal assigned."},
+      "implements": ["R1", "R3"]
+    },
+    {
+      "name": "setValue",
+      "label": "Edit value",
+      "subject": "Deal",
+      "roles": "SALES_REP|SALES_MANAGER",
+      "input": {"value": {"type": "money", "required": true, "min": 0, "label": "Value"}},
+      "pre": {"notExists": [
+        {"entity": "DealLine", "where": {"deal": "$row.id"}, "message": "The value is the sum of the product lines."}
+      ]},
+      "steps": [{"set": {"value": "$input.value"}}],
+      "implements": ["R19", "R20", "R21"]
+    },
+    {"name": "setCloseDate", "label": "Edit expected close", "subject": "Deal", "roles": "SALES_REP|SALES_MANAGER", "input": {"expectedCloseDate": {"type": "date", "required": true, "label": "Expected close"}}, "steps": [{"set": {"expectedCloseDate": "$input.expectedCloseDate"}}], "implements": [
+      "R19"
+    ]},
+    {
+      "name": "addNote",
+      "label": "Add note",
+      "subject": "Deal",
+      "roles": "SALES_REP|SALES_MANAGER",
+      "input": {"body": {"type": "text", "required": true, "max": 5000, "label": "Note"}, "mention": {
+        "type": "ref",
+        "entity": "User",
+        "where": {"role": ["SALES_REP", "SALES_MANAGER"]},
+        "label": "@ Colleague"
+      }},
+      "steps": [
+        {"create": "DealNote", "data": {"deal": "$row.id", "body": "$input.body", "author": "$actor.id"}, "as": "n"},
+        {"if": {"$input.mention": {"isNull": false}}, "then": [
+          {"create": "DealNoteMention", "data": {"note": "$n.id", "colleague": "$input.mention"}},
+          {"notify": {
+            "to": "$input.mention",
+            "title": "You were mentioned on {title}",
+            "body": "{$input.body}",
+            "link": "/app/deals/{id}",
+            "kind": "mentions"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$n.id", "message": "Note added."},
+      "implements": ["R26", "R27"]
+    }
+  ],
+  "fragments": {"flagStalled": [
+    {"set": {"stalled": true, "stalledNotifiedAt": "$now"}},
+    {"notify": {
+      "to": "$row.owner",
+      "title": "Deal {title} has stalled",
+      "body": "No activity for 14 days.",
+      "link": "/app/deals/{id}",
+      "kind": "stalled"
+    }},
+    {"notify": {
+      "to": {"roles": ["SALES_MANAGER"]},
+      "title": "Deal {title} has stalled",
+      "body": "No activity for 14 days.",
+      "link": "/app/deals/{id}",
+      "kind": "stalled"
+    }}
+  ]}
+}

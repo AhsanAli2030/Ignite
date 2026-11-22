@@ -1,0 +1,22 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "assignVolunteer",
+    "label": "Assign a volunteer",
+    "subject": "Case",
+    "roles": "SOLICITOR",
+    "when": ["OPEN", "ON_HOLD"],
+    "input": {"volunteer": {
+      "type": "ref",
+      "entity": "User",
+      "where": {"role": "VOLUNTEER"},
+      "required": true,
+      "label": "Volunteer"
+    }},
+    "pre": {"notExists": [
+      {"entity": "CaseAssignment", "where": {"case": "$row.id", "volunteer": "$input.volunteer"}, "message": "That volunteer is already assigned to this case."}
+    ]},
+    "steps": [{"create": "CaseAssignment", "data": {"case": "$row.id", "volunteer": "$input.volunteer"}, "as": "a"}],
+    "returns": {"id": "$a.id", "message": "Volunteer assigned."},
+    "implements": ["R14", "R15"]
+  }
+]}

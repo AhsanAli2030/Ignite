@@ -1,0 +1,88 @@
+{
+  "kind": "stateMachine",
+  "name": "loanFlow",
+  "label": "Loan",
+  "subject": "Loan",
+  "initial": "ON_LOAN",
+  "states": ["ON_LOAN", "OVERDUE", "RETURNED"],
+  "final": ["RETURNED"],
+  "transitions": [
+    {
+      "action": "renew",
+      "label": "Renew",
+      "from": ["ON_LOAN"],
+      "to": "ON_LOAN",
+      "roles": "LIBRARIAN",
+      "pre": {"where": [{"test": {"$row.renewals": {"lt": 2}}, "message": "A loan can be renewed at most twice."}]},
+      "effects": [
+        {"set": {
+          "dueOn": {"shift": ["$row.dueOn", "P21D"]},
+          "renewals": {"add": [{"coalesce": ["$row.renewals", 0]}, 1]}
+        }},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your loan has been renewed",
+          "body": "New due date: {date:dueOn}",
+          "kind": "loans"
+        }}
+      ],
+      "ui": {"successToast": "Loan renewed."},
+      "implements": ["R3"]
+    },
+    {"action": "markOverdue", "label": "Mark overdue", "from": ["ON_LOAN"], "to": "OVERDUE", "roles": "LIBRARIAN", "effects": [
+      {"set": {"overdueAt": "$now"}},
+      {"notify": {
+        "to": "$row.member.user",
+        "title": "Your loan is overdue",
+        "body": "Please return it as soon as you can. No fines are charged.",
+        "kind": "loans"
+      }}
+    ]},
+    {
+      "action": "autoOverdue",
+      "label": "Overdue automatically",
+      "from": ["ON_LOAN"],
+      "to": "OVERDUE",
+      "roles": "system",
+      "effects": [
+        {"set": {"overdueAt": "$now"}},
+        {"notify": {
+          "to": "$row.member.user",
+          "title": "Your loan is overdue",
+          "body": "Please return it as soon as you can. No fines are charged.",
+          "kind": "loans"
+        }}
+      ],
+      "timeout": {"after": "P1D", "at": "dueOn"}
+    },
+    {"action": "receiveReturn", "label": "Receive return", "from": ["ON_LOAN", "OVERDUE"], "to": "RETURNED", "roles": "LIBRARIAN", "effects": [
+      {"set": {"returnedOn": "$now", "daysLate": {"max": [0, {"diff": ["$row.dueOn", "$now", "days"]}]}}},
+      {"adjust": "Book", "id": "$row.book", "field": "copiesAvailable", "by": 1, "min": 0, "message": "Copy count could not be updated."}
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "lendBook",
+      "label": "Lend a book",
+      "roles": "LIBRARIAN",
+      "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "member": {"type": "ref", "entity": "Member", "required": true, "label": "Member"}},
+      "steps": [
+        {"adjust": "Book", "id": "$input.book", "field": "copiesAvailable", "by": -1, "min": 0, "message": "No copies of this book are available."},
+        {
+          "create": "Loan",
+          "data": {"book": "$input.book", "member": "$input.member", "borrowedOn": "$now", "dueOn": {"shift": ["$now", "P21D"]}, "renewals": 0},
+          "as": "loan"
+        },
+        {"find": "Member", "id": "$input.member", "as": "m"},
+        {"notify": {
+          "to": "$m.user",
+          "title": "A book has been lent to you",
+          "body": "Due back on {date:$loan.dueOn}",
+          "kind": "loans"
+        }}
+      ],
+      "returns": {"id": "$loan.id", "message": "Book lent."},
+      "implements": ["R1", "R2", "R4", "R8"]
+    }
+  ]
+}

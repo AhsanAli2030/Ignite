@@ -1,0 +1,25 @@
+{"kind": "stateMachine", "name": "matchFlow", "label": "Match lifecycle", "subject": "Match", "initial": "SCHEDULED", "states": ["SCHEDULED", "SQUAD_NAMED", "LIVE", "COMPLETED", "CANCELLED"], "final": ["COMPLETED", "CANCELLED"], "transitions": [
+  {"action": "nameSquad", "label": "Publish squad", "from": ["SCHEDULED"], "to": "SQUAD_NAMED", "roles": "CAPTAIN", "pre": {"exists": [{"entity": "Selection", "where": {"match": "$row.id"}, "message": "Add selections first."}]}, "effects": [
+    {"set": {"squadNamedAt": "$now"}},
+    {"notify": {
+      "to": {"roles": ["PLAYER"]},
+      "title": "Squad named for the match against {opponent}",
+      "kind": "matches"
+    }}
+  ]},
+  {"action": "startMatch", "label": "Start scoring", "from": ["SQUAD_NAMED"], "to": "LIVE", "roles": "CAPTAIN|SCORER", "effects": [{"set": {"liveAt": "$now"}}]},
+  {"action": "complete", "label": "Complete match", "from": ["LIVE"], "to": "COMPLETED", "roles": "CAPTAIN|SCORER", "pre": {"requireFields": ["result"]}, "effects": [{"set": {"completedAt": "$now"}}], "ui": {"confirm": "Mark this match as completed?"}},
+  {
+    "action": "cancel",
+    "label": "Cancel match",
+    "from": ["SCHEDULED", "SQUAD_NAMED"],
+    "to": "CANCELLED",
+    "roles": "CAPTAIN",
+    "pre": {"requireNote": true},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "stateNote": "$note"}},
+      {"notify": {"to": {"roles": ["PLAYER"]}, "title": "Match against {opponent} cancelled", "kind": "matches"}}
+    ],
+    "ui": {"danger": true}
+  }
+]}

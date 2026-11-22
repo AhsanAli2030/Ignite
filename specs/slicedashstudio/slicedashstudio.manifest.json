@@ -1,0 +1,654 @@
+{
+  "version": 2,
+  "app": {
+    "name": "slicedashstudio",
+    "title": "Slice & Dash",
+    "description": "Customers browse the menu and order pizza online for pickup or delivery; the kitchen and drivers work each order through to the door.",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5640,
+      "apiPort": 5641
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "OWNER",
+        "label": "Owner",
+        "staff": true,
+        "description": "Runs the shop: keeps the menu and prices, watches all orders, manages staff accounts."
+      },
+      {
+        "name": "KITCHEN",
+        "label": "Kitchen",
+        "staff": true,
+        "description": "Accepts incoming orders, prepares them and marks them ready."
+      },
+      {
+        "name": "DRIVER",
+        "label": "Driver",
+        "staff": true,
+        "description": "Picks up ready delivery orders and delivers them to customers' doors."
+      },
+      {
+        "name": "CUSTOMER",
+        "label": "Customer",
+        "staff": false,
+        "description": "Browses the menu, places pickup or delivery orders and follows their status."
+      }
+    ],
+    "scopes": [
+      {
+        "role": "CUSTOMER",
+        "principal": "Customer",
+        "userField": "user",
+        "entities": [
+          {
+            "entity": "Order",
+            "via": "customer"
+          },
+          {
+            "entity": "OrderLine",
+            "through": "order"
+          }
+        ]
+      }
+    ],
+    "entities": [
+      {
+        "model": "ShopSettings",
+        "label": [
+          "deliveryFee"
+        ],
+        "fields": {
+          "deliveryFee": "money",
+          "minimumDeliveryOrder": "money",
+          "acceptingOrders": "boolean=true"
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER",
+          "create": "OWNER",
+          "update": "OWNER"
+        }
+      },
+      {
+        "model": "MenuItem",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string!unique",
+          "description": "text?",
+          "category": {
+            "values": [
+              "PIZZA",
+              "SIDES",
+              "DRINKS",
+              "DESSERTS"
+            ],
+            "default": "PIZZA"
+          },
+          "price": "money",
+          "photo": "image?",
+          "available": "boolean=true"
+        },
+        "api": {
+          "list": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+          "detail": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "Customer",
+        "label": [
+          "fullName"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "unique": true
+          },
+          "fullName": "string",
+          "email": "email!unique",
+          "phone": "phone?",
+          "defaultAddress": "text?"
+        },
+        "api": {
+          "list": "OWNER",
+          "detail": "OWNER"
+        }
+      },
+      {
+        "model": "MenuOption",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string",
+          "kind": {
+            "values": [
+              "SIZE",
+              "EXTRA_TOPPING"
+            ],
+            "default": "SIZE"
+          },
+          "menuItem": {
+            "relation": "MenuItem",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "options"
+          },
+          "priceChange": "money=0",
+          "available": "boolean=true"
+        },
+        "api": {
+          "list": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+          "detail": "OWNER|KITCHEN|DRIVER|CUSTOMER",
+          "create": "OWNER",
+          "update": "OWNER",
+          "delete": "OWNER"
+        }
+      },
+      {
+        "model": "Order",
+        "audit": true,
+        "label": [
+          "orderNumber"
+        ],
+        "fields": {
+          "orderNumber": "string!unique",
+          "customer": {
+            "relation": "Customer",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "orders"
+          },
+          "customerName": "string",
+          "phone": "phone",
+          "customerEmail": "email?",
+          "fulfilment": {
+            "values": [
+              "PICKUP",
+              "DELIVERY"
+            ],
+            "default": "PICKUP"
+          },
+          "deliveryAddress": "text?",
+          "requestedFor": "datetime?",
+          "subtotal": {
+            "sum": "lines.lineTotal"
+          },
+          "deliveryFee": "money=0",
+          "total": {
+            "computed": "$row.subtotal + $row.deliveryFee",
+            "type": "money"
+          },
+          "paymentMethod": {
+            "values": [
+              "PAID_ONLINE",
+              "PAY_ON_PICKUP",
+              "PAY_ON_DELIVERY"
+            ],
+            "default": "PAID_ONLINE"
+          },
+          "assignedDriver": "string?",
+          "notes": "text?",
+          "trackingCode": "code(10)",
+          "placedAt": "datetime=now",
+          "acceptedAt": "datetime?",
+          "readyAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?"
+        },
+        "system": [
+          "orderNumber",
+          "placedAt",
+          "acceptedAt",
+          "readyAt",
+          "completedAt",
+          "cancelledAt"
+        ],
+        "numbering": {
+          "field": "orderNumber",
+          "prefix": "SD-",
+          "pad": 4,
+          "start": 1001
+        },
+        "api": {
+          "list": "CUSTOMER|OWNER|KITCHEN|DRIVER",
+          "detail": "CUSTOMER|OWNER|KITCHEN|DRIVER",
+          "create": "CUSTOMER|OWNER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.fulfilment": "PICKUP"
+                },
+                {
+                  "$row.deliveryAddress": {
+                    "isNull": false
+                  }
+                }
+              ]
+            },
+            "message": "A delivery order needs a delivery address"
+          }
+        ]
+      },
+      {
+        "model": "OrderLine",
+        "label": [
+          "menuItem"
+        ],
+        "fields": {
+          "order": {
+            "relation": "Order",
+            "onDelete": "Restrict",
+            "inverse": "lines"
+          },
+          "menuItem": {
+            "relation": "MenuItem",
+            "onDelete": "Restrict",
+            "inverse": "orderLines"
+          },
+          "quantity": "int=1",
+          "unitPrice": "money",
+          "instructions": "string?",
+          "size": {
+            "relation": "MenuOption",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "sizedLines"
+          },
+          "extraToppings": {
+            "relation": "MenuOption",
+            "optional": true,
+            "inverse": "toppedLines",
+            "many": true
+          },
+          "lineTotal": "money?"
+        },
+        "system": [
+          "lineTotal"
+        ],
+        "api": {
+          "list": "CUSTOMER|OWNER|KITCHEN|DRIVER",
+          "detail": "CUSTOMER|OWNER|KITCHEN|DRIVER",
+          "create": "CUSTOMER|OWNER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.quantity": {
+                "gte": 1
+              }
+            },
+            "message": "Quantity must be at least 1"
+          }
+        ],
+        "hooks": {
+          "afterWrite": [
+            {
+              "set": {
+                "lineTotal": {
+                  "mul": [
+                    "$row.quantity",
+                    "$row.unitPrice"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "verify": "CUSTOMER",
+      "invite": {
+        "by": "OWNER",
+        "roles": "KITCHEN|DRIVER|OWNER"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "OWNER"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "bold-tech",
+      "font": "hanken-grotesk",
+      "mode": "dark",
+      "radius": "xl"
+    },
+    "brand": {
+      "name": "Slice & Dash",
+      "tagline": "Hot from the oven to your door",
+      "logoIcon": "Pizza"
+    },
+    "design": {
+      "colors": {
+        "background": "#1F0D05",
+        "foreground": "#FFF1E6",
+        "primary": "#FF7A1A",
+        "primaryForeground": "#1F0D05",
+        "card": "#2B1509",
+        "muted": "#3A1D0E",
+        "mutedForeground": "#DDBDA7",
+        "accent": "#FFA24D",
+        "border": "#53290F",
+        "dark": {
+          "background": "#1A0A04",
+          "foreground": "#FFF1E6",
+          "primary": "#FF7A1A",
+          "primaryForeground": "#1A0A04",
+          "card": "#271208",
+          "muted": "#361A0C",
+          "mutedForeground": "#DDBDA7",
+          "accent": "#FFA24D",
+          "border": "#4E260E"
+        }
+      },
+      "typography": {
+        "heading": "familjen-grotesk",
+        "body": "hanken-grotesk",
+        "headingWeight": 700,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "upper"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "pill",
+        "shadows": "none",
+        "radius": "xl"
+      },
+      "spacing": "comfortable",
+      "header": {
+        "layout": "classic",
+        "logo": "mark"
+      },
+      "footer": {
+        "tone": "dark"
+      },
+      "sections": {
+        "align": "left"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "dark"
+      },
+      "account": {
+        "nav": "tabs"
+      },
+      "styles": {
+        "pillAction": "rounded-full px-4 py-2 font-semibold transition active:scale-95",
+        "pillSolid": "@pillAction bg-primary text-primary-foreground",
+        "pillOutline": "@pillAction border border-primary text-primary bg-transparent",
+        "pillOnDark": "@pillAction bg-background text-foreground",
+        "floatingOrder": "fixed bottom-5 right-5 h-14 w-14 rounded-full bg-primary text-primary-foreground active:scale-95",
+        "softCard": "bg-card border border-border rounded-3xl p-5",
+        "colorBand": "bg-primary text-primary-foreground py-14",
+        "labelPlate": "text-xs font-semibold tracking-wide text-muted-foreground",
+        "figureLine": "text-3xl font-semibold tracking-tight text-foreground",
+        "ruledRow": "flex items-center justify-between border-b border-border py-3",
+        "quietNote": "text-sm text-muted-foreground",
+        "ovenBand": "bg-card text-foreground border-y border-border py-12",
+        "ticketStub": "bg-card border border-dashed border-primary/60 rounded-3xl p-6 text-foreground",
+        "slicePlate": "bg-primary text-primary-foreground rounded-3xl p-6 font-semibold",
+        "stageRow": "flex items-center justify-between gap-3 rounded-full border border-border bg-muted px-4 py-2 text-sm",
+        "monoLabel": "font-mono text-xs uppercase tracking-widest text-mutedForeground",
+        "dashLine": "border-t-2 border-dashed border-primary/50 my-4",
+        "crustCard": "bg-card border border-border rounded-3xl p-4 hover:border-primary transition",
+        "orderChip": "inline-flex items-center rounded-full bg-primary/15 text-primary px-3 py-1 text-xs font-semibold uppercase tracking-wider"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "font-semibold tracking-tight text-foreground",
+            "lead": "text-muted-foreground"
+          }
+        },
+        "card": {
+          "variant": "horizontal",
+          "parts": {
+            "root": "bg-card border border-border rounded-3xl",
+            "title": "font-semibold text-foreground",
+            "meta": "text-muted-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill"
+        },
+        "dataTable": {
+          "variant": "rows",
+          "parts": {
+            "row": "border-b border-border",
+            "head": "font-mono uppercase tracking-widest text-muted-foreground",
+            "number": "font-mono"
+          }
+        },
+        "tabs": {
+          "variant": "pills"
+        },
+        "calendar": {
+          "variant": "year",
+          "parts": {
+            "day": "rounded-full text-foreground",
+            "header": "text-primary font-semibold uppercase tracking-widest"
+          }
+        },
+        "gallery": {
+          "variant": "grid",
+          "parts": {
+            "tile": "rounded-3xl border border-border",
+            "caption": "text-muted-foreground"
+          }
+        },
+        "map": {
+          "variant": "full",
+          "parts": {
+            "pin": "bg-primary text-primary-foreground",
+            "item": "bg-card border border-border rounded-2xl"
+          }
+        },
+        "filters": {
+          "variant": "rail"
+        },
+        "chart": {
+          "variant": "card",
+          "parts": {
+            "root": "bg-card border border-border rounded-3xl",
+            "bar": "fill-primary",
+            "total": "font-mono text-primary"
+          }
+        },
+        "band": {
+          "parts": {
+            "inner": "max-w-7xl mx-auto px-5 sm:px-8 py-14"
+          }
+        },
+        "figures": {
+          "variant": "lead",
+          "parts": {
+            "value": "font-mono font-bold text-primary",
+            "label": "text-muted-foreground uppercase tracking-widest"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "wordmark": "text-foreground font-semibold tracking-tight"
+          }
+        },
+        "navLinks": {
+          "variant": "plain",
+          "parts": {
+            "link": "text-foreground font-semibold tracking-tight hover:text-primary"
+          }
+        },
+        "accountMenu": {
+          "variant": "text",
+          "panel": "sheet",
+          "signedOut": "links"
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "link": "text-foreground font-semibold"
+          }
+        },
+        "board": {
+          "variant": "lanes",
+          "parts": {
+            "column": "bg-card border border-border rounded-3xl",
+            "card": "bg-muted border border-border rounded-2xl",
+            "count": "bg-primary text-primary-foreground rounded-full"
+          }
+        },
+        "notificationCenter": {
+          "variant": "list",
+          "parts": {
+            "item": "border-b border-border",
+            "unreadDot": "bg-primary",
+            "groupLabel": "font-mono uppercase tracking-widest text-muted-foreground"
+          }
+        },
+        "headerBar": {
+          "variant": "sticky"
+        },
+        "sideBar": {
+          "variant": "toggle",
+          "parts": {
+            "root": "bg-card text-foreground border-border"
+          }
+        },
+        "gantt": {
+          "variant": "table"
+        },
+        "schedule": {
+          "variant": "agenda"
+        }
+      },
+      "page": {
+        "wide": "max-w-7xl mx-auto px-5 sm:px-8 py-10",
+        "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10"
+      },
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "views": {
+      "sliceDial": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 48,
+              "cy": 48,
+              "r": 42,
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 4
+            },
+            {
+              "kind": "path",
+              "d": "M48 48 L48 6 A42 42 0 0 1 77.7 18.3 Z",
+              "fill": "primary"
+            },
+            {
+              "kind": "path",
+              "d": "M48 48 L77.7 18.3 A42 42 0 0 1 90 48 Z",
+              "fill": "primary",
+              "opacity": 0.6
+            },
+            {
+              "kind": "line",
+              "x1": 48,
+              "y1": 6,
+              "x2": 48,
+              "y2": 90,
+              "stroke": "border",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 6,
+              "y1": 48,
+              "x2": 90,
+              "y2": 48,
+              "stroke": "border",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 18.3,
+              "y1": 18.3,
+              "x2": 77.7,
+              "y2": 77.7,
+              "stroke": "border",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "line",
+              "x1": 77.7,
+              "y1": 18.3,
+              "x2": 18.3,
+              "y2": 77.7,
+              "stroke": "border",
+              "strokeWidth": 2
+            }
+          ]
+        }
+      ],
+      "dashRoute": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "circle",
+              "cx": 14,
+              "cy": 48,
+              "r": 8,
+              "fill": "primary"
+            },
+            {
+              "kind": "line",
+              "x1": 26,
+              "y1": 48,
+              "x2": 70,
+              "y2": 48,
+              "stroke": "primary",
+              "strokeWidth": 4,
+              "strokeDasharray": "6 8",
+              "round": true
+            },
+            {
+              "kind": "circle",
+              "cx": 82,
+              "cy": 48,
+              "r": 8,
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 4
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

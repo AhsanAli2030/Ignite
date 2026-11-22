@@ -1,0 +1,56 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment", "subject": "Appointment", "initial": "REQUESTED", "states": ["REQUESTED", "BOOKED", "CHECKED_IN", "IN_CONSULTATION", "COMPLETED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {
+    "action": "confirm",
+    "label": "Confirm booking",
+    "from": "REQUESTED",
+    "to": "BOOKED",
+    "roles": "RECEPTIONIST|DOCTOR",
+    "pre": {"where": [{"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "The appointment must end after it starts."}], "exists": [
+      {
+        "entity": "AvailabilitySlot",
+        "where": {"doctor": "$row.doctor", "startsAt": {"lte": "$row.startsAt"}, "endsAt": {"gte": "$row.endsAt"}},
+        "message": "That time is outside the doctor's free time."
+      }
+    ]},
+    "effects": [
+      {"update": "DoctorProfile", "where": {"id": "$row.doctor"}, "set": {"lastBookedAt": "$now"}, "require": true, "message": "Doctor not found."},
+      {
+        "find": "Appointment",
+        "where": {"doctor": "$row.doctor", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+        "as": "clash",
+        "require": false
+      },
+      {"assert": {"$clash": {"isNull": true}}, "message": "The doctor already has an appointment in that time."},
+      {"set": {"confirmedAt": "$now"}},
+      {"notify": {
+        "to": "$row.patient.user",
+        "title": "Your visit on {datetime:startsAt} is confirmed",
+        "kind": "appointments"
+      }}
+    ],
+    "implements": ["R4", "R5"]
+  },
+  {"action": "checkIn", "label": "Check in", "from": "BOOKED", "to": "CHECKED_IN", "roles": "RECEPTIONIST", "effects": [{"set": {"checkedInAt": "$now"}}]},
+  {"action": "startConsultation", "label": "Start consultation", "from": "CHECKED_IN", "to": "IN_CONSULTATION", "roles": "DOCTOR"},
+  {"action": "complete", "label": "Complete", "from": "IN_CONSULTATION", "to": "COMPLETED", "roles": "DOCTOR", "effects": [{"set": {"completedAt": "$now"}}]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["REQUESTED", "BOOKED"],
+    "to": "CANCELLED",
+    "roles": "RECEPTIONIST|DOCTOR|PATIENT",
+    "pre": {"requireNote": "Please give a reason for cancelling"},
+    "effects": [
+      {"set": {"cancelReason": "$note", "cancelledAt": "$now"}},
+      {"notify": {
+        "to": "$row.patient.user",
+        "title": "Your visit on {datetime:startsAt} was cancelled",
+        "body": "{$note}",
+        "kind": "appointments"
+      }}
+    ],
+    "ui": {"confirm": "Cancel this appointment?", "danger": true},
+    "implements": ["R3"]
+  },
+  {"action": "markNoShow", "label": "Mark no-show", "from": "BOOKED", "to": "NO_SHOW", "roles": "RECEPTIONIST"}
+]}

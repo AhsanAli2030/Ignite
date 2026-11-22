@@ -1,0 +1,135 @@
+{
+  "kind": "stateMachine",
+  "name": "ticketFlow",
+  "label": "Kitchen ticket",
+  "subject": "Ticket",
+  "initial": "NEW",
+  "states": ["NEW", "COOKING", "READY", "SERVED"],
+  "final": ["SERVED"],
+  "transitions": [
+    {"action": "startCooking", "label": "Start cooking", "from": ["NEW"], "to": "COOKING", "roles": "KITCHEN", "implements": ["R15"]},
+    {
+      "action": "markReady",
+      "label": "Mark ready",
+      "from": ["COOKING"],
+      "to": "READY",
+      "roles": "KITCHEN",
+      "effects": [
+        {"set": {"readyAt": "$now"}},
+        {"notify": {"to": {"roles": ["FLOOR_STAFF"]}, "title": "Ticket ready for {$row.table.name}", "kind": "tickets"}}
+      ],
+      "implements": ["R15", "R16", "R22"]
+    },
+    {"action": "serve", "label": "Served to table", "from": ["READY"], "to": "SERVED", "roles": "FLOOR_STAFF|OWNER", "implements": ["R15"]},
+    {
+      "action": "flagSlowNew",
+      "from": ["NEW"],
+      "to": "NEW",
+      "roles": "system",
+      "effects": [
+        {"set": {"slowNotified": true}},
+        {"notify": {
+          "to": {"roles": ["OWNER", "FLOOR_STAFF"]},
+          "title": "Slow ticket: {$row.table.name} has waited over 20 minutes",
+          "kind": "tickets"
+        }}
+      ],
+      "timeout": {"after": "PT20M", "since": "orderedAt", "where": {"slowNotified": false}},
+      "implements": ["R23"]
+    },
+    {
+      "action": "flagSlowCooking",
+      "from": ["COOKING"],
+      "to": "COOKING",
+      "roles": "system",
+      "effects": [
+        {"set": {"slowNotified": true}},
+        {"notify": {
+          "to": {"roles": ["OWNER", "FLOOR_STAFF"]},
+          "title": "Slow ticket: {$row.table.name} has waited over 20 minutes",
+          "kind": "tickets"
+        }}
+      ],
+      "timeout": {"after": "PT20M", "since": "orderedAt", "where": {"slowNotified": false}},
+      "implements": ["R23"]
+    },
+    {
+      "action": "flagSlowReady",
+      "from": ["READY"],
+      "to": "READY",
+      "roles": "system",
+      "effects": [
+        {"set": {"slowNotified": true}},
+        {"notify": {
+          "to": {"roles": ["OWNER", "FLOOR_STAFF"]},
+          "title": "Slow ticket: {$row.table.name} has waited over 20 minutes",
+          "kind": "tickets"
+        }}
+      ],
+      "timeout": {"after": "PT20M", "since": "orderedAt", "where": {"slowNotified": false}},
+      "implements": ["R23"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "takeOrder",
+      "label": "Send order to kitchen",
+      "roles": "FLOOR_STAFF|OWNER",
+      "input": {"table": {"type": "ref", "entity": "Table", "required": true, "label": "Table"}, "menuItem": {"type": "ref", "entity": "MenuItem", "where": {"available": true}, "required": true, "label": "First dish"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Quantity", "default": 1}, "note": {"type": "string", "max": 200, "label": "Dish note"}, "notes": {
+        "type": "text",
+        "max": 1000,
+        "label": "Kitchen notes"
+      }},
+      "steps": [
+        {"adjust": "Table", "id": "$input.table", "field": "bookingSeq", "by": 1, "min": 0, "message": "That table is busy, try again."},
+        {"find": "Reservation", "where": {"table": "$input.table", "state": "SEATED"}, "as": "res", "require": true, "message": "That table has no seated reservation."},
+        {
+          "find": "Ticket",
+          "where": {"table": "$input.table", "reservation": "$res.id", "state": ["NEW", "COOKING", "READY"]},
+          "as": "open",
+          "require": false
+        },
+        {"assert": {"$open.id": {"isNull": true}}, "message": "That table already has an open ticket. Add dishes to it instead."},
+        {"find": "MenuItem", "id": "$input.menuItem", "as": "m"},
+        {"assert": {"$m.available": true}, "message": "That dish is not available tonight."},
+        {
+          "create": "Ticket",
+          "data": {"table": "$input.table", "reservation": "$res.id", "orderedAt": "$now", "notes": "$input.notes"},
+          "as": "tk"
+        },
+        {"create": "TicketItem", "data": {
+          "ticket": "$tk.id",
+          "menuItem": "$input.menuItem",
+          "quantity": "$input.quantity",
+          "note": "$input.note",
+          "unitPrice": "$m.price"
+        }}
+      ],
+      "returns": {"id": "$tk.id", "message": "Order sent to the kitchen."},
+      "implements": ["R10", "R11", "R12", "R13", "R14"]
+    },
+    {
+      "name": "addDish",
+      "label": "Add dish",
+      "subject": "Ticket",
+      "roles": "FLOOR_STAFF|OWNER",
+      "when": ["NEW", "COOKING", "READY"],
+      "input": {"menuItem": {"type": "ref", "entity": "MenuItem", "where": {"available": true}, "required": true, "label": "Dish"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Quantity", "default": 1}, "note": {
+        "type": "string",
+        "max": 200,
+        "label": "Dish note"
+      }},
+      "steps": [
+        {"find": "MenuItem", "id": "$input.menuItem", "as": "m"},
+        {"assert": {"$m.available": true}, "message": "That dish is not available tonight."},
+        {
+          "create": "TicketItem",
+          "data": {"ticket": "$row.id", "menuItem": "$input.menuItem", "quantity": "$input.quantity", "note": "$input.note", "unitPrice": "$m.price"},
+          "as": "ti"
+        }
+      ],
+      "returns": {"id": "$ti.id", "message": "Dish added."},
+      "implements": ["R12", "R13", "R14"]
+    }
+  ]
+}

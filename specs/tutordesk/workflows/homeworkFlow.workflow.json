@@ -1,0 +1,32 @@
+{"kind": "stateMachine", "name": "homeworkFlow", "label": "Homework", "subject": "Homework", "initial": "ASSIGNED", "states": ["ASSIGNED", "SUBMITTED", "REVIEWED"], "final": ["REVIEWED"], "transitions": [
+  {
+    "action": "submit",
+    "label": "Submit",
+    "from": ["ASSIGNED"],
+    "to": "SUBMITTED",
+    "roles": "STUDENT",
+    "input": {"answer": {"type": "text", "required": true, "label": "Your answer"}},
+    "effects": [
+      {"set": {"submission": "$input.answer"}},
+      {"notify": {"to": {"roles": ["TUTOR"]}, "title": "Homework submitted: {title}"}}
+    ],
+    "ui": {"successToast": "Homework submitted."}
+  },
+  {
+    "action": "review",
+    "label": "Mark reviewed",
+    "from": ["SUBMITTED"],
+    "to": "REVIEWED",
+    "roles": "TUTOR",
+    "input": {"feedback": {"type": "text", "required": true, "label": "Feedback"}},
+    "effects": [
+      {"set": {"feedback": "$input.feedback"}},
+      {"notify": {
+        "to": "$row.student.user",
+        "title": "Feedback on your homework: {title}",
+        "body": "{$input.feedback}"
+      }}
+    ],
+    "ui": {"successToast": "Marked as reviewed."}
+  }
+]}

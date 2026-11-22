@@ -1,0 +1,22 @@
+{"kind": "stateMachine", "name": "taskFlow", "label": "Task", "subject": "Task", "initial": "TODO", "states": ["TODO", "IN_PROGRESS", "IN_REVIEW", "APPROVED"], "final": ["APPROVED"], "transitions": [
+  {"action": "start", "label": "Start", "from": ["TODO"], "to": "IN_PROGRESS", "roles": "EDITOR|PRODUCER", "pre": {
+    "where": [{"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "A task can't end before it starts."}]
+  }},
+  {"action": "send", "label": "Send to the client", "from": ["IN_PROGRESS"], "to": "IN_REVIEW", "roles": "PRODUCER", "effects": [
+    {"find": "Production", "id": "$row.production", "as": "prod"},
+    {"find": "Client", "id": "$prod.client", "as": "cl"},
+    {"notify": {"to": "$cl.user", "title": "{title} is ready for your review", "kind": "approvals"}}
+  ]},
+  {"action": "changes", "label": "Ask for changes", "from": ["IN_REVIEW"], "to": "IN_PROGRESS", "roles": "CLIENT|PRODUCER", "pre": {"requireNote": "What needs changing?"}, "effects": [
+    {"notify": {
+      "to": {"roles": ["PRODUCER", "EDITOR"]},
+      "title": "Changes requested on {title}",
+      "body": "{$note}",
+      "kind": "approvals"
+    }}
+  ]},
+  {"action": "approve", "label": "Approve", "from": ["IN_REVIEW"], "to": "APPROVED", "roles": "CLIENT|PRODUCER", "effects": [
+    {"set": {"progress": 100}},
+    {"notify": {"to": {"roles": ["PRODUCER"]}, "title": "{title} was approved", "kind": "approvals"}}
+  ]}
+]}

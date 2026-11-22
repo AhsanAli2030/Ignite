@@ -1,0 +1,1366 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "GradeBook Classroom",
+      "kind": "home",
+      "about": "Welcoming landing page: what the classroom offers, a strip of published courses with level, and calls to sign in or create a student account"
+    },
+    {
+      "id": "courses-public",
+      "surface": "site",
+      "path": "/courses",
+      "title": "Courses",
+      "kind": "list",
+      "entity": "Course",
+      "about": "Published courses anyone can browse, filter by level and search by title; opening one shows its summary",
+      "lead": "Every course open for enrolment",
+      "empty": "No courses are published yet. Check back soon."
+    },
+    {
+      "id": "course-public",
+      "surface": "site",
+      "path": "/courses/[id]",
+      "title": "Course",
+      "kind": "record",
+      "entity": "Course",
+      "about": "One published course: cover, summary, level and a button to sign in or sign up to enrol",
+      "lead": "What this course covers and how to join"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for students, teachers and school admins, with one-click demo accounts"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your student account",
+      "kind": "auth",
+      "about": "Students sign themselves up with name, email and password, then land on My learning"
+    },
+    {
+      "id": "my-learning",
+      "surface": "learn",
+      "path": "/learn",
+      "title": "My learning",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "My courses with progress bars, a continue-where-I-left-off card, assignments due next and my latest grades",
+      "custom": true
+    },
+    {
+      "id": "find-course",
+      "surface": "learn",
+      "path": "/learn/catalogue",
+      "title": "Find a course",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Course",
+      "about": "Published courses as cards with level and summary; search, filter by level and enrol in one click",
+      "lead": "Pick a course and start learning",
+      "empty": "No courses are published yet. Check back soon."
+    },
+    {
+      "id": "learn-course",
+      "surface": "learn",
+      "path": "/learn/courses/[id]",
+      "title": "Course",
+      "kind": "record",
+      "entity": "Course",
+      "about": "One course for a student: progress, the lessons in the teacher's order with done ticks, assignments with due dates, the quiz and the certificate when earned",
+      "lead": "Your lessons, assignments and quiz in one place",
+      "custom": true
+    },
+    {
+      "id": "learn-lesson",
+      "surface": "learn",
+      "path": "/learn/lessons/[id]",
+      "title": "Lesson",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "Read one lesson formatted with its video link, mark it done, and move to the previous or next lesson",
+      "lead": "Read, watch, then mark it done",
+      "custom": true
+    },
+    {
+      "id": "learn-assignments",
+      "surface": "learn",
+      "path": "/learn/assignments",
+      "title": "Assignments",
+      "kind": "list",
+      "entity": "Assignment",
+      "about": "Assignments for my courses with due dates and maximum score; open one to hand in work",
+      "lead": "Everything you have to hand in",
+      "empty": "No assignments yet. They appear here when a teacher adds one to a course you are in."
+    },
+    {
+      "id": "learn-assignment",
+      "surface": "learn",
+      "path": "/learn/assignments/[id]",
+      "title": "Assignment",
+      "kind": "record",
+      "entity": "Assignment",
+      "about": "Instructions and due date, a form to type an answer and attach a PDF or Word file to hand in, and my submission with its state and Late flag",
+      "lead": "Read the instructions, then hand in your work",
+      "custom": true
+    },
+    {
+      "id": "my-grades",
+      "surface": "learn",
+      "path": "/learn/grades",
+      "title": "My grades",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "My submissions with state, Late flag, score and feedback once graded",
+      "lead": "Your handed-in work and how it was marked",
+      "empty": "You have not handed in any work yet. Open an assignment to start."
+    },
+    {
+      "id": "learn-submission",
+      "surface": "learn",
+      "path": "/learn/grades/[id]",
+      "title": "Submission",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "One of my submissions: answer, handed-in time, score, teacher feedback or revision note, and a Hand in again action when returned",
+      "lead": "Your answer and your teacher's response"
+    },
+    {
+      "id": "course-quiz",
+      "surface": "learn",
+      "path": "/learn/courses/[id]/quiz",
+      "title": "Course quiz",
+      "kind": "form",
+      "entity": "QuizAttempt",
+      "about": "Answer the multiple-choice questions one by one, submit, and see score, pass result and attempts left out of 3 straight away",
+      "lead": "Pass the quiz to finish the course",
+      "custom": true
+    },
+    {
+      "id": "my-quiz-attempts",
+      "surface": "learn",
+      "path": "/learn/quiz-attempts",
+      "title": "Quiz attempts",
+      "kind": "list",
+      "entity": "QuizAttempt",
+      "about": "My quiz attempts with attempt number, score and pass result",
+      "lead": "Every go you have had at a course quiz",
+      "empty": "No quiz attempts yet. Finish a course's lessons, then take its quiz."
+    },
+    {
+      "id": "my-enrolments",
+      "surface": "learn",
+      "path": "/learn/enrolments",
+      "title": "My enrolments",
+      "kind": "list",
+      "entity": "Enrolment",
+      "about": "Courses I am taking, completed or withdrawn from, with progress and a withdraw action",
+      "lead": "Every course you have joined",
+      "empty": "You are not enrolled anywhere yet. Find a course to begin."
+    },
+    {
+      "id": "my-certificates",
+      "surface": "learn",
+      "path": "/learn/certificates",
+      "title": "My certificates",
+      "kind": "list",
+      "entity": "Certificate",
+      "about": "Certificates earned with number and date, each downloadable as a PDF",
+      "lead": "Proof of the courses you have finished",
+      "empty": "No certificates yet. Finish all lessons and pass the quiz to earn one."
+    },
+    {
+      "id": "learn-inbox",
+      "surface": "learn",
+      "path": "/learn/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Grades and returns, new assignments and certificates ready"
+    },
+    {
+      "id": "learn-profile",
+      "surface": "learn",
+      "path": "/learn/profile",
+      "title": "Profile",
+      "kind": "settings",
+      "entity": "Student",
+      "about": "My name and email, and the theme toggle",
+      "lead": "Your details"
+    },
+    {
+      "id": "teacher-dashboard",
+      "surface": "teach",
+      "path": "/teach",
+      "title": "Teacher dashboard",
+      "roles": "TEACHER|ADMIN",
+      "kind": "dashboard",
+      "about": "Submissions waiting to be graded with late ones marked, assignments due soon, my courses, and a chart of handed-in work by week",
+      "custom": true
+    },
+    {
+      "id": "teach-courses",
+      "surface": "teach",
+      "path": "/teach/courses",
+      "title": "Courses",
+      "kind": "list",
+      "entity": "Course",
+      "about": "My courses by state with lesson count; search, open or create one",
+      "lead": "The courses you run",
+      "empty": "You have no courses yet. Create your first one."
+    },
+    {
+      "id": "teach-course-new",
+      "surface": "teach",
+      "path": "/teach/courses/new",
+      "title": "New course",
+      "kind": "form",
+      "entity": "Course",
+      "about": "Create a course with title, summary, level and cover image",
+      "lead": "Start a course as a draft, publish it when ready"
+    },
+    {
+      "id": "teach-course",
+      "surface": "teach",
+      "path": "/teach/courses/[id]",
+      "title": "Course",
+      "kind": "record",
+      "entity": "Course",
+      "about": "Manage one course: edit details, publish or archive, reorder lessons by moving up or down, list assignments, the quiz and enrolled students with progress",
+      "lead": "Lessons, assignments, quiz and students",
+      "custom": true
+    },
+    {
+      "id": "teach-lesson-new",
+      "surface": "teach",
+      "path": "/teach/lessons/new",
+      "title": "New lesson",
+      "kind": "form",
+      "entity": "Lesson",
+      "about": "Write a lesson with rich text content, position and optional video link",
+      "lead": "Add a lesson to a course"
+    },
+    {
+      "id": "teach-lesson",
+      "surface": "teach",
+      "path": "/teach/lessons/[id]",
+      "title": "Lesson",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "One lesson as students see it, with edit and its place in the course order",
+      "lead": "Edit the lesson and its position"
+    },
+    {
+      "id": "teach-assignments",
+      "surface": "teach",
+      "path": "/teach/assignments",
+      "title": "Assignments",
+      "kind": "list",
+      "entity": "Assignment",
+      "about": "Assignments in my courses with due date and max score",
+      "lead": "Work set for your students",
+      "empty": "No assignments yet. Add one to a course."
+    },
+    {
+      "id": "teach-assignment-new",
+      "surface": "teach",
+      "path": "/teach/assignments/new",
+      "title": "New assignment",
+      "kind": "form",
+      "entity": "Assignment",
+      "about": "Set an assignment with instructions, due date and maximum score (default 100)",
+      "lead": "Enrolled students are told when you add it"
+    },
+    {
+      "id": "teach-assignment",
+      "surface": "teach",
+      "path": "/teach/assignments/[id]",
+      "title": "Assignment",
+      "kind": "record",
+      "entity": "Assignment",
+      "about": "One assignment with its instructions and the submissions handed in for it",
+      "lead": "Instructions and who has handed in"
+    },
+    {
+      "id": "grading-queue",
+      "surface": "teach",
+      "path": "/teach/grading",
+      "title": "Grading",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "Board of submissions in columns Handed in, Returned for revision and Graded; Late flagged on each card; open one to grade",
+      "lead": "Work waiting for your marks",
+      "empty": "Nothing to grade. New work shows up here when students hand it in.",
+      "custom": true
+    },
+    {
+      "id": "teach-submission",
+      "surface": "teach",
+      "path": "/teach/grading/[id]",
+      "title": "Submission",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "One student's work with the Late flag and the assignment instructions; give a score up to the maximum with feedback, or return for revision with a note",
+      "lead": "Read the work, then grade it or send it back",
+      "custom": true
+    },
+    {
+      "id": "teach-quizzes",
+      "surface": "teach",
+      "path": "/teach/quizzes",
+      "title": "Quizzes",
+      "kind": "list",
+      "entity": "Quiz",
+      "about": "Course quizzes with pass mark; open one to manage its questions",
+      "lead": "The end-of-course quizzes",
+      "empty": "No quizzes yet. Create one for a course."
+    },
+    {
+      "id": "teach-quiz-new",
+      "surface": "teach",
+      "path": "/teach/quizzes/new",
+      "title": "New quiz",
+      "kind": "form",
+      "entity": "Quiz",
+      "about": "Create the quiz for a course with title, pass mark and instructions",
+      "lead": "One quiz per course"
+    },
+    {
+      "id": "teach-quiz",
+      "surface": "teach",
+      "path": "/teach/quizzes/[id]",
+      "title": "Quiz",
+      "kind": "record",
+      "entity": "Quiz",
+      "about": "One quiz with its questions and student attempts, and a reset-attempts action",
+      "lead": "Questions, pass mark and attempts"
+    },
+    {
+      "id": "teach-quiz-questions",
+      "surface": "teach",
+      "path": "/teach/quiz-questions",
+      "title": "Quiz questions",
+      "kind": "list",
+      "entity": "QuizQuestion",
+      "about": "Questions across quizzes, ordered by position with correct answer shown",
+      "lead": "Every multiple-choice question you have written",
+      "empty": "No questions yet. Add the first question to a quiz."
+    },
+    {
+      "id": "teach-question-new",
+      "surface": "teach",
+      "path": "/teach/quiz-questions/new",
+      "title": "New question",
+      "kind": "form",
+      "entity": "QuizQuestion",
+      "about": "Write a question with up to four options and the correct answer",
+      "lead": "Two options at least, four at most"
+    },
+    {
+      "id": "teach-quiz-attempts",
+      "surface": "teach",
+      "path": "/teach/quiz-attempts",
+      "title": "Quiz attempts",
+      "kind": "list",
+      "entity": "QuizAttempt",
+      "about": "Student attempts for my courses with score, pass result and attempt number",
+      "lead": "How students are doing on your quizzes",
+      "empty": "No attempts yet."
+    },
+    {
+      "id": "teach-enrolments",
+      "surface": "teach",
+      "path": "/teach/enrolments",
+      "title": "Enrolments",
+      "kind": "list",
+      "entity": "Enrolment",
+      "about": "Students enrolled in my courses with progress; mark an enrolment completed",
+      "lead": "Who is taking your courses",
+      "empty": "No students have enrolled yet."
+    },
+    {
+      "id": "teach-lesson-progress",
+      "surface": "teach",
+      "path": "/teach/lesson-progress",
+      "title": "Lesson progress",
+      "kind": "list",
+      "entity": "LessonCompletion",
+      "about": "Which lessons each student has marked done, by course and enrolment",
+      "lead": "Lesson completions across your courses",
+      "empty": "No lessons have been marked done yet."
+    },
+    {
+      "id": "teach-inbox",
+      "surface": "teach",
+      "path": "/teach/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Work handed in, flagged if late"
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "school",
+      "path": "/school",
+      "title": "School dashboard",
+      "roles": "SCHOOL_ADMIN|ADMIN",
+      "kind": "dashboard",
+      "about": "Enrolments, courses and people at a glance: sign-ups and new enrolments by week, published courses, completion count and recent enrolments",
+      "custom": true
+    },
+    {
+      "id": "school-courses",
+      "surface": "school",
+      "path": "/school/courses",
+      "title": "Courses",
+      "kind": "list",
+      "entity": "Course",
+      "about": "All courses with teacher and state; publish or archive",
+      "lead": "Every course in the school",
+      "empty": "No courses yet. Teachers create them."
+    },
+    {
+      "id": "school-course",
+      "surface": "school",
+      "path": "/school/courses/[id]",
+      "title": "Course",
+      "kind": "record",
+      "entity": "Course",
+      "about": "One course with its lessons, assignments and enrolments, and publish or archive actions",
+      "lead": "A course and who is in it"
+    },
+    {
+      "id": "school-enrolments",
+      "surface": "school",
+      "path": "/school/enrolments",
+      "title": "Enrolments",
+      "kind": "list",
+      "entity": "Enrolment",
+      "about": "Every enrolment by state, filter by course, withdraw a student",
+      "lead": "Who is enrolled where",
+      "empty": "No enrolments yet. Add a student to a course."
+    },
+    {
+      "id": "school-enrolment-new",
+      "surface": "school",
+      "path": "/school/enrolments/new",
+      "title": "Add student to course",
+      "kind": "form",
+      "entity": "Enrolment",
+      "about": "Pick a student and a published course to enrol them, marked as added by admin",
+      "lead": "Enrol a student yourself"
+    },
+    {
+      "id": "school-enrolment",
+      "surface": "school",
+      "path": "/school/enrolments/[id]",
+      "title": "Enrolment",
+      "kind": "record",
+      "entity": "Enrolment",
+      "about": "One enrolment with progress, state, lessons done and withdraw action",
+      "lead": "Progress and status for one student in one course"
+    },
+    {
+      "id": "school-lesson-progress",
+      "surface": "school",
+      "path": "/school/lesson-progress",
+      "title": "Lesson progress",
+      "kind": "list",
+      "entity": "LessonCompletion",
+      "about": "Lesson completions per course and enrolment",
+      "lead": "Which lessons have been done",
+      "empty": "No lessons have been marked done yet."
+    },
+    {
+      "id": "school-quiz-attempts",
+      "surface": "school",
+      "path": "/school/quiz-attempts",
+      "title": "Quiz attempts",
+      "kind": "list",
+      "entity": "QuizAttempt",
+      "about": "Find a student's quiz attempts and reset them so they can try again",
+      "lead": "Search attempts and give a student a fresh start",
+      "empty": "No quiz attempts yet."
+    },
+    {
+      "id": "school-people",
+      "surface": "school",
+      "path": "/school/people",
+      "title": "Students",
+      "kind": "list",
+      "entity": "Student",
+      "about": "Every registered student with email",
+      "lead": "Everyone who has signed up",
+      "empty": "No students yet. They appear when they sign up."
+    },
+    {
+      "id": "school-certificates",
+      "surface": "school",
+      "path": "/school/certificates",
+      "title": "Certificates",
+      "kind": "list",
+      "entity": "Certificate",
+      "about": "Certificates issued with number, student and date",
+      "lead": "Every certificate issued",
+      "empty": "No certificates issued yet."
+    },
+    {
+      "id": "school-report",
+      "surface": "school",
+      "path": "/school/weekly-summary",
+      "title": "Weekly summary",
+      "roles": "SCHOOL_ADMIN|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly school summary: sign-ups, new enrolments, completion rate per course and late submissions",
+      "custom": true
+    },
+    {
+      "id": "school-inbox",
+      "surface": "school",
+      "path": "/school/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Updates for the school office"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "learn": {
+      "layout": "account",
+      "access": "STUDENT",
+      "basePath": "/learn",
+      "home": "my-learning",
+      "menu": "learn"
+    },
+    "teach": {
+      "layout": "console",
+      "access": "TEACHER|ADMIN",
+      "basePath": "/teach",
+      "home": "teacher-dashboard",
+      "menu": "teach"
+    },
+    "school": {
+      "layout": "console",
+      "access": "SCHOOL_ADMIN|ADMIN",
+      "basePath": "/school",
+      "home": "admin-dashboard",
+      "menu": "school"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Courses",
+        "page": "courses-public"
+      }
+    ],
+    "notifications": {
+      "roles": "STUDENT",
+      "page": "learn-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "School"
+        }
+      ],
+      "byRole": {
+        "STUDENT": [
+          {
+            "label": "My learning",
+            "page": "my-learning",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "My grades",
+            "page": "my-grades",
+            "icon": "Star"
+          },
+          {
+            "label": "My certificates",
+            "page": "my-certificates",
+            "icon": "Award"
+          },
+          {
+            "label": "Profile",
+            "page": "learn-profile",
+            "icon": "Smile"
+          }
+        ],
+        "TEACHER": [
+          {
+            "label": "Marking desk",
+            "page": "teacher-dashboard",
+            "icon": "PenLine"
+          },
+          {
+            "label": "My courses",
+            "page": "teach-courses",
+            "icon": "LibraryBig"
+          },
+          {
+            "label": "Grading",
+            "page": "grading-queue",
+            "icon": "ClipboardCheck"
+          }
+        ],
+        "SCHOOL_ADMIN": [
+          {
+            "label": "School office",
+            "page": "admin-dashboard",
+            "icon": "Building2"
+          },
+          {
+            "label": "Enrolments",
+            "page": "school-enrolments",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "school-report",
+            "icon": "ChartColumn"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "School office",
+            "page": "admin-dashboard",
+            "icon": "Building2"
+          },
+          {
+            "label": "Marking desk",
+            "page": "teacher-dashboard",
+            "icon": "PenLine"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© GradeBook Classroom",
+    "about": "Courses, lessons and marking for one school.",
+    "columns": [
+      {
+        "title": "Learn",
+        "links": [
+          {
+            "label": "Courses",
+            "page": "courses-public"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "learn": [
+      {
+        "label": "Learning",
+        "items": [
+          {
+            "label": "My learning",
+            "page": "my-learning",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Find a course",
+            "page": "find-course",
+            "icon": "Compass"
+          },
+          {
+            "label": "My enrolments",
+            "page": "my-enrolments",
+            "icon": "BookMarked"
+          },
+          {
+            "label": "Assignments",
+            "page": "learn-assignments",
+            "icon": "NotebookPen"
+          }
+        ]
+      },
+      {
+        "label": "Results",
+        "items": [
+          {
+            "label": "My grades",
+            "page": "my-grades",
+            "icon": "Star"
+          },
+          {
+            "label": "Quiz attempts",
+            "page": "my-quiz-attempts",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "My certificates",
+            "page": "my-certificates",
+            "icon": "Award"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "learn-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "learn-profile",
+            "icon": "Smile"
+          }
+        ]
+      }
+    ],
+    "teach": [
+      {
+        "label": "Marking",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "teacher-dashboard",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Grading",
+            "page": "grading-queue",
+            "icon": "ClipboardCheck",
+            "badge": {
+              "entity": "Submission",
+              "states": [
+                "SUBMITTED"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "teach-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "Courses",
+            "page": "teach-courses",
+            "icon": "LibraryBig"
+          },
+          {
+            "label": "Assignments",
+            "page": "teach-assignments",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Quizzes",
+            "page": "teach-quizzes",
+            "icon": "CircleHelp"
+          },
+          {
+            "label": "Quiz questions",
+            "page": "teach-quiz-questions",
+            "icon": "ListOrdered"
+          }
+        ]
+      },
+      {
+        "label": "Students",
+        "items": [
+          {
+            "label": "Enrolments",
+            "page": "teach-enrolments",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Lesson progress",
+            "page": "teach-lesson-progress",
+            "icon": "CheckCheck"
+          },
+          {
+            "label": "Quiz attempts",
+            "page": "teach-quiz-attempts",
+            "icon": "ListChecks"
+          }
+        ]
+      }
+    ],
+    "school": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "admin-dashboard",
+            "icon": "Building2"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "school-report",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "school-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "People & places",
+        "items": [
+          {
+            "label": "Students",
+            "page": "school-people",
+            "icon": "Users"
+          },
+          {
+            "label": "Enrolments",
+            "page": "school-enrolments",
+            "icon": "UsersRound"
+          },
+          {
+            "label": "Courses",
+            "page": "school-courses",
+            "icon": "LibraryBig"
+          }
+        ]
+      },
+      {
+        "label": "Progress",
+        "items": [
+          {
+            "label": "Lesson progress",
+            "page": "school-lesson-progress",
+            "icon": "CheckCheck"
+          },
+          {
+            "label": "Quiz attempts",
+            "page": "school-quiz-attempts",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Certificates",
+            "page": "school-certificates",
+            "icon": "Award"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Student": {
+        "name": "Student",
+        "plural": "Students",
+        "icon": "Users"
+      },
+      "Course": {
+        "name": "Course",
+        "plural": "Courses",
+        "icon": "LibraryBig"
+      },
+      "Lesson": {
+        "name": "Lesson",
+        "plural": "Lessons",
+        "icon": "BookOpen"
+      },
+      "Assignment": {
+        "name": "Assignment",
+        "plural": "Assignments",
+        "icon": "NotebookPen"
+      },
+      "Enrolment": {
+        "name": "Enrolment",
+        "plural": "Enrolments",
+        "icon": "BookMarked"
+      },
+      "LessonCompletion": {
+        "name": "Lesson done",
+        "plural": "Lessons done",
+        "icon": "CheckCheck"
+      },
+      "Submission": {
+        "name": "Submission",
+        "plural": "Submissions",
+        "icon": "FileCheck"
+      },
+      "Quiz": {
+        "name": "Quiz",
+        "plural": "Quizzes",
+        "icon": "CircleHelp"
+      },
+      "QuizQuestion": {
+        "name": "Quiz question",
+        "plural": "Quiz questions",
+        "icon": "ListOrdered"
+      },
+      "QuizAttempt": {
+        "name": "Quiz attempt",
+        "plural": "Quiz attempts",
+        "icon": "ListChecks"
+      },
+      "Certificate": {
+        "name": "Certificate",
+        "plural": "Certificates",
+        "icon": "Award"
+      }
+    },
+    "states": {
+      "courseFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "Rocket"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "neutral",
+          "icon": "Archive"
+        }
+      },
+      "enrolmentFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "info",
+          "icon": "BookOpen"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "PartyPopper"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "muted",
+          "icon": "LogOut"
+        }
+      },
+      "submissionFlow": {
+        "SUBMITTED": {
+          "text": "Handed in",
+          "tone": "warning",
+          "customerText": "Waiting for your teacher",
+          "icon": "Inbox"
+        },
+        "GRADED": {
+          "text": "Graded",
+          "tone": "success",
+          "customerText": "Marked",
+          "icon": "BadgeCheck"
+        },
+        "RETURNED": {
+          "text": "Returned for revision",
+          "tone": "danger",
+          "customerText": "Needs another go",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "enums": {
+      "Course.level": {
+        "BEGINNER": {
+          "text": "Beginner",
+          "icon": "Sprout"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate",
+          "icon": "Mountain"
+        },
+        "ADVANCED": {
+          "text": "Advanced",
+          "icon": "Rocket"
+        }
+      }
+    },
+    "bands": {
+      "Enrolment.progressPercent": [
+        {
+          "lt": 1,
+          "text": "Not started",
+          "tone": "muted"
+        },
+        {
+          "lt": 100,
+          "text": "In progress",
+          "tone": "info"
+        },
+        {
+          "text": "Done",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Enrolment.progressPercent": "Progress %",
+      "Submission.isLate": "Handed in late",
+      "QuizAttempt.scorePercent": "Score %",
+      "Quiz.passMarkPercent": "Pass mark %",
+      "Lesson.position": "Order in course"
+    },
+    "formats": {
+      "Course.coverImage": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Enrolment.student": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "STUDENT": "my-learning",
+      "TEACHER": "teacher-dashboard",
+      "SCHOOL_ADMIN": "admin-dashboard",
+      "ADMIN": "admin-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Student": {
+      "api": {
+        "list": "TEACHER|SCHOOL_ADMIN|ADMIN",
+        "detail": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "update": "STUDENT|SCHOOL_ADMIN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email"
+        ],
+        "form": [
+          "fullName",
+          "email"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Course": {
+      "api": {
+        "list": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "detail": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "create": "TEACHER|ADMIN",
+        "update": "TEACHER|SCHOOL_ADMIN|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "level",
+          "teacher",
+          "lessonCount",
+          "state"
+        ],
+        "form": [
+          "title",
+          "summary",
+          "level",
+          "coverImage",
+          "teacher"
+        ],
+        "search": [
+          "title",
+          "summary",
+          "code"
+        ],
+        "public": [
+          "code",
+          "title",
+          "summary",
+          "level",
+          "coverImage",
+          "lessonCount"
+        ],
+        "filters": {
+          "levels": {
+            "field": "level",
+            "op": "in"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "PUBLISHED"
+        ]
+      },
+      "detail": {
+        "include": {
+          "lessons": [
+            "position",
+            "title"
+          ],
+          "assignments": [
+            "title",
+            "dueDate",
+            "maxScore"
+          ]
+        }
+      }
+    },
+    "Lesson": {
+      "api": {
+        "list": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "detail": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "create": "TEACHER|ADMIN",
+        "update": "TEACHER|ADMIN",
+        "delete": "TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "course",
+          "position",
+          "title"
+        ],
+        "form": [
+          "course",
+          "title",
+          "content",
+          "position",
+          "videoUrl"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "Assignment": {
+      "api": {
+        "list": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "detail": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "create": "TEACHER|ADMIN",
+        "update": "TEACHER|ADMIN",
+        "delete": "TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "course",
+          "dueDate",
+          "maxScore"
+        ],
+        "form": [
+          "course",
+          "title",
+          "instructions",
+          "dueDate",
+          "maxScore"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "dueDate"
+      }
+    },
+    "Enrolment": {
+      "api": {
+        "list": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "detail": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "create": "STUDENT|SCHOOL_ADMIN|ADMIN",
+        "update": "SCHOOL_ADMIN|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "student",
+          "course",
+          "progressPercent",
+          "enrolledOn",
+          "state"
+        ],
+        "form": [
+          "student",
+          "course",
+          "addedByAdmin"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "enrolledOn"
+      }
+    },
+    "LessonCompletion": {
+      "api": {
+        "list": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "detail": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "enrolment",
+          "lesson",
+          "completedAt"
+        ],
+        "dateField": "completedAt"
+      }
+    },
+    "Submission": {
+      "api": {
+        "list": "STUDENT|TEACHER|ADMIN",
+        "detail": "STUDENT|TEACHER|ADMIN",
+        "create": "STUDENT",
+        "update": "TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "assignment",
+          "enrolment",
+          "submittedAt",
+          "isLate",
+          "score",
+          "state"
+        ],
+        "form": [
+          "assignment",
+          "enrolment",
+          "answerText"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "submittedAt",
+        "filters": {
+          "late": {
+            "field": "isLate",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "Quiz": {
+      "api": {
+        "list": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "detail": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "create": "TEACHER|ADMIN",
+        "update": "TEACHER|ADMIN",
+        "delete": "TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "course",
+          "passMarkPercent"
+        ],
+        "form": [
+          "course",
+          "title",
+          "passMarkPercent",
+          "instructions"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "QuizQuestion": {
+      "api": {
+        "list": "STUDENT|TEACHER|ADMIN",
+        "detail": "STUDENT|TEACHER|ADMIN",
+        "create": "TEACHER|ADMIN",
+        "update": "TEACHER|ADMIN",
+        "delete": "TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "quiz",
+          "position",
+          "prompt",
+          "correctOption"
+        ],
+        "form": [
+          "quiz",
+          "position",
+          "prompt",
+          "optionA",
+          "optionB",
+          "optionC",
+          "optionD",
+          "correctOption"
+        ],
+        "search": [
+          "prompt"
+        ]
+      }
+    },
+    "QuizAttempt": {
+      "api": {
+        "list": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "detail": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "create": "STUDENT",
+        "update": "SCHOOL_ADMIN|TEACHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "quiz",
+          "enrolment",
+          "attemptNumber",
+          "scorePercent",
+          "passed",
+          "takenAt"
+        ],
+        "form": [
+          "quiz",
+          "enrolment",
+          "answers"
+        ],
+        "dateField": "takenAt"
+      }
+    },
+    "Certificate": {
+      "api": {
+        "list": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN",
+        "detail": "STUDENT|TEACHER|SCHOOL_ADMIN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "certificateNumber",
+          "enrolment",
+          "issuedOn",
+          "pdfFile"
+        ],
+        "search": [
+          "certificateNumber"
+        ],
+        "dateField": "issuedOn"
+      }
+    }
+  }
+}

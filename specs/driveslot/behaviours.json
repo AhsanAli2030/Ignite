@@ -1,0 +1,186 @@
+{
+  "rules": [
+    {"id": "R1", "text": "A booking needs a pickup and a drop-off, each chosen on the map so it has a latitude and longitude.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R2", "text": "A booking must start at least 2 hours from now.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R3", "text": "A booking is for a whole number of hours, between 2 and 12 hours inclusive.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R4", "text": "A customer can only reserve a vehicle class that is on sale.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R5", "text": "When passengers are given, there must be at least 1 and no more than the seats of the vehicle class.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R6", "text": "The price is the vehicle class's hourly rate times the hours booked, plus the class's booking fee; it is shown before booking, worked out by the app, and fixed when booked.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R7", "text": "A booking ends when its hours run out: the end is the start plus the hours booked.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R8", "text": "A new booking belongs to the customer who made it, starts as needing a driver, and has no driver until the dispatcher assigns one.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R9", "text": "Only the dispatcher assigns, changes or takes off a booking's driver.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R10", "text": "A booking can only be given to a driver of the booking's vehicle class.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R11", "text": "A booking can only be given to a driver who is taking bookings.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R12", "text": "A driver can't be given two bookings that overlap in time; only bookings that are assigned or on the trip hold a driver's time, and a booking that starts exactly when another ends does not overlap it.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R13", "text": "A driver can't be given a booking that overlaps their time off; a booking that starts exactly when the time off ends, or ends exactly when it starts, does not overlap it.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R14", "text": "A customer sees only their own bookings.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R15", "text": "A driver sees only the bookings assigned to them.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R16", "text": "The dispatcher sees every booking.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R17", "text": "A booking can only be cancelled while it needs a driver or has a driver assigned, never once the trip has started.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R18", "text": "A customer can cancel only their own bookings, the dispatcher can cancel any booking, and a driver can't cancel a booking.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R19", "text": "Cancelling less than 24 hours before the start costs half the price, with any half penny dropped, recorded on the booking with no money taken; cancelling 24 hours or more before the start is free.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R20", "text": "A driver can start a trip no earlier than 30 minutes before its start time.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R21", "text": "Only the driver assigned to a booking can start or complete its trip.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R22", "text": "A driver can only complete a trip they have started.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R23", "text": "When a trip completes, the driver's share is 80% of the price, recorded on the booking and added to the driver's earnings, and the driver's trip count goes up by 1.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R24", "text": "The customer and the driver are told in the app when a driver is assigned.", "kind": "automation", "mechanism": "capability"},
+    {"id": "R25", "text": "The dispatcher and the booking's driver, if it has one, are told in the app when a booking is cancelled.", "kind": "automation", "mechanism": "capability"},
+    {"id": "R26", "text": "A driver adds time off only for themselves.", "kind": "permission", "mechanism": "workflow"},
+    {"id": "R27", "text": "Time off must end after it starts.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R28", "text": "A driver can add time off over a booking they already have; the booking stays assigned and the dispatcher's calendar flags the overlap.", "kind": "automation", "mechanism": "workflow"},
+    {"id": "R29", "text": "Only the dispatcher changes vehicle classes and their prices, and whether a driver is taking bookings.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R30", "text": "The daily report shows the bookings made on each day, counted on the London day they were made, and the price of completed bookings, counted on the London day they start; cancellation fees are not revenue.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R31", "text": "The driver hours report adds up, for each driver, the hours of their assigned, on-the-trip and completed bookings that start this week, Monday to Sunday London time.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R32", "text": "Only the dispatcher sees the reports.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R33", "text": "A driver's free time is all the time not covered by a booking that is assigned or on the trip, or by their time off.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R34", "text": "Anyone can see the vehicle classes on sale with their hourly prices without signing in, but only a signed-in customer can reserve.", "kind": "permission", "mechanism": "capability"},
+    {"id": "R35", "text": "A completed or cancelled booking can't change status again.", "kind": "validation", "mechanism": "workflow"},
+    {"id": "R36", "text": "On the dispatcher's bookings list and calendar, bookings that still need a driver come first.", "kind": "computation", "mechanism": "workflow"},
+    {"id": "R37", "text": "A vehicle class's hourly rate and booking fee can't be negative, and it must have at least 1 seat.", "kind": "validation", "mechanism": "workflow"}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Booking price", "formula": "hourlyRate * hours + bookingFee", "examples": [
+      {"given": {"hourlyRate": 4500, "hours": 3, "bookingFee": 1500}, "expect": 15000},
+      {"given": {"hourlyRate": 3000, "hours": 2, "bookingFee": 1000}, "expect": 7000},
+      {"given": {"hourlyRate": 4500, "hours": 12, "bookingFee": 1500}, "expect": 55500},
+      {"given": {"hourlyRate": 3000, "hours": 2, "bookingFee": 0}, "expect": 6000}
+    ]},
+    {"id": "K2", "name": "Booking end, in minutes", "formula": "startsAtMinutes + hours * 60", "examples": [
+      {"given": {"startsAtMinutes": 540, "hours": 3}, "expect": 720},
+      {"given": {"startsAtMinutes": 540, "hours": 2}, "expect": 660},
+      {"given": {"startsAtMinutes": 1380, "hours": 12}, "expect": 2100}
+    ]},
+    {"id": "K3", "name": "Cancellation fee", "formula": "floor(price * min(1, ceil(max(0, 1440 - minutesBeforeStart))) / 2)", "examples": [
+      {"given": {"price": 15000, "minutesBeforeStart": 1439}, "expect": 7500},
+      {"given": {"price": 15000, "minutesBeforeStart": 1440}, "expect": 0},
+      {"given": {"price": 15000, "minutesBeforeStart": 4320}, "expect": 0},
+      {"given": {"price": 15001, "minutesBeforeStart": 60}, "expect": 7500}
+    ]},
+    {"id": "K4", "name": "Driver's share", "formula": "round(price * 80 / 100)", "examples": [
+      {"given": {"price": 15000}, "expect": 12000},
+      {"given": {"price": 7000}, "expect": 5600},
+      {"given": {"price": 15001}, "expect": 12001}
+    ]},
+    {"id": "K5", "name": "Driver's earnings after a trip", "formula": "earned + driverShare", "examples": [
+      {"given": {"earned": 0, "driverShare": 12000}, "expect": 12000},
+      {"given": {"earned": 50000, "driverShare": 12000}, "expect": 62000}
+    ]},
+    {"id": "K6", "name": "Driver's trips after a trip", "formula": "tripsDone + 1", "examples": [
+      {"given": {"tripsDone": 0}, "expect": 1},
+      {"given": {"tripsDone": 12}, "expect": 13}
+    ]},
+    {"id": "K7", "name": "Revenue for a day, adding one completed booking", "formula": "revenueSoFar + price", "examples": [
+      {"given": {"revenueSoFar": 0, "price": 15000}, "expect": 15000},
+      {"given": {"revenueSoFar": 15000, "price": 7000}, "expect": 22000}
+    ]},
+    {"id": "K8", "name": "Driver hours this week, adding one booking", "formula": "hoursSoFar + hours", "examples": [
+      {"given": {"hoursSoFar": 0, "hours": 3}, "expect": 3},
+      {"given": {"hoursSoFar": 3, "hours": 2}, "expect": 5}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "customer",
+      "title": "Reserve a car",
+      "steps": ["Opens Reserve a car", "Picks the pickup and the drop-off on the map", "Chooses the day, start time, hours and vehicle class", "Sees the price", "Books", "Finds the booking in My bookings, needing a driver"],
+      "cases": ["C1", "C2", "C12"]
+    },
+    {"id": "J2", "role": "customer", "title": "Cancel a booking", "steps": ["Opens My bookings", "Opens the booking", "Cancels it", "Sees the booking cancelled with any cancellation fee"], "cases": [
+      "C33",
+      "C34"
+    ]},
+    {
+      "id": "J3",
+      "role": "driver",
+      "title": "Drive a booking",
+      "steps": ["Opens My schedule", "Opens the next booking", "Starts the trip when it is due", "Completes the trip", "Sees their trips and earnings go up"],
+      "cases": ["C40", "C44"]
+    },
+    {"id": "J4", "role": "driver", "title": "Ask for time off", "steps": ["Opens Time off", "Enters when they are away and why", "Sees it in the list and on My schedule"], "cases": [
+      "C48",
+      "C51"
+    ]},
+    {
+      "id": "J5",
+      "role": "admin",
+      "title": "Give a booking a driver",
+      "steps": ["Opens the Calendar", "Sees bookings with no driver on top and each driver's free time", "Opens a booking", "Assigns a free driver of its vehicle class", "Sees the booking on that driver's row"],
+      "cases": ["C16", "C21", "C27", "C60"]
+    },
+    {"id": "J6", "role": "admin", "title": "Set prices", "steps": ["Opens Vehicle classes", "Changes a class's hourly rate or booking fee", "Saves it"], "cases": [
+      "C13",
+      "C52"
+    ]},
+    {"id": "J7", "role": "admin", "title": "Check the numbers", "steps": ["Opens Reports", "Reads bookings and revenue by day", "Reads hours booked for each driver this week"], "cases": [
+      "C55",
+      "C56"
+    ]}
+  ],
+  "cases": [
+    {"id": "C1", "title": "Maya, signed in, picks a pickup and drop-off on the map and books Standard (3000 an hour, 1000 booking fee, on sale) for 2 hours, starting 2 hours and 5 minutes from now", "rules": ["R1", "R2", "R3", "R6", "R7", "R8"], "kind": "edge", "expect": "The booking is saved for Maya with status Needs a driver, no driver, price 7000, and an end 2 hours after its start"},
+    {"id": "C2", "title": "Maya books Executive (4500 an hour, 1500 booking fee, on sale) for 12 hours starting tomorrow at 09:00", "rules": ["R3", "R6", "R7"], "kind": "edge", "expect": "The booking is saved with price 55500, ending tomorrow at 21:00"},
+    {"id": "C3", "title": "Maya tries to book for 1 hour", "rules": ["R3"], "kind": "refusal", "expect": "The booking is refused and none is saved"},
+    {"id": "C4", "title": "Maya tries to book for 13 hours", "rules": ["R3"], "kind": "refusal", "expect": "The booking is refused and none is saved"},
+    {"id": "C5", "title": "Maya tries to book for 2.5 hours", "rules": ["R3"], "kind": "refusal", "expect": "The booking is refused and none is saved"},
+    {"id": "C6", "title": "Maya tries to book with a drop-off chosen but no pickup chosen on the map", "rules": ["R1"], "kind": "refusal", "expect": "The booking is refused and none is saved"},
+    {"id": "C7", "title": "Maya tries to book with a pickup chosen but no drop-off chosen on the map", "rules": ["R1"], "kind": "refusal", "expect": "The booking is refused and none is saved"},
+    {"id": "C8", "title": "Maya tries to book a start 1 hour and 55 minutes from now", "rules": ["R2"], "kind": "refusal", "expect": "The booking is refused and none is saved"},
+    {"id": "C9", "title": "Maya tries to book the Minibus class, which is not on sale", "rules": ["R4"], "kind": "refusal", "expect": "The booking is refused and none is saved"},
+    {"id": "C10", "title": "Maya tries to book Executive, which has 4 seats, for 5 passengers", "rules": ["R5"], "kind": "refusal", "expect": "The booking is refused and none is saved"},
+    {"id": "C11", "title": "Maya books Executive, which has 4 seats, for 4 passengers", "rules": ["R5"], "kind": "edge", "expect": "The booking is saved with 4 passengers"},
+    {"id": "C12", "title": "Maya chooses Executive (4500 an hour, 1500 booking fee) for 3 hours and has not booked yet", "rules": ["R6"], "kind": "happy", "expect": "She sees a price of 15000 and no booking exists yet"},
+    {"id": "C13", "title": "Maya has an Executive booking for 3 hours at price 15000; the dispatcher changes Executive's hourly rate from 4500 to 5000, then Maya books Executive (1500 booking fee) for 3 hours again", "rules": ["R6", "R29"], "kind": "edge", "expect": "The first booking is still 15000 and the new booking is 16500"},
+    {"id": "C14", "title": "Maya books 3 hours starting tomorrow at 23:00", "rules": ["R7"], "kind": "edge", "expect": "The booking ends the day after tomorrow at 02:00"},
+    {"id": "C15", "title": "Maya's booking of Executive (4500 an hour, 1500 booking fee) for 3 hours is sent with a price of 100 and Daniel as driver", "rules": ["R6", "R8"], "kind": "refusal", "expect": "The price of 100 and the choice of driver do not take effect: if the booking is saved its price is 15000, it has no driver and its status is Needs a driver"},
+    {"id": "C16", "title": "Maya has an Executive booking needing a driver; Daniel drives Executive, is taking bookings and is free; Priya assigns Daniel", "rules": ["R9", "R10", "R11", "R24"], "kind": "happy", "expect": "The booking has status Driver assigned with Daniel as driver, and Maya and Daniel each have a message in the app saying so"},
+    {"id": "C17", "title": "Maya has a booking needing a driver and tries to assign Daniel herself", "rules": ["R9"], "kind": "refusal", "expect": "It is refused; the booking still needs a driver"},
+    {"id": "C18", "title": "A booking needs a driver and Daniel tries to assign himself", "rules": ["R9"], "kind": "refusal", "expect": "It is refused; the booking still needs a driver"},
+    {"id": "C19", "title": "An Executive booking needs a driver; Tom drives Standard; Priya tries to assign Tom", "rules": ["R10"], "kind": "refusal", "expect": "It is refused; the booking still needs a driver"},
+    {"id": "C20", "title": "An Executive booking needs a driver; Aisha drives Executive but is not taking bookings; Priya tries to assign Aisha", "rules": ["R11"], "kind": "refusal", "expect": "It is refused; the booking still needs a driver"},
+    {"id": "C21", "title": "Daniel is assigned a booking tomorrow 10:00 to 13:00; Priya tries to assign him another Executive booking tomorrow 12:00 to 14:00", "rules": ["R12"], "kind": "refusal", "expect": "It is refused; the second booking still needs a driver"},
+    {"id": "C22", "title": "Daniel is assigned a booking tomorrow 10:00 to 13:00; Priya assigns him another Executive booking tomorrow 13:00 to 15:00", "rules": ["R12"], "kind": "edge", "expect": "The second booking has status Driver assigned with Daniel as driver"},
+    {"id": "C23", "title": "Daniel's booking tomorrow 10:00 to 13:00 has been cancelled; Priya assigns him another Executive booking tomorrow 11:00 to 14:00", "rules": ["R12"], "kind": "edge", "expect": "The second booking has status Driver assigned with Daniel as driver"},
+    {"id": "C24", "title": "Daniel is assigned Maya's booking tomorrow 10:00 to 13:00; Aisha drives Executive, is taking bookings and is free; Priya assigns Aisha to that booking", "rules": ["R9", "R12", "R24"], "kind": "happy", "expect": "The booking stays Driver assigned with Aisha as driver, and Maya and Aisha each have a message in the app saying so; Daniel is free 10:00 to 13:00 again"},
+    {"id": "C25", "title": "Daniel is assigned booking A tomorrow 10:00 to 13:00; Aisha is assigned booking B tomorrow 11:00 to 12:00; Priya tries to assign Aisha to booking A", "rules": ["R12"], "kind": "refusal", "expect": "It is refused; booking A still has Daniel as driver"},
+    {"id": "C26", "title": "Daniel is assigned a booking and Priya takes the driver off", "rules": ["R9"], "kind": "happy", "expect": "The booking has status Needs a driver and no driver"},
+    {"id": "C27", "title": "Daniel has time off tomorrow 09:00 to 12:00; Priya tries to assign him an Executive booking tomorrow 11:00 to 13:00", "rules": ["R13"], "kind": "refusal", "expect": "It is refused; the booking still needs a driver"},
+    {"id": "C28", "title": "Daniel has time off tomorrow 09:00 to 12:00; Priya assigns him an Executive booking tomorrow 12:00 to 14:00", "rules": ["R13"], "kind": "edge", "expect": "The booking has status Driver assigned with Daniel as driver"},
+    {"id": "C29", "title": "Maya has 2 bookings and Sam has 1; Maya opens My bookings, then tries to open Sam's booking", "rules": ["R14"], "kind": "refusal", "expect": "She sees exactly her 2 bookings and is refused Sam's booking"},
+    {"id": "C30", "title": "Daniel is assigned 2 bookings, Aisha is assigned 1, and 1 booking needs a driver; Daniel opens his schedule, then tries to open Aisha's booking and the booking needing a driver", "rules": ["R15"], "kind": "refusal", "expect": "He sees exactly his 2 bookings and is refused the other two"},
+    {"id": "C31", "title": "There are 4 bookings across customers and drivers, 1 of them needing a driver; Priya opens Bookings", "rules": ["R16"], "kind": "happy", "expect": "She sees all 4 bookings"},
+    {"id": "C32", "title": "Maya cancels a booking needing a driver, more than 24 hours away", "rules": ["R17"], "kind": "happy", "expect": "The booking has status Cancelled"},
+    {"id": "C33", "title": "Maya cancels her assigned booking at price 15000 starting 24 hours and 5 minutes from now", "rules": ["R17", "R18", "R19"], "kind": "edge", "expect": "The booking has status Cancelled with a cancellation fee of 0"},
+    {"id": "C34", "title": "Maya cancels her booking at price 15000 starting 23 hours and 55 minutes from now", "rules": ["R19"], "kind": "edge", "expect": "The booking has status Cancelled with a cancellation fee of 7500"},
+    {"id": "C35", "title": "Maya cancels her booking at price 15001 starting 3 hours from now", "rules": ["R19"], "kind": "edge", "expect": "The cancellation fee is 7500"},
+    {"id": "C36", "title": "Priya cancels Maya's booking at price 7000 starting 5 hours from now", "rules": ["R18", "R19"], "kind": "happy", "expect": "The booking has status Cancelled with a cancellation fee of 3500"},
+    {"id": "C37", "title": "Maya's booking is On the trip and she tries to cancel it", "rules": ["R17"], "kind": "refusal", "expect": "It is refused; the booking stays On the trip with no cancellation fee"},
+    {"id": "C38", "title": "Sam has a booking needing a driver and Maya tries to cancel it", "rules": ["R18"], "kind": "refusal", "expect": "It is refused; the booking is unchanged"},
+    {"id": "C39", "title": "Daniel is assigned a booking and tries to cancel it", "rules": ["R18"], "kind": "refusal", "expect": "It is refused; the booking stays Driver assigned"},
+    {"id": "C40", "title": "Daniel is assigned a booking starting 25 minutes from now and starts the trip", "rules": ["R20", "R21"], "kind": "happy", "expect": "The booking has status On the trip"},
+    {"id": "C41", "title": "Daniel is assigned a booking starting 35 minutes from now and tries to start the trip", "rules": ["R20"], "kind": "refusal", "expect": "It is refused; the booking stays Driver assigned"},
+    {"id": "C42", "title": "Daniel is assigned a booking starting 10 minutes from now and Aisha tries to start the trip", "rules": ["R21"], "kind": "refusal", "expect": "It is refused; the booking stays Driver assigned"},
+    {"id": "C43", "title": "Daniel, with 12 trips and 50000 earned, tries to complete an assigned booking he has not started", "rules": ["R22"], "kind": "refusal", "expect": "It is refused; the booking stays Driver assigned and he still has 12 trips and 50000 earned"},
+    {"id": "C44", "title": "Daniel, with 12 trips and 50000 earned, completes his booking at price 15000 that is On the trip", "rules": ["R21", "R22", "R23"], "kind": "happy", "expect": "The booking has status Completed with a driver's share of 12000; Daniel has 13 trips and has earned 62000"},
+    {"id": "C45", "title": "Daniel's booking is On the trip and Aisha tries to complete it", "rules": ["R21"], "kind": "refusal", "expect": "It is refused; the booking stays On the trip"},
+    {"id": "C46", "title": "Daniel is assigned Maya's booking and Maya cancels it", "rules": ["R25"], "kind": "happy", "expect": "The dispatcher and Daniel each have a message in the app about the cancellation"},
+    {"id": "C47", "title": "Maya cancels her booking that has no driver yet", "rules": ["R25"], "kind": "edge", "expect": "The dispatcher has a message in the app about the cancellation and no driver gets one"},
+    {"id": "C48", "title": "Daniel adds time off from tomorrow 09:00 to tomorrow 17:00 with the reason Dentist", "rules": ["R26", "R27"], "kind": "happy", "expect": "The time off is saved for Daniel and shows in his list"},
+    {"id": "C49", "title": "Daniel tries to add time off for Aisha", "rules": ["R26"], "kind": "refusal", "expect": "It is refused; Aisha has no new time off"},
+    {"id": "C50", "title": "Daniel tries to add time off from tomorrow 17:00 until tomorrow 09:00", "rules": ["R27"], "kind": "refusal", "expect": "It is refused and none is saved"},
+    {"id": "C51", "title": "Daniel is assigned a booking tomorrow 10:00 to 13:00, adds time off tomorrow 12:00 to 15:00, then Priya opens the Calendar", "rules": ["R28"], "kind": "edge", "expect": "The time off is saved, the booking stays Driver assigned with Daniel, and the calendar flags the overlap on Daniel's row"},
+    {"id": "C52", "title": "Priya sets Standard's hourly rate to 3500", "rules": ["R29"], "kind": "happy", "expect": "Standard's hourly rate is 3500"},
+    {"id": "C53", "title": "Standard's hourly rate is 3000; Maya and then Daniel try to change it to 100", "rules": ["R29"], "kind": "refusal", "expect": "Both are refused; the hourly rate is still 3000"},
+    {"id": "C54", "title": "Daniel is taking bookings and tries to turn that off himself", "rules": ["R29"], "kind": "refusal", "expect": "It is refused; Daniel is still taking bookings"},
+    {"id": "C55", "title": "On Monday 16 November 3 bookings were made, all starting Wednesday 18 November: one completed at 15000, one completed at 7000, and one cancelled with a fee of 7500; Priya opens Reports", "rules": ["R30"], "kind": "happy", "expect": "Monday 16 November shows 3 bookings made and 0 revenue; Wednesday 18 November shows 0 bookings made and 22000 revenue"},
+    {"id": "C56", "title": "Daniel has this week a completed 3-hour booking, an assigned 2-hour booking and a cancelled 4-hour booking, and next week an assigned 5-hour booking; Priya opens Reports", "rules": ["R31"], "kind": "happy", "expect": "Daniel shows 5 hours booked this week"},
+    {"id": "C57", "title": "Maya and then Daniel try to open Reports", "rules": ["R32"], "kind": "refusal", "expect": "Both are refused and see no figures"},
+    {"id": "C58", "title": "Daniel has tomorrow an assigned booking 10:00 to 13:00, time off 15:00 to 16:00 and a cancelled booking 17:00 to 19:00; Daniel opens My schedule for tomorrow and Priya opens the Calendar for tomorrow", "rules": ["R33"], "kind": "happy", "expect": "Both show him free before 10:00, from 13:00 to 15:00, and from 16:00 onwards"},
+    {"id": "C59", "title": "Standard and Executive are on sale and Minibus is not; a visitor who is not signed in opens the home page, then tries to make a booking", "rules": ["R34"], "kind": "refusal", "expect": "The home page shows Standard and Executive with their hourly rates and not Minibus; the booking is refused and none is saved"},
+    {"id": "C60", "title": "There is an assigned booking starting tomorrow and a booking needing a driver starting next week; Priya opens Bookings and the Calendar", "rules": ["R36"], "kind": "happy", "expect": "The booking needing a driver is listed first in Bookings and sits above the driver rows on the Calendar"},
+    {"id": "C61", "title": "Maya's booking is Completed and Priya tries to cancel it", "rules": ["R35"], "kind": "refusal", "expect": "It is refused; the booking stays Completed"},
+    {"id": "C62", "title": "Maya's booking is Cancelled and Priya tries to assign Daniel", "rules": ["R35"], "kind": "refusal", "expect": "It is refused; the booking stays Cancelled with no new driver"},
+    {"id": "C63", "title": "Standard's booking fee is 1000 and Priya tries to set it to -100", "rules": ["R37"], "kind": "refusal", "expect": "It is refused; the booking fee is still 1000"},
+    {"id": "C64", "title": "Standard has 4 seats and Priya tries to set its seats to 0", "rules": ["R37"], "kind": "refusal", "expect": "It is refused; Standard still has 4 seats"}
+  ]
+}

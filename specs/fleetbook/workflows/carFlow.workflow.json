@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "carFlow", "label": "Car", "subject": "Car", "initial": "AVAILABLE", "states": ["AVAILABLE", "IN_MAINTENANCE", "RETIRED"], "final": ["RETIRED"], "transitions": [
+  {"action": "startMaintenance", "label": "Mark in maintenance", "from": "AVAILABLE", "to": "IN_MAINTENANCE", "roles": "COUNTER_STAFF|OWNER", "pre": {"requireNote": "Why is the car going into maintenance?"}, "implements": ["R20", "R19"]},
+  {"action": "endMaintenance", "label": "Back in service", "from": "IN_MAINTENANCE", "to": "AVAILABLE", "roles": "COUNTER_STAFF|OWNER", "implements": ["R19"]},
+  {"action": "retireCar", "label": "Retire car", "from": ["AVAILABLE", "IN_MAINTENANCE"], "to": "RETIRED", "roles": "OWNER", "pre": {"requireNote": "Why is the car being retired?"}, "effects": [{"set": {"active": false}}], "ui": {"confirm": "Retire this car for good?", "danger": true}, "implements": ["R20", "R13"]}
+]}

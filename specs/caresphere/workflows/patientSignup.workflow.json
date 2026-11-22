@@ -1,0 +1,13 @@
+{
+  "kind": "registration",
+  "name": "patientSignup",
+  "role": "PATIENT",
+  "principal": "Patient",
+  "userField": "user",
+  "email": "loginEmail",
+  "password": {"minLength": 8},
+  "fields": {"fullName": {"required": true, "max": 120}, "phone": {"required": true}, "dateOfBirth": {"required": true}, "address": {"required": true}, "latitude": {}, "longitude": {}},
+  "after": [
+    {"notify": {"to": "$user.id", "title": "Welcome to CareSphere, {$principal.fullName}", "link": "myAppointments"}}
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "kind": "stateMachine",
+  "name": "bookingFlow",
+  "subject": "Booking",
+  "initial": "CONFIRMED",
+  "states": ["CONFIRMED", "CHECKED_IN", "FLOWN", "CANCELLED"],
+  "final": ["FLOWN", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "checkIn",
+      "label": "Check in",
+      "from": ["CONFIRMED"],
+      "to": "CHECKED_IN",
+      "roles": "TRAVELLER|CHECK_IN_AGENT",
+      "pre": {"where": [
+        {"test": {"$row.flight.departureTime": {"gt": "$now", "lte": {"shift": ["$now", "P1D"]}}}, "message": "Check-in opens 24 hours before departure and closes at departure."}
+      ]},
+      "effects": [{"update": "Passenger", "where": {"booking": "$row.id"}, "set": {"checkedInAt": "$now"}}],
+      "ui": {"successToast": "Checked in."}
+    },
+    {"action": "markFlown", "label": "Mark as flown", "from": ["CHECKED_IN"], "to": "FLOWN", "roles": "CHECK_IN_AGENT|OPERATIONS_MANAGER"},
+    {
+      "action": "cancel",
+      "label": "Cancel booking",
+      "from": ["CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "TRAVELLER|RESERVATIONS_AGENT|OPERATIONS_MANAGER",
+      "pre": {"requireNote": "Why are you cancelling?", "where": [
+        {"test": {"$row.flight.departureTime": {"gt": {"shift": ["$now", "P1D"]}}}, "message": "Bookings cannot be cancelled within 24 hours of departure."}
+      ]},
+      "effects": [{"use": "releaseAndRefund"}],
+      "ui": {"confirm": "Cancel this booking? The full fare will be refunded.", "successToast": "Booking cancelled and refunded.", "danger": true}
+    },
+    {"action": "cancelByFlight", "label": "Cancel (flight cancelled)", "from": ["CONFIRMED", "CHECKED_IN"], "to": "CANCELLED", "roles": "OPERATIONS_MANAGER|system", "effects": [{"use": "releaseAndRefund"}], "ui": {"danger": true}}
+  ],
+  "fragments": {"releaseAndRefund": [
+    {"set": {"cancelledAt": "$now"}},
+    {"update": "Passenger", "where": {"booking": "$row.id"}, "set": {"seat": null}},
+    {"transition": {"workflow": "paymentFlow", "action": "refund", "targets": "$row.payments", "when": ["PAID"]}}
+  ]}
+}

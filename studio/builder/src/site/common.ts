@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan } from 'studio-shared';
+import { STYLES, isPremiumStyles, stylesOf, siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema, siteReferenceSchema, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference } from 'studio-shared';
 import { z } from 'zod';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -20,9 +20,35 @@ export function need(name: string): string {
   return v;
 }
 
-export const specDir = (slug: string) => path.join(ROOT, 'site-specs', slug);
+/** A site's own folder in site-specs/: its plan, look, design and uploads. */
+export const realSpecDir = (slug: string) => path.join(ROOT, 'site-specs', slug);
+/**
+ * Where a runner reads and writes a site's plan, look and design: its folder in site-specs/, or, for a design made in
+ * the background (a LOOK job, `STUDIO_SITE_SPEC_ROOT` = that job's prep folder), a folder of its own, so nothing it
+ * writes reaches the project until a run applies it. Read on every call: a runner may set it before its first use.
+ */
+export const specDir = (slug: string) => (process.env.STUDIO_SITE_SPEC_ROOT ? path.join(process.env.STUDIO_SITE_SPEC_ROOT, slug) : realSpecDir(slug));
+/** Whether `dir` is this site's own (its real folder, or its background design's): never "another site". */
+export const ownSpecDir = (slug: string, dir: string) => dir === specDir(slug) || dir === realSpecDir(slug);
 export const siteDir = (slug: string) => path.join(ROOT, 'gen-sites', slug);
 export const KIT_DIR = path.join(ROOT, 'studio', 'sitekit');
+/**
+ * The kit's reference, and the pieces of each heavy part the site uses (film, depth, live 3D), only for sites that use
+ * them. A Premium site (two or three parts) also gets KIT-PREMIUM.md, before the parts' own docs: how they share one site.
+ */
+export const kitDoc = (brief?: Pick<SiteBrief, 'experience'> | null) => {
+  const styles = stylesOf(brief);
+  const read = (f: string) => readFileSync(path.join(KIT_DIR, f), 'utf8');
+  return `${read('KIT.md')}${isPremiumStyles(styles) ? read('KIT-PREMIUM.md') : ''}${styles.map((s) => read(STYLES[s].kitDoc)).join('')}`;
+};
+/**
+ * The prompt addenda of the site's parts (`plan-content` → plan-content-depth.md), or nothing for a site with only the
+ * ordinary moves. A Premium site gets the premium preface first (plan-content-premium.md), then each part's addendum.
+ */
+export const stylePrompt = (base: string, brief?: Pick<SiteBrief, 'experience'> | null) => {
+  const styles = stylesOf(brief);
+  return [...(isPremiumStyles(styles) ? [prompt(`${base}-premium.md`)] : []), ...styles.map((s) => prompt(`${base}-${s}.md`))].join('\n\n');
+};
 
 /**
  * Every Studio's site-specs on this machine: this checkout's, the main one's and each replica's. What a site keeps
@@ -35,10 +61,12 @@ export function allSpecRoots(): string[] {
   return [...new Set([path.join(ROOT, 'site-specs'), path.join(main, 'site-specs'), ...others])].filter((d) => existsSync(d));
 }
 
+/** Written whole or not at all; the temporary name is this write's own, so two processes never share one. */
 export function writeAtomic(file: string, text: string) {
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(`${file}.tmp`, text);
-  renameSync(`${file}.tmp`, file);
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  writeFileSync(tmp, text);
+  renameSync(tmp, file);
 }
 
 function readSchema<T>(file: string, schema: z.ZodType<T>): T | null {
@@ -54,6 +82,18 @@ export const readLook = (slug: string) => readSchema(path.join(specDir(slug), 'l
 export const writePlan = (slug: string, plan: SitePlan) => writeAtomic(path.join(specDir(slug), 'plan.json'), JSON.stringify(plan, null, 2));
 export const writeLook = (slug: string, look: SiteLook) => writeAtomic(path.join(specDir(slug), 'look.json'), JSON.stringify(look, null, 2));
 export const readAssets = (slug: string) => (readSchema(path.join(specDir(slug), 'assets.json'), z.array(siteAssetSchema)) as SiteAsset[] | null) ?? [];
+/** What an Explore job brought in, and which images it was (the rest are the person's own). */
+export const readReference = (slug: string) => readSchema(path.join(specDir(slug), 'reference', 'reference.json'), siteReferenceSchema) as SiteReference | null;
+export const readIngested = (slug: string) => new Set(readSchema(path.join(specDir(slug), 'ingested.json'), z.array(z.string())) ?? []);
+
+/** A block of data in a prompt: scraped or stored text can't close its tag and start talking. */
+export const dataBlock = (tag: string, text: string) => `<${tag}>\n${text.replace(/</g, '‹')}\n</${tag}>`;
+
+/** The recipients a form may name: only what the person gave. */
+export function recipients(b: SiteBrief): Set<string> {
+  return new Set([b.contact.email, ...b.contact.forms.map((f) => f.sendTo)].map((x) => x.trim().toLowerCase()).filter(Boolean));
+}
+
 export const readBrief = (file: string) => siteBriefSchema.parse(JSON.parse(readFileSync(file, 'utf8'))) as SiteBrief;
 export const readDirection = (slug: string): { summary: string; lines: string[] } | null => {
   const f = path.join(specDir(slug), 'direction.json');
@@ -70,7 +110,9 @@ export function briefText(b: SiteBrief): string {
     }
     return v === '' || v === null ? undefined : v;
   };
-  return JSON.stringify(strip({ ...b, site: { ...b.site, slug: undefined }, context: { ...b.context, depth: undefined, depthLocked: undefined, persona: undefined } }), null, 1);
+  // of the kit's record, what it is for and the person's own words about it: the rest is bookkeeping
+  const kit = { why: b.kit.why, inThePersonsWords: b.kit.said.map((x) => x.text) };
+  return JSON.stringify(strip({ ...b, kit, source: b.source ? { changes: b.source.changes } : undefined, site: { ...b.site, slug: undefined }, context: { ...b.context, depth: undefined, depthLocked: undefined, persona: undefined } }), null, 1);
 }
 
 /** The route file of a plan page: "/" is the home page, "/our-work" a folder of its own. */

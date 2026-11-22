@@ -1,0 +1,146 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "CUTTING", "STITCHING", "READY", "DELIVERED", "CANCELLED"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "startCutting",
+      "label": "Start cutting",
+      "from": ["PLACED"],
+      "to": "CUTTING",
+      "roles": "OWNER|TAILOR",
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "OWNER"}, {"$row.tailor.user": "$actor.id"}]}, "message": "This order is not assigned to you.", "status": 403}
+      ]},
+      "implements": ["R11", "R12", "R14"]
+    },
+    {
+      "action": "startStitching",
+      "label": "Start stitching",
+      "from": ["CUTTING"],
+      "to": "STITCHING",
+      "roles": "OWNER|TAILOR",
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "OWNER"}, {"$row.tailor.user": "$actor.id"}]}, "message": "This order is not assigned to you.", "status": 403}
+      ]},
+      "implements": ["R11", "R12", "R14"]
+    },
+    {
+      "action": "markReady",
+      "label": "Mark ready",
+      "from": ["STITCHING"],
+      "to": "READY",
+      "roles": "OWNER|TAILOR",
+      "pre": {"where": [
+        {"test": {"any": [{"$actor.role": "OWNER"}, {"$row.tailor.user": "$actor.id"}]}, "message": "This order is not assigned to you.", "status": 403}
+      ]},
+      "effects": [
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Your order is ready for pickup",
+          "body": "Balance due: {money:balance}",
+          "kind": "orders"
+        }}
+      ],
+      "implements": ["R11", "R12", "R14", "R15"]
+    },
+    {
+      "action": "handOver",
+      "label": "Hand over",
+      "from": ["READY"],
+      "to": "DELIVERED",
+      "roles": "OWNER",
+      "effects": [
+        {"if": {"$row.balance": {"gt": 0}}, "then": [
+          {"notify": {
+            "to": {"roles": ["OWNER"]},
+            "title": "Order handed over with balance still due",
+            "body": "Balance due: {money:balance}",
+            "kind": "payments"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Balance due: {money:balance}. Hand over anyway?", "successToast": "Handed over."},
+      "implements": ["R9", "R11", "R12"]
+    },
+    {"action": "cancel", "label": "Cancel order", "from": ["PLACED", "CUTTING", "STITCHING"], "to": "CANCELLED", "roles": "OWNER", "pre": {"requireNote": "Why is the order cancelled?"}, "ui": {"confirm": "Cancel this order?", "danger": true}, "implements": ["R11", "R12", "R13"]}
+  ],
+  "procedures": [
+    {
+      "name": "createOrder",
+      "label": "Take an order",
+      "roles": "OWNER",
+      "input": {"customer": {"type": "ref", "entity": "CustomerProfile", "required": true, "label": "Customer"}, "measurement": {"type": "ref", "entity": "Measurement", "required": true, "label": "Measurements"}, "garment": {"type": "enumOf", "of": "Order.garment", "required": true, "label": "Garment"}, "description": {"type": "text", "label": "Style details"}, "orderedOn": {"type": "date", "required": true, "label": "Ordered on"}, "dueDate": {"type": "date", "required": true, "label": "Promised date"}, "tailor": {"type": "ref", "entity": "TailorProfile", "label": "Tailor"}, "price": {
+        "type": "money",
+        "required": true,
+        "min": 1,
+        "label": "Price"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.dueDate": {"gte": "$input.orderedOn"}}, "message": "Promised date cannot be before the order date."}
+      ]},
+      "steps": [
+        {"find": "Measurement", "id": "$input.measurement", "as": "m"},
+        {"assert": {"$m.customer": "$input.customer"}, "message": "Those measurements belong to another customer."},
+        {
+          "create": "Order",
+          "data": {"customer": "$input.customer", "measurement": "$input.measurement", "garment": "$input.garment", "description": "$input.description", "orderedOn": "$input.orderedOn", "dueDate": "$input.dueDate", "tailor": "$input.tailor", "price": "$input.price"},
+          "as": "o"
+        },
+        {"if": {"$input.tailor": {"isNull": false}}, "then": [
+          {"find": "TailorProfile", "id": "$input.tailor", "as": "t"},
+          {"notify": {
+            "to": "$t.user",
+            "title": "An order was assigned to you",
+            "link": "/app/orders/{$o.id}",
+            "kind": "assignments"
+          }}
+        ]}
+      ],
+      "returns": {"id": "$o.id", "message": "Order created."},
+      "implements": ["R3", "R10", "R17", "R18"]
+    },
+    {
+      "name": "assignTailor",
+      "label": "Assign tailor",
+      "subject": "Order",
+      "roles": "OWNER",
+      "when": ["PLACED", "CUTTING", "STITCHING"],
+      "input": {"tailor": {"type": "ref", "entity": "TailorProfile", "required": true, "label": "Tailor"}},
+      "steps": [
+        {"set": {"tailor": "$input.tailor"}},
+        {"find": "TailorProfile", "id": "$input.tailor", "as": "t"},
+        {"notify": {
+          "to": "$t.user",
+          "title": "An order was assigned to you",
+          "link": "/app/orders/{id}",
+          "kind": "assignments"
+        }}
+      ],
+      "ui": {"successToast": "Tailor assigned."},
+      "implements": ["R16"]
+    },
+    {
+      "name": "recordPayment",
+      "label": "Record payment",
+      "subject": "Order",
+      "roles": "OWNER",
+      "when": ["PLACED", "CUTTING", "STITCHING", "READY", "DELIVERED"],
+      "input": {"kind": {"type": "enumOf", "of": "Payment.kind", "required": true, "label": "Type"}, "amount": {"type": "money", "required": true, "min": 1, "label": "Amount"}, "method": {"type": "enumOf", "of": "Payment.method", "required": true, "label": "Method"}, "paidOn": {"type": "date", "required": true, "label": "Paid on"}},
+      "steps": [
+        {"assert": {"$input.amount": {"lte": "$row.balance"}}, "message": "A payment cannot exceed the balance due."},
+        {
+          "create": "Payment",
+          "data": {"order": "$row.id", "kind": "$input.kind", "amount": "$input.amount", "method": "$input.method", "paidOn": "$input.paidOn"},
+          "as": "p"
+        }
+      ],
+      "returns": {"id": "$p.id", "message": "Payment recorded."},
+      "implements": ["R3", "R5", "R6", "R7", "R8", "R19"]
+    }
+  ]
+}

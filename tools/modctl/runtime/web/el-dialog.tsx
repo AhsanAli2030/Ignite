@@ -21,7 +21,7 @@ export function ElDialog({
   size = 'md',
   side = 'right',
   variant = 'modal',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & { title: string; description?: string; trigger: React.ReactNode; children?: React.ReactNode; footer?: React.ReactNode; size?: string; side?: 'left' | 'right' }) {
@@ -53,7 +53,7 @@ export function ElDialog({
     </>
   );
   // the panel is drawn outside the page, so the trigger is the dialog's own element
-  const triggerClass = { ...part('dialog', 'trigger', parts, cn('outline-none focus-visible:ring-2 focus-visible:ring-ring', className)), 'data-studio': mark };
+  const triggerClass = { ...part('dialog', 'trigger', parts, cn('outline-none focus-visible:ring-2 focus-visible:ring-ring', className)), 'data-studio': studio };
   if (variant === 'sheet' || variant === 'bottom') {
     return (
       <Sheet open={open} onOpenChange={setOpen}>

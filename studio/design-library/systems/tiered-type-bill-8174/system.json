@@ -1,0 +1,143 @@
+{
+  "v": 1,
+  "id": "tiered-type-bill-8174",
+  "status": "proven",
+  "origin": "8ef0e362beae",
+  "createdAt": "2026-11-08",
+  "card": {
+    "summary": "A type-only, left-aligned site of butted full-width bands where giant stacked condensed names step down through three size tiers, split by heavy bars and flat blocks of tone.",
+    "suits": "Organisations with a lot of names, items or offers to list loudly and a bold voice: events, venues, studios, collectives, labels, markets and shops with a line-up or range to show.",
+    "avoid": "Organisations that need reassurance, calm or detailed visual proof: clinics, legal and financial services, and anything that depends on photographs or product imagery.",
+    "mood": "Loud, poster-like, abrupt and confident",
+    "surface": "dark",
+    "density": "dense",
+    "aliases": [
+      "events",
+      "venues",
+      "studios",
+      "collectives",
+      "labels",
+      "markets",
+      "shops",
+      "galleries",
+      "clubs",
+      "promoters",
+      "theatres",
+      "organisers"
+    ]
+  },
+  "fingerprint": {
+    "align": "flush-left",
+    "build": "bands",
+    "lists": "big-type",
+    "pictures": "type-only",
+    "opening": "type-only",
+    "ending": "full-band",
+    "header": "utility-strip",
+    "footer": "columns",
+    "labels": "none"
+  },
+  "family": {
+    "name": "Tiered Type Bill",
+    "idea": "The whole site is one printed list read top to bottom: type is the only picture, every band is a tier of billing, and what matters most is simply printed biggest against the left edge.",
+    "photos": "none",
+    "paper": false,
+    "structure": [
+      "One hard left edge: every heading, name and paragraph starts at the gutter inside `Container width=\"full\"`, always `text-left`. Running text is `max-w-xl` and stays left, leaving the right side empty; no block is pushed to the right.",
+      "Bands butt against each other with no gaps, panels or rounded corners: every section is a full-width `Section`, `rounded-none`, and neighbouring bands always change tone.",
+      "Billing tiers set the size. Tier one (one or two per page): `font-heading text-[clamp(3.5rem,17vw,16rem)] font-bold uppercase leading-[0.84]`. Tier two: `text-[clamp(2.5rem,10vw,9rem)] leading-[0.88]`. Tier three: `text-[clamp(1.75rem,5.5vw,4.5rem)] leading-none`. Each page steps down through the tiers; a lower tier never sits above a higher one in the same band.",
+      "Tiers are divided by a heavy printer's bar, `border-t-8 border-current md:border-t-[14px]`, spanning the full Container width. Thin hairlines, cards, shadows, and boxes around content are not used.",
+      "Density is poster-tight inside and abrupt between: stacked names have `gap-0` or `space-y-1`, bands use `pad=\"sm\"` or `pad=\"md\"`, never `pad=\"lg\"`. Type should nearly fill the width and may wrap with `break-words`, but must never overflow at 390 px.",
+      "No images, icons, drawn shapes, patterns or gradients anywhere: no `Photo`, no decorative SVG. The only ornament is a typeset separator, `/` in `text-mark`, between names running inline in tier three."
+    ],
+    "headings": "Section headings are the top line of their band: `h2` in `font-heading text-[clamp(2.5rem,10vw,9rem)] font-bold uppercase leading-[0.88] text-left`, directly under a printer's bar, with no label, number or pill above. `h1` is tier one. Supporting text is `text-lede max-w-xl` in sentence case; small print is `text-base text-muted` in sentence case.",
+    "lists": "Everything repeated is stacked in giant letters, one item per line in `ul` flush left: top items in tier one, the next in tier two, the rest run inline in tier three as `flex flex-wrap gap-x-4` separated by `/`. Offers: each offer name in tier two with its price on the next line in tier three and two sentences of `text-lede` below, split by a printer's bar, with its own button. Visit facts and FAQs: `Accordion` with each question in tier three. Line hover: `transition-transform duration-200 hover:translate-x-3 hover:text-mark`.",
+    "pictures": "None at all: no photographs, illustrations or icons. The huge condensed letters, the printer's bars and the blocks of hot colour do all the visual work.",
+    "tones": [
+      "canvas",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Black `canvas` carries most bands, `ink` flips to the pale poster stock for one or two bands in the middle, and `accent` hot red floods the opening and the closing band only; two neighbouring bands never share a tone.",
+    "scales": [
+      "display"
+    ],
+    "radius": [
+      0,
+      0
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "Buttons are square slabs: `LinkButton size=\"lg\" className=\"w-full justify-start font-heading text-2xl uppercase md:w-auto md:text-4xl\"`, flush left, one per band at most, always using the words of the main action. Text links are `font-bold underline decoration-4 underline-offset-4`.",
+    "moves": [
+      "split-text",
+      "stagger",
+      "marquee",
+      "reveal",
+      "scroll-progress"
+    ],
+    "fonts": [
+      [
+        "bebas",
+        "archivo"
+      ],
+      [
+        "barlow-condensed",
+        "public-sans"
+      ],
+      [
+        "oswald",
+        "space-grotesk"
+      ]
+    ],
+    "colours": [
+      "The black canvas is the loud field carrying most bands, the pale ink stock flips one or two middle bands, and the hot accent floods the opening and closing bands and marks the single action."
+    ],
+    "heroes": [
+      "A type-only `Section tone=\"accent\" pad=\"sm\"` with `flex min-h-[calc(100svh-3rem)] flex-col justify-end`: the name stacked flush left at tier one via `SplitText as=\"h1\" by=\"line\"`, then a tier-three line of what, how long and where, then the slab button. Nothing else."
+    ],
+    "innerOpenings": [
+      "A black band `pad=\"sm\"` with the page title alone in tier one flush left, one `text-lede max-w-xl` line under it, and a printer's bar closing the band."
+    ],
+    "closings": [
+      "A full-width `Section tone=\"accent\" pad=\"md\"`: a printer's bar, the action restated in tier one flush left (`text-[clamp(3.5rem,17vw,16rem)]`), and the slab button beneath it at `w-full md:w-auto`."
+    ],
+    "headers": [
+      "A thin sticky strip `ScrollHeader className=\"bg-canvas\"` with `flex h-12 items-stretch justify-between` led at the far left by `site.nav.cta` as a solid `bg-accent text-accent-ink px-3 font-heading leading-[3rem] text-lg` block, then `Logo height={20}` and links at the right from `md`, with `MobileMenu` below `md`."
+    ],
+    "footers": [
+      "Small print at the foot of the poster: black band, `grid grid-cols-2 gap-8 md:grid-cols-4` flush left, one column per `site.footer.columns` plus one for contact, titles in `font-heading text-2xl`, under a printer's bar, with the note in `text-sm text-muted` below."
+    ],
+    "rhythms": [
+      "Loud to small and loud again: red poster, tiers stepping down on black, one marquee strip of the site's own words, a pale band, then red; each change is an abrupt cut."
+    ],
+    "pageShape": "Home leads with the name, what it is and the action, all in the first screen. hero; the main list as the stacked bill in three tiers (real names from the brief only; any others go in `samples` and read as illustrative); a marquee strip from the site's own words; what is on offer, part by part as giant lines; offers as stacked names; a short visit band; cta. Very short, loud copy, no `eyebrow`, no `media`.",
+    "example": "`Section tone=\"canvas\" pad=\"md\"`, `Container width=\"full\"`: a printer's bar `border-t-[14px] border-current`, then the `h2` flush left in tier two. Below, `Stagger as=\"ul\"` stacks two names as `StaggerItem as=\"li\"` in tier one with `leading-[0.84]`, then a second group in tier two, and a last `li` of `flex flex-wrap gap-x-4` holding tier-three names split by `/` in `text-mark`. Each name slides `hover:translate-x-3`, and everything holds the left edge at 390 px with `break-words`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every section is a full-width `rounded-none` `Section` with `Container width=\"full\"`, always `text-left`, `pad=\"sm\"` or `pad=\"md\"`, butted to a neighbour of another tone; black `canvas` carries most bands, cream `ink` takes one or two in the middle, `accent` floods the closing band, and the home opening is black, type-only, with `ActionSlab` as the only red on the screen. Anton has one weight, so all heading type is `font-heading font-normal uppercase`, never `font-bold`: `h1` and top names in tier one `text-[clamp(3.5rem,17vw,16rem)] leading-[0.84]`, each `h2` directly under a `IdeaMark` in tier two `text-[clamp(2.5rem,10vw,9rem)] leading-[0.88]`, tier three `text-[clamp(1.75rem,5.5vw,4.5rem)] leading-none`, with `break-words` and no label, number or pill above any heading. The site speaks quietly in Archivo sentence case, `text-lede max-w-xl` for support and `text-base text-muted` for small print, and speaks at its strongest in a single tier-one line filling the width over a `ActionSlab`. Everything repeated goes through `TierNames`, one name per line in tier one then tier two, the rest inline in tier three split by `/` in `text-mark`, names snapping in from the left and sliding `hover:translate-x-3 hover:text-mark` in 200ms; offers use `OfferBill`, and visit facts and FAQs use `Accordion` with questions in tier three. Every action is `ActionSlab`, at most one per band, always in the words of the main action, and text links are `font-bold underline decoration-4 underline-offset-4`. Numerals are set in Anton like names, prices in tier three `text-mark`, and headlines slam in with `SplitText by=\"line\"`, crisp and short, with one `Marquee` strip of the site's own words per page at most. Each page steps loud to small and loud again, ending in an `accent` band of `IdeaMark`, the action restated in tier one and a `w-full md:w-auto` `ActionSlab`; a composer may break any one rule of size or tone for a page's single memorable moment."
+  },
+  "chrome": {
+    "header": "A thin 48px strip, `ScrollHeader className=\"bg-canvas\"` with `flex h-12 items-stretch justify-between`, stays stuck to the top the whole way down and never hides or changes on scroll. At the far left, flush to the screen edge, `site.nav.cta` is a solid `bg-accent text-accent-ink px-3 font-heading leading-[3rem] text-lg uppercase` block, followed by `Logo height={20}` as the wordmark; the links from `site.nav.links` sit at the right from `md` in `font-heading uppercase text-lg`, going to `text-mark` on hover and when active. Below `md` the red block and the wordmark stay and `MobileMenu` takes the right, fed by `site.nav.links` and `site.nav.cta`.",
+    "footer": "Small print at the foot of the poster: a black `Section tone=\"canvas\" pad=\"sm\"` in `Container width=\"full\"`, opening with a `IdeaMark` across the full width. Below it, `grid grid-cols-2 gap-8 md:grid-cols-4` flush left holds one column per `site.footer.columns` plus one for contact details from `site.contact` (only those that are filled), with titles in `font-heading text-2xl font-normal uppercase` and links in `text-base text-muted` that slide `hover:translate-x-3 hover:text-mark`. `site.footer.note` closes the band in `text-sm text-muted`, flush left; on a phone the grid stays two columns."
+  },
+  "pieces": [
+    {
+      "file": "offer-bill.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "tier-names.tsx",
+      "role": "device"
+    },
+    {
+      "file": "action-slab.tsx",
+      "role": "device"
+    }
+  ]
+}

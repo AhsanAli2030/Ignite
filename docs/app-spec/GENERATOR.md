@@ -181,6 +181,8 @@ the spec describes and contain no app's names, routes or wording.
 | `brand-icons.tsx` | Social and payment-network marks (trademarks, never translated). |
 | `index.ts` | The kit's exports. |
 
+**Pointing marks.** The compiler writes each node's address in the manifest (`pages/<id>/view/0/children/2`, relative to `frontend`) on its element as `data-studio`. A kit element or runtime component takes it as the `studio` prop (`ElBase.studio`) and writes it on its root element; a page block, a table column, a facet, a tab and a form field are marked where their list is written in the manifest. `studio-point.ts`, started by `studio-bridge.tsx` inside Studio's preview, reads the marks to point at a part, and the page carries the manifest's revision as `<body data-studio-rev>`. The prop is `studio`, never `mark`: the `chart` element has a `mark` of its own (`column`, `area`, `line`). A decorative effect that draws no element of its own (`pattern`, `grain`, `gradientField`, `shaderField`) takes the prop and does not show it.
+
 **The 34 block types** (`page.tsx`):
 
 | Group | Blocks |
@@ -191,6 +193,8 @@ the spec describes and contain no app's names, routes or wording.
 | Data | `table`, `crud`, `cards`, `record`, `related`, `form`, `kpi`, `chart`, `stats`, `queue`, `diagram`, `erd`, `staffUsers` |
 | Workflow | `workflowActions`, `timeline`, `procedureForm`, `notifications` |
 
+**From Studio's website kit (`runtime/web/site/`).** Charts, sections, motion and effects are copied from `studio/sitekit` by `bun run app:kit-sync` (`--check` reports drift), never edited here: the script follows each piece's imports and rewrites the names the two kits use differently (`text-muted` becomes `text-muted-foreground`, `bg-accent` becomes `bg-primary`, and so on), so old and new projects both work without new theme names. `kit.css` holds the four tones on the shadcn variables, `site-config.ts` stands in for a website's `site.ts`, `chart-kit.tsx` loads each chart's drawing when a page first needs it, and `el-sections.tsx`, `el-motion.tsx`, `el-effects.tsx` are the kit elements over them. `app:gen` adds the `motion` package to a project that lacks it.
+
 ### 4.2 API runtime — `tools/modctl/runtime/api/platform/` → `api/src/platform/`
 
 | File | Role |
@@ -199,6 +203,7 @@ the spec describes and contain no app's names, routes or wording.
 | `workflow.ts`, `runtime.ts` | The state-machine engine: checks preconditions, runs effects, writes history, fires triggers. |
 | `procedures.ts` | Named actions that are not a single state change. |
 | `checkout.ts`, `payments.ts` | The checkout capability (quote, place) and the simulated payment provider. |
+| `dispatch.ts`, `reads.ts` | The `dispatch` capability (FORMAT.md §5.9): nearest-first timed offers on a tick that keeps nothing in memory, positions, the quote and track reads, and the demo simulator. `reads.ts` runs named reads: rows the server works out, which a view can list (`GET /<app>/reads/<name>`). |
 | `stay.ts` | The `stay` capability (FORMAT.md §5.8): quotes with nightly, weekend and custom prices, discounts, fees and taxes; one hold per night (a taken night is a 409, not a crash); block, open and price runs of nights; the public availability and the owner's calendar; the "free for these dates" search filter. |
 | `registration.ts` | Self sign-up into a role, with its principal row. |
 | `scope.ts` | Row ownership: a scoped role only sees and edits its own rows. |
@@ -249,6 +254,7 @@ to `User`, the platform and app modules to `app.module.ts`, and the app's seed t
 | `bun tools/modctl/test/app/views.ts`, `views-negative.ts` | The view compiler: VOLT's compiled code, determinism, recorded fingerprints, apps without views untouched; one planted mistake per rule. |
 | `bun tools/modctl/test/app/data-scope.ts` | The Spec stage's check (data scope: no frontend yet) runs over every spec with its frontend stripped without the generator crashing — a crash there stops a new project at its Spec stage. |
 | `bun tools/modctl/test/app/prisma-filters.ts` | What Prisma is sent for a yes/no field filtered by a list: `[true]` an equality, `[true, false]` no condition, `nin` a negation — never `in`, which Prisma refuses at run time (a 500 on every public list). |
+| `bun tools/modctl/test/app/behaviour-baseline.ts` | The behaviour lints (`src/app/behaviour-lint.ts`) over every spec, Studio's builds against the hand-built apps. Fails if an app proven by its own suite is flagged, because then the lint is wrong. |
 | `bun tools/modctl/test/app/plan-golden.ts` | Fingerprints every file each app's plan writes (kit copies summarised), so a generator change shows exactly which apps' own files it moves. `--update` records after an intended change. |
 | `bun tools/modctl/test/app/manifest-bytes.ts` | Each manifest's size by part (backend, views, chrome, fragments, design, classes), against a recorded baseline: what elements and fragments save. |
 | `bun tools/modctl/test/app/elements.keyboard.ts` | Every kit element in the gallery driven by the keyboard alone, against its keyboard map in ELEMENTS.md: the keys move, pick, open and close, opened things take focus and closed things give it back. Then every gallery page is walked with Tab: each stop shows a focus ring, is visible and is not inside `aria-hidden`. Leaves the data as it was. |

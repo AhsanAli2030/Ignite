@@ -1,0 +1,443 @@
+{
+  "kind": "procedures",
+  "procedures": [
+    {
+      "name": "placeOrder",
+      "label": "Buy tickets",
+      "roles": "FAN|ORGANISER",
+      "input": {
+        "ticketType": {
+          "type": "ref",
+          "entity": "TicketType",
+          "required": true,
+          "label": "Ticket type"
+        },
+        "quantity": {
+          "type": "int",
+          "required": true,
+          "min": 1,
+          "max": 10,
+          "label": "Quantity"
+        },
+        "ticketType2": {
+          "type": "ref",
+          "entity": "TicketType",
+          "label": "Second ticket type"
+        },
+        "quantity2": {
+          "type": "int",
+          "min": 0,
+          "max": 10,
+          "label": "Quantity"
+        },
+        "ticketType3": {
+          "type": "ref",
+          "entity": "TicketType",
+          "label": "Third ticket type"
+        },
+        "quantity3": {
+          "type": "int",
+          "min": 0,
+          "max": 10,
+          "label": "Quantity"
+        },
+        "buyerName": {
+          "type": "string",
+          "required": true,
+          "max": 120,
+          "label": "Name"
+        },
+        "buyerEmail": {
+          "type": "string",
+          "required": true,
+          "label": "Email"
+        },
+        "card": {
+          "type": "card",
+          "label": "Card"
+        }
+      },
+      "steps": [
+        {
+          "find": "TicketType",
+          "id": "$input.ticketType",
+          "as": "tt"
+        },
+        {
+          "find": "Event",
+          "id": "$tt.event",
+          "as": "ev"
+        },
+        {
+          "assert": {
+            "$ev.state": "ON_SALE"
+          },
+          "message": "Tickets for this gig are not on sale."
+        },
+        {
+          "find": "Fan",
+          "where": {
+            "email": "$input.buyerEmail"
+          },
+          "as": "f",
+          "require": false
+        },
+        {
+          "create": "Order",
+          "data": {
+            "event": "$ev.id",
+            "fan": {
+              "if": {
+                "$f.id": {
+                  "isNull": false
+                }
+              },
+              "then": "$f.id",
+              "else": {
+                "if": {
+                  "$actor.role": "FAN"
+                },
+                "then": "$actor.fan.id",
+                "else": null
+              }
+            },
+            "buyerName": "$input.buyerName",
+            "buyerEmail": "$input.buyerEmail",
+            "accessToken": {
+              "uuid": true
+            }
+          },
+          "as": "o"
+        },
+        {
+          "assert": {
+            "any": [
+              {
+                "$tt.salesEnd": {
+                  "isNull": true
+                }
+              },
+              {
+                "$tt.salesEnd": {
+                  "gt": "$now"
+                }
+              }
+            ]
+          },
+          "message": "Sales for this ticket type have closed."
+        },
+        {
+          "assert": {
+            "any": [
+              {
+                "$tt.maxPerOrder": {
+                  "isNull": true
+                }
+              },
+              {
+                "$input.quantity": {
+                  "lte": "$tt.maxPerOrder"
+                }
+              }
+            ]
+          },
+          "message": "That is more than the maximum per order."
+        },
+        {
+          "create": "OrderLine",
+          "data": {
+            "order": "$o.id",
+            "ticketType": "$tt.id",
+            "quantity": "$input.quantity",
+            "unitPrice": "$tt.price"
+          }
+        },
+        {
+          "if": {
+            "$input.ticketType2": {
+              "isNull": false
+            },
+            "$input.quantity2": {
+              "gte": 1
+            }
+          },
+          "then": [
+            {
+              "find": "TicketType",
+              "id": "$input.ticketType2",
+              "as": "t2"
+            },
+            {
+              "assert": {
+                "$t2.event": "$ev.id"
+              },
+              "message": "All tickets must be for the same gig."
+            },
+            {
+              "assert": {
+                "any": [
+                  {
+                    "$t2.salesEnd": {
+                      "isNull": true
+                    }
+                  },
+                  {
+                    "$t2.salesEnd": {
+                      "gt": "$now"
+                    }
+                  }
+                ]
+              },
+              "message": "Sales for this ticket type have closed."
+            },
+            {
+              "assert": {
+                "any": [
+                  {
+                    "$t2.maxPerOrder": {
+                      "isNull": true
+                    }
+                  },
+                  {
+                    "$input.quantity2": {
+                      "lte": "$t2.maxPerOrder"
+                    }
+                  }
+                ]
+              },
+              "message": "That is more than the maximum per order."
+            },
+            {
+              "create": "OrderLine",
+              "data": {
+                "order": "$o.id",
+                "ticketType": "$t2.id",
+                "quantity": "$input.quantity2",
+                "unitPrice": "$t2.price"
+              }
+            }
+          ]
+        },
+        {
+          "if": {
+            "$input.ticketType3": {
+              "isNull": false
+            },
+            "$input.quantity3": {
+              "gte": 1
+            }
+          },
+          "then": [
+            {
+              "find": "TicketType",
+              "id": "$input.ticketType3",
+              "as": "t3"
+            },
+            {
+              "assert": {
+                "$t3.event": "$ev.id"
+              },
+              "message": "All tickets must be for the same gig."
+            },
+            {
+              "assert": {
+                "any": [
+                  {
+                    "$t3.salesEnd": {
+                      "isNull": true
+                    }
+                  },
+                  {
+                    "$t3.salesEnd": {
+                      "gt": "$now"
+                    }
+                  }
+                ]
+              },
+              "message": "Sales for this ticket type have closed."
+            },
+            {
+              "assert": {
+                "any": [
+                  {
+                    "$t3.maxPerOrder": {
+                      "isNull": true
+                    }
+                  },
+                  {
+                    "$input.quantity3": {
+                      "lte": "$t3.maxPerOrder"
+                    }
+                  }
+                ]
+              },
+              "message": "That is more than the maximum per order."
+            },
+            {
+              "create": "OrderLine",
+              "data": {
+                "order": "$o.id",
+                "ticketType": "$t3.id",
+                "quantity": "$input.quantity3",
+                "unitPrice": "$t3.price"
+              }
+            }
+          ]
+        },
+        {
+          "find": "Order",
+          "id": "$o.id",
+          "as": "o2"
+        },
+        {
+          "if": {
+            "$o2.total": {
+              "gt": 0
+            }
+          },
+          "then": [
+            {
+              "charge": {
+                "amount": "$o2.total",
+                "card": "$input.card",
+                "onSuccess": [
+                  {
+                    "set": {
+                      "paymentReference": "$charge.reference"
+                    },
+                    "on": "$o2"
+                  },
+                  {
+                    "transition": {
+                      "workflow": "orderFlow",
+                      "action": "pay",
+                      "target": "$o.id",
+                      "require": true
+                    }
+                  }
+                ],
+                "onFailure": [
+                  {
+                    "assert": {
+                      "$o.id": {
+                        "isNull": true
+                      }
+                    },
+                    "message": "Your card was declined."
+                  }
+                ]
+              }
+            }
+          ],
+          "else": [
+            {
+              "transition": {
+                "workflow": "orderFlow",
+                "action": "pay",
+                "target": "$o.id",
+                "require": true
+              }
+            }
+          ]
+        }
+      ],
+      "returns": {
+        "id": "$o.id",
+        "accessToken": "$o2.accessToken",
+        "message": "Your tickets are booked."
+      },
+      "implements": [
+        "R4",
+        "R5",
+        "R7",
+        "R8",
+        "R10",
+        "R12",
+        "R13"
+      ]
+    },
+    {
+      "name": "scanCode",
+      "label": "Scan a ticket",
+      "roles": "DOOR_STAFF|ORGANISER",
+      "input": {
+        "event": {
+          "type": "ref",
+          "entity": "Event",
+          "required": true,
+          "label": "Gig"
+        },
+        "code": {
+          "type": "string",
+          "required": true,
+          "label": "Ticket code"
+        }
+      },
+      "steps": [
+        {
+          "find": "Ticket",
+          "where": {
+            "code": "$input.code"
+          },
+          "as": "t",
+          "require": false
+        },
+        {
+          "if": {
+            "$t.id": {
+              "isNull": false
+            },
+            "$t.event": "$input.event",
+            "$t.state": "VALID"
+          },
+          "then": [
+            {
+              "transition": {
+                "workflow": "ticketFlow",
+                "action": "scanIn",
+                "target": "$t.id"
+              }
+            }
+          ]
+        }
+      ],
+      "returns": {
+        "message": {
+          "if": {
+            "$t.id": {
+              "isNull": true
+            }
+          },
+          "then": "Not recognised",
+          "else": {
+            "if": {
+              "$t.event": {
+                "ne": "$input.event"
+              }
+            },
+            "then": "Wrong gig",
+            "else": {
+              "if": {
+                "$t.state": "VOID"
+              },
+              "then": "Void",
+              "else": {
+                "if": {
+                  "$t.state": "SCANNED"
+                },
+                "then": {
+                  "fmt": "Already used at {datetime:$t.scannedAt}"
+                },
+                "else": "Valid: let them in"
+              }
+            }
+          }
+        }
+      },
+      "implements": [
+        "R1",
+        "R21"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{"kind": "stateMachine", "name": "signupFlow", "label": "Sign-up", "subject": "Signup", "initial": "BOOKED", "states": ["BOOKED", "ATTENDED", "NO_SHOW", "CANCELLED"], "final": ["ATTENDED", "NO_SHOW", "CANCELLED"], "transitions": [
+  {
+    "action": "cancel",
+    "label": "Cancel my place",
+    "from": ["BOOKED"],
+    "to": "CANCELLED",
+    "roles": "VOLUNTEER",
+    "pre": {"where": [
+      {"test": {"$row.shift.startsAt": {"gt": {"shift": ["$now", "PT12H"]}}}, "message": "It's within 12 hours of the start: please contact the coordinator to cancel."}
+    ]},
+    "effects": [
+      {"adjust": "Shift", "id": "$row.shift", "field": "spotsTaken", "by": -1, "min": 0, "message": "Could not release the spot."},
+      {"notify": {
+        "to": {"roles": ["COORDINATOR"]},
+        "title": "{$row.volunteer.name} cancelled a place",
+        "body": "A volunteer cancelled their sign-up.",
+        "kind": "cancellations"
+      }}
+    ],
+    "ui": {"confirm": "Cancel your place on this shift?", "successToast": "Your place is cancelled.", "danger": true},
+    "implements": ["R3"]
+  },
+  {
+    "action": "coordinatorCancel",
+    "label": "Cancel sign-up",
+    "from": ["BOOKED"],
+    "to": "CANCELLED",
+    "roles": "COORDINATOR",
+    "pre": {"requireNote": "Why are you cancelling this sign-up?"},
+    "effects": [
+      {"adjust": "Shift", "id": "$row.shift", "field": "spotsTaken", "by": -1, "min": 0, "message": "Could not release the spot."},
+      {"notify": {
+        "to": "$row.volunteer.user",
+        "title": "Your shift sign-up was cancelled",
+        "body": "{$note}",
+        "kind": "cancellations"
+      }},
+      {"notify": {
+        "to": {"roles": ["COORDINATOR"]},
+        "title": "Sign-up cancelled on behalf of {$row.volunteer.name}",
+        "body": "{$note}",
+        "kind": "cancellations"
+      }}
+    ],
+    "ui": {"danger": true}
+  },
+  {
+    "action": "markAttended",
+    "label": "Mark attended",
+    "from": ["BOOKED"],
+    "to": "ATTENDED",
+    "roles": "COORDINATOR",
+    "input": {"hoursWorked": {"type": "int", "min": 0, "max": 24, "label": "Hours worked (blank = shift length)"}},
+    "effects": [
+      {"set": {
+        "hoursWorked": {"coalesce": [
+          "$input.hoursWorked",
+          {"call": "hoursBetween", "args": ["$row.shift.startsAt", "$row.shift.endsAt"]}
+        ]}
+      }},
+      {"aggregate": {
+        "entity": "Volunteer",
+        "id": "$row.volunteer",
+        "set": {"totalHours": {
+          "fn": "sum",
+          "of": "Signup.hoursWorked",
+          "via": "volunteer",
+          "where": {"state": ["ATTENDED"]}
+        }}
+      }}
+    ],
+    "implements": ["R5", "R6"]
+  },
+  {"action": "markNoShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "COORDINATOR", "ui": {"danger": true}}
+]}

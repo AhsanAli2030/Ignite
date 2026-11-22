@@ -1,0 +1,32 @@
+{
+  "kind": "registration",
+  "name": "memberSignup",
+  "role": "MEMBER",
+  "principal": "MemberProfile",
+  "userField": "user",
+  "email": "email",
+  "password": {
+    "minLength": 8
+  },
+  "fields": {
+    "fullName": {
+      "required": true,
+      "max": 120
+    },
+    "phone": {}
+  },
+  "after": [
+    {
+      "set": {
+        "joinedOn": "$now"
+      },
+      "on": "$principal"
+    },
+    {
+      "notify": {
+        "to": "$user.id",
+        "title": "Welcome to ClassRoster, {$principal.fullName}! Buy a credit pack to start booking."
+      }
+    }
+  ]
+}

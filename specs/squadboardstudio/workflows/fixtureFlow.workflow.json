@@ -1,0 +1,56 @@
+{
+  "kind": "stateMachine",
+  "name": "fixtureFlow",
+  "label": "Fixture lifecycle",
+  "subject": "Fixture",
+  "initial": "SCHEDULED",
+  "states": ["SCHEDULED", "SQUAD_ANNOUNCED", "PLAYED", "CANCELLED"],
+  "final": ["PLAYED", "CANCELLED"],
+  "transitions": [
+    {"action": "announceSquad", "label": "Announce squad", "from": ["SCHEDULED"], "to": "SQUAD_ANNOUNCED", "roles": "EXECUTIVE", "pre": {"exists": [{"entity": "Selection", "where": {"fixture": "$row.id"}, "message": "Add selections first."}]}, "effects": [
+      {"set": {"squadAnnouncedAt": "$now"}}
+    ]},
+    {
+      "action": "recordResult",
+      "label": "Record result",
+      "from": ["SQUAD_ANNOUNCED"],
+      "to": "PLAYED",
+      "roles": "EXECUTIVE",
+      "input": {"result": {"type": "enum", "values": ["WON", "LOST", "DRAW", "TIED", "NO_RESULT"], "required": true, "label": "Result"}, "resultNote": {
+        "type": "text",
+        "label": "Result summary"
+      }},
+      "effects": [
+        {"set": {"playedAt": "$now"}},
+        {"set": {"result": "$input.result", "resultNote": "$input.resultNote"}}
+      ]
+    },
+    {"action": "cancel", "label": "Cancel match", "from": ["SCHEDULED", "SQUAD_ANNOUNCED"], "to": "CANCELLED", "roles": "EXECUTIVE", "pre": {"requireNote": true}, "effects": [{"set": {"cancelledAt": "$now", "stateNote": "$note"}}], "ui": {"danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "setAvailability",
+      "label": "Give availability",
+      "subject": "Fixture",
+      "roles": "PLAYER",
+      "when": ["SCHEDULED"],
+      "input": {"response": {"type": "enum", "values": ["AVAILABLE", "UNAVAILABLE", "MAYBE"], "required": true, "label": "Can you play?"}, "note": {
+        "type": "string",
+        "label": "Note"
+      }},
+      "steps": [
+        {
+          "create": "Availability",
+          "data": {"note": "$input.note", "player": "$actor.playerProfile.id", "fixture": "$row.id", "response": "$input.response"},
+          "as": "made"
+        },
+        {"notify": {
+          "to": {"roles": ["EXECUTIVE"]},
+          "title": "A player gave availability for {opponent}",
+          "kind": "fixtures"
+        }}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

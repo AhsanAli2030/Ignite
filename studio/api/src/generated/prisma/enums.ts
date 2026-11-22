@@ -60,7 +60,9 @@ export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus]
 export const JobKind = {
   SPEC: 'SPEC',
   BUILD: 'BUILD',
-  CHANGE: 'CHANGE'
+  CHANGE: 'CHANGE',
+  EXPLORE: 'EXPLORE',
+  LOOK: 'LOOK'
 } as const
 
 export type JobKind = (typeof JobKind)[keyof typeof JobKind]
@@ -82,7 +84,8 @@ export const UsageStage = {
   INTERVIEW: 'INTERVIEW',
   SPEC: 'SPEC',
   BUILD: 'BUILD',
-  CHANGE: 'CHANGE'
+  CHANGE: 'CHANGE',
+  EXPLORE: 'EXPLORE'
 } as const
 
 export type UsageStage = (typeof UsageStage)[keyof typeof UsageStage]

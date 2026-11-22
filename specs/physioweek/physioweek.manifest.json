@@ -1,0 +1,1340 @@
+{
+  "version": 2,
+  "app": {"name": "physioweek", "title": "Physio Week", "description": "I run a physiotherapy clinic with four therapists. I want an app for patients to book sessions and for us to manage our week visually.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5494, "apiPort": 5495}},
+  "backend": {
+    "roles": [
+      {"name": "PATIENT", "label": "Patient", "staff": false, "description": "Books and manages their own sessions"},
+      {"name": "RECEPTIONIST", "label": "Receptionist", "staff": true, "description": "Runs the clinic diary: books, drags appointments to another time or therapist, checks patients in"},
+      {"name": "THERAPIST", "label": "Therapist", "staff": true, "description": "Sees their own week and opens a patient's session from an appointment"}
+    ],
+    "scopes": [
+      {"role": "PATIENT", "principal": "Patient", "userField": "user", "entities": [
+        {"entity": "AppointmentSeries", "via": "patient"},
+        {"entity": "Appointment", "via": "patient"},
+        {"entity": "ConsentForm", "via": "patient"},
+        {"entity": "ReferralLetter", "via": "patient"},
+        {"entity": "SessionNote", "through": "appointment"},
+        {"entity": "NotificationProfile", "through": "appointment"},
+        {"entity": "SkippedDate", "through": "series"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Patient",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "fullName": "string", "email": "string!unique", "phone": "string", "dateOfBirth": "date?"},
+        "api": {"list": "ADMIN|RECEPTIONIST|THERAPIST", "detail": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT", "create": "ADMIN|RECEPTIONIST|PATIENT", "update": "ADMIN|RECEPTIONIST|PATIENT", "delete": "ADMIN"},
+        "ui": {"list": ["fullName", "email", "phone", "dateOfBirth"], "form": ["fullName", "email", "phone", "dateOfBirth"], "search": ["fullName", "email", "phone"]},
+        "detail": {"include": {"appointments": ["startsAt", "therapist", "sessionType", "state"]}}
+      },
+      {
+        "model": "Therapist",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "fullName": "string", "email": "string?", "specialism": "string?", "calendarColour": "string?", "workingDays": "string?", "dayStart": "string=09:00", "dayEnd": "string=17:00", "active": "boolean=true", "bookingSeq": "int"},
+        "api": {"list": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT", "detail": "ADMIN|RECEPTIONIST|THERAPIST", "create": "ADMIN", "update": "ADMIN|RECEPTIONIST", "delete": "ADMIN"},
+        "ui": {
+          "list": ["fullName", "specialism", "calendarColour", "workingDays", "active"],
+          "form": ["fullName", "email", "specialism", "calendarColour", "workingDays", "dayStart", "dayEnd", "active", "bookingSeq"],
+          "search": ["fullName", "specialism"]
+        },
+        "detail": {"include": {"appointments": ["startsAt", "patient", "sessionType", "state"]}}
+      },
+      {
+        "model": "BankHoliday",
+        "label": ["name"],
+        "fields": {"day": "date!unique", "name": "string"},
+        "api": {"list": "ADMIN|RECEPTIONIST|THERAPIST", "detail": "ADMIN|RECEPTIONIST", "create": "ADMIN|RECEPTIONIST", "update": "ADMIN|RECEPTIONIST", "delete": "ADMIN|RECEPTIONIST"},
+        "ui": {"list": ["day", "name"], "form": ["day", "name"], "search": ["name"], "dateField": "day"}
+      },
+      {
+        "model": "AppointmentSeries",
+        "label": ["code"],
+        "fields": {"code": "string!unique", "patient": {"relation": "Patient", "onDelete": "Restrict", "inverse": "series"}, "therapist": {"relation": "Therapist", "onDelete": "Restrict", "inverse": "series"}, "sessionType": {"values": ["INITIAL_ASSESSMENT", "FOLLOW_UP", "SPORTS_MASSAGE"]}, "weekdays": "string", "startTime": "string", "firstDate": "date", "weeks": "int", "skippedDates": "text?"},
+        "system": ["code", "skippedDates"],
+        "numbering": {"field": "code", "prefix": "SER-", "pad": 4, "start": 1},
+        "invariants": [{"test": {"$row.weeks": {"gte": 1}}, "message": "A series needs at least one week"}],
+        "api": {"list": "ADMIN|RECEPTIONIST|THERAPIST", "detail": "ADMIN|RECEPTIONIST|THERAPIST", "create": "ADMIN|THERAPIST", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {
+          "list": ["code", "patient", "therapist", "weekdays", "startTime", "firstDate", "weeks"],
+          "form": ["patient", "therapist", "sessionType", "weekdays", "startTime", "firstDate", "weeks"],
+          "search": ["code"],
+          "dateField": "firstDate"
+        },
+        "detail": {"include": {"appointments": ["startsAt", "sessionType", "state"]}}
+      },
+      {
+        "model": "Appointment",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "patient": {"relation": "Patient", "onDelete": "Restrict", "inverse": "appointments"},
+          "therapist": {"relation": "Therapist", "onDelete": "Restrict", "inverse": "appointments"},
+          "startsAt": "datetime",
+          "endsAt": "datetime",
+          "sessionType": {"values": ["INITIAL_ASSESSMENT", "FOLLOW_UP", "SPORTS_MASSAGE"]},
+          "reason": "text?",
+          "series": {"relation": "AppointmentSeries", "onDelete": "SetNull", "optional": true, "inverse": "appointments"},
+          "cancelNote": "text?",
+          "checkedInAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "reminderSentAt": "datetime?"
+        },
+        "system": ["reference", "checkedInAt", "completedAt", "cancelledAt", "reminderSentAt"],
+        "numbering": {"field": "reference", "prefix": "APT-", "pad": 5, "start": 1},
+        "unique": [["therapist", "startsAt"]],
+        "invariants": [
+          {"test": {"$row.endsAt": {"gt": "$row.startsAt"}}, "message": "The appointment must end after it starts"}
+        ],
+        "api": {"list": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT", "detail": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT", "create": "ADMIN|RECEPTIONIST|THERAPIST", "update": "ADMIN|RECEPTIONIST", "delete": "ADMIN"},
+        "ui": {"list": ["reference", "patient", "therapist", "startsAt", "sessionType", "state"], "form": ["patient", "therapist", "startsAt", "endsAt", "sessionType", "reason"], "search": ["reference", "reason"], "dateField": "startsAt", "filters": {"types": {"field": "sessionType", "op": "in"}}}
+      },
+      {
+        "model": "SessionNote",
+        "label": ["appointment"],
+        "fields": {"appointment": {"relation": "Appointment", "onDelete": "Restrict", "inverse": "notes"}, "notes": "text", "plan": "text?", "writtenAt": "datetime=now", "painScore": "int?"},
+        "invariants": [
+          {
+            "test": {"any": [
+              {"$row.painScore": {"isNull": true}},
+              {"all": [{"$row.painScore": {"gte": 0}}, {"$row.painScore": {"lte": 10}}]}
+            ]},
+            "message": "Pain score must be a whole number from 0 to 10"
+          }
+        ],
+        "api": {"list": "ADMIN|THERAPIST", "detail": "ADMIN|THERAPIST", "create": "ADMIN|THERAPIST", "update": "ADMIN|THERAPIST", "delete": "ADMIN"},
+        "ui": {"list": ["writtenAt", "appointment", "painScore", "notes"], "form": ["appointment", "notes", "plan", "writtenAt", "painScore"], "search": ["notes"], "dateField": "writtenAt"}
+      },
+      {
+        "model": "NotificationProfile",
+        "label": ["message"],
+        "fields": {
+          "recipient": {"values": ["RECEPTIONIST", "THERAPIST", "PATIENT"]},
+          "user": {"relation": "User", "onDelete": "Cascade", "optional": true, "inverse": "bellAlerts"},
+          "message": "string",
+          "appointment": {"relation": "Appointment", "onDelete": "SetNull", "optional": true, "inverse": "alerts"},
+          "sentAt": "datetime=now",
+          "readAt": "datetime?"
+        },
+        "api": {"list": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT", "detail": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT", "create": "ADMIN", "update": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT", "delete": "ADMIN"},
+        "ui": {"list": ["sentAt", "message", "appointment", "readAt"], "form": ["recipient", "message", "appointment"], "search": ["message"], "dateField": "sentAt"}
+      },
+      {
+        "model": "SkippedDate",
+        "label": ["day"],
+        "fields": {"series": {"relation": "AppointmentSeries", "onDelete": "Cascade", "inverse": "skipped"}, "day": "date", "reason": {"values": ["THERAPIST_BUSY", "BANK_HOLIDAY", "OUT_OF_HOURS"]}, "replacement": {
+          "relation": "Appointment",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "replacesSkipped"
+        }},
+        "api": {"list": "ADMIN|RECEPTIONIST|THERAPIST", "detail": "ADMIN|RECEPTIONIST|THERAPIST", "create": "ADMIN", "update": "ADMIN|RECEPTIONIST", "delete": "ADMIN"},
+        "ui": {"list": ["day", "series", "reason", "replacement"], "form": ["series", "day", "reason", "replacement"], "dateField": "day"}
+      },
+      {
+        "model": "ConsentForm",
+        "label": ["patient"],
+        "fields": {
+          "patient": {"relation": "Patient", "onDelete": "Restrict", "unique": true, "inverse": "consent"},
+          "signature": "string",
+          "signedAt": "datetime=now",
+          "consentText": "text?"
+        },
+        "api": {"list": "ADMIN|RECEPTIONIST|THERAPIST", "detail": "ADMIN|RECEPTIONIST|THERAPIST|PATIENT", "create": "PATIENT|ADMIN|RECEPTIONIST", "update": "ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["patient", "signedAt"], "form": ["patient", "signature", "consentText"], "search": [], "dateField": "signedAt"}
+      },
+      {
+        "model": "ReferralLetter",
+        "label": ["referrer"],
+        "fields": {"patient": {"relation": "Patient", "onDelete": "Restrict", "inverse": "referrals"}, "letter": "string", "referrer": "string?", "uploadedAt": "datetime=now"},
+        "attachments": {"accept": ["pdf"], "maxMb": 20},
+        "api": {"list": "ADMIN|RECEPTIONIST|THERAPIST", "detail": "ADMIN|RECEPTIONIST|THERAPIST", "create": "ADMIN|RECEPTIONIST", "update": "ADMIN|RECEPTIONIST", "delete": "ADMIN"},
+        "ui": {"list": ["patient", "referrer", "uploadedAt"], "form": ["patient", "letter", "referrer"], "search": ["referrer"], "dateField": "uploadedAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "schibsted-grotesk", "mode": "dark", "radius": "lg"},
+    "brand": {"name": "Physio Week", "tagline": "Your week of treatment, booked and kept in step", "logoIcon": "HeartPulse"},
+    "design": {
+      "colors": {"background": "#F2EDF5", "foreground": "#20122A", "primary": "#7B1F78", "primaryForeground": "#FFFFFF", "card": "#FCFAFD", "muted": "#E6DCEC", "mutedForeground": "#5E4A6B", "accent": "#9C2B8E", "border": "#D3C3DC", "dark": {
+        "background": "#150D1C",
+        "foreground": "#F3EAF7",
+        "primary": "#D45BC4",
+        "primaryForeground": "#1A0C1D",
+        "card": "#201328",
+        "muted": "#2D1B38",
+        "mutedForeground": "#C8B2D2",
+        "accent": "#E26FD0",
+        "border": "#46294F"
+      }},
+      "typography": {"heading": "barlow-condensed", "body": "schibsted-grotesk", "headingWeight": 600, "headingCase": "upper", "headingTracking": "normal", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "center"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"ringCard": "bg-card rounded-xl border border-border shadow-[4px_4px_0_0_var(--ds-foreground)]", "ringCardRaised": "@ringCard p-6 md:p-8", "inkButton": "bg-primary text-primary-foreground rounded-lg px-4 py-2.5 font-medium shadow-[2px_2px_0_0_var(--ds-foreground)] hover:opacity-80", "ghostButton": "bg-card text-foreground rounded-lg px-4 py-2.5 font-medium border border-border shadow-[2px_2px_0_0_var(--ds-foreground)] hover:bg-muted", "pillTag": "rounded-full bg-muted text-foreground px-3 py-1 text-xs font-medium border border-border", "tightHeadline": "text-display font-semibold uppercase leading-[1] text-foreground", "centeredLead": "mx-auto max-w-2xl text-center text-lede text-muted-foreground", "insetWell": "bg-muted rounded-lg border border-border p-4", "figureLine": "flex items-baseline justify-between py-4 border-b border-border", "labelPlate": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "productFrame": "@ringCard overflow-hidden p-2 md:p-3", "sectionGap": "py-24 md:py-32", "mutedLogoRow": "flex flex-wrap items-center justify-center gap-x-10 gap-y-4 text-muted-foreground opacity-80"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-foreground font-semibold uppercase",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "@ringCard",
+          "title": "text-foreground font-semibold uppercase",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "@pillTag"}},
+        "emptyState": {"variant": "card", "parts": {"root": "@ringCard", "title": "text-foreground font-semibold"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "root": "@ringCard",
+          "head": "text-muted-foreground text-xs uppercase tracking-widest"
+        }},
+        "calendar": {"variant": "split", "parts": {
+          "header": "text-foreground font-semibold uppercase",
+          "day": "border-border hover:bg-muted",
+          "today": "text-primary"
+        }},
+        "gallery": {"variant": "grid", "parts": {
+          "tile": "rounded-xl border border-border",
+          "image": "rounded-xl",
+          "caption": "text-muted-foreground",
+          "counter": "text-foreground"
+        }},
+        "schedule": {"variant": "cards", "parts": {
+          "event": "bg-primary/15 text-foreground border border-primary",
+          "laneHead": "text-foreground uppercase tracking-wide"
+        }},
+        "chart": {"variant": "split", "parts": {"title": "text-foreground uppercase", "bar": "fill-primary"}},
+        "figures": {"variant": "ruled", "parts": {"value": "text-foreground font-semibold", "label": "text-muted-foreground"}},
+        "brand": {"variant": "name", "parts": {"wordmark": "text-foreground font-semibold uppercase tracking-wide"}},
+        "navLinks": {"variant": "underline", "parts": {"link": "text-foreground text-sm hover:text-primary"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "chat": {"variant": "rail", "parts": {
+          "bubble": "bg-muted text-foreground",
+          "send": "bg-primary text-primary-foreground"
+        }},
+        "board": {"variant": "columns", "parts": {"column": "bg-muted rounded-xl", "card": "@ringCard"}},
+        "gantt": {"variant": "table", "parts": {"bar": "bg-primary", "today": "bg-accent"}},
+        "attachments": {"variant": "grid", "parts": {"tile": "@ringCard", "name": "text-foreground"}},
+        "notificationCenter": {"variant": "list", "parts": {
+          "unreadDot": "bg-primary",
+          "groupLabel": "text-muted-foreground uppercase tracking-widest"
+        }},
+        "filters": {"variant": "bar"},
+        "thread": {"variant": "lines"},
+        "tabs": {"variant": "vertical"}
+      },
+      "page": {"wide": "mx-auto w-full max-w-[1200px] px-6 py-20 md:py-24", "narrow": "mx-auto w-full max-w-2xl px-6 py-16"},
+      "density": "spacious",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "PATIENT": "book-session",
+      "RECEPTIONIST": "clinic-week",
+      "THERAPIST": "my-week",
+      "ADMIN": "clinic-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto grid w-full max-w-[1200px] grid-cols-[1fr_auto_1fr] items-center gap-4 px-6 h-16", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "label": "Menu", "notes": [{"label": "Physiotherapy by appointment, four therapists"}]},
+                {"el": "brand", "variant": "name"}
+              ]},
+              {"el": "navLinks", "variant": "underline", "class": "text-sm", "links": [
+                {"label": "Treatments", "to": "services"},
+                {"label": "Book a session", "to": "book-session"},
+                {"label": "Your visits", "to": "my-home", "roles": "PATIENT"},
+                {"label": "Clinic week", "to": "clinic-week", "roles": "ADMIN|RECEPTIONIST"},
+                {"label": "My week", "to": "my-week", "roles": "THERAPIST"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "parts": {"face": "bg-accent text-primary-foreground"}}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-24", "children": [
+            {"el": "div", "class": "mx-auto grid w-full max-w-[1200px] items-end gap-12 px-6 py-16 md:grid-cols-[7fr_5fr]", "children": [
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Treatment", "lines": [
+                  {"label": "Treatments", "to": "services"},
+                  {"label": "Book a session", "to": "book-session"}
+                ]},
+                {"title": "Patients", "lines": [
+                  {"label": "Create your account", "to": "join", "when": "signedOut"},
+                  {"label": "Sign in", "to": "login", "when": "signedOut"},
+                  {"label": "Your visits", "to": "my-home", "roles": "PATIENT"},
+                  {"label": "Consent form", "to": "sign-consent", "roles": "PATIENT"}
+                ]},
+                {"title": "Clinic team", "lines": [
+                  {"label": "Clinic week", "to": "clinic-week", "roles": "ADMIN|RECEPTIONIST"},
+                  {"label": "My week", "to": "my-week", "roles": "THERAPIST"},
+                  {"label": "Staff sign in", "to": "login", "when": "signedOut"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-4 md:items-end md:text-right", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "max-w-xs text-sm text-muted-foreground", "text": "An independent physiotherapy clinic with four therapists. Book, move and keep track of your sessions here."},
+                {"el": "smallPrint", "variant": "stacked", "class": "text-xs text-muted-foreground"},
+                {"el": "themeToggle", "variant": "segmented"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "patient": {"layout": "account", "access": "PATIENT", "basePath": "/my", "home": "my-home", "menu": "patient", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "mx-auto flex h-16 w-full max-w-[1200px] items-center gap-4 px-6", "children": [
+              {"el": "mobileNav", "label": "Menu", "notes": [{"label": "Physio Week · four therapists, one clinic"}]},
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex flex-1 justify-center", "children": [
+                {"el": "navLinks", "menu": "patient", "variant": "plain", "label": "Your care", "class": "text-xs"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "parts": {"face": "bg-accent text-background"}}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-24 border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto grid w-full max-w-[1200px] gap-10 px-6 py-14 md:grid-cols-[2fr_3fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "max-w-xs text-sm text-muted-foreground", "text": "An independent physiotherapy clinic. Book your sessions here and see your treatment week at a glance."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Your care", "lines": [
+                  {"label": "My visits", "to": "my-home"},
+                  {"label": "Book a session", "to": "book-session"},
+                  {"label": "My appointments", "to": "my-appointments"}
+                ]},
+                {"title": "Before you come", "lines": [
+                  {"label": "Consent form", "to": "sign-consent"},
+                  {"label": "Treatments", "to": "services"}
+                ]},
+                {"title": "You", "lines": [
+                  {"label": "Notifications", "to": "my-notifications"},
+                  {"label": "My details", "to": "my-profile"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "border-t border-border", "children": [
+              {"el": "div", "class": "mx-auto w-full max-w-[1200px] px-6 py-5", "children": [{"el": "smallPrint", "variant": "inline"}]}
+            ]}
+          ]}
+        ]
+      }},
+      "clinic": {"layout": "console", "access": "ADMIN|RECEPTIONIST|THERAPIST", "basePath": "/clinic", "home": "clinic-dashboard", "menu": "clinic", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Clinic", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "Clinic"}]},
+            {"el": "navLinks", "variant": "list", "menu": "clinic", "label": "Clinic sections", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start", "theme": true}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex h-14 items-center gap-3 px-4 md:px-8", "children": [
+              {"el": "div", "class": "md:hidden", "children": [{"el": "mobileNav", "menu": "clinic", "label": "Menu", "theme": true}]},
+              {"el": "div", "class": "md:hidden", "children": [{"el": "brand", "variant": "name"}]},
+              {"el": "p", "class": "@labelPlate hidden md:block", "text": "Physio Week · Clinic"},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [{"el": "bell"}, {"el": "themeToggle", "variant": "icon"}]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-4 md:px-8 py-3", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Physio Week clinic diary · times shown in London time"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Treatments", "page": "services"}], "notifications": {"roles": "PATIENT|RECEPTIONIST|THERAPIST|ADMIN", "page": "clinic-notifications"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "Stethoscope"}],
+      "byRole": {
+        "PATIENT": [
+          {"label": "My visits", "page": "my-home", "icon": "CalendarHeart"},
+          {"label": "Book a session", "page": "book-session", "icon": "CalendarPlus"},
+          {"label": "My details", "page": "my-profile", "icon": "ClipboardList"}
+        ],
+        "RECEPTIONIST": [
+          {"label": "Clinic week", "page": "clinic-week", "icon": "CalendarRange"},
+          {"label": "Patients", "page": "patients", "icon": "Users"},
+          {"label": "Settings", "page": "clinic-settings", "icon": "Settings"}
+        ],
+        "THERAPIST": [
+          {"label": "My week", "page": "my-week", "icon": "CalendarDays"},
+          {"label": "Session notes", "page": "session-notes", "icon": "NotebookPen"},
+          {"label": "Settings", "page": "clinic-settings", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "Clinic today", "page": "clinic-dashboard", "icon": "Activity"},
+          {"label": "Therapists", "page": "therapists", "icon": "HeartPulse"},
+          {"label": "Settings", "page": "clinic-settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Physio Week", "about": "An independent physiotherapy clinic with four therapists.", "columns": [
+      {"title": "Clinic", "links": [{"label": "Treatments", "page": "services"}, {"label": "Sign in", "page": "login"}]}
+    ]},
+    "menus": {
+      "patient": [
+        {"label": "Your care", "items": [
+          {"label": "My visits", "page": "my-home", "icon": "CalendarHeart"},
+          {"label": "Book a session", "page": "book-session", "icon": "CalendarPlus"},
+          {"label": "My appointments", "page": "my-appointments", "icon": "CalendarCheck"},
+          {"label": "Consent form", "page": "sign-consent", "icon": "PenLine"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "my-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "My details", "page": "my-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "clinic": [
+        {"label": "The week", "items": [
+          {"label": "Today", "page": "clinic-dashboard", "icon": "Activity"},
+          {"label": "Clinic week", "page": "clinic-week", "icon": "CalendarRange", "roles": "ADMIN|RECEPTIONIST"},
+          {"label": "My week", "page": "my-week", "icon": "CalendarDays", "roles": "THERAPIST"},
+          {"label": "Appointments", "page": "clinic-appointments", "icon": "CalendarCheck", "badge": {"entity": "Appointment", "states": ["BOOKED"]}},
+          {"label": "Series", "page": "series-list", "icon": "Repeat"},
+          {"label": "Book a series", "page": "book-series", "icon": "CalendarPlus", "roles": "THERAPIST"},
+          {"label": "Notifications", "page": "clinic-notifications", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Patients", "items": [
+          {"label": "Patients", "page": "patients", "icon": "Users"},
+          {"label": "Consent forms", "page": "consents", "icon": "PenLine"},
+          {"label": "Referral letters", "page": "referrals", "icon": "FileText"},
+          {"label": "Session notes", "page": "session-notes", "icon": "NotebookPen", "roles": "ADMIN|THERAPIST"}
+        ]},
+        {"label": "Clinic", "items": [
+          {"label": "Therapists", "page": "therapists", "icon": "HeartPulse", "roles": "ADMIN|RECEPTIONIST"},
+          {"label": "Weekly report", "page": "weekly-report", "icon": "ChartColumn", "roles": "ADMIN|RECEPTIONIST"},
+          {"label": "Bank holidays", "page": "bank-holidays", "icon": "CalendarOff", "roles": "ADMIN|RECEPTIONIST"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Patient": {"name": "Patient", "plural": "Patients", "icon": "User"}, "Therapist": {"name": "Therapist", "plural": "Therapists", "icon": "HeartPulse"}, "BankHoliday": {"name": "Bank holiday", "plural": "Bank holidays", "icon": "CalendarOff"}, "AppointmentSeries": {"name": "Series", "plural": "Series", "icon": "Repeat"}, "Appointment": {"name": "Appointment", "plural": "Appointments", "icon": "CalendarCheck"}, "SessionNote": {"name": "Session note", "plural": "Session notes", "icon": "NotebookPen"}, "NotificationProfile": {"name": "Notification", "plural": "Notifications", "icon": "Bell"}, "SkippedDate": {"name": "Skipped date", "plural": "Skipped dates", "icon": "CalendarX"}, "ConsentForm": {"name": "Consent form", "plural": "Consent forms", "icon": "PenLine"}, "ReferralLetter": {"name": "Referral letter", "plural": "Referral letters", "icon": "FileText"}},
+      "states": {"appointmentFlow": {
+        "BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"},
+        "CHECKED_IN": {"text": "Checked in", "tone": "primary", "icon": "UserCheck"},
+        "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"},
+        "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "CircleX"},
+        "LATE_CANCELLED": {"text": "Late cancellation", "tone": "warning", "icon": "AlarmClockOff"},
+        "NO_SHOW": {"text": "No-show", "tone": "danger", "icon": "UserX"}
+      }},
+      "enums": {
+        "Appointment.sessionType": {"INITIAL_ASSESSMENT": {"text": "Initial assessment", "icon": "ClipboardList"}, "FOLLOW_UP": {"text": "Follow-up", "icon": "RotateCw"}, "SPORTS_MASSAGE": {"text": "Sports massage", "icon": "Dumbbell"}},
+        "AppointmentSeries.sessionType": {"INITIAL_ASSESSMENT": {"text": "Initial assessment"}, "FOLLOW_UP": {"text": "Follow-up"}, "SPORTS_MASSAGE": {"text": "Sports massage"}},
+        "SkippedDate.reason": {"THERAPIST_BUSY": {"text": "Therapist busy", "icon": "UserX"}, "BANK_HOLIDAY": {"text": "Bank holiday", "icon": "CalendarOff"}, "OUT_OF_HOURS": {"text": "Out of hours", "icon": "Moon"}}
+      },
+      "fields": {"SessionNote.painScore": "Pain score (0-10)", "SessionNote.plan": "Plan for next visit", "Therapist.calendarColour": "Calendar colour", "Appointment.startsAt": "Starts", "Appointment.endsAt": "Ends"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Physio Week", "layout": "wide", "view": [
+        {"el": "section", "class": "grid gap-12 md:grid-cols-[7fr_5fr] md:items-end", "children": [
+          {"el": "div", "class": "@ringCardRaised order-2 flex flex-col gap-6 md:order-1", "children": [
+            {"el": "use", "view": "weekSlots"},
+            {"el": "div", "class": "flex items-baseline justify-between gap-4 border-t border-border pt-4", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Mon – Fri · four columns"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "Taken slots never show when you book."}
+            ]}
+          ]},
+          {"el": "div", "class": "order-1 flex flex-col gap-6 md:order-2", "children": [
+            {"el": "h1", "class": "@tightHeadline", "text": "Pick your slot. We'll keep the week."},
+            {"el": "a", "to": "book-session", "class": "@inkButton self-start", "text": "Book a session"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Choose a session type and a therapist, see only the times they are free, and book in one click."},
+            {"el": "a", "when": "signedOut", "to": "join", "class": "text-sm underline underline-offset-4 text-muted-foreground hover:text-foreground", "text": "First visit? Create your account"}
+          ]}
+        ]},
+        {"el": "div", "class": "py-24 md:py-32", "children": [
+          {"el": "band", "tone": "surface", "pad": "lg", "label": "What we treat", "children": [
+            {"el": "div", "class": "grid gap-12 md:grid-cols-[5fr_7fr]", "children": [
+              {"el": "h2", "class": "text-title font-semibold uppercase", "text": "What we treat"},
+              {"el": "dl", "class": "flex flex-col", "children": [
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "font-semibold", "text": "Knees and ankles"},
+                  {"el": "dd", "class": "text-sm text-muted-foreground", "text": "Sprains, ligament repairs"}
+                ]},
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "font-semibold", "text": "Backs and necks"},
+                  {"el": "dd", "class": "text-sm text-muted-foreground", "text": "Stiffness, disc pain"}
+                ]},
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "font-semibold", "text": "Shoulders"},
+                  {"el": "dd", "class": "text-sm text-muted-foreground", "text": "Rotator cuff, overuse"}
+                ]},
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "font-semibold", "text": "Sport and training"},
+                  {"el": "dd", "class": "text-sm text-muted-foreground", "text": "Strains, sports massage"}
+                ]},
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "font-semibold", "text": "After surgery"},
+                  {"el": "dd", "class": "text-sm text-muted-foreground", "text": "Strength and range of movement"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "figure", "class": "mx-auto flex max-w-3xl flex-col items-center gap-8 text-center", "children": [
+          {"el": "use", "view": "painRuler"},
+          {"el": "figcaption", "class": "text-title font-semibold", "text": "At every visit your therapist writes down your pain from 0 to 10. Over a course of sessions you watch the marker move left."}
+        ]},
+        {"el": "section", "class": "@sectionGap grid gap-12 md:grid-cols-[7fr_5fr] md:items-end", "children": [
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Four therapists, one diary"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Each physiotherapist keeps their own hours and specialism, from sports injuries to longer rehabilitation. Need a regular slot? Your therapist can book a whole series of weekly sessions for you in one go."}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-3 md:items-end", "children": [
+            {"el": "a", "to": "services", "class": "@ghostButton", "text": "How sessions work"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Cancelling? Give us 24 hours' notice."}
+          ]}
+        ]}
+      ]},
+      {"id": "services", "surface": "site", "path": "/services", "title": "Treatments", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Treatments", "lead": "Three kinds of session. Pick the one that fits when you book, and your therapist takes it from there."},
+        {"el": "section", "class": "@sectionGap flex flex-col", "children": [
+          {"el": "article", "class": "grid gap-6 border-t border-border py-12 md:grid-cols-[5fr_7fr]", "children": [
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "First visit"},
+              {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Initial assessment"}
+            ]},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "We ask about the problem, how it started and what makes it worse, then look at how you move. You leave with a diagnosis, some first treatment and a plan for the sessions ahead."}
+          ]},
+          {"el": "article", "class": "grid gap-6 border-t border-border py-12 md:grid-cols-[5fr_7fr]", "children": [
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Ongoing care"},
+              {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Follow-up"}
+            ]},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Hands-on treatment and exercises, adjusted to how you are getting on. Your therapist notes your pain score each time, so progress is written down rather than guessed."}
+          ]},
+          {"el": "article", "class": "grid gap-6 border-y border-border py-12 md:grid-cols-[5fr_7fr]", "children": [
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Recovery"},
+              {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Sports massage"}
+            ]},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Deep tissue work for tight, overworked muscles, whether you are training for something or just sore from the week."}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-16 md:grid-cols-[7fr_5fr]", "children": [
+          {"el": "div", "class": "flex flex-col gap-6", "children": [
+            {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Before your first session"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Create your account and book online. Before we can check you in, we need your treatment consent: you read the wording and sign it on screen with a finger or a mouse. It takes a minute and you only do it once."},
+            {"el": "p", "class": "text-muted-foreground", "text": "The day before each appointment we email you a reminder."}
+          ]},
+          {"el": "div", "class": "@insetWell flex flex-col gap-4", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Cancelling"},
+            {"el": "p", "class": "text-title font-semibold", "text": "24 hours' notice"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Cancel from the appointment's page and leave a short note to say why. If it is less than 24 hours before your session, the clinic may record it as a late cancellation."}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionGap flex flex-col items-start gap-6", "children": [
+          {"el": "p", "class": "text-title font-semibold", "text": "Know which one you need?"},
+          {"el": "a", "to": "book-session", "class": "@inkButton", "text": "Book a session"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "mx-auto w-full max-w-sm px-6 py-20 flex flex-col gap-8", "children": [
+          {"el": "brand", "variant": "inline"},
+          {"el": "div", "class": "flex flex-col gap-2", "children": [
+            {"el": "h1", "class": "@tightHeadline text-title", "text": "Sign in"},
+            {"el": "p", "class": "text-muted-foreground", "text": "A four-therapist physiotherapy clinic. Patients book their own sessions; our team keeps the week in step."}
+          ]},
+          {"el": "div", "class": "@ringCardRaised", "children": [
+            {"el": "form", "action": {"auth": "signIn"}, "onDone": {"to": "home"}, "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "class": "@inkButton w-full mt-2", "action": "submit", "text": "Sign in", "pendingText": "Signing in…"}
+            ]}
+          ]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+            "New patient? ",
+            {"el": "a", "class": "underline text-foreground", "to": "join", "text": "Create your account"}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Create your account", "layout": "auth", "view": [
+        {"el": "div", "class": "mx-auto w-full max-w-md px-6 py-20 flex flex-col gap-8", "children": [
+          {"el": "brand", "variant": "inline"},
+          {"el": "div", "class": "flex flex-col gap-2", "children": [
+            {"el": "h1", "class": "@tightHeadline text-title", "text": "Create your account"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Register once, then book sessions with any of our four therapists and sign your consent form before your first visit."}
+          ]},
+          {"el": "div", "class": "@ringCardRaised flex flex-col gap-4", "children": [
+            {"el": "p", "class": "text-muted-foreground", "text": "New patient accounts are set up by the clinic. Ask reception to add you, then sign in to book."},
+            {"el": "a", "class": "@inkButton text-center", "to": "login", "text": "Go to sign in"}
+          ]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+            "Already registered? ",
+            {"el": "a", "class": "underline text-foreground", "to": "login", "text": "Sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-home", "surface": "patient", "path": "/my", "title": "Your visits", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "use", "view": "weekSlots"},
+        {"el": "pageHeader", "title": "Your visits", "lead": "What's next in your treatment, and what to do before you arrive.", "actions": [{"label": "Book a session", "to": "book-session", "icon": "CalendarPlus"}], "class": "mt-8"},
+        {"el": "figures", "variant": "ruled", "class": "mt-10", "items": [
+          {"label": "Booked ahead", "entity": "Appointment", "state": ["BOOKED"], "to": "my-appointments"},
+          {"label": "Sessions done", "entity": "Appointment", "state": ["COMPLETED"]},
+          {"label": "Cancelled", "entity": "Appointment", "state": ["CANCELLED", "LATE_CANCELLED"]}
+        ]},
+        {"el": "div", "class": "mt-16 grid gap-10 md:grid-cols-[7fr_5fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Next session"},
+            {
+              "el": "each",
+              "source": {"entity": "Appointment", "filter": {"state": ["BOOKED"]}, "sort": "startsAt:asc", "limit": 1},
+              "as": "n",
+              "live": 60,
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarHeart", "title": "Nothing booked yet", "text": "Choose a session type and a therapist, then pick a time that suits you.", "action": {"label": "Book a session", "to": "book-session"}}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "my-appointment", "params": {"id": "$n.id"}}, "class": "@ringCardRaised mt-4 block hover:bg-muted", "children": [
+                  {"el": "span", "class": "block text-title font-semibold uppercase leading-none", "text": "{weekday:$n.startsAt} {date:$n.startsAt}"},
+                  {"el": "span", "class": "mt-2 block text-display font-semibold leading-none", "text": "{time:$n.startsAt}"},
+                  {"el": "span", "class": "mt-4 block text-muted-foreground", "text": "{$n.sessionType} with {$n.therapist}"},
+                  {"el": "span", "class": "mt-6 inline-block text-sm font-medium underline underline-offset-4", "text": "See details or cancel"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "div", "class": "@insetWell", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Before your first session"},
+              {"el": "p", "class": "mt-2 text-sm", "text": "The front desk can only check you in once your treatment consent form is signed. It takes a minute, on screen."},
+              {"el": "a", "to": "sign-consent", "class": "@ghostButton mt-4 inline-flex items-center gap-2 text-sm", "children": [{"el": "icon", "icon": "PenLine"}, "Sign the consent form"]}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Need to change a visit?"},
+              {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Open the appointment and cancel it with a short note. We ask for 24 hours' notice so someone else can take the slot."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20", "children": [
+          {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Coming up"},
+          {
+            "el": "dataTable",
+            "class": "mt-6",
+            "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "sort": "startsAt:asc", "limit": 20},
+            "as": "a",
+            "caption": "Upcoming sessions",
+            "columns": [
+              {"label": "When", "value": "{weekday:$a.startsAt} {date:$a.startsAt}, {time:$a.startsAt}"},
+              {"label": "Session", "value": "{$a.sessionType}"},
+              {"label": "Therapist", "value": "{$a.therapist}", "hide": "sm"},
+              {"label": "Status", "status": "$a.state"}
+            ],
+            "to": {"page": "my-appointment", "params": {"id": "$a.id"}},
+            "empty": "No upcoming sessions. Book one when you're ready."
+          }
+        ]}
+      ]},
+      {"id": "book-session", "surface": "patient", "path": "/my/book", "title": "Book a session", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Book a session", "lead": "Choose what you need and who you'd like to see, then pick a time within their hours."},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "class": "mt-10", "children": [
+          {"el": "use", "view": "weekSlots"},
+          {"el": "form", "class": "@ringCardRaised mt-8 space-y-8", "action": {"procedure": "bookSession"}, "onDone": {"to": "my-home"}, "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "1 · Session type"},
+              {"el": "choice", "name": "sessionType", "as": "s", "class": "mt-3 grid gap-3 sm:grid-cols-3", "option": {
+                "class": "rounded-lg border border-border p-4 text-sm font-medium cursor-pointer hover:bg-muted aria-checked:border-foreground aria-checked:bg-muted",
+                "children": ["{$s.label}"]
+              }}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "2 · Therapist"},
+              {"el": "choice", "name": "therapist", "as": "t", "source": {"entity": "Therapist", "filter": {"where": {"active": true}}, "sort": "fullName:asc"}, "class": "mt-3 grid gap-3 sm:grid-cols-2", "option": {
+                "class": "rounded-lg border border-border p-4 cursor-pointer hover:bg-muted aria-checked:border-foreground aria-checked:bg-muted",
+                "children": [
+                  {"el": "strong", "class": "block", "text": "{$t.fullName}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$t.specialism}"},
+                  {"el": "span", "class": "mt-2 block text-xs uppercase tracking-widest text-muted-foreground", "text": "{$t.workingDays} · {$t.dayStart}–{$t.dayEnd}"}
+                ]
+              }}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "3 · Day and time"},
+              {"el": "field", "name": "startsAt", "label": "When", "hint": "Pick a time inside your therapist's hours shown above."}
+            ]},
+            {"el": "field", "name": "reason", "label": "Reason for visit", "hint": "Optional. A line about what's troubling you helps your therapist prepare.", "rows": 3},
+            {"el": "error"},
+            {"el": "div", "class": "border-t border-border pt-6", "children": [
+              {"el": "button", "class": "@inkButton w-full bg-accent", "action": "submit", "text": "Book this session", "pendingText": "Booking…"},
+              {"el": "p", "class": "mt-3 text-center text-sm text-muted-foreground", "text": "If that therapist isn't free for the whole slot we'll say so here, and you can choose another time. The clinic is told as soon as you book."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-appointments", "surface": "patient", "path": "/my/appointments", "title": "My appointments", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My appointments", "lead": "Every session you have booked with us. Open one to see the details or to cancel it.", "actions": [{"label": "Book a session", "to": "book-session", "icon": "CalendarPlus"}]},
+        {"el": "tabs", "variant": "underline", "param": "tab", "tabs": [
+          {"id": "upcoming", "label": "Coming up", "count": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "sort": "startsAt:asc", "limit": 50},
+              "as": "a",
+              "caption": "Coming up",
+              "columns": [
+                {"label": "When", "value": "{weekday:$a.startsAt} {date:$a.startsAt}, {time:$a.startsAt}"},
+                {"label": "Therapist", "value": "{$a.therapist}"},
+                {"label": "Session", "value": "{$a.sessionType}", "hide": "sm"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "my-appointment", "params": {"id": "$a.id"}},
+              "empty": "Nothing booked yet. Book a session and it will show here."
+            }
+          ]},
+          {"id": "past", "label": "Past and cancelled", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Appointment", "filter": {"state": ["COMPLETED", "CANCELLED", "LATE_CANCELLED", "NO_SHOW"]}, "sort": "startsAt:desc", "limit": 50},
+              "as": "a",
+              "caption": "Past and cancelled",
+              "columns": [
+                {"label": "When", "value": "{date:$a.startsAt}, {time:$a.startsAt}"},
+                {"label": "Therapist", "value": "{$a.therapist}"},
+                {"label": "Session", "value": "{$a.sessionType}", "hide": "sm"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "my-appointment", "params": {"id": "$a.id"}},
+              "empty": "No past sessions yet. After your first visit it will be listed here."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-appointment", "surface": "patient", "path": "/my/appointments/[id]", "title": "Appointment {$page.a.reference}", "roles": "PATIENT", "layout": "wide", "load": {"a": {"entity": "Appointment", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "a", "to": "my-appointments", "class": "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "My appointments"]},
+        {"el": "div", "class": "mt-8 grid gap-12 md:grid-cols-[8fr_4fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "{$page.a.reference}"},
+            {"el": "h1", "class": "@tightHeadline mt-3", "text": "{$page.a.sessionType}"},
+            {"el": "p", "class": "mt-4 text-lede text-muted-foreground", "text": "{weekday:$page.a.startsAt} {date:$page.a.startsAt}, {time:$page.a.startsAt} to {time:$page.a.endsAt} with {$page.a.therapist}"},
+            {"el": "section", "class": "mt-12", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Why you're coming in"},
+              {"el": "p", "class": "mt-3 whitespace-pre-line", "when": {"$page.a.reason": {"isNull": false}}, "text": "{$page.a.reason}"},
+              {"el": "p", "class": "mt-3 text-muted-foreground", "when": {"$page.a.reason": {"isNull": true}}, "text": "You didn't add a reason. Your therapist will ask at the start of the session."}
+            ]},
+            {"el": "section", "class": "mt-10", "when": {"$page.a.cancelNote": {"isNull": false}}, "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Cancellation note"},
+              {"el": "p", "class": "mt-3 whitespace-pre-line", "text": "{$page.a.cancelNote}"}
+            ]},
+            {"el": "section", "class": "mt-16", "children": [
+              {"el": "h2", "class": "text-title font-semibold uppercase", "text": "What's happened so far"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "a",
+                "workflow": "appointmentFlow",
+                "audience": "customer"
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "div", "class": "@ringCardRaised space-y-6", "children": [
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.a.state", "audience": "customer", "size": "lg"}
+              ]},
+              {"el": "facts", "variant": "list", "items": [
+                {"label": "Starts", "value": "{datetime:$page.a.startsAt}", "icon": "Clock"},
+                {"label": "Ends", "value": "{time:$page.a.endsAt}", "icon": "Clock4"},
+                {"label": "Therapist", "value": "{$page.a.therapist}", "icon": "HeartPulse"}
+              ]},
+              {"el": "div", "when": {"$page.a.state": "BOOKED"}, "class": "border-t border-border pt-6", "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "We ask for 24 hours' notice. Cancelling later than that is flagged to the front desk as a late cancellation."},
+                {"el": "button", "class": "@ghostButton mt-4 w-full", "action": {"transition": "appointmentFlow.cancel", "record": "$page.a"}, "text": "Cancel this appointment", "pendingText": "Cancelling…"}
+              ]}
+            ]},
+            {"el": "div", "class": "@insetWell text-sm", "when": {"$page.a.state": "BOOKED"}, "children": [
+              {"el": "p", "text": "First visit? Sign your consent form before you arrive, so we can check you in straight away."},
+              {"el": "a", "to": "sign-consent", "class": "mt-2 inline-block font-medium underline underline-offset-4", "text": "Consent form"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-consent", "surface": "patient", "path": "/my/consent", "title": "Consent form", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Consent form", "lead": "Please read this before your first session. We can book you without it, but we can't check you in until it is signed."},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@ringCardRaised space-y-6", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "What you agree to"},
+            {"el": "div", "class": "space-y-3 text-sm text-muted-foreground", "children": [
+              {"el": "p", "text": "Your physiotherapist will assess you and explain the treatment they suggest before starting. Treatment may include hands-on techniques, exercise and massage."},
+              {"el": "p", "text": "You can ask questions or stop treatment at any time. Tell your therapist about any change in your health."},
+              {"el": "p", "text": "Your notes are kept private and seen only by the clinic team treating you."}
+            ]},
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "ConsentForm",
+              "mode": "create",
+              "fields": ["signature", "consentText"],
+              "onSuccess": {"page": "my-home", "toast": "Thank you, your consent form is signed."}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "my-notifications", "surface": "patient", "path": "/my/notifications", "title": "Notifications", "roles": "PATIENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Alerts about your bookings, unread first"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "my-profile", "surface": "patient", "path": "/my/profile", "title": "My details", "roles": "PATIENT", "layout": "narrow", "load": {"me": {"principal": "Patient"}}, "view": [
+        {"el": "pageHeader", "lead": "Your contact details and date of birth"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Patient",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["fullName", "email", "phone", "dateOfBirth"]
+        }}
+      ]},
+      {"id": "clinic-dashboard", "surface": "clinic", "path": "/clinic", "title": "Today at the clinic", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "variant": "split", "title": "Today at the clinic", "children": [{"el": "use", "view": "weekSlots"}]},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Sessions today", "entity": "Appointment", "period": "today", "to": "clinic-appointments"},
+          {"label": "Checked in, waiting", "entity": "Appointment", "state": ["CHECKED_IN"]},
+          {"label": "Late cancellations, 7 days", "entity": "Appointment", "state": ["LATE_CANCELLED"], "period": "7d", "compare": true},
+          {"label": "Still booked", "entity": "Appointment", "state": ["BOOKED"], "to": "clinic-appointments"}
+        ]},
+        {"el": "div", "class": "mt-14 grid gap-12 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8", "children": [
+            {"el": "schedule", "variant": "timeline", "view": "day", "source": {"entity": "Appointment"}, "start": "startsAt", "end": "endsAt", "resource": "therapist", "laneSource": {"entity": "Therapist", "filter": {"where": {"active": true}}}, "laneTitle": "fullName", "laneNote": "specialism", "open": 8, "close": 19, "skip": ["CANCELLED", "LATE_CANCELLED"], "as": "a", "title": "{$a.patient}", "subtitle": "{$a.sessionType}", "to": {"page": "clinic-appointment", "params": {"id": "$a.id"}}, "live": 30}
+          ]},
+          {"el": "div", "class": "lg:col-span-4 flex flex-col gap-2", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-4", "children": [
+              {"el": "a", "class": "@labelPlate hover:text-foreground", "to": "clinic-notifications", "text": "Unread alerts"},
+              {"el": "stat", "class": "text-display font-semibold leading-none text-accent", "source": "notifications"}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "SkippedDate", "range": {"days": 60}, "sort": "day:asc", "limit": 8},
+              "as": "s",
+              "tag": "ul",
+              "class": "flex flex-col",
+              "children": [
+                {"el": "li", "class": "@figureLine", "children": [
+                  {"el": "a", "class": "font-medium text-accent hover:underline", "to": {"page": "series", "params": {"id": "$s.series"}}, "text": "Rebook {weekday:$s.day} {date:$s.day}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$s.reason}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "variant": "plain", "icon": "CalendarCheck", "title": "No series dates to rebook", "text": "Every series date in the next two months found a free slot."}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-16", "children": [
+          {"el": "chart", "type": "bars", "group": "therapist", "variant": "bare", "source": {"entity": "Appointment", "range": {"days": 7}, "limit": 100}, "field": "count", "title": "Sessions per therapist, next seven days"}
+        ]}
+      ]},
+      {"id": "clinic-week", "surface": "clinic", "path": "/clinic/week", "title": "Clinic week", "roles": "ADMIN|RECEPTIONIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Clinic week", "lead": "Every therapist's diary side by side. Open an appointment to check a patient in or mark a late cancellation.", "actions": [
+          {"label": "All appointments", "to": "clinic-appointments", "icon": "CalendarCheck", "variant": "outline"}
+        ]},
+        {"el": "schedule", "variant": "grid", "view": "week", "source": {"entity": "Appointment", "sort": "startsAt:asc", "limit": 100}, "start": "startsAt", "end": "endsAt", "resource": "therapist", "laneSource": {"entity": "Therapist", "filter": {"where": {"active": true}}}, "laneTitle": "fullName", "laneNote": "specialism", "open": 8, "close": 19, "skip": ["CANCELLED"], "as": "a", "title": "{$a.patient}", "subtitle": "{$a.sessionType}", "to": {"page": "clinic-appointment", "params": {"id": "$a.id"}}, "live": 30, "height": "70vh"},
+        {"el": "section", "class": "mt-16 grid gap-10 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@labelPlate mb-4", "text": "Skipped series dates"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "SkippedDate", "filter": {"where": {"replacement": null}}, "sort": "day:asc", "limit": 50},
+              "as": "s",
+              "columns": [
+                {"label": "Date", "value": "{date:$s.day}"},
+                {"label": "Series", "value": "{$s.series}"},
+                {"label": "Reason", "value": "{$s.reason}"}
+              ],
+              "to": {"page": "series", "params": {"id": "$s.series"}},
+              "empty": "No skipped dates waiting. Every series date this week is booked.",
+              "caption": "Skipped dates needing a replacement",
+              "parts": {"row": "text-accent"}
+            }
+          ]},
+          {"el": "div", "class": "@insetWell", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Waiting to check in"},
+            {"el": "p", "class": "text-title font-semibold", "children": [
+              {"el": "stat", "source": {"entity": "Appointment", "filter": {"state": ["BOOKED"]}, "period": "today"}}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "A patient can only be checked in once their consent form is signed."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-week", "surface": "clinic", "path": "/clinic/my-week", "title": "My week", "roles": "THERAPIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My week", "lead": "Your sessions for the week. Open one to see the patient and write the session note.", "actions": [{"label": "Book a series", "to": "book-series", "icon": "CalendarPlus"}]},
+        {"el": "schedule", "view": "week", "source": {"entity": "Appointment", "sort": "startsAt:asc", "limit": 100}, "start": "startsAt", "end": "endsAt", "open": 8, "close": 19, "skip": ["CANCELLED"], "as": "a", "title": "{$a.patient}", "subtitle": "{$a.sessionType}", "to": {"page": "clinic-appointment", "params": {"id": "$a.id"}}, "live": 30},
+        {"el": "p", "class": "mt-12 text-sm text-muted-foreground", "children": [
+          "Notes from earlier visits are under ",
+          {"el": "a", "to": "session-notes", "class": "underline", "text": "Session notes"},
+          "."
+        ]}
+      ]},
+      {"id": "clinic-appointments", "surface": "clinic", "path": "/clinic/appointments", "title": "Appointments", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every booked session, filter by state, therapist or day", "actions": [{"label": "New appointment", "to": "clinic-week", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Appointment",
+          "search": true,
+          "sort": "startsAt:desc",
+          "rowLink": {"page": "clinic-appointment"},
+          "empty": "No appointments match. Book one from the clinic week.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Booked", "state": ["BOOKED"]},
+            {"label": "Checked in", "state": ["CHECKED_IN"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]},
+            {"label": "Late cancellation", "state": ["LATE_CANCELLED"]},
+            {"label": "No-show", "state": ["NO_SHOW"]}
+          ],
+          "facets": ["sessionType"]
+        }}
+      ]},
+      {"id": "clinic-appointment", "surface": "clinic", "path": "/clinic/appointments/[id]", "title": "Appointment", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clinic-appointments", "label": "Appointments"}, "title": "{$page.r.reference}", "lead": "Details, status moves and session notes", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "appointmentFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "appointmentFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "patients", "surface": "clinic", "path": "/clinic/patients", "title": "Patients", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone treated at the clinic", "actions": [{"label": "New patient", "to": "patient-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Patient",
+          "search": true,
+          "rowLink": {"page": "patient"},
+          "empty": "No patients yet. Add the first one."
+        }}
+      ]},
+      {"id": "patient", "surface": "clinic", "path": "/clinic/patients/[id]", "title": "{$page.p.fullName}", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "load": {"p": {"entity": "Patient", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "class": "@labelPlate hover:text-foreground", "to": "patients", "text": "All patients"},
+        {"el": "div", "class": "mt-6 grid gap-12 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 flex flex-col gap-14", "children": [
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "h1", "class": "@tightHeadline", "text": "{$page.p.fullName}"},
+              {"el": "p", "class": "text-lede text-muted-foreground", "text": "{$page.p.email} · {$page.p.phone}"}
+            ]},
+            {"el": "section", "class": "flex flex-col gap-4", "roles": "ADMIN|THERAPIST", "children": [
+              {"el": "div", "class": "flex items-end justify-between gap-6", "children": [
+                {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Pain across sessions"},
+                {"el": "use", "view": "painRuler"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "Appointment", "filter": {"where": {"patient": "$page.p"}}, "sort": "startsAt:desc", "limit": 50},
+                "as": "pa",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "children": [
+                  {
+                    "el": "each",
+                    "source": {"entity": "SessionNote", "filter": {"where": {"appointment": "$pa"}}, "sort": "writtenAt:desc", "limit": 5},
+                    "as": "n",
+                    "children": [
+                      {"el": "li", "class": "@figureLine", "children": [
+                        {"el": "span", "class": "text-sm text-muted-foreground", "text": "{date:$n.writtenAt}"},
+                        {"el": "span", "class": "text-title font-semibold", "text": "Pain {$n.painScore} / 10"}
+                      ]}
+                    ]
+                  }
+                ],
+                "empty": [{"el": "p", "class": "text-muted-foreground", "text": "No pain scores recorded yet."}]
+              }
+            ]},
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Appointments"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "Appointment", "filter": {"where": {"patient": "$page.p"}}, "sort": "startsAt:desc", "limit": 50},
+                "as": "a",
+                "columns": [
+                  {"label": "When", "value": "{weekday:$a.startsAt} {date:$a.startsAt}, {time:$a.startsAt}"},
+                  {"label": "Therapist", "value": "{$a.therapist}", "hide": "sm"},
+                  {"label": "Session", "value": "{$a.sessionType}", "hide": "md"},
+                  {"label": "Status", "status": "$a.state"}
+                ],
+                "to": {"page": "clinic-appointment", "params": {"id": "$a.id"}},
+                "empty": "No appointments yet. Book a session from the clinic week.",
+                "caption": "Appointments"
+              }
+            ]},
+            {"el": "section", "class": "flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Referral letters"},
+                {"el": "a", "class": "@ghostButton text-sm", "roles": "ADMIN|RECEPTIONIST", "to": "referral-new", "text": "Upload a letter"}
+              ]},
+              {
+                "el": "each",
+                "source": {"entity": "ReferralLetter", "filter": {"where": {"patient": "$page.p"}}, "sort": "uploadedAt:desc", "limit": 20},
+                "as": "r",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "children": [
+                  {"el": "li", "class": "@figureLine", "children": [
+                    {"el": "span", "class": "font-medium", "text": "{$r.referrer}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "Uploaded {date:$r.uploadedAt}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-muted-foreground", "text": "No referral letter on file. Upload the doctor's PDF when it arrives."}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 flex flex-col gap-8", "children": [
+            {"el": "div", "class": "@ringCardRaised flex flex-col gap-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Consent"},
+              {
+                "el": "each",
+                "source": {"entity": "ConsentForm", "filter": {"where": {"patient": "$page.p"}}, "sort": "signedAt:desc", "limit": 1},
+                "as": "c",
+                "children": [
+                  {"el": "p", "class": "text-title font-semibold", "text": "Signed"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "On {date:$c.signedAt}"},
+                  {"el": "a", "class": "@labelPlate hover:text-foreground", "to": {"page": "consent", "params": {"id": "$c.id"}}, "text": "View the signed form"}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-title font-semibold text-accent", "text": "Not signed"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Check-in stays closed until the patient signs the consent form from their account."}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "flex flex-col gap-3", "roles": "THERAPIST", "children": [
+              {"el": "a", "class": "@inkButton text-center", "to": "book-series", "text": "Book a series"},
+              {"el": "a", "class": "@ghostButton text-center", "to": "session-note-new", "text": "Write a session note"}
+            ]},
+            {"el": "facts", "record": "$page.p", "fields": ["email", "phone", "dateOfBirth"]}
+          ]}
+        ]}
+      ]},
+      {"id": "patient-new", "surface": "clinic", "path": "/clinic/patients/new", "title": "New patient", "roles": "ADMIN|RECEPTIONIST", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "patients", "label": "Patients"}, "lead": "Add someone who booked by phone"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Patient",
+            "mode": "create",
+            "fields": ["fullName", "email", "phone", "dateOfBirth"],
+            "onSuccess": {"page": "patients"}
+          }}
+        ]}
+      ]},
+      {"id": "therapists", "surface": "clinic", "path": "/clinic/therapists", "title": "Therapists", "roles": "ADMIN|RECEPTIONIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The four physiotherapists and their calendar colours", "actions": [{"label": "New therapist", "to": "therapist-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Therapist",
+          "search": true,
+          "rowLink": {"page": "therapist"},
+          "empty": "No therapists yet. Add one to see a column in the week."
+        }}
+      ]},
+      {"id": "therapist", "surface": "clinic", "path": "/clinic/therapists/[id]", "title": "Therapist", "roles": "ADMIN|RECEPTIONIST", "layout": "wide", "load": {"r": {"entity": "Therapist", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "therapists", "label": "Therapists"}, "title": "{$page.r.fullName}", "lead": "Working hours and upcoming sessions"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "appointments",
+              "columns": ["startsAt", "patient", "sessionType", "state"],
+              "title": "Appointments"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "therapist-new", "surface": "clinic", "path": "/clinic/therapists/new", "title": "New therapist", "roles": "ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "therapists", "label": "Therapists"}, "lead": "Add a therapist and their working pattern"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Therapist",
+            "mode": "create",
+            "fields": ["fullName", "email", "specialism", "calendarColour", "workingDays", "dayStart", "dayEnd", "active", "bookingSeq"],
+            "onSuccess": {"page": "therapists"}
+          }}
+        ]}
+      ]},
+      {"id": "session-notes", "surface": "clinic", "path": "/clinic/session-notes", "title": "Session notes", "roles": "ADMIN|THERAPIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your treatment notes, newest first", "actions": [{"label": "New session note", "to": "session-note-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "SessionNote",
+          "search": true,
+          "sort": "writtenAt:desc",
+          "rowLink": {"page": "session-note"},
+          "empty": "No notes yet. Open an appointment to write one."
+        }}
+      ]},
+      {"id": "session-note", "surface": "clinic", "path": "/clinic/session-notes/[id]", "title": "Session note", "roles": "ADMIN|THERAPIST", "layout": "wide", "load": {"r": {"entity": "SessionNote", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "session-notes", "label": "Session notes"}, "title": "{$page.r.appointment}", "lead": "Treatment notes, plan and pain score"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "session-note-new", "surface": "clinic", "path": "/clinic/session-notes/new", "title": "Write a note", "roles": "THERAPIST", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "session-notes", "label": "Session notes"}, "lead": "Record the treatment and a pain score from 0 to 10"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "SessionNote",
+            "mode": "create",
+            "fields": ["appointment", "notes", "plan", "writtenAt", "painScore"],
+            "onSuccess": {"page": "session-notes"}
+          }}
+        ]}
+      ]},
+      {"id": "book-series", "surface": "clinic", "path": "/clinic/series/book", "title": "Book a series", "roles": "THERAPIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Book a series", "lead": "Pick the days, a start time and how many weeks. Every free date is booked; busy dates and bank holidays are skipped and listed on the series."},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "children": [
+          {"el": "div", "class": "@ringCardRaised", "children": [
+            {"el": "form", "action": {"procedure": "requestSeries"}, "onDone": {"to": "series-list"}, "children": [
+              {"el": "p", "class": "@labelPlate mb-3", "text": "Patient"},
+              {"el": "choice", "name": "patient", "as": "pt", "source": {"entity": "Patient", "sort": "fullName:asc", "limit": 100}, "class": "grid gap-2 sm:grid-cols-2 mb-6", "option": {
+                "class": "@insetWell cursor-pointer aria-checked:border-accent aria-checked:bg-card",
+                "children": [{"el": "strong", "text": "{$pt.fullName}"}]
+              }},
+              {"el": "p", "class": "@labelPlate mb-3", "text": "Therapist"},
+              {"el": "choice", "name": "therapist", "as": "t", "source": {"entity": "Therapist", "filter": {"where": {"active": true}}, "sort": "fullName:asc", "limit": 20}, "class": "grid gap-2 sm:grid-cols-2 mb-6", "option": {
+                "class": "@insetWell cursor-pointer aria-checked:border-accent aria-checked:bg-card",
+                "children": [{"el": "strong", "text": "{$t.fullName}"}]
+              }},
+              {"el": "div", "class": "grid gap-4 sm:grid-cols-2", "children": [
+                {"el": "field", "name": "sessionType", "label": "Session type"},
+                {"el": "field", "name": "weekdays", "label": "Days of the week", "placeholder": "Monday, Thursday"},
+                {"el": "field", "name": "startTime", "label": "Start time", "placeholder": "10:00"},
+                {"el": "field", "name": "firstDate", "label": "First week starting"},
+                {"el": "field", "name": "weeks", "label": "Number of weeks"}
+              ]},
+              {"el": "error"},
+              {"el": "div", "class": "mt-6 flex flex-col gap-2 border-t border-border pt-6", "children": [
+                {"el": "button", "action": "submit", "class": "@inkButton self-start", "text": "Book the series", "pendingText": "Booking…"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "The receptionist and you get an alert listing any skipped dates."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "series-list", "surface": "clinic", "path": "/clinic/series", "title": "Series", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Recurring bookings made in one go", "actions": [{"label": "New appointment series", "to": "book-series", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "AppointmentSeries",
+          "search": true,
+          "sort": "firstDate:desc",
+          "rowLink": {"page": "series"},
+          "empty": "No series yet. Book one for a patient who needs regular sessions.",
+          "facets": ["sessionType"]
+        }}
+      ]},
+      {"id": "series", "surface": "clinic", "path": "/clinic/series/[id]", "title": "Series", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "load": {"r": {"entity": "AppointmentSeries", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "series-list", "label": "Series"}, "title": "{$page.r.code}", "lead": "The sessions booked and the dates skipped"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "appointments",
+              "columns": ["startsAt", "sessionType", "state"],
+              "title": "Appointments"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "weekly-report", "surface": "clinic", "path": "/clinic/report", "title": "Weekly clinic report", "roles": "ADMIN|RECEPTIONIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Weekly clinic report", "lead": "The last seven days of sessions, missed visits and cancellations, therapist by therapist."},
+        {"el": "figures", "variant": "ruled", "class": "mt-10", "items": [
+          {"label": "Sessions completed", "entity": "Appointment", "state": ["COMPLETED"], "period": "7d", "compare": true},
+          {"label": "No-shows", "entity": "Appointment", "state": ["NO_SHOW"], "period": "7d", "compare": true},
+          {"label": "Late cancellations", "entity": "Appointment", "state": ["LATE_CANCELLED"], "period": "7d", "compare": true},
+          {"label": "Cancelled in time", "entity": "Appointment", "state": ["CANCELLED"], "period": "7d"}
+        ]},
+        {"el": "div", "class": "mt-16 grid gap-12 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-7 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Sessions per therapist"},
+            {
+              "el": "chart",
+              "type": "bars",
+              "group": "therapist",
+              "source": {"entity": "Appointment", "filter": {"state": ["COMPLETED", "CHECKED_IN", "BOOKED"]}, "limit": 100},
+              "field": "count",
+              "title": "Sessions held or booked, by therapist"
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-5 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "text-title font-semibold uppercase", "text": "How sessions ended"},
+            {"el": "chart", "type": "donut", "group": "state", "source": {"entity": "Appointment", "limit": 100}, "field": "count", "title": "Appointments by outcome"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20 flex flex-col gap-4", "children": [
+          {"el": "h2", "class": "text-title font-semibold uppercase", "text": "Booked over the coming week"},
+          {"el": "p", "class": "max-w-2xl text-muted-foreground", "text": "Each therapist's booked sessions for the next seven days, beside the days and hours they work, to see whose week is filling up."},
+          {"el": "div", "class": "grid gap-12 lg:grid-cols-12", "children": [
+            {"el": "div", "class": "lg:col-span-6", "children": [
+              {
+                "el": "chart",
+                "type": "bars",
+                "group": "therapist",
+                "source": {"entity": "Appointment", "range": {"days": 7}, "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "limit": 100},
+                "field": "count",
+                "title": "Booked sessions, next seven days"
+              }
+            ]},
+            {"el": "div", "class": "lg:col-span-6", "children": [
+              {
+                "el": "dataTable",
+                "source": {"entity": "Therapist", "sort": "fullName:asc", "limit": 20},
+                "as": "t",
+                "columns": [
+                  {"label": "Therapist", "value": "{$t.fullName}"},
+                  {"label": "Working days", "value": "{$t.workingDays}"},
+                  {"label": "Hours", "value": "{$t.dayStart}–{$t.dayEnd}", "align": "end"}
+                ],
+                "to": {"page": "therapist", "params": {"id": "$t.id"}},
+                "empty": "No therapists set up yet. Add one from the therapists list.",
+                "caption": "Working hours"
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "consents", "surface": "clinic", "path": "/clinic/consents", "title": "Consent forms", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who has signed, and when"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ConsentForm",
+          "search": false,
+          "sort": "signedAt:desc",
+          "rowLink": {"page": "consent"},
+          "empty": "No consent forms signed yet."
+        }}
+      ]},
+      {"id": "consent", "surface": "clinic", "path": "/clinic/consents/[id]", "title": "Consent form", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "load": {"r": {"entity": "ConsentForm", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "consents", "label": "Consent forms"}, "title": "{$page.r.patient}", "lead": "The signature and wording agreed"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "referrals", "surface": "clinic", "path": "/clinic/referrals", "title": "Referral letters", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Doctors' letters on file", "actions": [{"label": "New referral letter", "to": "referral-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "ReferralLetter",
+          "search": true,
+          "sort": "uploadedAt:desc",
+          "empty": "No referral letters uploaded yet."
+        }}
+      ]},
+      {"id": "referral-new", "surface": "clinic", "path": "/clinic/referrals/new", "title": "Upload a referral letter", "roles": "ADMIN|RECEPTIONIST", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "referrals", "label": "Referral letters"}, "lead": "Attach the doctor's PDF to a patient"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "ReferralLetter",
+            "mode": "create",
+            "fields": ["patient", "letter", "referrer"],
+            "onSuccess": {"page": "referrals"}
+          }}
+        ]}
+      ]},
+      {"id": "clinic-notifications", "surface": "clinic", "path": "/clinic/notifications", "title": "Notifications", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Bookings, cancellations and late-cancellation warnings"},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "bank-holidays", "surface": "clinic", "path": "/clinic/bank-holidays", "title": "Bank holidays", "roles": "ADMIN|RECEPTIONIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Days the clinic is closed; series skip these"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "BankHoliday",
+          "search": true,
+          "sort": "day:desc",
+          "empty": "No bank holidays listed. Add them so series skip them."
+        }}
+      ]},
+      {"id": "clinic-settings", "surface": "clinic", "path": "/clinic/settings", "title": "My settings", "roles": "ADMIN|RECEPTIONIST|THERAPIST", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "My settings", "lead": "Your account at the clinic and how the screen looks."},
+        {"el": "section", "class": "@ringCardRaised mt-8", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "Signed in as"},
+          {"el": "div", "class": "mt-4 flex items-center gap-4", "children": [
+            {"el": "avatar", "name": "{$user.fullName}", "size": "lg"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-title font-semibold", "text": "{$user.fullName}"},
+              {"el": "p", "class": "text-muted-foreground", "text": "{$user.email}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16 flex items-center justify-between border-t border-border pt-6", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "font-medium", "text": "Light or dark"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Saved on this device."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "section", "class": "mt-6 flex items-center justify-between border-t border-border pt-6", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Finished at the desk for today?"},
+          {"el": "button", "action": "signOut", "class": "@ghostButton", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "painRuler": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 60, "x2": 88, "y2": 60, "stroke": "foreground", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 8, "y1": 50, "x2": 8, "y2": 70, "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 28, "y1": 54, "x2": 28, "y2": 66, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 48, "y1": 50, "x2": 48, "y2": 70, "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 68, "y1": 54, "x2": 68, "y2": 66, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 88, "y1": 50, "x2": 88, "y2": 70, "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "polygon", "points": "68,46 62,34 74,34", "fill": "primary", "stroke": "none"}
+        ]}
+      ],
+      "weekSlots": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 14, "width": 14, "height": 68, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 30, "y": 14, "width": 14, "height": 68, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 50, "y": 14, "width": 14, "height": 68, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 70, "y": 14, "width": 14, "height": 68, "rx": 4, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 50, "y": 34, "width": 14, "height": 22, "rx": 4, "fill": "primary", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 py-32", "children": [
+        {"el": "p", "class": "@labelPlate", "text": "Not found"},
+        {"el": "h1", "class": "@tightHeadline", "text": "No slot at this address"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page may have moved. Our treatments and booking are a click away."},
+        {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "home", "class": "@inkButton", "text": "Back to the clinic"},
+          {"el": "a", "to": "services", "class": "@ghostButton", "text": "See treatments"}
+        ]}
+      ]}
+    ]
+  }
+}

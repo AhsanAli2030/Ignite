@@ -1,0 +1,38 @@
+{"kind": "schedule", "name": "monthlyInvoices", "every": "month on 1 at 06:00", "steps": [
+  {"forEach": {"entity": "Member", "where": {"plan": {"isNull": false}}, "limit": 1000}, "as": "m", "do": [
+    {
+      "find": "Invoice",
+      "where": {"member": "$m.id", "periodStart": {"startOf": [{"shift": ["$now", {"days": -1}]}, "month"]}},
+      "as": "existing",
+      "require": false
+    },
+    {"if": {"$existing": {"isNull": true}}, "then": [
+      {"find": "Plan", "id": "$m.plan", "as": "p"},
+      {
+        "create": "Invoice",
+        "data": {"member": "$m.id", "periodStart": {"startOf": [{"shift": ["$now", {"days": -1}]}, "month"]}, "membershipFee": "$p.monthlyPrice", "roomCharges": 0, "total": "$p.monthlyPrice", "dueOn": {"shift": ["$now", "P14D"]}},
+        "as": "inv"
+      },
+      {
+        "update": "Booking",
+        "where": {"member": "$m.id", "kind": "ROOM", "invoice": {"isNull": true}, "state": ["COMPLETED", "NO_SHOW"], "startsAt": {"gte": "$inv.periodStart", "lt": {"shift": ["$inv.periodStart", "P1M"]}}},
+        "set": {"invoice": "$inv.id"}
+      },
+      {"aggregate": {
+        "entity": "Invoice",
+        "id": "$inv.id",
+        "set": {"roomCharges": {"fn": "sum", "of": "Booking.price", "via": "invoice"}}
+      }},
+      {"find": "Invoice", "id": "$inv.id", "as": "inv2"},
+      {"update": "Invoice", "where": {"id": "$inv.id"}, "set": {
+        "total": {"add": ["$inv2.membershipFee", {"coalesce": ["$inv2.roomCharges", 0]}]}
+      }},
+      {"notify": {
+        "to": "$m.user",
+        "title": "Your Hive Works invoice {$inv2.number} has been issued",
+        "kind": "invoices",
+        "channels": ["app", "email"]
+      }}
+    ]}
+  ]}
+]}

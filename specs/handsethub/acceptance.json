@@ -1,0 +1,1699 @@
+{
+  "actors": {},
+  "cases": [
+    {
+      "id": "C2",
+      "title": "A visitor who isn't signed in can't place an order",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "owner": {
+          "role": "OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "owner",
+          "do": "create:Phone",
+          "with": {
+            "name": "Pixel 8 {uid}",
+            "brand": "ref:Brand:name=Google",
+            "releaseYear": 2023
+          },
+          "save": "ph"
+        },
+        {
+          "as": "owner",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$ph",
+            "sku": "PIX-{uid}",
+            "storageGb": 128,
+            "color": "Obsidian",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "as": "anonymous",
+          "do": "create:Order",
+          "with": {
+            "shipTo": "1 Test Street"
+          },
+          "expect": 403
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "owner",
+          "save": "vr",
+          "check": [
+            {
+              "path": "$vr.stock",
+              "equals": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C28",
+      "title": "Customer can only order on their own account",
+      "rules": [
+        "R24"
+      ],
+      "actors": {
+        "a": {
+          "register": true
+        },
+        "b": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "me/customer-profile",
+          "as": "a",
+          "save": "pa"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "b",
+          "save": "pb"
+        },
+        {
+          "as": "a",
+          "do": "create:Order",
+          "with": {
+            "customer": "$pb.id",
+            "shipTo": "1 Test Street"
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "a",
+          "do": "create:Order",
+          "with": {
+            "customer": "$pa.id",
+            "shipTo": "1 Test Street"
+          },
+          "save": "mine"
+        },
+        {
+          "read": "Order",
+          "on": "$mine",
+          "as": "a",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.customerId",
+              "equals": "$pa.id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "An unlisted phone can't be ordered",
+      "rules": [
+        "R19"
+      ],
+      "actors": {
+        "owner": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "owner",
+          "do": "create:Phone",
+          "with": {
+            "name": "iPhone 13 {uid}",
+            "brand": "ref:Brand:name=Apple",
+            "releaseYear": 2021
+          },
+          "save": "ph"
+        },
+        {
+          "as": "owner",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$ph",
+            "sku": "IPH-{uid}",
+            "storageGb": 128,
+            "color": "Blue",
+            "price": 49900,
+            "stock": 5
+          },
+          "save": "v"
+        },
+        {
+          "as": "owner",
+          "do": "update:Phone",
+          "on": "$ph",
+          "with": {
+            "active": false
+          }
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "shipTo": "1 Test Street"
+          },
+          "save": "o"
+        },
+        {
+          "as": "c",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$o",
+            "variant": "$v",
+            "quantity": 1
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "owner",
+          "save": "vr",
+          "check": [
+            {
+              "path": "$vr.stock",
+              "equals": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C29",
+      "title": "A customer signs up; owners can't",
+      "rules": [
+        "R27"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "get": "me/customer-profile",
+          "as": "c",
+          "save": "cp",
+          "check": [
+            {
+              "path": "$cp.id",
+              "isNull": false
+            },
+            {
+              "path": "$cp.email",
+              "isNull": false
+            },
+            {
+              "path": "$cp.fullName",
+              "isNull": false
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C13",
+      "title": "Owner ships an order with a tracking number",
+      "rules": [
+        "R12",
+        "R15"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Phone{uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "c",
+          "save": "prof"
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "customer": "$prof.id",
+            "shipTo": "1 Test Street"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "c",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$ord.id",
+            "variant": "$v.id",
+            "quantity": 2,
+            "unitPrice": 69900
+          },
+          "save": "ln"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.confirm",
+          "on": "$ord"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.ship",
+          "on": "$ord",
+          "with": {
+            "trackingNumber": "1Z999AA10123456784"
+          }
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "SHIPPED"
+            },
+            {
+              "path": "$row.trackingNumber",
+              "equals": "1Z999AA10123456784"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C14",
+      "title": "Owner marks an order delivered",
+      "rules": [
+        "R12",
+        "R14",
+        "R15"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Phone{uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "c",
+          "save": "prof"
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "customer": "$prof.id",
+            "shipTo": "1 Test Street"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "c",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$ord.id",
+            "variant": "$v.id",
+            "quantity": 2,
+            "unitPrice": 69900
+          },
+          "save": "ln"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.confirm",
+          "on": "$ord"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.ship",
+          "on": "$ord",
+          "with": {
+            "trackingNumber": "1Z999AA10123456784"
+          }
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.deliver",
+          "on": "$ord"
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "DELIVERED"
+            }
+          ]
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.cancel",
+          "on": "$ord",
+          "with": {
+            "note": "Too late"
+          },
+          "expect": "refused"
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C5",
+      "title": "Quantity of zero is refused",
+      "rules": [
+        "R8"
+      ],
+      "actors": {
+        "owner": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "owner",
+          "do": "create:Phone",
+          "with": {
+            "name": "Pixel 8 {uid}",
+            "brand": "ref:Brand:name=Google",
+            "releaseYear": 2023
+          },
+          "save": "ph"
+        },
+        {
+          "as": "owner",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$ph",
+            "sku": "PIX-{uid}",
+            "storageGb": 128,
+            "color": "Obsidian",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "shipTo": "1 Test Street"
+          },
+          "save": "o"
+        },
+        {
+          "as": "c",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$o",
+            "variant": "$v",
+            "quantity": 0
+          },
+          "expect": 400
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "owner",
+          "save": "vr",
+          "check": [
+            {
+              "path": "$vr.stock",
+              "equals": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "title": "Ordering more than is in stock is refused",
+      "rules": [
+        "R18"
+      ],
+      "actors": {
+        "owner": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "owner",
+          "do": "create:Phone",
+          "with": {
+            "name": "Pixel 8 {uid}",
+            "brand": "ref:Brand:name=Google",
+            "releaseYear": 2023
+          },
+          "save": "ph"
+        },
+        {
+          "as": "owner",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$ph",
+            "sku": "PIX-{uid}",
+            "storageGb": 128,
+            "color": "Obsidian",
+            "price": 69900,
+            "stock": 3
+          },
+          "save": "v"
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "shipTo": "1 Test Street"
+          },
+          "save": "o"
+        },
+        {
+          "as": "c",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$o",
+            "variant": "$v",
+            "quantity": 4
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "owner",
+          "save": "vr",
+          "check": [
+            {
+              "path": "$vr.stock",
+              "equals": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C15",
+      "title": "Customer cancels her own order before it ships",
+      "rules": [
+        "R5",
+        "R13",
+        "R15",
+        "R18"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Pixel 8 {uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "c",
+          "save": "prof"
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "customer": "$prof.id",
+            "shipTo": "1 Test Street"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "c",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$ord.id",
+            "variant": "$v.id",
+            "quantity": 2,
+            "unitPrice": 69900
+          },
+          "save": "ln"
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "o",
+          "save": "v1",
+          "check": [
+            {
+              "path": "$v1.stock",
+              "equals": 8
+            }
+          ]
+        },
+        {
+          "as": "c",
+          "do": "orderFlow.cancel",
+          "on": "$ord",
+          "with": {
+            "note": "Found a better deal"
+          }
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.stateNote",
+              "equals": "Found a better deal"
+            }
+          ]
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "o",
+          "save": "v2",
+          "check": [
+            {
+              "path": "$v2.stock",
+              "equals": 10
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C16",
+      "title": "Customer can't cancel a shipped order",
+      "rules": [
+        "R5"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Phone{uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "c",
+          "save": "prof"
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "customer": "$prof.id",
+            "shipTo": "1 Test Street"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "c",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$ord.id",
+            "variant": "$v.id",
+            "quantity": 2,
+            "unitPrice": 69900
+          },
+          "save": "ln"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.confirm",
+          "on": "$ord"
+        },
+        {
+          "as": "o",
+          "do": "orderFlow.ship",
+          "on": "$ord",
+          "with": {
+            "trackingNumber": "1Z999AA10123456784"
+          }
+        },
+        {
+          "as": "c",
+          "do": "orderFlow.cancel",
+          "on": "$ord",
+          "with": {
+            "note": "Changed my mind"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "SHIPPED"
+            }
+          ]
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "o",
+          "save": "v1",
+          "check": [
+            {
+              "path": "$v1.stock",
+              "equals": 8
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C8",
+      "title": "Negative stock is refused",
+      "rules": [
+        "R6",
+        "R11"
+      ],
+      "actors": {
+        "owner": {
+          "role": "OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "owner",
+          "do": "create:Phone",
+          "with": {
+            "name": "Pixel 8 {uid}",
+            "brand": "ref:Brand:name=Google",
+            "releaseYear": 2023
+          },
+          "save": "ph"
+        },
+        {
+          "as": "owner",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$ph",
+            "sku": "PIX-{uid}",
+            "storageGb": 128,
+            "color": "Obsidian",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "as": "owner",
+          "do": "update:PhoneVariant",
+          "on": "$v",
+          "with": {
+            "stock": -1
+          },
+          "expect": 400
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "owner",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.stock",
+              "equals": 10
+            }
+          ]
+        },
+        {
+          "as": "owner",
+          "do": "update:PhoneVariant",
+          "on": "$v",
+          "with": {
+            "stock": 0
+          }
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "owner",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.stock",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C9",
+      "title": "Negative price is refused",
+      "rules": [
+        "R7",
+        "R11"
+      ],
+      "actors": {
+        "owner": {
+          "role": "OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "owner",
+          "do": "create:Phone",
+          "with": {
+            "name": "Pixel 8 {uid}",
+            "brand": "ref:Brand:name=Google",
+            "releaseYear": 2023
+          },
+          "save": "ph"
+        },
+        {
+          "as": "owner",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$ph",
+            "sku": "PIX-{uid}",
+            "storageGb": 128,
+            "color": "Obsidian",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "as": "owner",
+          "do": "update:PhoneVariant",
+          "on": "$v",
+          "with": {
+            "price": -100
+          },
+          "expect": 400
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "owner",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.price",
+              "equals": 69900
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C17",
+      "title": "Customer can't cancel someone else's order",
+      "rules": [
+        "R5",
+        "R10"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        },
+        "d": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Phone{uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "d",
+          "save": "prof"
+        },
+        {
+          "as": "d",
+          "do": "create:Order",
+          "with": {
+            "customer": "$prof.id",
+            "shipTo": "1 Test Street"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "d",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$ord.id",
+            "variant": "$v.id",
+            "quantity": 1,
+            "unitPrice": 69900
+          },
+          "save": "ln"
+        },
+        {
+          "as": "c",
+          "do": "orderFlow.cancel",
+          "on": "$ord",
+          "with": {
+            "note": "Not mine"
+          },
+          "expect": 403
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "o",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "PLACED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C18",
+      "title": "Cancelling without a reason is refused",
+      "rules": [
+        "R13"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Phone{uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "c",
+          "save": "prof"
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "customer": "$prof.id",
+            "shipTo": "1 Test Street"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "c",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$ord.id",
+            "variant": "$v.id",
+            "quantity": 1,
+            "unitPrice": 69900
+          },
+          "save": "ln"
+        },
+        {
+          "as": "c",
+          "do": "orderFlow.cancel",
+          "on": "$ord",
+          "with": {
+            "note": ""
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "PLACED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C12",
+      "title": "An order with no lines can't be confirmed",
+      "rules": [
+        "R12"
+      ],
+      "actors": {
+        "owner": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "shipTo": "1 Test Street"
+          },
+          "save": "o"
+        },
+        {
+          "as": "owner",
+          "do": "orderFlow.confirm",
+          "on": "$o",
+          "expect": 409
+        },
+        {
+          "read": "Order",
+          "on": "$o",
+          "as": "owner",
+          "save": "r",
+          "check": [
+            {
+              "path": "$r.state",
+              "equals": "PLACED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C19",
+      "title": "Each customer sees only their own orders",
+      "rules": [
+        "R10"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        },
+        "d": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Phone{uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "c",
+          "save": "pc"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "d",
+          "save": "pd"
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "customer": "$pc.id",
+            "shipTo": "1 Test Street"
+          },
+          "save": "o1"
+        },
+        {
+          "as": "c",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$o1.id",
+            "variant": "$v.id",
+            "quantity": 1,
+            "unitPrice": 69900
+          },
+          "save": "l1"
+        },
+        {
+          "as": "d",
+          "do": "create:Order",
+          "with": {
+            "customer": "$pd.id",
+            "shipTo": "2 Test Street"
+          },
+          "save": "o2"
+        },
+        {
+          "as": "d",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$o2.id",
+            "variant": "$v.id",
+            "quantity": 1,
+            "unitPrice": 69900
+          },
+          "save": "l2"
+        },
+        {
+          "list": "Order",
+          "query": {},
+          "as": "c",
+          "save": "mine",
+          "check": [
+            {
+              "path": "$mine.total",
+              "equals": 1
+            }
+          ]
+        },
+        {
+          "list": "Order",
+          "query": {},
+          "as": "o",
+          "save": "all",
+          "check": [
+            {
+              "path": "$all.total",
+              "gte": 2
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C20",
+      "title": "Customer can't change the catalogue",
+      "rules": [
+        "R11"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Phone{uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "as": "c",
+          "do": "create:Brand",
+          "with": {
+            "name": "Sneaky{uid}"
+          },
+          "expect": 403
+        },
+        {
+          "as": "c",
+          "do": "update:Phone",
+          "on": "$p",
+          "with": {
+            "name": "Hacked"
+          },
+          "expect": 403
+        },
+        {
+          "as": "c",
+          "do": "update:PhoneVariant",
+          "on": "$v",
+          "with": {
+            "price": 1,
+            "stock": 999
+          },
+          "expect": 403
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "o",
+          "save": "v1",
+          "check": [
+            {
+              "path": "$v1.price",
+              "equals": 69900
+            },
+            {
+              "path": "$v1.stock",
+              "equals": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C21",
+      "title": "Duplicate SKU or brand name is refused",
+      "rules": [
+        "R20"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Phone{uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 256,
+            "color": "White",
+            "price": 79900,
+            "stock": 5
+          },
+          "expect": "refused"
+        },
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Apple"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C23",
+      "title": "An order without a delivery address is refused",
+      "rules": [
+        "R23"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Phone{uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "c",
+          "save": "prof"
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "customer": "$prof.id",
+            "shipTo": ""
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Order",
+          "query": {},
+          "as": "c",
+          "save": "mine",
+          "check": [
+            {
+              "path": "$mine.total",
+              "equals": 0
+            }
+          ]
+        },
+        {
+          "read": "PhoneVariant",
+          "on": "$v",
+          "as": "o",
+          "save": "v1",
+          "check": [
+            {
+              "path": "$v1.stock",
+              "equals": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C24",
+      "title": "Only the owner sets the delivery fee",
+      "rules": [
+        "R25",
+        "R4"
+      ],
+      "actors": {
+        "o": {
+          "role": "OWNER"
+        },
+        "c": {
+          "register": true
+        }
+      },
+      "steps": [
+        {
+          "as": "o",
+          "do": "create:Brand",
+          "with": {
+            "name": "Brand{uid}"
+          },
+          "save": "b"
+        },
+        {
+          "as": "o",
+          "do": "create:Phone",
+          "with": {
+            "name": "Phone{uid}",
+            "brand": "$b.id",
+            "releaseYear": 2024
+          },
+          "save": "p"
+        },
+        {
+          "as": "o",
+          "do": "create:PhoneVariant",
+          "with": {
+            "phone": "$p.id",
+            "sku": "SKU-{uid}",
+            "storageGb": 128,
+            "color": "Black",
+            "price": 69900,
+            "stock": 10
+          },
+          "save": "v"
+        },
+        {
+          "get": "me/customer-profile",
+          "as": "c",
+          "save": "prof"
+        },
+        {
+          "as": "c",
+          "do": "create:Order",
+          "with": {
+            "customer": "$prof.id",
+            "shipTo": "1 Test Street"
+          },
+          "save": "ord"
+        },
+        {
+          "as": "c",
+          "do": "create:OrderLine",
+          "with": {
+            "order": "$ord.id",
+            "variant": "$v.id",
+            "quantity": 2,
+            "unitPrice": 69900
+          },
+          "save": "ln"
+        },
+        {
+          "as": "c",
+          "do": "update:Order",
+          "on": "$ord",
+          "with": {
+            "shippingFee": 999
+          },
+          "expect": 403
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "c",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.shippingFee",
+              "equals": 0
+            },
+            {
+              "path": "$r1.total",
+              "equals": 139800
+            }
+          ]
+        },
+        {
+          "as": "o",
+          "do": "update:Order",
+          "on": "$ord",
+          "with": {
+            "shippingFee": 999
+          }
+        },
+        {
+          "read": "Order",
+          "on": "$ord",
+          "as": "o",
+          "save": "r2",
+          "check": [
+            {
+              "path": "$r2.shippingFee",
+              "equals": 999
+            },
+            {
+              "path": "$r2.total",
+              "equals": 140799
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

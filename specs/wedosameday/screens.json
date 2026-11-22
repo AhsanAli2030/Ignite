@@ -1,0 +1,875 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Same-day parcels, across the city",
+      "kind": "home",
+      "about": "Public front page for We Do Same-day: what the courier does, a prominent tracking-code box that opens the tracking page, and a staff sign-in link"
+    },
+    {
+      "id": "track-lookup",
+      "surface": "site",
+      "path": "/track",
+      "title": "Track your parcel",
+      "kind": "form",
+      "about": "Public page with one box for the tracking code from the customer's link or label; sends them to their parcel's tracking page, no account needed",
+      "custom": true
+    },
+    {
+      "id": "track-parcel",
+      "surface": "site",
+      "path": "/track/[code]",
+      "title": "Parcel",
+      "kind": "content",
+      "entity": "Job",
+      "about": "Public tracking page opened from a link, no sign-in: a progress tracker through Assigned, Picked up, Out for delivery and Delivered with the time of each step, the deliver-by time and the stop position of the run. Shows status, time and progress only, never addresses or names",
+      "custom": true
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How delivery works",
+      "kind": "content",
+      "about": "Plain explanation of pickup, delivery with signature, two delivery attempts and what happens after a failed delivery"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Staff sign in",
+      "kind": "auth",
+      "about": "Sign-in for dispatchers, drivers and managers with one-click demo role cards"
+    },
+    {
+      "id": "live-map",
+      "surface": "office",
+      "path": "/office",
+      "title": "Live map",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "dashboard",
+      "about": "Dispatcher's main screen: a city map where each on-shift driver's position moves as pings arrive (liveTracking) and each driver's route is drawn as a line through their stops in stop order (mapRoute). Side panel lists drivers on shift and jobs needing attention (failed, close to deliver-by)",
+      "custom": true,
+      "components": [
+        "liveTracking",
+        "mapRoute"
+      ]
+    },
+    {
+      "id": "jobs-board",
+      "surface": "office",
+      "path": "/office/board",
+      "title": "Jobs board",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "dashboard",
+      "entity": "Job",
+      "about": "Parcels as cards in one column per status (kanban); dragging a card to another column makes that move. Dragging to Delivered snaps back with a 'signature is missing' message unless the signature was captured on the driver's phone; no override. Cards show reference, receiver, deliver-by and driver",
+      "custom": true,
+      "components": [
+        "kanban"
+      ]
+    },
+    {
+      "id": "jobs",
+      "surface": "office",
+      "path": "/office/jobs",
+      "title": "All jobs",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Searchable list of delivery jobs: filter by status, driver, zone and deliver-by date, open one, create a new one",
+      "lead": "Every parcel we have taken on, newest first",
+      "empty": "No jobs yet. Create the first delivery job."
+    },
+    {
+      "id": "job-new",
+      "surface": "office",
+      "path": "/office/jobs/new",
+      "title": "New delivery job",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Form to create a job: customer, pickup and delivery address, receiver and phone, deliver-by, optional zone. Creating it generates the barcode and tracking code",
+      "lead": "Enter the parcel; a barcode and tracking code are made for you"
+    },
+    {
+      "id": "job-detail",
+      "surface": "office",
+      "path": "/office/jobs/[id]",
+      "title": "Job",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One job: addresses, receiver, driver, status history, the moves a dispatcher may make now (assign with stop order, fail, re-dispatch, return), the signed proof, tracking link, and a Print label button for a sticker-sized barcode label (barcodeLabels)",
+      "lead": "One parcel from pickup to doorstep",
+      "custom": true,
+      "components": [
+        "barcodeLabels"
+      ]
+    },
+    {
+      "id": "attention",
+      "surface": "office",
+      "path": "/office/attention",
+      "title": "Needs attention",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Desk for exceptions: failed jobs with the failure note and attempt count, offering Re-dispatch (under 2 attempts) or Return to sender (after 2), and jobs within 30 minutes of deliver-by that are not yet out for delivery, with quick assign",
+      "lead": "Failed deliveries and parcels close to their deadline",
+      "empty": "Nothing needs you right now.",
+      "custom": true
+    },
+    {
+      "id": "drivers",
+      "surface": "office",
+      "path": "/office/drivers",
+      "title": "Drivers",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Driver",
+      "about": "Drivers with vehicle, phone and on-shift state; filter by vehicle and shift",
+      "lead": "Our couriers, their vehicles and who is on shift",
+      "empty": "No drivers yet. Add your first courier."
+    },
+    {
+      "id": "driver-new",
+      "surface": "office",
+      "path": "/office/drivers/new",
+      "title": "Add driver",
+      "roles": "DISPATCHER|ADMIN",
+      "kind": "form",
+      "entity": "Driver",
+      "about": "Form to add a driver: name, phone, vehicle, on shift",
+      "lead": "Register a courier and their vehicle"
+    },
+    {
+      "id": "driver-detail",
+      "surface": "office",
+      "path": "/office/drivers/[id]",
+      "title": "Driver",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Driver",
+      "about": "One driver with vehicle, phone and shift, edit for dispatchers, and their current jobs",
+      "lead": "A courier's details and recent work"
+    },
+    {
+      "id": "zones",
+      "surface": "office",
+      "path": "/office/zones",
+      "title": "Delivery zones",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Zone",
+      "about": "Map where the dispatcher clicks points to outline an area, names it, picks a colour, and it stays as a shape on the map (mapDrawArea); beside it a list of the zones. Managers see it read-only",
+      "lead": "The areas of the city we deliver to",
+      "empty": "No zones drawn yet. Click points on the map to outline the first one.",
+      "custom": true,
+      "components": [
+        "mapDrawArea"
+      ]
+    },
+    {
+      "id": "zone-detail",
+      "surface": "office",
+      "path": "/office/zones/[id]",
+      "title": "Zone",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Zone",
+      "about": "One zone with its outline shape on a map, colour and notes; dispatchers can edit or delete",
+      "lead": "One delivery zone and its outline"
+    },
+    {
+      "id": "driver-positions",
+      "surface": "office",
+      "path": "/office/positions",
+      "title": "Driver position history",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "DriverPosition",
+      "about": "List of GPS pings per driver with latitude, longitude and time; filter by driver and date",
+      "lead": "Every GPS ping, to check where a driver was",
+      "empty": "No pings yet. They arrive once drivers start a run."
+    },
+    {
+      "id": "driver-position-detail",
+      "surface": "office",
+      "path": "/office/positions/[id]",
+      "title": "Position ping",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "DriverPosition",
+      "about": "One ping with the driver, coordinates and time",
+      "lead": "One recorded position"
+    },
+    {
+      "id": "proofs",
+      "surface": "office",
+      "path": "/office/proofs",
+      "title": "Proofs of delivery",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "DeliveryProof",
+      "about": "Signed proofs with job, who signed and when; search by signer and filter by date",
+      "lead": "Every signature collected at a doorstep",
+      "empty": "No proofs yet. They appear as drivers deliver."
+    },
+    {
+      "id": "proof-detail",
+      "surface": "office",
+      "path": "/office/proofs/[id]",
+      "title": "Proof of delivery",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "DeliveryProof",
+      "about": "One proof showing the signature image, signer, time and a link to the job",
+      "lead": "The signature, who signed and when"
+    },
+    {
+      "id": "reports",
+      "surface": "office",
+      "path": "/office/reports",
+      "title": "Reports",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "entity": "Job",
+      "about": "Manager's landing page: a date range picker (calendar) with quick picks last week and last month, driving KPI figures (delivered, failed, on-time share) and a bar chart of deliveries per day over the chosen range",
+      "custom": true,
+      "components": [
+        "dateRangePicker",
+        "other"
+      ]
+    },
+    {
+      "id": "reports-punctuality",
+      "surface": "office",
+      "path": "/office/reports/punctuality",
+      "title": "Punctuality",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "entity": "Job",
+      "about": "Weekly chart of delivered on time versus late, from delivered-at against deliver-by"
+    },
+    {
+      "id": "reports-drivers",
+      "surface": "office",
+      "path": "/office/reports/drivers",
+      "title": "Driver performance",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "entity": "Job",
+      "about": "Weekly chart and table of delivered jobs per driver"
+    },
+    {
+      "id": "today",
+      "surface": "office",
+      "path": "/office/today",
+      "title": "Today",
+      "kind": "dashboard",
+      "about": "Today at a glance: jobs by status, deliveries so far today, drivers on shift and failed deliveries"
+    },
+    {
+      "id": "notifications",
+      "surface": "office",
+      "path": "/office/notifications",
+      "title": "Alerts",
+      "roles": "DISPATCHER|MANAGER|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for jobs close to their deliver-by time and for failed deliveries, each linking to the job"
+    },
+    {
+      "id": "settings",
+      "surface": "office",
+      "path": "/office/settings",
+      "title": "My settings",
+      "kind": "settings",
+      "about": "Profile, password and notification preferences",
+      "lead": "Your profile and how you are alerted"
+    },
+    {
+      "id": "my-run",
+      "surface": "driver",
+      "path": "/driver",
+      "title": "My run",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Phone screen listing the driver's jobs for today in stop order with address, receiver, deliver-by and status, tap to open a stop; reports the phone's position to the dispatcher while open",
+      "lead": "Today's stops in order",
+      "empty": "No stops on your run yet. The dispatcher will assign some.",
+      "custom": true
+    },
+    {
+      "id": "stop-detail",
+      "surface": "driver",
+      "path": "/driver/stops/[id]",
+      "title": "Stop ·",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Job",
+      "about": "Phone screen for one stop: addresses, tap-to-call receiver, a camera scanner for the parcel barcode at pickup (qrScan), Out for delivery and Failed (note required) buttons, and at delivery the receiver's finger signature pad plus signer name to complete as Delivered (signaturePad)",
+      "lead": "One stop on your run",
+      "custom": true,
+      "components": [
+        "qrScan",
+        "signaturePad"
+      ]
+    },
+    {
+      "id": "driver-alerts",
+      "surface": "driver",
+      "path": "/driver/notifications",
+      "title": "Messages",
+      "roles": "DRIVER",
+      "kind": "inbox",
+      "about": "Notices for the driver such as newly assigned jobs"
+    },
+    {
+      "id": "driver-profile",
+      "surface": "driver",
+      "path": "/driver/profile",
+      "title": "My profile",
+      "roles": "DRIVER",
+      "kind": "settings",
+      "about": "Driver's profile, phone, vehicle and the on-shift switch",
+      "lead": "Your details and shift"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "office": {
+      "layout": "console",
+      "access": "ADMIN|DISPATCHER|MANAGER",
+      "basePath": "/office",
+      "home": "live-map",
+      "menu": "office"
+    },
+    "driver": {
+      "layout": "account",
+      "access": "DRIVER",
+      "basePath": "/driver",
+      "home": "my-run",
+      "menu": "driver"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Track a parcel",
+        "page": "track-lookup"
+      },
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      }
+    ],
+    "search": {
+      "page": "track-lookup",
+      "param": "code",
+      "placeholder": "Tracking code"
+    },
+    "notifications": {
+      "roles": "DISPATCHER|MANAGER|ADMIN|DRIVER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Staff sign in",
+          "page": "login",
+          "icon": "Truck"
+        }
+      ],
+      "byRole": {
+        "DISPATCHER": [
+          {
+            "label": "Live map",
+            "page": "live-map",
+            "icon": "MapPinned"
+          },
+          {
+            "label": "Jobs board",
+            "page": "jobs-board",
+            "icon": "Columns3"
+          },
+          {
+            "label": "Alerts",
+            "page": "notifications",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "My run",
+            "page": "my-run",
+            "icon": "Route"
+          },
+          {
+            "label": "Messages",
+            "page": "driver-alerts",
+            "icon": "MessageSquare"
+          },
+          {
+            "label": "My profile",
+            "page": "driver-profile",
+            "icon": "Bike"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "All jobs",
+            "page": "jobs",
+            "icon": "PackageSearch"
+          },
+          {
+            "label": "Settings",
+            "page": "settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Live map",
+            "page": "live-map",
+            "icon": "MapPinned"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "CalendarClock"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© We Do Same-day",
+    "about": "Same-day parcel delivery across the city.",
+    "columns": [
+      {
+        "title": "Customers",
+        "links": [
+          {
+            "label": "Track a parcel",
+            "page": "track-lookup"
+          },
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          }
+        ]
+      },
+      {
+        "title": "Staff",
+        "links": [
+          {
+            "label": "Staff sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "office": [
+      {
+        "label": "Dispatch",
+        "items": [
+          {
+            "label": "Live map",
+            "page": "live-map",
+            "icon": "MapPinned",
+            "roles": "DISPATCHER|ADMIN"
+          },
+          {
+            "label": "Jobs board",
+            "page": "jobs-board",
+            "icon": "Columns3",
+            "roles": "DISPATCHER|ADMIN"
+          },
+          {
+            "label": "Needs attention",
+            "page": "attention",
+            "icon": "TriangleAlert",
+            "roles": "DISPATCHER|ADMIN",
+            "badge": {
+              "entity": "Job",
+              "states": [
+                "FAILED"
+              ]
+            }
+          },
+          {
+            "label": "Alerts",
+            "page": "notifications",
+            "icon": "BellRing",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Today",
+            "page": "today",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "All jobs",
+            "page": "jobs",
+            "icon": "PackageSearch",
+            "roles": "DISPATCHER|MANAGER|ADMIN"
+          },
+          {
+            "label": "Drivers",
+            "page": "drivers",
+            "icon": "Bike",
+            "roles": "DISPATCHER|MANAGER|ADMIN"
+          },
+          {
+            "label": "Zones",
+            "page": "zones",
+            "icon": "Hexagon",
+            "roles": "DISPATCHER|MANAGER|ADMIN"
+          },
+          {
+            "label": "Proofs of delivery",
+            "page": "proofs",
+            "icon": "PenLine",
+            "roles": "DISPATCHER|MANAGER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Reports",
+        "items": [
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn",
+            "roles": "MANAGER|ADMIN"
+          }
+        ]
+      }
+    ],
+    "driver": [
+      {
+        "label": "My day",
+        "items": [
+          {
+            "label": "My run",
+            "page": "my-run",
+            "icon": "Route"
+          },
+          {
+            "label": "Messages",
+            "page": "driver-alerts",
+            "icon": "MessageSquare",
+            "badge": "unread"
+          },
+          {
+            "label": "My profile",
+            "page": "driver-profile",
+            "icon": "Bike"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Job": {
+        "name": "Delivery job",
+        "plural": "Delivery jobs",
+        "icon": "Package"
+      },
+      "Driver": {
+        "name": "Driver",
+        "plural": "Drivers",
+        "icon": "Bike"
+      },
+      "DriverPosition": {
+        "name": "Position ping",
+        "plural": "Position pings",
+        "icon": "MapPin"
+      },
+      "DeliveryProof": {
+        "name": "Proof of delivery",
+        "plural": "Proofs of delivery",
+        "icon": "PenLine"
+      },
+      "Zone": {
+        "name": "Delivery zone",
+        "plural": "Delivery zones",
+        "icon": "Hexagon"
+      },
+      "JobEvent": {
+        "name": "Status change",
+        "plural": "Status history",
+        "icon": "History"
+      }
+    },
+    "states": {
+      "jobFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "customerText": "Booked",
+          "icon": "PackagePlus"
+        },
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "primary",
+          "customerText": "Driver assigned",
+          "icon": "UserCheck"
+        },
+        "PICKED_UP": {
+          "text": "Picked up",
+          "tone": "primary",
+          "customerText": "Collected",
+          "icon": "PackageCheck"
+        },
+        "OUT_FOR_DELIVERY": {
+          "text": "Out for delivery",
+          "tone": "warning",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "CircleCheck"
+        },
+        "FAILED": {
+          "text": "Failed",
+          "tone": "danger",
+          "customerText": "Delivery attempt missed",
+          "icon": "CircleX"
+        },
+        "RETURNED": {
+          "text": "Returned to sender",
+          "tone": "muted",
+          "customerText": "Returned to sender",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "enums": {
+      "Driver.vehicle": {
+        "BIKE": {
+          "text": "Bike",
+          "icon": "Bike"
+        },
+        "CAR": {
+          "text": "Car",
+          "icon": "Car"
+        },
+        "VAN": {
+          "text": "Van",
+          "icon": "Truck"
+        }
+      }
+    },
+    "fields": {
+      "Job.deliverBy": "Deliver by",
+      "Job.trackingCode": "Tracking code",
+      "Job.barcode": "Parcel barcode",
+      "Job.stopOrder": "Stop order",
+      "Job.failNote": "Why it failed",
+      "DeliveryProof.signedBy": "Signed by"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "DISPATCHER": "live-map",
+      "DRIVER": "my-run",
+      "MANAGER": "reports",
+      "ADMIN": "live-map",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Zone": {
+      "api": {
+        "list": "DISPATCHER|MANAGER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|MANAGER|DRIVER|ADMIN",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|ADMIN",
+        "delete": "DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "color",
+          "notes"
+        ],
+        "form": [
+          "name",
+          "area",
+          "color",
+          "notes"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Driver": {
+      "api": {
+        "list": "DISPATCHER|MANAGER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|MANAGER|DRIVER|ADMIN",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|DRIVER|ADMIN",
+        "delete": "DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "vehicle",
+          "onShift"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "vehicle",
+          "onShift"
+        ],
+        "search": [
+          "name",
+          "phone"
+        ]
+      }
+    },
+    "Job": {
+      "api": {
+        "list": "DISPATCHER|MANAGER|DRIVER|ADMIN",
+        "detail": "DISPATCHER|MANAGER|DRIVER|ADMIN",
+        "create": "DISPATCHER|ADMIN",
+        "update": "DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customerName",
+          "deliveryAddress",
+          "deliverBy",
+          "driver",
+          "zone",
+          "state"
+        ],
+        "form": [
+          "customerName",
+          "pickupAddress",
+          "deliveryAddress",
+          "receiverName",
+          "receiverPhone",
+          "deliverBy",
+          "zone"
+        ],
+        "search": [
+          "reference",
+          "customerName",
+          "receiverName",
+          "trackingCode"
+        ],
+        "dateField": "deliverBy",
+        "public": [
+          "trackingCode",
+          "state",
+          "deliverBy",
+          "assignedAt",
+          "pickedUpAt",
+          "outForDeliveryAt",
+          "deliveredAt",
+          "stopOrder"
+        ],
+        "publicKey": "trackingCode",
+        "filters": {
+          "code": {
+            "field": "trackingCode",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "NEW",
+          "ASSIGNED",
+          "PICKED_UP",
+          "OUT_FOR_DELIVERY",
+          "DELIVERED",
+          "FAILED",
+          "RETURNED"
+        ]
+      }
+    },
+    "DeliveryProof": {
+      "api": {
+        "list": "DISPATCHER|MANAGER|ADMIN",
+        "detail": "DISPATCHER|MANAGER|DRIVER|ADMIN",
+        "create": "DRIVER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "job",
+          "signedBy",
+          "signedAt"
+        ],
+        "search": [
+          "signedBy"
+        ],
+        "dateField": "signedAt"
+      }
+    },
+    "DriverPosition": {
+      "api": {
+        "list": "DISPATCHER|MANAGER|ADMIN",
+        "detail": "DISPATCHER|MANAGER|ADMIN",
+        "create": "DRIVER|DISPATCHER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "driver",
+          "latitude",
+          "longitude",
+          "recordedAt"
+        ],
+        "dateField": "recordedAt"
+      }
+    },
+    "JobEvent": {
+      "api": {
+        "list": "DISPATCHER|MANAGER|DRIVER",
+        "detail": "DISPATCHER|MANAGER|DRIVER"
+      }
+    }
+  }
+}

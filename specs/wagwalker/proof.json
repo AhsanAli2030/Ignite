@@ -1,0 +1,568 @@
+{
+  "gaps": [
+    {
+      "need": "Owner pays in-app on accept; several dogs per booking",
+      "why": "No card is collected at accept time (charge needs card input from the owner, who isn't the one clicking), and a booking holds one dog relation here.",
+      "closest": "Accept marks paymentStatus PAID (recorded, not charged); completion marks PAID_OUT. One dog per booking."
+    },
+    {
+      "need": "Test C5: More dogs than the walker allows is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Walker with no maximum set takes one dog",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C8: Find a walker lists only approved walkers",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Price is set by the app and stays fixed",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Priya reviews a completed walk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: A walk not yet completed cannot be reviewed",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Only one review per walk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Another owner cannot review Priya's walk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Rating must be 1 to 5 whole stars",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Tom's average rating",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: ID document stays private",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Tom posts a photo during the walk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: No updates outside the walk",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C36: Walk updates are private to owner and walker",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C43: Listing and dog details must make sense",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C44: Marketplace activity report",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C45: Tom checks his earnings",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Walk updates (photo) postable only while a booking is in progress, notifying the owner (R28, R30)",
+      "why": "Procedure inputs have no image or file type, so a procedure can't receive the photo. The WalkUpdate photo is a file field and can't be set from text.",
+      "closest": "Walkers add WalkUpdate rows through the ordinary create form. The in-progress-only check and the owner notification are not enforced."
+    }
+  ],
+  "api": {
+    "passed": 9,
+    "failed": 29,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 2131,
+        "error": "OWNER GET owners: expected 403, got 401"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 10
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 104
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 36
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 395
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": false,
+        "ms": 98,
+        "error": "a new OWNER opened someone else's Dog: 401"
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": false,
+        "ms": 55,
+        "error": "Booking.price after a client tried to write it: expected 24850, got 48000"
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 94
+      },
+      {
+        "id": "C25",
+        "name": "Walker cancels late: owner gets everything back",
+        "ok": false,
+        "ms": 51,
+        "error": "step 2 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C1",
+        "name": "Owner books a 60-minute walk for Biscuit with Tom",
+        "ok": false,
+        "ms": 34,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C2",
+        "name": "Shortest walk: 30 minutes",
+        "ok": false,
+        "ms": 30,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C3",
+        "name": "45-minute walk pricing",
+        "ok": false,
+        "ms": 22,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C4",
+        "name": "Booking someone else's dog is refused",
+        "ok": true,
+        "ms": 121
+      },
+      {
+        "id": "C26",
+        "name": "A walk in progress cannot be cancelled",
+        "ok": false,
+        "ms": 34,
+        "error": "step 2 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C7",
+        "name": "Booking an unapproved or suspended walker is refused",
+        "ok": false,
+        "ms": 113,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C10",
+        "name": "Duration limits",
+        "ok": false,
+        "ms": 47,
+        "error": "step 4 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C11",
+        "name": "Booking a walk in the past is refused",
+        "ok": true,
+        "ms": 21
+      },
+      {
+        "id": "C13",
+        "name": "Tom accepts Priya's request",
+        "ok": false,
+        "ms": 21,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C14",
+        "name": "Tom declines a request",
+        "ok": false,
+        "ms": 24,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C15",
+        "name": "Overlapping walks cannot both be accepted",
+        "ok": false,
+        "ms": 26,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C16",
+        "name": "Only the booking's walker can accept it",
+        "ok": false,
+        "ms": 116,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C17",
+        "name": "Tom runs and completes the walk",
+        "ok": false,
+        "ms": 18,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C37",
+        "name": "A new walker signs up",
+        "ok": false,
+        "ms": 221,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C18",
+        "name": "A walk cannot be completed before it starts",
+        "ok": false,
+        "ms": 28,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C38",
+        "name": "Dana approves and later suspends a walker",
+        "ok": false,
+        "ms": 221,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C19",
+        "name": "Owner cancels free, 25 hours ahead",
+        "ok": false,
+        "ms": 21,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C39",
+        "name": "Approval is admin-only and suspension needs a reason",
+        "ok": false,
+        "ms": 110,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C20",
+        "name": "Cancelling exactly 24 hours ahead is still free",
+        "ok": false,
+        "ms": 19,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C21",
+        "name": "Owner cancels late, 23 hours ahead",
+        "ok": false,
+        "ms": 27,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C22",
+        "name": "Late cancellation of an odd price",
+        "ok": false,
+        "ms": 32,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C23",
+        "name": "Cancelling without a reason is refused",
+        "ok": false,
+        "ms": 20,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C24",
+        "name": "Cancelling a request before it is accepted",
+        "ok": false,
+        "ms": 18,
+        "error": "step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+      },
+      {
+        "id": "C40",
+        "name": "People see only their own records",
+        "ok": false,
+        "ms": 390,
+        "error": "step 1 (GET /wagwalker/dogs?): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C41",
+        "name": "Walkers edit only their own profile",
+        "ok": false,
+        "ms": 117,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C42",
+        "name": "No one signs up as admin",
+        "ok": false,
+        "ms": 199,
+        "error": "step 1 (GET me/owner): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C9",
+        "name": "Booking with no dogs is refused",
+        "ok": false,
+        "ms": 97,
+        "error": "step 1 (bookWalk): expected 400, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      }
+    ]
+  },
+  "at": "2026-11-17T17:43:39.323Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: OWNER GET owners: expected 403, got 401"
+    },
+    {
+      "where": "workflows/G8",
+      "message": "The test \"a new customer can't open or act on somebody else's record\" failed: a new OWNER opened someone else's Dog: 401"
+    },
+    {
+      "where": "workflows/G9",
+      "message": "The test \"server-owned fields refuse writes from the API\" failed: Booking.price after a client tried to write it: expected 24850, got 48000"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Walker cancels late: owner gets everything back\" failed: step 2 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Owner books a 60-minute walk for Biscuit with Tom\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Shortest walk: 30 minutes\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"45-minute walk pricing\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"A walk in progress cannot be cancelled\" failed: step 2 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Booking an unapproved or suspended walker is refused\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Duration limits\" failed: step 4 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Tom accepts Priya's request\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Tom declines a request\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Overlapping walks cannot both be accepted\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Only the booking's walker can accept it\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Tom runs and completes the walk\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C37",
+      "message": "The test \"A new walker signs up\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"A walk cannot be completed before it starts\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C38",
+      "message": "The test \"Dana approves and later suspends a walker\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Owner cancels free, 25 hours ahead\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C39",
+      "message": "The test \"Approval is admin-only and suspension needs a reason\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Cancelling exactly 24 hours ahead is still free\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Owner cancels late, 23 hours ahead\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Late cancellation of an odd price\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Cancelling without a reason is refused\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Cancelling a request before it is accepted\" failed: step 1 (bookWalk): expected 2xx, got 409 {\"message\":\"That walker is not available for bookings\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C40",
+      "message": "The test \"People see only their own records\" failed: step 1 (GET /wagwalker/dogs?): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C41",
+      "message": "The test \"Walkers edit only their own profile\" failed: step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C42",
+      "message": "The test \"No one signs up as admin\" failed: step 1 (GET me/owner): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Booking with no dogs is refused\" failed: step 1 (bookWalk): expected 400, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "wagwalker",
+    "database": "wagwalker_proof_mwkzh6k6k4",
+    "passed": 0,
+    "failed": 11,
+    "results": [
+      {
+        "id": "C25",
+        "name": "Walker cancels late: owner gets everything back",
+        "ok": false,
+        "ms": 27432,
+        "error": "bookWalk (wizard on /owner/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookWalk-mwkzibnf.png"
+      },
+      {
+        "id": "C1",
+        "name": "Owner books a 60-minute walk for Biscuit with Tom",
+        "ok": false,
+        "ms": 26063,
+        "error": "bookWalk (wizard on /owner/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookWalk-mwkzivso.png"
+      },
+      {
+        "id": "C3",
+        "name": "45-minute walk pricing",
+        "ok": false,
+        "ms": 26057,
+        "error": "bookWalk (wizard on /owner/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookWalk-mwkzjfx0.png"
+      },
+      {
+        "id": "C13",
+        "name": "Tom accepts Priya's request",
+        "ok": false,
+        "ms": 26397,
+        "error": "bookWalk (wizard on /owner/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookWalk-mwkzk0be.png"
+      },
+      {
+        "id": "C14",
+        "name": "Tom declines a request",
+        "ok": false,
+        "ms": 26061,
+        "error": "bookWalk (wizard on /owner/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookWalk-mwkzkkfl.png"
+      },
+      {
+        "id": "C17",
+        "name": "Tom runs and completes the walk",
+        "ok": false,
+        "ms": 26004,
+        "error": "bookWalk (wizard on /owner/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookWalk-mwkzl4i3.png"
+      },
+      {
+        "id": "C37",
+        "name": "A new walker signs up",
+        "ok": false,
+        "ms": 266,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C38",
+        "name": "Dana approves and later suspends a walker",
+        "ok": false,
+        "ms": 221,
+        "error": "step 1 (GET me/walker-profile): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C19",
+        "name": "Owner cancels free, 25 hours ahead",
+        "ok": false,
+        "ms": 26119,
+        "error": "bookWalk (wizard on /owner/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookWalk-mwkzlp1p.png"
+      },
+      {
+        "id": "C21",
+        "name": "Owner cancels late, 23 hours ahead",
+        "ok": false,
+        "ms": 26054,
+        "error": "bookWalk (wizard on /owner/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookWalk-mwkzm95v.png"
+      },
+      {
+        "id": "C24",
+        "name": "Cancelling a request before it is accepted",
+        "ok": false,
+        "ms": 26055,
+        "error": "bookWalk (wizard on /owner/book): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". At /owner/book, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/bookWalk-mwkzmta3.png"
+      }
+    ]
+  }
+}

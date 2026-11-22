@@ -68,11 +68,12 @@ export class JobsController {
   @Get(':id/shots/:file')
   async shot(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('file') file: string, @Res() res: Response) {
     await this.jobs.find(user, id);
-    if (!/^(before|after|page)-[A-Za-z0-9_-]+\.png$/.test(file)) throw new NotFoundException('No such picture');
+    if (!/^(before|after|page)-[A-Za-z0-9_-]+\.(png|jpg)$/.test(file)) throw new NotFoundException('No such picture');
     const abs = path.join(jobDir(id), 'shots', file);
     if (!existsSync(abs)) throw new NotFoundException('No such picture');
     // written once by the change that took it (a new change is a new job)
-    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Content-Type', file.endsWith('.jpg') ? 'image/jpeg' : 'image/png');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, max-age=86400');
     createReadStream(abs).pipe(res);
   }

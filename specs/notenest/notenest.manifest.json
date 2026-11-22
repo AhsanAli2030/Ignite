@@ -1,0 +1,728 @@
+{
+  "version": 2,
+  "app": {"name": "notenest", "title": "NoteNest", "description": "A simple personal to-do and notes app to capture tasks, keep notes, and organise them in one place.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5604, "apiPort": 5605}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Me", "staff": true, "description": "The single user who writes notes, manages tasks and organises both"}
+    ],
+    "scopes": [
+      {"role": "OWNER", "principal": "User", "entities": [{"entity": "Note", "via": "owner"}, {"entity": "Task", "via": "owner"}]}
+    ],
+    "entities": [
+      {
+        "model": "Note",
+        "audit": true,
+        "label": ["title"],
+        "fields": {"owner": {"relation": "User", "onDelete": "Cascade", "default": "$actor"}, "title": "string", "body": "richtext?", "tags": "string[]", "pinned": "boolean=false", "archivedAt": "datetime?"},
+        "system": ["archivedAt"],
+        "search": {"fulltext": ["title", "body"]},
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["title", "tags", "pinned", "state"], "form": ["title", "body", "tags", "pinned"], "search": ["title"]},
+        "detail": {"include": {"tasks": ["title", "dueDate", "priority", "state"]}}
+      },
+      {
+        "model": "Task",
+        "audit": true,
+        "label": ["title"],
+        "fields": {
+          "owner": {"relation": "User", "onDelete": "Cascade", "default": "$actor"},
+          "title": "string",
+          "details": "text?",
+          "dueDate": "date?",
+          "priority": {"values": ["LOW", "MEDIUM", "HIGH"], "default": "MEDIUM"},
+          "note": {"relation": "Note", "onDelete": "SetNull", "optional": true, "inverse": "tasks"},
+          "completedAt": "datetime?"
+        },
+        "system": ["completedAt"],
+        "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"},
+        "ui": {"list": ["title", "priority", "dueDate", "state"], "form": ["title", "details", "dueDate", "priority", "note"], "search": ["title", "details"], "filters": {
+          "dueBefore": {"field": "dueDate", "op": "lte"},
+          "dueAfter": {"field": "dueDate", "op": "gte"},
+          "priorities": {"field": "priority", "op": "in"}
+        }}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "graphite", "font": "dm-sans", "mode": "light", "radius": "sm"},
+    "brand": {"name": "NoteNest", "tagline": "Tasks and notes, kept together", "logoIcon": "NotebookPen"},
+    "design": {
+      "colors": {"background": "#F3F0E8", "foreground": "#12161C", "primary": "#00479E", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E7E3D8", "mutedForeground": "#55524A", "accent": "#0B5CC0", "border": "#D3CEC0", "dark": {
+        "background": "#0F1218",
+        "foreground": "#EBEEF4",
+        "primary": "#7FA6F5",
+        "primaryForeground": "#0B1220",
+        "card": "#171B23",
+        "muted": "#222833",
+        "mutedForeground": "#A5AEBD",
+        "accent": "#7FA6F5",
+        "border": "#2F3644"
+      }},
+      "typography": {"heading": "roboto-slab", "body": "dm-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "deep"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"labelPlate": "text-xs font-semibold uppercase tracking-widest text-muted-foreground", "signalLabel": "text-xs font-semibold uppercase tracking-widest text-primary", "toolPanel": "bg-card border border-border rounded-lg shadow-sm p-6", "slideButton": "inline-flex items-center gap-2 bg-primary text-primary-foreground rounded font-medium px-5 py-2.5 transition-transform hover:translate-x-1.5", "slideLink": "inline-flex items-center gap-2 font-medium text-foreground transition-transform hover:translate-x-1.5 hover:text-primary", "tintTag": "inline-flex items-center rounded bg-primary/10 text-primary text-xs font-medium px-2 py-0.5", "figureLine": "border-t border-border pt-4 text-3xl font-semibold tracking-tight text-foreground", "ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "quietNote": "text-sm text-muted-foreground", "stackedCard": "bg-card border border-border p-6 shadow-[0_2px_4px_rgba(18,22,28,0.04),0_8px_16px_rgba(18,22,28,0.06),0_24px_48px_rgba(18,22,28,0.08)]", "sectionTitle": "text-title font-semibold tracking-tight text-foreground", "fieldGroup": "grid gap-6 border-t border-border pt-6 md:grid-cols-[14rem_1fr]", "nestTag": "inline-flex items-center bg-primary/10 text-primary text-xs font-medium px-2 py-0.5"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "eyebrow": "text-xs font-semibold uppercase tracking-widest text-primary",
+          "title": "font-semibold tracking-tight text-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border shadow-[0_2px_4px_rgba(18,22,28,0.04),0_8px_16px_rgba(18,22,28,0.06),0_24px_48px_rgba(18,22,28,0.08)]",
+          "title": "font-semibold text-foreground",
+          "meta": "text-xs uppercase tracking-wider text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-primary/10 text-primary font-medium"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "head": "text-xs uppercase tracking-wider text-muted-foreground",
+          "card": "bg-card border border-border",
+          "row": "border-b border-border"
+        }},
+        "tabs": {"variant": "segmented"},
+        "calendar": {"variant": "agenda", "parts": {"day": "border-b border-border", "header": "font-semibold text-foreground"}},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-primary/15 text-primary",
+          "laneHead": "text-xs text-muted-foreground"
+        }},
+        "thread": {"variant": "bubbles", "parts": {"bubble": "border border-border", "time": "text-xs text-muted-foreground"}},
+        "chart": {"variant": "bare", "parts": {
+          "title": "text-xs uppercase tracking-wider text-muted-foreground",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "label": "text-xs uppercase tracking-wider text-muted-foreground",
+          "value": "font-semibold text-primary"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "underline", "parts": {"link": "text-sm font-medium text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "icon", "face": "circle", "panel": "dropdown", "signedOut": "menu"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-base font-medium text-foreground"}},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-muted/40 border border-border",
+          "card": "bg-card border border-border"
+        }},
+        "gantt": {"variant": "lanes", "parts": {"bar": "bg-primary/15 text-primary", "lane": "border-b border-border"}},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border",
+          "title": "font-semibold text-foreground"
+        }},
+        "headerBar": {"variant": "sticky"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10", "narrow": "max-w-3xl mx-auto px-4 sm:px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "registerPage": "sign-up", "landing": {"OWNER": "today"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "min-h-screen flex flex-col bg-background",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-3 grid grid-cols-[1fr_auto_1fr] items-end gap-4 border-b-2 border-foreground", "children": [
+              {"el": "p", "class": "@labelPlate hidden sm:block", "text": "Tasks and notes"},
+              {"el": "brand", "variant": "stacked", "tagline": false},
+              {"el": "div", "class": "flex justify-end items-center gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "icon", "icon": "Egg", "panel": "dropdown", "signedOut": "menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid gap-6 sm:grid-cols-[1fr_auto] items-start", "children": [
+              {"el": "div", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "@quietNote mt-2 max-w-xs", "text": "One straw at a time: tasks and notes, kept together and seen by you alone."}
+              ]},
+              {"el": "footerLinks", "variant": "list", "columns": [
+                {"title": "Your nest", "lines": [
+                  {"label": "Sign in", "to": "sign-in"},
+                  {"label": "Start your nest", "to": "sign-up"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "app": {"layout": "console", "access": "OWNER", "basePath": "/app", "home": "today", "menu": "main", "chrome": {
+        "frame": "sidebar",
+        "main": "min-w-0",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "NoteNest", "side": "left", "children": [
+            {"el": "div", "class": "flex items-center gap-3 px-4 pt-5 pb-4", "children": [
+              {"el": "brand", "variant": "mark"},
+              {"el": "div", "class": "ml-auto", "children": [{"el": "commandPalette", "variant": "dialog", "placeholder": "Find"}]}
+            ]},
+            {"el": "div", "class": "mx-4 h-px bg-primary"},
+            {"el": "navLinks", "variant": "list", "menu": "main", "label": "Your work", "class": "px-2 pt-4"},
+            {"el": "div", "class": "mt-auto px-4 pb-5", "children": [
+              {"el": "accountMenu", "variant": "icon", "icon": "Feather", "panel": "dropdown", "align": "start", "signedOut": "menu", "theme": true}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "autoHide", "class": "bg-background", "children": [
+            {"el": "div", "class": "flex h-12 items-center gap-3 border-b border-border px-4 md:hidden", "children": [
+              {"el": "mobileNav", "menu": "main", "label": "Menu", "side": "bottom"},
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "ml-auto", "children": [{"el": "accountMenu", "variant": "icon", "icon": "Feather"}]}
+            ]},
+            {"el": "div", "class": "hidden h-10 items-center px-6 md:flex lg:px-10", "children": [{"el": "breadcrumbs", "variant": "chevron"}]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "sign-in", "icon": "KeyRound"},
+        {"label": "Start your nest", "page": "sign-up", "icon": "Egg"}
+      ],
+      "byRole": {"OWNER": [
+        {"label": "Your details", "page": "profile", "icon": "IdCard"},
+        {"label": "Preferences", "page": "settings", "icon": "SlidersHorizontal"}
+      ]}
+    }},
+    "footer": {"note": "NoteNest · your tasks and notes in one place"},
+    "menus": {"main": [
+      {"label": "Work", "items": [
+        {"label": "Today", "page": "today", "icon": "Sun"},
+        {"label": "Tasks", "page": "tasks", "icon": "ListChecks", "badge": {"entity": "Task", "states": ["TODO", "IN_PROGRESS"]}},
+        {"label": "Board", "page": "task-board", "icon": "Columns3"},
+        {"label": "Notes", "page": "notes", "icon": "StickyNote"},
+        {"label": "Find", "page": "find", "icon": "Search"},
+        {"label": "Overdue", "page": "tasks-overdue", "icon": "AlarmClock"},
+        {"label": "This week", "page": "tasks-this-week", "icon": "CalendarDays"},
+        {"label": "Pinned", "page": "notes-pinned", "icon": "Pin"},
+        {"label": "Done", "page": "tasks-done", "icon": "CircleCheck"},
+        {"label": "Archive", "page": "notes-archive", "icon": "Archive"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Task": {"name": "Task", "plural": "Tasks", "icon": "ListChecks"}, "Note": {"name": "Note", "plural": "Notes", "icon": "StickyNote"}},
+      "states": {
+        "taskFlow": {"TODO": {"text": "To do", "tone": "neutral", "icon": "Circle"}, "IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "Loader"}, "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}},
+        "noteFlow": {"ACTIVE": {"text": "Active", "tone": "primary", "icon": "StickyNote"}, "ARCHIVED": {"text": "Archived", "tone": "muted", "icon": "Archive"}}
+      },
+      "enums": {"Task.priority": {
+        "LOW": {"text": "Low", "tone": "muted"},
+        "MEDIUM": {"text": "Medium", "tone": "warning"},
+        "HIGH": {"text": "High", "tone": "danger"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid lg:grid-cols-2", "children": [
+          {"el": "aside", "class": "hidden lg:flex flex-col justify-between bg-muted border-r border-border p-12", "children": [
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "grid grid-cols-4 gap-px bg-border border border-border max-w-md", "children": [
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "ListChecks", "class": "size-7 text-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background"},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "StickyNote", "class": "size-7 text-muted-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background"},
+              {"el": "div", "class": "col-span-2 row-span-2 bg-background flex items-center justify-center p-6", "children": [{"el": "use", "view": "strawKnot"}]},
+              {"el": "div", "class": "aspect-square bg-primary flex items-center justify-center", "children": [
+                {"el": "icon", "icon": "AlarmClock", "class": "size-7 text-primary-foreground"}
+              ]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "Pin", "class": "size-7 text-muted-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "Tag", "class": "size-7 text-muted-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background"},
+              {"el": "div", "class": "aspect-square bg-background"},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [{"el": "icon", "icon": "CircleCheck", "class": "size-7 text-foreground"}]},
+              {"el": "div", "class": "aspect-square bg-background flex items-center justify-center", "children": [
+                {"el": "icon", "icon": "CalendarDays", "class": "size-7 text-muted-foreground"}
+              ]},
+              {"el": "div", "class": "aspect-square bg-background"}
+            ]},
+            {"el": "p", "class": "@quietNote max-w-sm", "text": "Every task is one straw, every note one more. The open ones stay blue until you pull them tight."}
+          ]},
+          {"el": "main", "class": "flex flex-col justify-center px-6 sm:px-12 lg:px-20 py-16", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "div", "class": "lg:hidden mb-10", "children": [{"el": "brand", "variant": "inline"}]},
+              {"el": "h1", "class": "text-display ds-display", "text": "Back to your nest"},
+              {"el": "p", "class": "text-lede text-muted-foreground mt-3", "text": "Your tasks for today and the notes you pinned are waiting where you left them."},
+              {"el": "div", "class": "mt-10", "children": [
+                {"el": "form", "action": {"auth": "signIn"}, "children": [
+                  {"el": "field", "name": "email", "label": "Email", "autoComplete": "email"},
+                  {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "@slideButton w-full justify-center mt-2", "text": "Sign in", "pendingText": "Opening your nest…"}
+                ]}
+              ]},
+              {"el": "p", "class": "@quietNote mt-8 border-t border-border pt-6", "children": [
+                "New here? ",
+                {"el": "a", "to": "sign-up", "class": "@slideLink", "text": "Start your nest"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/sign-up", "title": "Create your nest", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid lg:grid-cols-[1fr_1.2fr]", "children": [
+          {"el": "main", "class": "flex flex-col justify-center px-6 sm:px-12 lg:px-20 py-16 order-2 lg:order-1", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "div", "class": "mb-10", "children": [{"el": "brand", "variant": "inline"}]},
+              {"el": "h1", "class": "text-display ds-display", "text": "Start your nest"},
+              {"el": "p", "class": "text-lede text-muted-foreground mt-3", "text": "One account for your own tasks and notes. Nobody else sees them."},
+              {"el": "div", "class": "mt-10", "children": [{"el": "form", "action": {"auth": "signIn"}}]},
+              {"el": "p", "class": "@quietNote mt-8 border-t border-border pt-6", "children": [
+                "Already have one? ",
+                {"el": "a", "to": "sign-in", "class": "@slideLink", "text": "Sign in"}
+              ]}
+            ]}
+          ]},
+          {"el": "aside", "class": "hidden lg:flex flex-col justify-center gap-10 bg-muted border-l border-border p-16 order-1 lg:order-2", "children": [
+            {"el": "use", "view": "ruledSheet"},
+            {"el": "ol", "class": "max-w-md", "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "text-foreground", "text": "Write a note with headings, lists and tags"},
+                {"el": "icon", "icon": "StickyNote", "class": "size-5 text-muted-foreground"}
+              ]},
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "text-foreground", "text": "Turn a line of it into a task with a due date"},
+                {"el": "icon", "icon": "ListChecks", "class": "size-5 text-muted-foreground"}
+              ]},
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "text-foreground", "text": "Move it from To do to Done on the board"},
+                {"el": "icon", "icon": "Columns3", "class": "size-5 text-primary"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "today", "surface": "app", "path": "/app", "title": "Today", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-10 pt-4 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "section", "label": "In focus", "children": [
+            {"el": "div", "class": "mb-6 flex items-center gap-4", "children": [
+              {"el": "use", "view": "strawKnot"},
+              {"el": "h1", "class": "@signalLabel", "text": "Today · in focus"}
+            ]},
+            {
+              "el": "each",
+              "name": "focusTask",
+              "source": {"entity": "Task", "filter": {"state": ["IN_PROGRESS", "TODO"]}, "sort": "dueDate:asc", "limit": 1},
+              "as": "f",
+              "live": 15,
+              "empty": [
+                {"el": "div", "class": "@toolPanel", "children": [
+                  {"el": "use", "view": "ruledSheet"},
+                  {"el": "emptyState", "variant": "plain", "icon": "CircleCheck", "title": "Nothing open. The nest is tidy.", "text": "Capture the next thing on your mind and it will wait here.", "action": {"label": "Add a task", "to": "task-new"}}
+                ]}
+              ],
+              "children": [
+                {"el": "article", "class": "@stackedCard min-h-[22rem] flex flex-col", "children": [
+                  {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                    {"el": "status", "value": "$f.state"},
+                    {"el": "span", "class": "@nestTag", "text": "{$f.priority} priority"}
+                  ]},
+                  {"el": "a", "to": {"page": "task-detail", "params": {"id": "$f.id"}}, "class": "mt-8 block ds-display text-display hover:text-primary", "text": "{$f.title}"},
+                  {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "when": {"$f.dueDate": {"isNull": false}}, "classIf": [{"when": {"$f.dueDate": {"lt": "$now"}}, "class": "text-primary font-medium"}], "text": "Due {date:$f.dueDate}"},
+                  {"el": "p", "class": "mt-6 max-w-prose text-lede text-foreground", "when": {"$f.details": {"isNull": false}}, "text": "{$f.details}"},
+                  {"el": "div", "class": "mt-auto flex flex-wrap items-center gap-4 border-t border-border pt-6", "children": [
+                    {"el": "button", "class": "@slideButton", "action": {"transition": "taskFlow.start", "record": "$f"}, "text": "Start", "pendingText": "Starting"},
+                    {"el": "button", "class": "@slideButton", "action": {"transition": "taskFlow.complete", "record": "$f"}, "text": "Mark done", "pendingText": "Tying it off"},
+                    {"el": "a", "class": "@slideLink", "to": {"page": "task-detail", "params": {"id": "$f.id"}}, "children": ["Open the task", {"el": "icon", "icon": "ArrowRight"}]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "label": "Next up", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-3", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Then"},
+              {"el": "a", "class": "text-sm text-muted-foreground hover:text-primary", "to": "tasks", "text": "All tasks"}
+            ]},
+            {"el": "each", "tag": "ul", "name": "nextUp", "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS"]}, "sort": "dueDate:asc", "limit": 9}, "as": "t", "live": 15, "empty": [{"el": "p", "class": "@quietNote py-4", "text": "No open tasks. Add one when something comes up."}], "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "a", "class": "min-w-0 flex-1", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "children": [
+                  {"el": "span", "class": "block truncate text-sm font-medium text-foreground", "text": "{$t.title}"},
+                  {"el": "span", "class": "block text-xs text-muted-foreground", "classIf": [{"when": {"$t.dueDate": {"lt": "$now"}}, "class": "text-primary"}], "text": "{$t.dueDate}"}
+                ]},
+                {"el": "button", "class": "text-xs font-medium text-muted-foreground hover:text-primary", "action": {"transition": "taskFlow.complete", "record": "$t"}, "text": "Done", "pendingText": "Saving"}
+              ]}
+            ]},
+            {"el": "a", "class": "@slideLink mt-4 text-sm", "to": "task-new", "children": [{"el": "icon", "icon": "Plus"}, "Add a task"]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "@sectionTitle mb-6", "text": "Pinned notes"},
+          {
+            "el": "each",
+            "class": "grid gap-4 sm:grid-cols-2 lg:grid-cols-4",
+            "source": {"entity": "Note", "filter": {"state": ["ACTIVE"], "where": {"pinned": true}}, "sort": "updatedAt:desc", "limit": 8},
+            "as": "n",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "Pin", "title": "No pinned notes", "text": "Pin a note you keep coming back to and it will sit here.", "action": {"label": "Open your notes", "to": "notes"}}
+            ],
+            "children": [
+              {"el": "card", "variant": "compact", "title": "{$n.title}", "subtitle": "Pinned note", "to": {"page": "note-detail", "params": {"id": "$n.id"}}}
+            ]
+          },
+          {"el": "figures", "variant": "inline", "class": "mt-10", "items": [
+            {"label": "to do", "entity": "Task", "state": ["TODO"], "to": "tasks"},
+            {"label": "in progress", "entity": "Task", "state": ["IN_PROGRESS"], "to": "tasks-in-progress"},
+            {"label": "finished", "entity": "Task", "state": ["DONE"], "to": "tasks-done"},
+            {"label": "active notes", "entity": "Note", "state": ["ACTIVE"], "to": "notes"}
+          ]}
+        ]}
+      ]},
+      {"id": "tasks", "surface": "app", "path": "/app/tasks", "title": "Tasks", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything you have to do, and what is done", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Task",
+          "titleField": "title",
+          "fields": ["priority", "dueDate"],
+          "rowLink": {"page": "task-detail"}
+        }}
+      ]},
+      {"id": "task-new", "surface": "app", "path": "/app/tasks/new", "title": "New task", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "tasks", "label": "Tasks"}, "lead": "Write it down so you can forget it"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Write it down so you can forget it"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Task",
+              "mode": "create",
+              "fields": ["title", "details", "dueDate", "priority", "note"],
+              "onSuccess": {"page": "tasks"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "task-detail", "surface": "app", "path": "/app/tasks/[id]", "title": "{$page.t.title}", "roles": "OWNER", "layout": "narrow", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "a", "class": "@slideLink text-sm text-muted-foreground", "to": "tasks", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All tasks"]},
+        {"el": "article", "class": "@stackedCard mt-8", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 border-b border-border pb-4", "children": [
+            {"el": "span", "class": "@labelPlate", "text": "Task card"},
+            {"el": "div", "children": [{"el": "status", "value": "$page.t.state"}]}
+          ]},
+          {"el": "h1", "class": "ds-display text-display mt-8", "text": "{$page.t.title}"},
+          {
+            "el": "p",
+            "class": "mt-3 text-sm font-medium text-primary",
+            "when": {"all": [{"$page.t.dueDate": {"lt": "$now"}}, {"$page.t.state": ["TODO", "IN_PROGRESS"]}]},
+            "text": "Overdue since {date:$page.t.dueDate}"
+          },
+          {"el": "facts", "variant": "inline", "class": "mt-8", "items": [
+            {"label": "Due", "value": "{$page.t.dueDate}", "icon": "CalendarDays"},
+            {"label": "Priority", "value": "{$page.t.priority}", "icon": "Flag"},
+            {"label": "Finished", "value": "{datetime:$page.t.completedAt}", "icon": "CircleCheck"}
+          ]},
+          {"el": "div", "class": "mt-8 border-t border-border pt-6", "children": [
+            {"el": "p", "class": "@labelPlate mb-3", "text": "Details"},
+            {"el": "p", "class": "text-lede whitespace-pre-line", "when": {"$page.t.details": {"isNull": false}}, "text": "{$page.t.details}"},
+            {"el": "p", "class": "@quietNote", "when": {"$page.t.details": {"isNull": true}}, "text": "No details written. Edit the task to add some."}
+          ]},
+          {"el": "div", "class": "mt-8 border-t border-border pt-6", "when": {"$page.t.note": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@labelPlate mb-3", "text": "From the note"},
+            {"el": "a", "class": "@slideLink", "to": {"page": "note-detail", "params": {"id": "$page.t.note.id"}}, "children": [{"el": "icon", "icon": "StickyNote"}, "{$page.t.note}"]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-4", "children": [
+          {"el": "button", "class": "@slideButton", "action": {"transition": "taskFlow.start", "record": "$page.t"}, "text": "Start", "pendingText": "Starting…"},
+          {"el": "button", "class": "@slideButton", "action": {"transition": "taskFlow.complete", "record": "$page.t"}, "text": "Mark done", "pendingText": "Tying it off…"},
+          {"el": "button", "class": "@slideButton", "action": {"transition": "taskFlow.reopen", "record": "$page.t"}, "text": "Reopen", "pendingText": "Reopening…"},
+          {"el": "a", "class": "@slideLink", "to": {"page": "task-edit", "params": {"id": "$page.t.id"}}, "children": [{"el": "icon", "icon": "PenLine"}, "Edit task"]}
+        ]},
+        {"el": "section", "class": "mt-16 border-t border-border pt-8", "children": [
+          {"el": "h2", "class": "@sectionTitle mb-6", "text": "What happened"},
+          {"el": "block", "block": {"type": "timeline", "record": "t", "workflow": "taskFlow"}}
+        ]}
+      ]},
+      {"id": "task-edit", "surface": "app", "path": "/app/tasks/[id]/edit", "title": "Edit task", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "tasks", "label": "Tasks"}, "lead": "Change what you need to do"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change what you need to do"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Task",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "details", "dueDate", "priority", "note"],
+              "onSuccess": {"page": "tasks"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "task-board", "surface": "app", "path": "/app/board", "title": "Task board", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Task board", "lead": "Drag a card to the next stage when it moves.", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}], "children": [{"el": "use", "view": "strawKnot"}]},
+        {"el": "board", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "due": "$t.dueDate", "tag": "priority", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "add": "task-new", "live": 20}
+      ]},
+      {"id": "tasks-overdue", "surface": "app", "path": "/app/tasks/overdue", "title": "Overdue", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tasks that slipped past their date", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Task",
+          "titleField": "title",
+          "fields": ["priority", "dueDate"],
+          "rowLink": {"page": "task-detail"}
+        }}
+      ]},
+      {"id": "tasks-this-week", "surface": "app", "path": "/app/tasks/this-week", "title": "This week", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What is coming up this week", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Task",
+          "titleField": "title",
+          "fields": ["priority", "dueDate"],
+          "rowLink": {"page": "task-detail"}
+        }}
+      ]},
+      {"id": "tasks-in-progress", "surface": "app", "path": "/app/tasks/in-progress", "title": "In progress", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What you are working on now", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Task",
+          "titleField": "title",
+          "fields": ["priority", "dueDate"],
+          "rowLink": {"page": "task-detail"}
+        }}
+      ]},
+      {"id": "tasks-high", "surface": "app", "path": "/app/tasks/high-priority", "title": "High priority", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The tasks that matter most", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Task",
+          "titleField": "title",
+          "fields": ["priority", "dueDate"],
+          "rowLink": {"page": "task-detail"}
+        }}
+      ]},
+      {"id": "tasks-undated", "surface": "app", "path": "/app/tasks/someday", "title": "Someday", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tasks with no date yet", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Task",
+          "titleField": "title",
+          "fields": ["priority", "dueDate"],
+          "rowLink": {"page": "task-detail"}
+        }}
+      ]},
+      {"id": "tasks-linked", "surface": "app", "path": "/app/tasks/linked", "title": "Tasks from notes", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Tasks that grew out of your notes", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Task",
+          "titleField": "title",
+          "fields": ["priority", "dueDate"],
+          "rowLink": {"page": "task-detail"}
+        }}
+      ]},
+      {"id": "tasks-done", "surface": "app", "path": "/app/tasks/done", "title": "Done", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything you have finished", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Task",
+          "titleField": "title",
+          "fields": ["priority", "dueDate"],
+          "rowLink": {"page": "task-detail"}
+        }}
+      ]},
+      {"id": "notes", "surface": "app", "path": "/app/notes", "title": "Notes", "roles": "OWNER", "layout": "wide", "query": {"q": "string", "tag": "string"}, "view": [
+        {"el": "pageHeader", "title": "Notes", "lead": "Pinned notes sit at the top. Archived ones live in the archive.", "actions": [
+          {"label": "New note", "to": "note-new", "icon": "Plus"},
+          {"label": "Archive", "to": "notes-archive", "icon": "Archive", "variant": "outline"}
+        ]},
+        {"el": "form", "action": {"query": "notes"}, "class": "grid gap-4 md:grid-cols-[1fr_16rem_auto] items-end", "initial": {"q": "$query.q", "tag": "$query.tag"}, "children": [
+          {"el": "field", "name": "q", "label": "Search titles", "placeholder": "Meeting, ideas…"},
+          {"el": "field", "name": "tag", "label": "Tag", "placeholder": "client"},
+          {"el": "button", "action": "submit", "class": "@slideButton", "text": "Filter"}
+        ]},
+        {"el": "div", "class": "grid gap-6 mt-8 md:grid-cols-2 lg:grid-cols-3", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}, "sort": "pinned:desc", "limit": 100, "query": {"q": "$query.q"}},
+            "as": "n",
+            "empty": [
+              {"el": "emptyState", "icon": "StickyNote", "title": "No notes here yet", "text": "Write your first note, or clear the filter.", "action": {"label": "Write a note", "to": "note-new"}}
+            ],
+            "children": [
+              {"el": "card", "variant": "stacked", "title": "{$n.title}", "subtitle": "{$n.tags}", "badge": "Pinned", "badgeWhen": "$n.pinned", "to": {"page": "note-detail", "params": {"id": "$n.id"}}}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@fieldGroup mt-12", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@sectionTitle", "text": "Quick note"},
+            {"el": "p", "class": "@quietNote", "text": "Type tags as short labels; they show as chips."}
+          ]},
+          {"el": "form", "create": "Note", "fields": ["title", "tags", "pinned"], "submit": "Save note"}
+        ]}
+      ]},
+      {"id": "note-new", "surface": "app", "path": "/app/notes/new", "title": "New note", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "notes", "label": "Notes"}, "lead": "Capture a thought"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Capture a thought"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Note",
+              "mode": "create",
+              "fields": ["title", "body", "tags", "pinned"],
+              "onSuccess": {"page": "notes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "note-detail", "surface": "app", "path": "/app/notes/[id]", "title": "{$page.n.title}", "roles": "OWNER", "layout": "narrow", "load": {"n": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "a", "class": "@slideLink text-sm text-muted-foreground", "to": "notes", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All notes"]},
+        {"el": "article", "class": "@stackedCard mt-8", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 border-b border-border pb-4", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "status", "value": "$page.n.state", "variant": "text"},
+              {"el": "span", "class": "@nestTag", "when": {"$page.n.pinned": true}, "children": [{"el": "icon", "icon": "Pin"}, "Pinned"]}
+            ]},
+            {"el": "use", "view": "ruledSheet"}
+          ]},
+          {"el": "h1", "class": "ds-display text-display mt-8", "text": "{$page.n.title}"},
+          {"el": "p", "class": "@nestTag mt-4", "when": {"$page.n.tags": {"isNull": false}}, "text": "{$page.n.tags}"},
+          {"el": "tabs", "variant": "segmented", "param": "mode", "class": "mt-8", "tabs": [
+            {"id": "read", "label": "Read", "icon": "BookOpen", "children": [{"el": "prose", "record": "$page.n", "field": "body", "variant": "article"}]},
+            {"id": "write", "label": "Write", "icon": "PenLine", "children": [
+              {"el": "richText", "record": "$page.n", "field": "body", "variant": "document", "placeholder": "Write it down while it is fresh"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-4", "children": [
+          {"el": "a", "class": "@slideButton", "to": {"page": "note-edit", "params": {"id": "$page.n.id"}}, "children": [{"el": "icon", "icon": "Pin"}, "Edit title, tags and pin"]},
+          {"el": "button", "class": "@slideLink", "action": {"transition": "noteFlow.archive", "record": "$page.n"}, "text": "Archive", "pendingText": "Archiving…"},
+          {"el": "button", "class": "@slideLink", "action": {"transition": "noteFlow.restore", "record": "$page.n"}, "text": "Restore", "pendingText": "Restoring…"}
+        ]},
+        {"el": "section", "class": "mt-16 border-t border-border pt-8", "children": [
+          {"el": "div", "class": "mb-6 flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "@sectionTitle", "text": "Tasks from this note"},
+            {"el": "a", "class": "@slideLink text-sm", "to": "task-new", "children": [{"el": "icon", "icon": "Plus"}, "Add a task"]}
+          ]},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "n",
+            "include": "tasks",
+            "columns": ["title", "dueDate", "priority", "state"],
+            "rowLink": {"page": "task-detail"},
+            "empty": "No tasks linked yet. Add one and pick this note as its related note."
+          }}
+        ]}
+      ]},
+      {"id": "note-edit", "surface": "app", "path": "/app/notes/[id]/edit", "title": "Edit note", "roles": "OWNER", "layout": "wide", "load": {"r": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "notes", "label": "Notes"}, "lead": "Reword, retag or pin"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Reword, retag or pin"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Note",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "body", "tags", "pinned"],
+              "onSuccess": {"page": "notes"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "notes-pinned", "surface": "app", "path": "/app/notes/pinned", "title": "Pinned", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The notes you keep close", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Note",
+          "titleField": "title",
+          "fields": ["tags", "pinned"],
+          "rowLink": {"page": "note-detail"}
+        }}
+      ]},
+      {"id": "notes-archive", "surface": "app", "path": "/app/notes/archive", "title": "Archive", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Notes put away but not lost", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Note",
+          "titleField": "title",
+          "fields": ["tags", "pinned"],
+          "rowLink": {"page": "note-detail"}
+        }}
+      ]},
+      {"id": "find", "surface": "app", "path": "/app/find", "title": "Find", "roles": "OWNER", "layout": "narrow", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "title": "Find", "lead": "Look through task and note titles at once."},
+        {"el": "form", "action": {"query": "find"}, "initial": {"q": "$query.q"}, "class": "flex gap-3 items-end", "children": [
+          {"el": "field", "name": "q", "label": "Search", "placeholder": "A word from a title"},
+          {"el": "button", "action": "submit", "class": "@slideButton", "text": "Find"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@labelPlate mb-2", "text": "Tasks"},
+          {"el": "each", "tag": "div", "source": {"entity": "Task", "query": {"q": "$query.q"}, "limit": 20}, "as": "t", "empty": [{"el": "p", "class": "@quietNote py-3", "text": "No task titles match. Try a shorter word."}], "children": [
+            {"el": "a", "to": {"page": "task-detail", "params": {"id": "$t.id"}}, "class": "@ruledRow", "children": [
+              {"el": "span", "class": "font-medium", "text": "{$t.title}"},
+              {"el": "small", "class": "@quietNote", "text": "{$t.dueDate}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@labelPlate mb-2", "text": "Notes"},
+          {"el": "each", "tag": "div", "source": {"entity": "Note", "query": {"q": "$query.q"}, "limit": 20}, "as": "n", "empty": [{"el": "p", "class": "@quietNote py-3", "text": "No note titles match. Check the archive too."}], "children": [
+            {"el": "a", "to": {"page": "note-detail", "params": {"id": "$n.id"}}, "class": "@ruledRow", "children": [
+              {"el": "span", "class": "font-medium", "text": "{$n.title}"},
+              {"el": "small", "class": "@quietNote", "text": "{$n.state}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "profile", "surface": "app", "path": "/app/profile", "title": "Your details", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name and email."},
+        {"el": "dl", "class": "@toolPanel grid gap-4", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Name"},
+            {"el": "dd", "text": "{$user.fullName}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Email"},
+            {"el": "dd", "text": "{$user.email}"}
+          ]}
+        ]}
+      ]},
+      {"id": "settings", "surface": "app", "path": "/app/settings", "title": "Preferences", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Preferences", "lead": "How NoteNest looks on this device."},
+        {"el": "div", "class": "@fieldGroup mt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-semibold", "text": "Appearance"},
+            {"el": "p", "class": "@quietNote", "text": "Light or dark."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "strawKnot": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 10, "y1": 30, "x2": 86, "y2": 30, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 10, "y1": 48, "x2": 86, "y2": 48, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 10, "y1": 66, "x2": 86, "y2": 66, "stroke": "border", "strokeWidth": 2},
+          {"kind": "path", "d": "M18 72 L40 36 L58 60 L78 24", "fill": "none", "stroke": "primary", "strokeWidth": 4}
+        ]}
+      ],
+      "ruledSheet": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 20, "y": 10, "width": 56, "height": 76, "fill": "card", "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 30, "y1": 34, "x2": 66, "y2": 34, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 30, "y1": 48, "x2": 66, "y2": 48, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 30, "y1": 62, "x2": 52, "y2": 62, "stroke": "primary", "strokeWidth": 3}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-3xl mx-auto px-4 sm:px-6 py-24", "children": [
+        {"el": "use", "view": "ruledSheet"},
+        {"el": "p", "class": "@labelPlate mt-10", "text": "Not found"},
+        {"el": "h1", "class": "text-display ds-display mt-3", "text": "This page was never laid in the nest."},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-4", "text": "The link may be old, or the note it pointed to was removed."},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "a", "to": "sign-in", "class": "@slideButton", "children": [{"el": "icon", "icon": "ArrowRight"}, "Back to sign in"]}
+        ]}
+      ]}
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "kind": "stateMachine",
+  "name": "roomBookingFlow",
+  "subject": "RoomBooking",
+  "initial": "CONFIRMED",
+  "states": ["CONFIRMED", "CANCELLED"],
+  "final": ["CANCELLED"],
+  "transitions": [
+    {"action": "cancel", "label": "Cancel", "from": ["CONFIRMED"], "to": "CANCELLED", "roles": "STAFF|TEAM_LEAD|OFFICE_MANAGER", "ui": {"confirm": "Cancel this room booking?", "danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "bookRoom",
+      "label": "Book a room",
+      "roles": "STAFF|TEAM_LEAD|OFFICE_MANAGER",
+      "input": {"room": {"type": "ref", "entity": "Room", "where": {"active": true}, "required": true, "label": "Room"}, "title": {"type": "string", "required": true, "max": 120, "label": "Meeting title"}, "start": {"type": "datetime", "required": true, "label": "Starts"}, "end": {
+        "type": "datetime",
+        "required": true,
+        "label": "Ends"
+      }},
+      "pre": {"where": [
+        {"test": {"$input.end": {"gt": "$input.start"}}, "message": "The end must be after the start."},
+        {"test": {"$input.end": {"lte": {"shift": ["$input.start", "PT4H"]}}}, "message": "A room can be booked for 4 hours at most."},
+        {"test": {"$input.start": {"lte": {"shift": ["$now", "P30D"]}}}, "message": "Rooms can be booked 30 days ahead at most."}
+      ]},
+      "steps": [
+        {"update": "Room", "where": {"id": "$input.room", "active": true}, "set": {"lastBookedAt": "$now"}, "require": true, "message": "That room is not in service."},
+        {
+          "find": "RoomBooking",
+          "where": {"room": "$input.room", "state": ["CONFIRMED"], "start": {"lt": "$input.end"}, "end": {"gt": "$input.start"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That room is already booked at an overlapping time."},
+        {
+          "create": "RoomBooking",
+          "data": {"room": "$input.room", "title": "$input.title", "organiser": {"coalesce": ["$actor.id", "unknown"]}, "person": "$actor.id", "start": "$input.start", "end": "$input.end"},
+          "as": "r"
+        }
+      ],
+      "returns": {"id": "$r.id", "message": "Room booked."}
+    }
+  ]
+}

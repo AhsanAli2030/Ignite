@@ -1,0 +1,9 @@
+{
+  "gaps": [
+    {"need": "Current and longest streak per habit, completion rate, and an evening email listing unticked due habits", "why": "Streaks need a walk over due weekdays (a string list) across days, skipping paused periods; steps have no such date loop or weekday-membership test. Pausing is not dated either. The scheduled summary would need the same due-today test.", "closest": "Built the habit lifecycle and a guarded 'tick' procedure (no future days, active habits only, one tick per habit per day). Streak numbers are not stored; no evening email is sent."},
+    {"need": "Current and longest streak per habit, computed from due weekdays, pauses and open days", "why": "Streaks need a walk over consecutive due days that skips non-due weekdays and paused periods. Hooks can only set, add or multiply values and run simple finds. They can't loop over days.", "closest": "Habit keeps a tick count and the last ticked day, and every tick is stored with a unique habit+day. Streaks have to be derived from those ticks outside this model."}
+  ],
+  "tier": "simple",
+  "domain": null,
+  "at": "2026-11-17T16:06:49.363Z"
+}

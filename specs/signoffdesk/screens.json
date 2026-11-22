@@ -1,0 +1,628 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for SignOff Desk; accounts are created by finance and invitations, so no sign-up or create-account link."
+    },
+    {
+      "id": "my-requests",
+      "surface": "requests",
+      "path": "/requests",
+      "title": "My requests",
+      "kind": "list",
+      "entity": "PurchaseRequest",
+      "about": "Your own purchase requests as a notebook list: reference, title, total, state badge; filter by state, search by title, start a new request, and open one to follow it through approval.",
+      "lead": "Everything you have asked to buy, and where each request has got to",
+      "empty": "You have not raised a request yet. Start a new one to get approval for a purchase.",
+      "custom": true
+    },
+    {
+      "id": "request-new",
+      "surface": "requests",
+      "path": "/requests/new",
+      "title": "New request",
+      "kind": "form",
+      "entity": "PurchaseRequest",
+      "about": "Step by step: title, supplier, justification and needed-by date (createRequest), then add item lines with description, quantity and unit price (addItem, removeItem) with the running total, then save as draft or submit for approval.",
+      "lead": "Say what you need, add the items, and send it to your manager",
+      "custom": true
+    },
+    {
+      "id": "request-edit",
+      "surface": "requests",
+      "path": "/requests/[id]/edit",
+      "title": "Edit",
+      "kind": "form",
+      "entity": "PurchaseRequest",
+      "about": "Edit a draft or sent-back request: change its details and add or remove item lines, then resubmit. Locked once submitted.",
+      "lead": "Fix what was asked for and send it again",
+      "custom": true
+    },
+    {
+      "id": "request-detail",
+      "surface": "requests",
+      "path": "/requests/[id]",
+      "title": "Request",
+      "kind": "record",
+      "entity": "PurchaseRequest",
+      "about": "One request: details, item lines and total, approval history with notes, the purchase order once raised, and the moves available to you (submit, withdraw, approve, send back, reject, raise PO) with a note box where a note is needed.",
+      "lead": "Items, total, the approval trail and what you can do next",
+      "custom": true
+    },
+    {
+      "id": "notifications",
+      "surface": "requests",
+      "path": "/requests/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Alerts about your requests and decisions waiting for you: submitted, approved, sent back, rejected, PO raised."
+    },
+    {
+      "id": "profile",
+      "surface": "requests",
+      "path": "/requests/profile",
+      "title": "Your profile",
+      "kind": "settings",
+      "about": "Your name, department and manager, plus account settings (password, email, two-step sign-in, closing the account) and active sessions.",
+      "lead": "Your details and how you sign in"
+    },
+    {
+      "id": "manager-queue",
+      "surface": "approvals",
+      "path": "/approvals",
+      "title": "Approvals waiting for me",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "PurchaseRequest",
+      "about": "Queue of requests from your direct reports awaiting your decision, oldest first, with requester, total and needed-by date; approve, send back or reject (note required) right from the row or open the request.",
+      "lead": "Requests from your team that need your decision",
+      "empty": "Nothing is waiting for you. New requests from your reports will appear here.",
+      "custom": true
+    },
+    {
+      "id": "team-requests",
+      "surface": "approvals",
+      "path": "/approvals/team",
+      "title": "Team requests",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "PurchaseRequest",
+      "about": "Every request from you and your reports in any state, filterable by state, requester and search.",
+      "lead": "All requests from your team, past and present",
+      "empty": "Your team has not raised any requests yet."
+    },
+    {
+      "id": "my-team",
+      "surface": "approvals",
+      "path": "/approvals/people",
+      "title": "My team",
+      "roles": "MANAGER",
+      "kind": "list",
+      "entity": "StaffMember",
+      "about": "Your direct reports with department and email.",
+      "lead": "The people whose requests you approve",
+      "empty": "No one reports to you yet. Finance sets named managers."
+    },
+    {
+      "id": "finance-queue",
+      "surface": "finance",
+      "path": "/finance",
+      "title": "Finance queue",
+      "kind": "dashboard",
+      "entity": "PurchaseRequest",
+      "about": "Board with two columns: requests awaiting finance approval (approve, send back, reject with note) and approved requests ready for a purchase order (raise PO).",
+      "lead": "Large spend to sign off and approved requests waiting for a PO",
+      "custom": true
+    },
+    {
+      "id": "finance-requests",
+      "surface": "finance",
+      "path": "/finance/requests",
+      "title": "All requests",
+      "kind": "list",
+      "entity": "PurchaseRequest",
+      "about": "Every purchase request across the company: filter by state, search by title or reference, open one.",
+      "lead": "Every request in the company",
+      "empty": "No requests have been raised yet."
+    },
+    {
+      "id": "purchase-orders",
+      "surface": "finance",
+      "path": "/finance/purchase-orders",
+      "title": "Purchase orders",
+      "kind": "list",
+      "entity": "PurchaseOrder",
+      "about": "All purchase orders in PO number order with request, amount, issue date and who issued it.",
+      "lead": "Every PO raised, in number order, with no gaps",
+      "empty": "No purchase orders yet. Raise one from an approved request."
+    },
+    {
+      "id": "purchase-order-detail",
+      "surface": "finance",
+      "path": "/finance/purchase-orders/[id]",
+      "title": "Purchase order",
+      "kind": "record",
+      "entity": "PurchaseOrder",
+      "about": "One PO: number, amount, issue date, issuer and the request it covers.",
+      "lead": "The PO and the request behind it"
+    },
+    {
+      "id": "people",
+      "surface": "finance",
+      "path": "/finance/people",
+      "title": "People",
+      "kind": "list",
+      "entity": "StaffMember",
+      "about": "Staff, departments and named managers; search, filter by department, add a person.",
+      "lead": "Who works here and who approves their requests",
+      "empty": "No staff added yet. Add people, then invite them from Accounts."
+    },
+    {
+      "id": "person-detail",
+      "surface": "finance",
+      "path": "/finance/people/[id]",
+      "title": "Person",
+      "kind": "record",
+      "entity": "StaffMember",
+      "about": "One staff member: department, manager and email.",
+      "lead": "Their place in the company"
+    },
+    {
+      "id": "person-form",
+      "surface": "finance",
+      "path": "/finance/people/[id]/edit",
+      "title": "Edit person",
+      "kind": "form",
+      "entity": "StaffMember",
+      "about": "Create or edit a staff member: name, email, department, named manager.",
+      "lead": "Set who the person is and who approves their requests"
+    },
+    {
+      "id": "request-items",
+      "surface": "finance",
+      "path": "/finance/items",
+      "title": "Request items",
+      "kind": "list",
+      "entity": "RequestItem",
+      "about": "Every request line across requests: request, description, quantity, unit price and line total; search by description.",
+      "lead": "All lines requested across the company",
+      "empty": "No items have been requested yet."
+    },
+    {
+      "id": "request-item-detail",
+      "surface": "finance",
+      "path": "/finance/items/[id]",
+      "title": "Request item",
+      "kind": "record",
+      "entity": "RequestItem",
+      "about": "One line: description, quantity, unit price, line total and the request it belongs to.",
+      "lead": "A single line on a request"
+    },
+    {
+      "id": "finance-reports",
+      "surface": "finance",
+      "path": "/finance/reports",
+      "title": "Spend and approvals",
+      "kind": "dashboard",
+      "about": "Approved spend by department and month, requests by status, and average time to approve, using the reports.",
+      "lead": "Where the money is going and how fast approvals move"
+    },
+    {
+      "id": "finance-accounts",
+      "surface": "finance",
+      "path": "/finance/accounts",
+      "title": "Accounts",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite managers and employees, see who has signed in, and look after accounts.",
+      "lead": "Invite people and look after their accounts"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "requests": {
+      "layout": "account",
+      "access": "EMPLOYEE|MANAGER|FINANCE",
+      "basePath": "/requests",
+      "home": "my-requests",
+      "menu": "requests"
+    },
+    "approvals": {
+      "layout": "account",
+      "access": "MANAGER",
+      "basePath": "/approvals",
+      "home": "manager-queue",
+      "menu": "approvals"
+    },
+    "finance": {
+      "layout": "console",
+      "access": "FINANCE",
+      "basePath": "/finance",
+      "home": "finance-queue",
+      "menu": "finance"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "EMPLOYEE": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "FINANCE": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© SignOff Desk"
+  },
+  "menus": {
+    "requests": [
+      {
+        "label": "Requests",
+        "items": [
+          {
+            "label": "My requests",
+            "page": "my-requests",
+            "icon": "NotebookText"
+          },
+          {
+            "label": "New request",
+            "page": "request-new",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Approvals",
+            "page": "manager-queue",
+            "icon": "Stamp",
+            "roles": "MANAGER"
+          },
+          {
+            "label": "Finance queue",
+            "page": "finance-queue",
+            "icon": "Landmark",
+            "roles": "FINANCE"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "approvals": [
+      {
+        "label": "Approvals",
+        "items": [
+          {
+            "label": "Waiting for me",
+            "page": "manager-queue",
+            "icon": "Stamp",
+            "badge": {
+              "entity": "PurchaseRequest",
+              "states": [
+                "PENDING_MANAGER"
+              ]
+            }
+          },
+          {
+            "label": "Team requests",
+            "page": "team-requests",
+            "icon": "Files"
+          },
+          {
+            "label": "My team",
+            "page": "my-team",
+            "icon": "Users"
+          },
+          {
+            "label": "My requests",
+            "page": "my-requests",
+            "icon": "NotebookText"
+          },
+          {
+            "label": "New request",
+            "page": "request-new",
+            "icon": "PenLine"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "finance": [
+      {
+        "label": "Finance",
+        "items": [
+          {
+            "label": "Queue",
+            "page": "finance-queue",
+            "icon": "Landmark",
+            "badge": {
+              "entity": "PurchaseRequest",
+              "states": [
+                "PENDING_FINANCE",
+                "APPROVED"
+              ]
+            }
+          },
+          {
+            "label": "Requests",
+            "page": "finance-requests",
+            "icon": "Files"
+          },
+          {
+            "label": "Purchase orders",
+            "page": "purchase-orders",
+            "icon": "ReceiptText"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          },
+          {
+            "label": "Items",
+            "page": "request-items",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Reports",
+            "page": "finance-reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Accounts",
+            "page": "finance-accounts",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "StaffMember": {
+        "name": "Person",
+        "plural": "People",
+        "icon": "User"
+      },
+      "PurchaseRequest": {
+        "name": "Request",
+        "plural": "Requests",
+        "icon": "ShoppingBasket"
+      },
+      "RequestItem": {
+        "name": "Item",
+        "plural": "Items",
+        "icon": "Package"
+      },
+      "PurchaseOrder": {
+        "name": "Purchase order",
+        "plural": "Purchase orders",
+        "icon": "ReceiptText"
+      },
+      "ApprovalEvent": {
+        "name": "Decision",
+        "plural": "Approval trail",
+        "icon": "History"
+      }
+    },
+    "states": {
+      "purchaseRequestFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PenLine"
+        },
+        "PENDING_MANAGER": {
+          "text": "Awaiting manager",
+          "tone": "info",
+          "icon": "Hourglass"
+        },
+        "PENDING_FINANCE": {
+          "text": "Awaiting finance",
+          "tone": "warning",
+          "icon": "Landmark"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "SENT_BACK": {
+          "text": "Sent back",
+          "tone": "warning",
+          "icon": "Undo2"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "CircleX"
+        },
+        "PO_RAISED": {
+          "text": "PO raised",
+          "tone": "primary",
+          "icon": "ReceiptText"
+        },
+        "CANCELLED": {
+          "text": "Withdrawn",
+          "tone": "neutral",
+          "icon": "Ban"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "EMPLOYEE": "my-requests",
+      "MANAGER": "manager-queue",
+      "FINANCE": "finance-queue"
+    }
+  },
+  "entities": {
+    "StaffMember": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|FINANCE",
+        "detail": "EMPLOYEE|MANAGER|FINANCE",
+        "create": "FINANCE",
+        "update": "FINANCE",
+        "delete": "FINANCE"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "department",
+          "manager"
+        ],
+        "form": [
+          "name",
+          "email",
+          "department",
+          "manager"
+        ],
+        "search": [
+          "name",
+          "email",
+          "department"
+        ],
+        "filters": {
+          "department": {
+            "field": "department",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "PurchaseRequest": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|FINANCE",
+        "detail": "EMPLOYEE|MANAGER|FINANCE",
+        "create": "EMPLOYEE|MANAGER|FINANCE",
+        "update": "EMPLOYEE|MANAGER|FINANCE",
+        "delete": "FINANCE"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "requester",
+          "totalAmount",
+          "state",
+          "neededBy"
+        ],
+        "form": [
+          "title",
+          "requester",
+          "supplier",
+          "justification",
+          "neededBy"
+        ],
+        "search": [
+          "title",
+          "reference",
+          "supplier"
+        ]
+      }
+    },
+    "RequestItem": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|FINANCE",
+        "detail": "EMPLOYEE|MANAGER|FINANCE",
+        "create": "EMPLOYEE|MANAGER|FINANCE",
+        "update": "EMPLOYEE|MANAGER|FINANCE",
+        "delete": "EMPLOYEE|MANAGER|FINANCE"
+      },
+      "ui": {
+        "list": [
+          "request",
+          "description",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "form": [
+          "request",
+          "description",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": [
+          "description"
+        ]
+      }
+    },
+    "PurchaseOrder": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|FINANCE",
+        "detail": "EMPLOYEE|MANAGER|FINANCE"
+      },
+      "ui": {
+        "list": [
+          "poNumber",
+          "request",
+          "amount",
+          "issuedOn",
+          "issuedBy"
+        ],
+        "search": [
+          "poNumber"
+        ]
+      }
+    },
+    "ApprovalEvent": {
+      "api": {
+        "list": "EMPLOYEE|MANAGER|FINANCE",
+        "detail": "EMPLOYEE|MANAGER|FINANCE"
+      },
+      "ui": {
+        "list": [
+          "request",
+          "action",
+          "actor",
+          "note",
+          "at"
+        ]
+      }
+    }
+  }
+}

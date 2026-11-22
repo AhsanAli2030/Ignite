@@ -1,0 +1,18 @@
+{
+  "kind": "registration",
+  "name": "walkerSignup",
+  "role": "WALKER",
+  "principal": "WalkerProfile",
+  "userField": "user",
+  "email": "accountEmail",
+  "password": {"minLength": 8},
+  "fields": {"displayName": {"required": true, "max": 80}, "bio": {"required": true}, "area": {"required": true}, "hourlyRate": {"required": true}, "maxDogs": {}, "phone": {}},
+  "after": [
+    {"assert": {"$principal.hourlyRate": {"gt": 0}}, "message": "The hourly rate must be more than zero."},
+    {"notify": {
+      "to": {"roles": ["ADMIN"]},
+      "title": "A walker awaits approval: {$principal.displayName}",
+      "kind": "approvals"
+    }}
+  ]
+}

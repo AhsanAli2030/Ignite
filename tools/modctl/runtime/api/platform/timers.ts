@@ -1,6 +1,7 @@
 import { HttpException, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Clock } from './clock';
+import { fxOf } from './fx';
 import { AppRegistry } from './registry';
 import { parseIsoDuration } from './runtime';
 import { TX_OPTS, withTxRetry } from './tx';
@@ -45,6 +46,7 @@ export class TimersService implements OnApplicationBootstrap, OnModuleDestroy {
     return parseIsoDuration(String(this.registry.settings[name]));
   }
 
+
   async tick(asOf: Date = this.clock.now()): Promise<{ fired: number; skipped: number; failed: number }> {
     const stats = { fired: 0, skipped: 0, failed: 0 };
     if (this.running) return stats;
@@ -54,9 +56,12 @@ export class TimersService implements OnApplicationBootstrap, OnModuleDestroy {
         const meta = this.registry.entity(wf.entity);
         for (const to of wf.timeouts) {
           const after = to.afterMs ?? this.settingMs(to.setting!);
+          // due once since + after has passed: since ≤ now − after (calendar months taken off on the calendar)
           const cutoff = new Date(asOf.getTime() - after);
+          if (to.afterMonths) cutoff.setUTCMonth(cutoff.getUTCMonth() - to.afterMonths);
           const due: { id: string }[] = await (this.prisma as any)[meta.delegate].findMany({
-            where: { AND: [{ state: { in: to.from } }, { [to.since]: { lte: cutoff } }, to.where ?? {}] },
+            // L12: the timer's own condition may name the moment ($now, $today …), filled in as of this tick
+            where: { AND: [{ [wf.field ?? 'state']: { in: to.from } }, { [to.since]: { lte: cutoff } }, to.where ? fxOf(this.registry, { now: () => asOf }).resolve(to.where) : {}] },
             select: { id: true },
             orderBy: [{ [to.since]: 'asc' }, { id: 'asc' }],
             take: 100,

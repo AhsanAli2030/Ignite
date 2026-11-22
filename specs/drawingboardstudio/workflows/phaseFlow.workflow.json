@@ -1,0 +1,52 @@
+{"kind": "stateMachine", "name": "phaseFlow", "label": "Phase", "subject": "Phase", "initial": "PLANNED", "states": ["PLANNED", "IN_PROGRESS", "WITH_CLIENT", "SIGNED_OFF"], "final": ["SIGNED_OFF"], "transitions": [
+  {"action": "start", "label": "Start", "from": ["PLANNED"], "to": "IN_PROGRESS", "roles": "ARCHITECT|PRINCIPAL", "pre": {
+    "where": [{"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "A phase can't end before it starts."}]
+  }},
+  {"action": "share", "label": "Share with the client", "from": ["IN_PROGRESS"], "to": "WITH_CLIENT", "roles": "ARCHITECT|PRINCIPAL", "effects": [
+    {"set": {"sharedAt": "$now"}},
+    {"find": "Project", "id": "$row.project", "as": "prj"},
+    {"find": "Client", "id": "$prj.client", "as": "cl"},
+    {"notify": {
+      "to": "$cl.user",
+      "title": "{title} is ready for your review",
+      "link": "myProject",
+      "kind": "approvals"
+    }},
+    {"chat": {"say": "The phase {title} has been shared with you.", "on": "$prj"}}
+  ]},
+  {
+    "action": "revise",
+    "label": "Back for changes",
+    "from": ["WITH_CLIENT"],
+    "to": "IN_PROGRESS",
+    "roles": "PRINCIPAL|CLIENT",
+    "pre": {"requireNote": "What should change?"},
+    "effects": [
+      {"set": {"revisionNote": "$note"}},
+      {"if": {"$row.owner": {"isNull": false}}, "then": [
+        {"notify": {"to": "$row.owner", "title": "{title} was sent back", "body": "{$note}", "kind": "approvals"}}
+      ]},
+      {"notify": {
+        "to": {"roles": ["PRINCIPAL"]},
+        "title": "{title} was sent back",
+        "body": "{$note}",
+        "kind": "approvals"
+      }}
+    ],
+    "ui": {"noteLabel": "Changes needed"}
+  },
+  {
+    "action": "signOff",
+    "label": "Sign off",
+    "from": ["WITH_CLIENT"],
+    "to": "SIGNED_OFF",
+    "roles": "PRINCIPAL",
+    "effects": [
+      {"set": {"signedOffAt": "$now", "progress": 100}},
+      {"if": {"$row.owner": {"isNull": false}}, "then": [
+        {"notify": {"to": "$row.owner", "title": "{title} was signed off", "kind": "approvals"}}
+      ]}
+    ],
+    "ui": {"confirm": "Sign off this phase?"}
+  }
+]}

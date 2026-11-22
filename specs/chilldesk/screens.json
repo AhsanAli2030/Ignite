@@ -1,0 +1,1132 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Chillist",
+      "kind": "home",
+      "about": "Storefront landing: hero, fridge types to browse, featured models, delivery and warranty promises"
+    },
+    {
+      "id": "shop",
+      "surface": "site",
+      "path": "/shop",
+      "title": "Shop fridges",
+      "kind": "list",
+      "entity": "Product",
+      "about": "Browse every fridge on sale with photo, price and stock; filter by type and brand, search by name",
+      "lead": "Find the fridge that fits your kitchen",
+      "empty": "No fridges match yet. Clear the filters to see everything."
+    },
+    {
+      "id": "product",
+      "surface": "site",
+      "path": "/shop/[id]",
+      "title": "Fridge",
+      "kind": "record",
+      "entity": "Product",
+      "about": "One fridge: photo, specs, capacity, price, stock and warranty, with an order button",
+      "lead": "Everything to know before you buy"
+    },
+    {
+      "id": "delivery-warranty",
+      "surface": "site",
+      "path": "/delivery-and-warranty",
+      "title": "Delivery and warranty",
+      "kind": "content",
+      "about": "How home delivery works, what to do if nobody is home, and how warranty claims are handled"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; demo accounts for customer, manager and driver"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers register with name, email, phone and default delivery address"
+    },
+    {
+      "id": "account-home",
+      "surface": "account",
+      "path": "/account",
+      "title": "Your Chillist",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "Customer overview: current delivery progress, recent orders, open claims and shortcut to shop"
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Customer's own orders with status, delivery date and total; open one to track or cancel",
+      "lead": "Every fridge you have ordered and where it is now",
+      "empty": "You have not ordered yet. Browse the shop to find your fridge."
+    },
+    {
+      "id": "order-detail",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order lines, address, delivery date, status timeline, cancel before dispatch, raise a warranty claim once delivered",
+      "lead": "Your order and its delivery progress"
+    },
+    {
+      "id": "checkout",
+      "surface": "account",
+      "path": "/account/checkout/[id]",
+      "title": "Checkout",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step checkout for the chosen fridge: quantity, delivery address, phone, online payment and confirmation",
+      "lead": "Pay online and we deliver to your door",
+      "custom": true
+    },
+    {
+      "id": "my-claims",
+      "surface": "account",
+      "path": "/account/claims",
+      "title": "My warranty claims",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "WarrantyClaim",
+      "about": "Customer's own warranty claims with status and resolution",
+      "lead": "Faults you have reported and how they were settled",
+      "empty": "No claims. If a delivered fridge develops a fault, raise a claim from the order."
+    },
+    {
+      "id": "claim-new",
+      "surface": "account",
+      "path": "/account/claims/new",
+      "title": "Report a fault",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "WarrantyClaim",
+      "about": "Pick a delivered order and fridge, describe the issue and attach a photo",
+      "lead": "Tell us what went wrong within your warranty period"
+    },
+    {
+      "id": "claim-detail",
+      "surface": "account",
+      "path": "/account/claims/[id]",
+      "title": "Warranty claim",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "WarrantyClaim",
+      "about": "Fault details, photo, manager's decision and resolution",
+      "lead": "Where your claim stands"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Order confirmed, out for delivery, rebooked, refunded and claim updates"
+    },
+    {
+      "id": "account-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "Name, phone and default delivery address",
+      "lead": "Your details for faster checkout"
+    },
+    {
+      "id": "dashboard",
+      "surface": "admin",
+      "path": "/back-office",
+      "title": "Dashboard",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Orders to confirm, deliveries today, failed deliveries to rebook, open claims, low stock list, sales chart"
+    },
+    {
+      "id": "orders",
+      "surface": "admin",
+      "path": "/back-office/orders",
+      "title": "Orders",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders newest first: filter by status and date, search number or customer, see driver",
+      "lead": "Every order from payment to doorstep",
+      "empty": "No orders yet. They appear here once a customer pays."
+    },
+    {
+      "id": "admin-order",
+      "surface": "admin",
+      "path": "/back-office/orders/[id]",
+      "title": "Order",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order lines, address, payment, assign driver and delivery date, confirm, dispatch, rebook, cancel and refund with notes, timeline",
+      "lead": "Run this order through delivery",
+      "custom": true
+    },
+    {
+      "id": "order-lines",
+      "surface": "admin",
+      "path": "/back-office/order-lines",
+      "title": "Order lines",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "OrderItem",
+      "about": "Every fridge line sold with quantity and unit price; filter by fridge",
+      "lead": "What has been sold, line by line",
+      "empty": "No lines sold yet."
+    },
+    {
+      "id": "order-line",
+      "surface": "admin",
+      "path": "/back-office/order-lines/[id]",
+      "title": "Order line",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "OrderItem",
+      "about": "One line: fridge, quantity, unit price and the parent order",
+      "lead": "A single fridge within an order"
+    },
+    {
+      "id": "catalogue",
+      "surface": "admin",
+      "path": "/back-office/catalogue",
+      "title": "Catalogue",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Product",
+      "about": "All fridges with price, stock and active flag; filter by type, low stock",
+      "lead": "Fridges for sale, prices and stock",
+      "empty": "The catalogue is empty. Add your first fridge."
+    },
+    {
+      "id": "product-new",
+      "surface": "admin",
+      "path": "/back-office/catalogue/new",
+      "title": "Add fridge",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Create a fridge: SKU, name, brand, type, capacity, price, stock, warranty, photo",
+      "lead": "Add a model to the shop"
+    },
+    {
+      "id": "product-edit",
+      "surface": "admin",
+      "path": "/back-office/catalogue/[id]/edit",
+      "title": "Edit fridge",
+      "roles": "MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Change price, stock, warranty, photo or hide a fridge",
+      "lead": "Keep the listing accurate"
+    },
+    {
+      "id": "claims",
+      "surface": "admin",
+      "path": "/back-office/claims",
+      "title": "Warranty claims",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "WarrantyClaim",
+      "about": "All claims: filter by status and resolution, search number or customer",
+      "lead": "Faults waiting for a decision",
+      "empty": "No claims raised. Good news."
+    },
+    {
+      "id": "admin-claim",
+      "surface": "admin",
+      "path": "/back-office/claims/[id]",
+      "title": "Warranty claim",
+      "roles": "MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "WarrantyClaim",
+      "about": "Fault, photo, order, approve or reject with reason, pick resolution, mark resolved",
+      "lead": "Decide and resolve this claim"
+    },
+    {
+      "id": "stock",
+      "surface": "admin",
+      "path": "/back-office/stock",
+      "title": "Stock movements",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "StockMovement",
+      "about": "Ledger of stock changes from orders, cancellations, restocks and adjustments",
+      "lead": "Why each fridge count changed",
+      "empty": "No stock movements yet."
+    },
+    {
+      "id": "customers",
+      "surface": "admin",
+      "path": "/back-office/customers",
+      "title": "Customers",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Customer directory with contact details and order history",
+      "lead": "People who buy from you",
+      "empty": "No customers yet."
+    },
+    {
+      "id": "drivers",
+      "surface": "admin",
+      "path": "/back-office/drivers",
+      "title": "Drivers",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Driver",
+      "about": "Delivery drivers with vehicle and active flag; add or edit",
+      "lead": "Your delivery team",
+      "empty": "No drivers yet. Add one to start assigning deliveries."
+    },
+    {
+      "id": "reports",
+      "surface": "admin",
+      "path": "/back-office/reports",
+      "title": "Reports",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly sales and best sellers, delivery performance per driver and days to deliver, warranty claims by model and time to resolve",
+      "custom": true
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/back-office/notifications",
+      "title": "Notifications",
+      "roles": "MANAGER|ADMIN",
+      "kind": "inbox",
+      "about": "New orders, failed deliveries, new claims and low stock alerts"
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/back-office/settings",
+      "title": "Settings",
+      "roles": "MANAGER|ADMIN",
+      "kind": "settings",
+      "entity": "Driver",
+      "about": "Shop preferences and your own account details",
+      "lead": "Your account and shop defaults"
+    },
+    {
+      "id": "my-deliveries",
+      "surface": "driver",
+      "path": "/driver",
+      "title": "My deliveries",
+      "roles": "DRIVER",
+      "kind": "dashboard",
+      "about": "Board of assigned deliveries grouped by date: address, phone, mark out for delivery, delivered or failed with note",
+      "custom": true
+    },
+    {
+      "id": "driver-order",
+      "surface": "driver",
+      "path": "/driver/orders/[id]",
+      "title": "Delivery",
+      "roles": "DRIVER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Address, phone, fridges to unload, and the dispatch, deliver or failed-delivery buttons",
+      "lead": "Drop details for this order"
+    },
+    {
+      "id": "driver-history",
+      "surface": "driver",
+      "path": "/driver/history",
+      "title": "Past deliveries",
+      "roles": "DRIVER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Completed and failed deliveries assigned to this driver",
+      "lead": "Drops you have already made",
+      "empty": "Nothing delivered yet."
+    },
+    {
+      "id": "driver-inbox",
+      "surface": "driver",
+      "path": "/driver/notifications",
+      "title": "Notifications",
+      "roles": "DRIVER",
+      "kind": "inbox",
+      "about": "New delivery assignments and rebooked dates"
+    },
+    {
+      "id": "driver-profile",
+      "surface": "driver",
+      "path": "/driver/profile",
+      "title": "Profile",
+      "roles": "DRIVER",
+      "kind": "settings",
+      "entity": "Driver",
+      "about": "Phone number and vehicle details",
+      "lead": "How the shop reaches you"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "account-home",
+      "menu": "account"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "MANAGER|ADMIN",
+      "basePath": "/back-office",
+      "home": "dashboard",
+      "menu": "admin"
+    },
+    "driver": {
+      "layout": "console",
+      "access": "DRIVER",
+      "basePath": "/driver",
+      "home": "my-deliveries",
+      "menu": "driver"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Shop fridges",
+        "page": "shop"
+      },
+      {
+        "label": "Delivery & warranty",
+        "page": "delivery-warranty"
+      }
+    ],
+    "search": {
+      "page": "shop",
+      "param": "q",
+      "placeholder": "Search fridges"
+    },
+    "notifications": {
+      "roles": "CUSTOMER|MANAGER|ADMIN|DRIVER",
+      "page": "account-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login"
+        },
+        {
+          "label": "Join Chillist",
+          "page": "register",
+          "icon": "Snowflake"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "Warranty claims",
+            "page": "my-claims",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "My details",
+            "page": "account-profile",
+            "icon": "MapPin"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Shop floor",
+            "page": "dashboard",
+            "icon": "Store"
+          },
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Claims",
+            "page": "claims",
+            "icon": "ShieldAlert"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Control room",
+            "page": "dashboard",
+            "icon": "SlidersHorizontal"
+          },
+          {
+            "label": "Catalogue",
+            "page": "catalogue",
+            "icon": "Refrigerator"
+          }
+        ],
+        "DRIVER": [
+          {
+            "label": "My route",
+            "page": "my-deliveries",
+            "icon": "Truck"
+          },
+          {
+            "label": "Past drops",
+            "page": "driver-history",
+            "icon": "History"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Chillist",
+    "about": "Fridges delivered to your door by our own drivers.",
+    "columns": [
+      {
+        "title": "Help",
+        "links": [
+          {
+            "label": "Delivery & warranty",
+            "page": "delivery-warranty"
+          },
+          {
+            "label": "Shop fridges",
+            "page": "shop"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "Truck",
+        "title": "Own-driver delivery",
+        "text": "Delivered by our team, not a courier"
+      },
+      {
+        "icon": "ShieldCheck",
+        "title": "Warranty included",
+        "text": "Every fridge covered"
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Your fridges",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "account-home",
+            "icon": "Snowflake"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "Warranty claims",
+            "page": "my-claims",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "account-profile",
+            "icon": "MapPin"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Sales",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED",
+                "DELIVERY_FAILED"
+              ]
+            }
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListOrdered"
+          },
+          {
+            "label": "Warranty claims",
+            "page": "claims",
+            "icon": "ShieldAlert",
+            "badge": {
+              "entity": "WarrantyClaim",
+              "states": [
+                "OPEN"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Catalogue",
+            "page": "catalogue",
+            "icon": "Refrigerator"
+          },
+          {
+            "label": "Stock movements",
+            "page": "stock",
+            "icon": "Boxes"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Drivers",
+            "page": "drivers",
+            "icon": "Truck"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "admin-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "driver": [
+      {
+        "label": "Deliveries",
+        "items": [
+          {
+            "label": "My deliveries",
+            "page": "my-deliveries",
+            "icon": "Route"
+          },
+          {
+            "label": "Past deliveries",
+            "page": "driver-history",
+            "icon": "History"
+          },
+          {
+            "label": "Notifications",
+            "page": "driver-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "driver-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Product": {
+        "name": "Fridge",
+        "plural": "Fridges",
+        "icon": "Refrigerator"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "PackageCheck"
+      },
+      "OrderItem": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListOrdered"
+      },
+      "WarrantyClaim": {
+        "name": "Warranty claim",
+        "plural": "Warranty claims",
+        "icon": "ShieldAlert"
+      },
+      "StockMovement": {
+        "name": "Stock movement",
+        "plural": "Stock movements",
+        "icon": "Boxes"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Driver": {
+        "name": "Driver",
+        "plural": "Drivers",
+        "icon": "Truck"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order received",
+          "icon": "ShoppingCart"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "primary",
+          "customerText": "Confirmed, delivery being arranged",
+          "icon": "BadgeCheck"
+        },
+        "OUT_FOR_DELIVERY": {
+          "text": "Out for delivery",
+          "tone": "warning",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERY_FAILED": {
+          "text": "Delivery failed",
+          "tone": "danger",
+          "customerText": "Delivery missed, we will rebook",
+          "icon": "TriangleAlert"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      },
+      "warrantyClaimFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "warning",
+          "icon": "CircleAlert"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "info",
+          "icon": "ThumbsUp"
+        },
+        "RESOLVED": {
+          "text": "Resolved",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Product.type": {
+        "TOP_FREEZER": {
+          "text": "Top freezer"
+        },
+        "BOTTOM_FREEZER": {
+          "text": "Bottom freezer"
+        },
+        "SIDE_BY_SIDE": {
+          "text": "Side by side"
+        },
+        "FRENCH_DOOR": {
+          "text": "French door"
+        },
+        "MINI": {
+          "text": "Mini"
+        },
+        "UNDER_COUNTER": {
+          "text": "Under counter"
+        }
+      },
+      "Order.paymentStatus": {
+        "PAID": {
+          "text": "Paid",
+          "icon": "CreditCard"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "icon": "Undo2"
+        }
+      },
+      "WarrantyClaim.resolution": {
+        "REPAIR": {
+          "text": "Repair",
+          "icon": "Wrench"
+        },
+        "REPLACEMENT": {
+          "text": "Replacement",
+          "icon": "Repeat"
+        },
+        "REFUND": {
+          "text": "Refund",
+          "icon": "Banknote"
+        }
+      }
+    },
+    "bands": {
+      "Product.stock": [
+        {
+          "lt": 1,
+          "text": "Out of stock",
+          "tone": "danger"
+        },
+        {
+          "lt": 4,
+          "text": "Low stock",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "Product.capacityLitres": "Capacity (litres)",
+      "Product.warrantyMonths": "Warranty (months)"
+    },
+    "formats": {
+      "Product.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Order.customer": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "CUSTOMER": "account-home",
+      "MANAGER": "dashboard",
+      "ADMIN": "dashboard",
+      "DRIVER": "my-deliveries",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "MANAGER|ADMIN",
+        "detail": "CUSTOMER|MANAGER|ADMIN",
+        "update": "CUSTOMER|MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "defaultAddress"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "defaultAddress"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Driver": {
+      "api": {
+        "list": "MANAGER|ADMIN",
+        "detail": "MANAGER|ADMIN|DRIVER",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN|DRIVER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone",
+          "vehicle",
+          "active"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "vehicle",
+          "active"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "CUSTOMER|MANAGER|ADMIN",
+        "detail": "CUSTOMER|MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "brand",
+          "type",
+          "capacityLitres",
+          "price",
+          "stock"
+        ],
+        "form": [
+          "sku",
+          "name",
+          "brand",
+          "type",
+          "description",
+          "capacityLitres",
+          "price",
+          "stock",
+          "warrantyMonths",
+          "photo",
+          "active"
+        ],
+        "search": [
+          "name",
+          "brand",
+          "sku"
+        ],
+        "public": [
+          "sku",
+          "name",
+          "brand",
+          "type",
+          "description",
+          "capacityLitres",
+          "price",
+          "stock",
+          "warrantyMonths",
+          "photo"
+        ],
+        "publicKey": "sku",
+        "filters": {
+          "brand": {
+            "field": "brand",
+            "op": "eq"
+          },
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          },
+          "maxStock": {
+            "field": "stock",
+            "op": "lte"
+          }
+        }
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "CUSTOMER|MANAGER|ADMIN|DRIVER",
+        "detail": "CUSTOMER|MANAGER|ADMIN|DRIVER",
+        "create": "CUSTOMER",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "customer",
+          "placedOn",
+          "deliveryDate",
+          "assignedDriver",
+          "total",
+          "paymentStatus"
+        ],
+        "form": [
+          "customer",
+          "deliveryAddress",
+          "phone",
+          "deliveryDate",
+          "assignedDriver"
+        ],
+        "search": [
+          "orderNumber",
+          "deliveryAddress"
+        ],
+        "dateField": "placedOn",
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "product",
+            "quantity",
+            "unitPrice"
+          ]
+        }
+      }
+    },
+    "OrderItem": {
+      "api": {
+        "list": "MANAGER|ADMIN",
+        "detail": "MANAGER|ADMIN",
+        "create": "CUSTOMER",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "product",
+          "quantity",
+          "unitPrice"
+        ],
+        "form": [
+          "order",
+          "product",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": [],
+        "filters": {}
+      }
+    },
+    "WarrantyClaim": {
+      "api": {
+        "list": "CUSTOMER|MANAGER|ADMIN",
+        "detail": "CUSTOMER|MANAGER|ADMIN",
+        "create": "CUSTOMER",
+        "update": "MANAGER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "claimNumber",
+          "customer",
+          "product",
+          "order",
+          "raisedOn",
+          "resolution"
+        ],
+        "form": [
+          "customer",
+          "order",
+          "product",
+          "issue",
+          "photo",
+          "resolution"
+        ],
+        "search": [
+          "claimNumber",
+          "issue"
+        ],
+        "dateField": "raisedOn",
+        "filters": {}
+      }
+    },
+    "StockMovement": {
+      "api": {
+        "list": "MANAGER|ADMIN",
+        "detail": "MANAGER|ADMIN",
+        "create": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "product",
+          "delta",
+          "reason",
+          "order",
+          "occurredAt"
+        ],
+        "form": [
+          "product",
+          "delta",
+          "reason",
+          "note"
+        ],
+        "dateField": "occurredAt",
+        "filters": {}
+      }
+    }
+  }
+}

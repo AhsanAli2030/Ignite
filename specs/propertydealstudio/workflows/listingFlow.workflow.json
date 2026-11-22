@@ -1,0 +1,66 @@
+{
+  "kind": "stateMachine",
+  "name": "listingFlow",
+  "label": "Listing lifecycle",
+  "subject": "Listing",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "AVAILABLE", "UNDER_OFFER", "SOLD", "WITHDRAWN"],
+  "final": ["SOLD", "WITHDRAWN"],
+  "transitions": [
+    {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "AVAILABLE", "roles": "AGENT|MANAGER", "effects": [{"set": {"availableAt": "$now"}}]},
+    {"action": "markUnderOffer", "label": "Mark under offer", "from": ["AVAILABLE"], "to": "UNDER_OFFER", "roles": "AGENT|MANAGER|system", "effects": [{"set": {"underOfferAt": "$now"}}]},
+    {"action": "reopen", "label": "Back on market", "from": ["UNDER_OFFER"], "to": "AVAILABLE", "roles": "AGENT|MANAGER", "effects": [{"set": {"availableAt": "$now"}}]},
+    {"action": "markSold", "label": "Close sale", "from": ["UNDER_OFFER"], "to": "SOLD", "roles": "AGENT|MANAGER", "effects": [{"set": {"soldAt": "$now"}}], "ui": {"confirm": "Close this sale? The listing will be marked sold."}},
+    {"action": "withdraw", "label": "Withdraw", "from": ["DRAFT", "AVAILABLE", "UNDER_OFFER"], "to": "WITHDRAWN", "roles": "MANAGER", "effects": [{"set": {"withdrawnAt": "$now"}}], "ui": {"confirm": "Withdraw this listing from sale?"}}
+  ],
+  "procedures": [
+    {
+      "name": "askQuestion",
+      "label": "Ask about this property",
+      "subject": "Listing",
+      "roles": "BUYER",
+      "when": ["AVAILABLE", "UNDER_OFFER"],
+      "input": {"message": {"type": "text", "required": true, "label": "Your question"}},
+      "steps": [
+        {
+          "create": "Enquiry",
+          "data": {"buyer": "$actor.buyerProfile.id", "listing": "$row.id", "message": "$input.message"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"}
+    },
+    {
+      "name": "requestViewing",
+      "label": "Request a viewing",
+      "subject": "Listing",
+      "roles": "BUYER",
+      "when": ["AVAILABLE", "UNDER_OFFER"],
+      "input": {"startsAt": {"type": "datetime", "required": true, "label": "Preferred time"}},
+      "steps": [
+        {
+          "create": "Viewing",
+          "data": {"buyer": "$actor.buyerProfile.id", "listing": "$row.id", "startsAt": "$input.startsAt"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"}
+    },
+    {
+      "name": "makeOffer",
+      "label": "Make an offer",
+      "subject": "Listing",
+      "roles": "BUYER",
+      "when": ["AVAILABLE"],
+      "input": {"amount": {"type": "money", "required": true, "label": "Your offer"}, "conditions": {"type": "text", "label": "Conditions"}},
+      "steps": [
+        {
+          "create": "Offer",
+          "data": {"buyer": "$actor.buyerProfile.id", "amount": "$input.amount", "listing": "$row.id", "conditions": "$input.conditions"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

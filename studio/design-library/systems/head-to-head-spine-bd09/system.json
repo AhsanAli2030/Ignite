@@ -1,0 +1,146 @@
+{
+  "v": 1,
+  "id": "head-to-head-spine-bd09",
+  "status": "proven",
+  "origin": "2c3d3659a016",
+  "createdAt": "2026-11-05",
+  "card": {
+    "summary": "A centred, table-driven site where every comparison is split left and right around a single vertical line running from header to footer.",
+    "suits": "Organisations that compare two things side by side: before and after, old and new, one option against another, products, plans, eras or approaches.",
+    "avoid": "Organisations with a single story to tell, photography-led businesses, or places that need warm, image-rich, asymmetric layouts.",
+    "mood": "Confident, symmetrical, editorial and quietly competitive",
+    "surface": "mixed",
+    "density": "dense",
+    "aliases": [
+      "comparison sites",
+      "review publishers",
+      "reference sites",
+      "archives",
+      "museums",
+      "publishers",
+      "product guides",
+      "educational sites",
+      "directories",
+      "history societies",
+      "clubs",
+      "media"
+    ]
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "bands",
+    "lists": "tables",
+    "pictures": "drawn-only",
+    "opening": "product-drawing",
+    "ending": "full-band",
+    "header": "utility-strip",
+    "footer": "giant-type",
+    "labels": "uppercase-tracked"
+  },
+  "family": {
+    "name": "Head to Head Spine",
+    "idea": "Every fact is a contest across one centre line: the older side always on the left, the newer always on the right, meeting at a spine that runs down the whole site.",
+    "photos": "none",
+    "paper": false,
+    "structure": [
+      "Every section is a full-width `Section` with `Container` and `text-center`; headings and intros use `mx-auto`. Nothing sits off the centre line, and there are no side-by-side text-and-picture layouts.",
+      "The spine: every band carries `<div aria-hidden className=\"absolute inset-y-0 left-1/2 -z-10 w-px bg-rule\" />` first inside the Section, so one vertical line appears to run unbroken from header to footer. Text sitting over it gets the section's own background (`bg-canvas`, `bg-surface` and so on) with `px-4` to interrupt the line.",
+      "The left side is always the classic and the right side always the modern, on every page, in every table and drawing. Never swap them. Where only classic facts exist (one side's history), the right column is left to the other side or to the year's event, never to invented modern data.",
+      "Comparison rows are real tables: `<table className=\"w-full table-fixed border-collapse\">`, with left cells `text-right`, the centre label column `w-[28%] text-center`, and right cells `text-left`. Use `break-words` throughout so it holds at 390 px; never use a horizontal scroller.",
+      "Dense tables alternate with loud moments: `pad=\"lg\"` for a one-figure showdown, `pad=\"md\"` for tables. No cards, no icon grids, no carousels, and no section holding only a paragraph.",
+      "Signature pieces: the paired drawing of two figures made in SVG from circles and strokes, captioned as illustrative; the butterfly bar, two bars growing outward from the spine; the rolling figure using `RollingNumber`."
+    ],
+    "headings": "`h1` at `text-display` and `h2` at `text-title`, `font-heading`, `mx-auto max-w-[20ch] text-center`. Above tables and drawings, the only small text is the paired labels `CLASSIC` and `MODERN` or an item's name, set `text-xs font-semibold uppercase tracking-[0.2em] text-muted` either side of the spine. Never put a label above a section heading.",
+    "lists": "Everything repeated is a table with thin `border-b border-rule` rows. Comparison stats use three columns (classic value, stat name, modern value), with values at `text-lede font-heading tabular-nums`. The catalogue has the group in the centre column and items left and right, each row a linked name underlined on hover. History uses the year in the centre column and events to either side. Where a stat is numeric from the plan, a butterfly bar sits under the row, proportional to the figures.",
+    "pictures": "No photographs. Figures are simple illustrative SVG drawings in `currentColor` and `text-mark`: simple shapes built from circles and strokes, with the classic facing right and the modern facing left. They are always captioned as illustrative and never shown as a precise technical drawing. Butterfly bars and `Chart` use only figures from the plan.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Tables sit on `canvas` or `surface`, and one showdown band per page goes to `ink`. `accent` is reserved for the final band only. Neighbouring bands never share a tone.",
+    "scales": [
+      "display",
+      "editorial"
+    ],
+    "radius": [
+      0,
+      4
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One solid square `LinkButton` per band, centred on the spine, and its label is always the comparison action or a next page. Never use an arrow or a pair of buttons. Links inside tables are plain text that gains `underline underline-offset-4` on hover.",
+    "moves": [
+      "split-text",
+      "rolling-number",
+      "stagger",
+      "reveal",
+      "sticky-steps",
+      "scroll-progress"
+    ],
+    "fonts": [
+      [
+        "alfa-slab",
+        "hanken-grotesk"
+      ],
+      [
+        "abril-fatface",
+        "work-sans"
+      ],
+      [
+        "league-spartan",
+        "ibm-plex-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas and surface are the quiet fields that carry tables, the ink band is the single loud showdown per page, and the accent is reserved for the final band and its one action."
+    ],
+    "heroes": [
+      "`min-h-[90svh]` on `canvas`: the `h1` by `SplitText` centred at `text-display`, then a `w-full max-w-5xl mx-auto` SVG of two figures side by side on the spine, sliding in from either side by transform, labelled `CLASSIC` and `MODERN` beneath and captioned as illustrative, then the solid compare button. At 390 px the SVG scales to the screen width through its `viewBox`."
+    ],
+    "innerOpenings": [
+      "A centred `pad=\"md\"` band on `surface` with the `h1` at `text-display` and one `text-lede` line in `mx-auto max-w-[44ch]`, the spine running out from its foot straight into the page's first table."
+    ],
+    "closings": [
+      "A full-width `data-tone` accent band, `Section tone=\"accent\" pad=\"lg\" text-center`: one question at `text-title` in `mx-auto max-w-[18ch]` and one solid button to the Compare page, where the spine ends."
+    ],
+    "headers": [
+      "A strip led by the task: `ScrollHeader` on `ink` with a `h-9` centred row holding the compare link as `text-xs uppercase tracking-[0.2em]`, then below it a `grid grid-cols-[1fr_auto_1fr] h-14 items-center` row with links right-aligned to the left of the centred `Logo` and the rest to its right on `md`. On a phone, the strip stays, with `Logo` and `MobileMenu` below it."
+    ],
+    "footers": [
+      "On `ink`: the footer link columns in a small centred `flex flex-wrap justify-center gap-x-8 gap-y-2 text-sm` row with the note, then a giant `Old v new` in `font-heading text-[17vw] leading-none text-center` set to fit the width, with no overflow at 390 px."
+    ],
+    "rhythms": [
+      "Drawing, table, showdown, table, accent band: dense rows are broken by one huge pair of figures rolling on either side of the spine, in tone bands that never repeat."
+    ],
+    "pageShape": "Leads with the comparison itself. Home: opening drawing; one showdown figure pair; a short comparison table for a classic and modern pair; the groups as a table of items; a short history as a year-centred table, or sticky steps for a real sequence; closing compare band. Content should come in paired or tabular facts, with short headings and one-line intros. Use only figures from the plan. Don't write an `eyebrow`.",
+    "example": "A showdown on `ink`, `pad=\"lg\"`, with the spine first: a `grid grid-cols-2` whose left cell is `pr-4 text-right` and right cell `pl-4 text-left`, each holding an item name as a tracked label and its figure at `text-display` through `RollingNumber`. Under it, a butterfly bar grows outward from the spine by `scaleX`, and the stat's name sits centred below at `text-lede`. At 390 px the two columns remain, and the figures shrink fluidly."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Every band opens with the spine div, is centred, keeps the classic on the left and the modern on the right without exception, and its `h1` or `h2` is `font-heading font-normal mx-auto max-w-[20ch] text-center` at `text-display` or `text-title`, with no label above it. Small text is only the paired labels, an item's name or `CLASSIC` and `MODERN`, in `text-xs font-semibold uppercase tracking-[0.2em] text-muted` either side of the spine. Repeated things are real tables built from `ContestRow`, `table-fixed` with thin rows, stats, catalogue and timeline alike, with a `ButterflyBar` only where both figures come from the plan. Links in tables are plain until hover adds `underline underline-offset-4`, and each band has at most one solid square `LinkButton`, no arrow, which darkens through the kit's own hover and carries the compare action or a next page. Numerals are `font-heading tabular-nums`, ink for the classic and `text-mark` for the modern, and `ShowdownFigure` rolls them with `RollingNumber` in showdowns. Tables take `pad=\"md\"` on `canvas` or `surface`, one showdown per page takes `pad=\"lg\"` on `ink`, the page's last band is `accent`, and neighbouring bands never share a tone. The site speaks quietly in a thin table row in muted text beside the line and at its strongest in two huge figures rolling either side of it; a composer may break any rule but left-classic-right-modern once on a page for its memorable moment, such as letting a single era's year fill the screen across the spine."
+  },
+  "chrome": {
+    "header": "A two-storey `ScrollHeader` on `ink`, sticky, that hides its lower row's weight by gaining `bg-ink/95 backdrop-blur-md` on scroll: first a `h-9` centred strip holding only `site.nav.cta` (the compare link) in `text-xs uppercase tracking-[0.2em]`, then a `grid grid-cols-[1fr_auto_1fr] h-14 items-center` row with half of `site.nav.links` right-aligned to the left of the centred wordmark `Logo` and the rest left-aligned to its right, so the spine runs straight down through the name. On a phone the strip stays, with `Logo` on the left and `MobileMenu` on the right in the row below; the long name may wrap to two lines rather than ever overflow.",
+    "footer": "On `ink`, with the spine running into it and stopping at the giant type: a small centred `flex flex-wrap justify-center gap-x-8 gap-y-2 text-sm` row of the footer column links, then `site.footer.note` centred in `text-muted`. Below them, the giant `Old v new` in `font-heading text-[17vw] leading-none text-center`, sized to fit the width with no overflow at 390 px, with `Old` in the current ink and `new` in `text-mark` so the footer keeps the classic left and the modern right."
+  },
+  "pieces": [
+    {
+      "file": "contest-row.tsx",
+      "role": "device"
+    },
+    {
+      "file": "showdown-figure.tsx",
+      "role": "device"
+    },
+    {
+      "file": "butterfly-bar.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    }
+  ]
+}

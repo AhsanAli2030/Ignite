@@ -1,0 +1,1459 @@
+{
+  "version": 2,
+  "app": {"name": "tinytotsdaily", "title": "Tiny Tots Daily", "description": "I run a daycare. Parents get photo updates, we check children in and out, and we plan the days.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5532, "apiPort": 5533}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "Runs the daycare, sees everything"},
+      {"name": "CAREGIVER", "label": "Caregiver", "staff": true, "description": "Checks children in and out, posts photo updates, follows the daily plan"},
+      {"name": "PARENT", "label": "Parent", "staff": false, "description": "Sees their own child's updates and pickup info"}
+    ],
+    "scopes": [
+      {"role": "PARENT", "principal": "User", "entities": [
+        {"entity": "Guardian", "via": "user"},
+        {"entity": "ChildGuardian", "through": "guardian"},
+        {"entity": "Attendance", "through": "pickedUpBy"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Guardian",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "fullName": "string", "phone": "string", "email": "string!unique", "authorisedPickup": "boolean=false", "child": {
+          "relation": "Child",
+          "onDelete": "Cascade",
+          "optional": true,
+          "inverse": "guardians"
+        }},
+        "api": {"list": "OWNER|CAREGIVER|ADMIN|PARENT", "detail": "OWNER|CAREGIVER|ADMIN|PARENT", "create": "OWNER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["fullName", "phone", "email", "authorisedPickup", "child"], "form": ["fullName", "phone", "email", "authorisedPickup", "child", "user"], "search": ["fullName", "email", "phone"], "filters": {"authorised": {"field": "authorisedPickup", "op": "eq"}}}
+      },
+      {
+        "model": "Child",
+        "label": ["fullName"],
+        "fields": {"fullName": "string", "dateOfBirth": "date", "photo": "string?", "qrCode": "string!unique", "allergies": "text?", "active": "boolean=true"},
+        "api": {"list": "OWNER|CAREGIVER|ADMIN|PARENT", "detail": "OWNER|CAREGIVER|ADMIN|PARENT", "create": "OWNER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["fullName", "dateOfBirth", "allergies", "qrCode", "active"], "form": ["fullName", "dateOfBirth", "photo", "qrCode", "allergies", "active"], "search": ["fullName", "qrCode"], "filters": {"enrolled": {"field": "active", "op": "eq"}}}
+      },
+      {
+        "model": "ChildGuardian",
+        "fields": {"child": {"relation": "Child", "onDelete": "Cascade", "inverse": "guardianLinks"}, "guardian": {"relation": "Guardian", "onDelete": "Cascade", "inverse": "children"}, "relationship": "string?"},
+        "unique": [["child", "guardian"]],
+        "api": {"list": "OWNER|CAREGIVER|ADMIN", "detail": "OWNER|CAREGIVER|ADMIN", "create": "OWNER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["child", "guardian", "relationship"], "form": ["child", "guardian", "relationship"]}
+      },
+      {
+        "model": "Attendance",
+        "label": ["child", "date"],
+        "fields": {"child": {"relation": "Child", "onDelete": "Restrict", "inverse": "attendances"}, "date": "date", "checkedInAt": "datetime?", "checkedOutAt": "datetime?", "pickedUpBy": {"relation": "Guardian", "onDelete": "SetNull", "optional": true}, "signature": "string?", "approvalNote": "text?", "absenceNote": "text?"},
+        "system": ["checkedInAt", "checkedOutAt"],
+        "unique": [["child", "date"]],
+        "attachments": true,
+        "api": {"list": "OWNER|CAREGIVER|ADMIN|PARENT", "detail": "OWNER|CAREGIVER|ADMIN|PARENT", "create": "OWNER|CAREGIVER|ADMIN", "update": "OWNER|CAREGIVER|ADMIN", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["child", "date", "checkedInAt", "checkedOutAt", "pickedUpBy"], "form": ["child", "date", "pickedUpBy", "signature", "approvalNote", "absenceNote"], "search": ["absenceNote"], "dateField": "date", "filters": {
+          "fromDate": {"field": "date", "op": "gte"},
+          "toDate": {"field": "date", "op": "lte"}
+        }}
+      },
+      {
+        "model": "PhotoUpdate",
+        "label": ["child", "postedAt"],
+        "fields": {"child": {"relation": "Child", "onDelete": "Restrict", "inverse": "photoUpdates"}, "photo": "string", "caption": "text?", "postedAt": "datetime=now", "hiddenNote": "text?", "hiddenAt": "datetime?"},
+        "system": ["hiddenAt"],
+        "attachments": true,
+        "api": {"list": "OWNER|CAREGIVER|ADMIN|PARENT", "detail": "OWNER|CAREGIVER|ADMIN|PARENT", "create": "OWNER|CAREGIVER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["photo", "child", "caption", "postedAt"], "form": ["child", "photo", "caption"], "search": ["caption"], "dateField": "postedAt"}
+      },
+      {
+        "model": "DayPlan",
+        "label": ["date", "theme"],
+        "fields": {"date": "date!unique", "kind": {"values": ["ACTIVITIES", "CLOSURE"], "default": "ACTIVITIES"}, "theme": "string", "activities": "text?", "meals": "text?"},
+        "api": {"list": "OWNER|CAREGIVER|ADMIN|PARENT", "detail": "OWNER|CAREGIVER|ADMIN|PARENT", "create": "OWNER|ADMIN", "update": "OWNER|ADMIN", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["date", "kind", "theme"], "form": ["date", "kind", "theme", "activities", "meals"], "search": ["theme"], "dateField": "date", "filters": {"planKind": {"field": "kind", "op": "in"}}}
+      },
+      {
+        "model": "RoutineCheck",
+        "label": ["child", "date"],
+        "fields": {"child": {"relation": "Child", "onDelete": "Restrict", "inverse": "routineChecks"}, "date": "date", "napDone": "boolean=false", "lunchDone": "boolean=false", "nappyDone": "boolean=false", "notes": "text?"},
+        "unique": [["child", "date"]],
+        "api": {"list": "OWNER|CAREGIVER|ADMIN", "detail": "OWNER|CAREGIVER|ADMIN", "create": "OWNER|CAREGIVER|ADMIN", "update": "OWNER|CAREGIVER|ADMIN", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["child", "date", "napDone", "lunchDone", "nappyDone"], "form": ["child", "date", "napDone", "lunchDone", "nappyDone", "notes"], "search": ["notes"], "dateField": "date"}
+      },
+      {
+        "model": "Message",
+        "label": ["senderName", "sentAt"],
+        "fields": {"child": {"relation": "Child", "onDelete": "Restrict", "inverse": "messages"}, "senderName": "string", "senderRole": {"values": ["PARENT", "CAREGIVER", "OWNER"]}, "body": "text", "sentAt": "datetime=now"},
+        "api": {"list": "OWNER|CAREGIVER|ADMIN|PARENT", "detail": "OWNER|CAREGIVER|ADMIN|PARENT", "create": "OWNER|CAREGIVER|ADMIN|PARENT", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["child", "senderName", "senderRole", "body", "sentAt"], "form": ["child", "senderName", "senderRole", "body"], "search": ["body", "senderName"], "dateField": "sentAt"}
+      },
+      {
+        "model": "Drawing",
+        "label": ["title", "drawnAt"],
+        "fields": {"child": {"relation": "Child", "onDelete": "Restrict", "inverse": "drawings"}, "picture": "string", "title": "string?", "drawnAt": "datetime=now"},
+        "api": {"list": "OWNER|CAREGIVER|ADMIN|PARENT", "detail": "OWNER|CAREGIVER|ADMIN|PARENT", "create": "OWNER|CAREGIVER|ADMIN", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["picture", "child", "title", "drawnAt"], "form": ["child", "picture", "title"], "search": ["title"], "dateField": "drawnAt"}
+      },
+      {
+        "model": "AbsenceNotice",
+        "label": ["child", "fromDate"],
+        "fields": {"child": {"relation": "Child", "onDelete": "Restrict", "inverse": "absenceNotices"}, "fromDate": "date", "toDate": "date", "reason": "text?", "confirmedAt": "datetime?"},
+        "system": ["confirmedAt"],
+        "invariants": [
+          {"test": {"$row.toDate": {"gte": "$row.fromDate"}}, "message": "The last day away can't be before the first"}
+        ],
+        "api": {"list": "OWNER|CAREGIVER|ADMIN|PARENT", "detail": "OWNER|CAREGIVER|ADMIN|PARENT", "create": "PARENT|OWNER|ADMIN", "update": "OWNER|CAREGIVER|ADMIN", "delete": "OWNER|ADMIN"},
+        "ui": {"list": ["child", "fromDate", "toDate", "reason"], "form": ["child", "fromDate", "toDate", "reason"], "search": ["reason"], "dateField": "fromDate"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "mulish", "mode": "light", "radius": "xl"},
+    "brand": {"name": "Tiny Tots Daily", "tagline": "Little days, shared with love", "logoIcon": "Baby"},
+    "design": {
+      "colors": {"background": "#FFF8E3", "foreground": "#3B2A06", "primary": "#FFC93C", "primaryForeground": "#3B2A06", "card": "#FFFFFF", "muted": "#FDEFC4", "mutedForeground": "#6B5424", "accent": "#0E6BA8", "border": "#F0DDA0", "dark": {
+        "background": "#1F1A0E",
+        "foreground": "#FFF3D1",
+        "primary": "#FFC93C",
+        "primaryForeground": "#2A1E00",
+        "card": "#2B2415",
+        "muted": "#373019",
+        "mutedForeground": "#D9C99A",
+        "accent": "#7CC4F2",
+        "border": "#4A4023"
+      }},
+      "typography": {"heading": "fredoka", "body": "mulish", "headingWeight": 600, "headingTracking": "normal"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"pegRow": "grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-5", "pegCard": "bg-card rounded-[2rem] shadow-md overflow-hidden text-foreground", "sunnyLead": "bg-primary text-primary-foreground rounded-[2.5rem] p-8", "sunButton": "bg-primary text-primary-foreground rounded-full px-5 py-2 text-sm font-bold", "skyButton": "bg-muted text-accent rounded-full px-5 py-2 text-sm font-bold", "stringLoopIcon": "bg-muted text-foreground rounded-full size-10 inline-flex items-center justify-center", "cubbySearch": "bg-card text-foreground rounded-full px-5 py-3 border border-border shadow-sm", "nameChip": "bg-muted text-foreground rounded-full px-3 py-1 text-xs font-semibold", "pegCaption": "px-4 py-3 text-sm font-bold text-foreground", "playPanel": "bg-card rounded-[2rem] p-6 shadow-md", "waitingTag": "flex items-center gap-4 bg-card rounded-3xl px-5 py-4 shadow-sm", "tagLabel": "text-sm font-bold text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-semibold text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "horizontal", "parts": {
+          "root": "bg-card border-0 rounded-3xl overflow-hidden",
+          "media": "rounded-3xl overflow-hidden",
+          "title": "text-sm font-semibold text-foreground",
+          "meta": "text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-muted text-foreground text-xs rounded-full"}},
+        "emptyState": {"variant": "dashed", "parts": {"root": "rounded-3xl border-border", "title": "font-semibold text-foreground"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "root": "bg-card rounded-3xl",
+          "row": "border-b border-border",
+          "head": "text-xs text-muted-foreground"
+        }},
+        "tabs": {"variant": "pills", "parts": {"tab": "rounded-full font-semibold", "list": "bg-muted rounded-full p-1"}},
+        "calendar": {"variant": "agenda", "parts": {"header": "font-semibold text-foreground", "day": "rounded-2xl bg-card"}},
+        "gallery": {"variant": "grid", "parts": {
+          "tile": "rounded-3xl overflow-hidden",
+          "caption": "text-sm text-muted-foreground"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "event": "rounded-2xl bg-primary/30 text-foreground",
+          "day": "font-semibold text-foreground"
+        }},
+        "thread": {"variant": "cards", "parts": {"bubble": "rounded-3xl bg-card", "time": "text-xs text-muted-foreground"}},
+        "chart": {"variant": "card", "parts": {"root": "rounded-3xl bg-card", "title": "font-semibold text-foreground"}},
+        "band": {"parts": {"root": "rounded-3xl"}},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-semibold text-foreground",
+          "label": "text-xs text-muted-foreground"
+        }},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "chat": {"variant": "dock", "parts": {
+          "bubble": "rounded-3xl bg-muted text-foreground",
+          "send": "bg-primary text-primary-foreground rounded-full"
+        }},
+        "board": {"variant": "columns", "parts": {"column": "rounded-3xl bg-muted/60", "card": "rounded-2xl bg-card"}},
+        "gantt": {"variant": "roadmap", "parts": {"bar": "rounded-full bg-primary", "group": "font-semibold text-foreground"}},
+        "attachments": {"variant": "list", "parts": {"file": "rounded-2xl bg-card", "name": "font-semibold text-foreground"}},
+        "notificationCenter": {"variant": "list", "parts": {
+          "item": "rounded-2xl bg-card",
+          "groupLabel": "text-sm font-semibold text-muted-foreground"
+        }}
+      },
+      "page": {"wide": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 py-8", "narrow": "max-w-2xl mx-auto px-4 sm:px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "OWNER": "owner-dashboard",
+      "ADMIN": "owner-dashboard",
+      "CAREGIVER": "today-board",
+      "PARENT": "photo-feed",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "grid grid-cols-[1fr_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-6 px-4 sm:px-8 h-16 border-b border-border bg-background", "children": [
+              {"el": "brand", "variant": "inline", "tagline": true},
+              {"el": "navLinks", "variant": "underline", "class": "text-sm", "label": "The daycare", "links": [
+                {"label": "About us", "to": "about"},
+                {"label": "Safe pickup", "to": "safe-pickup"},
+                {"label": "Contact", "to": "contact"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-2", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+                {"el": "mobileNav", "variant": "full", "side": "top", "icon": "Shapes", "label": "Menu", "notes": [{"label": "Open Monday to Friday, 7:30 to 18:00"}]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-foreground text-background mt-20", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 sm:px-10 py-20 md:py-28 grid gap-14 md:grid-cols-2", "children": [
+              {"el": "div", "class": "flex flex-col gap-5 max-w-md", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-lede", "text": "A small daycare for about twenty-five children. Every child has a peg, a name tag and a grown-up who knows them by name."},
+                {"el": "smallPrint", "variant": "stacked"}
+              ]},
+              {"el": "footerLinks", "variant": "list", "columns": [
+                {"title": "The daycare", "lines": [
+                  {"label": "About us", "to": "about"},
+                  {"label": "Safe pickup", "to": "safe-pickup"},
+                  {"label": "Contact", "to": "contact"}
+                ]},
+                {"title": "Families and staff", "lines": [
+                  {"label": "Sign in", "to": "login", "when": "signedOut"},
+                  {"label": "Photo updates", "to": "photo-feed", "roles": "PARENT"},
+                  {"label": "Today's attendance", "to": "today-board", "roles": "OWNER|CAREGIVER|ADMIN"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "staff": {"layout": "console", "access": "OWNER|CAREGIVER|ADMIN", "basePath": "/staff", "home": "today-board", "menu": "staff", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Daycare staff", "children": [
+            {"el": "div", "class": "px-3 pt-5 pb-4", "children": [{"el": "brand", "variant": "inline", "label": "Staff room"}]},
+            {"el": "navLinks", "variant": "list", "menu": "staff", "label": "Staff menu", "class": "px-2"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 px-3 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "bell"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "staff", "side": "left", "label": "Menu", "theme": true},
+              {"el": "brand", "variant": "inline"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 py-4 text-sm text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Staff room · what you post here reaches that child's parents straight away"}
+          ]}
+        ]
+      }},
+      "family": {"layout": "account", "access": "PARENT", "basePath": "/family", "home": "photo-feed", "menu": "family", "chrome": {
+        "class": "bg-background",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Family menu", "children": [
+            {"el": "div", "class": "px-3 pt-5 pb-4", "children": [{"el": "brand", "variant": "inline", "label": "Family"}]},
+            {"el": "navLinks", "variant": "list", "menu": "family", "label": "Family menu", "class": "px-2"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 px-3 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "theme": true}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "family", "label": "Menu", "theme": true},
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-primary text-primary-foreground mt-16 rounded-t-[3rem]", "children": [
+            {"el": "div", "class": "max-w-[96rem] mx-auto px-6 lg:px-10 py-16 grid gap-12 md:grid-cols-2", "children": [
+              {"el": "div", "class": "space-y-4 max-w-md", "children": [
+                {"el": "brand", "variant": "name", "tagline": true},
+                {"el": "p", "class": "text-sm leading-relaxed", "text": "A small daycare where every child has a peg, a name tag and a grown-up who knows their day. This is your family's corner of it."}
+              ]},
+              {"el": "div", "class": "space-y-6", "children": [
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "For your family", "lines": [
+                    {"label": "Photo updates", "to": "photo-feed"},
+                    {"label": "Calendar", "to": "family-calendar"},
+                    {"label": "Visits and pickup", "to": "family-attendance"},
+                    {"label": "Tell us about an absence", "to": "report-absence"}
+                  ]},
+                  {"title": "The daycare", "lines": [
+                    {"label": "Safe pickup", "to": "safe-pickup"},
+                    {"label": "Contact", "to": "contact"}
+                  ]}
+                ]},
+                {"el": "smallPrint", "variant": "inline"}
+              ]}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {
+      "links": [
+        {"label": "About us", "page": "about"},
+        {"label": "Safe pickup", "page": "safe-pickup"},
+        {"label": "Contact", "page": "contact"}
+      ],
+      "notifications": {"roles": "PARENT|OWNER|CAREGIVER|ADMIN", "page": "family-inbox"},
+      "account": {"signedOut": [{"label": "Sign in", "page": "login", "icon": "Smile"}], "byRole": {
+        "PARENT": [
+          {"label": "Photo updates", "page": "photo-feed", "icon": "Camera"},
+          {"label": "Messages", "page": "family-messages", "icon": "MessagesSquare"},
+          {"label": "Tell us about an absence", "page": "report-absence", "icon": "CalendarOff"},
+          {"label": "Settings", "page": "family-settings", "icon": "Settings"}
+        ],
+        "CAREGIVER": [
+          {"label": "Today's board", "page": "today-board", "icon": "ScanLine"},
+          {"label": "Daily routine", "page": "routine-board", "icon": "ListChecks"},
+          {"label": "Post a photo", "page": "post-photo", "icon": "ImagePlus"},
+          {"label": "Settings", "page": "staff-settings", "icon": "Settings"}
+        ],
+        "OWNER": [
+          {"label": "Today at a glance", "page": "owner-dashboard", "icon": "Sun"},
+          {"label": "Today's board", "page": "today-board", "icon": "ScanLine"},
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn"},
+          {"label": "Settings", "page": "staff-settings", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "Today at a glance", "page": "owner-dashboard", "icon": "Sun"},
+          {"label": "Children", "page": "children", "icon": "Baby"},
+          {"label": "Settings", "page": "staff-settings", "icon": "Settings"}
+        ]
+      }}
+    },
+    "footer": {
+      "note": "© Tiny Tots Daily",
+      "about": "A small, friendly daycare where every child is seen, safe and sharing their day with you.",
+      "columns": [
+        {"title": "Daycare", "links": [
+          {"label": "About us", "page": "about"},
+          {"label": "Safe pickup", "page": "safe-pickup"},
+          {"label": "Contact", "page": "contact"}
+        ]},
+        {"title": "Families and staff", "links": [{"label": "Sign in", "page": "login"}]}
+      ],
+      "trust": [
+        {"icon": "ShieldCheck", "title": "Safe pickup", "text": "Only authorised adults collect, with a signature"},
+        {"icon": "Camera", "title": "Photo updates", "text": "See your child's day as it happens"}
+      ]
+    },
+    "menus": {
+      "staff": [
+        {"label": "Today", "items": [
+          {"label": "Today at a glance", "page": "owner-dashboard", "icon": "Sun", "roles": "OWNER|ADMIN"},
+          {"label": "Attendance board", "page": "today-board", "icon": "ScanLine", "badge": {"entity": "Attendance", "states": ["EXPECTED"]}},
+          {"label": "Daily routine", "page": "routine-board", "icon": "ListChecks"},
+          {"label": "Calendar", "page": "day-plans", "icon": "CalendarDays"}
+        ]},
+        {"label": "Sharing", "items": [
+          {"label": "All photos", "page": "photo-review", "icon": "Images"},
+          {"label": "Draw a picture", "page": "drawing-pad", "icon": "Brush"},
+          {"label": "Messages", "page": "staff-messages", "icon": "MessagesSquare", "badge": "unread"}
+        ]},
+        {"label": "Families", "items": [
+          {"label": "Children", "page": "children", "icon": "Baby"},
+          {"label": "Parents and guardians", "page": "guardians", "icon": "Users", "roles": "OWNER|ADMIN"},
+          {"label": "Absence notices", "page": "absence-notices", "icon": "CalendarOff", "badge": {"entity": "AbsenceNotice", "states": ["REPORTED"]}}
+        ]},
+        {"label": "Records", "items": [
+          {"label": "Attendance log", "page": "attendance-log", "icon": "ClipboardList", "roles": "OWNER|ADMIN"},
+          {"label": "Reports", "page": "reports", "icon": "ChartColumn", "roles": "OWNER|ADMIN"}
+        ]}
+      ],
+      "family": [
+        {"label": "My family", "items": [
+          {"label": "Overview", "page": "parent-home", "icon": "House"},
+          {"label": "Photo updates", "page": "photo-feed", "icon": "Camera"},
+          {"label": "Drawings", "page": "family-drawings", "icon": "Palette"},
+          {"label": "Messages", "page": "family-messages", "icon": "MessagesSquare"},
+          {"label": "Notifications", "page": "family-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Daycare", "items": [
+          {"label": "Calendar", "page": "family-calendar", "icon": "CalendarDays"},
+          {"label": "Visits and pickup", "page": "family-attendance", "icon": "DoorOpen"},
+          {"label": "My children", "page": "family-children", "icon": "Baby"},
+          {"label": "Tell us about an absence", "page": "report-absence", "icon": "CalendarOff"},
+          {"label": "My absence notices", "page": "my-absences", "icon": "CalendarCheck"},
+          {"label": "Settings", "page": "family-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Child": {"name": "Child", "plural": "Children", "icon": "Baby"}, "Guardian": {"name": "Guardian", "plural": "Parents and guardians", "icon": "Users"}, "ChildGuardian": {"name": "Guardian link", "plural": "Guardian links", "icon": "Link"}, "Attendance": {"name": "Visit", "plural": "Attendance", "icon": "ClipboardList"}, "PhotoUpdate": {"name": "Photo update", "plural": "Photo updates", "icon": "Camera"}, "DayPlan": {"name": "Day plan", "plural": "Day plans", "icon": "CalendarDays"}, "RoutineCheck": {"name": "Routine check", "plural": "Daily routine", "icon": "ListChecks"}, "Message": {"name": "Message", "plural": "Messages", "icon": "MessagesSquare"}, "Drawing": {"name": "Drawing", "plural": "Drawings", "icon": "Palette"}, "AbsenceNotice": {"name": "Absence notice", "plural": "Absence notices", "icon": "CalendarOff"}},
+      "states": {
+        "attendanceFlow": {"EXPECTED": {"text": "Expected", "tone": "info", "customerText": "On the way", "icon": "Clock"}, "CHECKED_IN": {"text": "Checked in", "tone": "success", "customerText": "Here with us", "icon": "DoorOpen"}, "CHECKED_OUT": {"text": "Checked out", "tone": "neutral", "customerText": "Picked up", "icon": "LogOut"}, "ABSENT": {
+          "text": "Absent",
+          "tone": "warning",
+          "customerText": "Away today",
+          "icon": "CalendarOff"
+        }},
+        "photoUpdateFlow": {"PUBLISHED": {"text": "Published", "tone": "success", "icon": "Eye"}, "HIDDEN": {"text": "Hidden", "tone": "danger", "icon": "EyeOff"}},
+        "absenceNoticeFlow": {"REPORTED": {"text": "Reported by parent", "tone": "warning", "icon": "Hourglass"}, "CONFIRMED": {"text": "Confirmed by staff", "tone": "success", "icon": "BadgeCheck"}}
+      },
+      "enums": {"DayPlan.kind": {"ACTIVITIES": {"text": "Activities", "icon": "Puzzle"}, "CLOSURE": {"text": "Closed", "icon": "Ban"}}, "Message.senderRole": {
+        "PARENT": {"text": "Parent"},
+        "CAREGIVER": {"text": "Caregiver"},
+        "OWNER": {"text": "Owner"}
+      }},
+      "fields": {"Child.qrCode": "QR card code", "Child.allergies": "Allergies and medical notes", "Guardian.authorisedPickup": "Authorised for pickup", "Attendance.approvalNote": "Unlisted pickup approval note", "PhotoUpdate.hiddenNote": "Reason hidden", "DayPlan.theme": "Theme or closure reason"},
+      "formats": {"Child.photo": {"image": {"size": "sm", "shape": "circle"}}, "PhotoUpdate.photo": {"image": {"size": "md", "shape": "square"}}, "Drawing.picture": {"image": {"size": "md", "shape": "square"}}, "Attendance.signature": {"image": {"size": "md", "shape": "square"}}, "Child.fullName": {"avatar": true}}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Tiny Tots Daily", "layout": "wide", "view": [
+        {"el": "section", "class": "grid grid-cols-1 md:grid-cols-6 gap-6 md:gap-8", "motion": "stagger", "children": [
+          {"el": "div", "class": "@sunnyLead md:col-span-4 md:row-span-2 flex flex-col justify-between gap-10 p-10 md:p-14", "children": [
+            {"el": "use", "view": "pegTag"},
+            {"el": "div", "class": "flex flex-col gap-6", "children": [
+              {"el": "h1", "class": "text-display ds-display max-w-2xl", "text": "Twenty-five small people and one very busy cloakroom."},
+              {"el": "p", "class": "text-lede max-w-xl", "text": "We're a one-room daycare where every child has their own peg and their own name tag. While your child plays, you see their day: the photos, the drawings, the moment they were scanned in and who collected them."},
+              {"el": "div", "children": [
+                {"el": "a", "class": "@skyButton", "to": "login", "children": [{"el": "icon", "icon": "KeyRound"}, " Sign in for families and staff"]}
+              ]}
+            ]}
+          ]},
+          {"el": "figure", "class": "@pegCard md:col-span-2", "children": [
+            {"el": "img", "src": "unsplash:1503454537195-1dcabb73ffb9", "alt": "A child painting at a low table", "width": 640, "class": "w-full aspect-[4/3] object-cover"},
+            {"el": "figcaption", "class": "@pegCaption", "text": "Tuesday mornings are for paint, and for washing paint off sleeves."}
+          ]},
+          {"el": "article", "class": "@playPanel md:col-span-2 flex flex-col gap-3", "children": [
+            {"el": "span", "class": "@stringLoopIcon", "children": [{"el": "icon", "icon": "Camera"}]},
+            {"el": "h2", "class": "text-xl ds-display", "text": "Photos as they happen"},
+            {"el": "p", "class": "text-muted-foreground", "text": "When a caregiver snaps your child at the sand tray, the picture goes straight to your family feed. Only you see your own child's photos."}
+          ]},
+          {"el": "article", "class": "@playPanel md:col-span-3 flex flex-col gap-3", "children": [
+            {"el": "span", "class": "@stringLoopIcon", "children": [{"el": "icon", "icon": "ScanLine"}]},
+            {"el": "h2", "class": "text-xl ds-display", "text": "A scan in, a signature out"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Each child's card is scanned at the door in the morning, and you get a note that they've arrived. At home time, the adult collecting signs on our tablet, and only adults you've authorised can take your child."},
+            {"el": "a", "class": "text-accent font-bold", "to": "safe-pickup", "text": "How pickup works"}
+          ]},
+          {"el": "article", "class": "@playPanel md:col-span-3 flex flex-col gap-3", "children": [
+            {"el": "span", "class": "@stringLoopIcon", "children": [{"el": "icon", "icon": "Palette"}]},
+            {"el": "h2", "class": "text-xl ds-display", "text": "Finger paintings, kept"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Children draw with their fingers on the tablet, and we save each picture for you. Every child also has one conversation with the staff, so a question about naps or wellies has a home."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20 grid gap-10 md:grid-cols-[1fr_2fr] items-start", "children": [
+          {"el": "div", "class": "flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "A day at the pegs"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Every day has a plan, written by the owner and shared with parents on the calendar. Most days go roughly like this."}
+          ]},
+          {"el": "timeline", "variant": "rows", "items": [
+            {"title": "7:30 – 9:00 · Arrive and scan", "text": "Coats on pegs, cards scanned at the door, and a note to you that they're here."},
+            {"title": "9:30 · The morning's theme", "text": "Painting, building, music or a walk, whatever the day plan says."},
+            {"title": "12:00 · Lunch", "text": "Meals and snacks are listed on the day's plan, so you know what was on the table."},
+            {"title": "13:00 · Nap", "text": "Caregivers tick off nap, lunch and nappy for every child as the afternoon goes."},
+            {"title": "15:30 · Garden and drawing", "text": "Outside if it's dry, finger painting on the tablet if it isn't."},
+            {"title": "Until 18:00 · Home time", "text": "An authorised grown-up signs on the tablet, and you get a note that they've gone home."}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20 flex flex-col md:flex-row md:items-center justify-between gap-6 @waitingTag", "children": [
+          {"el": "p", "class": "text-lede", "text": "Looking for a place for your little one? Read who we are, then come and see the room."},
+          {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+            {"el": "a", "class": "@sunButton", "to": "contact", "text": "Ask about a place"},
+            {"el": "a", "class": "@skyButton", "to": "about", "text": "About us"}
+          ]}
+        ]}
+      ]},
+      {"id": "about", "surface": "site", "path": "/about", "title": "About us", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-col gap-4 max-w-3xl", "children": [
+          {"el": "use", "view": "pegTag"},
+          {"el": "pageHeader", "title": "A small room, on purpose", "lead": "Tiny Tots Daily is one daycare, on one site, with about twenty-five children and six staff on a typical day."}
+        ]},
+        {"el": "section", "class": "mt-14 grid gap-8 md:grid-cols-[3fr_2fr] items-start", "children": [
+          {"el": "article", "class": "@playPanel flex flex-col gap-4 p-8 md:p-10", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "Who runs it"},
+            {"el": "p", "class": "text-lede", "text": "The daycare is run by its owner, who plans every day on the calendar, knows every family by name and is the one who picks up the phone when something unexpected happens at the door."},
+            {"el": "p", "class": "text-muted-foreground", "text": "Alongside the owner is a small team of caregivers. They check children in and out, post photos through the day, and keep track of naps, lunches and nappy changes for each child."}
+          ]},
+          {"el": "div", "class": "@sunnyLead flex flex-col gap-3", "children": [
+            {"el": "p", "class": "text-display ds-display", "text": "1 to 4"},
+            {"el": "p", "class": "text-lede", "text": "About one grown-up for every four children, so nobody is a face in a crowd."}
+          ]}
+        ]},
+        {"el": "featureGrid", "class": "mt-16", "variant": "cards", "columns": 3, "heading": "How small groups work here", "items": [
+          {"title": "Everyone has a peg", "text": "A named peg and a name tag for each child. It's the first thing they find in the morning."},
+          {"title": "A plan for every day", "text": "Themes, activities and meals are written down ahead, and parents can read them on the calendar."},
+          {"title": "Routines ticked off", "text": "Nap, lunch and nappy are checked for each child, so the next caregiver always knows where the day is."}
+        ]},
+        {"el": "section", "class": "mt-16 grid gap-10 md:grid-cols-2 items-start", "children": [
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "Opening hours"},
+            {"el": "facts", "variant": "tiles", "items": [
+              {"label": "Monday to Friday", "value": "7:30 – 18:00", "icon": "Sun"},
+              {"label": "Weekends", "value": "Closed", "icon": "Moon"},
+              {"label": "Closure days", "value": "On the family calendar", "icon": "CalendarOff"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-col gap-5", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "How enrolment works"},
+            {"el": "timeline", "variant": "steps", "items": [
+              {"title": "Ask about a place", "text": "Get in touch through our contact page and tell us your child's age and the days you need."},
+              {"title": "Come and visit", "text": "See the room, meet the team and ask everything you want to ask."},
+              {"title": "Cards and accounts", "text": "We make your child's QR card and set up your family sign-in, with the adults you authorise for pickup."},
+              {"title": "First day", "text": "Your child finds their peg, and you get your first photo that morning."}
+            ]},
+            {"el": "a", "class": "@sunButton self-start", "to": "contact", "text": "Ask about a place"}
+          ]}
+        ]}
+      ]},
+      {"id": "safe-pickup", "surface": "site", "path": "/safe-pickup", "title": "Safe pickup", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-col gap-4 max-w-3xl", "children": [
+          {"el": "use", "view": "pegTag"},
+          {"el": "pageHeader", "title": "Safe pickup", "lead": "A card scanned in the morning, a signature at home time, and a list of the grown-ups allowed to collect. Here is how it fits together."}
+        ]},
+        {"el": "timeline", "class": "mt-14", "variant": "steps", "heading": "From the door and back again", "items": [
+          {"title": "Scanned in", "text": "Every child has a card with a QR code. A caregiver scans it at the door, and you get a notification that your child has arrived."},
+          {"title": "Through the day", "text": "Photos, drawings and messages reach you as they're posted. Only you see your own child's."},
+          {"title": "Signed out", "text": "The adult collecting is chosen from the guardians on file and signs on our tablet. You get a notification as soon as they leave."}
+        ]},
+        {"el": "band", "class": "mt-16", "tone": "ink", "pad": "lg", "width": "narrow", "children": [
+          {"el": "p", "class": "text-title ds-display", "text": "If we don't know the grown-up at the door, your child stays with us until we've rung you."},
+          {"el": "p", "class": "text-lede mt-4", "text": "Caregivers can only hand a child to an adult marked as authorised for pickup. If someone else turns up, the owner phones you first, and only then lets your child go, writing down who collected them."}
+        ]},
+        {"el": "section", "class": "mt-16 grid gap-10 md:grid-cols-[2fr_3fr] items-start", "children": [
+          {"el": "div", "class": "@playPanel flex flex-col gap-3", "children": [
+            {"el": "span", "class": "@stringLoopIcon", "children": [{"el": "icon", "icon": "CalendarOff"}]},
+            {"el": "h2", "class": "text-xl ds-display", "text": "Going away?"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Signed-in parents can tell us ahead of time that a child will be away. Once staff confirm it, those days show as absent, so nobody is waiting at the door for them."}
+          ]},
+          {"el": "accordion", "variant": "separated", "items": [
+            {"title": "Can a grandparent collect?", "children": [
+              {"el": "p", "text": "Yes, once they're on your child's list of guardians and marked as authorised for pickup. Ask us to add them before the day."}
+            ]},
+            {"title": "What if the card is left at home?", "children": [
+              {"el": "p", "text": "Caregivers can still check your child in by hand. The card just makes the morning door quicker."}
+            ]},
+            {"title": "Where can I see past pickups?", "children": [
+              {"el": "p", "text": "Signed in, the Visits and pickup page lists each day's check-in and check-out times and who collected your child."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "contact", "surface": "site", "path": "/contact", "title": "Contact", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1.4fr_1fr] items-start", "children": [
+          {"el": "div", "class": "@sunnyLead space-y-5", "children": [
+            {"el": "use", "view": "pegTag"},
+            {"el": "h1", "class": "text-display ds-display", "text": "Come and see the pegs"},
+            {"el": "p", "class": "text-lede", "text": "We are one small site with about 25 children a day. The easiest way to ask about a place is to ring us during opening hours or send an email with your child's age and the days you need."}
+          ]},
+          {"el": "div", "class": "@playPanel space-y-4", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "How to reach us"},
+            {"el": "facts", "items": [
+              {"label": "Address", "value": "14 Orchard Lane, Bristol BS6 5AE", "icon": "MapPin"},
+              {"label": "Phone", "value": "0117 496 0321", "icon": "Phone", "hint": "Monday to Friday, 7:30 to 18:00"},
+              {"label": "Email", "value": "hello@tinytotsdaily.dev", "icon": "Mail"}
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+              {"el": "a", "href": "tel:+441174960321", "class": "@sunButton", "text": "Ring us"},
+              {"el": "a", "href": "mailto:hello@tinytotsdaily.dev", "class": "@skyButton", "text": "Write to us"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-6 md:grid-cols-3", "children": [
+          {"el": "div", "class": "@pegCard p-6 space-y-2", "children": [
+            {"el": "h3", "class": "font-bold", "text": "Tell us a little"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Your child's name and age, the days you need, and when you would like to start."}
+          ]},
+          {"el": "div", "class": "@pegCard p-6 space-y-2", "children": [
+            {"el": "h3", "class": "font-bold", "text": "Visit on a morning"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "We will invite you in to meet the team and see a normal day."}
+          ]},
+          {"el": "div", "class": "@pegCard p-6 space-y-2", "children": [
+            {"el": "h3", "class": "font-bold", "text": "Get your QR card"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Once a place is agreed, your child gets a peg, a card and a family sign-in."}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2 bg-background", "children": [
+          {"el": "div", "class": "hidden md:flex flex-col justify-center gap-6 bg-muted p-12", "children": [
+            {"el": "use", "view": "pegTag"},
+            {"el": "div", "class": "flex flex-wrap gap-4", "children": [
+              {"el": "span", "class": "@stringLoopIcon size-16", "children": [{"el": "icon", "icon": "Sun"}]},
+              {"el": "span", "class": "@stringLoopIcon size-20", "children": [{"el": "icon", "icon": "Camera"}]},
+              {"el": "span", "class": "@stringLoopIcon size-14", "children": [{"el": "icon", "icon": "Palette"}]},
+              {"el": "span", "class": "@stringLoopIcon size-16", "children": [{"el": "icon", "icon": "ScanLine"}]},
+              {"el": "span", "class": "@stringLoopIcon size-12", "children": [{"el": "icon", "icon": "Baby"}]}
+            ]},
+            {"el": "p", "class": "text-title ds-display", "text": "Today's photos, pickups and plans are waiting on your peg."}
+          ]},
+          {"el": "div", "class": "flex flex-col justify-center p-8 md:p-16", "children": [
+            {"el": "div", "class": "@playPanel w-full max-w-md mx-auto space-y-5", "children": [
+              {"el": "brand"},
+              {"el": "h1", "class": "text-title ds-display", "text": "Hello again"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Families and staff use the same door. Use the email the daycare has on file."},
+              {"el": "form", "action": {"auth": "signIn"}}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "owner-dashboard", "surface": "staff", "path": "/staff", "title": "Today at a glance", "roles": "OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "pegTag"},
+        {"el": "pageHeader", "title": "Today at a glance", "lead": "Who still needs you this morning, and everything that is waiting on the owner.", "actions": [
+          {"label": "Open the attendance board", "to": "today-board", "icon": "ScanLine"}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-2", "items": [
+          {"label": "expected", "entity": "Attendance", "state": ["EXPECTED"], "period": "today", "to": "today-board"},
+          {"label": "in with us", "entity": "Attendance", "state": ["CHECKED_IN"], "period": "today"},
+          {"label": "gone home", "entity": "Attendance", "state": ["CHECKED_OUT"], "period": "today"},
+          {"label": "away", "entity": "Attendance", "state": ["ABSENT"], "period": "today"}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-8 lg:grid-cols-[1fr_20rem]", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Not scanned in yet"},
+              {"el": "p", "class": "@tagLabel mt-1", "text": "Oldest first. Check a child in here, or mark them away with a note."},
+              {
+                "el": "each",
+                "class": "mt-4 space-y-3",
+                "live": 20,
+                "source": {"entity": "Attendance", "filter": {"state": ["EXPECTED"]}, "range": {"days": 1}, "sort": "createdAt:asc", "limit": 30},
+                "as": "a",
+                "empty": [
+                  {"el": "emptyState", "icon": "Smile", "title": "Everyone expected is in", "text": "No one is waiting at the door. New visits show here as the day starts."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@waitingTag", "children": [
+                    {"el": "avatar", "name": "{$a.child}", "size": "md"},
+                    {"el": "a", "class": "flex-1 font-bold text-foreground", "to": {"page": "attendance-detail", "params": {"id": "$a.id"}}, "text": "{$a.child}"},
+                    {"el": "button", "class": "@sunButton", "action": {"transition": "attendanceFlow.checkIn", "record": "$a"}, "text": "Check in", "pendingText": "Checking in…"},
+                    {"el": "button", "class": "@skyButton", "action": {"transition": "attendanceFlow.markAbsent", "record": "$a"}, "text": "Mark away"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Still here, waiting to be collected"},
+              {"el": "p", "class": "@tagLabel mt-1", "text": "If someone not on the pickup list has come, phone the parent first, then approve with a note of who collected."},
+              {
+                "el": "each",
+                "class": "mt-4 space-y-3",
+                "live": 20,
+                "source": {"entity": "Attendance", "filter": {"state": ["CHECKED_IN"]}, "range": {"days": 1}, "sort": "checkedInAt:asc", "limit": 30},
+                "as": "a",
+                "empty": [
+                  {"el": "emptyState", "icon": "DoorOpen", "title": "No one is in yet", "text": "Children appear here once they are checked in."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@waitingTag", "children": [
+                    {"el": "avatar", "name": "{$a.child}", "size": "md"},
+                    {"el": "div", "class": "flex-1", "children": [
+                      {"el": "a", "class": "font-bold text-foreground", "to": {"page": "attendance-detail", "params": {"id": "$a.id"}}, "text": "{$a.child}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "In since {time:$a.checkedInAt}"}
+                    ]},
+                    {"el": "button", "class": "@skyButton", "roles": "OWNER", "action": {"transition": "attendanceFlow.approveUnlistedPickup", "record": "$a"}, "text": "Approve unlisted pickup"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Absences parents have told us about"},
+              {
+                "el": "each",
+                "class": "mt-4 space-y-3",
+                "live": 60,
+                "source": {"entity": "AbsenceNotice", "filter": {"state": ["REPORTED"]}, "sort": "fromDate:asc", "limit": 20},
+                "as": "n",
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarCheck", "title": "Nothing to confirm", "text": "When a parent reports an absence ahead, it waits here for a tick."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@waitingTag", "children": [
+                    {"el": "div", "class": "flex-1", "children": [
+                      {"el": "a", "class": "font-bold text-foreground", "to": {"page": "absence-notice", "params": {"id": "$n.id"}}, "text": "{$n.child}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "Away {date:$n.fromDate} to {date:$n.toDate}"}
+                    ]},
+                    {"el": "button", "class": "@sunButton", "action": {"transition": "absenceNoticeFlow.confirmAbsence", "record": "$n"}, "text": "Confirm"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@sunnyLead", "children": [
+              {"el": "p", "class": "text-sm font-bold", "text": "Today's plan"},
+              {
+                "el": "each",
+                "source": {"entity": "DayPlan", "range": {"days": 1}, "limit": 1},
+                "as": "d",
+                "empty": [
+                  {"el": "p", "class": "mt-2", "text": "No plan for today yet. Add one on the calendar."},
+                  {"el": "a", "class": "mt-3 inline-block font-bold underline", "to": "day-plans", "text": "Open the calendar"}
+                ],
+                "children": [
+                  {"el": "p", "class": "mt-2 text-title ds-display", "text": "{$d.theme}"},
+                  {"el": "p", "class": "mt-3 text-sm whitespace-pre-line", "text": "{$d.activities}"},
+                  {"el": "p", "class": "mt-3 text-sm whitespace-pre-line", "text": "{$d.meals}"}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@playPanel", "children": [
+              {"el": "h2", "class": "font-bold", "text": "Latest photos"},
+              {
+                "el": "each",
+                "class": "mt-4 grid grid-cols-2 gap-3",
+                "source": {"entity": "PhotoUpdate", "sort": "postedAt:desc", "limit": 4},
+                "as": "p",
+                "empty": [
+                  {"el": "p", "class": "col-span-2 text-sm text-muted-foreground", "text": "No photos shared yet today."}
+                ],
+                "children": [
+                  {"el": "a", "class": "block overflow-hidden rounded-2xl", "to": {"page": "photo-detail", "params": {"id": "$p.id"}}, "children": [
+                    {"el": "img", "src": "{$p.photo}", "alt": "Photo of {$p.child}", "class": "aspect-square w-full object-cover", "width": 160}
+                  ]}
+                ]
+              },
+              {"el": "a", "class": "mt-4 inline-block text-sm font-bold text-accent", "to": "photo-review", "text": "All photo updates"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "today-board", "surface": "staff", "path": "/staff/today", "title": "Today's attendance", "roles": "CAREGIVER|OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex flex-wrap items-end justify-between gap-6", "children": [
+          {"el": "div", "children": [
+            {"el": "use", "view": "pegTag"},
+            {"el": "h1", "class": "text-display ds-display", "text": "Today at the door"}
+          ]},
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "to arrive", "entity": "Attendance", "state": ["EXPECTED"], "period": "today"},
+            {"label": "here", "entity": "Attendance", "state": ["CHECKED_IN"], "period": "today"},
+            {"label": "home", "entity": "Attendance", "state": ["CHECKED_OUT"], "period": "today"},
+            {"label": "away", "entity": "Attendance", "state": ["ABSENT"], "period": "today"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-8 xl:grid-cols-[1fr_22rem]", "children": [
+          {"el": "board", "source": {"entity": "Attendance", "range": {"days": 1}}, "as": "a", "columns": ["EXPECTED", "CHECKED_IN", "CHECKED_OUT", "ABSENT"], "title": "{$a.child}", "subtitle": "{$a.pickedUpBy}", "person": "$a.child", "to": {"page": "attendance-detail", "params": {"id": "$a.id"}}, "live": 15},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "div", "class": "@sunnyLead", "children": [
+              {"el": "p", "class": "text-lede ds-display", "text": "Drag a card to Checked in as each child arrives, or to Absent with a note."},
+              {"el": "p", "class": "mt-3 text-sm", "text": "Going home needs an adult from the child's pickup list and their signature on the tablet: open the card to record both."}
+            ]},
+            {"el": "div", "class": "@playPanel", "children": [
+              {"el": "h2", "class": "font-bold", "text": "Here longest"},
+              {
+                "el": "each",
+                "class": "mt-4 space-y-2",
+                "live": 15,
+                "source": {"entity": "Attendance", "filter": {"state": ["CHECKED_IN"]}, "range": {"days": 1}, "sort": "checkedInAt:asc", "limit": 8},
+                "as": "a",
+                "empty": [{"el": "use", "view": "emptyPegs"}],
+                "children": [
+                  {"el": "a", "class": "flex items-center gap-3 rounded-2xl bg-muted px-3 py-2", "to": {"page": "attendance-detail", "params": {"id": "$a.id"}}, "children": [
+                    {"el": "avatar", "name": "{$a.child}", "size": "sm"},
+                    {"el": "span", "class": "flex-1 text-sm font-bold text-foreground", "text": "{$a.child}"},
+                    {"el": "small", "class": "text-muted-foreground", "text": "since {time:$a.checkedInAt}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "children", "surface": "staff", "path": "/staff/children", "title": "Children", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone in our care, with allergies up front", "actions": [{"label": "New child", "to": "child-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Child",
+          "titleField": "fullName",
+          "fields": ["dateOfBirth", "allergies", "qrCode"],
+          "image": "photo",
+          "rowLink": {"page": "child"}
+        }}
+      ]},
+      {"id": "child", "surface": "staff", "path": "/staff/children/[id]", "title": "Child", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Child", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "children", "label": "Children"}, "title": "{$page.r.fullName}", "lead": "Profile, medical notes and who may collect", "actions": [
+          {"label": "Edit", "to": {"page": "child-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "child-new", "surface": "staff", "path": "/staff/children/new", "title": "Enrol a child", "roles": "OWNER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "children", "label": "Children"}, "lead": "Add a child and give them a QR card"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Child",
+            "mode": "create",
+            "fields": ["fullName", "dateOfBirth", "photo", "qrCode", "allergies", "active"],
+            "onSuccess": {"page": "children"}
+          }}
+        ]}
+      ]},
+      {"id": "child-edit", "surface": "staff", "path": "/staff/children/[id]/edit", "title": "Edit child", "roles": "OWNER|ADMIN", "layout": "narrow", "load": {"r": {"entity": "Child", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "children", "label": "Children"}, "lead": "Keep medical notes and enrolment up to date"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Child",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["fullName", "dateOfBirth", "photo", "qrCode", "allergies", "active"],
+            "onSuccess": {"page": "children"}
+          }}
+        ]}
+      ]},
+      {"id": "guardians", "surface": "staff", "path": "/staff/guardians", "title": "Parents and guardians", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who we can call and who may collect", "actions": [{"label": "New guardian", "to": "guardian-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Guardian",
+          "titleField": "fullName",
+          "fields": ["phone", "email", "authorisedPickup"],
+          "rowLink": {"page": "guardian"}
+        }}
+      ]},
+      {"id": "guardian", "surface": "staff", "path": "/staff/guardians/[id]", "title": "Guardian", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Guardian", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "guardians", "label": "Parents and guardians"}, "title": "{$page.r.fullName}", "lead": "Contact details and pickup permission"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "guardian-new", "surface": "staff", "path": "/staff/guardians/new", "title": "Add a guardian", "roles": "OWNER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "guardians", "label": "Parents and guardians"}, "lead": "Add someone who can be called or collect a child"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Guardian",
+            "mode": "create",
+            "fields": ["fullName", "phone", "email", "authorisedPickup", "child", "user"],
+            "onSuccess": {"page": "guardians"}
+          }}
+        ]}
+      ]},
+      {"id": "attendance-log", "surface": "staff", "path": "/staff/attendance", "title": "Attendance log", "roles": "OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every visit, who collected and when"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Attendance",
+          "titleField": "child",
+          "fields": ["date", "checkedInAt", "checkedOutAt"],
+          "rowLink": {"page": "attendance-detail"},
+          "sort": "date:desc"
+        }}
+      ]},
+      {"id": "attendance-detail", "surface": "staff", "path": "/staff/attendance/[id]", "title": "Visit", "roles": "OWNER|ADMIN|CAREGIVER", "layout": "wide", "load": {"r": {"entity": "Attendance", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "attendance-log", "label": "Attendance log"}, "title": "{$page.r.child}", "lead": "Times, collector and signature for this visit", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "attendanceFlow"}},
+            {"el": "attachments", "record": "$page.r"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "attendanceFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "post-photo", "surface": "staff", "path": "/staff/photos/new", "title": "Post a photo update", "roles": "CAREGIVER|OWNER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "div", "class": "@playPanel", "children": [
+            {"el": "use", "view": "pegTag"},
+            {"el": "h1", "class": "text-title ds-display", "text": "Post a photo update"},
+            {"el": "p", "class": "mt-1 text-muted-foreground", "text": "Pick the child in the photo. Check no other child's face is in the shot."},
+            {"el": "form", "class": "mt-6 space-y-5", "action": {"procedure": "postPhoto"}, "onDone": {"to": "photo-review"}, "children": [
+              {"el": "choice", "name": "child", "as": "c", "source": {"entity": "Child", "filter": {"where": {"active": true}}, "sort": "fullName:asc", "limit": 50}, "class": "flex flex-wrap gap-2", "option": {
+                "class": "@nameChip cursor-pointer aria-checked:bg-primary aria-checked:text-primary-foreground",
+                "children": ["{$c.fullName}"]
+              }},
+              {"el": "upload", "name": "photo", "accept": "image", "label": "Photo"},
+              {"el": "field", "name": "caption", "label": "Caption", "placeholder": "What were they up to?", "rows": 3},
+              {"el": "error"},
+              {"el": "button", "class": "@sunButton w-full py-3", "action": "submit", "text": "Share with parents", "pendingText": "Sharing…"},
+              {"el": "p", "class": "@tagLabel text-center", "text": "It goes straight to this child's parents, who get a notification."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "photo-review", "surface": "staff", "path": "/staff/photos", "title": "All photo updates", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything shared with parents, newest first", "actions": [{"label": "New photo update", "to": "post-photo", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "PhotoUpdate",
+          "titleField": "photo",
+          "fields": ["child", "caption", "postedAt"],
+          "image": "photo",
+          "rowLink": {"page": "photo-detail"},
+          "sort": "postedAt:desc"
+        }}
+      ]},
+      {"id": "photo-detail", "surface": "staff", "path": "/staff/photos/[id]", "title": "Photo update", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "load": {"r": {"entity": "PhotoUpdate", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "photo-review", "label": "All photo updates"}, "title": "{$page.r.child}", "lead": "The photo as parents see it", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "photoUpdateFlow"}},
+            {"el": "attachments", "record": "$page.r"},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "photoUpdateFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "day-plans", "surface": "staff", "path": "/staff/calendar", "title": "Calendar", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "pegTag"},
+        {"el": "pageHeader", "title": "Calendar", "lead": "Themes, activities, meals and closed days, a month at a time."},
+        {"el": "calendar", "source": {"entity": "DayPlan", "sort": "date:asc", "limit": 100}, "date": "date", "months": 1},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title ds-display mb-4", "text": "Coming up"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-4 md:grid-cols-2",
+            "source": {"entity": "DayPlan", "range": {"days": 30}, "sort": "date:asc", "limit": 30},
+            "as": "d",
+            "empty": [
+              {"el": "use", "view": "emptyPegs"},
+              {"el": "p", "class": "@tagLabel", "text": "Nothing planned for the next month yet. The owner can add a day's plan here."}
+            ],
+            "children": [
+              {"el": "div", "class": "@playPanel", "children": [
+                {"el": "p", "class": "@tagLabel", "text": "{weekday:$d.date} {date:$d.date} · {$d.kind}"},
+                {"el": "h3", "class": "text-lede font-bold", "text": "{$d.theme}"},
+                {"el": "p", "class": "text-sm whitespace-pre-line mt-2", "text": "{$d.activities}"},
+                {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Meals: {$d.meals}", "when": {"$d.meals": {"isNull": false}}},
+                {"el": "a", "roles": "OWNER|ADMIN", "class": "@skyButton mt-4 inline-block", "to": {"page": "day-plan-edit", "params": {"id": "$d.id"}}, "text": "Edit this day"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "day-plan-edit", "surface": "staff", "path": "/staff/calendar/[id]", "title": "Edit {date:$page.plan.date}", "roles": "OWNER|ADMIN", "layout": "narrow", "load": {"plan": {"entity": "DayPlan", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "pegTag"},
+        {"el": "pageHeader", "back": {"to": "day-plans", "label": "Calendar"}, "title": "{date:$page.plan.date}", "lead": "Change the theme, the times and the meals. Staff and parents see it on the calendar straight away."},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@playPanel", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "DayPlan",
+              "mode": "edit",
+              "record": "plan",
+              "fields": ["kind", "theme", "activities", "meals"],
+              "onSuccess": {"page": "day-plans", "toast": "Day saved"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "routine-board", "surface": "staff", "path": "/staff/routine", "title": "Daily routine", "roles": "CAREGIVER|OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "pegTag"},
+        {"el": "pageHeader", "title": "Daily routine", "lead": "Tick nap, lunch and nappy change for each child as the day goes.", "actions": [
+          {"label": "Past days", "to": "routine-history", "icon": "History", "variant": "outline"}
+        ]},
+        {"el": "block", "block": {
+          "type": "crud",
+          "entity": "RoutineCheck",
+          "columns": ["child", "napDone", "lunchDone", "nappyDone", "notes"],
+          "sort": "child:asc",
+          "edit": true
+        }}
+      ]},
+      {"id": "routine-history", "surface": "staff", "path": "/staff/routine/history", "title": "Routine history", "roles": "CAREGIVER|OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What each child did on past days"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "RoutineCheck",
+          "titleField": "child",
+          "fields": ["date", "napDone", "lunchDone"],
+          "sort": "date:desc"
+        }}
+      ]},
+      {"id": "staff-messages", "surface": "staff", "path": "/staff/messages", "title": "Messages", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Messages", "lead": "One conversation per child with their parents."},
+        {"el": "block", "block": {
+          "type": "crud",
+          "entity": "Message",
+          "columns": ["child", "senderName", "senderRole", "body", "sentAt"],
+          "sort": "sentAt:desc",
+          "search": true
+        }}
+      ]},
+      {"id": "drawing-pad", "surface": "staff", "path": "/staff/drawings/new", "title": "Draw a picture", "roles": "CAREGIVER|OWNER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "use", "view": "pegTag"},
+          {"el": "pageHeader", "title": "Draw a picture"},
+          {"el": "form", "class": "@playPanel space-y-5", "action": {"procedure": "saveDrawing"}, "onDone": {"to": "staff-drawings"}, "children": [
+            {"el": "p", "class": "@tagLabel", "text": "Whose picture is it?"},
+            {"el": "choice", "name": "child", "as": "c", "source": {"entity": "Child", "filter": {"where": {"active": true}}, "sort": "fullName:asc", "limit": 50}, "class": "grid grid-cols-2 gap-3", "option": {
+              "class": "@nameChip py-3 text-center aria-checked:bg-primary aria-checked:text-primary-foreground",
+              "children": ["{$c.fullName}"]
+            }},
+            {"el": "upload", "name": "picture", "accept": "image", "label": "The drawing", "hint": "A photo or saved image of the picture."},
+            {"el": "field", "name": "title", "label": "Title", "placeholder": "My big red bus"},
+            {"el": "error"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Once saved, the child's parents are told there's a new drawing."},
+            {"el": "button", "action": "submit", "class": "@sunButton", "text": "Save for parents", "pendingText": "Saving…"}
+          ]}
+        ]}
+      ]},
+      {"id": "staff-drawings", "surface": "staff", "path": "/staff/drawings", "title": "Drawings", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Pictures the children have made", "actions": [{"label": "New drawing", "to": "drawing-pad", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Drawing",
+          "titleField": "picture",
+          "fields": ["child", "title", "drawnAt"],
+          "image": "picture",
+          "sort": "drawnAt:desc"
+        }}
+      ]},
+      {"id": "absence-notices", "surface": "staff", "path": "/staff/absences", "title": "Absence notices", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Planned absences waiting for confirmation"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "AbsenceNotice",
+          "titleField": "child",
+          "fields": ["fromDate", "toDate", "reason"],
+          "rowLink": {"page": "absence-notice"},
+          "sort": "fromDate:desc"
+        }}
+      ]},
+      {"id": "absence-notice", "surface": "staff", "path": "/staff/absences/[id]", "title": "Absence notice", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "load": {"r": {"entity": "AbsenceNotice", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "absence-notices", "label": "Absence notices"}, "title": "{$page.r.child}", "lead": "Dates away and whether staff have confirmed", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "absenceNoticeFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "absenceNoticeFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "reports", "surface": "staff", "path": "/staff/reports", "title": "Reports", "roles": "OWNER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "pegTag"},
+        {"el": "pageHeader", "title": "Reports", "lead": "How the weeks have gone, counted from every visit staff have recorded."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "visits completed this week", "entity": "Attendance", "state": ["CHECKED_OUT"], "period": "7d", "compare": true},
+          {"label": "days away this week", "entity": "Attendance", "state": ["ABSENT"], "period": "7d", "compare": true},
+          {"label": "visits in the last 30 days", "entity": "Attendance", "state": ["CHECKED_IN", "CHECKED_OUT"], "period": "30d"}
+        ]},
+        {
+          "el": "chart",
+          "class": "mt-8",
+          "title": "Busiest weeks: children in care",
+          "source": {"entity": "Attendance", "filter": {"state": ["CHECKED_IN", "CHECKED_OUT"]}, "limit": 100},
+          "field": "count",
+          "date": "date",
+          "by": "week",
+          "periods": 12,
+          "mark": "column",
+          "compare": true
+        },
+        {"el": "p", "class": "mt-10 max-w-2xl text-lede", "text": "Per child, over the last week: who came most, and who was away."},
+        {"el": "div", "class": "mt-6 grid gap-6 lg:grid-cols-2", "children": [
+          {"el": "chart", "type": "bars", "group": "child", "title": "Days attended, by child", "source": {"entity": "Attendance", "filter": {"state": ["CHECKED_OUT"]}, "limit": 100}, "field": "count", "date": "date", "by": "week", "periods": 1},
+          {"el": "chart", "type": "bars", "group": "child", "title": "Days away, by child", "source": {"entity": "Attendance", "filter": {"state": ["ABSENT"]}, "limit": 100}, "field": "count", "date": "date", "by": "week", "periods": 1}
+        ]},
+        {"el": "section", "class": "mt-10 @playPanel", "children": [
+          {"el": "h2", "class": "font-bold", "text": "Recent visits"},
+          {
+            "el": "dataTable",
+            "class": "mt-4",
+            "source": {"entity": "Attendance", "filter": {"state": ["CHECKED_OUT"]}, "sort": "date:desc", "limit": 20},
+            "as": "a",
+            "columns": [
+              {"label": "Child", "value": "{$a.child}"},
+              {"label": "Date", "value": "{date:$a.date}"},
+              {"label": "In", "value": "{time:$a.checkedInAt}"},
+              {"label": "Out", "value": "{time:$a.checkedOutAt}"},
+              {"label": "Collected by", "value": "{$a.pickedUpBy}", "hide": "md"}
+            ],
+            "to": {"page": "attendance-detail", "params": {"id": "$a.id"}},
+            "empty": "No finished visits yet. They appear here once children are checked out."
+          }
+        ]}
+      ]},
+      {"id": "staff-inbox", "surface": "staff", "path": "/staff/notifications", "title": "Notifications", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "staff-settings", "surface": "staff", "path": "/staff/settings", "title": "Settings", "roles": "OWNER|CAREGIVER|ADMIN", "layout": "narrow", "view": [
+        {"el": "use", "view": "pegTag"},
+        {"el": "pageHeader", "title": "Settings", "lead": "Signed in as {$user.fullName} ({$user.email})."},
+        {"el": "div", "class": "@playPanel", "children": [
+          {"el": "h2", "class": "text-title", "text": "Your alerts"},
+          {"el": "p", "class": "@tagLabel", "text": "Unlisted pickups, absences, reported absences and new messages arrive in your notifications."},
+          {"el": "a", "class": "@sunButton inline-block mt-4", "to": "staff-inbox", "text": "Open notifications"}
+        ]},
+        {"el": "div", "class": "mt-6 flex gap-3", "children": [
+          {"el": "themeToggle", "variant": "segmented"},
+          {"el": "button", "class": "@skyButton", "action": "signOut", "text": "Sign out"}
+        ]}
+      ]},
+      {"id": "parent-home", "surface": "family", "path": "/family/overview", "title": "My family", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "use", "view": "pegTag"},
+        {"el": "pageHeader", "title": "Your family today", "lead": "Where each of your children is right now, the newest photo of them and what the day holds."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "here with us now", "entity": "Attendance", "state": ["CHECKED_IN"], "period": "today", "to": {"page": "family-attendance"}},
+          {"label": "picked up today", "entity": "Attendance", "state": ["CHECKED_OUT"], "period": "today"},
+          {"label": "new photos this week", "entity": "PhotoUpdate", "period": "7d", "to": {"page": "photo-feed"}}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-8 lg:grid-cols-3", "children": [
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "lg:col-span-2 grid gap-6 sm:grid-cols-2",
+            "source": {"entity": "Child", "filter": {"where": {"active": true}}, "sort": "fullName:asc", "limit": 10},
+            "as": "c",
+            "empty": [
+              {"el": "use", "view": "emptyPegs"},
+              {"el": "emptyState", "icon": "Baby", "title": "No children on your account yet", "text": "Ask the daycare to link your child to your email, and their day will show here.", "action": {"label": "Contact the daycare", "to": "contact"}}
+            ],
+            "children": [
+              {"el": "article", "class": "@pegCard flex flex-col", "children": [
+                {
+                  "el": "each",
+                  "source": {"entity": "PhotoUpdate", "filter": {"state": ["PUBLISHED"], "where": {"child": "$c.id"}}, "sort": "postedAt:desc", "limit": 1},
+                  "as": "p",
+                  "empty": [
+                    {"el": "div", "class": "aspect-[4/3] bg-muted flex items-center justify-center text-sm text-muted-foreground", "text": "No photos of {$c.fullName} yet today"}
+                  ],
+                  "children": [
+                    {"el": "a", "to": "photo-feed", "class": "block", "children": [
+                      {"el": "img", "src": "{$p.photo}", "alt": "Latest photo of {$c.fullName}", "class": "aspect-[4/3] w-full object-cover", "width": 640}
+                    ]}
+                  ]
+                },
+                {"el": "div", "class": "p-6 flex flex-col gap-4", "children": [
+                  {"el": "div", "class": "flex items-center gap-3", "children": [
+                    {"el": "avatar", "name": "{$c.fullName}", "src": "$c.photo", "size": "lg"},
+                    {"el": "div", "children": [
+                      {"el": "h2", "class": "text-title font-bold", "text": "{$c.fullName}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "Born {date:$c.dateOfBirth}"}
+                    ]}
+                  ]},
+                  {"el": "each", "tag": "div", "source": {"entity": "Attendance", "filter": {"where": {"child": "$c.id"}}, "range": {"days": 1}, "limit": 1}, "as": "a", "empty": [{"el": "p", "class": "@tagLabel", "text": "No visit booked for today."}], "children": [
+                    {"el": "div", "class": "@waitingTag bg-muted", "children": [
+                      {"el": "div", "children": [{"el": "status", "value": "$a.state", "audience": "customer"}]},
+                      {"el": "p", "class": "text-sm text-foreground", "when": {"$a.state": "CHECKED_IN"}, "text": "In since {time:$a.checkedInAt}"},
+                      {"el": "p", "class": "text-sm text-foreground", "when": {"$a.state": "CHECKED_OUT"}, "text": "Collected at {time:$a.checkedOutAt} by {$a.pickedUpBy}"}
+                    ]}
+                  ]},
+                  {"el": "p", "class": "text-sm text-foreground", "when": {"$c.allergies": {"isNull": false}}, "text": "On file: {$c.allergies}"},
+                  {"el": "div", "class": "flex flex-wrap gap-2 pt-2", "children": [
+                    {"el": "a", "to": "family-messages", "class": "@skyButton inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "MessagesSquare"}, "Message the team"]},
+                    {"el": "a", "to": "family-drawings", "class": "@skyButton inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Palette"}, "Drawings"]}
+                  ]}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "class": "@sunnyLead", "children": [
+              {"el": "p", "class": "text-sm font-bold", "text": "Today at daycare"},
+              {
+                "el": "each",
+                "source": {"entity": "DayPlan", "range": {"days": 1}, "limit": 1},
+                "as": "d",
+                "empty": [
+                  {"el": "p", "class": "mt-3 text-lede", "text": "Today's plan hasn't been posted yet. Have a look again after breakfast."}
+                ],
+                "children": [
+                  {"el": "p", "class": "mt-3 text-title font-bold", "text": "{$d.theme}"},
+                  {"el": "p", "class": "mt-1 text-sm", "when": {"$d.kind": "CLOSURE"}, "text": "We're closed today."},
+                  {"el": "p", "class": "mt-4 text-sm whitespace-pre-line", "when": {"$d.activities": {"isNull": false}}, "text": "{$d.activities}"},
+                  {"el": "p", "class": "mt-4 text-sm whitespace-pre-line", "when": {"$d.meals": {"isNull": false}}, "text": "Meals: {$d.meals}"}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@playPanel flex flex-col gap-3", "children": [
+              {"el": "p", "class": "text-sm text-foreground", "text": "Off on holiday or staying home poorly? Let us know ahead and we'll expect it."},
+              {"el": "a", "to": "report-absence", "class": "@sunButton self-start", "text": "Tell us about an absence"},
+              {"el": "a", "to": "family-calendar", "class": "text-sm font-bold text-accent", "text": "See the whole month"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "photo-feed", "surface": "family", "path": "/family", "title": "Photo updates", "roles": "PARENT", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Photo updates", "lead": "What your children got up to, as the team shares it. Tap a photo to see it full size."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "flex flex-col gap-10",
+          "source": {"entity": "PhotoUpdate", "filter": {"state": ["PUBLISHED"]}, "sort": "postedAt:desc", "limit": 30},
+          "as": "p",
+          "live": 60,
+          "empty": [
+            {"el": "use", "view": "emptyPegs"},
+            {"el": "emptyState", "icon": "Camera", "title": "No photos yet", "text": "When a caregiver shares a moment from your child's day it lands here straight away.", "action": {"label": "See today's plan", "to": "family-calendar"}}
+          ],
+          "children": [
+            {"el": "article", "class": "@pegCard", "children": [
+              {"el": "gallery", "variant": "single", "cover": "$p.photo", "alt": "{$p.child} at daycare"},
+              {"el": "div", "class": "p-6 flex flex-col gap-2", "children": [
+                {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                  {"el": "span", "class": "@nameChip", "text": "{$p.child}"},
+                  {"el": "time", "class": "text-sm text-muted-foreground", "text": "{relative:$p.postedAt}"}
+                ]},
+                {"el": "p", "class": "text-lede text-foreground", "when": {"$p.caption": {"isNull": false}}, "text": "{$p.caption}"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "pagination", "variant": "simple", "source": {"entity": "PhotoUpdate", "filter": {"state": ["PUBLISHED"]}}, "pageSize": 30, "class": "mt-10"}
+      ]},
+      {"id": "family-calendar", "surface": "family", "path": "/family/calendar", "title": "Calendar", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "The month at daycare", "lead": "Themes, activities, meals and the days we're closed. The owner keeps it up to date."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-5", "children": [
+          {"el": "div", "class": "lg:col-span-3 @playPanel", "children": [
+            {"el": "calendar", "variant": "grid", "months": 1, "source": {"entity": "DayPlan", "limit": 100}, "date": "date"}
+          ]},
+          {"el": "section", "class": "lg:col-span-2 flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "text-title font-bold", "text": "The next two weeks"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col gap-4",
+              "source": {"entity": "DayPlan", "range": {"days": 14}, "sort": "date:asc", "limit": 14},
+              "as": "d",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarDays", "title": "Nothing planned yet", "text": "The next fortnight's plans haven't been posted. Have a look again later this week."}
+              ],
+              "children": [
+                {"el": "article", "class": "@waitingTag items-start", "classIf": [{"when": {"$d.kind": "CLOSURE"}, "class": "bg-muted"}], "children": [
+                  {"el": "div", "class": "@stringLoopIcon shrink-0", "children": [{"el": "icon", "icon": "CalendarDays"}]},
+                  {"el": "div", "class": "flex flex-col gap-1", "children": [
+                    {"el": "p", "class": "@tagLabel", "text": "{weekday:$d.date} {day:$d.date} {month:$d.date} · {$d.kind}"},
+                    {"el": "p", "class": "font-bold text-foreground", "text": "{$d.theme}"},
+                    {"el": "p", "class": "text-sm text-foreground whitespace-pre-line", "when": {"$d.activities": {"isNull": false}}, "text": "{$d.activities}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground whitespace-pre-line", "when": {"$d.meals": {"isNull": false}}, "text": "Meals: {$d.meals}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "family-attendance", "surface": "family", "path": "/family/visits", "title": "Visits and pickup", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Visits and pickup", "lead": "Every drop-off and collection, with the time we scanned your child's card and who signed for them at the door."},
+        {"el": "figures", "variant": "inline", "items": [
+          {"label": "days in this month", "entity": "Attendance", "state": ["CHECKED_IN", "CHECKED_OUT"], "period": "30d"},
+          {"label": "days away this month", "entity": "Attendance", "state": ["ABSENT"], "period": "30d"}
+        ]},
+        {"el": "div", "class": "mt-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "cards",
+            "source": {"entity": "Attendance", "sort": "date:desc", "limit": 60},
+            "as": "a",
+            "caption": "Your children's visits",
+            "columns": [
+              {"label": "Child", "value": "{$a.child}"},
+              {"label": "Day", "value": "{weekday:$a.date} {date:$a.date}"},
+              {"label": "Dropped off", "value": "{time:$a.checkedInAt}"},
+              {"label": "Collected", "value": "{time:$a.checkedOutAt}", "hide": "sm"},
+              {"label": "Collected by", "value": "{$a.pickedUpBy}", "hide": "md"},
+              {"label": "Status", "status": "$a.state"}
+            ],
+            "empty": "No visits yet. Once your child's card is scanned at the door, each day shows up here."
+          }
+        ]},
+        {"el": "div", "class": "mt-10 @playPanel flex flex-col sm:flex-row sm:items-center gap-4 justify-between", "children": [
+          {"el": "p", "class": "text-sm text-foreground", "text": "Only adults on your authorised list can collect your child. Someone new picking up? Tell us before they arrive."},
+          {"el": "a", "to": "family-messages", "class": "@sunButton shrink-0", "text": "Message the team"}
+        ]}
+      ]},
+      {"id": "family-children", "surface": "family", "path": "/family/children", "title": "My children", "layout": "wide", "view": [
+        {"el": "use", "view": "pegTag"},
+        {"el": "pageHeader", "title": "My children", "lead": "What we keep on file for each of your children. If anything has changed, tell us in Messages."},
+        {
+          "el": "each",
+          "source": {"entity": "Child", "sort": "fullName:asc", "limit": 20},
+          "as": "c",
+          "class": "grid gap-6 md:grid-cols-2",
+          "empty": [
+            {"el": "use", "view": "emptyPegs"},
+            {"el": "emptyState", "icon": "Baby", "title": "No children linked to your account yet", "text": "Ask the daycare to link your child to you, then they will show here.", "action": {"label": "Open messages", "to": "family-messages"}}
+          ],
+          "children": [
+            {"el": "article", "class": "@playPanel flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "avatar", "name": "{$c.fullName}", "src": "$c.photo", "size": "xl"},
+                {"el": "div", "children": [
+                  {"el": "h2", "class": "text-title ds-display", "text": "{$c.fullName}"},
+                  {"el": "p", "class": "@tagLabel", "text": "Born {date:$c.dateOfBirth}"}
+                ]}
+              ]},
+              {"el": "div", "class": "bg-muted rounded-3xl p-4", "children": [
+                {"el": "p", "class": "@tagLabel", "text": "Allergies and medical notes"},
+                {"el": "p", "class": "text-foreground", "text": "{$c.allergies}", "when": {"$c.allergies": {"isNull": false}}},
+                {"el": "p", "class": "text-foreground", "text": "None on file.", "when": {"$c.allergies": {"isNull": true}}}
+              ]},
+              {"el": "facts", "variant": "inline", "items": [{"label": "QR card code", "value": "{$c.qrCode}", "icon": "QrCode"}]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "text-title ds-display mb-4", "text": "Guardians on file"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Guardian", "sort": "fullName:asc", "limit": 50},
+            "as": "g",
+            "columns": [
+              {"label": "Name", "value": "{$g.fullName}"},
+              {"label": "Phone", "value": "{$g.phone}"},
+              {"label": "Email", "value": "{$g.email}", "hide": "sm"},
+              {"label": "Child", "value": "{$g.child}"}
+            ],
+            "empty": "No guardians on file yet.",
+            "caption": "Guardians"
+          }
+        ]}
+      ]},
+      {"id": "family-messages", "surface": "family", "path": "/family/messages", "title": "Messages", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Messages", "lead": "One conversation for each of your children, with the staff who look after them."},
+        {"el": "each", "tag": "ul", "class": "grid gap-3", "as": "m", "source": {"entity": "Message", "sort": "sentAt:asc", "limit": 100}, "empty": [{"el": "p", "class": "text-muted-foreground", "text": "No messages yet."}], "children": [
+          {"el": "li", "class": "@playPanel", "children": [
+            {"el": "p", "class": "@tagLabel", "text": "{$m.child} · {$m.senderName} · {datetime:$m.sentAt}"},
+            {"el": "p", "text": "{$m.body}"}
+          ]}
+        ]},
+        {"el": "form", "class": "@playPanel grid gap-4 mt-6", "action": {"procedure": "sendMessage"}, "children": [
+          {"el": "choice", "name": "child", "as": "c", "source": {"entity": "Child"}, "option": {"class": "@nameChip", "children": ["{$c.fullName}"]}},
+          {"el": "input", "name": "body", "type": "textarea", "label": "Your message", "rows": 3},
+          {"el": "error"},
+          {"el": "button", "action": "submit", "class": "@sunButton", "pendingText": "Sending…", "text": "Send message"}
+        ]}
+      ]},
+      {"id": "family-drawings", "surface": "family", "path": "/family/drawings", "title": "Drawings", "layout": "wide", "view": [
+        {"el": "use", "view": "pegTag"},
+        {"el": "pageHeader", "title": "Drawings", "lead": "Pictures your children drew with their fingers on our tablet."},
+        {
+          "el": "each",
+          "source": {"entity": "Drawing", "sort": "drawnAt:desc", "limit": 60},
+          "as": "d",
+          "class": "@pegRow",
+          "empty": [
+            {"el": "use", "view": "emptyPegs"},
+            {"el": "emptyState", "icon": "Palette", "title": "No drawings yet", "text": "When your child saves a picture at daycare it will hang here. Look at today's photos meanwhile.", "action": {"label": "See photo updates", "to": "photo-feed"}}
+          ],
+          "children": [
+            {"el": "figure", "class": "@pegCard", "children": [
+              {"el": "img", "src": "{$d.picture}", "alt": "Drawing by {$d.child}", "class": "aspect-square w-full object-cover bg-background", "width": 300},
+              {"el": "figcaption", "class": "@pegCaption", "children": [
+                {"el": "span", "class": "block", "text": "{$d.title}"},
+                {"el": "span", "class": "@nameChip mt-1 inline-block", "text": "{$d.child} · {date:$d.drawnAt}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "report-absence", "surface": "family", "path": "/family/absence/new", "title": "Tell us about an absence", "roles": "PARENT", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "div", "class": "@playPanel", "children": [
+            {"el": "use", "view": "pegTag"},
+            {"el": "pageHeader", "title": "Tell us about an absence", "lead": "Going on holiday or off to the doctor? Let us know the days your child will be away."},
+            {"el": "form", "action": {"procedure": "reportAbsence"}, "onDone": {"to": "my-absences"}, "children": [
+              {"el": "choice", "name": "child", "as": "c", "source": {"entity": "Child", "sort": "fullName:asc"}, "option": {
+                "class": "@nameChip aria-checked:bg-primary aria-checked:text-primary-foreground",
+                "children": ["{$c.fullName}"]
+              }},
+              {"el": "field", "name": "fromDate", "label": "First day away"},
+              {"el": "field", "name": "toDate", "label": "Last day away"},
+              {"el": "field", "name": "reason", "label": "Reason", "hint": "Optional, but it helps us plan.", "rows": 3},
+              {"el": "error"},
+              {"el": "p", "class": "@tagLabel", "text": "The staff are told straight away and will confirm it."},
+              {"el": "button", "action": "submit", "class": "@sunButton", "text": "Send to staff", "pendingText": "Sending…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-absences", "surface": "family", "path": "/family/absence", "title": "My absence notices", "roles": "PARENT", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My absence notices", "lead": "Days you told us your children would be away, and whether staff have confirmed them.", "actions": [
+          {"label": "Tell us about an absence", "to": "report-absence", "icon": "CalendarOff"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "AbsenceNotice", "sort": "fromDate:desc", "limit": 50},
+          "as": "a",
+          "live": 30,
+          "class": "grid gap-5 md:grid-cols-2",
+          "empty": [
+            {"el": "use", "view": "emptyPegs"},
+            {"el": "emptyState", "icon": "CalendarCheck", "title": "No absences reported", "text": "If your child will be away, tell us ahead and we'll plan around it.", "action": {"label": "Tell us about an absence", "to": "report-absence"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@playPanel flex flex-col gap-2", "children": [
+              {"el": "p", "class": "text-title ds-display", "text": "{$a.child}"},
+              {"el": "p", "text": "{date:$a.fromDate} – {date:$a.toDate}"},
+              {"el": "p", "class": "@tagLabel", "when": {"$a.reason": {"isNull": false}}, "text": "{$a.reason}"},
+              {"el": "div", "children": [{"el": "status", "value": "$a.state"}]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "family-inbox", "surface": "family", "path": "/family/notifications", "title": "Notifications", "roles": "PARENT", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "family-settings", "surface": "family", "path": "/family/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "use", "view": "pegTag"},
+        {"el": "pageHeader", "title": "Settings"},
+        {"el": "section", "class": "@playPanel flex flex-col gap-4", "children": [
+          {"el": "h2", "class": "text-title ds-display", "text": "{$user.fullName}"},
+          {"el": "facts", "items": [{"label": "Email", "value": "{$user.email}", "icon": "Mail"}]},
+          {"el": "p", "class": "@tagLabel", "text": "To change your name or contact details, send the daycare a message and we will update them."},
+          {"el": "a", "to": "family-messages", "class": "@skyButton self-start", "text": "Message the daycare"}
+        ]},
+        {"el": "section", "class": "@playPanel mt-6 flex items-center justify-between gap-4", "children": [
+          {"el": "p", "class": "font-bold", "text": "Light or dark screen"},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "button", "action": "signOut", "class": "@sunButton", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "pegTag": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M34 22 C34 4 62 4 62 22", "fill": "none", "stroke": "mark", "strokeWidth": 3, "round": true},
+          {"kind": "rect", "x": 18, "y": 22, "width": 60, "height": 64, "rx": 22, "fill": "primary", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "circle", "cx": 48, "cy": 38, "r": 6, "fill": "background"},
+          {"kind": "line", "x1": 34, "y1": 62, "x2": 62, "y2": 62, "stroke": "foreground", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "emptyPegs": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 30, "x2": 88, "y2": 30, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 24, "cy": 30, "r": 5, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "circle", "cx": 48, "cy": 30, "r": 5, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "circle", "cx": 72, "cy": 30, "r": 5, "fill": "muted", "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 14, "y": 48, "width": 68, "height": 34, "rx": 16, "fill": "none", "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 4"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24 flex flex-col items-center text-center gap-5", "children": [
+        {"el": "use", "view": "emptyPegs"},
+        {"el": "h1", "class": "text-title ds-display", "text": "This peg is empty"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page you were looking for isn't hanging here. It may have moved, or the link was mistyped."},
+        {"el": "a", "class": "@sunButton", "to": "home", "text": "Back to the front door"}
+      ]}
+    ]
+  }
+}

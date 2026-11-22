@@ -4,11 +4,11 @@
  * Nest endpoints must satisfy the same schemas (the UI Contract).
  */
 import { z } from 'zod';
-import { briefSchema, notesSchema, targetSchema, type AnswerEffects, type TilePicture } from 'studio-shared';
+import { briefSchema, messageFormSchema, notesSchema, targetSchema, type AnswerEffects, type TilePicture } from 'studio-shared';
 
 /** LIVE: the last build passed and the app answers on its port; STOPPED: it passed but isn't running. */
 /** SPECCING: the Spec stage is writing the data model and workflows; SPEC_READY: they passed and await approval. */
-export const projectStatus = z.enum(['DRAFTING', 'READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED', 'BUILDING', 'LIVE', 'STOPPED', 'FAILED', 'ARCHIVED']);
+export const projectStatus = z.enum(['EXPLORING', 'EXPLORE_FAILED', 'DRAFTING', 'READY', 'SPECCING', 'SPEC_READY', 'SPEC_FAILED', 'BUILDING', 'LIVE', 'STOPPED', 'FAILED', 'ARCHIVED']);
 export const jobStatus = z.enum(['QUEUED', 'RUNNING', 'PASSED', 'FAILED', 'CANCELLED']);
 
 export const projectSchema = z.object({
@@ -35,14 +35,21 @@ export const projectSchema = z.object({
   }).nullable(),
   /** API path of the app's screenshot, or null before there is one (the list then draws a sketch). */
   thumb: z.string().nullable().optional(),
-  /** True while Studio writes the interview's opening question. */
+  /** True while Studio writes the interview's opening question (an app: reads the description or the answers). */
   thinking: z.boolean().optional(),
+  /** Where an app's interview stands (null for a website), and why it stalled when it did. */
+  interview: z.enum(['reading', 'asking', 'working', 'done', 'stalled', 'legacy']).nullable().optional(),
+  interviewError: z.string().nullable().optional(),
   /** What the AI has spent on the project (API-equivalent USD), from the interview on. */
   costUsd: z.number().optional(),
   /** A change from the Preview is being applied. */
   changing: z.boolean().optional(),
   /** The latest Spec job. */
   spec: z.object({ jobId: z.string(), number: z.number(), status: jobStatus, approvedAt: z.string().nullable(), editing: z.boolean() }).nullable().optional(),
+  /** A website started from a URL: the address it came from. Null for one started with the interview. */
+  source: z.object({ url: z.string() }).nullable().optional(),
+  /** The latest Explore job of a website started from a URL. */
+  explore: z.object({ jobId: z.string(), status: jobStatus }).nullable().optional(),
   /** Tab gates (the API's own rules). */
   briefReady: z.boolean().default(true),
   briefApproved: z.boolean().default(false),
@@ -78,6 +85,8 @@ export const messageSchema = z.object({
   control: z.unknown().optional(),
   /** The words of the question it is about (drawn in the room's colour); absent for none. */
   focus: z.string().nullish(),
+  /** An app interview's form: the questions, the person's answers, or the end of the interview. */
+  form: messageFormSchema.nullable().optional(),
   createdAt: z.string(),
 });
 
@@ -96,8 +105,8 @@ export const jobSchema = z.object({
   briefVersion: z.number(),
   status: jobStatus,
   phase: z.string(),
-  /** SPEC: the data model and workflows (the Spec page); BUILD: the app (the Build page). */
-  kind: z.enum(['SPEC', 'BUILD', 'CHANGE']).default('BUILD'),
+  /** SPEC: the data model and workflows (the Spec page); BUILD: the app (the Build page); EXPLORE: reading a site from its URL. */
+  kind: z.enum(['SPEC', 'BUILD', 'CHANGE', 'EXPLORE', 'LOOK']).default('BUILD'),
   /** A Spec job that changed the spec, or a CHANGE: what the person asked for. */
   prompt: z.string().nullable().optional(),
   approvedAt: z.string().nullable().optional(),

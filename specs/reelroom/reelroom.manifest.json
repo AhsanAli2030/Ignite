@@ -1,0 +1,1125 @@
+{
+  "version": 2,
+  "app": {"name": "reelroom", "title": "Reelhouse", "description": "A small video production company plans every production, shares cuts with the brands it films for, and reviews them together by message and video", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5392, "apiPort": 5393}},
+  "backend": {
+    "roles": [
+      {"name": "PRODUCER", "label": "Producer", "staff": true, "description": "Plans productions, runs the schedule and approves work before the client sees it"},
+      {"name": "EDITOR", "label": "Editor", "staff": true, "description": "Works the tasks of their productions and uploads cuts and files"},
+      {"name": "CLIENT", "label": "Client", "staff": false, "description": "A brand that commissioned a film: follows its production, reviews cuts and talks to the team"}
+    ],
+    "scopes": [
+      {"role": "CLIENT", "principal": "Client", "userField": "user", "entities": [
+        {"entity": "Production", "via": "client"},
+        {"entity": "Task", "through": "production"},
+        {"entity": "TaskDependency", "through": "task"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Client",
+        "label": ["company"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "company": "string", "contactName": "string", "email": "string!unique"},
+        "api": {"list": "PRODUCER|EDITOR|ADMIN", "detail": "PRODUCER|EDITOR|ADMIN", "create": "PRODUCER|ADMIN", "update": "PRODUCER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["company", "contactName", "email"], "form": ["company", "contactName", "email"], "search": ["company", "contactName", "email"]}
+      },
+      {
+        "model": "Production",
+        "label": ["code", "title"],
+        "fields": {
+          "code": "string!unique",
+          "title": "string",
+          "client": {"relation": "Client", "onDelete": "Restrict", "inverse": "productions"},
+          "producer": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "producedProductions"},
+          "brief": "text?",
+          "shootDate": "date",
+          "deliveryDate": "date"
+        },
+        "system": ["code"],
+        "numbering": {"field": "code", "prefix": "PRD-", "pad": 4, "start": 1},
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.deliveryDate": {"gte": "$row.shootDate"}}, "message": "Delivery can't be before the shoot day"}
+        ],
+        "api": {"list": "PRODUCER|EDITOR|ADMIN|CLIENT", "detail": "PRODUCER|EDITOR|ADMIN|CLIENT", "create": "PRODUCER|ADMIN", "update": "PRODUCER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["code", "title", "client", "shootDate", "deliveryDate"], "form": ["title", "client", "producer", "brief", "shootDate", "deliveryDate"], "search": ["code", "title"]}
+      },
+      {
+        "model": "Task",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "production": {"relation": "Production", "onDelete": "Restrict", "inverse": "tasks"},
+          "assignee": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "assignedTasks"},
+          "description": "text?",
+          "startDate": "date",
+          "endDate": "date",
+          "progress": "int=0",
+          "sentAt": "datetime?",
+          "changeNote": "text?",
+          "approvedAt": "datetime?"
+        },
+        "system": ["sentAt", "changeNote", "approvedAt"],
+        "ui": {"list": ["title", "production", "assignee", "startDate", "endDate", "progress"], "form": ["title", "production", "assignee", "description", "startDate", "endDate", "progress"], "search": [
+          "title"
+        ]},
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "A task can't end before it starts"},
+          {"test": {"$row.progress": {"gte": 0, "lte": 100}}, "message": "Progress is between 0 and 100"}
+        ],
+        "api": {"list": "PRODUCER|EDITOR|ADMIN|CLIENT", "detail": "PRODUCER|EDITOR|ADMIN|CLIENT", "create": "PRODUCER|ADMIN", "update": "PRODUCER|EDITOR|ADMIN", "delete": "ADMIN"}
+      },
+      {
+        "model": "TaskDependency",
+        "label": ["task", "blocker"],
+        "fields": {"task": {"relation": "Task", "onDelete": "Cascade", "inverse": "waitsOn"}, "blocker": {"relation": "Task", "onDelete": "Cascade", "inverse": "blocks"}},
+        "unique": [["task", "blocker"]],
+        "invariants": [{"acyclic": {"from": "task", "to": "blocker"}}],
+        "api": {"list": "PRODUCER|EDITOR|ADMIN", "detail": "PRODUCER|EDITOR|ADMIN", "create": "PRODUCER|ADMIN", "update": "PRODUCER|ADMIN", "delete": "PRODUCER|ADMIN"},
+        "ui": {"list": ["task", "blocker"], "form": ["task", "blocker"]}
+      }
+    ],
+    "chat": {
+      "direct": ["ADMIN|PRODUCER|EDITOR"],
+      "groups": "ADMIN|PRODUCER|EDITOR",
+      "records": [
+        {"entity": "Production", "members": ["$row.client.user", "$row.producer"], "staff": "ADMIN|PRODUCER|EDITOR"}
+      ],
+      "calls": true,
+      "files": true
+    }
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "albert-sans", "mode": "dark", "radius": "sm"},
+    "brand": {"name": "Reelhouse", "tagline": "Every take planned, reviewed and approved together", "logoIcon": "Clapperboard"},
+    "design": {
+      "colors": {"background": "#F3F0E8", "foreground": "#14181D", "primary": "#7D6000", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E7E3D8", "mutedForeground": "#555B63", "accent": "#1B6F80", "border": "#D2CDBF", "dark": {
+        "background": "#0D1116",
+        "foreground": "#E9E6DD",
+        "primary": "#F5B02E",
+        "primaryForeground": "#0D1116",
+        "card": "#151B22",
+        "muted": "#1D252E",
+        "mutedForeground": "#A3AEBA",
+        "accent": "#4FC3D9",
+        "border": "#2B3642"
+      }},
+      "typography": {"heading": "zilla-slab", "body": "albert-sans", "headingWeight": 700, "headingTracking": "normal", "labels": "upper"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "soft"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"signalButton": "inline-flex items-center border-2 border-primary bg-transparent px-3 py-2 font-bold text-foreground hover:bg-primary hover:text-primary-foreground", "signalButtonThin": "inline-flex items-center border border-primary bg-transparent px-3 py-1.5 text-sm font-bold text-foreground hover:bg-primary hover:text-primary-foreground", "signalUnderline": "underline decoration-2 underline-offset-4 decoration-primary hover:no-underline", "darkBand": "bg-foreground text-background", "lightBand": "bg-background text-foreground", "labelPlate": "uppercase text-xs font-bold tracking-widest text-muted-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-2", "specRow": "grid grid-cols-[10rem_1fr] gap-4 border-b border-border py-2 odd:bg-muted", "figureLine": "border-l-2 border-primary pl-3 font-bold text-foreground", "titleRule": "border-b-2 border-primary pb-1 font-bold text-foreground", "keyMetric": "text-primary font-bold", "denseStack": "flex flex-col gap-3", "slateTile": "bg-card border border-border border-t-2 border-t-primary p-4", "timecode": "font-mono text-xs tracking-widest text-accent tabular-nums", "sprocketEdge": "border-y-2 border-dashed border-border py-1", "takeRow": "grid grid-cols-[6rem_1fr_auto] items-center gap-4 border-b border-border py-2"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-bold tracking-tight text-foreground",
+          "eyebrow": "uppercase text-xs tracking-widest text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border",
+          "title": "font-bold text-foreground",
+          "subtitle": "text-muted-foreground"
+        }},
+        "status": {"variant": "text", "parts": {"root": "uppercase text-xs font-bold tracking-wide"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "uppercase text-xs tracking-wide text-muted-foreground bg-muted",
+          "row": "border-b border-border"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-bold text-foreground",
+          "label": "uppercase text-xs tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-bold uppercase tracking-wide text-foreground"}},
+        "navLinks": {"variant": "underline", "parts": {"link": "uppercase font-bold text-sm tracking-wide text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"variant": "full", "parts": {"link": "uppercase font-bold tracking-wide text-foreground"}},
+        "chat": {"variant": "rail"},
+        "gantt": {"variant": "roadmap"},
+        "attachments": {"variant": "grid"},
+        "notificationCenter": {"variant": "cards"},
+        "headerBar": {"variant": "sticky"}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-4 sm:px-6 py-10", "narrow": "max-w-3xl mx-auto px-4 sm:px-6 py-8"}
+    },
+    "auth": {
+      "signInPage": "login",
+      "landing": {"PRODUCER": "production-board", "EDITOR": "production-board", "ADMIN": "studio-dashboard", "CLIENT": "my-production", "*": "home"},
+      "demoAccounts": [
+        {"label": "Nadia Owens · Admin", "email": "nadiaowens@reelroom.dev", "password": "demo1234"},
+        {"label": "Maya Turner · Producer", "email": "mayaturner@reelroom.dev", "password": "demo1234"},
+        {"label": "Felix Turner · Editor", "email": "felixturner@reelroom.dev", "password": "demo1234"},
+        {"label": "Grace Ibrahim · Client", "email": "graceibrahim@reelroom.dev", "password": "demo1234"}
+      ]
+    },
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b-2 border-border bg-background", "children": [
+            {"el": "div", "class": "@sprocketEdge bg-muted", "children": [
+              {"el": "div", "class": "mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Brand films and adverts · London studio"},
+                {"el": "div", "class": "flex items-center gap-4", "children": [
+                  {"el": "a", "href": "mailto:studio@reelhouse.test", "class": "@timecode hidden sm:inline", "text": "studio@reelhouse.test"},
+                  {"el": "themeToggle", "variant": "icon"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-6 px-4 sm:px-6", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "links": [
+                  {"label": "The studio", "to": "home", "icon": "Clapperboard", "exact": true},
+                  {"label": "Sign in", "to": "login", "icon": "LogIn", "when": "signedOut"}
+                ]},
+                {"el": "brand", "variant": "inline"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-6", "children": [
+                {"el": "navLinks", "variant": "underline", "links": [{"label": "The studio", "to": "home", "exact": true}]},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-primary bg-muted", "children": [
+            {"el": "div", "class": "@sprocketEdge", "children": [
+              {"el": "div", "class": "mx-auto max-w-[1200px] px-4 py-3 sm:px-6", "children": [
+                {"el": "footerLinks", "variant": "inline", "columns": [
+                  {"title": "Studio", "lines": [{"label": "The studio", "to": "home"}]},
+                  {"title": "Crew and clients", "lines": [
+                    {"label": "Sign in", "to": "login", "when": "signedOut"},
+                    {"label": "Production board", "to": "production-board", "roles": "PRODUCER|EDITOR|ADMIN"},
+                    {"label": "My production", "to": "my-production", "roles": "CLIENT"}
+                  ]},
+                  {"title": "Get in touch", "lines": [
+                    {"label": "studio@reelhouse.test", "href": "mailto:studio@reelhouse.test"},
+                    {"label": "+44 20 7946 0321", "href": "tel:+442079460321"}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto flex max-w-[1200px] flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-end md:justify-between", "children": [
+              {"el": "div", "class": "@denseStack", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "max-w-sm text-sm text-muted-foreground", "text": "A small London crew making brand films and adverts, each one planned, cut and reviewed with the brand that commissioned it."}
+              ]},
+              {"el": "div", "class": "flex flex-col items-start gap-1 md:items-end", "children": [
+                {"el": "p", "class": "@timecode", "text": "END OF REEL · 00:15:00:00"},
+                {"el": "smallPrint", "variant": "stacked", "note": "Every take planned, reviewed and approved together."}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "PRODUCER|EDITOR|ADMIN", "basePath": "/studio", "home": "production-board", "menu": "studio", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-w-0 flex-1",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Studio", "class": "border-r-2 border-border bg-card", "children": [
+            {"el": "div", "class": "border-b-2 border-primary px-3 py-4", "children": [{"el": "brand", "label": "Studio"}]},
+            {"el": "navLinks", "variant": "list", "menu": "studio", "label": "Studio", "class": "flex-1 px-2 py-3"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-dashed border-border px-3 py-3", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown"},
+              {"el": "bell"},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 border-b-2 border-primary bg-background px-4 py-2", "children": [
+              {"el": "mobileNav", "menu": "studio", "label": "Studio"},
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "bell"}, {"el": "accountMenu", "variant": "face", "face": "circle"}]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "@sprocketEdge mx-4 mb-3 flex items-center justify-between gap-4 sm:mx-6", "children": [
+            {"el": "span", "class": "@timecode", "text": "REELHOUSE · STUDIO · EUROPE/LONDON"},
+            {"el": "smallPrint", "variant": "inline", "note": "Every take planned, reviewed and approved together", "class": "text-xs text-muted-foreground"}
+          ]}
+        ]
+      }},
+      "client": {"layout": "account", "access": "CLIENT", "basePath": "/my", "home": "my-production", "menu": "client", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b-2 border-border", "children": [
+            {"el": "div", "class": "@sprocketEdge hidden md:block bg-muted", "children": [
+              {"el": "div", "class": "max-w-[1200px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-4", "children": [
+                {"el": "p", "class": "@labelPlate", "text": "Your film with Reelhouse · the crew answers weekdays 09:00–18:00"},
+                {"el": "themeToggle", "variant": "text"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-6", "children": [
+              {"el": "mobileNav", "label": "Menu", "theme": true},
+              {"el": "brand", "label": "Client room"},
+              {"el": "navLinks", "menu": "client", "class": "flex-1 min-w-0", "label": "Your film"},
+              {"el": "div", "class": "ml-auto flex items-center gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t-2 border-border bg-muted mt-16", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-4 sm:px-6 py-10 grid gap-8 md:grid-cols-[1.2fr_2fr]", "children": [
+              {"el": "div", "class": "@denseStack", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "Brand films and adverts, planned take by take and reviewed with the people who commissioned them."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Your film", "lines": [
+                  {"label": "My production", "to": "my-production"},
+                  {"label": "Overview", "to": "my-overview"},
+                  {"label": "All productions", "to": "my-productions"}
+                ]},
+                {"title": "Review", "lines": [
+                  {"label": "Tasks to review", "to": "my-tasks"},
+                  {"label": "Notifications", "to": "my-notifications"}
+                ]},
+                {"title": "Talk", "lines": [
+                  {"label": "Messages", "to": "my-messages"},
+                  {"label": "Settings", "to": "my-settings"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-4 sm:px-6 py-4 border-t border-border", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Home", "page": "home"}], "notifications": {"roles": "PRODUCER|EDITOR|ADMIN|CLIENT", "page": "studio-notifications"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "Clapperboard"}],
+      "byRole": {
+        "PRODUCER": [
+          {"label": "Production board", "page": "production-board", "icon": "Kanban"},
+          {"label": "Schedule", "page": "schedule", "icon": "GanttChart"},
+          {"label": "Settings", "page": "studio-settings", "icon": "SlidersHorizontal"}
+        ],
+        "EDITOR": [
+          {"label": "My cutting room", "page": "production-board", "icon": "Scissors"},
+          {"label": "Schedule", "page": "schedule", "icon": "CalendarRange"},
+          {"label": "Settings", "page": "studio-settings", "icon": "SlidersHorizontal"}
+        ],
+        "ADMIN": [
+          {"label": "Studio overview", "page": "studio-dashboard", "icon": "Gauge"},
+          {"label": "Clients", "page": "clients", "icon": "Building2"},
+          {"label": "Settings", "page": "studio-settings", "icon": "SlidersHorizontal"}
+        ],
+        "CLIENT": [
+          {"label": "My film", "page": "my-production", "icon": "Film"},
+          {"label": "Cuts to review", "page": "my-tasks", "icon": "MonitorPlay"},
+          {"label": "Messages", "page": "my-messages", "icon": "MessagesSquare"},
+          {"label": "Settings", "page": "my-settings", "icon": "SlidersHorizontal"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Reelhouse", "about": "A small production company making brand films, reviewed together.", "columns": [{"title": "Reelhouse", "links": [{"label": "Sign in", "page": "login"}]}]},
+    "menus": {
+      "studio": [
+        {"label": "Work", "items": [
+          {"label": "Board", "page": "production-board", "icon": "Kanban", "badge": {"entity": "Task", "states": ["IN_REVIEW"]}},
+          {"label": "Schedule", "page": "schedule", "icon": "GanttChart"},
+          {"label": "Overview", "page": "studio-dashboard", "icon": "Gauge"},
+          {"label": "Tasks", "page": "tasks", "icon": "ListChecks"},
+          {"label": "Dependencies", "page": "dependencies", "icon": "Workflow", "roles": "PRODUCER|ADMIN"}
+        ]},
+        {"label": "Films", "items": [
+          {"label": "Productions", "page": "productions", "icon": "Clapperboard"},
+          {"label": "Clients", "page": "clients", "icon": "Building2"}
+        ]},
+        {"label": "Talk", "items": [
+          {"label": "Messages", "page": "studio-messages", "icon": "MessagesSquare"},
+          {"label": "Notifications", "page": "studio-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "studio-settings", "icon": "SlidersHorizontal"}
+        ]}
+      ],
+      "client": [
+        {"label": "Your film", "items": [
+          {"label": "My production", "page": "my-production", "icon": "Film"},
+          {"label": "Overview", "page": "my-overview", "icon": "Gauge"},
+          {"label": "Productions", "page": "my-productions", "icon": "Clapperboard"},
+          {"label": "Tasks to review", "page": "my-tasks", "icon": "MonitorPlay", "badge": {"entity": "Task", "states": ["IN_REVIEW"]}}
+        ]},
+        {"label": "Talk", "items": [
+          {"label": "Messages", "page": "my-messages", "icon": "MessagesSquare"},
+          {"label": "Notifications", "page": "my-notifications", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "my-settings", "icon": "SlidersHorizontal"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Client": {"name": "Client", "plural": "Clients", "icon": "Building2"}, "Production": {"name": "Production", "plural": "Productions", "icon": "Clapperboard"}, "Task": {"name": "Task", "plural": "Tasks", "icon": "ListChecks"}, "TaskDependency": {"name": "Dependency", "plural": "Dependencies", "icon": "Workflow"}},
+      "states": {"taskFlow": {
+        "TODO": {"text": "To do", "tone": "muted", "icon": "Circle"},
+        "IN_PROGRESS": {"text": "In progress", "tone": "info", "icon": "Clapperboard"},
+        "IN_REVIEW": {"text": "With the client", "tone": "warning", "customerText": "Ready for your review", "icon": "MonitorPlay"},
+        "APPROVED": {"text": "Approved", "tone": "success", "customerText": "Approved by you", "icon": "BadgeCheck"}
+      }},
+      "fields": {"Task.progress": "Progress (%)", "Production.deliveryDate": "Delivery", "Production.shootDate": "Shoot day"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Reelhouse", "layout": "full", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "wide", "label": "The studio on one slate", "children": [
+          {"el": "dl", "class": "grid grid-cols-2 gap-4 sm:grid-cols-4", "children": [
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "dt", "class": "@labelPlate", "text": "Production"},
+              {"el": "dd", "class": "font-bold", "text": "Brand films and adverts"}
+            ]},
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "dt", "class": "@labelPlate", "text": "Crew"},
+              {"el": "dd", "class": "font-bold", "text": "2 producers, 5 editors, camera"}
+            ]},
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "dt", "class": "@labelPlate", "text": "Roll"},
+              {"el": "dd", "class": "font-bold", "text": "About 15 films a year"}
+            ]},
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "dt", "class": "@labelPlate", "text": "Clients"},
+              {"el": "dd", "class": "font-bold", "text": "One brand per film"}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "lg", "width": "wide", "children": [
+          {"el": "div", "class": "grid gap-px border-2 border-border bg-border md:grid-cols-12", "children": [
+            {"el": "article", "class": "flex flex-col justify-between gap-10 bg-background p-6 sm:p-10 md:col-span-7 md:row-span-3", "children": [
+              {"el": "use", "view": "slateMark"},
+              {"el": "div", "class": "@denseStack", "children": [
+                {"el": "h1", "class": "ds-display text-display", "text": "We make brand films, and you watch every cut before it ships."},
+                {"el": "div", "class": "h-1 w-24 bg-primary"}
+              ]},
+              {"el": "a", "to": "login", "class": "@signalButton self-start", "children": [
+                {"el": "icon", "icon": "Clapperboard", "class": "mr-2 size-4"},
+                "Sign in to your production"
+              ]}
+            ]},
+            {"el": "article", "class": "flex flex-col gap-3 bg-card p-6 md:col-span-5", "children": [
+              {"el": "p", "class": "@timecode", "text": "00:00:12:00"},
+              {"el": "h2", "class": "ds-display text-title", "text": "Script to delivery, in order"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Script, storyboard, casting, shoot, rough cut, grade, sound mix and delivery, each with its dates and what it waits on. When the grade slips, you can see what it holds up."}
+            ]},
+            {"el": "article", "class": "flex flex-col gap-3 bg-muted p-6 md:col-span-5", "children": [
+              {"el": "icon", "icon": "FileVideo", "class": "size-6 text-primary"},
+              {"el": "h2", "class": "font-bold", "text": "Cuts kept on the film, not in your inbox"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Scripts, storyboards and cuts sit on the production itself, where your team opens them."}
+            ]},
+            {"el": "article", "class": "flex flex-col gap-3 bg-muted p-6 md:col-span-5", "children": [
+              {"el": "icon", "icon": "Video", "class": "size-6 text-primary"},
+              {"el": "h2", "class": "font-bold", "text": "Watch it through together"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Message the producer and editors, and join a video call to review a cut with them."}
+            ]}
+          ]}
+        ]},
+        {"el": "use", "view": "filmStrip"},
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "default", "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-[1fr_2fr]", "children": [
+            {"el": "h2", "class": "ds-display text-title @titleRule self-start", "text": "How a cut reaches you"},
+            {"el": "ol", "class": "flex flex-col border-t border-border", "children": [
+              {"el": "li", "class": "@takeRow", "children": [
+                {"el": "span", "class": "@timecode", "text": "01"},
+                {"el": "span", "text": "We plan the task and its dates"},
+                {"el": "icon", "icon": "Circle", "class": "size-4 text-muted-foreground"}
+              ]},
+              {"el": "li", "class": "@takeRow", "children": [
+                {"el": "span", "class": "@timecode", "text": "02"},
+                {"el": "span", "text": "An editor cuts it"},
+                {"el": "icon", "icon": "Scissors", "class": "size-4 text-muted-foreground"}
+              ]},
+              {"el": "li", "class": "@takeRow", "children": [
+                {"el": "span", "class": "@timecode", "text": "03"},
+                {"el": "span", "class": "font-bold", "text": "The producer sends it to you, and you're notified"},
+                {"el": "icon", "icon": "MonitorPlay", "class": "size-4 text-primary"}
+              ]},
+              {"el": "li", "class": "@takeRow", "children": [
+                {"el": "span", "class": "@timecode", "text": "04"},
+                {"el": "span", "text": "You approve it, or send it back with a note"},
+                {"el": "icon", "icon": "BadgeCheck", "class": "size-4 text-muted-foreground"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "canvas", "pad": "md", "width": "narrow", "children": [
+          {"el": "div", "class": "flex flex-col items-start gap-3", "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Commissioned a film from us? Your producer has set up your sign-in, and your production is waiting there."},
+            {"el": "a", "to": "login", "class": "@signalUnderline font-bold", "text": "Go to sign in"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "section", "class": "@darkBand relative flex flex-col justify-between gap-12 overflow-hidden p-8 sm:p-12", "children": [
+            {"el": "a", "to": "home", "class": "flex items-center gap-2 font-bold", "children": [{"el": "icon", "icon": "Clapperboard", "class": "size-5"}, "Reelhouse"]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "p", "class": "font-mono text-xs tracking-widest", "text": "ROLL A · SCENE 00 · TAKE 01"},
+              {"el": "p", "class": "ds-display text-[clamp(4rem,12vw,9rem)] leading-none", "text": "Slate in."},
+              {"el": "div", "class": "h-2 w-32 bg-primary"}
+            ]},
+            {"el": "p", "class": "max-w-sm text-sm opacity-80", "text": "Producers, editors and the brands we film for all sign in here: the crew to the board, clients straight to their film."}
+          ]},
+          {"el": "section", "class": "flex flex-col justify-center gap-8 bg-background p-8 sm:p-12", "children": [
+            {"el": "div", "class": "@denseStack max-w-md", "children": [
+              {"el": "h1", "class": "ds-display text-title @titleRule", "text": "Sign in to Reelhouse"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Use the email your producer added you with."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "class": "flex max-w-md flex-col gap-4", "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@signalButton justify-center", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "div", "class": "flex max-w-md flex-col", "children": [
+              {"el": "p", "class": "@labelPlate @sprocketEdge mb-2", "text": "Try it as one of the demo crew"},
+              {"el": "each", "source": "$auth.demoAccounts", "as": "d", "tag": "div", "class": "flex flex-col", "children": [
+                {"el": "button", "action": {"signInAs": "$d"}, "class": "@ruledRow w-full text-left hover:bg-muted", "children": [
+                  {"el": "span", "class": "font-bold", "text": "{$d.label}"},
+                  {"el": "span", "class": "@timecode", "text": "{$d.description}"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-dashboard", "surface": "studio", "path": "/studio/overview", "title": "Studio overview", "layout": "wide", "view": [
+        {"el": "use", "view": "slateMark"},
+        {"el": "pageHeader", "title": "Studio overview", "lead": "What is late, what it holds up, and what is sitting with a client."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Waiting on a client decision", "entity": "Task", "state": ["IN_REVIEW"], "to": "production-board", "hint": "Sent, not yet approved"},
+          {"label": "Takes in progress", "entity": "Task", "state": ["IN_PROGRESS"]},
+          {"label": "Not started", "entity": "Task", "state": ["TODO"]},
+          {"label": "Approved", "entity": "Task", "state": ["APPROVED"]},
+          {"label": "Productions", "entity": "Production", "to": "productions"}
+        ]},
+        {"el": "div", "class": "mt-8 grid gap-8 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@titleRule text-title", "text": "Open work, earliest end first"},
+            {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "Anything at the top that is still short of 100% is slipping, and whatever waits on it slips too."},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "Task", "filter": {"state": ["TODO", "IN_PROGRESS"]}, "sort": "endDate:asc", "limit": 12},
+              "as": "t",
+              "columns": [
+                {"label": "Take", "value": "{$t.title}"},
+                {"label": "Production", "value": "{$t.production}", "hide": "md"},
+                {"label": "Ends", "value": "{date:$t.endDate}"},
+                {"label": "Done", "value": "{$t.progress}%", "align": "end"},
+                {"label": "State", "status": "$t.state"}
+              ],
+              "to": {"page": "task", "params": {"id": "$t.id"}},
+              "empty": "Nothing open: every task is with a client or approved.",
+              "caption": "Open tasks by end date"
+            }
+          ]},
+          {"el": "aside", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "With the client"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-2",
+              "live": 30,
+              "source": {"entity": "Task", "filter": {"state": ["IN_REVIEW"]}, "sort": "sentAt:asc", "limit": 8},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "variant": "dashed", "icon": "MonitorPlay", "title": "No cuts out for review", "text": "When a producer sends a task to its client it waits here."}
+              ],
+              "children": [
+                {"el": "li", "class": "border-b border-border py-3", "children": [
+                  {"el": "a", "class": "font-bold hover:underline", "to": {"page": "task", "params": {"id": "$r.id"}}, "text": "{$r.title}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$r.production}"},
+                  {"el": "p", "class": "@timecode mt-1", "text": "SENT {relative:$r.sentAt}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-8 border-t-2 border-dashed border-border pt-8 lg:grid-cols-[1fr_2fr]", "children": [
+          {"el": "chart", "source": {"entity": "Task", "limit": 100}, "type": "bars", "group": "state", "field": "count", "title": "Every task by where it is"},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@titleRule", "text": "Next deliveries"},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "Production", "sort": "deliveryDate:asc", "limit": 6},
+              "as": "p",
+              "columns": [
+                {"label": "Code", "value": "{$p.code}"},
+                {"label": "Film", "value": "{$p.title}"},
+                {"label": "Client", "value": "{$p.client}", "hide": "md"},
+                {"label": "Shoot", "value": "{date:$p.shootDate}", "hide": "sm"},
+                {"label": "Delivery", "value": "{date:$p.deliveryDate}", "align": "end"}
+              ],
+              "to": {"page": "production", "params": {"id": "$p.id"}},
+              "empty": "No productions booked yet.",
+              "caption": "Productions by delivery date"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "production-board", "surface": "studio", "path": "/studio", "title": "Production board", "roles": "PRODUCER|EDITOR|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "slateMark"},
+        {"el": "pageHeader", "title": "Production board", "lead": "Every take of every film, a row per stage. Drag a card along when the work moves.", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "board", "variant": "lanes", "source": {"entity": "Task"}, "as": "t", "title": "{$t.title}", "to": {"page": "task", "params": {"id": "$t.id"}}}
+      ]},
+      {"id": "schedule", "surface": "studio", "path": "/studio/schedule", "title": "Schedule", "roles": "PRODUCER|EDITOR|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "slateMark"},
+        {"el": "pageHeader", "title": "Schedule", "lead": "Every task by production, with arrows from what it waits on. Red arrows mean a task starts before its blocker ends."},
+        {"el": "gantt", "source": {"entity": "Task"}, "as": "t", "start": "startDate", "end": "endDate", "group": "production", "progress": "$t.progress", "links": {"entity": "TaskDependency", "from": "task", "to": "blocker"}, "to": {"page": "task", "params": {"id": "$t.id"}}, "live": 30},
+        {"el": "div", "class": "mt-8 grid gap-6 md:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@titleRule mb-3", "text": "With the client now"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Task", "filter": {"state": ["IN_REVIEW"]}, "sort": "endDate:asc", "limit": 20},
+              "as": "r",
+              "columns": [
+                {"label": "Task", "value": "{$r.title}"},
+                {"label": "Production", "value": "{$r.production}"},
+                {"label": "Ends", "value": "{date:$r.endDate}", "align": "end"}
+              ],
+              "to": {"page": "task", "params": {"id": "$r.id"}},
+              "empty": "Nothing is waiting on a client. Send a finished cut from its task page."
+            }
+          ]},
+          {"el": "div", "class": "@denseStack", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Links"},
+            {"el": "a", "class": "@signalButtonThin", "to": "dependencies", "roles": "PRODUCER|ADMIN", "text": "Edit what waits on what"},
+            {"el": "a", "class": "@signalUnderline", "to": "production-board", "text": "Open the board"}
+          ]}
+        ]}
+      ]},
+      {"id": "productions", "surface": "studio", "path": "/studio/productions", "title": "Productions", "roles": "PRODUCER|EDITOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every film we are making, and for whom", "actions": [{"label": "New production", "to": "production-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Production",
+          "search": true,
+          "rowLink": {"page": "production"},
+          "empty": "No productions yet. Start one for a client."
+        }}
+      ]},
+      {"id": "production", "surface": "studio", "path": "/studio/productions/[id]", "title": "{$page.p.title}", "roles": "PRODUCER|EDITOR|ADMIN", "layout": "wide", "load": {"p": {"entity": "Production", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "productions", "label": "All productions"}, "eyebrow": "{$page.p.code}", "title": "{$page.p.title}", "lead": "For {$page.p.client}", "size": "lg"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]", "children": [
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "p", "class": "text-lede max-w-2xl", "when": {"$page.p.brief": {"isNull": false}}, "text": "{$page.p.brief}"},
+            {"el": "section", "class": "mt-8", "children": [
+              {"el": "h2", "class": "@titleRule", "text": "Takes, in order"},
+              {
+                "el": "dataTable",
+                "class": "mt-3",
+                "source": {"entity": "Task", "filter": {"where": {"production": "$page.p"}}, "sort": "startDate:asc", "limit": 50},
+                "as": "t",
+                "columns": [
+                  {"label": "Take", "value": "{$t.title}"},
+                  {"label": "Starts", "value": "{date:$t.startDate}", "hide": "sm"},
+                  {"label": "Ends", "value": "{date:$t.endDate}"},
+                  {"label": "Done", "value": "{$t.progress}%", "align": "end"},
+                  {"label": "State", "status": "$t.state"}
+                ],
+                "to": {"page": "task", "params": {"id": "$t.id"}},
+                "empty": "No tasks planned yet: add the script, the shoot and the cuts.",
+                "caption": "Tasks of this production"
+              }
+            ]},
+            {"el": "section", "class": "mt-10", "children": [
+              {"el": "attachments", "record": "$page.p", "title": "Scripts, storyboards and cuts"},
+              {"el": "use", "view": "filmStrip"}
+            ]},
+            {"el": "section", "class": "mt-10", "children": [
+              {"el": "h2", "class": "@labelPlate mb-3", "text": "Conversation with the client"},
+              {"el": "chat", "record": "$page.p", "title": "{$page.p.title}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@denseStack lg:border-l lg:border-border lg:pl-6", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "Next"},
+            {"el": "a", "class": "@signalButton justify-center", "roles": "PRODUCER|ADMIN", "to": {"page": "task-new"}, "children": [{"el": "icon", "icon": "Plus"}, " Add a task"]},
+            {"el": "a", "class": "@signalUnderline text-sm", "roles": "PRODUCER|ADMIN", "to": {"page": "production-edit", "params": {"id": "$page.p.id"}}, "text": "Change title, brief or dates"},
+            {"el": "a", "class": "@signalUnderline text-sm", "to": "schedule", "text": "See it on the schedule"},
+            {"el": "p", "class": "@labelPlate mt-4", "text": "Key dates"},
+            {"el": "facts", "variant": "list", "record": "$page.p", "fields": ["shootDate", "deliveryDate", "client"]}
+          ]}
+        ]}
+      ]},
+      {"id": "production-new", "surface": "studio", "path": "/studio/productions/new", "title": "New production", "roles": "PRODUCER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "productions", "label": "Productions"}, "lead": "Set up a new film for a client"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Set up a new film for a client"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Production",
+              "mode": "create",
+              "fields": ["title", "client", "producer", "brief", "shootDate", "deliveryDate"],
+              "onSuccess": {"page": "productions"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "production-edit", "surface": "studio", "path": "/studio/productions/[id]/edit", "title": "Edit production", "roles": "PRODUCER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Production", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "productions", "label": "Productions"}, "lead": "Update the details of this film"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Update the details of this film"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Production",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "client", "producer", "brief", "shootDate", "deliveryDate"],
+              "onSuccess": {"page": "productions"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "tasks", "surface": "studio", "path": "/studio/tasks", "title": "Tasks", "roles": "PRODUCER|EDITOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every piece of work across all productions", "actions": [{"label": "New task", "to": "task-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Task",
+          "search": true,
+          "rowLink": {"page": "task"},
+          "empty": "No tasks yet. Add the first task to a production.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "To do", "state": ["TODO"]},
+            {"label": "In progress", "state": ["IN_PROGRESS"]},
+            {"label": "With the client", "state": ["IN_REVIEW"]},
+            {"label": "Approved", "state": ["APPROVED"]}
+          ]
+        }}
+      ]},
+      {"id": "task", "surface": "studio", "path": "/studio/tasks/[id]", "title": "Task", "roles": "PRODUCER|EDITOR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "production-board", "label": "Production board"},
+          "title": "{$page.r.title}",
+          "lead": "Where this piece of work stands and what it waits on",
+          "actions": [
+            {"label": "Edit", "to": {"page": "task-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "taskFlow"}},
+            {"el": "attachments", "record": "$page.r"},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "taskFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "task-new", "surface": "studio", "path": "/studio/tasks/new", "title": "New task", "roles": "PRODUCER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "production-board", "label": "Production board"}, "lead": "Plan another piece of work"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Plan another piece of work"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Task",
+              "mode": "create",
+              "fields": ["title", "production", "assignee", "description", "startDate", "endDate", "progress"],
+              "onSuccess": {"page": "production-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "task-edit", "surface": "studio", "path": "/studio/tasks/[id]/edit", "title": "Edit task", "roles": "PRODUCER|EDITOR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Task", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "production-board", "label": "Production board"}, "lead": "Adjust the plan or report progress"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Adjust the plan or report progress"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Task",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "production", "assignee", "description", "startDate", "endDate", "progress"],
+              "onSuccess": {"page": "production-board"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "dependencies", "surface": "studio", "path": "/studio/dependencies", "title": "Dependencies", "roles": "PRODUCER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every task and the task it waits on"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "TaskDependency",
+          "search": false,
+          "empty": "No task waits on another yet. Link tasks to show the order of work."
+        }}
+      ]},
+      {"id": "clients", "surface": "studio", "path": "/studio/clients", "title": "Clients", "roles": "PRODUCER|EDITOR|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The brands who commission our films", "actions": [{"label": "New client", "to": "client-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Client",
+          "search": true,
+          "rowLink": {"page": "client"},
+          "empty": "No clients yet. Add the first brand."
+        }}
+      ]},
+      {"id": "client", "surface": "studio", "path": "/studio/clients/[id]", "title": "Client", "roles": "PRODUCER|EDITOR|ADMIN", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "title": "{$page.r.company}", "lead": "Who they are and what we are making for them", "actions": [
+          {"label": "Edit", "to": {"page": "client-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "client-new", "surface": "studio", "path": "/studio/clients/new", "title": "New client", "roles": "PRODUCER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Register a new brand"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Register a new brand"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "create",
+              "fields": ["company", "contactName", "email"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "client-edit", "surface": "studio", "path": "/studio/clients/[id]/edit", "title": "Edit client", "roles": "PRODUCER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Client", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clients", "label": "Clients"}, "lead": "Keep the client's details current"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Keep the client's details current"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Client",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["company", "contactName", "email"],
+              "onSuccess": {"page": "clients"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "studio-messages", "surface": "studio", "path": "/studio/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "studio-notifications", "surface": "studio", "path": "/studio/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "studio-settings", "surface": "studio", "path": "/studio/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "use", "view": "slateMark"},
+        {"el": "pageHeader", "title": "Settings", "lead": "Who you are in the studio and how the screens look."},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[12rem_1fr] border-b border-border py-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@titleRule", "text": "Profile"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "The name and email the crew and clients see."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "div", "class": "@specRow", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Name"},
+              {"el": "span", "text": "{$user.fullName}"}
+            ]},
+            {"el": "div", "class": "@specRow", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Email"},
+              {"el": "span", "class": "@timecode", "text": "{$user.email}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[12rem_1fr] border-b border-border py-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@titleRule", "text": "Screen"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Dark suits the cutting room; switch any time."}
+          ]},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[12rem_1fr] py-6", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@titleRule", "text": "Session"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Leave the studio on this device."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "button", "class": "@signalButton", "action": "signOut", "text": "Sign out"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-production", "surface": "client", "path": "/my", "title": "My production", "roles": "CLIENT", "layout": "wide", "view": [
+        {
+          "el": "each",
+          "source": {"entity": "Production", "sort": "deliveryDate:asc", "limit": 1},
+          "as": "p",
+          "tag": "div",
+          "empty": [
+            {"el": "use", "view": "slateMark"},
+            {"el": "emptyState", "icon": "Clapperboard", "title": "No production on the slate yet", "text": "Once the team opens your film, its tasks, cuts and conversation appear here. Send them a message in the meantime.", "action": {"label": "Message the team", "to": "my-messages"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_20rem]", "children": [
+              {"el": "div", "class": "min-w-0 flex flex-col gap-10", "children": [
+                {"el": "header", "class": "@denseStack", "children": [
+                  {"el": "use", "view": "slateMark"},
+                  {"el": "p", "class": "@timecode", "text": "TAKE {$p.code}"},
+                  {"el": "h1", "class": "ds-display text-display", "text": "{$p.title}"},
+                  {"el": "div", "class": "h-1 w-20 bg-primary"},
+                  {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "when": {"$p.brief": {"isNull": false}}, "text": "{$p.brief}"}
+                ]},
+                {"el": "section", "class": "@denseStack", "children": [
+                  {"el": "h2", "class": "@titleRule text-title", "text": "Where each task is"},
+                  {"el": "div", "class": "grid grid-cols-[6rem_1fr_auto] gap-4 pb-1", "children": [
+                    {"el": "span", "class": "@labelPlate", "text": "Starts"},
+                    {"el": "span", "class": "@labelPlate", "text": "Task"},
+                    {"el": "span", "class": "@labelPlate", "text": "Where it is"}
+                  ]},
+                  {
+                    "el": "each",
+                    "source": {"entity": "Task", "filter": {"where": {"production": "$p.id"}}, "sort": "startDate:asc", "limit": 50},
+                    "as": "t",
+                    "live": 30,
+                    "tag": "div",
+                    "empty": [
+                      {"el": "p", "class": "text-sm text-muted-foreground py-4", "text": "The team hasn't planned the tasks yet. They'll show here in order, script to delivery."}
+                    ],
+                    "children": [
+                      {"el": "div", "class": "@takeRow", "children": [
+                        {"el": "span", "class": "@timecode", "text": "{date:$t.startDate}"},
+                        {"el": "div", "class": "min-w-0", "children": [
+                          {"el": "a", "to": {"page": "my-task", "params": {"id": "$t.id"}}, "class": "font-bold @signalUnderline", "text": "{$t.title}"},
+                          {"el": "p", "class": "text-xs text-muted-foreground", "text": "Ends {date:$t.endDate} · {$t.progress}% done"}
+                        ]},
+                        {"el": "div", "class": "flex items-center gap-2 justify-end", "children": [
+                          {"el": "status", "value": "$t.state", "audience": "customer", "size": "sm"},
+                          {"el": "button", "class": "@signalButtonThin", "action": {"transition": "taskFlow.approve", "record": "$t"}, "text": "Approve", "pendingText": "Approving…"},
+                          {"el": "button", "class": "text-sm @signalUnderline", "action": {"transition": "taskFlow.changes", "record": "$t"}, "text": "Ask for changes"}
+                        ]}
+                      ]}
+                    ]
+                  }
+                ]},
+                {"el": "section", "class": "@denseStack", "children": [
+                  {"el": "h2", "class": "@titleRule text-title", "text": "Scripts, boards and cuts"},
+                  {"el": "attachments", "record": "$p", "title": "Files on this production"},
+                  {"el": "use", "view": "filmStrip"}
+                ]},
+                {"el": "section", "class": "@denseStack", "children": [
+                  {"el": "h2", "class": "@titleRule text-title", "text": "Talk to the team"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Comments on a cut, questions about the shoot, or start a video call to review together."},
+                  {"el": "chat", "record": "$p", "title": "{$p.title}"}
+                ]}
+              ]},
+              {"el": "aside", "class": "flex flex-col gap-6", "children": [
+                {"el": "div", "class": "@slateTile @denseStack", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "With you now"},
+                  {"el": "stat", "class": "text-display font-bold text-primary", "source": {
+                    "entity": "Task",
+                    "filter": {"state": ["IN_REVIEW"], "where": {"production": "$p.id"}}
+                  }},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Tasks sent for your review on this film."},
+                  {"el": "a", "to": "my-tasks", "class": "@signalButton justify-center", "text": "Review cuts"}
+                ]},
+                {"el": "div", "class": "@denseStack", "children": [
+                  {"el": "p", "class": "@labelPlate", "text": "Key dates"},
+                  {"el": "facts", "record": "$p", "fields": ["shootDate", "deliveryDate", "client"]}
+                ]},
+                {"el": "a", "to": "my-productions", "class": "text-sm @signalUnderline", "text": "All your productions"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-overview", "surface": "client", "path": "/my/overview", "title": "Overview", "layout": "wide", "view": [
+        {"el": "use", "view": "slateMark"},
+        {"el": "pageHeader", "title": "Your films at a glance", "lead": "What is with you to review, and when each film is delivered."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Waiting for your review", "entity": "Task", "state": ["IN_REVIEW"], "to": {"page": "my-tasks"}},
+          {"label": "In progress with the team", "entity": "Task", "state": ["IN_PROGRESS"]},
+          {"label": "Not started", "entity": "Task", "state": ["TODO"]},
+          {"label": "Approved by you", "entity": "Task", "state": ["APPROVED"]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_22rem] mt-10", "children": [
+          {"el": "section", "class": "min-w-0 @denseStack", "children": [
+            {"el": "h2", "class": "@titleRule text-title", "text": "With you to review"},
+            {
+              "el": "each",
+              "source": {"entity": "Task", "filter": {"state": ["IN_REVIEW"]}, "sort": "endDate:asc", "limit": 20},
+              "as": "t",
+              "live": 30,
+              "tag": "div",
+              "empty": [
+                {"el": "emptyState", "icon": "BadgeCheck", "title": "Nothing waiting on you", "text": "When the producer sends a cut, it lands here and you'll get a notification.", "action": {"label": "See your production", "to": "my-production"}, "variant": "plain"}
+              ],
+              "children": [
+                {"el": "div", "class": "@takeRow", "children": [
+                  {"el": "span", "class": "@timecode", "text": "{date:$t.endDate}"},
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "a", "to": {"page": "my-task", "params": {"id": "$t.id"}}, "class": "font-bold @signalUnderline", "text": "{$t.title}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "{$t.production}"}
+                  ]},
+                  {"el": "a", "to": {"page": "my-task", "params": {"id": "$t.id"}}, "class": "@signalButtonThin", "text": "Review"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "@denseStack", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Delivery dates"},
+            {
+              "el": "each",
+              "source": {"entity": "Production", "sort": "deliveryDate:asc", "limit": 20},
+              "as": "p",
+              "tag": "div",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "No productions yet. Your producer will set one up with you."}
+              ],
+              "children": [
+                {"el": "a", "to": "my-productions", "class": "@ruledRow gap-3", "children": [
+                  {"el": "span", "class": "font-bold truncate", "text": "{$p.title}"},
+                  {"el": "span", "class": "@timecode", "text": "{date:$p.deliveryDate}"}
+                ]}
+              ]
+            },
+            {"el": "chart", "class": "mt-6", "source": {"entity": "Task", "limit": 100}, "type": "donut", "group": "state", "title": "Tasks by stage"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-productions", "surface": "client", "path": "/my/productions", "title": "My productions", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "use", "view": "slateMark"},
+        {"el": "pageHeader", "title": "My productions", "lead": "Every film we are making for you, with its shoot day and delivery."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Production", "sort": "deliveryDate:asc", "limit": 50},
+          "as": "p",
+          "columns": [
+            {"label": "Code", "value": "{$p.code}"},
+            {"label": "Title", "value": "{$p.title}"},
+            {"label": "Shoot day", "value": "{date:$p.shootDate}"},
+            {"label": "Delivery", "value": "{date:$p.deliveryDate}", "align": "end"}
+          ],
+          "to": "my-production",
+          "empty": "No productions yet. When the team starts your film it will appear here.",
+          "caption": "Your productions"
+        }
+      ]},
+      {"id": "my-tasks", "surface": "client", "path": "/my/tasks", "title": "Tasks to review", "roles": "CLIENT", "layout": "wide", "view": [
+        {"el": "use", "view": "slateMark"},
+        {"el": "pageHeader", "title": "Tasks to review", "lead": "Work the team has sent you comes first. Open one to approve it or ask for changes."},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "review", "label": "With you", "count": {"entity": "Task", "filter": {"state": ["IN_REVIEW"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Task", "filter": {"state": ["IN_REVIEW"]}, "sort": "endDate:asc", "limit": 50},
+              "as": "t",
+              "columns": [
+                {"label": "Task", "value": "{$t.title}"},
+                {"label": "Production", "value": "{$t.production}"},
+                {"label": "Sent", "value": "{relative:$t.sentAt}", "hide": "sm"},
+                {"label": "State", "status": "$t.state"}
+              ],
+              "to": {"page": "my-task", "params": {"id": "$t.id"}},
+              "empty": "Nothing is waiting for you. We'll notify you when a cut is ready."
+            }
+          ]},
+          {"id": "all", "label": "All tasks", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Task", "sort": "startDate:asc", "limit": 100},
+              "as": "t",
+              "columns": [
+                {"label": "Task", "value": "{$t.title}"},
+                {"label": "Production", "value": "{$t.production}"},
+                {"label": "Dates", "value": "{date:$t.startDate} – {date:$t.endDate}", "hide": "md"},
+                {"label": "Progress", "value": "{$t.progress}%", "align": "end"},
+                {"label": "State", "status": "$t.state"}
+              ],
+              "to": {"page": "my-task", "params": {"id": "$t.id"}},
+              "empty": "No tasks planned yet. The team will add them as your production takes shape."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-task", "surface": "client", "path": "/my/tasks/[id]", "title": "{$page.t.title}", "roles": "CLIENT", "layout": "wide", "load": {"t": {"entity": "Task", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "a", "to": "my-tasks", "class": "text-sm @signalUnderline", "children": [{"el": "icon", "icon": "ArrowLeft"}, "Tasks to review"]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_20rem] mt-6", "children": [
+          {"el": "div", "class": "min-w-0 flex flex-col gap-10", "children": [
+            {"el": "header", "class": "@denseStack", "children": [
+              {"el": "use", "view": "slateMark"},
+              {"el": "p", "class": "@timecode", "text": "{$page.t.production}"},
+              {"el": "h1", "class": "ds-display text-display", "text": "{$page.t.title}"},
+              {"el": "div", "class": "h-1 w-20 bg-primary"},
+              {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "when": {"$page.t.description": {"isNull": false}}, "text": "{$page.t.description}"}
+            ]},
+            {"el": "blockquote", "class": "border-l-2 border-primary pl-4 @denseStack", "when": {"all": [{"$page.t.changeNote": {"isNull": false}}, {"$page.t.state": ["IN_PROGRESS"]}]}, "children": [
+              {"el": "p", "class": "@labelPlate", "text": "The changes you asked for"},
+              {"el": "p", "text": "{$page.t.changeNote}"}
+            ]},
+            {"el": "section", "class": "@denseStack", "children": [
+              {"el": "h2", "class": "@titleRule text-title", "text": "The cut and its files"},
+              {"el": "attachments", "record": "$page.t", "readOnly": true, "title": "Files from the team"},
+              {"el": "use", "view": "filmStrip"}
+            ]}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6", "children": [
+            {"el": "div", "class": "@slateTile @denseStack", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Where it is"},
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.t.state", "audience": "customer", "size": "lg"}
+              ]},
+              {"el": "div", "class": "@denseStack", "when": {"$page.t.state": "IN_REVIEW"}, "children": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Watch the cut, then approve it or tell the team what to change."},
+                {"el": "button", "class": "@signalButton justify-center", "action": {"transition": "taskFlow.approve", "record": "$page.t"}, "text": "Approve this cut", "pendingText": "Approving…"},
+                {"el": "button", "class": "text-sm @signalUnderline", "action": {"transition": "taskFlow.changes", "record": "$page.t"}, "text": "Ask for changes"}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.t.state": ["TODO", "IN_PROGRESS"]}, "text": "The team is still working on this. You'll get a notification when it's sent to you."}
+            ]},
+            {"el": "meter", "value": "$page.t.progress", "max": 100, "label": "Progress", "format": "percent", "variant": "segmented", "segments": 10},
+            {"el": "div", "class": "@denseStack", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Key dates"},
+              {"el": "facts", "record": "$page.t", "fields": ["startDate", "endDate", "sentAt", "approvedAt"]}
+            ]},
+            {"el": "a", "to": "my-messages", "class": "text-sm @signalUnderline", "text": "Message the team about this"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-messages", "surface": "client", "path": "/my/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "my-notifications", "surface": "client", "path": "/my/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-settings", "surface": "client", "path": "/my/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your account with Reelhouse."},
+        {"el": "facts", "items": [
+          {"label": "Name", "value": "{$user.fullName}", "icon": "User"},
+          {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+        ]},
+        {"el": "div", "class": "@ruledRow mt-6", "children": [
+          {"el": "span", "class": "@labelPlate", "text": "Appearance"},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "mt-8", "children": [
+          {"el": "button", "action": "signOut", "class": "@signalButton", "text": "Sign out"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "slateMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 12, "y": 36, "width": 72, "height": 48, "fill": "none", "stroke": "current", "strokeWidth": 2},
+          {"kind": "polygon", "points": "12,36 24,16 40,16 28,36", "fill": "primary", "stroke": "none"},
+          {"kind": "polygon", "points": "44,36 56,16 72,16 60,36", "fill": "primary", "stroke": "none"},
+          {"kind": "line", "x1": 12, "y1": 52, "x2": 84, "y2": 52, "stroke": "current", "strokeWidth": 2},
+          {"kind": "line", "x1": 28, "y1": 68, "x2": 52, "y2": 68, "stroke": "muted", "strokeWidth": 2}
+        ]}
+      ],
+      "filmStrip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 0, "y1": 40, "x2": 96, "y2": 40, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 0, "y1": 56, "x2": 96, "y2": 56, "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 0, "y1": 48, "x2": 96, "y2": 48, "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "6 6"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex max-w-3xl flex-col items-start gap-6 px-4 py-24 sm:px-6", "children": [
+        {"el": "use", "view": "slateMark"},
+        {"el": "p", "class": "@timecode", "text": "404 · 00:00:00:00"},
+        {"el": "h1", "class": "ds-display text-display @titleRule", "text": "This scene was cut."},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page you asked for isn't in the edit. Head back to the studio, or sign in to your production."},
+        {"el": "div", "class": "flex gap-3", "children": [
+          {"el": "a", "to": "home", "class": "@signalButton", "text": "Back to the studio"},
+          {"el": "a", "to": "login", "class": "@signalUnderline self-center", "text": "Sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

@@ -1,0 +1,363 @@
+{
+  "gaps": [
+    {
+      "need": "Test C1: Dispatcher creates a phone order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: Duplicate job reference is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C3: Assign shows the zone's covering drivers",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C4: Assigning to an off-shift driver is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Driver sees only their own jobs",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Delivery with name and signature",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Final jobs cannot move",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: Shipping label shows the parcel details",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Near-deadline alert at 30 minutes",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: No alert once picked up",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Pings refused off shift or for someone else",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Route line through stops in order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Late jobs list on the live map",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Deliveries per day report",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Drivers cannot run the office",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Recorded price",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Signature captured as an image",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Zone outlined by typed points",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Nothing is auto-assigned",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Live map shows each driver's latest ping",
+      "why": "no route \"me/driver-profile\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: Pickup with the wrong reference is refused",
+      "why": "no route \"me/driver-profile\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C33: Reference typed instead of camera scan",
+      "why": "no route \"me/driver-profile\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C18: After two failures only return to depot",
+      "why": "no route \"me/driver-profile\": a person's own row is not available in this app",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Dispatchers and drivers must be able to list and read Job and DriverProfile rows so that workflow tests and screens can find them.",
+      "why": "Every failing check is a 403 on a plain list or find of Job or DriverProfile. That is the entity API permissions (list and detail roles, driver scope), which the data architect owns. No workflow step or transition grants read access. My transitions and the sendPing procedure were accepted and none of them is involved in these 403s.",
+      "closest": "jobFlow stays as written. The data architect needs to give DISPATCHER list and detail on Job and DriverProfile, and give DRIVER scoped access to its own jobs (via driver) and its own profile."
+    }
+  ],
+  "api": {
+    "passed": 10,
+    "failed": 12,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 3
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 25923
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 7,
+        "error": "list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 9,
+        "error": "list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 2
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 2
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 3
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C13",
+        "name": "Delivery without a name or signature is refused",
+        "ok": true,
+        "ms": 920
+      },
+      {
+        "id": "C15",
+        "name": "Failing without a note is refused",
+        "ok": true,
+        "ms": 513
+      },
+      {
+        "id": "C14",
+        "name": "Driver marks a delivery failed because nobody was in",
+        "ok": false,
+        "ms": 45,
+        "error": "find Job:reference=JOB-1004: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C8",
+        "name": "Driver cannot act on another driver's job",
+        "ok": false,
+        "ms": 30,
+        "error": "find Job:reference=JOB-1004: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C16",
+        "name": "Driver cannot decide what happens after a failure",
+        "ok": false,
+        "ms": 92,
+        "error": "find Job:reference=JOB-1004: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C17",
+        "name": "Dispatcher re-attempts a first failure",
+        "ok": false,
+        "ms": 35,
+        "error": "find Job:reference=JOB-1004: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Dispatcher overrides pickup",
+        "ok": false,
+        "ms": 112,
+        "error": "find DriverProfile:name=Marcus Patel: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Cancelling only before pickup and with a note",
+        "ok": false,
+        "ms": 25,
+        "error": "find Job:reference=JOB-1001: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Board drag follows valid moves only",
+        "ok": false,
+        "ms": 185,
+        "error": "find Job:reference=JOB-1001: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "Dispatcher reassigns a job",
+        "ok": false,
+        "ms": 22,
+        "error": "find DriverProfile:name=Tomás Turner: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "Reassigning to the same driver is refused",
+        "ok": false,
+        "ms": 25,
+        "error": "find DriverProfile:name=Marcus Patel: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C9",
+        "name": "Pickup with the matching reference",
+        "ok": false,
+        "ms": 40,
+        "error": "find Job:reference=JOB-1001: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-14T20:27:49.455Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Driver marks a delivery failed because nobody was in\" failed: find Job:reference=JOB-1004: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Driver cannot act on another driver's job\" failed: find Job:reference=JOB-1004: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Driver cannot decide what happens after a failure\" failed: find Job:reference=JOB-1004: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Dispatcher re-attempts a first failure\" failed: find Job:reference=JOB-1004: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Dispatcher overrides pickup\" failed: find DriverProfile:name=Marcus Patel: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Cancelling only before pickup and with a note\" failed: find Job:reference=JOB-1001: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Board drag follows valid moves only\" failed: find Job:reference=JOB-1001: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Dispatcher reassigns a job\" failed: find DriverProfile:name=Tomás Turner: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Reassigning to the same driver is refused\" failed: find DriverProfile:name=Marcus Patel: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Pickup with the matching reference\" failed: find Job:reference=JOB-1001: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": "on-demand",
+  "browser": {
+    "app": "dispatchtrail",
+    "database": "dispatchtrail_proof_mwgzjgos",
+    "passed": 0,
+    "failed": 4,
+    "results": [
+      {
+        "id": "C14",
+        "name": "Driver marks a delivery failed because nobody was in",
+        "ok": false,
+        "ms": 12808,
+        "error": "step 1 (jobFlow.fail): expected 2xx, got 409 {\"message\":\"This job is not assigned to you.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C17",
+        "name": "Dispatcher re-attempts a first failure",
+        "ok": false,
+        "ms": 538,
+        "error": "no page offers \"jobFlow.reattempt\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C5",
+        "name": "Dispatcher reassigns a job",
+        "ok": false,
+        "ms": 35419,
+        "error": "jobFlow.assign (form on /dispatch/jobs/[id]/assign): forResponse: Timeout 25000ms exceeded while waiting for event \"response\". The page says: Driver is required. At /dispatch/jobs/cmwgzlsax000ialr9l9fjgaej/assign, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/jobFlow-assign-mwgzn4u0.png"
+      },
+      {
+        "id": "C9",
+        "name": "Pickup with the matching reference",
+        "ok": false,
+        "ms": 30548,
+        "error": "jobFlow.pickUp (form on /run/jobs/[id]/scan): for: Timeout 25000ms exceeded.. The page says: Live map · DispatchTrail. At /dispatch, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/jobFlow-pickUp-mwgznsar.png"
+      }
+    ]
+  }
+}

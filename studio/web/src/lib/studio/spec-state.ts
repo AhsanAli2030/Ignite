@@ -3,7 +3,7 @@
  * ghosts, every entity and workflow the agents committed, the four lanes, the demo data, the checker),
  * or the same picture read from the spec on disk when no run is streaming.
  */
-import { baseTables, workflowKey, type DesignTokens, type ErdDoc, type LaneKey, type LaneState, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan, type StoredJobEvent } from 'studio-shared';
+import { baseTables, mentionsAdmin, workflowKey, type DesignTokens, type ErdDoc, type LaneKey, type LaneState, type RawEntity, type RawRole, type RawWorkflow, type ScreensPlan, type StoredJobEvent } from 'studio-shared';
 import type { SpecModelView } from './api';
 
 export type Lane = { state: LaneState; text?: string };
@@ -22,13 +22,16 @@ export type SpecState = {
   wfOrder: string[];
   lanes: Record<LaneKey, Lane>;
   /** The look the look agent set (or the spec on disk has), and the direction it was drawn from. */
-  look: { design: DesignTokens; direction: string } | null;
+  look: { design: DesignTokens; direction: string; art?: { idea: string; language: string } } | null;
   /** "Try another look": the look the spec had before, shown until the new one is set. */
   previousLook: DesignTokens | null;
   /** The direction the look is drawn from, facet by facet (the person's own words first). */
-  direction: { summary: string; fromPerson: boolean; facets: { key: string; text: string }[] } | null;
+  direction: { summary: string; fromPerson: boolean; facets: { key: string; text: string }[]; source?: { kind: 'reused' | 'new'; text: string } } | null;
   /** Every page and the way around them, as the screens agent planned them. */
   screens: ScreensPlan | null;
+  /** Chat and the written pages (a spec on disk): with entities and workflows they decide which built-in tables show. */
+  chat?: boolean;
+  ui?: unknown;
   seed: { counts: Record<string, number>; rows: number; users: number; demo: DemoUser[]; skipped: Record<string, string>; final: boolean } | null;
   issues: SpecIssue[];
   check: { ok: boolean; errors: number; warnings: number; round: number } | null;
@@ -39,6 +42,10 @@ export type SpecState = {
   error: string | null;
   /** True while events are still arriving. */
   live: boolean;
+  /** the data model was settled once (its lane done): the built-in tables join the diagram and stay */
+  schemaSettled: boolean;
+  /** Agents of their own beside the lanes (the site map's mappers), in the order they appeared. */
+  agents: { id: string; label: string; model: string; state: LaneState; text?: string }[];
 };
 
 const LANES: LaneKey[] = ['schema', 'workflows', 'screens', 'look', 'seed', 'check'];
@@ -65,18 +72,23 @@ export function emptySpec(): SpecState {
     done: null,
     error: null,
     live: false,
+    schemaSettled: false,
+    agents: [],
   };
 }
 
 /** The spec on disk, as a finished picture. */
 export function fromModel(m: NonNullable<SpecModelView>): SpecState {
   const s = emptySpec();
-  s.base = baseTables(m.roles.map((r) => r.name));
+  s.base = baseTables(m.roles.map((r) => r.name), mentionsAdmin(m.entities, m.workflows));
+  s.chat = m.chat;
+  s.ui = m.ui;
   s.roles = m.roles;
   for (const e of m.entities) { s.entities[e.model] = e; s.order.push(e.model); }
   for (const w of m.workflows) { const k = workflowKey(w); s.workflows[k] = w; s.wfOrder.push(k); }
   s.seed = { counts: m.seed.counts, rows: m.seed.rows, users: m.seed.users, demo: m.seed.demo, skipped: {}, final: true };
   for (const l of LANES) s.lanes[l] = { state: 'done' };
+  s.schemaSettled = true;
   s.lanes.schema.text = `${m.entities.length} tables`;
   s.lanes.workflows.text = `${m.workflows.length} workflows`;
   s.lanes.seed.text = `${m.seed.rows} rows · ${m.seed.users} people`;
@@ -108,6 +120,8 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         s.roles = e.roles;
         break;
       case 'spec.snapshot':
+        // a change or a new look starts from a data model that is already settled
+        s.schemaSettled = true;
         s.roles = e.roles;
         if (e.look) s.previousLook = e.look;
         if (e.look && !s.look) s.look = { design: e.look, direction: e.direction ?? '' };
@@ -137,7 +151,7 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         s.touched[`workflow:${e.key}`] = at;
         break;
       case 'spec.look':
-        s.look = { design: e.design, direction: e.direction };
+        s.look = { design: e.design, direction: e.direction, art: e.art };
         s.previousLook = null;
         s.touched.look = Date.parse(e.at) || 0;
         break;
@@ -155,8 +169,18 @@ export function foldSpec(events: StoredJobEvent[]): SpecState {
         s.screens = e.plan;
         s.touched.screens = at;
         break;
-      case 'spec.direction': s.direction = { summary: e.summary, fromPerson: e.fromPerson, facets: e.facets }; break;
-      case 'lane': s.lanes[e.lane] = { state: e.state, text: e.text }; break;
+      case 'spec.direction': s.direction = { summary: e.summary, fromPerson: e.fromPerson, facets: e.facets, source: e.source }; break;
+      case 'lane':
+        s.lanes[e.lane] = { state: e.state, text: e.text };
+        if (e.lane === 'schema' && e.state === 'done') s.schemaSettled = true;
+        break;
+      case 'build.agent': {
+        const a = { id: e.id, label: e.label, model: e.model, state: e.state, text: e.text };
+        const i = s.agents.findIndex((x) => x.id === e.id);
+        if (i < 0) s.agents.push(a);
+        else s.agents[i] = a;
+        break;
+      }
       case 'usage': s.usage = { turns: e.turns, costUsd: e.costUsd, pending: e.pending }; break;
       case 'error': s.error = e.message; break;
       case 'done':

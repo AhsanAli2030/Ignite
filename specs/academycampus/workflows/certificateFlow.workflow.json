@@ -1,0 +1,15 @@
+{"kind": "stateMachine", "name": "certificateFlow", "label": "Certificate", "subject": "Certificate", "initial": "ISSUED", "states": ["ISSUED", "REVOKED"], "final": ["REVOKED"], "transitions": [
+  {
+    "action": "revoke",
+    "label": "Revoke",
+    "from": ["ISSUED"],
+    "to": "REVOKED",
+    "roles": "ADMIN",
+    "pre": {"requireNote": "Why is it revoked?"},
+    "effects": [
+      {"set": {"revokedAt": "$now", "revokeNote": "$note"}},
+      {"notify": {"to": "$row.student.user", "title": "Your certificate was revoked", "body": "{$note}"}}
+    ],
+    "ui": {"confirm": "Revoke this certificate?", "danger": true}
+  }
+]}

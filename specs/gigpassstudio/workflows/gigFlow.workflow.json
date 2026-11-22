@@ -1,0 +1,82 @@
+{
+  "kind": "stateMachine",
+  "name": "gigFlow",
+  "label": "Gig",
+  "subject": "Gig",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "ON_SALE", "CLOSED", "CANCELLED"],
+  "final": ["CANCELLED"],
+  "transitions": [
+    {"action": "publish", "label": "Put on sale", "from": ["DRAFT", "CLOSED"], "to": "ON_SALE", "roles": "OWNER"},
+    {"action": "closeSales", "label": "Close sales", "from": ["ON_SALE"], "to": "CLOSED", "roles": "OWNER"},
+    {
+      "action": "cancelGig",
+      "label": "Cancel gig",
+      "from": ["DRAFT", "ON_SALE", "CLOSED"],
+      "to": "CANCELLED",
+      "roles": "OWNER",
+      "pre": {"requireNote": "Why is the gig cancelled?"},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+        {"forEach": {"entity": "Order", "where": {"gig": "$row.id", "state": ["PAID"]}}, "as": "o", "do": [
+          {"notify": {
+            "to": "$o.fan.user",
+            "title": "{$row.title} has been cancelled",
+            "body": "{$note}",
+            "kind": "gigs"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this gig?", "danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "buyTickets",
+      "label": "Buy tickets",
+      "roles": "FAN",
+      "input": {"ticketType": {"type": "ref", "entity": "TicketType", "required": true, "label": "Ticket type"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 6, "label": "How many"}, "buyerName": {"type": "string", "required": true, "max": 120, "label": "Name"}, "buyerEmail": {"type": "string", "required": true, "label": "Email"}, "card": {
+        "type": "card",
+        "label": "Card"
+      }},
+      "steps": [
+        {"find": "TicketType", "id": "$input.ticketType", "as": "tt"},
+        {"find": "Gig", "id": "$tt.gig", "as": "g"},
+        {"assert": {"$g.state": "ON_SALE"}, "message": "This gig is not on sale."},
+        {"charge": {
+          "amount": {"mul": ["$tt.price", "$input.quantity"]},
+          "card": "$input.card",
+          "onSuccess": [
+            {"adjust": "TicketType", "id": "$tt.id", "field": "sold", "by": "$input.quantity", "min": 0, "max": "$tt.quantity", "message": "Not enough tickets left of this type."},
+            {"adjust": "Gig", "id": "$g.id", "field": "sold", "by": "$input.quantity", "min": 0, "max": "$g.capacity", "message": "The gig is sold out."},
+            {"adjust": "Gig", "id": "$g.id", "field": "revenue", "by": {"mul": ["$tt.price", "$input.quantity"]}, "min": 0, "message": "Revenue count error."},
+            {
+              "create": "Order",
+              "data": {"gig": "$g.id", "fan": "$actor.fan.id", "buyerName": "$input.buyerName", "buyerEmail": "$input.buyerEmail", "total": {"mul": ["$tt.price", "$input.quantity"]}, "paidAt": "$now"},
+              "as": "ord"
+            },
+            {"create": "Ticket", "data": {"order": "$ord.id", "ticketType": "$tt.id", "fan": "$actor.fan.id"}},
+            {"if": {"$input.quantity": {"gte": 2}}, "then": [
+              {"create": "Ticket", "data": {"order": "$ord.id", "ticketType": "$tt.id", "fan": "$actor.fan.id"}}
+            ]},
+            {"if": {"$input.quantity": {"gte": 3}}, "then": [
+              {"create": "Ticket", "data": {"order": "$ord.id", "ticketType": "$tt.id", "fan": "$actor.fan.id"}}
+            ]},
+            {"if": {"$input.quantity": {"gte": 4}}, "then": [
+              {"create": "Ticket", "data": {"order": "$ord.id", "ticketType": "$tt.id", "fan": "$actor.fan.id"}}
+            ]},
+            {"if": {"$input.quantity": {"gte": 5}}, "then": [
+              {"create": "Ticket", "data": {"order": "$ord.id", "ticketType": "$tt.id", "fan": "$actor.fan.id"}}
+            ]},
+            {"if": {"$input.quantity": {"gte": 6}}, "then": [
+              {"create": "Ticket", "data": {"order": "$ord.id", "ticketType": "$tt.id", "fan": "$actor.fan.id"}}
+            ]},
+            {"notify": {"to": "$actor.id", "title": "Your tickets for {$g.title} are ready", "kind": "orders"}}
+          ],
+          "onFailure": []
+        }}
+      ],
+      "returns": {"message": "Payment processed. Your tickets are in My tickets."}
+    }
+  ]
+}

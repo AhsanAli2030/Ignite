@@ -1,0 +1,7 @@
+{"kind": "schedule", "name": "dueTodayReminders", "every": "day at 07:00", "steps": [
+  {"forEach": {"entity": "Task", "where": {"dueDate": {"isNull": false}, "state": ["TODO"]}}, "as": "t", "do": [
+    {"if": {"$t.dueDate": {"lte": "$now"}}, "then": [
+      {"notify": {"to": "$t.owner", "title": "{$t.title} is due or overdue", "link": "todayTasks", "kind": "reminders"}}
+    ]}
+  ]}
+]}

@@ -1,0 +1,1035 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "What's on",
+      "kind": "home",
+      "entity": "Event",
+      "about": "Public list of upcoming concerts and comedy nights as poster cards with date, doors time and from-prices, filter by Concert or Comedy, each opening its event page",
+      "lead": "Concerts and comedy nights at our 400-seat room",
+      "custom": true
+    },
+    {
+      "id": "event",
+      "surface": "site",
+      "path": "/events/[slug]",
+      "title": "{$page.event.title}",
+      "kind": "record",
+      "entity": "Event",
+      "about": "One show: poster, date, doors time, description, Standard and VIP prices with seats left (or Sold out) and a clear Buy tickets button",
+      "lead": "Everything you need to know before you buy",
+      "custom": true
+    },
+    {
+      "id": "tonight",
+      "surface": "site",
+      "path": "/tonight",
+      "title": "Tonight and next up",
+      "kind": "dashboard",
+      "about": "Shows happening soon with doors time, tickets left per type and status; a quick way for anyone to see what is on this week",
+      "lead": "What is happening at the venue this week"
+    },
+    {
+      "id": "help",
+      "surface": "site",
+      "path": "/help",
+      "title": "Help and venue info",
+      "kind": "content",
+      "about": "Getting in: doors time, ticket limit of 6 per order, 10-minute hold on unpaid orders, how QR tickets work, refunds when a show is cancelled"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password, with one-click demo accounts for organiser, door staff and buyer"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Ticket buyers register with name, email and password to buy and see their tickets"
+    },
+    {
+      "id": "buy",
+      "surface": "account",
+      "path": "/account/buy/[slug]",
+      "title": "Buy tickets",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step checkout for one event: pick Standard or VIP, quantity up to 6, buyer name and email, a 10-minute hold countdown, then pay",
+      "lead": "Your seats are held for 10 minutes while you pay",
+      "custom": true
+    },
+    {
+      "id": "my-tickets",
+      "surface": "account",
+      "path": "/account/tickets",
+      "title": "My tickets",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "The buyer's own tickets with event, type, code and status (valid, checked in, void), open one to show its QR code",
+      "lead": "Your tickets, ready to show at the door",
+      "empty": "You have no tickets yet. Browse what's on and pick a show."
+    },
+    {
+      "id": "my-ticket",
+      "surface": "account",
+      "path": "/account/tickets/[id]",
+      "title": "Ticket",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Ticket",
+      "about": "One ticket as a large QR code with its code, event, doors time and status, built to be scanned from a phone",
+      "lead": "Show this code at the door",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The buyer's orders with reference, event, quantity, total and state; pay or cancel one that is awaiting payment",
+      "lead": "Everything you have bought",
+      "empty": "No orders yet. Pick a show and your order will appear here."
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with its tickets, total, state and the pay and cancel actions while it is awaiting payment",
+      "lead": "Your order and the tickets that came with it"
+    },
+    {
+      "id": "account-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "My details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "Edit name, email and phone used for tickets and confirmations",
+      "lead": "Where we send your tickets"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Messages",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Ticket emails, cancellation notices and refund confirmations for the buyer"
+    },
+    {
+      "id": "organiser-dashboard",
+      "surface": "organiser",
+      "path": "/organiser",
+      "title": "Sales dashboard",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "dashboard",
+      "about": "Upcoming events with tickets sold per type, revenue, seats left, pending orders, and a live checked-in count on the night",
+      "custom": true
+    },
+    {
+      "id": "sales-report",
+      "surface": "organiser",
+      "path": "/organiser/reports/sales",
+      "title": "Sales per event",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "dashboard",
+      "about": "Tickets sold and revenue by ticket type per event with seats left, charted and updating as orders come in"
+    },
+    {
+      "id": "attendance-report",
+      "surface": "organiser",
+      "path": "/organiser/reports/attendance",
+      "title": "Door attendance",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "dashboard",
+      "about": "Tickets checked in versus sold per event, live on the night and final afterwards"
+    },
+    {
+      "id": "events",
+      "surface": "organiser",
+      "path": "/organiser/events",
+      "title": "Events",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Event",
+      "about": "Every event with category, show date and state; filter by state, search by title, open one",
+      "lead": "All your concerts and comedy nights",
+      "empty": "No events yet. Create your first show."
+    },
+    {
+      "id": "event-new",
+      "surface": "organiser",
+      "path": "/organiser/events/new",
+      "title": "New event",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "form",
+      "entity": "Event",
+      "about": "Create an event with title, category, show date, doors time, description and poster",
+      "lead": "Start in draft, then add ticket types and put it on sale"
+    },
+    {
+      "id": "event-edit",
+      "surface": "organiser",
+      "path": "/organiser/events/[id]/edit",
+      "title": "Edit event",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "form",
+      "entity": "Event",
+      "about": "Change an event's details",
+      "lead": "Update the show details"
+    },
+    {
+      "id": "event-admin",
+      "surface": "organiser",
+      "path": "/organiser/events/[id]",
+      "title": "{$page.event.title}",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "record",
+      "entity": "Event",
+      "about": "Event detail with its ticket types and sold counts, orders, and the actions put on sale, mark sold out, reopen, close, cancel with a note",
+      "lead": "Run this show from one place"
+    },
+    {
+      "id": "ticket-types",
+      "surface": "organiser",
+      "path": "/organiser/ticket-types",
+      "title": "Ticket types",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "TicketType",
+      "about": "Standard and VIP types per event with price, quantity, sold and sold-out flag",
+      "lead": "Prices and seats for every show",
+      "empty": "No ticket types yet. Add Standard and VIP to an event."
+    },
+    {
+      "id": "ticket-type-new",
+      "surface": "organiser",
+      "path": "/organiser/ticket-types/new",
+      "title": "New ticket type",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "form",
+      "entity": "TicketType",
+      "about": "Add Standard or VIP to an event with price and quantity, within the 400-seat capacity",
+      "lead": "Total across types must stay within 400 seats"
+    },
+    {
+      "id": "ticket-type-edit",
+      "surface": "organiser",
+      "path": "/organiser/ticket-types/[id]",
+      "title": "Edit ticket type",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "form",
+      "entity": "TicketType",
+      "about": "Change the price or quantity of a ticket type",
+      "lead": "Quantity cannot drop below what is already sold"
+    },
+    {
+      "id": "orders",
+      "surface": "organiser",
+      "path": "/organiser/orders",
+      "title": "Orders",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders with reference, buyer, event, quantity, total and state; filter by state, search by reference or buyer",
+      "lead": "Every purchase, newest first",
+      "empty": "No orders yet. They appear as soon as someone buys."
+    },
+    {
+      "id": "order-admin",
+      "surface": "organiser",
+      "path": "/organiser/orders/[id]",
+      "title": "Order",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with buyer, tickets and timeline; refund with a note, or cancel while awaiting payment",
+      "lead": "Buyer, tickets and payment state"
+    },
+    {
+      "id": "tickets",
+      "surface": "organiser",
+      "path": "/organiser/tickets",
+      "title": "Tickets",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Every ticket with code, event, type and status; search by code, filter by state",
+      "lead": "Every admission issued",
+      "empty": "No tickets yet. They are issued when an order is paid."
+    },
+    {
+      "id": "ticket-admin",
+      "surface": "organiser",
+      "path": "/organiser/tickets/[id]",
+      "title": "Ticket",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "record",
+      "entity": "Ticket",
+      "about": "One ticket with its order, QR code, check-in time and the void action with a note",
+      "lead": "Check-in status and void"
+    },
+    {
+      "id": "customers",
+      "surface": "organiser",
+      "path": "/organiser/customers",
+      "title": "Buyers",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "People who have bought, with email and phone; search by name or email",
+      "lead": "Your ticket buyers",
+      "empty": "No buyers yet."
+    },
+    {
+      "id": "customer",
+      "surface": "organiser",
+      "path": "/organiser/customers/[id]",
+      "title": "{$page.customer.fullName}",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "A buyer's details with their orders",
+      "lead": "Contact details and purchase history"
+    },
+    {
+      "id": "organiser-inbox",
+      "surface": "organiser",
+      "path": "/organiser/notifications",
+      "title": "Notifications",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts such as an event selling out"
+    },
+    {
+      "id": "organiser-settings",
+      "surface": "organiser",
+      "path": "/organiser/settings",
+      "title": "Settings",
+      "roles": "ORGANISER|ADMIN",
+      "kind": "settings",
+      "about": "Personal details and notification preferences",
+      "lead": "Your account"
+    },
+    {
+      "id": "door-check-in",
+      "surface": "door",
+      "path": "/door",
+      "title": "Door check-in",
+      "roles": "DOOR_STAFF|ORGANISER|ADMIN",
+      "kind": "dashboard",
+      "about": "Pick tonight's event, scan a ticket QR with the phone camera or type the code, see valid or already used, check in, with live checked-in versus sold count",
+      "custom": true
+    },
+    {
+      "id": "door-attendance",
+      "surface": "door",
+      "path": "/door/attendance",
+      "title": "Door attendance",
+      "roles": "DOOR_STAFF|ORGANISER|ADMIN",
+      "kind": "dashboard",
+      "about": "Tickets checked in versus sold per event, live on the night"
+    },
+    {
+      "id": "door-tickets",
+      "surface": "door",
+      "path": "/door/tickets",
+      "title": "Find a ticket",
+      "roles": "DOOR_STAFF|ORGANISER|ADMIN",
+      "kind": "list",
+      "entity": "Ticket",
+      "about": "Look up tickets by code or buyer for tonight's event and check one in",
+      "lead": "For when the camera will not read a code",
+      "empty": "No tickets match. Check the code and try again."
+    },
+    {
+      "id": "door-ticket",
+      "surface": "door",
+      "path": "/door/tickets/[id]",
+      "title": "Ticket",
+      "roles": "DOOR_STAFF|ORGANISER|ADMIN",
+      "kind": "record",
+      "entity": "Ticket",
+      "about": "One ticket with event, type and status, big Valid or Already used result and a Check in button",
+      "lead": "Valid, already used or void"
+    },
+    {
+      "id": "door-settings",
+      "surface": "door",
+      "path": "/door/settings",
+      "title": "Settings",
+      "roles": "DOOR_STAFF|ORGANISER|ADMIN",
+      "kind": "settings",
+      "about": "Personal details and password",
+      "lead": "Your account"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "my-tickets",
+      "menu": "account"
+    },
+    "organiser": {
+      "layout": "console",
+      "access": "ORGANISER|ADMIN",
+      "basePath": "/organiser",
+      "home": "organiser-dashboard",
+      "menu": "organiser"
+    },
+    "door": {
+      "layout": "console",
+      "access": "DOOR_STAFF|ORGANISER|ADMIN",
+      "basePath": "/door",
+      "home": "door-check-in",
+      "menu": "door"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "What's on",
+        "page": "home"
+      },
+      {
+        "label": "This week",
+        "page": "tonight"
+      },
+      {
+        "label": "Help",
+        "page": "help"
+      }
+    ],
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Ticket"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "My tickets",
+            "page": "my-tickets",
+            "icon": "QrCode"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "My details",
+            "page": "account-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "ORGANISER": [
+          {
+            "label": "Sales desk",
+            "page": "organiser-dashboard",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Events",
+            "page": "events",
+            "icon": "Music"
+          },
+          {
+            "label": "Door",
+            "page": "door-check-in",
+            "icon": "ScanLine"
+          }
+        ],
+        "DOOR_STAFF": [
+          {
+            "label": "Check-in",
+            "page": "door-check-in",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "Find a ticket",
+            "page": "door-tickets",
+            "icon": "Search"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Sales desk",
+            "page": "organiser-dashboard",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Door",
+            "page": "door-check-in",
+            "icon": "ScanLine"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Doorlist Tickets",
+    "about": "Concerts and comedy nights. Buy online, scan in at the door.",
+    "columns": [
+      {
+        "title": "Visit",
+        "links": [
+          {
+            "label": "What's on",
+            "page": "home"
+          },
+          {
+            "label": "This week",
+            "page": "tonight"
+          },
+          {
+            "label": "Help and venue info",
+            "page": "help"
+          }
+        ]
+      },
+      {
+        "title": "Your account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Your tickets",
+        "items": [
+          {
+            "label": "My tickets",
+            "page": "my-tickets",
+            "icon": "QrCode"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Messages",
+            "page": "account-inbox",
+            "icon": "Mail",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "account-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "organiser": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Sales desk",
+            "page": "organiser-dashboard",
+            "icon": "ChartNoAxesCombined"
+          },
+          {
+            "label": "Sales per event",
+            "page": "sales-report",
+            "icon": "TrendingUp"
+          },
+          {
+            "label": "Attendance",
+            "page": "attendance-report",
+            "icon": "UsersRound"
+          }
+        ]
+      },
+      {
+        "label": "Programme",
+        "items": [
+          {
+            "label": "Events",
+            "page": "events",
+            "icon": "Music"
+          },
+          {
+            "label": "Ticket types",
+            "page": "ticket-types",
+            "icon": "Tags"
+          }
+        ]
+      },
+      {
+        "label": "Sales",
+        "items": [
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PENDING"
+              ]
+            }
+          },
+          {
+            "label": "Tickets",
+            "page": "tickets",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Buyers",
+            "page": "customers",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Door",
+        "items": [
+          {
+            "label": "Door check-in",
+            "page": "door-check-in",
+            "icon": "ScanLine"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "organiser-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "organiser-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "door": [
+      {
+        "label": "On the door",
+        "items": [
+          {
+            "label": "Check-in",
+            "page": "door-check-in",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "Find a ticket",
+            "page": "door-tickets",
+            "icon": "Search"
+          },
+          {
+            "label": "Attendance",
+            "page": "door-attendance",
+            "icon": "UsersRound"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Settings",
+            "page": "door-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Customer": {
+        "name": "Buyer",
+        "plural": "Buyers",
+        "icon": "Users"
+      },
+      "Event": {
+        "name": "Event",
+        "plural": "Events",
+        "icon": "Music"
+      },
+      "TicketType": {
+        "name": "Ticket type",
+        "plural": "Ticket types",
+        "icon": "Tags"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Receipt"
+      },
+      "Ticket": {
+        "name": "Ticket",
+        "plural": "Tickets",
+        "icon": "Ticket"
+      }
+    },
+    "states": {
+      "eventFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "ON_SALE": {
+          "text": "On sale",
+          "tone": "success",
+          "icon": "Megaphone"
+        },
+        "SOLD_OUT": {
+          "text": "Sold out",
+          "tone": "warning",
+          "icon": "CircleSlash"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "neutral",
+          "icon": "Lock"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      },
+      "orderFlow": {
+        "PENDING": {
+          "text": "Awaiting payment",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "EXPIRED": {
+          "text": "Expired",
+          "tone": "muted",
+          "icon": "TimerOff"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "icon": "X"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "info",
+          "icon": "Undo2"
+        }
+      },
+      "ticketFlow": {
+        "VALID": {
+          "text": "Valid",
+          "tone": "success",
+          "icon": "Ticket"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "info",
+          "icon": "CircleCheckBig"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Event.category": {
+        "CONCERT": {
+          "text": "Concert",
+          "icon": "Guitar"
+        },
+        "COMEDY": {
+          "text": "Comedy",
+          "icon": "Laugh"
+        }
+      },
+      "TicketType.name": {
+        "STANDARD": {
+          "text": "Standard"
+        },
+        "VIP": {
+          "text": "VIP",
+          "icon": "Crown"
+        }
+      }
+    },
+    "fields": {
+      "Event.startsAt": "Show date and time",
+      "Event.doorsAt": "Doors open",
+      "TicketType.quantity": "Quantity available",
+      "Ticket.qrCode": "QR code",
+      "Order.total": "Total"
+    },
+    "formats": {
+      "Event.poster": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "CUSTOMER": "home",
+      "ORGANISER": "organiser-dashboard",
+      "ADMIN": "organiser-dashboard",
+      "DOOR_STAFF": "door-check-in",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "ORGANISER|ADMIN",
+        "detail": "ORGANISER|ADMIN",
+        "update": "CUSTOMER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "event",
+            "quantity",
+            "total",
+            "state"
+          ]
+        }
+      }
+    },
+    "Event": {
+      "api": {
+        "list": "ORGANISER|ADMIN|DOOR_STAFF|CUSTOMER",
+        "detail": "ORGANISER|ADMIN|DOOR_STAFF|CUSTOMER",
+        "create": "ORGANISER|ADMIN",
+        "update": "ORGANISER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "category",
+          "startsAt",
+          "doorsAt",
+          "state"
+        ],
+        "form": [
+          "title",
+          "slug",
+          "category",
+          "startsAt",
+          "doorsAt",
+          "description",
+          "poster"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "startsAt",
+        "public": [
+          "slug",
+          "title",
+          "category",
+          "startsAt",
+          "doorsAt",
+          "description",
+          "poster",
+          "state"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "state": [
+          "ON_SALE",
+          "SOLD_OUT"
+        ]
+      },
+      "detail": {
+        "include": {
+          "ticketTypes": [
+            "name",
+            "price",
+            "quantity",
+            "sold",
+            "soldOut"
+          ]
+        }
+      }
+    },
+    "TicketType": {
+      "api": {
+        "list": "ORGANISER|ADMIN|DOOR_STAFF|CUSTOMER",
+        "detail": "ORGANISER|ADMIN|DOOR_STAFF|CUSTOMER",
+        "create": "ORGANISER|ADMIN",
+        "update": "ORGANISER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "event",
+          "name",
+          "price",
+          "quantity",
+          "sold",
+          "soldOut"
+        ],
+        "form": [
+          "event",
+          "name",
+          "price",
+          "quantity"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "event",
+          "name",
+          "price",
+          "quantity",
+          "sold",
+          "soldOut"
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "CUSTOMER|ORGANISER|ADMIN",
+        "detail": "CUSTOMER|ORGANISER|ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "event",
+          "ticketType",
+          "buyerName",
+          "quantity",
+          "total",
+          "placedAt",
+          "state"
+        ],
+        "form": [
+          "ticketType",
+          "quantity",
+          "buyerName",
+          "buyerEmail"
+        ],
+        "search": [
+          "reference",
+          "buyerName",
+          "buyerEmail"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "tickets": [
+            "code",
+            "ticketType",
+            "state",
+            "checkedInAt"
+          ]
+        }
+      }
+    },
+    "Ticket": {
+      "api": {
+        "list": "CUSTOMER|ORGANISER|ADMIN|DOOR_STAFF",
+        "detail": "CUSTOMER|ORGANISER|ADMIN|DOOR_STAFF",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "event",
+          "ticketType",
+          "order",
+          "state",
+          "checkedInAt"
+        ],
+        "form": [
+          "voidReason"
+        ],
+        "search": [
+          "code"
+        ],
+        "dateField": "checkedInAt"
+      }
+    }
+  }
+}

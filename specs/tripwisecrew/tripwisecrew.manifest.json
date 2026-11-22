@@ -1,0 +1,1467 @@
+{
+  "version": 2,
+  "app": {"name": "tripwisecrew", "title": "Tripwise Crew", "description": "I plan group trips. I want an app where we build day-by-day itineraries, see them on a map and the group can chat.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5518, "apiPort": 5519}},
+  "backend": {
+    "roles": [
+      {"name": "ORGANISER", "label": "Organiser", "staff": true, "description": "Creates the trip, builds the itinerary and invites travellers"},
+      {"name": "TRAVELLER", "label": "Traveller", "staff": false, "description": "Views the itinerary and map, suggests activities and chats with the group"}
+    ],
+    "scopes": [
+      {"role": "TRAVELLER", "principal": "Traveller", "userField": "user", "entities": [
+        {"entity": "Invitation", "via": "traveller"},
+        {"entity": "TripMember", "via": "traveller"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Trip",
+        "audit": true,
+        "label": ["name"],
+        "fields": {"code": "string!unique", "name": "string", "destination": "string", "startDate": "date", "endDate": "date", "notes": "text?", "tags": "string?"},
+        "system": ["code"],
+        "numbering": {"field": "code", "prefix": "TRIP-", "pad": 4, "start": 1},
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "The end date can't be before the start date"}
+        ],
+        "api": {"list": "ORGANISER|ADMIN|TRAVELLER", "detail": "ORGANISER|ADMIN|TRAVELLER", "create": "ORGANISER|ADMIN", "update": "ORGANISER|ADMIN", "delete": "ORGANISER|ADMIN"},
+        "ui": {"list": ["name", "destination", "startDate", "endDate", "tags"], "form": ["name", "destination", "startDate", "endDate", "notes", "tags"], "search": ["name", "destination", "tags"], "dateField": "startDate"},
+        "detail": {"include": {
+          "activities": ["title", "day", "locationName", "state"],
+          "budgetItems": ["category", "description", "amount"],
+          "invitations": ["email", "invitedAt", "state"]
+        }}
+      },
+      {
+        "model": "Traveller",
+        "label": ["fullName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "fullName": "string", "email": "string!unique"},
+        "api": {"list": "ORGANISER|ADMIN", "detail": "ORGANISER|ADMIN|TRAVELLER", "update": "ADMIN|TRAVELLER"},
+        "ui": {"list": ["fullName", "email"], "form": ["fullName"], "search": ["fullName", "email"]}
+      },
+      {
+        "model": "Message",
+        "label": ["body"],
+        "fields": {"trip": {"relation": "Trip", "onDelete": "Restrict", "inverse": "messages"}, "sender": {"relation": "User", "onDelete": "SetNull", "optional": true}, "senderName": "string?", "body": "text", "sentAt": "datetime=now"},
+        "system": ["sender", "senderName", "sentAt"],
+        "invariants": [
+          {"on": ["create", "update"], "test": {"$row.body": {"ne": ""}}, "message": "A message can't be empty"}
+        ],
+        "api": {"list": "ORGANISER|ADMIN|TRAVELLER", "detail": "ORGANISER|ADMIN|TRAVELLER", "create": "ORGANISER|TRAVELLER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["trip", "senderName", "body", "sentAt"], "form": ["trip", "body"], "search": ["body", "senderName"], "dateField": "sentAt"}
+      },
+      {
+        "model": "Invitation",
+        "audit": true,
+        "label": ["email"],
+        "fields": {
+          "trip": {"relation": "Trip", "onDelete": "Restrict", "inverse": "invitations"},
+          "email": "string",
+          "traveller": {"relation": "Traveller", "onDelete": "SetNull", "optional": true, "inverse": "invitations"},
+          "invitedAt": "datetime=now",
+          "respondedAt": "datetime?",
+          "revokedAt": "datetime?"
+        },
+        "system": ["traveller", "invitedAt", "respondedAt", "revokedAt"],
+        "api": {"list": "ORGANISER|ADMIN|TRAVELLER", "detail": "ORGANISER|ADMIN|TRAVELLER", "create": "ORGANISER|ADMIN", "delete": "ORGANISER|ADMIN"},
+        "ui": {"list": ["trip", "email", "invitedAt", "respondedAt"], "form": ["trip", "email"], "search": ["email"], "dateField": "invitedAt"}
+      },
+      {
+        "model": "BudgetItem",
+        "label": ["description"],
+        "fields": {"trip": {"relation": "Trip", "onDelete": "Restrict", "inverse": "budgetItems"}, "category": {"values": ["FLIGHTS", "LODGING", "FOOD", "ACTIVITIES", "TRANSPORT", "OTHER"]}, "description": "string", "amount": "money"},
+        "invariants": [{"test": {"$row.amount": {"gt": 0}}, "message": "The amount must be greater than zero"}],
+        "api": {"list": "ORGANISER|ADMIN", "detail": "ORGANISER|ADMIN", "create": "ORGANISER|ADMIN", "update": "ORGANISER|ADMIN", "delete": "ORGANISER|ADMIN"},
+        "ui": {"list": ["trip", "category", "description", "amount"], "form": ["trip", "category", "description", "amount"], "search": ["description"]}
+      },
+      {
+        "model": "TripMember",
+        "label": ["traveller"],
+        "fields": {"trip": {"relation": "Trip", "onDelete": "Cascade", "inverse": "members"}, "traveller": {"relation": "Traveller", "onDelete": "Cascade", "inverse": "memberships"}, "joinedAt": "datetime=now"},
+        "system": ["joinedAt"],
+        "unique": [["trip", "traveller"]],
+        "api": {"list": "ORGANISER|ADMIN|TRAVELLER", "detail": "ORGANISER|ADMIN", "create": "ORGANISER|ADMIN", "delete": "ORGANISER|ADMIN"},
+        "ui": {"list": ["trip", "traveller", "joinedAt"], "form": ["trip", "traveller"], "dateField": "joinedAt"}
+      },
+      {
+        "model": "Activity",
+        "label": ["title"],
+        "fields": {"trip": {"relation": "Trip", "onDelete": "Restrict", "inverse": "activities"}, "title": "string", "day": "date", "sortOrder": "int=0", "startTime": "datetime?", "locationName": "string", "latitudeMicro": "int?", "longitudeMicro": "int?", "details": "text?", "suggestedBy": "string?", "suggestedByUser": {"relation": "User", "onDelete": "SetNull", "optional": true}, "declineReason": "text?", "confirmedAt": "datetime?", "declinedAt": "datetime?"},
+        "system": ["sortOrder", "suggestedBy", "suggestedByUser", "declineReason", "confirmedAt", "declinedAt"],
+        "ui": {
+          "list": ["title", "trip", "day", "locationName", "suggestedBy"],
+          "form": ["trip", "title", "day", "startTime", "locationName", "latitudeMicro", "longitudeMicro", "details"],
+          "search": ["title", "locationName"],
+          "dateField": "day"
+        },
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.latitudeMicro": {"gte": -90000000, "lte": 90000000}}, "message": "Latitude must be between -90 and 90"},
+          {"test": {"$row.longitudeMicro": {"gte": -180000000, "lte": 180000000}}, "message": "Longitude must be between -180 and 180"},
+          {
+            "test": {"any": [
+              {"all": [{"$row.latitudeMicro": {"isNull": true}}, {"$row.longitudeMicro": {"isNull": true}}]},
+              {"all": [{"$row.latitudeMicro": {"isNull": false}}, {"$row.longitudeMicro": {"isNull": false}}]}
+            ]},
+            "message": "Give latitude and longitude together or not at all"
+          },
+          {
+            "test": {"all": [{"$row.day": {"gte": "$row.trip.startDate"}}, {"$row.day": {"lte": "$row.trip.endDate"}}]},
+            "message": "The day must fall within the trip's dates"
+          }
+        ],
+        "api": {"list": "ORGANISER|ADMIN|TRAVELLER", "detail": "ORGANISER|ADMIN|TRAVELLER", "create": "ORGANISER|ADMIN|TRAVELLER", "update": "ORGANISER|ADMIN", "delete": "ORGANISER|ADMIN"},
+        "detail": {"include": {}}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "work-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Tripwise Crew", "tagline": "Plan the days together, then go", "logoIcon": "Compass"},
+    "design": {
+      "colors": {"background": "#F8EEDC", "foreground": "#1B2A2E", "primary": "#0B5069", "primaryForeground": "#FFFFFF", "card": "#FFFBF4", "muted": "#EBE2D2", "mutedForeground": "#5B625F", "accent": "#0A7A9C", "border": "#D9CDB8", "dark": {
+        "background": "#101A1D",
+        "foreground": "#EEF3F2",
+        "primary": "#5CC3D1",
+        "primaryForeground": "#08191C",
+        "card": "#17262A",
+        "muted": "#1F3136",
+        "mutedForeground": "#A9BFC3",
+        "accent": "#4FC0CF",
+        "border": "#2F454A"
+      }},
+      "typography": {"heading": "playfair", "body": "work-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"pastelPanel": "rounded-3xl bg-muted border border-border p-8", "ringCard": "rounded-2xl bg-card border border-border p-6", "zoneLabel": "text-xs font-medium text-muted-foreground", "bigHeading": "text-display font-medium tracking-tight text-foreground", "softLead": "text-lede text-muted-foreground", "ringButton": "rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground hover:bg-muted", "primaryAction": "rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm font-medium", "figureLine": "border-t border-border pt-4 text-foreground", "roundChip": "rounded-full bg-muted px-3 py-1 text-xs text-foreground", "ruledRow": "flex items-center justify-between border-b border-border py-4", "fieldBox": "rounded-lg border border-border bg-card p-4 text-foreground", "dayStop": "relative rounded-2xl border border-border bg-card p-5 pl-8 text-foreground", "ticketStub": "rounded-2xl border border-dashed border-border bg-card p-5 text-foreground", "routeNote": "text-xs font-medium text-accent", "dayChipOn": "rounded-full bg-foreground px-3 py-1 text-xs text-background"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "tracking-tight font-medium text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "rounded-2xl border border-border bg-card",
+          "title": "font-medium text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "rounded-full bg-muted text-foreground"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "root": "rounded-2xl border border-border bg-card",
+          "head": "text-muted-foreground"
+        }},
+        "tabs": {"variant": "pills", "parts": {"tab": "data-[state=active]:bg-foreground data-[state=active]:text-background"}},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "rounded-xl hover:bg-muted data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+          "header": "font-medium text-foreground"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "event": "rounded-xl border border-border bg-card",
+          "day": "font-medium text-foreground"
+        }},
+        "map": {"variant": "split", "parts": {
+          "pin": "bg-foreground text-background",
+          "item": "rounded-xl border border-border bg-card hover:bg-muted",
+          "route": "text-accent"
+        }},
+        "thread": {"variant": "lines", "parts": {"group": "border-b border-border", "time": "text-xs text-muted-foreground"}},
+        "chart": {"variant": "card", "parts": {
+          "root": "rounded-2xl border border-border bg-card",
+          "title": "font-medium text-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium tracking-tight text-foreground",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {"wordmark": "font-medium tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "chat": {"variant": "split", "parts": {
+          "bubble": "rounded-2xl bg-muted text-foreground",
+          "sender": "text-xs font-medium text-accent"
+        }},
+        "board": {"variant": "lanes", "parts": {
+          "column": "rounded-2xl bg-muted/60 border border-border",
+          "card": "rounded-xl border border-border bg-card"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "rounded-full bg-primary text-primary-foreground",
+          "lane": "border-b border-border"
+        }},
+        "attachments": {"variant": "list", "parts": {"file": "border-b border-border", "name": "font-medium text-foreground"}},
+        "notificationCenter": {"variant": "feed", "parts": {"item": "rounded-xl border border-border bg-card", "dot": "bg-accent"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10 py-12", "narrow": "max-w-3xl mx-auto px-6 py-12"},
+      "density": "comfortable",
+      "emphasis": "ink"
+    },
+    "auth": {"signInPage": "login", "registerPage": "join", "landing": {
+      "ORGANISER": "trips",
+      "ADMIN": "organiser-dashboard",
+      "TRAVELLER": "my-trips",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "mobileNav", "label": "Menu"}, {"el": "brand"}]},
+              {"el": "navLinks", "class": "text-sm", "label": "Site", "links": [
+                {"label": "How it works", "to": "how-it-works"},
+                {"label": "Join the crew", "to": "join", "when": "signedOut"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border bg-background", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-14 grid gap-10 md:grid-cols-[1.3fr_2fr]", "children": [
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "For whoever ends up planning the group trip: one itinerary, one route map and one chat for the whole crew."},
+                {"el": "use", "view": "stampMark"}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Tripwise Crew", "lines": [
+                  {"label": "How it works", "to": "how-it-works"},
+                  {"label": "Sign in", "to": "login", "when": "signedOut"},
+                  {"label": "Join with your invite", "to": "join", "when": "signedOut"}
+                ]},
+                {"title": "Planning", "lines": [
+                  {"label": "Trips", "to": "trips", "roles": "ORGANISER|ADMIN"},
+                  {"label": "Calendar", "to": "trips-calendar", "roles": "ORGANISER|ADMIN"},
+                  {"label": "Invitations", "to": "invitations", "roles": "ORGANISER|ADMIN"},
+                  {"label": "Organisers plan here after signing in", "when": "signedOut"}
+                ]},
+                {"title": "Travelling", "lines": [
+                  {"label": "My trips", "to": "my-trips", "roles": "TRAVELLER"},
+                  {"label": "Crew chat", "to": "my-chat", "roles": "TRAVELLER"},
+                  {"label": "Your trips show up once you accept an invite", "when": "signedOut"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-6 border-t border-border text-xs text-muted-foreground", "children": [{"el": "smallPrint"}]}
+          ]}
+        ]
+      }},
+      "plan": {"layout": "console", "access": "ORGANISER|ADMIN", "basePath": "/organiser", "home": "trips", "menu": "plan", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Planning desk", "children": [
+            {"el": "div", "class": "px-3 pt-5 pb-4 border-b border-border", "children": [
+              {"el": "brand", "variant": "inline", "label": "Planning desk", "home": "organiser-dashboard"}
+            ]},
+            {"el": "navLinks", "variant": "list", "menu": "plan", "label": "Planning", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-3 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "bell"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between border-b border-border bg-background px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "plan", "label": "Menu", "theme": true},
+            {"el": "brand", "variant": "inline"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "bell"}, {"el": "accountMenu", "variant": "face", "face": "circle"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-10 py-3 flex items-center justify-between text-xs text-muted-foreground", "children": [
+            {"el": "span", "text": "Tripwise Crew · planning desk"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "mine": {"layout": "account", "access": "TRAVELLER", "basePath": "/my", "home": "my-trips", "menu": "mine", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "My travels", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "inline"}]},
+            {"el": "navLinks", "variant": "list", "menu": "mine", "label": "My travels", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto flex items-center gap-2 border-t border-border px-4 py-4", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links", "align": "start"},
+              {"el": "bell"},
+              {"el": "themeToggle", "variant": "icon"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden bg-background border-b border-border", "children": [
+            {"el": "div", "class": "flex items-center justify-between px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "mine", "side": "left", "theme": true},
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-10 py-6", "children": [
+            {"el": "div", "class": "flex flex-col gap-3 md:flex-row md:items-center md:justify-between", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-xs text-muted-foreground", "text": "Your crew's days, stops and chat for every trip you've joined."}
+              ]},
+              {"el": "smallPrint", "variant": "inline"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "How it works", "page": "how-it-works"}], "notifications": {"roles": "ORGANISER|TRAVELLER", "page": "organiser-inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "Backpack"}],
+      "byRole": {
+        "ORGANISER": [
+          {"label": "Planning desk", "page": "organiser-dashboard", "icon": "Map"},
+          {"label": "My trips", "page": "trips", "icon": "Luggage"},
+          {"label": "Group chats", "page": "chat", "icon": "MessagesSquare"},
+          {"label": "Settings", "page": "organiser-settings", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "Planning desk", "page": "organiser-dashboard", "icon": "Compass"},
+          {"label": "All trips", "page": "trips", "icon": "Globe"},
+          {"label": "Travellers", "page": "travellers", "icon": "Users"}
+        ],
+        "TRAVELLER": [
+          {"label": "My travels", "page": "my-dashboard", "icon": "Plane"},
+          {"label": "My trips", "page": "my-trips", "icon": "Tent"},
+          {"label": "Crew chat", "page": "my-chat", "icon": "MessageCircleMore"},
+          {"label": "Settings", "page": "my-settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Tripwise Crew", "about": "Plan group trips together: itineraries, maps and chat in one place.", "columns": [
+      {"title": "Explore", "links": [
+        {"label": "How it works", "page": "how-it-works"},
+        {"label": "Sign in", "page": "login"},
+        {"label": "Join the crew", "page": "join"}
+      ]}
+    ]},
+    "menus": {
+      "plan": [
+        {"label": "Plan", "items": [
+          {"label": "Planning desk", "page": "organiser-dashboard", "icon": "LayoutGrid"},
+          {"label": "Trips", "page": "trips", "icon": "Luggage"},
+          {"label": "Calendar", "page": "trips-calendar", "icon": "CalendarDays"},
+          {"label": "Suggestions", "page": "suggestions", "icon": "Lightbulb", "badge": {"entity": "Activity", "states": ["SUGGESTED"]}},
+          {"label": "Activities", "page": "activities", "icon": "MapPin"}
+        ]},
+        {"label": "Crew", "items": [
+          {"label": "Invitations", "page": "invitations", "icon": "MailPlus", "badge": {"entity": "Invitation", "states": ["INVITED"]}},
+          {"label": "Travellers", "page": "travellers", "icon": "Contact"},
+          {"label": "Group chats", "page": "chat", "icon": "MessagesSquare"}
+        ]},
+        {"label": "Money", "items": [
+          {"label": "Budget items", "page": "budget-items", "icon": "Wallet"},
+          {"label": "Pre-departure summary", "page": "reports", "icon": "ClipboardCheck"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Notifications", "page": "organiser-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "mine": [
+        {"label": "My travels", "items": [
+          {"label": "Overview", "page": "my-dashboard", "icon": "Plane"},
+          {"label": "My trips", "page": "my-trips", "icon": "Tent"},
+          {"label": "Activities", "page": "my-activities", "icon": "MapPin"},
+          {"label": "Suggest an idea", "page": "my-suggest", "icon": "Lightbulb"},
+          {"label": "Crew chat", "page": "my-chat", "icon": "MessageCircleMore"},
+          {"label": "Invitations", "page": "my-invitations", "icon": "MailOpen", "badge": {"entity": "Invitation", "states": ["INVITED"]}},
+          {"label": "Notifications", "page": "my-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Settings", "page": "my-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Trip": {"name": "Trip", "plural": "Trips", "icon": "Luggage"}, "Traveller": {"name": "Traveller", "plural": "Travellers", "icon": "Contact"}, "Message": {"name": "Message", "plural": "Messages", "icon": "MessageCircle"}, "Invitation": {"name": "Invitation", "plural": "Invitations", "icon": "MailPlus"}, "BudgetItem": {"name": "Budget item", "plural": "Budget items", "icon": "Wallet"}, "TripMember": {"name": "Crew member", "plural": "Crew", "icon": "UsersRound"}, "Activity": {"name": "Activity", "plural": "Activities", "icon": "MapPin"}},
+      "states": {
+        "activityFlow": {"SUGGESTED": {"text": "Suggested", "tone": "warning", "customerText": "Waiting for the organiser", "icon": "Lightbulb"}, "CONFIRMED": {"text": "Confirmed", "tone": "success", "customerText": "In the plan", "icon": "CircleCheck"}, "DECLINED": {
+          "text": "Declined",
+          "tone": "muted",
+          "customerText": "Not this time",
+          "icon": "CircleX"
+        }},
+        "invitationFlow": {"INVITED": {"text": "Invited", "tone": "info", "customerText": "Waiting for you", "icon": "Send"}, "ACCEPTED": {"text": "Accepted", "tone": "success", "customerText": "You're in", "icon": "BadgeCheck"}, "REVOKED": {
+          "text": "Revoked",
+          "tone": "muted",
+          "customerText": "No longer valid",
+          "icon": "Ban"
+        }}
+      },
+      "enums": {"BudgetItem.category": {
+        "FLIGHTS": {"text": "Flights", "icon": "Plane"},
+        "LODGING": {"text": "Lodging", "icon": "BedDouble"},
+        "FOOD": {"text": "Food", "icon": "Utensils"},
+        "ACTIVITIES": {"text": "Activities", "icon": "Ticket"},
+        "TRANSPORT": {"text": "Transport", "icon": "Bus"},
+        "OTHER": {"text": "Other", "icon": "Package"}
+      }},
+      "fields": {"Activity.latitudeMicro": "Latitude (millionths of a degree)", "Activity.longitudeMicro": "Longitude (millionths of a degree)", "Activity.locationName": "Place", "Activity.startTime": "Start time", "Activity.suggestedBy": "Suggested by", "Invitation.respondedAt": "Accepted at", "BudgetItem.amount": "Amount"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Tripwise Crew", "view": [
+        {"el": "section", "class": "bg-muted", "children": [
+          {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-14 md:py-20 grid gap-6 md:gap-8 md:grid-cols-6", "children": [
+            {"el": "article", "class": "@ringCard p-8 md:p-12 md:col-span-4 md:row-span-2 flex flex-col justify-between gap-10", "children": [
+              {"el": "div", "class": "space-y-6", "children": [
+                {"el": "use", "view": "routeLine"},
+                {"el": "p", "class": "@routeNote", "text": "Lisbon to the Algarve, day 1 to day 6"},
+                {"el": "h1", "class": "@bigHeading max-w-2xl", "text": "Ten friends, six days, and one plan everyone can actually see."},
+                {"el": "p", "class": "@softLead max-w-xl", "text": "Tripwise Crew is where the organiser builds the itinerary day by day, the group suggests what to add, and everyone follows the same route on a map."}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center gap-5", "children": [
+                {"el": "a", "class": "@primaryAction", "to": "login", "text": "Sign in to your trips"},
+                {"el": "a", "class": "text-sm text-foreground underline underline-offset-4", "to": "join", "text": "Got an invite by email? Join the crew"}
+              ]}
+            ]},
+            {"el": "article", "class": "@ringCard md:col-span-2 space-y-4", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Day by day"},
+              {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Day 3, Lisbon"},
+              {"el": "ol", "class": "space-y-3 border-l border-dashed border-border pl-4", "children": [
+                {"el": "li", "class": "text-sm text-foreground", "children": [
+                  {"el": "time", "class": "tabular-nums text-muted-foreground mr-2", "text": "09:00"},
+                  "Pastéis in Belém"
+                ]},
+                {"el": "li", "class": "text-sm text-foreground", "children": [
+                  {"el": "time", "class": "tabular-nums text-muted-foreground mr-2", "text": "13:30"},
+                  "Tram 28 up to Alfama"
+                ]},
+                {"el": "li", "class": "text-sm text-foreground", "children": [
+                  {"el": "time", "class": "tabular-nums text-muted-foreground mr-2", "text": "20:00"},
+                  "Fado in the old town"
+                ]}
+              ]}
+            ]},
+            {"el": "article", "class": "@ringCard md:col-span-2 space-y-3", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "The route"},
+              {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Every stop, joined on a map"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Confirmed stops are drawn in day order with a line between them, so you can see how Tuesday's beach leads into Wednesday's hike. Places without coordinates still appear in the list."}
+            ]},
+            {"el": "article", "class": "@ticketStub md:col-span-3 space-y-3", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Invited by email"},
+              {"el": "h2", "class": "text-title font-medium", "text": "Only the people you ask"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The organiser types in each friend's email. They join with that same address, find the invitation waiting, and accept it. Nobody sees a trip they weren't invited to."}
+            ]},
+            {"el": "article", "class": "@ringCard md:col-span-3 space-y-4", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "One chat per trip"},
+              {"el": "blockquote", "class": "text-lede text-foreground", "text": "“Can we fit Sintra in on day 4? I'll take the early train.”"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Theo, in the Lisbon crew chat. Suggestions, train times and who's bringing what all stay with the trip."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-3xl mx-auto px-6 py-20 md:py-28 space-y-6", "children": [
+          {"el": "p", "class": "text-title font-medium text-foreground", "text": "Anyone in the crew can suggest a stop. Only the organiser confirms it, declines it with a reason, or moves it earlier in the day."},
+          {"el": "a", "class": "@ringButton inline-flex", "to": "how-it-works", "text": "See how a trip comes together"}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How it works", "view": [
+        {"el": "section", "class": "max-w-3xl mx-auto px-6 pt-16 pb-10 space-y-5", "children": [
+          {"el": "use", "view": "routeLine"},
+          {"el": "h1", "class": "@bigHeading", "text": "From a rough idea to a day-by-day plan"},
+          {"el": "p", "class": "@softLead", "text": "Five stops, in the order they usually happen. The organiser holds the pen; the crew brings the ideas."}
+        ]},
+        {"el": "section", "class": "bg-muted", "children": [
+          {"el": "ol", "class": "max-w-3xl mx-auto px-6 py-16 space-y-6 border-l border-dashed border-border md:ml-auto md:mr-auto", "children": [
+            {"el": "li", "class": "@dayStop space-y-2", "children": [
+              {"el": "p", "class": "@routeNote", "text": "Stop 1 · Organiser"},
+              {"el": "h2", "class": "text-title font-medium", "text": "Create the trip"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Give it a name and a destination, pick the start and end dates (the end can't come before the start), and add notes and tags like beach, culture or hiking."}
+            ]},
+            {"el": "li", "class": "@dayStop space-y-2", "children": [
+              {"el": "p", "class": "@routeNote", "text": "Stop 2 · Organiser"},
+              {"el": "h2", "class": "text-title font-medium", "text": "Invite friends by email"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Enter each traveller's email address. They join Tripwise Crew with that address, find the invitation waiting and accept it. You can revoke an invitation at any time."}
+            ]},
+            {"el": "li", "class": "@dayStop space-y-2", "children": [
+              {"el": "p", "class": "@routeNote", "text": "Stop 3 · Travellers"},
+              {"el": "h2", "class": "text-title font-medium", "text": "Suggest activities"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Anyone on the trip can suggest a stop: a title, a day within the trip's dates, a place, and if they know them, a start time and coordinates. The organiser gets a notification."}
+            ]},
+            {"el": "li", "class": "@dayStop space-y-2", "children": [
+              {"el": "p", "class": "@routeNote", "text": "Stop 4 · Organiser"},
+              {"el": "h2", "class": "text-title font-medium", "text": "Confirm and order each day"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Confirm a suggestion, decline it with a note, or move a confirmed stop back to suggested. Move stops up or down to set the order within a day. The crew hears about each change."}
+            ]},
+            {"el": "li", "class": "@dayStop space-y-2", "children": [
+              {"el": "p", "class": "@routeNote", "text": "Stop 5 · Everyone"},
+              {"el": "h2", "class": "text-title font-medium", "text": "Follow the map and talk it through"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Each traveller sees the confirmed days as a timeline and on a map, joined by a route line. Each trip has its own group chat."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-7xl mx-auto px-6 md:px-10 py-16 grid gap-8 md:grid-cols-[2fr_1fr] items-start", "children": [
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground", "text": "The organiser also keeps the money straight"},
+            {"el": "p", "class": "text-sm text-muted-foreground max-w-xl", "text": "Costs go in as budget items under flights, lodging, food, activities, transport or other. Each trip shows its total split by category, and a pre-departure summary shows what's confirmed and what's still a suggestion."}
+          ]},
+          {"el": "div", "class": "@pastelPanel space-y-4", "children": [
+            {"el": "p", "class": "text-sm text-foreground", "text": "Been sent an invite?"},
+            {"el": "a", "class": "@primaryAction inline-flex", "to": "join", "text": "Join the crew"},
+            {"el": "p", "class": "text-xs text-muted-foreground", "children": [
+              "Already have an account? ",
+              {"el": "a", "class": "underline underline-offset-4", "to": "login", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "narrow", "class": "min-h-screen flex items-center", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "@ringCard relative w-full max-w-md mx-auto p-8 md:p-10 space-y-6", "children": [
+            {"el": "brand"},
+            {"el": "use", "view": "routeLine"},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "h1", "class": "text-title font-medium text-foreground", "text": "Back to the plan"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Sign in to see your trips, the day-by-day route and the crew chat."}
+            ]},
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "class": "@primaryAction w-full", "action": "submit", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground border-t border-border pt-5", "children": [
+              "Invited to a trip but no account yet? ",
+              {"el": "a", "class": "text-foreground underline underline-offset-4", "to": "join", "text": "Join the crew"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "site", "path": "/join", "title": "Join the crew", "layout": "auth", "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "width": "default", "class": "min-h-screen flex items-center", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "relative w-full max-w-4xl mx-auto grid gap-6 md:grid-cols-[3fr_2fr] items-start", "children": [
+            {"el": "div", "class": "@ringCard p-8 md:p-10 space-y-6", "children": [
+              {"el": "brand"},
+              {"el": "div", "class": "space-y-2", "children": [
+                {"el": "h1", "class": "text-title font-medium text-foreground", "text": "Join the crew"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Use the email address your organiser sent the invitation to."}
+              ]},
+              {"el": "form", "action": {"auth": "register"}, "submit": "Create my account", "onDone": {"to": "my-invitations"}},
+              {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+                "Already joined? ",
+                {"el": "a", "class": "text-foreground underline underline-offset-4", "to": "login", "text": "Sign in"}
+              ]}
+            ]},
+            {"el": "aside", "class": "@ticketStub space-y-4", "children": [
+              {"el": "use", "view": "routeLine"},
+              {"el": "p", "class": "@zoneLabel", "text": "What happens next"},
+              {"el": "ol", "class": "space-y-3 text-sm text-foreground list-decimal pl-5", "children": [
+                {"el": "li", "text": "Your invitation is waiting under Invitations."},
+                {"el": "li", "text": "Accept it and the trip appears in My trips."},
+                {"el": "li", "text": "See the confirmed days and map, suggest stops and chat with the group."}
+              ]},
+              {"el": "p", "class": "text-xs text-muted-foreground", "text": "Signed up with a different address? The invitation won't find you. Ask your organiser to invite that email instead."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "organiser-dashboard", "surface": "plan", "path": "/organiser/dashboard", "title": "Planning desk", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "routeLine"},
+        {"el": "pageHeader", "eyebrow": "Where the crew is heading", "title": "Planning desk", "lead": "Ideas waiting on you, and the trips leaving next."},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Suggestions waiting", "entity": "Activity", "state": ["SUGGESTED"], "to": {"page": "suggestions"}},
+          {"label": "Confirmed stops", "entity": "Activity", "state": ["CONFIRMED"], "to": {"page": "activities"}},
+          {"label": "Invitations not yet accepted", "entity": "Invitation", "state": ["INVITED"], "to": {"page": "invitations"}},
+          {"label": "Trips on the books", "entity": "Trip", "to": {"page": "trips"}}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-7", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Next departures"},
+            {"el": "p", "class": "@zoneLabel mt-1", "text": "Trips starting in the next four months, soonest first."},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "mt-6 space-y-4 border-l border-dashed border-border pl-6",
+              "source": {"entity": "Trip", "sort": "startDate:asc", "range": {"days": 120}, "limit": 6},
+              "as": "t",
+              "empty": [
+                {"el": "emptyState", "icon": "Luggage", "title": "Nothing leaves in the next four months", "text": "Start a trip and invite the crew to begin planning.", "action": {"label": "New trip", "to": "trip-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "to": {"page": "trip-plan", "params": {"id": "$t.id"}}, "class": "@dayStop block hover:bg-muted", "children": [
+                    {"el": "span", "class": "@routeNote block", "text": "Leaves {date:$t.startDate}"},
+                    {"el": "strong", "class": "mt-1 block text-2xl font-medium tracking-tight ds-display", "text": "{$t.destination}"},
+                    {"el": "span", "class": "mt-1 block text-sm text-muted-foreground", "text": "{$t.name} · back {date:$t.endDate}"},
+                    {"el": "span", "class": "mt-3 block text-xs text-muted-foreground", "when": {"$t.tags": {"isNull": false}}, "text": "{$t.tags}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-5 space-y-10", "children": [
+            {"el": "section", "class": "@pastelPanel", "children": [
+              {"el": "h2", "class": "text-lg font-medium text-foreground", "text": "Waiting for your yes or no"},
+              {
+                "el": "each",
+                "class": "mt-4",
+                "source": {"entity": "Activity", "filter": {"state": ["SUGGESTED"]}, "sort": "day:asc", "limit": 6},
+                "as": "a",
+                "live": 30,
+                "empty": [
+                  {"el": "p", "class": "mt-2 text-sm text-muted-foreground", "text": "No ideas waiting. When a traveller suggests something, it lands here."}
+                ],
+                "children": [
+                  {"el": "div", "class": "border-b border-border py-4", "children": [
+                    {"el": "a", "to": {"page": "activity-detail", "params": {"id": "$a.id"}}, "class": "block font-medium text-foreground hover:underline", "text": "{$a.title}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "{$a.trip} · {date:$a.day} · {$a.locationName}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "when": {"$a.suggestedBy": {"isNull": false}}, "text": "From {$a.suggestedBy}"},
+                    {"el": "div", "class": "mt-3 flex gap-2", "children": [
+                      {"el": "button", "class": "@primaryAction", "action": {"transition": "activityFlow.confirm", "record": "$a"}, "text": "Confirm", "pendingText": "Confirming…"},
+                      {"el": "button", "class": "@ringButton", "action": {"transition": "activityFlow.decline", "record": "$a"}, "text": "Decline", "pendingText": "Declining…"}
+                    ]}
+                  ]}
+                ]
+              },
+              {"el": "a", "to": "suggestions", "class": "mt-4 inline-block text-sm text-foreground underline", "text": "All suggestions"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "chart", "type": "donut", "source": {"entity": "BudgetItem", "limit": 100}, "field": "amount", "group": "category", "format": "money", "title": "Budget across all trips, by category"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "trips", "surface": "plan", "path": "/organiser/trips", "title": "Trips", "layout": "wide", "view": [
+        {"el": "use", "view": "routeLine"},
+        {"el": "pageHeader", "eyebrow": "Every trip you're planning", "title": "Trips", "lead": "Open a trip to work on its day-by-day plan and route.", "actions": [{"label": "New trip", "to": "trip-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Trip",
+          "columns": ["name", "destination", "startDate", "endDate", "tags"],
+          "search": true,
+          "sort": "startDate:asc",
+          "rowLink": {"page": "trip-plan"},
+          "empty": "No trips yet. Start one with New trip, then invite your crew."
+        }}
+      ]},
+      {"id": "trip-new", "surface": "plan", "path": "/organiser/trips/new", "title": "New trip", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "trips", "label": "Trips"}, "lead": "Name the trip, pick the dates from the calendar and say where you are going"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Name the trip, pick the dates from the calendar and say where you are going"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Trip",
+              "mode": "create",
+              "fields": ["name", "destination", "startDate", "endDate", "notes", "tags"],
+              "onSuccess": {"page": "trips"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "trip-edit", "surface": "plan", "path": "/organiser/trips/[id]/edit", "title": "Edit trip", "layout": "wide", "load": {"r": {"entity": "Trip", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "trips", "label": "Trips"}, "lead": "Change the dates, destination, notes or tags"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change the dates, destination, notes or tags"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Trip",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["name", "destination", "startDate", "endDate", "notes", "tags"],
+              "onSuccess": {"page": "trips"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "trip-plan", "surface": "plan", "path": "/organiser/trips/[id]", "title": "{$page.trip.name}", "layout": "wide", "load": {"trip": {"entity": "Trip", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "a", "to": "trips", "class": "text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, " All trips"]},
+          {"el": "p", "class": "@routeNote mt-6", "text": "{date:$page.trip.startDate} – {date:$page.trip.endDate}"},
+          {"el": "h1", "class": "@bigHeading mt-2", "text": "{$page.trip.destination}"},
+          {"el": "p", "class": "@softLead mt-2", "text": "{$page.trip.name}"},
+          {"el": "div", "class": "mt-6 flex flex-wrap items-end gap-8", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Confirmed stops"},
+              {"el": "stat", "class": "text-3xl font-medium tabular-nums", "source": {
+                "entity": "Activity",
+                "filter": {"state": ["CONFIRMED"], "where": {"trip": "$page.trip"}}
+              }}
+            ]},
+            {"el": "div", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Ideas waiting"},
+              {"el": "stat", "class": "text-3xl font-medium tabular-nums", "source": {
+                "entity": "Activity",
+                "filter": {"state": ["SUGGESTED"], "where": {"trip": "$page.trip"}}
+              }}
+            ]},
+            {"el": "div", "class": "ml-auto flex flex-wrap gap-2", "children": [
+              {"el": "a", "to": "activity-new", "class": "@primaryAction", "text": "Add an activity"},
+              {"el": "a", "to": {"page": "trip-chat", "params": {"id": "$page.trip.id"}}, "class": "@ringButton", "text": "Trip chat"},
+              {"el": "a", "to": {"page": "trip-budget", "params": {"id": "$page.trip.id"}}, "class": "@ringButton", "text": "Budget"},
+              {"el": "a", "to": {"page": "trip-edit", "params": {"id": "$page.trip.id"}}, "class": "@ringButton", "text": "Edit trip"}
+            ]}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-6", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Day by day"},
+            {"el": "p", "class": "@zoneLabel mt-1", "text": "Move stops up or down to set the order within a day. The map follows this order."},
+            {
+              "el": "each",
+              "class": "mt-8 space-y-10",
+              "source": {"entity": "Activity", "filter": {"where": {"trip": "$page.trip"}}, "sort": "day:asc", "limit": 100},
+              "as": "d",
+              "groupBy": {"day": "day"},
+              "live": 20,
+              "empty": [
+                {"el": "use", "view": "routeLine"},
+                {"el": "emptyState", "icon": "MapPin", "title": "No stops on this trip yet", "text": "Add the first activity, or wait for the crew's ideas to arrive.", "action": {"label": "Add an activity", "to": "activity-new"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "children": [
+                  {"el": "div", "class": "flex items-baseline gap-3", "children": [
+                    {"el": "span", "class": "text-4xl font-medium tabular-nums ds-display", "text": "{day:$d.date}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{weekday:$d.date} · {month:$d.date}"}
+                  ]},
+                  {"el": "each", "tag": "ol", "class": "mt-4 space-y-3 border-l border-dashed border-accent pl-5", "source": "$d.items", "as": "a", "children": [
+                    {"el": "li", "class": "@dayStop", "classIf": [{"when": {"$a.state": "DECLINED"}, "class": "opacity-60"}], "children": [
+                      {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+                        {"el": "div", "children": [
+                          {"el": "a", "to": {"page": "activity-detail", "params": {"id": "$a.id"}}, "class": "font-medium text-foreground hover:underline", "text": "{$a.title}"},
+                          {"el": "p", "class": "text-xs text-muted-foreground", "children": [
+                            {"el": "time", "class": "tabular-nums", "when": {"$a.startTime": {"isNull": false}}, "text": "{time:$a.startTime} · "},
+                            "{$a.locationName}"
+                          ]},
+                          {"el": "p", "class": "text-xs text-muted-foreground", "when": {"$a.latitudeMicro": {"isNull": true}}, "text": "No map pin for this one"},
+                          {"el": "p", "class": "text-xs text-muted-foreground", "when": {"$a.suggestedBy": {"isNull": false}}, "text": "Suggested by {$a.suggestedBy}"}
+                        ]},
+                        {"el": "div", "children": [{"el": "status", "value": "$a.state", "size": "sm"}]}
+                      ]},
+                      {"el": "div", "class": "mt-3 flex flex-wrap gap-2", "children": [
+                        {"el": "button", "class": "@primaryAction", "action": {"transition": "activityFlow.confirm", "record": "$a"}, "text": "Confirm"},
+                        {"el": "button", "class": "@ringButton", "action": {"transition": "activityFlow.decline", "record": "$a"}, "text": "Decline"},
+                        {"el": "button", "class": "@ringButton", "action": {"transition": "activityFlow.reopen", "record": "$a"}, "text": "Back to suggested"},
+                        {"el": "button", "class": "@ringButton", "label": "Move up", "action": {"procedure": "moveUp", "record": "$a"}, "children": [{"el": "icon", "icon": "ArrowUp"}]},
+                        {"el": "button", "class": "@ringButton", "label": "Move down", "action": {"procedure": "moveDown", "record": "$a"}, "children": [{"el": "icon", "icon": "ArrowDown"}]}
+                      ]}
+                    ]}
+                  ]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-6", "children": [
+            {"el": "div", "class": "lg:sticky lg:top-6", "children": [
+              {"el": "h2", "class": "text-title font-medium text-foreground", "text": "The route"},
+              {"el": "p", "class": "@zoneLabel mt-1", "text": "Stops with a pin, joined day by day in the order above."},
+              {"el": "map", "class": "mt-6", "source": {"entity": "Activity", "filter": {"where": {"trip": "$page.trip"}}, "sort": "day:asc", "limit": 100}, "as": "a", "lat": "latitudeMicro", "lng": "longitudeMicro", "route": true, "title": "{$a.title}", "subtitle": "{date:$a.day} · {$a.locationName}", "to": {
+                "page": "activity-detail",
+                "params": {"id": "$a.id"}
+              }}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "trips-calendar", "surface": "plan", "path": "/organiser/calendar", "title": "Trips calendar", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "The season at a glance", "title": "Trips calendar"},
+        {"el": "calendar", "variant": "grid", "months": 2, "source": {"entity": "Trip", "sort": "startDate:asc", "limit": 100}, "date": "startDate"},
+        {"el": "h2", "class": "text-title font-medium mt-10 mb-4", "text": "Departures in order"},
+        {
+          "el": "each",
+          "source": {"entity": "Trip", "sort": "startDate:asc", "limit": 50},
+          "as": "t",
+          "class": "grid gap-4 md:grid-cols-2",
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarDays", "title": "No trips on the calendar", "text": "Create a trip and it will appear here on its dates.", "action": {"label": "New trip", "to": "trip-new"}}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "trip-plan", "params": {"id": "$t.id"}}, "class": "@ringCard block hover:bg-muted", "children": [
+              {"el": "span", "class": "@zoneLabel block", "text": "{date:$t.startDate} – {date:$t.endDate}"},
+              {"el": "strong", "class": "text-title font-medium block", "text": "{$t.destination}"},
+              {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$t.name}"},
+              {"el": "span", "when": {"$t.tags": {"isNull": false}}, "class": "@roundChip inline-block mt-3", "text": "{$t.tags}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "suggestions", "surface": "plan", "path": "/organiser/suggestions", "title": "Suggestions", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Ideas from the crew waiting for your decision", "actions": [{"label": "New activity", "to": "activity-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Activity",
+          "titleField": "title",
+          "fields": ["trip", "day", "locationName"],
+          "rowLink": {"page": "activity-detail"},
+          "sort": "day:desc"
+        }}
+      ]},
+      {"id": "activities", "surface": "plan", "path": "/organiser/activities", "title": "Activities", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every stop and plan across your trips with its status", "actions": [{"label": "New activity", "to": "activity-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Activity",
+          "titleField": "title",
+          "fields": ["trip", "day", "locationName"],
+          "rowLink": {"page": "activity-detail"},
+          "sort": "day:desc"
+        }}
+      ]},
+      {"id": "activity-new", "surface": "plan", "path": "/organiser/activities/new", "title": "Add an activity", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "suggestions", "label": "Suggestions"}, "lead": "Add a stop to a trip's day"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a stop to a trip's day"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Activity",
+              "mode": "create",
+              "fields": ["trip", "title", "day", "startTime", "locationName", "latitudeMicro", "longitudeMicro", "details"],
+              "onSuccess": {"page": "suggestions"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "activity-detail", "surface": "plan", "path": "/organiser/activities/[id]", "title": "Activity", "layout": "wide", "load": {"r": {"entity": "Activity", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "class": "mb-8 rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "suggestions", "label": "Suggestions"}, "title": "{$page.r.title}", "lead": "One stop: when, where and who suggested it", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "activityFlow"}}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "attachments", "record": "$page.r"},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "activityFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "trip-chat", "surface": "plan", "path": "/organiser/trips/[id]/chat", "title": "Chat · {$page.trip.name}", "layout": "wide", "load": {"trip": {"entity": "Trip", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "trip-plan", "params": {"id": "$page.trip.id"}}, "label": "Back to the plan"},
+          "eyebrow": "{$page.trip.destination}",
+          "title": "{$page.trip.name} crew chat",
+          "lead": "{date:$page.trip.startDate} – {date:$page.trip.endDate}. Everyone on the trip sees what you post here."
+        },
+        {"el": "div", "class": "grid gap-6", "children": [
+          {"el": "each", "tag": "ul", "class": "grid gap-3", "as": "m", "source": {"entity": "Message", "filter": {"where": {"trip": "$page.trip.id"}}, "sort": "sentAt:asc", "limit": 100}, "live": 10, "empty": [{"el": "p", "class": "@softLead", "text": "No messages yet. Say hello to the crew."}], "children": [
+            {"el": "li", "class": "@ringCard", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "{$m.senderName} · {datetime:$m.sentAt}"},
+              {"el": "p", "class": "text-foreground", "text": "{$m.body}"}
+            ]}
+          ]},
+          {"el": "form", "action": {"procedure": "postMessage"}, "initial": {"trip": "$page.trip.id"}, "fields": [{"name": "body", "label": "Message", "type": "textarea", "rows": 3}], "submit": "Post to the crew"}
+        ]}
+      ]},
+      {"id": "chat", "surface": "plan", "path": "/organiser/chat", "title": "Group chats", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Group chats", "lead": "One conversation per trip. Pick a trip to read and reply."},
+        {"el": "each", "tag": "ul", "class": "grid gap-4 md:grid-cols-2", "source": {"entity": "Trip", "sort": "startDate:desc", "limit": 100}, "as": "t", "empty": [{"el": "p", "class": "@softLead", "text": "No trips yet."}], "children": [
+          {"el": "li", "children": [
+            {"el": "a", "to": {"page": "trip-chat", "params": {"id": "$t.id"}}, "class": "@ringCard flex flex-col gap-1 hover:bg-muted", "children": [
+              {"el": "span", "class": "@zoneLabel", "text": "{date:$t.startDate} – {date:$t.endDate}"},
+              {"el": "span", "class": "text-xl font-medium text-foreground", "text": "{$t.name}"},
+              {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$t.destination}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "invitations", "surface": "plan", "path": "/organiser/invitations", "title": "Invitations", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who you have invited and who has accepted", "actions": [{"label": "New invitation", "to": "invitation-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Invitation",
+          "titleField": "email",
+          "fields": ["trip", "invitedAt", "respondedAt"],
+          "sort": "invitedAt:desc"
+        }}
+      ]},
+      {"id": "invitation-new", "surface": "plan", "path": "/organiser/invitations/new", "title": "Invite travellers", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "invitations", "label": "All invitations"}, "title": "Invite a traveller", "lead": "Choose the trip, then type the email your friend will sign up with."},
+        {"el": "form", "action": {"procedure": "inviteTraveller"}, "onDone": {"to": "invitations"}, "children": [
+          {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+            {"el": "div", "class": "md:col-span-2 flex flex-col gap-6", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Which trip"},
+              {"el": "choice", "name": "trip", "as": "t", "source": {"entity": "Trip", "sort": "startDate:asc", "limit": 50}, "option": {
+                "class": "@ringCard aria-checked:bg-foreground aria-checked:text-background",
+                "children": [
+                  {"el": "strong", "class": "text-title", "text": "{$t.destination}"},
+                  {"el": "p", "class": "text-sm", "text": "{$t.name} · {date:$t.startDate} – {date:$t.endDate}"}
+                ]
+              }},
+              {"el": "field", "name": "email", "label": "Traveller email", "hint": "They join by registering with this exact address."},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@primaryAction self-start", "text": "Send invitation", "pendingText": "Sending…"}
+            ]},
+            {"el": "aside", "class": "@pastelPanel flex flex-col gap-4", "children": [
+              {"el": "p", "class": "@routeNote", "text": "What happens next"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "The traveller is notified and sees the invitation once they sign in. When they accept, they join the trip's plan and chat."},
+              {"el": "p", "class": "@zoneLabel", "text": "Already invited to this trip"},
+              {
+                "el": "each",
+                "source": {"entity": "Invitation", "filter": {"where": {"trip": "$form.trip"}}, "sort": "invitedAt:desc", "limit": 30},
+                "as": "i",
+                "tag": "div",
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "span", "class": "text-sm", "text": "{$i.email}"},
+                    {"el": "div", "children": [{"el": "status", "value": "$i.state", "size": "sm"}]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Pick a trip to see who's invited; nobody yet means you're the first to ask."}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "trip-budget", "surface": "plan", "path": "/organiser/trips/[id]/budget", "title": "Budget · {$page.trip.name}", "layout": "wide", "load": {"trip": {"entity": "Trip", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "a", "to": {"page": "trip-plan", "params": {"id": "$page.trip.id"}}, "class": "text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, " Back to the plan"]},
+          {"el": "p", "class": "@routeNote mt-6", "text": "{$page.trip.destination} · {date:$page.trip.startDate} – {date:$page.trip.endDate}"},
+          {"el": "h1", "class": "@bigHeading mt-2", "text": "What {$page.trip.name} costs"},
+          {"el": "div", "class": "mt-6 flex flex-wrap items-end gap-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "Planned total"},
+              {"el": "stat", "class": "text-4xl font-medium tabular-nums", "source": {"entity": "BudgetItem", "filter": {"where": {"trip": "$page.trip"}}}, "metric": "sum.amount"}
+            ]},
+            {"el": "a", "to": "budget-item-new", "class": "@primaryAction ml-auto", "text": "Add a cost"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-7", "children": [
+            {"el": "h2", "class": "text-title font-medium text-foreground", "text": "Every cost"},
+            {
+              "el": "dataTable",
+              "class": "mt-6",
+              "source": {"entity": "BudgetItem", "filter": {"where": {"trip": "$page.trip"}}, "sort": "amount:desc", "limit": 100},
+              "as": "b",
+              "columns": [
+                {"label": "Category", "value": "{$b.category}"},
+                {"label": "Description", "value": "{$b.description}"},
+                {"label": "Amount", "value": "{money:$b.amount}", "align": "end"}
+              ],
+              "to": {"page": "budget-item-edit", "params": {"id": "$b.id"}},
+              "empty": "No costs yet. Add flights or lodging first, they set the shape of the budget.",
+              "caption": "Budget items"
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-5", "children": [
+            {
+              "el": "chart",
+              "type": "donut",
+              "source": {"entity": "BudgetItem", "filter": {"where": {"trip": "$page.trip"}}, "limit": 100},
+              "field": "amount",
+              "group": "category",
+              "format": "money",
+              "title": "Split by category"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "budget-items", "surface": "plan", "path": "/organiser/budget", "title": "Budget items", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every planned cost across your trips", "actions": [{"label": "New budget item", "to": "budget-item-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "BudgetItem",
+          "titleField": "description",
+          "fields": ["trip", "category", "amount"],
+          "rowLink": {"page": "trip-budget"}
+        }}
+      ]},
+      {"id": "budget-item-new", "surface": "plan", "path": "/organiser/budget/new", "title": "Add a cost", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "budget-items", "label": "Budget items"}, "lead": "Record a planned cost for a trip"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Record a planned cost for a trip"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "BudgetItem",
+              "mode": "create",
+              "fields": ["trip", "category", "description", "amount"],
+              "onSuccess": {"page": "budget-items"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "budget-item-edit", "surface": "plan", "path": "/organiser/budget/[id]/edit", "title": "Edit cost", "layout": "wide", "load": {"r": {"entity": "BudgetItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "budget-items", "label": "Budget items"}, "lead": "Correct the category, description or amount"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Correct the category, description or amount"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "BudgetItem",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["trip", "category", "description", "amount"],
+              "onSuccess": {"page": "budget-items"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "crew", "surface": "plan", "path": "/organiser/crew", "title": "Crew", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Travellers who have joined each trip"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "TripMember",
+          "titleField": "traveller",
+          "fields": ["trip", "joinedAt"],
+          "sort": "joinedAt:desc"
+        }}
+      ]},
+      {"id": "travellers", "surface": "plan", "path": "/organiser/travellers", "title": "Travellers", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone registered to travel with you"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Traveller",
+          "titleField": "fullName",
+          "fields": ["email"]
+        }}
+      ]},
+      {"id": "reports", "surface": "plan", "path": "/organiser/reports", "title": "Pre-departure summary", "roles": "ORGANISER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Before anyone packs", "title": "Pre-departure summary", "lead": "For each trip leaving in the next three months: what is settled, what is still an idea, and where the money goes."},
+        {"el": "figures", "variant": "ruled", "class": "mt-6", "items": [
+          {"label": "Confirmed stops", "entity": "Activity", "state": ["CONFIRMED"]},
+          {"label": "Still suggested", "entity": "Activity", "state": ["SUGGESTED"], "to": {"page": "suggestions"}},
+          {"label": "Budget planned", "entity": "BudgetItem", "metric": "sum.amount", "format": "money"}
+        ]},
+        {
+          "el": "each",
+          "class": "mt-12 space-y-12",
+          "source": {"entity": "Trip", "sort": "startDate:asc", "range": {"days": 90}, "limit": 12},
+          "as": "t",
+          "empty": [
+            {"el": "use", "view": "routeLine"},
+            {"el": "emptyState", "icon": "ClipboardCheck", "title": "No trips leave in the next three months", "text": "Once a trip is on the books, its summary appears here.", "action": {"label": "See all trips", "to": "trips"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "article", "class": "grid gap-8 border-t border-border pt-8 lg:grid-cols-12", "children": [
+              {"el": "div", "class": "lg:col-span-7", "children": [
+                {"el": "p", "class": "@routeNote", "text": "Leaves {date:$t.startDate}"},
+                {"el": "a", "to": {"page": "trip-plan", "params": {"id": "$t.id"}}, "class": "mt-1 block text-3xl font-medium tracking-tight ds-display text-foreground hover:underline", "text": "{$t.destination}"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$t.name} · back {date:$t.endDate}"},
+                {"el": "div", "class": "mt-6 grid grid-cols-2 gap-4 max-w-sm", "children": [
+                  {"el": "div", "class": "@figureLine", "children": [
+                    {"el": "p", "class": "@zoneLabel", "text": "Confirmed"},
+                    {"el": "stat", "class": "text-3xl font-medium tabular-nums", "source": {
+                      "entity": "Activity",
+                      "filter": {"state": ["CONFIRMED"], "where": {"trip": "$t"}}
+                    }}
+                  ]},
+                  {"el": "div", "class": "@figureLine", "children": [
+                    {"el": "p", "class": "@zoneLabel", "text": "Still suggested"},
+                    {"el": "stat", "class": "text-3xl font-medium tabular-nums", "source": {
+                      "entity": "Activity",
+                      "filter": {"state": ["SUGGESTED"], "where": {"trip": "$t"}}
+                    }}
+                  ]}
+                ]},
+                {"el": "a", "to": {"page": "trip-budget", "params": {"id": "$t.id"}}, "class": "mt-6 inline-block text-sm text-foreground underline", "text": "Open the budget"}
+              ]},
+              {"el": "div", "class": "lg:col-span-5", "children": [
+                {"el": "chart", "type": "donut", "variant": "bare", "source": {"entity": "BudgetItem", "filter": {"where": {"trip": "$t"}}, "limit": 100}, "field": "amount", "group": "category", "format": "money", "title": "Budget by category"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "organiser-inbox", "surface": "plan", "path": "/organiser/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "organiser-settings", "surface": "plan", "path": "/organiser/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your account on Tripwise Crew."},
+        {"el": "div", "class": "@ringCard", "children": [
+          {"el": "facts", "items": [
+            {"label": "Name", "value": "{$user.fullName}", "icon": "User"},
+            {"label": "Email", "value": "{$user.email}", "icon": "Mail"}
+          ]}
+        ]},
+        {"el": "div", "class": "@ruledRow mt-6", "children": [
+          {"el": "span", "text": "Appearance"},
+          {"el": "themeToggle", "variant": "segmented"}
+        ]},
+        {"el": "div", "class": "@ruledRow", "children": [
+          {"el": "span", "text": "Notifications"},
+          {"el": "a", "to": "organiser-inbox", "class": "@ringButton", "text": "Open notifications"}
+        ]}
+      ]},
+      {"id": "my-dashboard", "surface": "mine", "path": "/my/dashboard", "title": "My travels", "roles": "TRAVELLER", "layout": "wide", "view": [
+        {"el": "use", "view": "routeLine"},
+        {"el": "pageHeader", "eyebrow": "Where the crew is heading", "title": "My travels", "lead": "What's confirmed, what's waiting on you, and what the group is saying."},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Trips you've joined", "entity": "Trip", "to": "my-trips"},
+          {"label": "Stops confirmed", "entity": "Activity", "state": ["CONFIRMED"], "to": "my-activities"},
+          {"label": "Ideas with the organiser", "entity": "Activity", "state": ["SUGGESTED"], "to": "my-activities"},
+          {"label": "Invitations waiting", "entity": "Invitation", "state": ["INVITED"], "to": "my-invitations"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-7", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Trip", "sort": "startDate:asc", "limit": 1},
+              "as": "t",
+              "children": [
+                {"el": "a", "to": {"page": "my-trip", "params": {"id": "$t.id"}}, "class": "@pastelPanel block hover:border-foreground", "children": [
+                  {"el": "span", "class": "@routeNote block", "text": "Next departure · {relative:$t.startDate}"},
+                  {"el": "span", "class": "@bigHeading block mt-2", "text": "{$t.destination}"},
+                  {"el": "span", "class": "block mt-2 text-sm text-muted-foreground tabular-nums", "text": "{$t.name} · {date:$t.startDate} – {date:$t.endDate}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Tent", "title": "No trips yet", "text": "Once you accept an organiser's invitation, the trip shows up here.", "action": {"label": "See invitations", "to": "my-invitations"}, "variant": "dashed"}
+              ]
+            },
+            {"el": "h2", "class": "mt-10 text-title font-medium", "text": "Confirmed this week"},
+            {
+              "el": "each",
+              "tag": "ol",
+              "class": "mt-4 space-y-3 border-l border-dashed border-border pl-6",
+              "source": {"entity": "Activity", "filter": {"state": ["CONFIRMED"]}, "range": {"days": 7}, "sort": "day:asc", "limit": 12},
+              "as": "a",
+              "children": [
+                {"el": "li", "class": "@dayStop", "children": [
+                  {"el": "p", "class": "@zoneLabel tabular-nums", "text": "{weekday:$a.day} {day:$a.day} · {$a.trip}"},
+                  {"el": "p", "class": "mt-1 font-medium", "text": "{$a.title}"},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$a.locationName}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing confirmed for the next seven days. Have a look at the full plan or suggest an idea."}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-5 space-y-10", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Waiting for you"},
+              {
+                "el": "each",
+                "class": "mt-4 space-y-3",
+                "source": {"entity": "Invitation", "filter": {"state": ["INVITED"]}, "sort": "invitedAt:desc", "limit": 5},
+                "as": "i",
+                "live": 30,
+                "children": [
+                  {"el": "div", "class": "@ticketStub flex items-center justify-between gap-4", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$i.trip}"},
+                      {"el": "p", "class": "@zoneLabel", "text": "Invited {relative:$i.invitedAt}"}
+                    ]},
+                    {"el": "button", "class": "@primaryAction", "action": {"transition": "invitationFlow.accept", "record": "$i"}, "text": "Accept", "pendingText": "Joining…"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No invitations waiting. You're up to date."}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "text-title font-medium", "text": "Latest in the chat"},
+                {"el": "a", "class": "text-sm text-muted-foreground hover:text-foreground", "to": "my-chat", "text": "Open crew chat"}
+              ]},
+              {
+                "el": "each",
+                "class": "mt-4",
+                "source": {"entity": "Message", "sort": "sentAt:desc", "limit": 4},
+                "as": "m",
+                "live": 20,
+                "children": [
+                  {"el": "div", "class": "@ruledRow items-start gap-4", "children": [
+                    {"el": "div", "class": "min-w-0", "children": [
+                      {"el": "p", "class": "@zoneLabel", "text": "{$m.senderName} · {$m.trip}"},
+                      {"el": "p", "class": "mt-1 text-sm line-clamp-2", "text": "{$m.body}"}
+                    ]},
+                    {"el": "time", "class": "@zoneLabel shrink-0 tabular-nums", "text": "{relative:$m.sentAt}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "The chat is quiet. Say hello to the crew in Crew chat."}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-trips", "surface": "mine", "path": "/my/trips", "title": "My trips", "roles": "TRAVELLER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Every trip you've joined", "title": "My trips", "lead": "Open a trip to follow its days on the map and add your ideas."},
+        {
+          "el": "each",
+          "class": "mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "Trip", "sort": "startDate:asc", "limit": 50},
+          "as": "t",
+          "children": [
+            {"el": "a", "to": {"page": "my-trip", "params": {"id": "$t.id"}}, "class": "@ringCard flex flex-col gap-3 hover:border-foreground", "children": [
+              {"el": "span", "class": "@routeNote", "text": "{$t.name}"},
+              {"el": "span", "class": "ds-display text-title", "text": "{$t.destination}"},
+              {"el": "span", "class": "text-sm text-muted-foreground tabular-nums", "text": "{date:$t.startDate} – {date:$t.endDate}"},
+              {"el": "span", "class": "@roundChip self-start", "when": {"$t.tags": {"isNull": false}}, "text": "{$t.tags}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "div", "class": "md:col-span-2 lg:col-span-3", "children": [
+              {"el": "use", "view": "routeLine"},
+              {"el": "emptyState", "icon": "Tent", "title": "You haven't joined a trip yet", "text": "When an organiser invites your email, accept the invitation and the trip appears here.", "action": {"label": "Check invitations", "to": "my-invitations"}, "variant": "dashed"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-trip", "surface": "mine", "path": "/my/trips/[id]", "title": "{$page.trip.name}", "roles": "TRAVELLER", "layout": "wide", "load": {"trip": {"entity": "Trip", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "children": [
+          {"el": "a", "class": "text-sm opacity-80 hover:opacity-100", "to": "my-trips", "text": "← My trips"},
+          {"el": "p", "class": "@routeNote mt-6", "text": "{$page.trip.name}"},
+          {"el": "h1", "class": "ds-display text-display mt-2", "text": "{$page.trip.destination}"},
+          {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-x-8 gap-y-3 text-sm tabular-nums", "children": [
+            {"el": "span", "text": "{date:$page.trip.startDate} – {date:$page.trip.endDate}"},
+            {"el": "span", "class": "flex items-center gap-2", "children": [
+              {"el": "stat", "source": {
+                "entity": "Activity",
+                "filter": {"state": ["CONFIRMED"], "where": {"trip": "$page.trip.id"}}
+              }},
+              " stops confirmed"
+            ]},
+            {"el": "a", "class": "underline underline-offset-4", "to": {"page": "my-trip-chat", "params": {"id": "$page.trip.id"}}, "text": "Trip chat"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-5", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Day by day"},
+            {
+              "el": "each",
+              "class": "mt-6 space-y-8",
+              "source": {"entity": "Activity", "filter": {"state": ["CONFIRMED"], "where": {"trip": "$page.trip.id"}}, "sort": "day:asc", "limit": 100},
+              "groupBy": {"day": "day"},
+              "as": "d",
+              "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "flex items-baseline gap-3", "children": [
+                    {"el": "span", "class": "ds-display text-title tabular-nums", "text": "{day:$d.date}"},
+                    {"el": "span", "class": "@zoneLabel", "text": "{weekday:$d.date} {month:$d.date}"}
+                  ]},
+                  {"el": "each", "tag": "ol", "class": "mt-3 space-y-3 border-l border-dashed border-accent pl-6", "source": "$d.items", "as": "a", "children": [
+                    {"el": "li", "class": "@dayStop", "children": [
+                      {"el": "p", "class": "@zoneLabel tabular-nums", "when": {"$a.startTime": {"isNull": false}}, "text": "{time:$a.startTime}"},
+                      {"el": "p", "class": "font-medium", "text": "{$a.title}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$a.locationName}"}
+                    ]}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "use", "view": "routeLine"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "No stops confirmed yet. Suggest an idea below and the organiser will slot it into a day."}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "lg:col-span-7", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "The route"},
+            {"el": "p", "class": "@zoneLabel mt-1", "text": "Stops are joined in day and order. Places without coordinates stay on the list only."},
+            {
+              "el": "map",
+              "class": "mt-4",
+              "source": {"entity": "Activity", "filter": {"state": ["CONFIRMED"], "where": {"trip": "$page.trip.id"}}, "sort": "day:asc", "limit": 100},
+              "as": "a",
+              "lat": "latitudeMicro",
+              "lng": "longitudeMicro",
+              "route": true,
+              "title": "{$a.title}",
+              "subtitle": "{$a.locationName}"
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "mt-16 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 @ringCard", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Suggest a stop"},
+            {
+              "el": "form",
+              "class": "mt-6",
+              "action": {"procedure": "suggestActivity"},
+              "initial": {"trip": "$page.trip.id"},
+              "fields": [
+                "title",
+                "day",
+                "startTime",
+                "locationName",
+                "latitudeMicro",
+                "longitudeMicro",
+                {"name": "details", "wide": true}
+              ],
+              "columns": 2,
+              "submit": "Send to the organiser"
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 @pastelPanel", "children": [
+            {"el": "h3", "class": "font-medium", "text": "What happens next"},
+            {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "text": "Your idea goes to the organiser as a suggestion. Once they confirm it, it joins the day you picked and appears on the route."},
+            {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "text": "The day has to fall between {date:$page.trip.startDate} and {date:$page.trip.endDate}. Coordinates are optional; without them the stop is listed but not drawn on the map."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-activities", "surface": "mine", "path": "/my/activities", "title": "Activities", "roles": "TRAVELLER", "layout": "wide", "view": [
+        {"el": "use", "view": "routeLine"},
+        {"el": "pageHeader", "eyebrow": "Every stop on your trips", "title": "Activities", "lead": "What's in the plan, and what's still waiting for the organiser.", "actions": [{"label": "Suggest an idea", "to": "my-suggest", "icon": "Lightbulb"}]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "plan", "label": "In the plan", "count": {"entity": "Activity", "filter": {"state": ["CONFIRMED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Activity", "filter": {"state": ["CONFIRMED"]}, "sort": "day:asc", "limit": 100},
+              "as": "a",
+              "columns": [
+                {"label": "Activity", "value": "{$a.title}"},
+                {"label": "Trip", "value": "{$a.trip}"},
+                {"label": "Day", "value": "{weekday:$a.day} {date:$a.day}"},
+                {"label": "Place", "value": "{$a.locationName}", "hide": "sm"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "my-trip", "params": {"id": "$a.trip"}},
+              "empty": "Nothing confirmed yet. Suggest an idea and the organiser will add it to a day."
+            }
+          ]},
+          {"id": "waiting", "label": "Waiting", "count": {"entity": "Activity", "filter": {"state": ["SUGGESTED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Activity", "filter": {"state": ["SUGGESTED"]}, "sort": "day:asc", "limit": 100},
+              "as": "a",
+              "columns": [
+                {"label": "Activity", "value": "{$a.title}"},
+                {"label": "Trip", "value": "{$a.trip}"},
+                {"label": "Day", "value": "{date:$a.day}"},
+                {"label": "Suggested by", "value": "{$a.suggestedBy}", "hide": "sm"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "empty": "No ideas waiting. Got one? Suggest it from the Suggest an idea page."
+            }
+          ]},
+          {"id": "declined", "label": "Not this time", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Activity", "filter": {"state": ["DECLINED"]}, "sort": "day:desc", "limit": 100},
+              "as": "a",
+              "columns": [
+                {"label": "Activity", "value": "{$a.title}"},
+                {"label": "Trip", "value": "{$a.trip}"},
+                {"label": "Day", "value": "{date:$a.day}"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "empty": "No ideas have been turned down."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-suggest", "surface": "mine", "path": "/my/suggest", "title": "Suggest an activity", "roles": "TRAVELLER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "An idea for the crew", "title": "Suggest an activity", "lead": "Add a stop you'd like on the plan. The organiser decides where it fits."},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-3", "children": [
+          {"el": "div", "class": "md:col-span-2 @ringCard", "children": [
+            {"el": "form", "action": {"procedure": "suggestActivity"}, "onDone": {"to": "my-activities"}, "children": [
+              {"el": "p", "class": "@zoneLabel mb-2", "text": "Which trip?"},
+              {"el": "choice", "name": "trip", "as": "t", "source": {"entity": "Trip", "sort": "startDate:asc", "limit": 50}, "option": {
+                "class": "@fieldBox aria-checked:bg-foreground aria-checked:text-background mb-2 block",
+                "children": ["{$t.destination} · {date:$t.startDate} – {date:$t.endDate}"]
+              }},
+              {"el": "field", "name": "title", "label": "What is it?", "placeholder": "Sunset kayak at the harbour"},
+              {"el": "field", "name": "day", "label": "Day", "hint": "Must fall within the trip's dates."},
+              {"el": "field", "name": "startTime", "label": "Start time"},
+              {"el": "field", "name": "locationName", "label": "Place"},
+              {"el": "field", "name": "latitudeMicro", "label": "Latitude (millionths of a degree)", "hint": "Optional. 41.3851 becomes 41385100."},
+              {"el": "field", "name": "longitudeMicro", "label": "Longitude (millionths of a degree)", "hint": "Optional. Without coordinates it is listed but not drawn on the map."},
+              {"el": "field", "name": "details", "label": "Why it's worth it", "rows": 4},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@primaryAction mt-4", "text": "Send the suggestion", "pendingText": "Sending…"}
+            ]}
+          ]},
+          {"el": "aside", "class": "@pastelPanel h-fit", "children": [
+            {"el": "p", "class": "@routeNote", "text": "What happens next"},
+            {"el": "p", "class": "mt-3 text-sm text-foreground", "text": "Your idea arrives as Suggested and the organiser is notified. They can confirm it into the day's plan or decline it with a note."},
+            {"el": "p", "class": "mt-3 text-sm text-muted-foreground", "text": "You need a trip, a title, a day and a place. Everything else is optional."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-chat", "surface": "mine", "path": "/my/chat", "title": "Group chat", "roles": "TRAVELLER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Crew chat", "title": "Group chat", "lead": "One conversation for every trip you've joined."},
+        {"el": "each", "as": "t", "class": "grid gap-6 md:grid-cols-2", "source": {"entity": "Trip", "sort": "startDate:asc", "limit": 50}, "empty": [{"el": "p", "class": "@softLead", "text": "No trips yet."}], "children": [
+          {"el": "section", "class": "@ringCard space-y-4", "children": [
+            {"el": "h2", "class": "text-xl font-medium", "text": "{$t.name}"},
+            {"el": "each", "tag": "ul", "as": "m", "class": "space-y-3", "source": {"entity": "Message", "filter": {"where": {"trip": "$t.id"}}, "sort": "sentAt:desc", "limit": 20}, "empty": [{"el": "p", "class": "@zoneLabel", "text": "No messages yet."}], "children": [
+              {"el": "li", "class": "@fieldBox", "children": [
+                {"el": "p", "class": "@zoneLabel", "text": "{$m.senderName} · {datetime:$m.sentAt}"},
+                {"el": "p", "text": "{$m.body}"}
+              ]}
+            ]},
+            {"el": "form", "action": {"procedure": "postMessage"}, "initial": {"trip": "$t.id"}, "fields": ["body"], "submit": "Send"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-trip-chat", "surface": "mine", "path": "/my/trips/[id]/chat", "title": "Chat · {$page.trip.name}", "roles": "TRAVELLER", "layout": "wide", "load": {"trip": {"entity": "Trip", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "my-trip", "params": {"id": "$page.trip.id"}}, "label": "Back to the trip"},
+          "eyebrow": "{$page.trip.destination}",
+          "title": "{$page.trip.name} crew chat"
+        },
+        {"el": "div", "class": "@ringCard flex flex-col gap-4", "children": [
+          {"el": "each", "as": "m", "live": 10, "scroll": "end", "class": "flex max-h-[28rem] flex-col gap-3 overflow-y-auto", "source": {"entity": "Message", "filter": {"where": {"trip": "$page.trip.id"}}, "sort": "sentAt:asc", "limit": 100}, "empty": [{"el": "p", "class": "@softLead", "text": "No messages yet. Say hello to the crew."}], "children": [
+            {"el": "div", "class": "@fieldBox", "children": [
+              {"el": "p", "class": "@zoneLabel", "text": "{$m.senderName} · {datetime:$m.sentAt}"},
+              {"el": "p", "text": "{$m.body}"}
+            ]}
+          ]},
+          {"el": "form", "action": {"procedure": "postMessage"}, "initial": {"trip": "$page.trip.id"}, "fields": ["body"], "submit": "Send"}
+        ]}
+      ]},
+      {"id": "my-invitations", "surface": "mine", "path": "/my/invitations", "title": "Invitations", "roles": "TRAVELLER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Who's asked you along", "title": "Invitations", "lead": "Accept one to see the trip's plan, map and chat."},
+        {
+          "el": "each",
+          "source": {"entity": "Invitation", "sort": "invitedAt:desc", "limit": 50},
+          "as": "i",
+          "live": 30,
+          "tag": "div",
+          "class": "grid gap-4 md:grid-cols-2",
+          "empty": [
+            {"el": "emptyState", "icon": "MailOpen", "title": "No invitations yet", "text": "When an organiser invites your email address to a trip, it appears here.", "action": {"label": "See my trips", "to": "my-trips"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "article", "class": "@ticketStub flex flex-col gap-3", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-3", "children": [
+                {"el": "h2", "class": "text-title font-medium", "text": "{$i.trip}"},
+                {"el": "div", "children": [{"el": "status", "value": "$i.state", "audience": "customer"}]}
+              ]},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Invited {date:$i.invitedAt} · sent to {$i.email}"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$i.respondedAt": {"isNull": false}}, "text": "Accepted {date:$i.respondedAt}"},
+              {"el": "button", "class": "@primaryAction self-start", "action": {"transition": "invitationFlow.accept", "record": "$i"}, "text": "Accept invitation", "pendingText": "Joining…"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-inbox", "surface": "mine", "path": "/my/notifications", "title": "Notifications", "roles": "TRAVELLER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-settings", "surface": "mine", "path": "/my/settings", "title": "Settings", "roles": "TRAVELLER", "layout": "narrow", "load": {"me": {"principal": "Traveller"}}, "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "The name your crew sees in chat and on suggestions."},
+        {"el": "block", "block": {
+          "type": "record",
+          "record": "me",
+          "header": {"title": "fullName", "subtitle": "email"},
+          "sections": [{"title": "Your details", "icon": "Contact", "fields": ["fullName", "email"]}],
+          "edit": true
+        }},
+        {"el": "p", "class": "@zoneLabel mt-6", "text": "Your email is the one your organiser invited, so it can't be changed here."}
+      ]}
+    ],
+    "views": {
+      "routeLine": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M12 76 C30 76 28 48 48 48 C68 48 66 20 84 20", "fill": "none", "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "4 5", "round": true},
+          {"kind": "circle", "cx": 12, "cy": 76, "r": 6, "fill": "foreground"},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 5, "fill": "card", "stroke": "primary", "strokeWidth": 2},
+          {"kind": "circle", "cx": 84, "cy": 20, "r": 6, "fill": "primary"}
+        ]}
+      ],
+      "stampMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 36, "fill": "none", "stroke": "primary", "strokeWidth": 2, "strokeDasharray": "3 4"},
+          {"kind": "path", "d": "M48 24 L56 48 L48 72 L40 48 Z", "fill": "foreground"},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 4, "fill": "background"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "div", "class": "max-w-3xl mx-auto px-6 py-24 space-y-6", "children": [
+        {"el": "use", "view": "routeLine"},
+        {"el": "p", "class": "@routeNote", "text": "Off the route"},
+        {"el": "h1", "class": "@bigHeading", "text": "This stop isn't on any itinerary."},
+        {"el": "p", "class": "@softLead", "text": "The link may be old, or the page has moved. Head back to the start and pick up the route from there."},
+        {"el": "a", "class": "@primaryAction inline-flex", "to": "home", "text": "Back to Tripwise Crew"}
+      ]}
+    ]
+  }
+}

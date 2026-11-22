@@ -30,6 +30,16 @@
               "role": {
                 "type": "string",
                 "pattern": "^[A-Z][A-Z0-9_]*$"
+              },
+              "workspaces": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$"
+                }
               }
             },
             "required": [
@@ -87,6 +97,17 @@
                         "type": "string"
                       },
                       "additionalProperties": {}
+                    },
+                    "each": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
                     },
                     "save": {
                       "type": "string",

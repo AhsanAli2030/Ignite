@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "clinicTaskFlow", "label": "Clinic task", "subject": "ClinicTask", "initial": "PLANNED", "states": ["PLANNED", "IN_PROGRESS", "DONE"], "final": ["DONE"], "transitions": [
+  {"action": "start", "label": "Start", "from": "PLANNED", "to": "IN_PROGRESS", "roles": "DOCTOR"},
+  {"action": "finish", "label": "Finish", "from": "IN_PROGRESS", "to": "DONE", "roles": "DOCTOR", "effects": [{"set": {"percentComplete": 100}}]}
+]}

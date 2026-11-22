@@ -1,0 +1,801 @@
+{
+  "pages": [
+    {
+      "id": "welcome",
+      "surface": "site",
+      "path": "/",
+      "title": "TeamPulse",
+      "kind": "home",
+      "about": "Front door for the company's people: what TeamPulse is for (who is doing what, who is away), with sign-in and join buttons"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Staff sign in with work email and password; demo accounts for owner, team lead, HR and employee"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join the team",
+      "kind": "auth",
+      "about": "New staff create their sign-in using the work email HR registered for them"
+    },
+    {
+      "id": "home-dashboard",
+      "surface": "work",
+      "path": "/app/today",
+      "title": "Today",
+      "kind": "dashboard",
+      "about": "Everyone's daily page: my open tasks, what is due soon or overdue, my pending leave, and for leads and HR the items waiting on them (reviews, leave to decide)",
+      "custom": true
+    },
+    {
+      "id": "company-dashboard",
+      "surface": "work",
+      "path": "/app/overview",
+      "title": "Company overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Every employee with open task count, hours assigned versus weekly capacity, overdue and blocked work, with KPIs and a workload chart; click a person to open them",
+      "custom": true
+    },
+    {
+      "id": "team-board",
+      "surface": "work",
+      "path": "/app/board",
+      "title": "Team board",
+      "roles": "TEAM_LEAD|ADMIN",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Kanban of the team's tasks by status (To do, In progress, Blocked, In review, Done) with assign and reassign, approve or send back, and a warning when the assignee is on approved leave on the due date",
+      "lead": "Everything your team is working on, by status",
+      "empty": "No tasks on the board yet. Create a task to assign work.",
+      "custom": true
+    },
+    {
+      "id": "employee-directory",
+      "surface": "work",
+      "path": "/app/people",
+      "title": "People",
+      "roles": "HR|ADMIN|TEAM_LEAD",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "Every active employee: search by name or title, filter by department, see job title, team lead and capacity, open one",
+      "lead": "Everyone who works here and who leads them",
+      "empty": "No employees yet. Add the first person to start assigning work."
+    },
+    {
+      "id": "employee-detail",
+      "surface": "work",
+      "path": "/app/people/[id]",
+      "title": "Employee",
+      "roles": "HR|ADMIN|TEAM_LEAD",
+      "kind": "record",
+      "entity": "Employee",
+      "about": "One person: contact details, job title, department, team lead, start date, capacity; HR and admin can edit or mark them as left with a note",
+      "lead": "Details and status of this person"
+    },
+    {
+      "id": "employee-new",
+      "surface": "work",
+      "path": "/app/people/new",
+      "title": "Add employee",
+      "roles": "HR|ADMIN",
+      "kind": "form",
+      "entity": "Employee",
+      "about": "Register a new employee: name, work email, phone, title, department, team lead, start date and weekly capacity",
+      "lead": "Register someone who is joining the company"
+    },
+    {
+      "id": "employee-edit",
+      "surface": "work",
+      "path": "/app/people/[id]/edit",
+      "title": "Edit",
+      "roles": "HR|ADMIN",
+      "kind": "form",
+      "entity": "Employee",
+      "about": "Change an employee's details, title, department, team lead or weekly capacity",
+      "lead": "Keep this person's details up to date"
+    },
+    {
+      "id": "former-employees",
+      "surface": "work",
+      "path": "/app/people/left",
+      "title": "Former employees",
+      "roles": "HR|ADMIN",
+      "kind": "list",
+      "entity": "Employee",
+      "about": "Employees marked Left, with last working day; their history is kept and they are never deleted",
+      "lead": "People who have left; their history stays on record",
+      "empty": "Nobody has left yet."
+    },
+    {
+      "id": "my-tasks",
+      "surface": "work",
+      "path": "/app/my-tasks",
+      "title": "My tasks",
+      "roles": "EMPLOYEE|TEAM_LEAD",
+      "kind": "list",
+      "entity": "Task",
+      "about": "The signed-in person's own assigned tasks grouped by status, with start, block (with note) and submit for review moves, due dates and priority",
+      "lead": "What is assigned to you and what to do next",
+      "empty": "Nothing is assigned to you right now.",
+      "custom": true
+    },
+    {
+      "id": "all-tasks",
+      "surface": "work",
+      "path": "/app/tasks",
+      "title": "All tasks",
+      "roles": "ADMIN|TEAM_LEAD",
+      "kind": "list",
+      "entity": "Task",
+      "about": "Searchable list of every task with filters by person, status and priority; overdue ones flagged",
+      "lead": "Every task in the company",
+      "empty": "No tasks match. Clear the filters or create a task."
+    },
+    {
+      "id": "task-detail",
+      "surface": "work",
+      "path": "/app/tasks/[id]",
+      "title": "Task",
+      "kind": "record",
+      "entity": "Task",
+      "about": "One task: description, assignee, assigned by, priority, due date, estimate, status timeline with blocked or review notes, comments, and the moves the viewer may make",
+      "lead": "Everything about this piece of work"
+    },
+    {
+      "id": "task-new",
+      "surface": "work",
+      "path": "/app/tasks/new",
+      "title": "Assign a task",
+      "roles": "TEAM_LEAD|ADMIN",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Create a task and assign it to an active employee with priority, due date and estimate",
+      "lead": "Give someone a new piece of work"
+    },
+    {
+      "id": "task-edit",
+      "surface": "work",
+      "path": "/app/tasks/[id]/edit",
+      "title": "Edit",
+      "roles": "TEAM_LEAD|ADMIN",
+      "kind": "form",
+      "entity": "Task",
+      "about": "Change a task's details or reassign it to someone else",
+      "lead": "Adjust or reassign this task"
+    },
+    {
+      "id": "review-queue",
+      "surface": "work",
+      "path": "/app/reviews",
+      "title": "Waiting for review",
+      "roles": "TEAM_LEAD|ADMIN",
+      "kind": "inbox",
+      "entity": "Task",
+      "about": "Tasks submitted for review: approve and close, or send back with a note",
+      "lead": "Work your people have finished and need you to check",
+      "empty": "Nothing is waiting for review."
+    },
+    {
+      "id": "leave",
+      "surface": "work",
+      "path": "/app/leave",
+      "title": "Leave",
+      "kind": "list",
+      "entity": "LeaveRequest",
+      "about": "Leave requests: employees see and track their own, leads and HR see the whole team's, with state, dates and type",
+      "lead": "Time off requested, approved and coming up",
+      "empty": "No leave requests yet. Request time off when you need it."
+    },
+    {
+      "id": "leave-detail",
+      "surface": "work",
+      "path": "/app/leave/[id]",
+      "title": "Leave request ·",
+      "kind": "record",
+      "entity": "LeaveRequest",
+      "about": "One leave request: person, type, dates, reason, decision note; HR approves or rejects with a note, the employee can withdraw",
+      "lead": "The request and its decision"
+    },
+    {
+      "id": "leave-new",
+      "surface": "work",
+      "path": "/app/leave/new",
+      "title": "Request leave",
+      "roles": "EMPLOYEE",
+      "kind": "form",
+      "entity": "LeaveRequest",
+      "about": "Request time off for yourself: type, first and last day away, reason; the end date cannot be before the start",
+      "lead": "Ask for time away"
+    },
+    {
+      "id": "leave-approvals",
+      "surface": "work",
+      "path": "/app/leave/approvals",
+      "title": "Leave to decide",
+      "roles": "HR|ADMIN",
+      "kind": "inbox",
+      "entity": "LeaveRequest",
+      "about": "Pending leave requests for HR to approve or reject (a note is required to reject)",
+      "lead": "Requests waiting for a decision",
+      "empty": "No leave requests are waiting."
+    },
+    {
+      "id": "leave-calendar",
+      "surface": "work",
+      "path": "/app/leave/calendar",
+      "title": "Who is away",
+      "roles": "ADMIN|HR|TEAM_LEAD",
+      "kind": "dashboard",
+      "about": "Calendar of approved leave by person and dates, with days taken per employee",
+      "lead": "Approved time off across the company",
+      "custom": true
+    },
+    {
+      "id": "workload-report",
+      "surface": "work",
+      "path": "/app/reports/workload",
+      "title": "Weekly workload",
+      "roles": "ADMIN|TEAM_LEAD",
+      "kind": "dashboard",
+      "about": "Per person: open tasks, hours assigned versus weekly capacity, and overdue tasks, as a chart and table",
+      "lead": "Who has too much and who has room"
+    },
+    {
+      "id": "overdue-report",
+      "surface": "work",
+      "path": "/app/reports/overdue",
+      "title": "Overdue and blocked",
+      "roles": "ADMIN|TEAM_LEAD",
+      "kind": "dashboard",
+      "about": "Tasks past their due date or blocked, by person and priority",
+      "lead": "Work that is late or stuck"
+    },
+    {
+      "id": "notifications",
+      "surface": "work",
+      "path": "/app/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications for the viewer: assignments, blocked and overdue tasks, reviews, leave decisions",
+      "lead": "What happened that needs your attention",
+      "empty": "You are all caught up."
+    },
+    {
+      "id": "profile",
+      "surface": "work",
+      "path": "/app/profile",
+      "title": "Profile",
+      "kind": "settings",
+      "about": "Your own name, contact details and password",
+      "lead": "Your details and sign-in"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "welcome"
+    },
+    "work": {
+      "layout": "account",
+      "access": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+      "basePath": "/app",
+      "home": "home-dashboard",
+      "menu": "work"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login"
+        },
+        {
+          "label": "Join your team",
+          "page": "join",
+          "icon": "Users"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Company overview",
+            "page": "company-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Team board",
+            "page": "team-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Who is away",
+            "page": "leave-calendar",
+            "icon": "CalendarOff"
+          },
+          {
+            "label": "My profile",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "TEAM_LEAD": [
+          {
+            "label": "Team board",
+            "page": "team-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Reviews waiting",
+            "page": "review-queue",
+            "icon": "ClipboardCheck"
+          },
+          {
+            "label": "My tasks",
+            "page": "my-tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "My profile",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "HR": [
+          {
+            "label": "People",
+            "page": "employee-directory",
+            "icon": "Contact"
+          },
+          {
+            "label": "Leave to decide",
+            "page": "leave-approvals",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My profile",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "EMPLOYEE": [
+          {
+            "label": "My tasks",
+            "page": "my-tasks",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "My leave",
+            "page": "leave",
+            "icon": "Palmtree"
+          },
+          {
+            "label": "My profile",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© TeamPulse",
+    "about": "See who is doing what, and who is away.",
+    "columns": [
+      {
+        "title": "Work",
+        "links": [
+          {
+            "label": "Today",
+            "page": "home-dashboard"
+          },
+          {
+            "label": "Leave",
+            "page": "leave"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "work": [
+      {
+        "label": "My work",
+        "items": [
+          {
+            "label": "Today",
+            "page": "home-dashboard",
+            "icon": "Sun"
+          },
+          {
+            "label": "My tasks",
+            "page": "my-tasks",
+            "icon": "ListChecks",
+            "roles": "EMPLOYEE|TEAM_LEAD"
+          },
+          {
+            "label": "Leave",
+            "page": "leave",
+            "icon": "Palmtree"
+          }
+        ]
+      },
+      {
+        "label": "Team",
+        "items": [
+          {
+            "label": "Company overview",
+            "page": "company-dashboard",
+            "icon": "Gauge",
+            "roles": "ADMIN"
+          },
+          {
+            "label": "Team board",
+            "page": "team-board",
+            "icon": "Kanban",
+            "roles": "TEAM_LEAD|ADMIN"
+          },
+          {
+            "label": "Waiting for review",
+            "page": "review-queue",
+            "icon": "ClipboardCheck",
+            "roles": "TEAM_LEAD|ADMIN",
+            "badge": {
+              "entity": "Task",
+              "states": [
+                "IN_REVIEW"
+              ]
+            }
+          },
+          {
+            "label": "All tasks",
+            "page": "all-tasks",
+            "icon": "Layers",
+            "roles": "ADMIN|TEAM_LEAD"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "People",
+            "page": "employee-directory",
+            "icon": "Contact",
+            "roles": "HR|ADMIN|TEAM_LEAD"
+          },
+          {
+            "label": "Leave to decide",
+            "page": "leave-approvals",
+            "icon": "CalendarCheck",
+            "roles": "HR|ADMIN",
+            "badge": {
+              "entity": "LeaveRequest",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Who is away",
+            "page": "leave-calendar",
+            "icon": "CalendarOff",
+            "roles": "ADMIN|HR|TEAM_LEAD"
+          }
+        ]
+      },
+      {
+        "label": "Reports",
+        "items": [
+          {
+            "label": "Weekly workload",
+            "page": "workload-report",
+            "icon": "BarChart3",
+            "roles": "ADMIN|TEAM_LEAD"
+          },
+          {
+            "label": "Overdue and blocked",
+            "page": "overdue-report",
+            "icon": "AlarmClockOff",
+            "roles": "ADMIN|TEAM_LEAD"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Employee": {
+        "name": "Employee",
+        "plural": "People",
+        "icon": "Contact"
+      },
+      "Task": {
+        "name": "Task",
+        "plural": "Tasks",
+        "icon": "ListChecks"
+      },
+      "LeaveRequest": {
+        "name": "Leave request",
+        "plural": "Leave",
+        "icon": "Palmtree"
+      },
+      "TaskComment": {
+        "name": "Comment",
+        "plural": "Comments",
+        "icon": "MessageSquare"
+      }
+    },
+    "states": {
+      "taskFlow": {
+        "TODO": {
+          "text": "To do",
+          "tone": "muted",
+          "icon": "Circle"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "info",
+          "icon": "Play"
+        },
+        "BLOCKED": {
+          "text": "Blocked",
+          "tone": "danger",
+          "icon": "OctagonAlert"
+        },
+        "IN_REVIEW": {
+          "text": "In review",
+          "tone": "warning",
+          "icon": "Eye"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "Ban"
+        }
+      },
+      "leaveRequestFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "APPROVED": {
+          "text": "Approved",
+          "tone": "success",
+          "icon": "CalendarCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "icon": "CalendarX"
+        },
+        "WITHDRAWN": {
+          "text": "Withdrawn",
+          "tone": "neutral",
+          "icon": "Undo2"
+        }
+      },
+      "employeeFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "UserCheck"
+        },
+        "LEFT": {
+          "text": "Left",
+          "tone": "neutral",
+          "icon": "DoorOpen"
+        }
+      }
+    },
+    "enums": {
+      "Employee.department": {
+        "ENGINEERING": {
+          "text": "Engineering"
+        },
+        "HR": {
+          "text": "HR"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      },
+      "Task.priority": {
+        "LOW": {
+          "text": "Low",
+          "icon": "ArrowDown"
+        },
+        "MEDIUM": {
+          "text": "Medium",
+          "icon": "Minus"
+        },
+        "HIGH": {
+          "text": "High",
+          "icon": "ArrowUp"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "icon": "Flame"
+        }
+      },
+      "LeaveRequest.leaveType": {
+        "ANNUAL": {
+          "text": "Annual leave"
+        },
+        "SICK": {
+          "text": "Sick leave"
+        },
+        "UNPAID": {
+          "text": "Unpaid leave"
+        },
+        "OTHER": {
+          "text": "Other"
+        }
+      }
+    },
+    "fields": {
+      "Employee.weeklyCapacityHours": "Weekly capacity (hours)",
+      "Task.estimateHours": "Estimate (hours)",
+      "Task.assignee": "Assigned to",
+      "Task.assignedBy": "Assigned by",
+      "Employee.manager": "Team lead",
+      "LeaveRequest.startDate": "First day away",
+      "LeaveRequest.endDate": "Last day away"
+    },
+    "formats": {
+      "Employee.fullName": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "ADMIN": "company-dashboard",
+      "TEAM_LEAD": "team-board",
+      "HR": "employee-directory",
+      "EMPLOYEE": "my-tasks",
+      "*": "home-dashboard"
+    }
+  },
+  "entities": {
+    "Employee": {
+      "api": {
+        "list": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+        "detail": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+        "create": "HR|ADMIN",
+        "update": "HR|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "jobTitle",
+          "department",
+          "manager",
+          "weeklyCapacityHours",
+          "startDate"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "jobTitle",
+          "department",
+          "manager",
+          "startDate",
+          "weeklyCapacityHours"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "jobTitle"
+        ]
+      }
+    },
+    "Task": {
+      "api": {
+        "list": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+        "detail": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+        "create": "TEAM_LEAD|ADMIN",
+        "update": "TEAM_LEAD|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "title",
+          "assignee",
+          "priority",
+          "dueDate",
+          "estimateHours"
+        ],
+        "form": [
+          "title",
+          "description",
+          "assignee",
+          "assignedBy",
+          "priority",
+          "dueDate",
+          "estimateHours"
+        ],
+        "search": [
+          "code",
+          "title"
+        ],
+        "dateField": "dueDate"
+      },
+      "detail": {
+        "include": {
+          "comments": [
+            "author",
+            "body",
+            "createdAt"
+          ]
+        }
+      }
+    },
+    "LeaveRequest": {
+      "api": {
+        "list": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+        "detail": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+        "create": "EMPLOYEE|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "employee",
+          "leaveType",
+          "startDate",
+          "endDate",
+          "decidedAt"
+        ],
+        "form": [
+          "employee",
+          "leaveType",
+          "startDate",
+          "endDate",
+          "reason"
+        ],
+        "dateField": "startDate"
+      }
+    },
+    "TaskComment": {
+      "api": {
+        "list": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+        "detail": "ADMIN|TEAM_LEAD|HR|EMPLOYEE",
+        "create": "ADMIN|TEAM_LEAD|EMPLOYEE"
+      },
+      "ui": {
+        "list": [
+          "task",
+          "author",
+          "body",
+          "createdAt"
+        ],
+        "form": [
+          "task",
+          "author",
+          "body"
+        ]
+      }
+    }
+  }
+}

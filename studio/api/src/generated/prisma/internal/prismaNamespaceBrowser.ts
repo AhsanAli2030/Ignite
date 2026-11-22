@@ -156,6 +156,7 @@ export const MessageScalarFieldEnum = {
   details: 'details',
   control: 'control',
   focus: 'focus',
+  form: 'form',
   createdAt: 'createdAt'
 } as const
 

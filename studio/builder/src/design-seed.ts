@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 
-export type Axis = 'character' | 'navigation' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm';
+export type Axis = 'character' | 'navigation' | 'accountFrame' | 'workHome' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form' | 'chat' | 'board' | 'plan' | 'inbox' | 'files' | 'emphasis' | 'depth' | 'calendar' | 'map' | 'schedule' | 'chart' | 'thread' | 'tabs' | 'card' | 'gallery';
 type V1Axis = 'character' | 'navigation' | 'colour' | 'type' | 'shape' | 'density' | 'signIn';
 
 /** A kit element (and, optionally, its variant and literal props) an option can only be drawn with. */
@@ -58,12 +58,27 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('luxury', 'quiet luxury', 'quiet luxury — fine lines, refined serif type, restraint everywhere'),
     o('civic', 'civic', 'civic and trustworthy — clear, sturdy, accessible, plain-spoken'),
   ],
+  // the frame of the staff areas: where their navigation, account control and page title live (chrome.frame,
+  // tools/modctl/src/app/views/chrome-lint.ts FRAMES). Each is a different app shape, not a different header style.
   navigation: [
-    o('side-console', 'grouped side menu', 'a console with a grouped side menu for staff, and a top header for everyone else'),
-    o('own-header', 'own top header', 'a top header written as your own chrome view (FORMAT §4.1 "Chrome"), with section links in it'),
-    o('storefront', 'storefront category bar', 'a storefront-style header with a category bar for public pages, a console for staff'),
-    o('section-tabs', 'header + section tabs', 'a top header with a second row of section tabs (your own chrome view)'),
-    o('icon-rail', 'icon rail', 'staff areas as a sideBar rail — icons down the left that open into their labels on hover or keyboard focus — with a page-title strip on top; everyone else a top header', { needs: [{ el: 'sideBar', variant: 'rail' }] }),
+    o('sidebar', 'grouped side menu', 'frame "sidebar": a grouped side menu beside the page — a top-level `sideBar` (variant "toggle") with the brand, the area\'s menu as a `navLinks` list and the account control at its foot; a slim page-title bar on top; on phones a bar with a `mobileNav`', { needs: [{ el: 'sideBar', variant: 'toggle' }] }),
+    o('rail', 'icon rail', 'frame "rail": an icon rail down the left — a top-level `sideBar` (variant "rail": icons, names as tooltips, a button opens the labels) with the account face at its foot — and a page-title strip on top carrying `breadcrumbs`; on phones a bar with a `mobileNav`', { needs: [{ el: 'sideBar', variant: 'rail' }, { el: 'breadcrumbs' }] }),
+    o('dual', 'two-column side', 'frame "dual": two columns down the side — a top-level `dualSide`: the menu\'s sections as icons, the chosen section\'s pages beside them, the account control and bell at the foot of the icon column; no top bar on desktop; on phones a bar with a `mobileNav`', { needs: [{ el: 'dualSide' }] }),
+    o('topbar', 'one top bar', 'frame "topbar": one top bar — brand left, the menu as a `navLinks` row (underline or plain; the rest folds into "More"), the account control right; nothing down the side', { needs: [{ el: 'navLinks', variant: 'underline' }] }),
+    o('tabs', 'section tabs', 'frame "tabs": a brand bar with the account control, over a full-width row of section tabs (`navLinks`, variant "tabs", phone "scroll") — the current section underlined; nothing down the side', { needs: [{ el: 'navLinks', variant: 'tabs' }] }),
+    o('dock', 'floating dock', 'frame "dock": a slim title bar (brand, `breadcrumbs`, theme) and the sections in a floating dock at the bottom of every screen — a top-level `tabBar` (variant "floating"), its last tab the person\'s own ("Me": account and sign out)', { needs: [{ el: 'tabBar', variant: 'floating' }] }),
+    o('tabbar', 'tab bar', 'frame "tabbar": mobile-first — a slim title bar, and the sections as icon tabs: a top-level `tabBar` (variant "side": a column of tabs down the left from md up, a bottom bar on phones), its last tab the person\'s own', { needs: [{ el: 'tabBar', variant: 'side' }] }),
+    o('launcher', 'launcher home', 'frame "launcher": no lasting menu — the area\'s home is a page of section tiles (`launcher`), and every page has a slim bar with the brand, `breadcrumbs` and the account control; people go back through the crumbs', { needs: [{ el: 'launcher' }, { el: 'breadcrumbs' }] }),
+    o('drawer', 'navigation drawer', 'frame "drawer": full-width pages under a slim bar whose menu button opens the navigation as a drawer on every screen size (`mobileNav`, show "always", the area\'s menu), brand beside it, the account control at the right', { needs: [{ el: 'mobileNav', props: { show: 'always' } }] }),
+    o('column', 'centred column', 'frame "column": one narrow centred column — the brand centred, the menu as centred pills under it (`navLinks`, variant "pill", phone "scroll"), the account control as a word at the top right; pages read like a notebook', { needs: [{ el: 'navLinks', variant: 'pill' }] }),
+  ],
+  // the frame of the customers' own area (layout "account"), drawn apart from the staff frame
+  accountFrame: [
+    o('topbar', 'one top bar', 'frame "topbar": the customer area keeps the site\'s top bar, its own pages as a `navLinks` row in it, the account control at the right'),
+    o('tabs', 'section tabs', 'frame "tabs": a slim bar over a row of tabs (`navLinks`, variant "tabs") for the customer\'s own pages', { needs: [{ el: 'navLinks', variant: 'tabs' }] }),
+    o('tabbar', 'tab bar', 'frame "tabbar": the customer\'s pages as icon tabs at the bottom of the phone and down the side on desktop (`tabBar`, variant "side"), the last tab their own', { needs: [{ el: 'tabBar', variant: 'side' }] }),
+    o('dock', 'floating dock', 'frame "dock": the customer\'s pages in a floating dock at the bottom (`tabBar`, variant "floating")', { needs: [{ el: 'tabBar', variant: 'floating' }] }),
+    o('column', 'centred column', 'frame "column": one narrow centred column with the customer\'s pages as centred pills (`navLinks`, variant "pill")', { needs: [{ el: 'navLinks', variant: 'pill' }] }),
   ],
   colour: [
     o('mono-accent', 'monochrome + one accent', 'monochrome with one vivid accent'),
@@ -168,15 +183,153 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('columns', 'column grid', 'a strict column grid with captions in the margin column'),
     o('air', 'air', 'whitespace only, very large gaps'),
   ],
+  // the page each role lands on once signed in: built for its main job, in this shape
+  workHome: [
+    o('queue', 'work queue', 'a queue: the records waiting for this person, oldest or most urgent first, as rows they act on right there (a button per row for the next move); a one-line count above'),
+    o('today', 'today', 'today: the person\'s day in time order (`calendar` or a timeline of rows), now marked, the next thing large at the top; tomorrow below in small type'),
+    o('board', 'board', 'a board: their work as cards in columns by state, moved with the workflow\'s buttons, each column\'s count in its heading'),
+    o('feed', 'activity feed', 'a feed: what happened since they were last here, newest first, each item linking to its record, with what needs them pinned on top'),
+    o('map', 'map', 'a map: the records with a place on a `map` taking most of the page, a narrow list beside it of those that need attention (no places in the data: a queue instead)'),
+    o('launcher', 'section tiles', 'section tiles: a `launcher` of the person\'s sections, each tile with the count waiting there, and one short row of the most urgent records under it'),
+    o('search', 'search first', 'search first: one large search over their records at the top, recent and pinned records under it as compact rows'),
+    o('inbox', 'inbox first', 'inbox first: their notifications and messages as the page — what changed and who asked — each opening the record it is about'),
+    o('focus', 'one record in focus', 'one thing in focus: the record they are working on now (or the next one) drawn large with its actions, the rest of the queue as a narrow list beside it'),
+    o('overview', 'numbers overview', 'an overview: the few numbers this person watches (`figures`) and one chart, then the work waiting — for people who manage by numbers'),
+  ],
+  dashboard: [
+    o('attention', 'what needs me', 'what needs me now: the work waiting for this person fills the page, oldest first, as rows they can act on from there; the numbers are one line of words above it (`figures`, inline)', { needs: [{ el: 'figures', variant: 'inline' }] }),
+    o('strip', 'figure strip', 'a ruled strip of figures across the top with no boxes (`figures`, ruled), then the day’s work in two unequal columns', { needs: [{ el: 'figures', variant: 'ruled' }] }),
+    o('lead', 'one lead figure', 'the one number that matters most to this business set very large (`figures`, lead), the others small beside it, the work below', { needs: [{ el: 'figures', variant: 'lead' }] }),
+    o('agenda', 'agenda', 'the day as an agenda: today’s records in time order down the page, each row saying what happens next; tomorrow and later in smaller type below'),
+    o('board', 'board', 'a board: one column for each workflow state that matters, the records as short cards in them, each column’s heading carrying its count'),
+    o('digest', 'written digest', 'a written digest: a sentence or two in plain words with the live numbers set in the sentence, then short sections separated by rules; no cards and no tiles', { needs: [{ el: 'figures', variant: 'inline' }] }),
+    o('chart-led', 'chart led', 'one large chart of the thing this business watches (`chart` with the `type` that suits what it counts) as the body of the page, the work waiting in a narrow column beside it', { needs: [{ el: 'chart', props: { type: 'bars' } }] }),
+  ],
+  list: [
+    o('lined', 'lined table', 'a dense table (`dataTable`, lined) under one search field, filters as a bar of pills (`filters`, bar) when the records come in few kinds', { needs: [{ el: 'dataTable', variant: 'lined' }, { el: 'filters', variant: 'bar' }] }),
+    o('rows', 'open rows', 'rows with no box round them (`dataTable`, rows), generous line height, the state as words at the end of the row', { needs: [{ el: 'dataTable', variant: 'rows' }] }),
+    o('cards', 'cards', 'records as cards with the most telling field large (`each` with `card`, or `dataTable`, cards), for records people know by sight', { needs: [{ el: 'dataTable', variant: 'cards' }] }),
+    o('filter-side', 'filters beside', 'filters always open in a column beside the results (`filters`, rail), applied as they change, the results narrower and fuller', { needs: [{ el: 'filters', variant: 'rail' }] }),
+    o('sheet', 'spreadsheet', 'a spreadsheet for people who work through many records: every cell ruled, row numbers, the head and first column fixed (`dataTable`, grid)', { needs: [{ el: 'dataTable', variant: 'grid' }] }),
+    o('grouped', 'grouped', 'records grouped under headings by state or by date, each group a short run of rows, its heading carrying its count'),
+  ],
+  record: [
+    o('sheet', 'sheet', 'one sheet: title and status, then the facts as ruled rows, the actions at the end of the sheet, related records below it'),
+    o('side-actions', 'side panel', 'two unequal columns: the record’s own content wide, and a narrow column holding its status, the next action and its key facts'),
+    o('opening-band', 'opening band', 'an opening `band` in a tone with the title, the status and the one or two facts people look for, then the rest on the page in sections', { needs: [{ el: 'band' }] }),
+    o('timeline', 'timeline first', 'the record’s history is the spine of the page: a timeline down the middle, with the actions on the step they belong to'),
+    o('object', 'the object itself', 'the record drawn as the thing it is in this business (a ticket, a receipt, a job card, a dispatch note), using the look’s signature, its actions under it'),
+  ],
+  // the complex elements: each app that has one draws its own layout of it, so two apps never show the same one
+  chat: [
+    o('split', 'conversations beside', 'conversations listed beside the open one, messages as bubbles (`chat`, split)', { needs: [{ el: 'chat', variant: 'split' }] }),
+    o('stacked', 'one column', 'one column: the conversations, then one of them with a way back, messages as lines with names (`chat`, stacked)', { needs: [{ el: 'chat', variant: 'stacked' }] }),
+    o('rail', 'faces rail', 'a rail of faces, the conversation, and a column of its people and files (`chat`, rail)', { needs: [{ el: 'chat', variant: 'rail' }] }),
+    o('dock', 'docked panel', 'a button in the corner with the unread count that opens a panel (`chat`, dock), on every page of the area', { needs: [{ el: 'chat', variant: 'dock' }] }),
+  ],
+  board: [
+    o('columns', 'columns', 'columns side by side with cards stacked in them (`board`, columns)', { needs: [{ el: 'board', variant: 'columns' }] }),
+    o('lanes', 'a row per stage', 'a row for each stage with its cards running across (`board`, lanes)', { needs: [{ el: 'board', variant: 'lanes' }] }),
+    o('list', 'folded sections', 'one folded section per stage, cards as compact rows (`board`, list)', { needs: [{ el: 'board', variant: 'list' }] }),
+  ],
+  plan: [
+    o('table', 'table beside the bars', 'a table of the records beside their bars (`gantt`, table)', { needs: [{ el: 'gantt', variant: 'table' }] }),
+    o('roadmap', 'roadmap', 'a roadmap: bands per group with their span rolled up, slim bars named beside them, milestones as diamonds (`gantt`, roadmap)', { needs: [{ el: 'gantt', variant: 'roadmap' }] }),
+    o('lanes', 'packed lanes', 'one row per group (a person, a project) with its bars packed in side by side and named inside them (`gantt`, lanes)', { needs: [{ el: 'gantt', variant: 'lanes' }] }),
+  ],
+  inbox: [
+    o('list', 'by day', 'notifications as rows grouped by day (`notificationCenter`, list)', { needs: [{ el: 'notificationCenter', variant: 'list' }] }),
+    o('feed', 'timeline', 'notifications as a timeline down the middle, entries taking turns either side (`notificationCenter`, feed)', { needs: [{ el: 'notificationCenter', variant: 'feed' }] }),
+    o('cards', 'tiles', 'notifications as tiles by category (`notificationCenter`, cards)', { needs: [{ el: 'notificationCenter', variant: 'cards' }] }),
+    o('split', 'reading pane', 'notifications beside a reading pane (`notificationCenter`, split)', { needs: [{ el: 'notificationCenter', variant: 'split' }] }),
+  ],
+  files: [
+    o('list', 'file table', 'files as a table with who added them (`attachments`, list)', { needs: [{ el: 'attachments', variant: 'list' }] }),
+    o('grid', 'thumbnails', 'files as thumbnails with a viewer (`attachments`, grid)', { needs: [{ el: 'attachments', variant: 'grid' }] }),
+    o('dropzone', 'drop area', 'a large drop area with the limits, files as chips (`attachments`, dropzone)', { needs: [{ el: 'attachments', variant: 'dropzone' }] }),
+    o('inline', 'paperclip', 'a paperclip and chips (`attachments`, inline), for a narrow column', { needs: [{ el: 'attachments', variant: 'inline' }] }),
+  ],
+  // what a chosen thing is filled with in every element (a selected day, the current page, a checked chip), and how far
+  // things stand off the page: the design tokens the kit reads (design.emphasis, design.shape.shadows)
+  emphasis: [
+    o('ink', 'ink fill', 'chosen things (a selected day, the current page, a checked chip) filled with the text colour'),
+    o('primary', 'brand fill', 'chosen things filled with the brand colour'),
+    o('tint', 'soft tint', 'chosen things on a soft wash of the brand colour, in brand-coloured words'),
+  ],
+  depth: [
+    o('flat', 'flat', 'flat: no shadows, borders and tints do the work'),
+    o('soft', 'soft shadows', 'soft blurred shadows under cards and popovers'),
+    o('crisp', 'printed shadows', 'hard offset shadows in the ink, like a print: cards look stamped onto the page'),
+    o('deep', 'floating', 'long layered shadows: panels and cards float well above the page'),
+  ],
+  calendar: [
+    o('grid', 'month grid', 'months of day cells (`calendar`, grid)', { needs: [{ el: 'calendar', variant: 'grid' }] }),
+    o('strip', 'day strip', 'the month as a scrolling row of day chips with big numerals (`calendar`, strip)', { needs: [{ el: 'calendar', variant: 'strip' }] }),
+    o('split', 'side panel', 'a panel beside the months with what is chosen, quick choices and the legend (`calendar`, split)', { needs: [{ el: 'calendar', variant: 'split' }] }),
+    o('agenda', 'day agenda', 'one row a day with what it holds and why it can\'t be booked (`calendar`, agenda)', { needs: [{ el: 'calendar', variant: 'agenda' }] }),
+    o('year', 'whole year', 'twelve small months at once, shaded by how busy each day is (`calendar`, year)', { needs: [{ el: 'calendar', variant: 'year' }] }),
+  ],
+  map: [
+    o('frame', 'map alone', 'the map alone with the chosen place in a card over it (`map`, frame)', { needs: [{ el: 'map', variant: 'frame' }] }),
+    o('split', 'list beside', 'a list of the places beside the map, hover and choice shared (`map`, split)', { needs: [{ el: 'map', variant: 'split' }] }),
+    o('stacked', 'card strip', 'the map over a strip of cards that moves it (`map`, stacked)', { needs: [{ el: 'map', variant: 'stacked' }] }),
+    o('inset', 'small map', 'the list first, a small map card beside it (`map`, inset)', { needs: [{ el: 'map', variant: 'inset' }] }),
+    o('full', 'full map', 'the map fills the space under a floating panel to search and filter (`map`, full)', { needs: [{ el: 'map', variant: 'full' }] }),
+  ],
+  schedule: [
+    o('grid', 'people by days', 'people by days, with a day\'s timeline and the month (`schedule`, grid)', { needs: [{ el: 'schedule', variant: 'grid' }] }),
+    o('agenda', 'day agenda', 'a list of the bookings grouped by day (`schedule`, agenda)', { needs: [{ el: 'schedule', variant: 'agenda' }] }),
+    o('timeline', 'week timeline', 'a row per person with time running across the whole week (`schedule`, timeline)', { needs: [{ el: 'schedule', variant: 'timeline' }] }),
+    o('cards', 'day columns', 'a column per day of booking cards (`schedule`, cards)', { needs: [{ el: 'schedule', variant: 'cards' }] }),
+  ],
+  chart: [
+    o('card', 'total over chart', 'the total and its change over the chart (`chart`, card)', { needs: [{ el: 'chart', variant: 'card' }] }),
+    o('bare', 'chart alone', 'the drawing alone with a small caption (`chart`, bare)', { needs: [{ el: 'chart', variant: 'bare' }] }),
+    o('kpi', 'number + sparkline', 'a big number beside a sparkline (`chart`, kpi)', { needs: [{ el: 'chart', variant: 'kpi' }] }),
+    o('split', 'chart + periods', 'the chart beside the latest periods, each with its own bar (`chart`, split)', { needs: [{ el: 'chart', variant: 'split' }] }),
+  ],
+  thread: [
+    o('bubbles', 'bubbles', 'messages as bubbles, yours on the other side (`thread`, bubbles)', { needs: [{ el: 'thread', variant: 'bubbles' }] }),
+    o('lines', 'named lines', 'messages as lines under a face and a name, all on one side (`thread`, lines)', { needs: [{ el: 'thread', variant: 'lines' }] }),
+    o('cards', 'message cards', 'each message its own card with who and when on top (`thread`, cards)', { needs: [{ el: 'thread', variant: 'cards' }] }),
+  ],
+  tabs: [
+    o('underline', 'underlined', 'tabs underlined (`tabs`, underline)', { needs: [{ el: 'tabs', variant: 'underline' }] }),
+    o('pills', 'pills', 'tabs as pills (`tabs`, pills)', { needs: [{ el: 'tabs', variant: 'pills' }] }),
+    o('segmented', 'segmented', 'tabs as a segmented control (`tabs`, segmented)', { needs: [{ el: 'tabs', variant: 'segmented' }] }),
+    o('vertical', 'side tabs', 'tabs in a column beside their panel (`tabs`, vertical)', { needs: [{ el: 'tabs', variant: 'vertical' }] }),
+  ],
+  card: [
+    o('stacked', 'photo over words', 'cards with the photo over the words (`card`, stacked)', { needs: [{ el: 'card', variant: 'stacked' }] }),
+    o('horizontal', 'photo beside', 'cards with the photo beside the words (`card`, horizontal)', { needs: [{ el: 'card', variant: 'horizontal' }] }),
+    o('overlay', 'words on the photo', 'cards with the words on the photo (`card`, overlay)', { needs: [{ el: 'card', variant: 'overlay' }] }),
+    o('poster', 'mounted print', 'cards as a print in its mount, the title in a band under it (`card`, poster)', { needs: [{ el: 'card', variant: 'poster' }] }),
+  ],
+  gallery: [
+    o('mosaic', 'mosaic', 'photos as a mosaic, one large (`gallery`, mosaic)', { needs: [{ el: 'gallery', variant: 'mosaic' }] }),
+    o('carousel', 'carousel', 'photos one at a time in a swipeable carousel (`gallery`, carousel)', { needs: [{ el: 'gallery', variant: 'carousel' }] }),
+    o('grid', 'even grid', 'photos in an even grid (`gallery`, grid)', { needs: [{ el: 'gallery', variant: 'grid' }] }),
+    o('single', 'one large', 'one large photo with a count of the rest (`gallery`, single)', { needs: [{ el: 'gallery', variant: 'single' }] }),
+  ],
+  form: [
+    o('narrow', 'one narrow column', 'one narrow column with no frame round it; the main button at the end, with one sentence on what happens next'),
+    o('beside', 'what happens beside', 'the form in the wider column and, beside it, a narrow note of what happens next and what is needed'),
+    o('sections', 'sections', 'fields grouped in titled sections, each section’s title and one line of help in a column to the left'),
+    o('card', 'a card on a tint', 'one card on a tinted `band`, the form inside it', { needs: [{ el: 'band' }] }),
+  ],
 };
 
 /** The order a seed is drawn in: an axis is checked for clashes against the ones drawn before it. */
-export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'navigation', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm'];
+export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'emphasis', 'depth', 'navigation', 'accountFrame', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'workHome', 'dashboard', 'list', 'record', 'form', 'chat', 'board', 'plan', 'inbox', 'files', 'calendar', 'map', 'schedule', 'chart', 'thread', 'tabs', 'card', 'gallery'];
 
 /** How each axis is named in prompts and on the Spec page. */
 export const AXIS_LABEL: Record<Axis, string> = {
-  character: 'Character', navigation: 'Navigation', colour: 'Colour', hue: 'Hue', type: 'Type', shape: 'Shape', density: 'Density',
+  character: 'Character', navigation: 'Frame (staff areas)', accountFrame: 'Frame (customer area)', workHome: 'First screen after sign-in', colour: 'Colour', hue: 'Hue', type: 'Type', shape: 'Shape', density: 'Density',
   signIn: 'Sign-in', header: 'Header', footer: 'Footer', account: 'Account control', home: 'Home page', rhythm: 'Section rhythm',
+  dashboard: 'Dashboard', list: 'Lists', record: 'Records', form: 'Forms',
+  chat: 'Conversations', board: 'Boards', plan: 'Plans (gantt)', inbox: 'Notifications', files: 'Files',
+  emphasis: 'Emphasis', depth: 'Depth', calendar: 'Calendars', map: 'Maps',
+  schedule: 'Schedules', chart: 'Charts', thread: 'Message threads', tabs: 'Tabs', card: 'Cards', gallery: 'Photo galleries',
 };
 
 /** Does the generator have what this option asks for? Literal props are checked against their listed values. */
@@ -222,9 +375,58 @@ export function seedIdsOf(seed: Partial<Record<string, string>> | null | undefin
     if (typeof v !== 'string') continue;
     const hit = ALL[axis].find((x) => x.text === v) ?? ALL[axis].find((x) => x.id === v);
     if (hit) out[axis] = hit.id;
+    else if (axis === 'navigation' && LEGACY_NAVIGATION[v]) out[axis] = LEGACY_NAVIGATION[v];
   }
   return out;
 }
+
+/** Words a person uses for an app's shape, and the frame each means (the first that matches wins). */
+const FRAME_WORDS: readonly [RegExp, string][] = [
+  [/\b(bottom tabs?|tabs? (along|at|across) the bottom|tab ?bar|bottom (nav|navigation|bar|menu))\b/i, 'tabbar'],
+  [/\b(single column|one column|notebook)\b/i, 'column'],
+  [/\b(dock)\b/i, 'dock'],
+  [/\b(tiles? (of|for) (the )?sections|launcher|home screen of (icons|sections))\b/i, 'launcher'],
+  [/\b(section tabs|tabs (along|across) the top)\b/i, 'tabs'],
+  [/\b(side ?bar|side menu|menu down the (left|side))\b/i, 'sidebar'],
+];
+
+type FrameBrief = { roles: { key: string; description?: string; staff?: boolean }[]; screens: { roles: string[]; purpose?: string; title?: string }[]; components?: { ask: string; roles?: string[] }[]; design?: { direction?: string } };
+
+/**
+ * The frames the person asked for in their own words (a driver's "bottom tabs", a journal "in one calm column"): what
+ * they said about a staff role's pages pins the staff areas' frame, about a customer's the customer area's; words about
+ * the whole look pin both. The draw keeps them, so a stated wish is never drawn over.
+ */
+export function askedFrames(b: FrameBrief): SeedIds {
+  const frameOf = (text: string) => FRAME_WORDS.find(([re]) => re.test(text))?.[1];
+  const out: SeedIds = {};
+  for (const r of b.roles) {
+    const text = [r.description ?? '', ...b.screens.filter((x) => x.roles.includes(r.key)).map((x) => `${x.title ?? ''} ${x.purpose ?? ''}`), ...(b.components ?? []).filter((c) => c.roles?.includes(r.key)).map((c) => c.ask)].join(' ');
+    const f = frameOf(text);
+    if (!f) continue;
+    const axis = r.staff === false ? 'accountFrame' : 'navigation';
+    if (!out[axis] && ALL[axis].some((o) => o.id === f)) out[axis] = f;
+  }
+  const whole = frameOf(b.design?.direction ?? '');
+  if (whole) {
+    if (!out.navigation && ALL.navigation.some((o) => o.id === whole)) out.navigation = whole;
+    if (!out.accountFrame && ALL.accountFrame.some((o) => o.id === whole)) out.accountFrame = whole;
+  }
+  return out;
+}
+
+/** The navigation options before frames (their ids and texts), as the frame each one drew. */
+const LEGACY_NAVIGATION: Record<string, string> = {
+  'side-console': 'sidebar',
+  'own-header': 'topbar',
+  storefront: 'topbar',
+  'section-tabs': 'tabs',
+  'icon-rail': 'rail',
+  'a console with a grouped side menu for staff, and a top header for everyone else': 'sidebar',
+  'a top header written as your own chrome view (FORMAT §4.1 "Chrome"), with section links in it': 'topbar',
+  'a storefront-style header with a category bar for public pages, a console for staff': 'topbar',
+  'a top header with a second row of section tabs (your own chrome view)': 'tabs',
+};
 
 /* ---------- colour: the LCh hue bands ---------- */
 
@@ -303,6 +505,7 @@ export function seedHistory(root: string, opts: { includeSelf?: string; exclude?
     let look: { drawnAt?: string; seedIds?: SeedIds; seed?: Record<string, string> } | null = null;
     try { look = JSON.parse(readFileSync(file, 'utf8')); } catch { continue; }
     const ids = look?.seedIds && typeof look.seedIds === 'object' ? { ...seedIdsOf(look.seed), ...look.seedIds } : seedIdsOf(look?.seed);
+    if (ids.navigation && LEGACY_NAVIGATION[ids.navigation]) ids.navigation = LEGACY_NAVIGATION[ids.navigation];
     if (!Object.keys(ids).length) continue;
     const at = Date.parse(look?.drawnAt ?? '');
     out.push({ slug, drawnAt: Number.isFinite(at) ? at : statSync(file).mtimeMs, ids });
@@ -329,9 +532,17 @@ function clashes(chosen: SeedIds, axis: Axis, id: string): boolean {
   return CLASHES.some(([a, x, b, ys]) => (a === axis && x === id && ys.includes(chosen[b] ?? '')) || (b === axis && ys.includes(id) && chosen[a] === x));
 }
 
-/** The draws that may not repeat an option: the last min(6, options − 2) apps (shape and density: the last one). */
+/** The axes that choose a complex element's layout: each has only a few, so an app takes one the last apps didn't. */
+export const ELEMENT_AXES: readonly Axis[] = ['chat', 'board', 'plan', 'inbox', 'files', 'calendar', 'map', 'schedule', 'chart', 'thread', 'tabs', 'card', 'gallery'];
+
+/**
+ * The draws that may not repeat an option: the last min(6, options − 2) apps (shape and density: the last one; a
+ * complex element's layout: every other option goes before one comes back, so apps made one after another never
+ * show the same chat, board, plan, inbox or files).
+ */
 export function windowOf(axis: Axis): number {
-  if (axis === 'shape' || axis === 'density') return 1;
+  if (axis === 'shape' || axis === 'density' || axis === 'emphasis') return 1;
+  if (ELEMENT_AXES.includes(axis)) return Math.max(1, AXES[axis].length - 1);
   return Math.max(1, Math.min(6, AXES[axis].length - 2));
 }
 
@@ -463,7 +674,7 @@ export const displaced = (p: Person): Axis[] => [...(p.colours ? (['colour', 'hu
  * beside "cream and wheat" is what the look agent followed, in the real run). Their words alone leave the whole seed in, as what the words do not
  * settle: a mood or a remark about the header does not say what colours, type, character or shape the app has.
  */
-export function seedPrompt(s: Partial<Record<string, string>>, person: Person): string {
+export function seedPrompt(s: Partial<Record<string, string>>, person: Person, site: 'none' | 'pages' | 'site' = 'site'): string {
   const gone = new Set<Axis>(displaced(person));
   const gave = !!person.words || person.colours || person.fonts;
   const named = [person.colours && 'the colours (design.palette), so no colour strategy or hue is offered', person.fonts && 'the fonts (design.typeface), so no type is offered'].filter(Boolean).join(' and ');
@@ -471,25 +682,45 @@ export function seedPrompt(s: Partial<Record<string, string>>, person: Person): 
     ? `The person described the look they want${person.words ? `: "${person.words}"` : ''}.${named ? ` They named ${named}: take exactly what they named.` : ''} Their words lead on the look itself wherever they speak — mood, character, colours, fonts, corners, density, the header, the footer, the account control, the home page — and the seed below fills only what they left open: decide what neither says yourself, from this business.`
     : 'Nobody described a look: design one yourself, from this business and the seed below. The brief\'s design.density/corners/darkMode are defaults, not wishes.';
   const line = (axis: Axis, title: string, extra = '') => (s[axis] && !gone.has(axis) ? `- ${title}: ${s[axis]}${extra}${settings(axis, s[axis]!)}` : '');
-  const shape = [s.shape, s.density && `density: ${s.density}`].filter(Boolean).join('; ');
+  const shape = [s.shape, s.density && `density: ${s.density}`, s.depth && `depth: ${s.depth}`, s.emphasis && `emphasis: ${s.emphasis}`].filter(Boolean).join('; ');
   const own = [!person.colours && 'the actual colours', !person.fonts && 'fonts', 'spacing', 'arrangement and imagery'].filter(Boolean).join(', ');
-  const never = [!person.colours && 'palette', !person.fonts && 'font pair', 'header', 'footer', 'account control'].filter(Boolean).join(', ') + ' or';
+  const never = [!person.colours && 'palette', !person.fonts && 'font pair', 'frame', 'header', 'footer', 'account control'].filter(Boolean).join(', ') + ' or';
   return [
     '## Design direction (drawn for this build)',
     lead,
     line('character', 'Character', person.colours ? ' (feel and structure only: the colours are the person’s)' : ''),
-    line('navigation', 'Navigation (staff areas)'),
+    line('navigation', 'Frame of the staff areas', ' — their chrome sets "frame" to it'),
+    line('accountFrame', 'Frame of the customer area (if the app has one)', ' — its chrome sets "frame" to it'),
+    line('workHome', 'First screen after sign-in (each role\'s home, built for its main job)'),
     line('colour', 'Colour strategy'),
     line('hue', 'Signal hue family', ' (the brand’s signal colour — primary or accent — sits in this family)'),
     line('type', 'Type'),
     shape && `- Shape: ${shape}`,
-    line('header', 'Header (public and customer areas)'),
+    site !== 'none' ? line('header', 'Header (public pages)') : '',
     line('account', 'Account control'),
-    line('footer', 'Footer', s.footer ? ' (staff areas: a one-line status strip or no footer)' : ''),
-    line('home', 'Home page opening'),
-    line('rhythm', 'Section rhythm'),
-    line('signIn', 'Sign-in page'),
-    `Interpret it for this business: choose ${own} yourself. Never reuse a ${never} home composition from another app — this app must not look like any other app Studio has made.`,
+    site !== 'none' ? line('footer', 'Footer of the public pages', s.footer ? ' (signed-in areas: a one-line status strip or no footer)' : '') : '',
+    site === 'site' ? line('home', 'Home page opening (the public website)') : '',
+    site === 'site' ? line('rhythm', 'Section rhythm') : '',
+    line('signIn', site === 'none' ? 'Sign-in page (the app opens on it, at "/")' : 'Sign-in page'),
+    line('dashboard', 'Reports pages (for people who watch numbers)'),
+    line('list', 'Lists'),
+    line('record', 'Record pages'),
+    line('form', 'Forms'),
+    // only when the app has them: the writer presets each one's variant in design.elements
+    line('chat', 'Conversations (if the app has chat)'),
+    line('board', 'Boards (if work moves through states)'),
+    line('plan', 'Plans with dates (if records have a start and an end)'),
+    line('inbox', 'Notifications page'),
+    line('files', 'Files on records (if records take files)'),
+    line('calendar', 'Calendars (if records have dates)'),
+    line('map', 'Maps (if records have a place)'),
+    line('schedule', 'Schedules (if people are booked by the hour)'),
+    line('chart', 'Charts'),
+    line('thread', 'Message threads'),
+    line('tabs', 'Tabs'),
+    line('card', 'Cards'),
+    line('gallery', 'Photo galleries (if records have photos)'),
+    `Interpret it for this business: choose ${own} yourself. Never reuse a ${never} home composition from another app — this app must not look like any other app Studio has made, inside as much as outside.`,
   ].filter(Boolean).join('\n');
 }
 
@@ -555,10 +786,10 @@ if (import.meta.main) {
 
   // keep: pinned axes come back exactly (an id, and a v1 text), the rest still drawn
   const history: SeedHistory = draws.map((d, i) => ({ slug: `sim${i}`, drawnAt: i, ids: d.ids })).reverse();
-  const navText = optionOf('navigation', 'section-tabs')!.text;
+  const navText = optionOf('navigation', 'tabs')!.text;
   const pin = { navigation: navText, header: AXES.header[0].id, account: AXES.account[AXES.account.length - 1].id };
   const kept = drawSeed(history, {}, pin, prng(seed + 1));
-  if (kept.ids.navigation !== 'section-tabs' || kept.seed.navigation !== navText) failures.push(`keep: navigation came back as ${kept.ids.navigation}`);
+  if (kept.ids.navigation !== 'tabs' || kept.seed.navigation !== navText) failures.push(`keep: navigation came back as ${kept.ids.navigation}`);
   if (kept.ids.header !== pin.header) failures.push(`keep: header came back as ${kept.ids.header}`);
   if (kept.ids.account !== pin.account) failures.push(`keep: account came back as ${kept.ids.account}`);
   if (DRAW_ORDER.some((a) => !kept.ids[a])) failures.push('keep: some axes were not drawn');

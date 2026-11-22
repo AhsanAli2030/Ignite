@@ -1,0 +1,354 @@
+{
+  "app": {
+    "name": "Drawing Room",
+    "slug": "drawingroom",
+    "oneLiner": "A small architecture practice runs its projects, shares drawings with clients, and talks to them by message and video",
+    "audience": "The practice's architects and the clients whose homes and buildings they design",
+    "locale": "en-GB",
+    "currency": "GBP",
+    "timezone": "Europe/London"
+  },
+  "context": {
+    "persona": "owner",
+    "industry": "Architecture practice designing house extensions and small buildings",
+    "scale": "Six architects, about twenty live projects, each with one client",
+    "today": "Plans live in spreadsheets, drawings go back and forth by email, and clients phone for updates",
+    "goals": "One place where every project's phases and their order are planned, drawings and documents sit on the project, and each client follows their project and talks to the architects, including video design reviews",
+    "depth": "standard",
+    "depthLocked": true
+  },
+  "roles": [
+    {
+      "key": "principal",
+      "label": "Principal architect",
+      "description": "Plans every project, reviews the work and signs phases off",
+      "staff": true,
+      "landsOn": "studioBoard"
+    },
+    {
+      "key": "architect",
+      "label": "Architect",
+      "description": "Works the phases of their projects and shares drawings",
+      "staff": true,
+      "landsOn": "studioBoard"
+    },
+    {
+      "key": "client",
+      "label": "Client",
+      "description": "Follows their own project, sees its drawings and talks to the architects",
+      "staff": false,
+      "landsOn": "myProject"
+    }
+  ],
+  "records": [
+    {
+      "key": "client",
+      "label": "Client",
+      "description": "A person or household the practice designs for",
+      "fields": [
+        {
+          "key": "fullName",
+          "label": "Name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "type": "email",
+          "required": true
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "type": "phone",
+          "required": false
+        }
+      ]
+    },
+    {
+      "key": "project",
+      "label": "Project",
+      "description": "A building or extension the practice is designing for one client; its drawings and documents (PDFs, images, CAD exports) are kept on the project for the client to see",
+      "fields": [
+        {
+          "key": "name",
+          "label": "Project name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "client",
+          "label": "Client",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "client",
+            "many": false
+          }
+        },
+        {
+          "key": "address",
+          "label": "Site address",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "startDate",
+          "label": "Starts",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "targetDate",
+          "label": "Target completion",
+          "type": "date",
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "phase",
+      "label": "Phase",
+      "description": "One stage of a project's work (survey, concept design, planning application, technical drawings, tender), with dates, an owner and the phases it waits on; the architect working it attaches the drawings it produces",
+      "fields": [
+        {
+          "key": "title",
+          "label": "Phase",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "project",
+          "label": "Project",
+          "type": "relation",
+          "required": true,
+          "relation": {
+            "to": "project",
+            "many": false
+          }
+        },
+        {
+          "key": "startDate",
+          "label": "Starts",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "endDate",
+          "label": "Ends",
+          "type": "date",
+          "required": true
+        },
+        {
+          "key": "progress",
+          "label": "Progress (%)",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "dependsOn",
+          "label": "Waits on",
+          "type": "relation",
+          "required": false,
+          "relation": {
+            "to": "phase",
+            "many": true
+          }
+        }
+      ]
+    }
+  ],
+  "lifecycles": [
+    {
+      "record": "phase",
+      "states": [
+        {
+          "key": "PLANNED",
+          "label": "Planned"
+        },
+        {
+          "key": "IN_PROGRESS",
+          "label": "In progress"
+        },
+        {
+          "key": "WITH_CLIENT",
+          "label": "With the client"
+        },
+        {
+          "key": "SIGNED_OFF",
+          "label": "Signed off",
+          "final": true
+        }
+      ],
+      "moves": [
+        {
+          "key": "start",
+          "label": "Start",
+          "from": [
+            "PLANNED"
+          ],
+          "to": "IN_PROGRESS",
+          "roles": [
+            "architect",
+            "principal"
+          ]
+        },
+        {
+          "key": "share",
+          "label": "Share with the client",
+          "from": [
+            "IN_PROGRESS"
+          ],
+          "to": "WITH_CLIENT",
+          "roles": [
+            "architect",
+            "principal"
+          ]
+        },
+        {
+          "key": "revise",
+          "label": "Back for changes",
+          "from": [
+            "WITH_CLIENT"
+          ],
+          "to": "IN_PROGRESS",
+          "roles": [
+            "principal",
+            "client"
+          ],
+          "needsNote": true
+        },
+        {
+          "key": "signOff",
+          "label": "Sign off",
+          "from": [
+            "WITH_CLIENT"
+          ],
+          "to": "SIGNED_OFF",
+          "roles": [
+            "principal"
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "text": "A phase can't end before it starts, and a phase can't wait on itself or on a phase that waits on it.",
+      "kind": "validation"
+    },
+    {
+      "text": "Only the principal signs a phase off; the client can send it back with a note saying what to change.",
+      "kind": "permission"
+    },
+    {
+      "text": "A client sees only their own project: its phases, its drawings and its conversation.",
+      "kind": "permission"
+    }
+  ],
+  "screens": [
+    {
+      "key": "studioBoard",
+      "title": "Studio board",
+      "roles": [
+        "principal",
+        "architect"
+      ],
+      "purpose": "Every phase of every project by where it is, moved along as work happens",
+      "kind": "board"
+    },
+    {
+      "key": "programme",
+      "title": "Programme",
+      "roles": [
+        "principal",
+        "architect"
+      ],
+      "purpose": "All phases on a timeline with what waits on what, to see what is late and what it holds up",
+      "kind": "calendar"
+    },
+    {
+      "key": "projects",
+      "title": "Projects",
+      "roles": [
+        "principal",
+        "architect"
+      ],
+      "purpose": "The live projects, and each project's page with its phases, drawings and its conversation with the client",
+      "kind": "list"
+    },
+    {
+      "key": "myProject",
+      "title": "My project",
+      "roles": [
+        "client"
+      ],
+      "purpose": "The client's project: where each phase is, the drawings to look at, and a conversation (and video reviews) with the architects",
+      "kind": "record"
+    },
+    {
+      "key": "messages",
+      "title": "Messages",
+      "roles": [
+        "principal",
+        "architect",
+        "client"
+      ],
+      "purpose": "Conversations between the architects, and with clients, with video calls for design reviews",
+      "kind": "list"
+    }
+  ],
+  "notifications": [
+    {
+      "when": "A phase is shared with the client",
+      "to": "The client"
+    },
+    {
+      "when": "The client sends a phase back",
+      "to": "The phase's architect and the principal"
+    },
+    {
+      "when": "A phase is signed off",
+      "to": "The phase's architect"
+    }
+  ],
+  "reports": [],
+  "design": {
+    "direction": "Studio designs an original look",
+    "palette": {
+      "canvas": "",
+      "ink": "",
+      "accent": ""
+    },
+    "typeface": {
+      "heading": "",
+      "body": ""
+    },
+    "density": "comfortable",
+    "corners": "rounded",
+    "darkMode": true,
+    "fromPerson": false
+  },
+  "demo": {
+    "personas": [
+      {
+        "name": "Ruth",
+        "role": "principal",
+        "story": "Runs the practice; checks the programme each morning for phases running late and signs off finished work."
+      },
+      {
+        "name": "Tomas",
+        "role": "architect",
+        "story": "Works on three projects, shares concept drawings with clients and joins their video reviews."
+      },
+      {
+        "name": "Ines",
+        "role": "client",
+        "story": "Is having a kitchen extension designed; looks at the latest drawings and talks to Tomas about changes."
+      }
+    ],
+    "volume": "medium"
+  },
+  "openQuestions": []
+}

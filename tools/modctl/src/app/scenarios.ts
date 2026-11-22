@@ -9,7 +9,7 @@
  *   do:  register | checkout | timers | create:<Entity> | update:<Entity> | <workflow>.<action> | <procedure>
  *   on:  $alias[.path] | <Entity>:<field>=<value>
  * Each scenario runs once per database (one marker per scenario), so a re-run
- * resumes at the scenario that failed. Aliases (`save`) are scenario-local.
+ * resumes at the scenario that failed. Aliases (`save`) carry over to later scenarios in the same run.
  * A date or datetime input in `with` may be relative ("now+1d@10:00"): it is read against the step's clock.
  */
 import { execa, type ResultPromise } from 'execa';
@@ -32,7 +32,7 @@ const slug = (s: string): string =>
 /** The day / hour / minute offsets of "-45d+2h" or "now+1d@10:00", in ms (the clock time after "@" aside). */
 export function offsetMs(spec: string): number {
   let t = 0;
-  for (const m of spec.matchAll(/([+-]?\d+)([dhm])/g)) t += Number(m[1]) * { d: DAY, h: 3_600_000, m: 60_000 }[m[2] as 'd' | 'h' | 'm'];
+  for (const m of spec.matchAll(/([+-]?\d+)([dhms])(?![a-z])/g)) t += Number(m[1]) * { d: DAY, h: 3_600_000, m: 60_000, s: 1_000 }[m[2] as 'd' | 'h' | 'm' | 's'];
   return t;
 }
 
@@ -53,7 +53,7 @@ export function parseOffset(at: string | undefined): number {
 }
 
 /** A relative date in a scenario's `with` (the seed catalog's syntax). */
-const RELATIVE_DATE = /^now([+-]\d+[dhm])*(@\d{1,2}:\d{2})?$/;
+const RELATIVE_DATE = /^(now([+-]\d+[dhm])*|([+-]\d+[dhm])+)(@\d{1,2}:\d{2})?$/;
 
 export class Replayer {
   readonly sessions = new Map<string, Session>();
@@ -81,8 +81,27 @@ export class Replayer {
     return `/${this.model.name}/${e.path}`;
   }
 
+  /**
+   * Who runs the business when no one is named: the admin, or, in an app whose accounts are looked after by a role of
+   * its own (an OWNER, a MANAGER: `backend.auth.admin` without ADMIN), a seeded person in that role who signs in with a
+   * password alone. The built-in ADMIN of such an app may do nothing but the test hooks, which keep using `admin`.
+   */
+  private managerSession?: Session;
+  async manager(): Promise<Session> {
+    const roles = this.model.auth?.admin ?? [];
+    if (!roles.length || roles.includes('ADMIN')) return this.admin;
+    if (this.managerSession) return this.managerSession;
+    const required = new Set(this.model.auth?.twoFactor.require ?? []);
+    const u = (this.model.seed.users?.users ?? []).find((x) => roles.includes(x.role) && !required.has(x.role));
+    if (!u) return this.admin;
+    this.managerSession = await this.session(u.email);
+    return this.managerSession;
+  }
+
   async session(email?: string): Promise<Session> {
-    if (!email) return this.admin;
+    if (!email) return this.manager();
+    // someone who isn't signed in
+    if (email === 'anonymous') return new Session(this.base);
     let s = this.sessions.get(email);
     if (!s) {
       s = new Session(this.base, email);
@@ -111,15 +130,20 @@ export class Replayer {
   /** Record id for `on`. */
   async target(on: string | undefined): Promise<string> {
     if (!on) throw new Error('this step needs "on"');
+    on = on.replace(/^ref:/, '');
     if (on.startsWith('$')) {
       const v = this.resolve(on);
       return typeof v === 'object' && v ? v.id : String(v);
     }
+    // a demo row named by its own id (the seed's ids are `seed-<entity>-<n>`)
+    if (/^seed-[a-z0-9]+(?:-[a-z0-9]+)*-\d+$/.test(on)) return on;
     const m = /^([A-Z][A-Za-z0-9]*):([a-zA-Z0-9]+)=(.+)$/.exec(on);
-    if (!m) throw new Error(`bad target "${on}" (expected $alias or Entity:field=value)`);
+    if (!m) throw new Error(`bad target "${on}" (expected $alias, Entity:field=value or a seed id)`);
     const [, entity, field, value] = m;
-    const page = ok(await this.admin.get(`${this.entityPath(entity)}?q=${encodeURIComponent(value)}&limit=50`), `find ${on}`);
-    const row = page.data.find((r: any) => String(r[field]) === value);
+    const reader = await this.manager();
+    const page = ok(await reader.get(`${this.entityPath(entity)}?q=${encodeURIComponent(value)}&limit=50`), `find ${on}`);
+    // a field the list's search doesn't cover is still found, by reading the rows
+    const row = page.data.find((r: any) => String(r[field]) === value) ?? ok(await reader.get(`${this.entityPath(entity)}?limit=100`), `find ${on}`).data.find((r: any) => String(r[field]) === value);
     if (!row) throw new Error(`${on} not found`);
     return row.id;
   }
@@ -154,24 +178,59 @@ export class Replayer {
     return new Intl.DateTimeFormat('en-CA', { timeZone: this.model.timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
   }
 
-  async step(s: ScenarioStep): Promise<Res> {
-    if (s.at !== undefined) await this.setClock(s.at);
-    const who = await this.session(s.as);
-    const body = this.resolve(s.with ?? {});
+  /** Move the clock from where this run has it (`setClock` counts from now). */
+  async moveClock(by: string): Promise<void> {
+    this.offset += offsetMs(by);
+    ok(await this.admin.post('/platform/test/clock', { offsetMs: this.offset }), 'move clock');
+  }
+
+  /**
+   * A row's values as its API takes them: a link given by its name ("category": a saved row or an id, as a person writes
+   * it) goes in its id column (`categoryId`).
+   */
+  withLinks(entity: string, values: Record<string, any>): Record<string, any> {
+    const body = { ...values };
+    for (const f of this.model.entity.get(entity)?.fields ?? []) {
+      if (f.type !== 'relation' || f.many || !f.fk || f.fk === f.name || body[f.name] === undefined || body[f.fk] !== undefined) continue;
+      const v = body[f.name];
+      body[f.fk] = v && typeof v === 'object' ? v.id : v;
+      delete body[f.name];
+    }
+    return body;
+  }
+
+  /** A step's values with its relative dates ("now+2d@10:00") made real, for the inputs that are dates. */
+  withDates(s: ScenarioStep, values: Record<string, any>): Record<string, any> {
+    const body = { ...values };
     const dates = this.dateInputs(s);
     for (const [k, v] of Object.entries(body)) {
       if (!dates.has(k) || typeof v !== 'string' || !RELATIVE_DATE.test(v)) continue;
       const t = shiftedTime(v, Date.now() + this.offset);
       body[k] = dates.get(k) === 'date' ? this.day(t) : new Date(t).toISOString();
     }
+    return body;
+  }
+
+  /** The step, whatever it answers: the caller decides what counts as right. */
+  async attempt(s: ScenarioStep): Promise<Res> {
+    if (s.at !== undefined) await this.setClock(s.at);
+    const who = await this.session(s.as);
+    const body = this.withDates(s, this.resolve(s.with ?? {}));
     let res: Res;
     if (s.do === 'register' || s.do.startsWith('register:')) {
       // `register:<name>` signs up through one of several registrations
       const named = s.do.startsWith('register:') ? s.do.slice('register:'.length) : undefined;
       if (named !== undefined && !this.model.registrations.some((r) => r.name === named)) throw new Error(`unknown registration "${named}"`);
       const fresh = new Session(this.base, body.email);
-      res = await fresh.post(`/${this.model.name}/account/register${named !== undefined ? `/${kebab(named)}` : ''}`, body);
+      // the app's only or default sign-up has no name in its route
+      const viaName = named !== undefined && this.model.registrations.length > 1 && this.model.registration?.name !== named;
+      res = await fresh.post(`/${this.model.name}/account/register${viaName ? `/${kebab(named)}` : ''}`, body);
       if (res.status < 300) {
+        // a role that confirms its email gets no session at sign-up: the link is followed (a test hook), then they sign in
+        if ((res.body as { verify?: boolean } | undefined)?.verify) {
+          ok(await this.admin.post(`/platform/test/users/${encodeURIComponent(String(body.email))}`, { verified: true }), 'confirm the sign-up email');
+          await fresh.login(String(body.email), String(body.password));
+        }
         this.sessions.set(body.email, fresh);
         this.passwords.set(body.email, body.password);
       }
@@ -196,15 +255,15 @@ export class Replayer {
         ...(body.note ? { customerNote: body.note } : {}),
       });
     } else if (s.do.startsWith('create:')) {
-      res = await who.post(this.entityPath(s.do.slice(7)), body);
+      res = await who.post(this.entityPath(s.do.slice(7)), this.withLinks(s.do.slice(7), body));
     } else if (s.do.startsWith('update:')) {
-      res = await who.patch(`${this.entityPath(s.do.slice(7))}/${await this.target(s.on)}`, body);
+      res = await who.patch(`${this.entityPath(s.do.slice(7))}/${await this.target(s.on)}`, this.withLinks(s.do.slice(7), body));
     } else if (s.do.includes('.')) {
       const [wfName, action] = s.do.split('.');
       const wf = this.model.workflow.get(wfName);
       if (!wf) throw new Error(`unknown workflow ${wfName}`);
-      const { note, ...input } = body;
-      res = await who.post(`${this.entityPath(wf.subject)}/${await this.target(s.on)}/transition/${action}`, { note, input });
+      const { note, fields, ...input } = body;
+      res = await who.post(`${this.entityPath(wf.subject)}/${await this.target(s.on)}/transition/${action}`, { note, input, fields });
     } else {
       const p = this.model.procedure.get(s.do);
       if (!p) throw new Error(`unknown step "${s.do}"`);
@@ -220,6 +279,11 @@ export class Replayer {
         res = await who.post(`${this.entityPath(p.subject)}/${id}/actions/${p.kebab}`, body);
       } else res = await who.post(`/${this.model.name}/actions/${p.kebab}`, body);
     }
+    return res;
+  }
+
+  async step(s: ScenarioStep): Promise<Res> {
+    const res = await this.attempt(s);
     const expected = s.expect;
     const good = expected !== undefined ? res.status === expected : res.status >= 200 && res.status < 300;
     if (!good) throw new Error(`${s.do}${s.on ? ` on ${s.on}` : ''}: expected ${expected ?? '2xx'}, got ${res.status} ${JSON.stringify(res.body)}`);
@@ -290,15 +354,24 @@ export async function replayScenarios(model: AppModel, root: string, opts: { por
   try {
     await r.admin.login(admin.email, admin.password);
     let done = 0;
+    const skippedAliases = new Map<string, string>();
     for (const sc of scenarios) {
       // One marker per scenario: a re-run skips finished scenarios and resumes at the failed one.
       const marker = `scenario-${slug(sc.name)}`;
       if (ok(await r.admin.get(`/platform/test/marker/${marker}`), 'marker').set) {
         for (const s of sc.steps) if ((s.do === 'register' || s.do.startsWith('register:')) && s.with?.email) r.passwords.set(String(s.with.email), String(s.with.password));
+        // what it saved isn't known on a resumed run: a later scenario that names it says so (S18)
+        for (const s of sc.steps) if (s.save) skippedAliases.set(s.save, sc.name);
         done++;
         continue;
       }
-      r.saved.clear(); // aliases are scenario-local
+      // aliases carry from one scenario to the next (S18): "Alice books" can use the $alice an earlier one saved
+      const uses = new Set([...JSON.stringify(sc.steps).matchAll(/"\$([a-zA-Z][a-zA-Z0-9]*)/g)].map((m) => m[1]));
+      for (const name of uses) {
+        if (r.saved.has(name) || sc.steps.some((x) => x.save === name)) continue;
+        const from = skippedAliases.get(name);
+        if (from) throw new Error(`scenario "${sc.name}" uses $${name}, which "${from}" saved — and that one already ran in this database. Replay the scenarios on a fresh database, or name the row by a key (Entity:field=value)`);
+      }
       const t0 = Date.now();
       for (const [i, s] of sc.steps.entries()) {
         try {

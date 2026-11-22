@@ -4,6 +4,8 @@ import * as React from 'react';
 import Link from 'next/link';
 import { AlertCircle, Check, Inbox, Loader2, Lock, Minus, Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { KindValue } from './kind-values';
+import { isRichKind, starScore } from './kinds';
 import { useAuthStore } from '@/lib/stores';
 import { ICONS } from '@/app-gen/icons';
 import { errorMessage, errorStatus } from './api';
@@ -97,7 +99,7 @@ export function EmptyState({ icon, title, children, action, className }: { icon?
 }
 
 export function Stars({ value, scale = 1, size = 14, count }: { value: number; scale?: number; size?: number; count?: number }) {
-  const rating = scale > 1 ? value / scale : value;
+  const rating = starScore(value, scale);
   return (
     <span className="inline-flex items-center gap-1" aria-label={t('rating.aria', { rating: rating.toFixed(1) })}>
       <span className="inline-flex">
@@ -121,14 +123,16 @@ export function Stars({ value, scale = 1, size = 14, count }: { value: number; s
 }
 
 /** Render one field of a record the way its type wants to be read. */
-export function FieldValue({ entity, name, row, audience = 'staff' }: { entity: EntitySpec; name: string; row: any; audience?: 'staff' | 'customer' }) {
+export function FieldValue({ entity, name, row, audience = 'staff', compact }: { entity: EntitySpec; name: string; row: any; audience?: 'staff' | 'customer'; compact?: boolean }) {
   const v = row?.[name];
   if (name === 'state') return <StateBadge workflow={entity.workflow} state={v} audience={audience} />;
   if (name === 'createdAt' || name === 'updatedAt') return <span title={formatDateTime(v)}>{formatDate(v)}</span>;
   const f = entity.fields[name];
   if (!f) return <span>{v === null || v === undefined ? '—' : String(v)}</span>;
   const fmt = fieldFormat(entity.name, name);
-  if (fmt?.image) return <Thumb src={v ? String(v) : null} alt={fieldLabel(f, name)} size={fmt.image.size ?? 'sm'} shape={fmt.image.shape} />;
+  if (fmt?.image && f.type !== 'file') return <Thumb src={v ? String(v) : null} alt={fieldLabel(f, name)} size={fmt.image.size ?? 'sm'} shape={fmt.image.shape} />;
+  // the richer types (a decimal, a list, a file, a point, rich text …) read the way their kind wants
+  if (isRichKind(f)) return <KindValue field={f} value={v} entity={entity.name} row={row} compact={compact} />;
   if (v === null || v === undefined || v === '') {
     if (f.type === 'relation' && row?.[f.fk ?? '']) return <span className="font-mono text-xs">{String(row[f.fk!]).slice(0, 8)}…</span>;
     return <span className="text-muted-foreground">—</span>;

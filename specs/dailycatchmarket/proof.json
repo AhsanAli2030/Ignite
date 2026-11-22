@@ -1,0 +1,300 @@
+{
+  "gaps": [
+    {
+      "need": "Test C1: Elena places a pickup order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C2: Unavailable product cannot be ordered",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C3: Zero quantity is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C4: Negative price is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Customer cannot edit the catalogue",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C12: Duplicate category name is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Later price change doesn't touch existing lines",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Delivery needs an address",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Wanted-for time in the past is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Lines cannot change after confirmation",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: Home page shows featured fish available today",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Line priced in cents with a part quantity",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Owner marks a product unavailable",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Customer edits only their own profile",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Daily sales leave out cancelled orders",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    }
+  ],
+  "api": {
+    "passed": 9,
+    "failed": 11,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1338
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 0,
+        "error": "list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 435
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 209
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C17",
+        "name": "Customer self sign-up",
+        "ok": true,
+        "ms": 205
+      },
+      {
+        "id": "C22",
+        "name": "Owner cancels a placed order",
+        "ok": false,
+        "ms": 3,
+        "error": "find Order:id=seed-order-4: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "Customer cannot cancel a ready order",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-order-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C18",
+        "name": "Empty order cannot be confirmed",
+        "ok": false,
+        "ms": 4,
+        "error": "find Order:id=seed-order-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Final orders cannot change",
+        "ok": false,
+        "ms": 3,
+        "error": "find Order:id=seed-order-3: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C7",
+        "name": "Cancelling without a reason is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C8",
+        "name": "Owner takes an order through to completion",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-order-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C9",
+        "name": "Customer cannot confirm their own order",
+        "ok": false,
+        "ms": 4,
+        "error": "bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C11",
+        "name": "Customers see only their own orders",
+        "ok": false,
+        "ms": 211,
+        "error": "bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C5",
+        "name": "Customer cancels a confirmed order",
+        "ok": false,
+        "ms": 5,
+        "error": "bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  },
+  "at": "2026-11-19T08:10:53.879Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Owner cancels a placed order\" failed: find Order:id=seed-order-4: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Customer cannot cancel a ready order\" failed: bad target \"seed-order-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Empty order cannot be confirmed\" failed: find Order:id=seed-order-1: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Final orders cannot change\" failed: find Order:id=seed-order-3: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Cancelling without a reason is refused\" failed: bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Owner takes an order through to completion\" failed: bad target \"seed-order-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Customer cannot confirm their own order\" failed: bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Customers see only their own orders\" failed: bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Customer cancels a confirmed order\" failed: bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "dailycatchmarket",
+    "database": "dailycatchmarket_proof_mwna5j7jsg",
+    "passed": 1,
+    "failed": 3,
+    "results": [
+      {
+        "id": "C17",
+        "name": "Customer self sign-up",
+        "ok": true,
+        "ms": 382
+      },
+      {
+        "id": "C22",
+        "name": "Owner cancels a placed order",
+        "ok": false,
+        "ms": 104,
+        "error": "find Order:id=seed-order-4: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C8",
+        "name": "Owner takes an order through to completion",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-order-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C5",
+        "name": "Customer cancels a confirmed order",
+        "ok": false,
+        "ms": 104,
+        "error": "bad target \"seed-order-1\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  }
+}

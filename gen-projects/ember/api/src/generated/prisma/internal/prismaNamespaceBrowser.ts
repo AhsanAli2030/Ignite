@@ -51,8 +51,13 @@ export const AnyNull = runtime.AnyNull
 
 
 export const ModelName = {
+  AppAttachment: 'AppAttachment',
   User: 'User',
   RefreshToken: 'RefreshToken',
+  ChatConversation: 'ChatConversation',
+  ChatMember: 'ChatMember',
+  ChatMessage: 'ChatMessage',
+  ChatReaction: 'ChatReaction',
   MenuSection: 'MenuSection',
   Dish: 'Dish',
   ServiceDay: 'ServiceDay',
@@ -80,6 +85,24 @@ export const TransactionIsolationLevel = runtime.makeStrictEnum({
 export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof typeof TransactionIsolationLevel]
 
 
+export const AppAttachmentScalarFieldEnum = {
+  id: 'id',
+  key: 'key',
+  name: 'name',
+  size: 'size',
+  mime: 'mime',
+  kind: 'kind',
+  uploaderId: 'uploaderId',
+  entity: 'entity',
+  recordId: 'recordId',
+  messageId: 'messageId',
+  stage: 'stage',
+  createdAt: 'createdAt'
+} as const
+
+export type AppAttachmentScalarFieldEnum = (typeof AppAttachmentScalarFieldEnum)[keyof typeof AppAttachmentScalarFieldEnum]
+
+
 export const UserScalarFieldEnum = {
   id: 'id',
   email: 'email',
@@ -105,6 +128,62 @@ export const RefreshTokenScalarFieldEnum = {
 } as const
 
 export type RefreshTokenScalarFieldEnum = (typeof RefreshTokenScalarFieldEnum)[keyof typeof RefreshTokenScalarFieldEnum]
+
+
+export const ChatConversationScalarFieldEnum = {
+  id: 'id',
+  kind: 'kind',
+  title: 'title',
+  directKey: 'directKey',
+  entity: 'entity',
+  recordId: 'recordId',
+  createdById: 'createdById',
+  createdAt: 'createdAt',
+  lastMessageAt: 'lastMessageAt',
+  lastMessageId: 'lastMessageId'
+} as const
+
+export type ChatConversationScalarFieldEnum = (typeof ChatConversationScalarFieldEnum)[keyof typeof ChatConversationScalarFieldEnum]
+
+
+export const ChatMemberScalarFieldEnum = {
+  conversationId: 'conversationId',
+  userId: 'userId',
+  role: 'role',
+  joinedAt: 'joinedAt',
+  leftAt: 'leftAt',
+  lastReadAt: 'lastReadAt',
+  mutedUntil: 'mutedUntil'
+} as const
+
+export type ChatMemberScalarFieldEnum = (typeof ChatMemberScalarFieldEnum)[keyof typeof ChatMemberScalarFieldEnum]
+
+
+export const ChatMessageScalarFieldEnum = {
+  id: 'id',
+  conversationId: 'conversationId',
+  senderId: 'senderId',
+  kind: 'kind',
+  body: 'body',
+  meta: 'meta',
+  replyToId: 'replyToId',
+  editedAt: 'editedAt',
+  deletedAt: 'deletedAt',
+  clientId: 'clientId',
+  createdAt: 'createdAt'
+} as const
+
+export type ChatMessageScalarFieldEnum = (typeof ChatMessageScalarFieldEnum)[keyof typeof ChatMessageScalarFieldEnum]
+
+
+export const ChatReactionScalarFieldEnum = {
+  messageId: 'messageId',
+  userId: 'userId',
+  emoji: 'emoji',
+  createdAt: 'createdAt'
+} as const
+
+export type ChatReactionScalarFieldEnum = (typeof ChatReactionScalarFieldEnum)[keyof typeof ChatReactionScalarFieldEnum]
 
 
 export const MenuSectionScalarFieldEnum = {
@@ -225,6 +304,8 @@ export const NotificationScalarFieldEnum = {
   link: 'link',
   entity: 'entity',
   recordId: 'recordId',
+  kind: 'kind',
+  actorId: 'actorId',
   readAt: 'readAt',
   createdAt: 'createdAt'
 } as const
@@ -267,6 +348,38 @@ export const SortOrder = {
 export type SortOrder = (typeof SortOrder)[keyof typeof SortOrder]
 
 
+export const NullableJsonNullValueInput = {
+  DbNull: DbNull,
+  JsonNull: JsonNull
+} as const
+
+export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
+
+
+export const NullsOrder = {
+  first: 'first',
+  last: 'last'
+} as const
+
+export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
+
+
+export const AppAttachmentOrderByRelevanceFieldEnum = {
+  id: 'id',
+  key: 'key',
+  name: 'name',
+  mime: 'mime',
+  kind: 'kind',
+  uploaderId: 'uploaderId',
+  entity: 'entity',
+  recordId: 'recordId',
+  messageId: 'messageId',
+  stage: 'stage'
+} as const
+
+export type AppAttachmentOrderByRelevanceFieldEnum = (typeof AppAttachmentOrderByRelevanceFieldEnum)[keyof typeof AppAttachmentOrderByRelevanceFieldEnum]
+
+
 export const UserOrderByRelevanceFieldEnum = {
   id: 'id',
   email: 'email',
@@ -287,12 +400,66 @@ export const RefreshTokenOrderByRelevanceFieldEnum = {
 export type RefreshTokenOrderByRelevanceFieldEnum = (typeof RefreshTokenOrderByRelevanceFieldEnum)[keyof typeof RefreshTokenOrderByRelevanceFieldEnum]
 
 
-export const NullsOrder = {
-  first: 'first',
-  last: 'last'
+export const ChatConversationOrderByRelevanceFieldEnum = {
+  id: 'id',
+  kind: 'kind',
+  title: 'title',
+  directKey: 'directKey',
+  entity: 'entity',
+  recordId: 'recordId',
+  createdById: 'createdById',
+  lastMessageId: 'lastMessageId'
 } as const
 
-export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
+export type ChatConversationOrderByRelevanceFieldEnum = (typeof ChatConversationOrderByRelevanceFieldEnum)[keyof typeof ChatConversationOrderByRelevanceFieldEnum]
+
+
+export const ChatMemberOrderByRelevanceFieldEnum = {
+  conversationId: 'conversationId',
+  userId: 'userId',
+  role: 'role'
+} as const
+
+export type ChatMemberOrderByRelevanceFieldEnum = (typeof ChatMemberOrderByRelevanceFieldEnum)[keyof typeof ChatMemberOrderByRelevanceFieldEnum]
+
+
+export const JsonNullValueFilter = {
+  DbNull: DbNull,
+  JsonNull: JsonNull,
+  AnyNull: AnyNull
+} as const
+
+export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
+
+
+export const QueryMode = {
+  default: 'default',
+  insensitive: 'insensitive'
+} as const
+
+export type QueryMode = (typeof QueryMode)[keyof typeof QueryMode]
+
+
+export const ChatMessageOrderByRelevanceFieldEnum = {
+  id: 'id',
+  conversationId: 'conversationId',
+  senderId: 'senderId',
+  kind: 'kind',
+  body: 'body',
+  replyToId: 'replyToId',
+  clientId: 'clientId'
+} as const
+
+export type ChatMessageOrderByRelevanceFieldEnum = (typeof ChatMessageOrderByRelevanceFieldEnum)[keyof typeof ChatMessageOrderByRelevanceFieldEnum]
+
+
+export const ChatReactionOrderByRelevanceFieldEnum = {
+  messageId: 'messageId',
+  userId: 'userId',
+  emoji: 'emoji'
+} as const
+
+export type ChatReactionOrderByRelevanceFieldEnum = (typeof ChatReactionOrderByRelevanceFieldEnum)[keyof typeof ChatReactionOrderByRelevanceFieldEnum]
 
 
 export const MenuSectionOrderByRelevanceFieldEnum = {
@@ -371,7 +538,9 @@ export const NotificationOrderByRelevanceFieldEnum = {
   body: 'body',
   link: 'link',
   entity: 'entity',
-  recordId: 'recordId'
+  recordId: 'recordId',
+  kind: 'kind',
+  actorId: 'actorId'
 } as const
 
 export type NotificationOrderByRelevanceFieldEnum = (typeof NotificationOrderByRelevanceFieldEnum)[keyof typeof NotificationOrderByRelevanceFieldEnum]

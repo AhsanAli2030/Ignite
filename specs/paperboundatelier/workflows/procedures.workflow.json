@@ -1,0 +1,35 @@
+{"kind": "procedures", "procedures": [
+  {"name": "setBookPrice", "label": "Set price", "subject": "Book", "roles": "BOOKSELLER|MANAGER", "input": {"price": {"type": "money", "required": true, "min": 1, "label": "Price"}}, "steps": [{"set": {"price": "$input.price"}}], "ui": {"successToast": "Price updated."}},
+  {
+    "name": "setEventTickets",
+    "label": "Set capacity and ticket price",
+    "subject": "Event",
+    "roles": "MANAGER",
+    "input": {"capacity": {"type": "int", "required": true, "min": 1, "max": 5000, "label": "Capacity"}, "ticketPrice": {"type": "money", "min": 0, "label": "Ticket price (0 or empty = free)"}},
+    "pre": {"where": [
+      {"test": {"$row.placesBooked": {"lte": "$input.capacity"}}, "message": "Capacity can't be below the places already booked."}
+    ]},
+    "steps": [{"set": {"capacity": "$input.capacity", "ticketPrice": "$input.ticketPrice"}}],
+    "ui": {"successToast": "Event updated."}
+  },
+  {
+    "name": "addToBasket",
+    "label": "Add to basket",
+    "roles": "READER",
+    "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "quantity": {
+      "type": "int",
+      "required": true,
+      "min": 1,
+      "max": 20,
+      "label": "Copies",
+      "default": 1
+    }},
+    "steps": [
+      {"find": "Book", "id": "$input.book", "as": "b"},
+      {"assert": {"$b.stock": {"gte": "$input.quantity"}}, "message": "Not enough copies in stock"},
+      {"create": "BasketItem", "data": {"reader": "$actor.reader.id", "book": "$b.id", "quantity": "$input.quantity"}, "as": "bi"}
+    ],
+    "returns": {"id": "$bi.id", "message": "Added to your basket."},
+    "implements": ["R3"]
+  }
+]}

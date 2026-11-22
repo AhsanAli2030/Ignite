@@ -2,6 +2,8 @@
  * Lint: contradictions in a Brief. Blocking items stop Approve; advisory items are shown beside them.
  */
 import type { Brief } from './brief';
+import { COMPONENTS, type ComponentSpec } from './components';
+import { checkSkeleton } from './skeleton/check';
 
 export type LintItem = { level: 'blocking' | 'advisory'; section: string; message: string };
 
@@ -51,6 +53,49 @@ export function lint(b: Brief): LintItem[] {
     if (!b.screens.some((s) => s.key.toLowerCase().includes(r.key.toLowerCase()))) advise('Screens', `${r.label} has no list or record screen`);
   }
   for (const p of b.demo.personas) if (!roles.has(p.role)) block('Demo data', `${p.name} has an unknown role "${p.role}"`);
+
+  // components: where each lives, and the field kind it works on (a signature pad on a text field is a text box)
+  const BRIEF_KIND: Record<string, string> = { signature: 'signature', richtext: 'richText', video: 'video', audio: 'audio', pdf: 'pdf', color: 'color', 'string[]': 'tags', source: 'code', area: 'area', form: 'form', recurrence: 'recurrence', image: 'image', file: 'file' };
+  for (const c of b.components) {
+    const spec = (COMPONENTS as Record<string, ComponentSpec>)[c.id];
+    if (c.id !== 'other' && !spec) block('Components', `"${c.id}" is not a component Studio knows (use "other" and describe it)`);
+    if (c.screen && !b.screens.some((s) => s.key === c.screen)) block('Components', `"${c.ask}" is on an unknown screen "${c.screen}"`);
+    if (!c.screen) advise('Components', `Say which screen "${c.ask}" lives on`);
+    const rec = c.record ? b.records.find((r) => r.key === c.record) : undefined;
+    if (c.record && !rec) block('Components', `"${c.ask}" works on an unknown record "${c.record}"`);
+    const fld = rec && c.field ? rec.fields.find((f) => f.key === c.field) : undefined;
+    if (rec && c.field && !fld) block('Components', `"${c.ask}" works on ${rec.label} → "${c.field}", which isn't a field of it`);
+    const want = spec?.kind ? BRIEF_KIND[spec.kind] : undefined;
+    if (fld && want && fld.type !== want) advise('Components', `${rec!.label} → ${fld.label} is ${fld.type}; "${c.ask}" needs it to be ${want}`);
+  }
+
+  // sign-in and accounts: once decided for anyone, decided for everyone, with known roles
+  const access = b.access;
+  if (access?.signIn === 'none') {
+    if (b.roles.length !== 1) block('Sign-in', 'Without sign-in only one person can use the app: give it one role, or let people sign in');
+    if (access.signUp.some((s) => s.how !== 'created')) block('Sign-in', 'Without sign-in nobody signs up or is invited: the one person has their account from the start');
+  }
+  if (access?.signUp?.length) {
+    const label = (k: string) => b.roles.find((r) => r.key === k)?.label ?? k;
+    for (const s of access.signUp) if (!roles.has(s.role)) block('Sign-in', `"${s.role}" gets in, but isn't one of the roles`);
+    for (const r of b.roles) if (!access.signUp.some((s) => s.role === r.key)) block('Sign-in', `Say how ${r.label} gets an account`);
+    for (const k of [...access.inviteBy, ...access.manageAccountsBy, ...access.requireFor]) if (!roles.has(k)) block('Sign-in', `"${k}" isn't one of the roles`);
+    if (b.roles.length && !access.signUp.some((s) => s.how !== 'invite')) block('Sign-in', 'Everyone is invited, so nobody is there at the start to invite them: make the person who invites the others have an account from the start');
+    const invited = access.signUp.filter((s) => s.how === 'invite');
+    if (invited.length && !access.inviteBy.length) block('Sign-in', `${invited.map((s) => label(s.role)).join(', ')} ${invited.length === 1 ? 'is' : 'are'} invited, but nobody may invite`);
+    for (const s of invited) {
+      if (!b.roles.find((r) => r.key === s.role)?.staff) advise('Sign-in', `${label(s.role)} doesn't work there but is invited: people outside the team usually sign up themselves (with an approval step when the business wants a say)`);
+    }
+    for (const s of access.signUp.filter((x) => x.how === 'self')) {
+      if (b.roles.find((r) => r.key === s.role)?.staff) advise('Sign-in', `${label(s.role)} works there but signs up themselves: staff are usually invited`);
+    }
+    if (access.twoFactor === 'required' && !access.requireFor.length) advise('Sign-in', 'Two-step sign-in is required, but for nobody: name the roles');
+  }
+
+  // the skeleton the data model and workflows are compiled from: anything its generators can't take blocks Approve
+  if (b.skeleton === 1 && !out.some((i) => i.level === 'blocking')) {
+    for (const i of checkSkeleton(b)) block('Data model', `${i.where}: ${i.message}`);
+  }
 
   return out;
 }

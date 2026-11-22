@@ -1,0 +1,351 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "REQUESTED",
+  "states": [
+    "REQUESTED",
+    "BOOKED",
+    "CHECKED_IN",
+    "COMPLETED",
+    "CANCELLED",
+    "NO_SHOW"
+  ],
+  "final": [
+    "COMPLETED",
+    "CANCELLED",
+    "NO_SHOW"
+  ],
+  "transitions": [
+    {
+      "action": "confirm",
+      "label": "Confirm",
+      "from": [
+        "REQUESTED"
+      ],
+      "to": "BOOKED",
+      "roles": "RECEPTION",
+      "effects": [
+        {
+          "notify": {
+            "to": "$row.patient.user",
+            "title": "Your appointment on {datetime:startsAt} is confirmed",
+            "kind": "appointments"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.dentist.user",
+            "title": "New appointment on {datetime:startsAt}",
+            "kind": "appointments"
+          }
+        }
+      ]
+    },
+    {
+      "action": "decline",
+      "label": "Decline",
+      "from": [
+        "REQUESTED"
+      ],
+      "to": "CANCELLED",
+      "roles": "RECEPTION",
+      "pre": {
+        "requireNote": "Tell the patient why this can't be booked"
+      },
+      "effects": [
+        {
+          "notify": {
+            "to": "$row.patient.user",
+            "title": "Your appointment request on {datetime:startsAt} was declined",
+            "body": "{$note}",
+            "kind": "appointments"
+          }
+        }
+      ]
+    },
+    {
+      "action": "checkIn",
+      "label": "Check in",
+      "from": [
+        "BOOKED"
+      ],
+      "to": "CHECKED_IN",
+      "roles": "RECEPTION"
+    },
+    {
+      "action": "complete",
+      "label": "Complete visit",
+      "from": [
+        "CHECKED_IN"
+      ],
+      "to": "COMPLETED",
+      "roles": "DENTIST",
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$row.dentist.user": "$actor.id"
+            },
+            "message": "Only the dentist on this appointment can complete it",
+            "status": 403
+          }
+        ]
+      }
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": [
+        "REQUESTED",
+        "BOOKED"
+      ],
+      "to": "CANCELLED",
+      "roles": "PATIENT|RECEPTION",
+      "pre": {
+        "requireNote": "Why is it being cancelled?",
+        "where": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$actor.role": {
+                    "ne": "PATIENT"
+                  }
+                },
+                {
+                  "$row.startsAt": {
+                    "gt": {
+                      "shift": [
+                        "$now",
+                        "P1D"
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "message": "Appointments can only be cancelled online until 24 hours before the start. Please call reception."
+          }
+        ]
+      },
+      "effects": [
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "RECEPTION"
+              ]
+            },
+            "title": "Appointment on {datetime:startsAt} was cancelled",
+            "body": "{$note}",
+            "kind": "appointments"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.dentist.user",
+            "title": "Appointment on {datetime:startsAt} was cancelled",
+            "kind": "appointments"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.patient.user",
+            "title": "Your appointment on {datetime:startsAt} was cancelled",
+            "kind": "appointments"
+          }
+        }
+      ],
+      "ui": {
+        "confirm": "Cancel this appointment?",
+        "danger": true
+      }
+    },
+    {
+      "action": "markNoShow",
+      "label": "Mark no-show",
+      "from": [
+        "BOOKED"
+      ],
+      "to": "NO_SHOW",
+      "roles": "RECEPTION"
+    }
+  ],
+  "procedures": [
+    {
+      "name": "book",
+      "label": "Book an appointment",
+      "roles": "PATIENT|RECEPTION",
+      "input": {
+        "patient": {
+          "type": "ref",
+          "entity": "Patient",
+          "label": "Patient"
+        },
+        "dentist": {
+          "type": "ref",
+          "entity": "Dentist",
+          "where": {
+            "active": true
+          },
+          "required": true,
+          "label": "Dentist"
+        },
+        "treatment": {
+          "type": "ref",
+          "entity": "Treatment",
+          "where": {
+            "active": true
+          },
+          "required": true,
+          "label": "Treatment"
+        },
+        "startsAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Start"
+        },
+        "reason": {
+          "type": "text",
+          "max": 2000,
+          "label": "Reason for visit"
+        }
+      },
+      "pre": {
+        "where": [
+          {
+            "test": {
+              "$input.startsAt": {
+                "gt": "$now"
+              }
+            },
+            "message": "Pick a time in the future"
+          },
+          {
+            "test": {
+              "any": [
+                {
+                  "$actor.role": "PATIENT"
+                },
+                {
+                  "$input.patient": {
+                    "isNull": false
+                  }
+                }
+              ]
+            },
+            "message": "Choose the patient"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "update": "Dentist",
+          "where": {
+            "id": "$input.dentist",
+            "active": true
+          },
+          "set": {
+            "lastBookedAt": "$now"
+          },
+          "require": true,
+          "message": "This dentist isn't taking bookings"
+        },
+        {
+          "find": "Treatment",
+          "id": "$input.treatment",
+          "as": "tr"
+        },
+        {
+          "find": "Appointment",
+          "where": {
+            "dentist": "$input.dentist",
+            "state": [
+              "REQUESTED",
+              "BOOKED",
+              "CHECKED_IN"
+            ],
+            "startsAt": {
+              "lt": {
+                "shift": [
+                  "$input.startsAt",
+                  {
+                    "minutes": "$tr.durationMinutes"
+                  }
+                ]
+              }
+            },
+            "endsAt": {
+              "gt": "$input.startsAt"
+            }
+          },
+          "as": "clash",
+          "require": false
+        },
+        {
+          "assert": {
+            "$clash": {
+              "isNull": true
+            }
+          },
+          "message": "That time is no longer free for this dentist"
+        },
+        {
+          "create": "Appointment",
+          "data": {
+            "patient": {
+              "if": {
+                "$actor.role": "PATIENT"
+              },
+              "then": "$actor.patient.id",
+              "else": "$input.patient"
+            },
+            "dentist": "$input.dentist",
+            "treatment": "$input.treatment",
+            "startsAt": "$input.startsAt",
+            "endsAt": {
+              "shift": [
+                "$input.startsAt",
+                {
+                  "minutes": "$tr.durationMinutes"
+                }
+              ]
+            },
+            "reason": "$input.reason"
+          },
+          "as": "appt"
+        },
+        {
+          "notify": {
+            "to": {
+              "roles": [
+                "RECEPTION"
+              ]
+            },
+            "title": "New appointment request for {datetime:$input.startsAt}",
+            "link": "appointmentList",
+            "kind": "approvals"
+          }
+        },
+        {
+          "find": "Patient",
+          "id": "$appt.patient",
+          "as": "pt"
+        },
+        {
+          "notify": {
+            "to": "$pt.user",
+            "title": "We received your request for {datetime:$input.startsAt}. Reception will confirm it shortly.",
+            "kind": "appointments"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$appt.id",
+        "message": "Request sent. Reception will confirm your appointment."
+      }
+    }
+  ]
+}

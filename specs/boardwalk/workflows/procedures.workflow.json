@@ -1,0 +1,24 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "addChecklistItem",
+    "label": "Add checklist item",
+    "subject": "Task",
+    "roles": "OWNER|MEMBER",
+    "input": {"text": {"type": "string", "required": true, "max": 200, "label": "Item"}},
+    "steps": [
+      {"find": "ChecklistItem", "where": {"task": "$row.id"}, "orderBy": "position:desc", "as": "last", "require": false},
+      {
+        "create": "ChecklistItem",
+        "data": {"task": "$row.id", "text": "$input.text", "done": false, "position": {"add": [{"coalesce": ["$last.position", 0]}, 1]}},
+        "as": "item"
+      },
+      {"create": "Activity", "data": {
+        "task": "$row.id",
+        "actor": "$actor.id",
+        "action": "Added a checklist item",
+        "occurredAt": "$now"
+      }}
+    ],
+    "returns": {"id": "$item.id", "message": "Checklist item added."}
+  }
+]}

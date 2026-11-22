@@ -1,0 +1,137 @@
+{
+  "v": 1,
+  "id": "centred-tile-wall-8fcf",
+  "status": "proven",
+  "origin": "a25af0b565b8",
+  "createdAt": "2026-11-15",
+  "card": {
+    "summary": "A centred-heading page built from a wall of touching tiles of mixed sizes, photos and solid colour blocks, with a 3D hero and a single accent closing band.",
+    "suits": "Shops, venues and local businesses with things to show and a place to visit, where hours and directions matter, and where one object can turn in 3D.",
+    "avoid": "Formal, text-heavy or data-dense organisations, and those with nothing visual to show or no single object for a 3D hero.",
+    "mood": "Friendly, tight, playful and quietly confident",
+    "surface": "light",
+    "density": "moderate",
+    "aliases": [
+      "shops",
+      "retailers",
+      "showrooms",
+      "galleries",
+      "venues",
+      "local businesses",
+      "studios",
+      "markets",
+      "dealers",
+      "workshops",
+      "visitor centres",
+      "stores"
+    ],
+    "experience": "webgl"
+  },
+  "fingerprint": {
+    "align": "centred",
+    "build": "tiled-wall",
+    "lists": "tiles",
+    "pictures": "tiled",
+    "opening": "split",
+    "ending": "full-band",
+    "header": "bar",
+    "footer": "panels",
+    "labels": "pills"
+  },
+  "family": {
+    "name": "Centred Tile Wall",
+    "idea": "The site works like a tight, friendly wall of tiles of different sizes, each holding one picture, one fact or one way in, centred on a single line so the visitor walks along it.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "Section headings sit on the centre line: `mx-auto max-w-2xl text-center`, with the wall below in a `Container width=\"wide\"`.",
+      "A wall is `grid grid-cols-2 gap-2 md:grid-cols-4 md:auto-rows-[14rem]`; tiles span unequally (`md:col-span-2 md:row-span-2`, `md:col-span-2`, single), and every wall has one big tile and at least one small solid colour tile.",
+      "Tiles touch closely: `gap-2`, `rounded-site`, no shadows, no borders; a tile is either a photo filling it or a solid `bg-surface`/`bg-accent`/`bg-ink` block with words.",
+      "Sections are `pad=\"md\"` on `canvas`; the 3D sections stand alone with a plain centred text section after them as a calm neighbour.",
+      "Opening hours and directions appear as tiles on the home page wall, never hidden past the second section.",
+      "No reading column wider than `max-w-2xl`; text inside tiles is left aligned at `p-5 md:p-6`."
+    ],
+    "headings": "Section headings: `mx-auto max-w-2xl text-center text-title font-bold`, with an optional small pill above (`inline-flex rounded-full bg-surface px-3 py-1 text-sm font-semibold`) in sentence case. Tile titles `text-xl font-bold`; small text `text-sm text-muted`, never tiny or tracked.",
+    "lists": "Items, reasons, steps and visit facts are tiles on the wall: photo tiles carry the item's name on a pill in the bottom-left corner (`absolute bottom-3 left-3 rounded-full bg-canvas px-3 py-1 font-semibold`); fact tiles are solid colour with one big line. FAQs are an Accordion in `mx-auto max-w-2xl`.",
+    "pictures": "Photographs fill tiles edge to edge with `Photo fill` inside `relative` tiles, cropped to the tile; the items, close details, the premises and people in local settings. Never one picture across the page; the 3D model is the hero.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "Sections are `canvas`; colour lives in tiles: mostly photos and `surface`, one or two `accent` tiles a wall, one `ink` tile for hours. The closing band is the single `accent` section; 3D scroll sections use cinema.",
+    "scales": [
+      "display",
+      "calm"
+    ],
+    "radius": [
+      12,
+      22
+    ],
+    "buttons": [
+      "pill"
+    ],
+    "buttonRule": "Pill `LinkButton`s with plain verbs (\"Get directions\", \"See the items\"), no arrows. Whole tiles that lead somewhere are `next/link` with `hover:-translate-y-1 transition-transform`. Text links `underline underline-offset-4`.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "image-reveal",
+      "count-up"
+    ],
+    "fonts": [
+      [
+        "bricolage",
+        "nunito"
+      ],
+      [
+        "outfit",
+        "mulish"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet field the sections sit on, surface tiles carry most facts, one or two accent tiles per wall mark what to notice, the ink tile holds the hours, and the accent is the single closing band."
+    ],
+    "heroes": [
+      "A split `ProductHero side=\\\"right\\\"`: on the left a centred-on-phone, left-on-desktop `text-display font-bold` welcome, one line, a \"Visit us\" pill, and today's hours in a pill; on the right the 3D model turning. At 390 px words stack above the bike."
+    ],
+    "innerOpenings": [
+      "A short centred heading in `mx-auto max-w-2xl text-center text-title font-bold` with one line, then straight into a three-tile row (`grid grid-cols-2 gap-2 md:grid-cols-3`) of photos and one accent fact tile."
+    ],
+    "closings": [
+      "A full-width `tone=\\\"accent\\\"` band, `pad=\\\"md\\\"`, centred: \"Come and see them\" heading, address and hours in `text-xl font-semibold`, and a pill for directions."
+    ],
+    "headers": [
+      "A plain sticky bar: `ScrollHeader className=\\\"bg-canvas\\\" scrolledClassName=\\\"shadow-sm\\\"`, logo left, links and a pill `LinkButton size=\\\"sm\\\"` for \"Visit us\" right; `MobileMenu` on phones."
+    ],
+    "footers": [
+      "Three `rounded-site bg-surface p-6` panels in `grid gap-2 md:grid-cols-3`: hours, address and phone, the pages; then the note and credits in `text-sm text-muted` centred."
+    ],
+    "rhythms": [
+      "3D hero, then a tile wall, a calm centred text section, the 3D lineup or tour, another wall, FAQs, the accent band: busy wall then quiet line, alternating."
+    ],
+    "pageShape": "Home leads with the 3D model and the invitation to visit. Then a wall mixing photos with hours and directions tiles, a short centred note about the organisation, a ProductLineup of the items on display, a wall of reasons to visit, a short FAQ, and the accent closing band. No invented prices or specs.",
+    "example": "Visit wall in `Container width=\\\"wide\\\"`: centred heading \"Pop in any day\", then `Stagger className=\\\"grid grid-cols-2 gap-2 md:grid-cols-4 md:auto-rows-[14rem]\\\"`. A `md:col-span-2 md:row-span-2` photo tile of the premises, an `ink` tile with hours in `text-xl font-bold`, an `accent` tile with the address and a directions pill, and a `surface` tile saying how to find parking, all `rounded-site p-6`."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Pages are a wall of touching tiles built with `WallTile` in `grid grid-cols-2 gap-2 md:grid-cols-4 md:auto-rows-[14rem]` inside `Container width=\"wide\"`: one `size=\"big\"` tile per wall, the rest `wide` or `single`, mostly photos and `surface`, one or two `accent` tiles and one `ink` tile for hours, no borders or shadows. Section headings sit on the centre line as `mx-auto max-w-2xl text-center text-title font-bold`, with an optional sentence-case `IdeaMark` above; tile titles are `text-xl font-bold`, small text `text-sm text-muted`, never tracked or uppercase. Times, prices and counts are `tabular-nums font-bold` (hours through `HoursBoard`), with `CountUp` only for a real figure. Buttons are pill `LinkButton`s with plain verbs and no arrows; whole tiles that lead somewhere lift with `hover:-translate-y-1 transition-transform`, text links are `underline underline-offset-4`. Sections are `pad=\"md\"` on canvas; the site speaks quietly in a lone centred line of `text-lede` after each busy wall, and at its strongest in the 3D: the 3D model turning in `daylight` rig on a soft `shadow` floor, the words beside it at `text-display font-bold`, never over it, followed by a plain centred text section before the next wall. Entrances are soft `Reveal` fades with small `y` and `Stagger` on walls only; nothing slides far or moves by itself. The single accent band closes each page; a composer may break one rule for a page's memorable moment, such as a wall with two big tiles or a giant `IdeaMark`."
+  },
+  "chrome": {
+    "header": "A plain sticky bar, `ScrollHeader className=\"bg-canvas\" scrolledClassName=\"shadow-sm\"`, that never hides: the wordmark on the left, and on the right the nav links in `text-muted hover:text-ink` (active in `text-ink font-semibold`) followed by a pill `LinkButton size=\"sm\"` for the nav cta, \"Visit us\". On phones the wordmark sits left and `MobileMenu` right, carrying the same links and the pill.",
+    "footer": "On canvas inside `Container width=\"wide\"`, three touching `rounded-site bg-surface p-6` panels in `grid gap-2 md:grid-cols-3`, stacked on phones: the first with a small `IdeaMark` and the address, the second with phone and email as underlined links, the third with the footer columns' page links. Below them, centred, the footer note and then every line of `credits` from `@/site/credits` in `text-sm text-muted`, quietly."
+  },
+  "pieces": [
+    {
+      "file": "hours-board.tsx",
+      "role": "device"
+    },
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "wall-tile.tsx",
+      "role": "device"
+    }
+  ]
+}

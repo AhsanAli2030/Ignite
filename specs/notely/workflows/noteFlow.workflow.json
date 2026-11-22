@@ -1,0 +1,4 @@
+{"kind": "stateMachine", "name": "noteFlow", "label": "Note", "subject": "Note", "initial": "ACTIVE", "states": ["ACTIVE", "PINNED"], "final": [], "transitions": [
+  {"action": "pin", "label": "Pin", "from": ["ACTIVE"], "to": "PINNED", "roles": "OWNER", "effects": [{"set": {"pinned": true, "editedAt": "$now"}}], "ui": {"successToast": "Pinned."}},
+  {"action": "unpin", "label": "Unpin", "from": ["PINNED"], "to": "ACTIVE", "roles": "OWNER", "effects": [{"set": {"pinned": false, "editedAt": "$now"}}], "ui": {"successToast": "Unpinned."}}
+]}

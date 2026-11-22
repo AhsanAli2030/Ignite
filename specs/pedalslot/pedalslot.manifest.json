@@ -1,0 +1,192 @@
+{
+  "version": 2,
+  "app": {
+    "name": "pedalslot",
+    "title": "Pedal Slot",
+    "description": "Book bikes by time slot, with pickup, return and availability tracking",
+    "currency": "USD",
+    "locale": "en-GB",
+    "timezone": "UTC",
+    "dev": {
+      "webPort": 5232,
+      "apiPort": 5233
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "RENTER",
+        "label": "Renter",
+        "staff": false,
+        "description": "Tourist or local who books and rides a bike"
+      },
+      {
+        "name": "COUNTER",
+        "label": "Counter staff",
+        "staff": true,
+        "description": "Hands out and takes back bikes, checks condition"
+      },
+      {
+        "name": "MANAGER",
+        "label": "Shop owner",
+        "staff": true,
+        "description": "Manages fleet, prices and reports"
+      }
+    ],
+    "entities": [
+      {
+        "model": "Bike",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "code": "string!unique",
+          "name": "string",
+          "type": {
+            "values": [
+              "CITY",
+              "MOUNTAIN",
+              "ELECTRIC",
+              "KIDS",
+              "TANDEM"
+            ],
+            "default": "CITY"
+          },
+          "size": {
+            "values": [
+              "S",
+              "M",
+              "L",
+              "XL"
+            ],
+            "optional": true
+          },
+          "hourlyRate": "money",
+          "dailyRate": "money",
+          "status": {
+            "values": [
+              "AVAILABLE",
+              "OUT_OF_SERVICE"
+            ],
+            "default": "AVAILABLE"
+          },
+          "outOfServiceReason": "text?",
+          "photo": "string?"
+        },
+        "api": {
+          "list": "RENTER|COUNTER|MANAGER",
+          "detail": "RENTER|COUNTER|MANAGER",
+          "create": "MANAGER",
+          "update": "COUNTER|MANAGER",
+          "delete": "MANAGER"
+        }
+      },
+      {
+        "model": "RenterProfile",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "Cascade",
+            "optional": true,
+            "unique": true
+          },
+          "name": "string",
+          "email": "string!unique",
+          "phone": "string?"
+        },
+        "api": {
+          "list": "COUNTER|MANAGER",
+          "detail": "RENTER|COUNTER|MANAGER",
+          "create": "RENTER|MANAGER",
+          "update": "RENTER|MANAGER"
+        }
+      },
+      {
+        "model": "Booking",
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "renter": {
+            "relation": "RenterProfile",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "bike": {
+            "relation": "Bike",
+            "onDelete": "Restrict",
+            "inverse": "bookings"
+          },
+          "startAt": "datetime",
+          "endAt": "datetime",
+          "total": "money=0",
+          "paidAt": "datetime?",
+          "pickedUpAt": "datetime?",
+          "returnedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?",
+          "conditionNote": "text?",
+          "refundAmount": "money?"
+        },
+        "system": [
+          "reference",
+          "total",
+          "paidAt",
+          "pickedUpAt",
+          "returnedAt",
+          "cancelledAt",
+          "refundAmount"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "PS-",
+          "pad": 5,
+          "start": 1
+        },
+        "api": {
+          "list": "RENTER|COUNTER|MANAGER",
+          "detail": "RENTER|COUNTER|MANAGER",
+          "create": "RENTER|COUNTER|MANAGER",
+          "update": "COUNTER|MANAGER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.endAt": {
+                "gt": "$row.startAt"
+              }
+            },
+            "message": "The end must be after the start"
+          }
+        ]
+      },
+      {
+        "model": "BikeUnavailability",
+        "label": [
+          "reason"
+        ],
+        "fields": {
+          "bike": {
+            "relation": "Bike",
+            "onDelete": "Cascade",
+            "inverse": "blocks"
+          },
+          "startAt": "datetime",
+          "endAt": "datetime",
+          "reason": "string"
+        },
+        "api": {
+          "list": "COUNTER|MANAGER",
+          "detail": "COUNTER|MANAGER",
+          "create": "COUNTER|MANAGER",
+          "update": "COUNTER|MANAGER",
+          "delete": "MANAGER"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,787 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password; owner, tailors and customers all start here"
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customers register with name and phone to follow their own orders and payments"
+    },
+    {
+      "id": "orders-board",
+      "surface": "shop",
+      "path": "/shop",
+      "title": "Orders board",
+      "roles": "OWNER",
+      "kind": "home",
+      "entity": "Order",
+      "about": "Kanban board of every order by stage (Placed, Cutting, Stitching, Ready, Handed over), each card showing customer, garment, promised date and balance due; the owner moves cards forward and sees what is ready",
+      "custom": true,
+      "components": [
+        "kanban"
+      ]
+    },
+    {
+      "id": "orders",
+      "surface": "shop",
+      "path": "/shop/orders",
+      "title": "Orders",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders: search by number or customer, filter by stage and garment, see promised date and balance, open one",
+      "lead": "Every order the shop has taken, newest first",
+      "empty": "No orders yet. Take the first order once a customer has measurements on file."
+    },
+    {
+      "id": "order-new",
+      "surface": "shop",
+      "path": "/shop/orders/new",
+      "title": "Take an order",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step form running the Take an order procedure: customer, measurement set, garment, style details, promised date, optional tailor and price",
+      "lead": "Pick the customer and the measurements to use, then set the garment, date and price",
+      "custom": true
+    },
+    {
+      "id": "order-detail",
+      "surface": "shop",
+      "path": "/shop/orders/[id]",
+      "title": "Order",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with its stage moves (start cutting, stitching, ready, hand over with balance warning, cancel with a note), assign tailor, record a payment, and its payment list with paid so far and balance due",
+      "lead": "Status, tailor, measurements and money for this order",
+      "custom": true
+    },
+    {
+      "id": "customers",
+      "surface": "shop",
+      "path": "/shop/customers",
+      "title": "Customers",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Customer directory with phone and address; search by name or phone",
+      "lead": "Everyone the shop sews for",
+      "empty": "No customers yet. Add the first customer to start taking measurements."
+    },
+    {
+      "id": "customer-new",
+      "surface": "shop",
+      "path": "/shop/customers/new",
+      "title": "New customer",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "CustomerProfile",
+      "about": "Add a customer with phone, email, address and notes",
+      "lead": "Name and phone are enough to begin"
+    },
+    {
+      "id": "customer-detail",
+      "surface": "shop",
+      "path": "/shop/customers/[id]",
+      "title": "Customer",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer with their measurements and orders; edit details, add measurements",
+      "lead": "Contact details, measurement sets and orders"
+    },
+    {
+      "id": "measurements",
+      "surface": "shop",
+      "path": "/shop/measurements",
+      "title": "Measurements",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Measurement",
+      "about": "All measurement sets by customer and date taken",
+      "lead": "Every measurement set on file, in inches",
+      "empty": "No measurements recorded yet. Measure a customer to begin."
+    },
+    {
+      "id": "measurement-new",
+      "surface": "shop",
+      "path": "/shop/measurements/new",
+      "title": "Take measurements",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Measurement",
+      "about": "Record a new measurement set for a customer",
+      "lead": "Record neck to inseam in inches"
+    },
+    {
+      "id": "measurement-detail",
+      "surface": "shop",
+      "path": "/shop/measurements/[id]",
+      "title": "Measurement",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Measurement",
+      "about": "One measurement set with fitting notes; the owner can correct it",
+      "lead": "One set of measurements in inches"
+    },
+    {
+      "id": "payments",
+      "surface": "shop",
+      "path": "/shop/payments",
+      "title": "Payments",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "All payments with order, type, method and date; filter by type and method",
+      "lead": "Money received against orders",
+      "empty": "No payments recorded yet. Record an advance from an order."
+    },
+    {
+      "id": "outstanding",
+      "surface": "shop",
+      "path": "/shop/outstanding",
+      "title": "Outstanding balances",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "entity": "Order",
+      "about": "Report of total balance due and number of unpaid orders, grouped by customer, so the owner knows who owes what",
+      "custom": true
+    },
+    {
+      "id": "tailors",
+      "surface": "shop",
+      "path": "/shop/tailors",
+      "title": "Tailors",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "TailorProfile",
+      "about": "Tailors with speciality and phone",
+      "lead": "The people stitching for the shop",
+      "empty": "No tailors yet. Add a tailor, then invite them from People."
+    },
+    {
+      "id": "tailor-new",
+      "surface": "shop",
+      "path": "/shop/tailors/new",
+      "title": "New tailor",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "TailorProfile",
+      "about": "Add a tailor with phone and speciality",
+      "lead": "Add a tailor to assign orders to"
+    },
+    {
+      "id": "tailor-detail",
+      "surface": "shop",
+      "path": "/shop/tailors/[id]",
+      "title": "Tailor",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "TailorProfile",
+      "about": "One tailor with the orders currently assigned (workload)",
+      "lead": "Details and the orders assigned"
+    },
+    {
+      "id": "people",
+      "surface": "shop",
+      "path": "/shop/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "content",
+      "about": "Accounts and invitations (userAdmin): invite tailors, manage who can sign in"
+    },
+    {
+      "id": "shop-settings",
+      "surface": "shop",
+      "path": "/shop/settings",
+      "title": "Your settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step, close account) and active sessions",
+      "lead": "Password, email, two-step sign-in and sessions"
+    },
+    {
+      "id": "my-jobs",
+      "surface": "bench",
+      "path": "/bench",
+      "title": "My jobs",
+      "roles": "TAILOR",
+      "kind": "home",
+      "entity": "Order",
+      "about": "Queue of orders assigned to this tailor sorted by promised date, with stage and one-tap moves to start cutting, stitching and mark ready",
+      "custom": true
+    },
+    {
+      "id": "job-detail",
+      "surface": "bench",
+      "path": "/bench/jobs/[id]",
+      "title": "Job",
+      "roles": "TAILOR",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Assigned order with style details, reference photo, measurements and stage moves",
+      "lead": "What to make, in what measures, by when"
+    },
+    {
+      "id": "bench-customers",
+      "surface": "bench",
+      "path": "/bench/customers",
+      "title": "Customers",
+      "roles": "TAILOR",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Read-only customer directory",
+      "lead": "Customer directory",
+      "empty": "No customers yet."
+    },
+    {
+      "id": "bench-measurements",
+      "surface": "bench",
+      "path": "/bench/measurements",
+      "title": "Measurements",
+      "roles": "TAILOR",
+      "kind": "list",
+      "entity": "Measurement",
+      "about": "Read-only measurement sets by customer",
+      "lead": "Measurement sets, read-only",
+      "empty": "No measurements yet."
+    },
+    {
+      "id": "bench-measurement",
+      "surface": "bench",
+      "path": "/bench/measurements/[id]",
+      "title": "Measurement",
+      "roles": "TAILOR",
+      "kind": "record",
+      "entity": "Measurement",
+      "about": "One measurement set, read-only",
+      "lead": "One set of measurements in inches"
+    },
+    {
+      "id": "bench-settings",
+      "surface": "bench",
+      "path": "/bench/settings",
+      "title": "Your settings",
+      "roles": "TAILOR",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step, close account) and active sessions",
+      "lead": "Password, email, two-step sign-in and sessions"
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "home",
+      "entity": "Order",
+      "about": "Own orders as cards with stage tracker, promised date, paid so far and balance due; ready ones first",
+      "custom": true
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Own order with status timeline, price, payments made and balance",
+      "lead": "Where your order is and what you owe"
+    },
+    {
+      "id": "my-measurements",
+      "surface": "account",
+      "path": "/account/measurements",
+      "title": "My measurements",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Measurement",
+      "about": "Own measurement sets, read-only",
+      "lead": "Measurements the shop has taken for you",
+      "empty": "No measurements yet. They are taken in the shop."
+    },
+    {
+      "id": "my-measurement",
+      "surface": "account",
+      "path": "/account/measurements/[id]",
+      "title": "Measurements of",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Measurement",
+      "about": "One own measurement set, read-only",
+      "lead": "One set, in inches"
+    },
+    {
+      "id": "my-payments",
+      "surface": "account",
+      "path": "/account/payments",
+      "title": "My payments",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Own payments by order, type, method and date",
+      "lead": "What you have paid the shop",
+      "empty": "No payments yet."
+    },
+    {
+      "id": "account-settings",
+      "surface": "account",
+      "path": "/account/settings",
+      "title": "Your settings",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "about": "Account settings (password, email, two-step, close account) and active sessions",
+      "lead": "Password, email, two-step sign-in and sessions"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "shop": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/shop",
+      "home": "orders-board",
+      "menu": "shop"
+    },
+    "bench": {
+      "layout": "console",
+      "access": "TAILOR",
+      "basePath": "/bench",
+      "home": "my-jobs",
+      "menu": "bench"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "my-orders",
+      "menu": "account"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Scissors"
+        },
+        {
+          "label": "Create account",
+          "page": "sign-up",
+          "icon": "Ruler"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Shop settings",
+            "page": "shop-settings",
+            "icon": "Settings2"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          }
+        ],
+        "TAILOR": [
+          {
+            "label": "Your settings",
+            "page": "bench-settings",
+            "icon": "Settings2"
+          }
+        ],
+        "CUSTOMER": [
+          {
+            "label": "Your settings",
+            "page": "account-settings",
+            "icon": "Settings2"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© StitchTrack"
+  },
+  "menus": {
+    "shop": [
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Board",
+            "page": "orders-board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "READY"
+              ]
+            }
+          },
+          {
+            "label": "Orders",
+            "page": "orders",
+            "icon": "Shirt"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Contact"
+          },
+          {
+            "label": "Measures",
+            "page": "measurements",
+            "icon": "Ruler"
+          },
+          {
+            "label": "Payments",
+            "page": "payments",
+            "icon": "Banknote"
+          },
+          {
+            "label": "Owed",
+            "page": "outstanding",
+            "icon": "Wallet"
+          },
+          {
+            "label": "Tailors",
+            "page": "tailors",
+            "icon": "Scissors"
+          }
+        ]
+      }
+    ],
+    "bench": [
+      {
+        "label": "Bench",
+        "items": [
+          {
+            "label": "My jobs",
+            "page": "my-jobs",
+            "icon": "Scissors"
+          },
+          {
+            "label": "Customers",
+            "page": "bench-customers",
+            "icon": "Contact"
+          },
+          {
+            "label": "Measures",
+            "page": "bench-measurements",
+            "icon": "Ruler"
+          }
+        ]
+      }
+    ],
+    "account": [
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Orders",
+            "page": "my-orders",
+            "icon": "Shirt"
+          },
+          {
+            "label": "Measures",
+            "page": "my-measurements",
+            "icon": "Ruler"
+          },
+          {
+            "label": "Payments",
+            "page": "my-payments",
+            "icon": "Banknote"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Contact"
+      },
+      "Measurement": {
+        "name": "Measurement",
+        "plural": "Measurements",
+        "icon": "Ruler"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Shirt"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "Banknote"
+      },
+      "TailorProfile": {
+        "name": "Tailor",
+        "plural": "Tailors",
+        "icon": "Scissors"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order received",
+          "icon": "ClipboardList"
+        },
+        "CUTTING": {
+          "text": "Cutting",
+          "tone": "warning",
+          "customerText": "Cloth being cut",
+          "icon": "Scissors"
+        },
+        "STITCHING": {
+          "text": "Stitching",
+          "tone": "warning",
+          "customerText": "Being stitched",
+          "icon": "Shirt"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "success",
+          "customerText": "Ready for pickup",
+          "icon": "BadgeCheck"
+        },
+        "DELIVERED": {
+          "text": "Handed over",
+          "tone": "muted",
+          "customerText": "Collected",
+          "icon": "PackageCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "fields": {
+      "Order.price": "Price",
+      "Order.amountPaid": "Paid so far",
+      "Order.balance": "Balance due",
+      "Order.dueDate": "Promised date"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "orders-board",
+      "TAILOR": "my-jobs",
+      "CUSTOMER": "my-orders"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "TailorProfile": {
+      "api": {
+        "list": "OWNER|TAILOR",
+        "detail": "OWNER|TAILOR",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "phone",
+          "speciality"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "speciality"
+        ],
+        "search": [
+          "fullName",
+          "speciality"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "orderNumber",
+            "garment",
+            "dueDate",
+            "state"
+          ]
+        }
+      }
+    },
+    "CustomerProfile": {
+      "api": {
+        "list": "OWNER|TAILOR",
+        "detail": "CUSTOMER|OWNER|TAILOR",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "phone",
+          "email",
+          "address"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "email",
+          "address",
+          "notes"
+        ],
+        "search": [
+          "fullName",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "measurements": [
+            "takenOn",
+            "chest",
+            "waist"
+          ],
+          "orders": [
+            "orderNumber",
+            "garment",
+            "dueDate",
+            "state"
+          ]
+        }
+      }
+    },
+    "Measurement": {
+      "api": {
+        "list": "CUSTOMER|OWNER|TAILOR",
+        "detail": "CUSTOMER|OWNER|TAILOR",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "customer",
+          "takenOn",
+          "chest",
+          "waist",
+          "hip"
+        ],
+        "form": [
+          "customer",
+          "takenOn",
+          "neck",
+          "chest",
+          "waist",
+          "hip",
+          "shoulder",
+          "sleeveLength",
+          "garmentLength",
+          "inseam",
+          "notes"
+        ],
+        "search": [
+          "notes"
+        ],
+        "dateField": "takenOn"
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "CUSTOMER|OWNER|TAILOR",
+        "detail": "CUSTOMER|OWNER|TAILOR",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "customer",
+          "garment",
+          "dueDate",
+          "state",
+          "balance"
+        ],
+        "form": [
+          "customer",
+          "measurement",
+          "garment",
+          "description",
+          "reference",
+          "orderedOn",
+          "dueDate",
+          "tailor",
+          "price"
+        ],
+        "search": [
+          "orderNumber",
+          "description"
+        ],
+        "dateField": "dueDate"
+      },
+      "detail": {
+        "include": {
+          "payments": [
+            "kind",
+            "amount",
+            "method",
+            "paidOn"
+          ]
+        }
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "CUSTOMER|OWNER",
+        "detail": "CUSTOMER|OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "kind",
+          "amount",
+          "method",
+          "paidOn"
+        ],
+        "form": [
+          "order",
+          "kind",
+          "amount",
+          "method",
+          "paidOn"
+        ],
+        "search": [],
+        "dateField": "paidOn"
+      }
+    }
+  }
+}

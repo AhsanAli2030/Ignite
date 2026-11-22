@@ -1,0 +1,12 @@
+{"kind": "schedule", "name": "dueReminders", "every": "day at 08:00", "steps": [
+  {"forEach": {"entity": "Loan", "where": {"state": ["ACTIVE"]}}, "as": "l", "do": [
+    {"if": {"$l.dueOn": {"gte": {"shift": ["$now", "P2D"]}, "lt": {"shift": ["$now", "P3D"]}}}, "then": [
+      {"notify": {
+        "to": "$l.member.user",
+        "title": "{$l.book.title} is due in 2 days",
+        "link": "myLoans",
+        "kind": "loans"
+      }}
+    ]}
+  ]}
+]}

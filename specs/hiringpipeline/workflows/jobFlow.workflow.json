@@ -1,0 +1,11 @@
+{"kind": "stateMachine", "name": "jobFlow", "subject": "Job", "initial": "DRAFT", "states": ["DRAFT", "OPEN", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "OPEN", "roles": "RECRUITER"},
+  {"action": "closeJob", "label": "Close job", "from": ["OPEN"], "to": "CLOSED", "roles": "RECRUITER|HIRING_MANAGER", "effects": [
+    {"update": "Candidate", "where": {"job": "$row.id", "state": ["APPLIED", "SCREENING", "INTERVIEW"]}, "set": {"needsReview": true}},
+    {"notify": {
+      "to": {"roles": ["RECRUITER"]},
+      "title": "{title} was closed: remaining candidates need review",
+      "kind": "review"
+    }}
+  ]}
+]}

@@ -69,3 +69,44 @@ export function applyRole(text: string, member: string): string {
 export function revertRole(text: string, member: string): string {
   return removeMember(text, 'enum', 'Role', member);
 }
+
+/** The comment that marks a `User` line as written by an app's identity pins (so a later generation can remove it). */
+export const APP_PIN_MARK = 'app pin';
+
+/**
+ * App mode (S6): bring the `User` back-relations in line with the app's current pins before they are applied.
+ * - a line naming a relation (`@relation("Note_owner")`) that a pin now gives another field name is removed: two
+ *   fields on one relation name break `prisma generate` (an inverse renamed from `notes` to `ownedNotes`);
+ * - a pinned field whose type changed (`Profile?` → `Profile[]`) is rewritten;
+ * - a line this app marked earlier that no pin asks for any more (its relation is gone) is removed.
+ * Lines the chassis owns (no mark, no clash) are never touched.
+ */
+export function reconcileIdentities(text: string, model: string, pins: IdentityPin[]): string {
+  const relOf = (s: string) => /@relation\("([^"]+)"/.exec(s)?.[1];
+  let out = text;
+  const { open, close } = findBlock(out, 'model', model);
+  const lines = out.slice(open + 1, close).split('\n');
+  const want = new Map(pins.map((p) => [p.field, p]));
+  const wantRel = new Map(pins.flatMap((p) => (relOf(p.type) ? [[relOf(p.type)!, p.field] as const] : [])));
+  const kept = lines.filter((line) => {
+    const m = /^[ \t]*([A-Za-z_][A-Za-z0-9_]*)\s+(.*)$/.exec(line);
+    if (!m || line.trim().startsWith('//') || line.trim().startsWith('@@')) return true;
+    const [, field, rest] = m;
+    const rel = relOf(rest);
+    // another field on a relation name a pin now owns
+    if (rel && wantRel.has(rel) && wantRel.get(rel) !== field) return false;
+    // a line this app pinned earlier that is no longer wanted
+    if (rest.includes(`// ${APP_PIN_MARK}`) && !want.has(field)) return false;
+    return true;
+  });
+  const rewritten = kept.map((line) => {
+    const m = /^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s+([^/\n]*?)\s*(\/\/.*)?$/.exec(line);
+    if (!m) return line;
+    const pin = want.get(m[2]);
+    // the same type, already marked: nothing to do (an unmarked app line gets the mark, so a later run can remove it)
+    if (!pin || (m[3].trim() === pin.type.trim() && (!pin.comment || (m[4] ?? '').includes(pin.comment)))) return line;
+    return `${m[1]}${pin.field} ${pin.type}${pin.comment ? ` // ${pin.comment}` : ''}`;
+  });
+  out = out.slice(0, open + 1) + rewritten.join('\n') + out.slice(close);
+  return out;
+}

@@ -1,0 +1,489 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "NoteNest",
+      "kind": "auth",
+      "about": "Sign-in page that simply forwards the one owner straight into their notes; no sign-up."
+    },
+    {
+      "id": "notes-list",
+      "surface": "notebook",
+      "path": "/notes",
+      "title": "My notes",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Active notes with pinned ones at the top: search by title or text, filter by folder or tag, pin or archive from a row, open a note, and start a new one.",
+      "lead": "Everything you've written, pinned notes first.",
+      "empty": "No notes yet. Start with a first note and file it in a folder.",
+      "custom": true
+    },
+    {
+      "id": "note-new",
+      "surface": "notebook",
+      "path": "/notes/new",
+      "title": "New note",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Create a note: title, rich text body, folder, tags and pinned switch.",
+      "lead": "Write it down, then file it in a folder and add tags."
+    },
+    {
+      "id": "note",
+      "surface": "notebook",
+      "path": "/notes/[id]",
+      "title": "Note",
+      "kind": "record",
+      "entity": "Note",
+      "about": "One note in a roomy rich-text editor with its folder, tags, pin toggle, last-edited time, and Archive action.",
+      "lead": "Read and write your note, set its folder and tags.",
+      "custom": true
+    },
+    {
+      "id": "note-edit",
+      "surface": "notebook",
+      "path": "/notes/[id]/edit",
+      "title": "Edit note",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Edit every writable field of a note.",
+      "lead": "Change the title, text, folder, tags or pin."
+    },
+    {
+      "id": "quick-note",
+      "surface": "notebook",
+      "path": "/notes/quick",
+      "title": "Quick capture",
+      "kind": "form",
+      "entity": "Note",
+      "about": "A minimal form with only a title and body to capture a note fast.",
+      "lead": "Jot a thought now, organise it later."
+    },
+    {
+      "id": "pinned-notes",
+      "surface": "notebook",
+      "path": "/notes/pinned",
+      "title": "Pinned",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Only active pinned notes; open one or unpin it.",
+      "lead": "The notes you keep close.",
+      "empty": "Nothing is pinned. Pin a note from its page to keep it here."
+    },
+    {
+      "id": "recent-notes",
+      "surface": "notebook",
+      "path": "/notes/recent",
+      "title": "Recently edited",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Active notes sorted by last edited, newest first.",
+      "lead": "Pick up where you left off.",
+      "empty": "Nothing edited yet. Write a note and it will show up here."
+    },
+    {
+      "id": "edited-today",
+      "surface": "notebook",
+      "path": "/notes/today",
+      "title": "Edited today",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Active notes last edited today.",
+      "lead": "Notes you touched today.",
+      "empty": "No notes touched today."
+    },
+    {
+      "id": "this-week",
+      "surface": "notebook",
+      "path": "/notes/week",
+      "title": "This week",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Active notes last edited in the last seven days.",
+      "lead": "Notes edited in the past seven days.",
+      "empty": "Nothing edited this week."
+    },
+    {
+      "id": "unfiled-notes",
+      "surface": "notebook",
+      "path": "/notes/unfiled",
+      "title": "Unfiled",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Active notes with no folder, to be filed into one.",
+      "lead": "Notes not in any folder yet.",
+      "empty": "Every note has a folder. Tidy."
+    },
+    {
+      "id": "untagged-notes",
+      "surface": "notebook",
+      "path": "/notes/untagged",
+      "title": "Untagged",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Active notes without any tag, to open and tag.",
+      "lead": "Notes with no tags yet.",
+      "empty": "Every note has a tag."
+    },
+    {
+      "id": "tags",
+      "surface": "notebook",
+      "path": "/notes/tags",
+      "title": "Tags",
+      "kind": "content",
+      "about": "Every tag used across active notes as a cloud with the number of notes each; click one to see its notes.",
+      "custom": true
+    },
+    {
+      "id": "tag-notes",
+      "surface": "notebook",
+      "path": "/notes/tags/[tag]",
+      "title": "Tagged notes",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Active notes with the chosen tag.",
+      "lead": "Every note carrying this tag.",
+      "empty": "No notes carry this tag."
+    },
+    {
+      "id": "search",
+      "surface": "notebook",
+      "path": "/notes/search",
+      "title": "Search",
+      "kind": "content",
+      "about": "One big search box over titles and text with folder and tag filters and matching notes listed as you type.",
+      "custom": true
+    },
+    {
+      "id": "archive",
+      "surface": "notebook",
+      "path": "/notes/archive",
+      "title": "Archive",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Archived notes; restore one or open it.",
+      "lead": "Archived notes, hidden from your main list.",
+      "empty": "Nothing archived. Archive a note to tuck it away here."
+    },
+    {
+      "id": "archived-note",
+      "surface": "notebook",
+      "path": "/notes/archive/[id]",
+      "title": "Archived note",
+      "kind": "record",
+      "entity": "Note",
+      "about": "An archived note with its folder and tags, and a Restore action.",
+      "lead": "Read-only look at an archived note."
+    },
+    {
+      "id": "folders",
+      "surface": "notebook",
+      "path": "/notes/folders",
+      "title": "Folders",
+      "kind": "list",
+      "entity": "Folder",
+      "about": "All folders ordered by their order number with colour; create, open, edit or delete.",
+      "lead": "The folders that group your notes.",
+      "empty": "No folders yet. Create one to start grouping notes."
+    },
+    {
+      "id": "folder-shelf",
+      "surface": "notebook",
+      "path": "/notes/folders/shelf",
+      "title": "Folder shelf",
+      "kind": "content",
+      "about": "Folders as coloured cards with description and a few recent notes in each.",
+      "custom": true
+    },
+    {
+      "id": "folder-new",
+      "surface": "notebook",
+      "path": "/notes/folders/new",
+      "title": "New folder",
+      "kind": "form",
+      "entity": "Folder",
+      "about": "Create a folder: name, colour, description, order.",
+      "lead": "Name a folder and give it a colour."
+    },
+    {
+      "id": "folder",
+      "surface": "notebook",
+      "path": "/notes/folders/[id]",
+      "title": "Folder",
+      "kind": "record",
+      "entity": "Folder",
+      "about": "A folder's colour, description and the notes filed in it.",
+      "lead": "What this folder is for and the notes inside."
+    },
+    {
+      "id": "folder-edit",
+      "surface": "notebook",
+      "path": "/notes/folders/[id]/edit",
+      "title": "Edit folder",
+      "kind": "form",
+      "entity": "Folder",
+      "about": "Edit a folder's fields.",
+      "lead": "Rename, recolour or reorder this folder."
+    },
+    {
+      "id": "folder-notes",
+      "surface": "notebook",
+      "path": "/notes/folders/[id]/notes",
+      "title": "Notes in folder",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Active notes in one folder, pinned first, with a button to add a note.",
+      "lead": "Active notes filed in this folder.",
+      "empty": "This folder is empty. Move a note here or write a new one."
+    },
+    {
+      "id": "folder-archive",
+      "surface": "notebook",
+      "path": "/notes/folders/[id]/archive",
+      "title": "Folder archive",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Archived notes of one folder; restore them.",
+      "lead": "Archived notes that were in this folder.",
+      "empty": "No archived notes in this folder."
+    },
+    {
+      "id": "empty-folders",
+      "surface": "notebook",
+      "path": "/notes/folders/empty",
+      "title": "Empty folders",
+      "kind": "list",
+      "entity": "Folder",
+      "about": "Folders holding no notes, for clean-up.",
+      "lead": "Folders with no notes, ready to reuse or delete.",
+      "empty": "No empty folders."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "notebook": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/notes",
+      "home": "notes-list",
+      "menu": "notebook"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Open my notes",
+          "page": "sign-in",
+          "icon": "NotebookPen"
+        }
+      ],
+      "byRole": {
+        "OWNER": []
+      }
+    }
+  },
+  "footer": {
+    "note": "NoteNest · your notes, in one place"
+  },
+  "menus": {
+    "notebook": [
+      {
+        "label": "Notes",
+        "items": [
+          {
+            "label": "My notes",
+            "page": "notes-list",
+            "icon": "NotebookText"
+          },
+          {
+            "label": "New note",
+            "page": "note-new",
+            "icon": "FilePlus"
+          },
+          {
+            "label": "Search",
+            "page": "search",
+            "icon": "Search"
+          },
+          {
+            "label": "Pinned",
+            "page": "pinned-notes",
+            "icon": "Pin"
+          }
+        ]
+      },
+      {
+        "label": "Find by time",
+        "items": [
+          {
+            "label": "Recently edited",
+            "page": "recent-notes",
+            "icon": "History"
+          },
+          {
+            "label": "This week",
+            "page": "this-week",
+            "icon": "CalendarRange"
+          }
+        ]
+      },
+      {
+        "label": "Tidy up",
+        "items": [
+          {
+            "label": "Tags",
+            "page": "tags",
+            "icon": "Tags"
+          },
+          {
+            "label": "Unfiled",
+            "page": "unfiled-notes",
+            "icon": "Inbox"
+          },
+          {
+            "label": "Untagged",
+            "page": "untagged-notes",
+            "icon": "Tag"
+          },
+          {
+            "label": "Archive",
+            "page": "archive",
+            "icon": "Archive"
+          }
+        ]
+      },
+      {
+        "label": "Folders",
+        "items": [
+          {
+            "label": "All folders",
+            "page": "folders",
+            "icon": "Folders"
+          },
+          {
+            "label": "Folder shelf",
+            "page": "folder-shelf",
+            "icon": "LayoutGrid"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Folder": {
+        "name": "Folder",
+        "plural": "Folders",
+        "icon": "Folder"
+      },
+      "Note": {
+        "name": "Note",
+        "plural": "Notes",
+        "icon": "StickyNote"
+      }
+    },
+    "states": {
+      "noteFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      }
+    },
+    "fields": {
+      "Note.updatedOn": "Last edited",
+      "Note.body": "Note",
+      "Folder.sortOrder": "Order"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "notes-list"
+    },
+    "auto": "OWNER"
+  },
+  "entities": {
+    "Folder": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "color",
+          "description",
+          "sortOrder"
+        ],
+        "form": [
+          "name",
+          "color",
+          "description",
+          "sortOrder"
+        ],
+        "search": [
+          "name",
+          "description"
+        ]
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "title",
+            "tags",
+            "pinned",
+            "updatedOn"
+          ]
+        }
+      }
+    },
+    "Note": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "folder",
+          "tags",
+          "pinned",
+          "updatedOn"
+        ],
+        "form": [
+          "title",
+          "body",
+          "folder",
+          "tags",
+          "pinned"
+        ],
+        "search": [
+          "title",
+          "body"
+        ],
+        "dateField": "updatedOn"
+      }
+    }
+  }
+}

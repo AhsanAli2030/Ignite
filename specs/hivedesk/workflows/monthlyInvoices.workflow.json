@@ -1,0 +1,51 @@
+{"kind": "schedule", "name": "monthlyInvoices", "every": "month on 1 at 06:00", "steps": [
+  {"forEach": {"entity": "MemberProfile", "limit": 1000}, "as": "m", "do": [
+    {
+      "find": "Booking",
+      "where": {"member": "$m.id", "kind": "ROOM", "state": ["COMPLETED"], "startsAt": {
+        "gte": {"startOf": [{"shift": ["$now", {"days": -1}]}, "month"]},
+        "lte": {"endOf": [{"shift": ["$now", {"days": -1}]}, "month"]}
+      }},
+      "as": "b",
+      "require": false
+    },
+    {
+      "find": "Invoice",
+      "where": {
+        "member": "$m.id",
+        "periodStart": {"gte": {"startOf": [{"shift": ["$now", {"days": -1}]}, "month"]}, "lte": {"endOf": [{"shift": ["$now", {"days": -1}]}, "month"]}},
+        "state": {"ne": "VOID"}
+      },
+      "as": "ex",
+      "require": false
+    },
+    {"if": {"$ex": {"isNull": true}}, "then": [
+      {"if": {"any": [{"$m.plan": {"isNull": false}}, {"$b": {"isNull": false}}]}, "then": [
+        {
+          "create": "Invoice",
+          "data": {"member": "$m.id", "periodStart": {"startOf": [{"shift": ["$now", {"days": -1}]}, "month"]}, "periodEnd": {"endOf": [{"shift": ["$now", {"days": -1}]}, "month"]}, "planFee": {"coalesce": ["$m.plan.monthlyFee", 0]}, "roomCharges": 0, "total": {"coalesce": ["$m.plan.monthlyFee", 0]}, "dueOn": {
+            "shift": [{"endOf": [{"shift": ["$now", {"days": -1}]}, "month"]}, {"days": 14}]
+          }},
+          "as": "inv"
+        },
+        {
+          "update": "Booking",
+          "where": {"member": "$m.id", "kind": "ROOM", "state": ["COMPLETED"], "invoice": {"isNull": true}, "startsAt": {
+            "gte": {"startOf": [{"shift": ["$now", {"days": -1}]}, "month"]},
+            "lte": {"endOf": [{"shift": ["$now", {"days": -1}]}, "month"]}
+          }},
+          "set": {"invoice": "$inv.id"}
+        },
+        {"aggregate": {
+          "entity": "Invoice",
+          "id": "$inv.id",
+          "set": {"roomCharges": {"fn": "sum", "of": "Booking.price", "via": "invoice"}}
+        }},
+        {"find": "Invoice", "id": "$inv.id", "as": "inv2"},
+        {"update": "Invoice", "where": {"id": "$inv.id"}, "set": {
+          "total": {"add": [{"coalesce": ["$inv2.planFee", 0]}, {"coalesce": ["$inv2.roomCharges", 0]}]}
+        }}
+      ]}
+    ]}
+  ]}
+]}

@@ -102,7 +102,7 @@ export function CounterRows({ rows, store, max, parts, dense }: { rows: CounterR
   );
 }
 
-export function ElCounter({ form, rows, max: maxRaw, summary, variant = 'rows', mark, parts, className }: ElBase & ElForm & { rows: CounterRow[]; max?: unknown; summary?: string }) {
+export function ElCounter({ form, rows, max: maxRaw, summary, variant = 'rows', studio, parts, className }: ElBase & ElForm & { rows: CounterRow[]; max?: unknown; summary?: string }) {
   const max = maxRaw === undefined || maxRaw === null ? undefined : numOf(maxRaw);
   const store: CountStore = {
     get: (name) => numOf(form?.values[name], rows.find((r) => r.name === name)?.min ?? 0),
@@ -123,7 +123,7 @@ export function ElCounter({ form, rows, max: maxRaw, summary, variant = 'rows', 
             parts,
             cn('flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-start outline-none transition-colors hover:border-border-strong focus-visible:ring-2 focus-visible:ring-ring', className),
           )}
-          data-studio={mark}
+          data-studio={studio}
         >
           <span {...part('counter', 'summary', parts, 'truncate text-sm text-foreground')}>{partySummary(rows, store, summary)}</span>
           <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -144,7 +144,7 @@ export function ElCounter({ form, rows, max: maxRaw, summary, variant = 'rows', 
     );
   }
   return (
-    <div {...part('counter', 'root', parts, cn(variant === 'compact' && '[&_[data-part=row]]:py-2', className))} data-studio={mark}>
+    <div data-variant={variant} {...part('counter', 'root', parts, cn(variant === 'compact' && '[&_[data-part=row]]:py-2', className))} data-studio={studio}>
       <CounterRows rows={rows} store={store} max={max} parts={parts} dense={variant === 'compact'} />
     </div>
   );

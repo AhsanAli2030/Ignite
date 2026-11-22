@@ -1,0 +1,40 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "setSiteLocation",
+    "label": "Set site location",
+    "subject": "Project",
+    "roles": "OFFICE",
+    "input": {"latitudeMicro": {"type": "int", "required": true, "min": -90000000, "max": 90000000, "label": "Latitude (degrees x 1,000,000)"}, "longitudeMicro": {
+      "type": "int",
+      "required": true,
+      "min": -180000000,
+      "max": 180000000,
+      "label": "Longitude (degrees x 1,000,000)"
+    }},
+    "steps": [{"set": {"latitudeMicro": "$input.latitudeMicro", "longitudeMicro": "$input.longitudeMicro"}}],
+    "ui": {"successToast": "Site location saved."}
+  },
+  {
+    "name": "addNote",
+    "label": "Add planning note",
+    "roles": "OFFICE|SUPERVISOR",
+    "input": {"project": {"type": "ref", "entity": "Project", "required": true, "label": "Project"}, "text": {"type": "string", "required": true, "max": 500, "label": "Note"}, "colour": {"type": "enumOf", "of": "StickyNote.colour", "label": "Colour"}, "phase": {"type": "string", "max": 80, "label": "Phase"}, "positionX": {"type": "int", "min": 0, "label": "Position across", "default": 40}, "positionY": {"type": "int", "min": 0, "label": "Position down", "default": 40}},
+    "steps": [
+      {
+        "create": "StickyNote",
+        "data": {"project": "$input.project", "text": "$input.text", "colour": "$input.colour", "phase": "$input.phase", "positionX": "$input.positionX", "positionY": "$input.positionY"},
+        "as": "n"
+      }
+    ],
+    "returns": {"id": "$n.id", "message": "Note added."}
+  },
+  {
+    "name": "moveNote",
+    "label": "Move note",
+    "subject": "StickyNote",
+    "roles": "OFFICE|SUPERVISOR",
+    "input": {"positionX": {"type": "int", "required": true, "min": 0, "label": "Position across"}, "positionY": {"type": "int", "required": true, "min": 0, "label": "Position down"}},
+    "steps": [{"set": {"positionX": "$input.positionX", "positionY": "$input.positionY"}}],
+    "ui": {"successToast": "Note moved."}
+  }
+]}

@@ -98,7 +98,7 @@ export function useEntered(ref: RefObject<Element | null>, { once = true, amount
 export type KitTag =
   | 'div' | 'span' | 'section' | 'article' | 'aside' | 'header' | 'footer' | 'nav' | 'main' | 'address'
   | 'figure' | 'figcaption' | 'blockquote' | 'p' | 'ul' | 'ol' | 'li' | 'dl' | 'dt' | 'dd'
-  | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'strong' | 'em' | 'time';
+  | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'strong' | 'em' | 'time' | 'tbody' | 'tr';
 
 /** Transforms do nothing on an inline box, so an inline tag has to become inline-block for its slide to show. */
 export const inlineTags = new Set<KitTag>(['span', 'strong', 'em', 'time']);

@@ -1,0 +1,52 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "saveShootType",
+    "label": "Add shoot type",
+    "roles": "PHOTOGRAPHER",
+    "input": {"name": {"type": "string", "required": true, "max": 120, "label": "Name"}, "durationMinutes": {"type": "int", "required": true, "min": 15, "max": 1440, "label": "Duration (minutes)"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "description": {
+      "type": "text",
+      "label": "Description"
+    }},
+    "steps": [
+      {
+        "create": "ShootType",
+        "data": {"name": "$input.name", "durationMinutes": "$input.durationMinutes", "price": "$input.price", "description": "$input.description"},
+        "as": "st"
+      }
+    ],
+    "returns": {"id": "$st.id", "message": "Shoot type added."}
+  },
+  {
+    "name": "updateShootType",
+    "label": "Edit shoot type",
+    "subject": "ShootType",
+    "roles": "PHOTOGRAPHER",
+    "input": {"durationMinutes": {"type": "int", "required": true, "min": 15, "max": 1440, "label": "Duration (minutes)"}, "price": {
+      "type": "money",
+      "required": true,
+      "min": 0,
+      "label": "Price"
+    }},
+    "steps": [{"set": {"durationMinutes": "$input.durationMinutes", "price": "$input.price"}}],
+    "ui": {"successToast": "Shoot type updated."}
+  },
+  {
+    "name": "addPhoto",
+    "label": "Add photo",
+    "roles": "PHOTOGRAPHER",
+    "input": {"gallery": {"type": "ref", "entity": "Gallery", "required": true, "label": "Gallery"}, "image": {"type": "string", "required": true, "label": "Image"}, "filename": {"type": "string", "label": "Filename"}},
+    "steps": [
+      {"find": "Photo", "where": {"gallery": "$input.gallery"}, "orderBy": "sortOrder:desc", "as": "last", "require": false},
+      {
+        "create": "Photo",
+        "data": {"gallery": "$input.gallery", "image": "$input.image", "filename": "$input.filename", "sortOrder": {
+          "if": {"$last.sortOrder": {"isNull": true}},
+          "then": 0,
+          "else": {"add": ["$last.sortOrder", 1]}
+        }},
+        "as": "p"
+      }
+    ],
+    "returns": {"id": "$p.id", "message": "Photo added."}
+  }
+]}

@@ -1,0 +1,127 @@
+{
+  "kind": "stateMachine",
+  "name": "enrolmentFlow",
+  "label": "Enrolment",
+  "subject": "Enrolment",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "COMPLETED", "WITHDRAWN"],
+  "final": ["COMPLETED", "WITHDRAWN"],
+  "transitions": [
+    {"action": "complete", "label": "Mark completed", "from": ["ACTIVE"], "to": "COMPLETED", "roles": "STUDENT|ADMIN|system", "effects": [{"set": {"completedAt": "$now"}}]},
+    {"action": "withdraw", "label": "Withdraw", "from": ["ACTIVE"], "to": "WITHDRAWN", "roles": "STUDENT|ADMIN", "effects": [{"set": {"withdrawnAt": "$now"}}], "ui": {"confirm": "Withdraw from this course?", "danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "enrol",
+      "label": "Enrol",
+      "roles": "STUDENT",
+      "input": {"course": {"type": "ref", "entity": "Course", "required": true, "label": "Course"}},
+      "steps": [
+        {"find": "Course", "id": "$input.course", "as": "c"},
+        {"assert": {"$c.state": "PUBLISHED"}, "message": "This course is not open for enrolment."},
+        {"find": "Enrolment", "where": {"course": "$input.course", "student": "$actor.student.id"}, "as": "dup", "require": false},
+        {"assert": {"$dup": {"isNull": true}}, "message": "You are already enrolled."},
+        {
+          "create": "Enrolment",
+          "data": {"course": "$input.course", "student": "$actor.student.id", "progressPercent": 0},
+          "as": "e"
+        },
+        {"find": "Teacher", "id": "$c.teacher", "as": "t"},
+        {"notify": {"to": "$t.user", "title": "A student enrolled in {$c.title}"}}
+      ],
+      "returns": {"id": "$e.id", "message": "You are enrolled."}
+    },
+    {
+      "name": "finishLesson",
+      "label": "Finish lesson",
+      "subject": "Enrolment",
+      "roles": "STUDENT",
+      "when": ["ACTIVE"],
+      "input": {"lesson": {"type": "ref", "entity": "Lesson", "required": true, "label": "Lesson"}},
+      "pre": {"where": [{"test": {"$row.student": "$actor.student.id"}, "message": "Not your enrolment."}]},
+      "steps": [
+        {"find": "Lesson", "id": "$input.lesson", "as": "l"},
+        {"assert": {"$l.course": "$row.course"}, "message": "That lesson is not in this course."},
+        {"find": "LessonProgress", "where": {"enrolment": "$row.id", "lesson": "$input.lesson"}, "as": "lp", "require": false},
+        {
+          "if": {"$lp": {"isNull": true}},
+          "then": [
+            {"create": "LessonProgress", "data": {
+              "enrolment": "$row.id",
+              "lesson": "$input.lesson",
+              "finished": true,
+              "finishedAt": "$now"
+            }},
+            {"create": "PointsEntry", "data": {
+              "enrolment": "$row.id",
+              "student": "$row.student",
+              "points": 10,
+              "reason": "LESSON_FINISHED"
+            }}
+          ],
+          "else": [
+            {"if": {"$lp.finished": false}, "then": [
+              {"update": "LessonProgress", "where": {"id": "$lp.id"}, "set": {"finished": true, "finishedAt": "$now"}},
+              {"create": "PointsEntry", "data": {
+                "enrolment": "$row.id",
+                "student": "$row.student",
+                "points": 10,
+                "reason": "LESSON_FINISHED"
+              }}
+            ]}
+          ]
+        },
+        {"aggregate": {
+          "entity": "Course",
+          "id": "$row.course",
+          "set": {"lessonCount": {"fn": "count", "of": "Lesson", "via": "course"}}
+        }},
+        {"aggregate": {
+          "entity": "Enrolment",
+          "id": "$row.id",
+          "set": {"lessonsFinished": {
+            "fn": "count",
+            "of": "LessonProgress",
+            "via": "enrolment",
+            "where": {"finished": true}
+          }}
+        }},
+        {"find": "Course", "id": "$row.course", "as": "c"},
+        {"find": "Enrolment", "id": "$row.id", "as": "fresh"},
+        {"set": {
+          "lastLesson": "$input.lesson",
+          "progressPercent": {
+            "if": {"$c.lessonCount": {"gt": 0}},
+            "then": {"min": [100, {"mulDiv": ["$fresh.lessonsFinished", 100, "$c.lessonCount"], "round": "floor"}]},
+            "else": 0
+          }
+        }}
+      ],
+      "returns": {"message": "Lesson finished."}
+    },
+    {
+      "name": "claimCertificate",
+      "label": "Claim certificate",
+      "subject": "Enrolment",
+      "roles": "STUDENT",
+      "when": ["ACTIVE"],
+      "pre": {
+        "where": [
+          {"test": {"$row.student": "$actor.student.id"}, "message": "Not your enrolment."},
+          {"test": {"$row.progressPercent": {"gte": 100}}, "message": "Finish every lesson first."}
+        ],
+        "exists": [
+          {"entity": "TestAttempt", "where": {"enrolment": "$row.id", "passed": true}, "message": "Pass the course test first."}
+        ]
+      },
+      "steps": [
+        {"find": "Certificate", "where": {"enrolment": "$row.id"}, "as": "old", "require": false},
+        {"assert": {"$old": {"isNull": true}}, "message": "Certificate already issued."},
+        {"create": "Certificate", "data": {"enrolment": "$row.id", "student": "$row.student"}, "as": "cert"},
+        {"transition": {"workflow": "enrolmentFlow", "action": "complete", "target": "$row.id"}},
+        {"notify": {"to": "$row.student.user", "title": "Your certificate has been issued"}}
+      ],
+      "returns": {"id": "$cert.id", "message": "Certificate issued."}
+    }
+  ]
+}

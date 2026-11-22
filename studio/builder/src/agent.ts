@@ -74,6 +74,8 @@ const totals = {
 
 export const setMaxCost = (usd: number) => { totals.maxCost = usd; };
 export const costStopped = () => totals.stopped;
+/** What this process's queries have cost so far (API-equivalent USD), for the library commands' own reports. */
+export const spent = () => round4(totals.finished + [...totals.live.values()].reduce((a, b) => a + b, 0));
 
 /**
  * The running totals as a `usage` event: `pending` is what the queries still running are estimated to have
@@ -106,6 +108,12 @@ export type Agent = {
    * 1.25× input, an hour's 2×. The conversation is cached for 5 minutes either way: nothing after the run reads it.
    */
   cache?: '5m' | '1h';
+  /**
+   * Ends the run right after a tool call this returns true for (`text`: what the tool answered, which is not an error):
+   * the agent has nothing left to do, so no model call is paid just to hear that its last call worked. The run still
+   * ends with its usual result, so the usage is recorded as for any other.
+   */
+  endAfter?: (tool: string, text: string) => boolean;
   /** Stream a summary of the reasoning (the Look tab shows the look agent deciding). */
   summarize?: boolean;
   /**
@@ -117,21 +125,31 @@ export type Agent = {
   onThinking?: (text: string) => void;
   /** What the agent says between its tool calls: each text block once it is whole (never the deltas). */
   onSay?: (text: string) => void;
+  /** The same words as they are written: the block's text so far, and which block it is (the interview's read-back types live). */
+  onSayDelta?: (text: string, block: string) => void;
   /** The first streamed event: the request was read (its prompt is cached for the next session to reuse). */
   onStart?: () => void;
   /** Pictures sent with the first message (a website's logo and photos), when it should see them. */
   images?: { mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string }[];
+  /**
+   * Send the prompt as streaming input even without pictures. A plain string makes the SDK treat the query as a single
+   * turn and close the CLI's stdin once it thinks the run has ended, and tool results travel on stdin: seen as an agent
+   * whose calls never get an answer, with others working beside it.
+   */
+  stream?: boolean;
 };
 
 /**
  * The agent's tools, each refusal logged (`refused <agent>/<tool>: …`): the benchmark counts an agent's refused
  * attempts from these lines.
  */
-function logged(a: Agent): AnyTool[] {
+function logged(a: Agent, gate: { ending: boolean }): AnyTool[] {
   return a.tools.map((t) => ({
     ...t,
     handler: async (args: unknown, extra: unknown) => {
       const r = await t.handler(args as never, extra);
+      const said = (r.content?.[0] as { text?: string } | undefined)?.text ?? '';
+      if (!r.isError && a.endAfter?.((t as { name: string }).name, said)) gate.ending = true;
       if (r.isError) log(`refused ${a.name}/${t.name}: ${(r.content?.[0] as { text?: string } | undefined)?.text?.replace(/\s+/g, ' ').slice(0, 200) ?? ''}`);
       return r;
     },
@@ -145,14 +163,17 @@ type Usage = Record<string, number | undefined> & { cache_creation?: { ephemeral
 
 /** One query of an agent; resumes its session when it has one. Throws a readable error when stopped. */
 export async function run(a: Agent, text: string, runId: string) {
+  const gate = { ending: false };
   const options: Options = {
     model: a.model,
     cwd: process.cwd(),
     settingSources: [],
     systemPrompt: a.system,
     tools: [],
-    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: logged(a) }) },
+    mcpServers: { studio: createSdkMcpServer({ name: 'studio', version: '1.0.0', tools: logged(a, gate) }) },
     allowedTools: a.tools.map((t) => `mcp__studio__${(t as { name: string }).name}`),
+    // `continue: false` ends the loop after the tool's answer, with the result message (and its usage) as usual
+    ...(a.endAfter ? { hooks: { PostToolUse: [{ hooks: [async () => (gate.ending ? { continue: false, stopReason: 'finished' } : {})] }] } } : {}),
     strictMcpConfig: true,
     permissionMode: 'default',
     thinking: a.summarize ? { type: 'adaptive', display: 'summarized' } : { type: 'adaptive' },
@@ -203,7 +224,7 @@ export async function run(a: Agent, text: string, runId: string) {
   };
   const stream = { kind: '', name: '', input: '', thinking: '', text: '', msg: '', block: '', draftAt: 0, thinkAt: 0, beatAt: Date.now() };
   try {
-    for await (const m of query({ prompt: a.images?.length && !a.session ? withImages(text, a.images) : text, options })) {
+    for await (const m of query({ prompt: a.stream || (a.images?.length && !a.session) ? withImages(text, a.session ? [] : a.images ?? []) : text, options })) {
       const sid = (m as { session_id?: string }).session_id;
       if (sid) a.session = sid;
       if (m.type === 'stream_event') {
@@ -284,7 +305,10 @@ function onStream(a: Agent, s: { kind: string; name: string; input: string; thin
   if (ev?.type === 'content_block_delta') {
     if (ev.delta?.type === 'input_json_delta') s.input += String(ev.delta.partial_json ?? '');
     else if (ev.delta?.type === 'thinking_delta') s.thinking += String(ev.delta.thinking ?? '');
-    else if (ev.delta?.type === 'text_delta') s.text += String(ev.delta.text ?? '');
+    else if (ev.delta?.type === 'text_delta') {
+      s.text += String(ev.delta.text ?? '');
+      a.onSayDelta?.(s.text, s.block);
+    }
   }
   if (s.kind === 'tool_use' && a.onDraft && (now - s.draftAt > 600 || stop)) {
     s.draftAt = now;

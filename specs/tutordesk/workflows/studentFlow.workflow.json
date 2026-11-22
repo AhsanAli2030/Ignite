@@ -1,0 +1,12 @@
+{"kind": "stateMachine", "name": "studentFlow", "label": "Student", "subject": "Student", "initial": "ENQUIRY", "states": ["ENQUIRY", "TRIAL_BOOKED", "ACTIVE", "PAUSED", "ENDED"], "final": ["ENDED"], "transitions": [
+  {"action": "bookTrial", "label": "Book trial", "from": ["ENQUIRY"], "to": "TRIAL_BOOKED", "roles": "TUTOR"},
+  {"action": "startLessons", "label": "Start regular lessons", "from": ["TRIAL_BOOKED", "PAUSED"], "to": "ACTIVE", "roles": "TUTOR", "effects": [
+    {"if": {"$row.startedOn": {"isNull": true}}, "then": [{"set": {"startedOn": "$now"}}]}
+  ]},
+  {"action": "pause", "label": "Pause", "from": ["ACTIVE"], "to": "PAUSED", "roles": "TUTOR"},
+  {"action": "end", "label": "End", "from": ["ENQUIRY", "TRIAL_BOOKED", "ACTIVE", "PAUSED"], "to": "ENDED", "roles": "TUTOR", "pre": {"requireNote": "Why is this student leaving?"}, "ui": {
+    "confirm": "End this student's lessons?",
+    "danger": true,
+    "noteLabel": "Reason"
+  }}
+]}

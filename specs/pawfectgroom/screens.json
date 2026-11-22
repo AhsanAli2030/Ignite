@@ -1,0 +1,928 @@
+{
+  "pages": [
+    {
+      "id": "services",
+      "surface": "entry",
+      "path": "/",
+      "title": "Our services",
+      "kind": "content",
+      "about": "Public page: the salon in a few lines, every offered service with its price and length, the three groomers with photos and bios, and a Sign up button for dog owners.",
+      "custom": true
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in form for owner, groomers and customers, with a link to create a customer account."
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Dog owners create their customer account with name, email, phone and password."
+    },
+    {
+      "id": "booking-calendar",
+      "surface": "salon",
+      "path": "/salon",
+      "title": "Calendar",
+      "kind": "dashboard",
+      "about": "The owner's home: a day schedule with one column per groomer (resourceSchedule) showing every booking as a block by start and end time, a week/day switch, state shown on each block, and a click through to the booking.",
+      "lead": "Every booking across the three groomers, a column each.",
+      "custom": true,
+      "components": [
+        "resourceSchedule",
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "salon-today",
+      "surface": "salon",
+      "path": "/salon/today",
+      "title": "Today at the salon",
+      "kind": "dashboard",
+      "about": "Today's grooms as columns of tags by state (Confirmed, In progress, Completed) with counts, bookings this week, and deposits collected in a narrow strip.",
+      "custom": true
+    },
+    {
+      "id": "bookings",
+      "surface": "salon",
+      "path": "/salon/bookings",
+      "title": "All bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Every booking, newest first: dog, service, groomer, time, deposit and state; filter by state, groomer and day; search by reference; open one.",
+      "lead": "Every groom booked, with its groomer, time and deposit.",
+      "empty": "No bookings yet. They appear here as soon as customers book online."
+    },
+    {
+      "id": "booking-detail",
+      "surface": "salon",
+      "path": "/salon/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One booking: dog, customer, service, groomer, time, price and deposit, notes, before and after photos compared with imageCompare, its deposit payment, and buttons for start, finish, cancel and no-show.",
+      "lead": "One groom from booking to pick-up.",
+      "custom": true,
+      "components": [
+        "imageCompare"
+      ]
+    },
+    {
+      "id": "services-list",
+      "surface": "salon",
+      "path": "/salon/services",
+      "title": "Services and prices",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Every service with price, length and whether it is offered; search; open one to edit; add a service.",
+      "lead": "What the salon offers, at what price and for how long.",
+      "empty": "No services yet. Add the first groom customers can book."
+    },
+    {
+      "id": "service-new",
+      "surface": "salon",
+      "path": "/salon/services/new",
+      "title": "New service",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Create a service with name, description, price, length and offered switch.",
+      "lead": "Add a groom customers can book."
+    },
+    {
+      "id": "service-edit",
+      "surface": "salon",
+      "path": "/salon/services/[id]",
+      "title": "Edit service",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Change a service's price, length, description or whether it is offered.",
+      "lead": "Change what a groom costs or whether it is offered."
+    },
+    {
+      "id": "groomers",
+      "surface": "salon",
+      "path": "/salon/groomers",
+      "title": "Groomers",
+      "kind": "list",
+      "entity": "Groomer",
+      "about": "The team with photo, bio and whether each takes bookings; open one to edit; add a groomer.",
+      "lead": "The people who groom, and who is taking bookings.",
+      "empty": "No groomers yet. Add one, then invite them from People."
+    },
+    {
+      "id": "groomer-new",
+      "surface": "salon",
+      "path": "/salon/groomers/new",
+      "title": "New groomer",
+      "kind": "form",
+      "entity": "Groomer",
+      "about": "Add a groomer with name, sign-in email, bio and photo.",
+      "lead": "Add a groomer customers can book."
+    },
+    {
+      "id": "groomer-edit",
+      "surface": "salon",
+      "path": "/salon/groomers/[id]",
+      "title": "Edit groomer",
+      "kind": "form",
+      "entity": "Groomer",
+      "about": "Edit a groomer's name, bio and photo, and switch whether they take bookings.",
+      "lead": "Update a groomer's details or pause their bookings."
+    },
+    {
+      "id": "customers",
+      "surface": "salon",
+      "path": "/salon/customers",
+      "title": "Customers",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "Every customer with phone and email; search by name; open one for their dogs and bookings.",
+      "lead": "Dog owners who have signed up.",
+      "empty": "No customers yet. They appear after they sign up."
+    },
+    {
+      "id": "customer-detail",
+      "surface": "salon",
+      "path": "/salon/customers/[id]",
+      "title": "Customer",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "One customer: contact details, the owner's notes, their dogs and their booking history.",
+      "lead": "Who they are, their dogs and their grooms."
+    },
+    {
+      "id": "dogs",
+      "surface": "salon",
+      "path": "/salon/dogs",
+      "title": "Dogs",
+      "kind": "list",
+      "entity": "Dog",
+      "about": "Every dog with owner, breed, size and coat; filter by size; search by name.",
+      "lead": "Every dog the salon looks after.",
+      "empty": "No dogs yet. Customers add them when they sign up."
+    },
+    {
+      "id": "dog-detail",
+      "surface": "salon",
+      "path": "/salon/dogs/[id]",
+      "title": "Dog",
+      "kind": "record",
+      "entity": "Dog",
+      "about": "One dog: photo, breed, size, coat, birth date, care notes, owner and past bookings.",
+      "lead": "Everything the groomer needs to know about this dog."
+    },
+    {
+      "id": "deposits",
+      "surface": "salon",
+      "path": "/salon/deposits",
+      "title": "Deposits",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Deposits with booking, customer, amount and state (paid, refunded, kept); filter by state.",
+      "lead": "Deposits paid, refunded or kept.",
+      "empty": "No deposits yet. One is taken with each booking."
+    },
+    {
+      "id": "deposit-detail",
+      "surface": "salon",
+      "path": "/salon/deposits/[id]",
+      "title": "Deposit",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "One deposit with its booking and customer, and the Refund and Keep buttons while it is paid.",
+      "lead": "Decide whether to refund or keep this deposit."
+    },
+    {
+      "id": "salon-reports",
+      "surface": "salon",
+      "path": "/salon/reports",
+      "title": "Salon week",
+      "kind": "dashboard",
+      "about": "Bookings per groomer per week, completed vs cancelled vs no-show, deposits collected and refunded, and bookings per service, as charts.",
+      "custom": true
+    },
+    {
+      "id": "salon-people",
+      "surface": "salon",
+      "path": "/salon/people",
+      "title": "People",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite groomers, see who has an account, suspend or remove access.",
+      "lead": "Who can sign in, and invitations waiting."
+    },
+    {
+      "id": "salon-inbox",
+      "surface": "salon",
+      "path": "/salon/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications such as cancelled bookings, beside a reading pane."
+    },
+    {
+      "id": "salon-settings",
+      "surface": "salon",
+      "path": "/salon/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "The owner's password, email, two-step sign-in, signed-in devices and closing the account.",
+      "lead": "Your sign-in and account."
+    },
+    {
+      "id": "my-day",
+      "surface": "groom",
+      "path": "/groom",
+      "title": "My day",
+      "kind": "dashboard",
+      "about": "The groomer's home: today's grooms in time order as cards in columns by state with counts, each showing the dog's size, coat and care notes, with Start, Finish and No-show buttons.",
+      "lead": "Today's grooms, in order.",
+      "custom": true
+    },
+    {
+      "id": "my-upcoming",
+      "surface": "groom",
+      "path": "/groom/upcoming",
+      "title": "My upcoming bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The groomer's own coming bookings by day with dog, service and time; open one.",
+      "lead": "Your coming days.",
+      "empty": "Nothing booked ahead yet."
+    },
+    {
+      "id": "groom-booking",
+      "surface": "groom",
+      "path": "/groom/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One of the groomer's bookings: dog with size, coat and care notes, service, time, before and after photos compared with imageCompare, upload photos, and Start, Finish and No-show buttons.",
+      "lead": "The dog, the groom and the photos.",
+      "custom": true,
+      "components": [
+        "imageCompare"
+      ]
+    },
+    {
+      "id": "groom-inbox",
+      "surface": "groom",
+      "path": "/groom/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "The groomer's notifications beside a reading pane."
+    },
+    {
+      "id": "groom-settings",
+      "surface": "groom",
+      "path": "/groom/settings",
+      "title": "Your settings",
+      "kind": "settings",
+      "about": "The groomer's password, email, two-step sign-in and signed-in devices.",
+      "lead": "Your sign-in and account."
+    },
+    {
+      "id": "book-groom",
+      "surface": "account",
+      "path": "/book",
+      "title": "Book a groom",
+      "kind": "form",
+      "about": "Pick a dog, a service and a groomer, choose a free time in the slot picker, add notes, see the 25% deposit beside the button, and pay it to confirm the booking.",
+      "lead": "Choose your dog, the groom and a time.",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ]
+    },
+    {
+      "id": "my-bookings",
+      "surface": "account",
+      "path": "/book/bookings",
+      "title": "My bookings",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The customer's upcoming and past grooms with state and deposit; open one to cancel.",
+      "lead": "Your grooms, coming and past.",
+      "empty": "No grooms yet. Book your first one."
+    },
+    {
+      "id": "my-booking",
+      "surface": "account",
+      "path": "/book/bookings/[id]",
+      "title": "Booking",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One of the customer's bookings: dog, service, groomer, time, deposit and its state, before and after photos compared with imageCompare, and a Cancel button with the refund rule.",
+      "lead": "Your groom and deposit.",
+      "custom": true,
+      "components": [
+        "imageCompare"
+      ]
+    },
+    {
+      "id": "my-dogs",
+      "surface": "account",
+      "path": "/book/dogs",
+      "title": "My dogs",
+      "kind": "list",
+      "entity": "Dog",
+      "about": "The customer's dogs with photo, breed and size; add or open one.",
+      "lead": "The dogs you book for.",
+      "empty": "Add your first dog to book a groom."
+    },
+    {
+      "id": "dog-new",
+      "surface": "account",
+      "path": "/book/dogs/new",
+      "title": "Add a dog",
+      "kind": "form",
+      "entity": "Dog",
+      "about": "Add a dog: name, breed, size, coat, birth date, care notes and photo.",
+      "lead": "Tell us about your dog."
+    },
+    {
+      "id": "dog-edit",
+      "surface": "account",
+      "path": "/book/dogs/[id]",
+      "title": "Edit dog",
+      "kind": "form",
+      "entity": "Dog",
+      "about": "Edit a dog's details, care notes and photo.",
+      "lead": "Keep your dog's details current."
+    },
+    {
+      "id": "my-inbox",
+      "surface": "account",
+      "path": "/book/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Updates when a groom starts, finishes, or a deposit is refunded."
+    },
+    {
+      "id": "my-settings",
+      "surface": "account",
+      "path": "/book/settings",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "CustomerProfile",
+      "about": "The customer's name and phone, plus password, email, two-step sign-in, devices and closing the account.",
+      "lead": "Your contact details and sign-in."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "services"
+    },
+    "salon": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/salon",
+      "home": "booking-calendar",
+      "menu": "salon"
+    },
+    "groom": {
+      "layout": "console",
+      "access": "GROOMER",
+      "basePath": "/groom",
+      "home": "my-day",
+      "menu": "groom"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/book",
+      "home": "book-groom",
+      "menu": "account"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Sign up",
+          "page": "sign-up",
+          "icon": "PawPrint"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your settings",
+            "page": "salon-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "GROOMER": [
+          {
+            "label": "Your settings",
+            "page": "groom-settings",
+            "icon": "Scissors"
+          }
+        ],
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "my-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Pawfect Groom",
+    "about": "Fresh cuts, happy tails.",
+    "columns": [
+      {
+        "title": "Salon",
+        "links": [
+          {
+            "label": "Our services",
+            "page": "services"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          },
+          {
+            "label": "Sign up",
+            "page": "sign-up"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "salon": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Calendar",
+            "page": "booking-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Today at the salon",
+            "page": "salon-today",
+            "icon": "Sun"
+          },
+          {
+            "label": "Notifications",
+            "page": "salon-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Bookings",
+        "items": [
+          {
+            "label": "All bookings",
+            "page": "bookings",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "CONFIRMED"
+              ]
+            }
+          },
+          {
+            "label": "Deposits",
+            "page": "deposits",
+            "icon": "Wallet",
+            "badge": {
+              "entity": "Payment",
+              "states": [
+                "PAID"
+              ]
+            }
+          },
+          {
+            "label": "Salon week",
+            "page": "salon-reports",
+            "icon": "ChartColumn"
+          }
+        ]
+      },
+      {
+        "label": "Salon",
+        "items": [
+          {
+            "label": "Services and prices",
+            "page": "services-list",
+            "icon": "Tag"
+          },
+          {
+            "label": "Groomers",
+            "page": "groomers",
+            "icon": "Scissors"
+          }
+        ]
+      },
+      {
+        "label": "Customers",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users"
+          },
+          {
+            "label": "Dogs",
+            "page": "dogs",
+            "icon": "Dog"
+          },
+          {
+            "label": "People",
+            "page": "salon-people",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    ],
+    "groom": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "Sun"
+          },
+          {
+            "label": "My upcoming bookings",
+            "page": "my-upcoming",
+            "icon": "CalendarClock"
+          }
+        ]
+      },
+      {
+        "label": "Updates",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "groom-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "account": [
+      {
+        "label": "Grooms",
+        "items": [
+          {
+            "label": "Book a groom",
+            "page": "book-groom",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My bookings",
+            "page": "my-bookings",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "My dogs",
+            "page": "my-dogs",
+            "icon": "Dog"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "User"
+      },
+      "Dog": {
+        "name": "Dog",
+        "plural": "Dogs",
+        "icon": "Dog"
+      },
+      "Service": {
+        "name": "Service",
+        "plural": "Services",
+        "icon": "Tag"
+      },
+      "Groomer": {
+        "name": "Groomer",
+        "plural": "Groomers",
+        "icon": "Scissors"
+      },
+      "Booking": {
+        "name": "Booking",
+        "plural": "Bookings",
+        "icon": "CalendarCheck"
+      },
+      "Payment": {
+        "name": "Deposit",
+        "plural": "Deposits",
+        "icon": "Wallet"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "Booked in",
+          "icon": "CalendarCheck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "warning",
+          "customerText": "Being groomed",
+          "icon": "Scissors"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Ready for pick-up",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      },
+      "paymentFlow": {
+        "PAID": {
+          "text": "Paid",
+          "tone": "info",
+          "icon": "BadgeCheck"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "success",
+          "icon": "Undo2"
+        },
+        "KEPT": {
+          "text": "Kept by salon",
+          "tone": "neutral",
+          "icon": "PiggyBank"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "booking-calendar",
+      "GROOMER": "my-day",
+      "CUSTOMER": "book-groom"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "OWNER|GROOMER",
+        "detail": "OWNER|GROOMER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER|CUSTOMER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "phone",
+          "email"
+        ],
+        "form": [
+          "user",
+          "fullName",
+          "email",
+          "phone",
+          "notes"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "dogs": [
+            "name",
+            "breed",
+            "size"
+          ],
+          "bookings": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Dog": {
+      "api": {
+        "list": "OWNER|GROOMER|CUSTOMER",
+        "detail": "OWNER|GROOMER|CUSTOMER",
+        "create": "OWNER|CUSTOMER",
+        "update": "OWNER|CUSTOMER",
+        "delete": "OWNER|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "breed",
+          "size",
+          "coat",
+          "owner"
+        ],
+        "form": [
+          "owner",
+          "name",
+          "breed",
+          "size",
+          "coat",
+          "birthDate",
+          "careNotes",
+          "photo"
+        ],
+        "search": [
+          "name",
+          "breed"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Service": {
+      "api": {
+        "list": "OWNER|GROOMER|CUSTOMER",
+        "detail": "OWNER|GROOMER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "price",
+          "durationMinutes",
+          "active"
+        ],
+        "form": [
+          "name",
+          "description",
+          "price",
+          "durationMinutes",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "description",
+          "price",
+          "durationMinutes",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Groomer": {
+      "api": {
+        "list": "OWNER|GROOMER|CUSTOMER",
+        "detail": "OWNER|GROOMER|CUSTOMER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "displayName",
+          "active"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "bio",
+          "photo",
+          "active"
+        ],
+        "search": [
+          "displayName"
+        ],
+        "public": [
+          "displayName",
+          "bio",
+          "photo",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "OWNER|GROOMER|CUSTOMER",
+        "detail": "OWNER|GROOMER|CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "dog",
+          "service",
+          "groomer",
+          "startsAt",
+          "depositAmount",
+          "state"
+        ],
+        "form": [
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "notes"
+        ],
+        "dateField": "startsAt",
+        "filters": {}
+      },
+      "detail": {
+        "include": {
+          "payments": [
+            "reference",
+            "amount",
+            "state",
+            "paidAt"
+          ]
+        }
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "OWNER|CUSTOMER",
+        "detail": "OWNER|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "booking",
+          "customer",
+          "amount",
+          "paidAt",
+          "state"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "paidAt"
+      }
+    }
+  }
+}

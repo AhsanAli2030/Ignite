@@ -51,6 +51,63 @@ const withNotice = (d: Json, use: Json) => {
 };
 
 const cases: Case[] = [
+  // ── what compiles but can't work: warned about, and errors under --strict-behaviour ──
+  {
+    name: 'a total nothing ever writes',
+    file: M,
+    mutate: (d) => {
+      const e = entity(d, 'Product');
+      e.fields.lifetimeSalesCents = 'money=0';
+      e.system = [...(e.system ?? []), 'lifetimeSalesCents'];
+    },
+    where: /entities\/\d+\/fields\/lifetimeSalesCents/,
+    message: /nothing ever writes/,
+    level: 'warning',
+  },
+  {
+    name: 'a date nothing ever stamps',
+    file: M,
+    mutate: (d) => {
+      const e = entity(d, 'Product');
+      e.fields.recalledAt = 'datetime?';
+      e.system = [...(e.system ?? []), 'recalledAt'];
+    },
+    where: /entities\/\d+\/fields$/,
+    message: /recalledAt.*can never happen/,
+    level: 'warning',
+  },
+  {
+    name: 'a customer who can type what they owe',
+    file: M,
+    mutate: (d) => {
+      const e = entity(d, 'Address');
+      e.fields.amountPaid = 'money=0';
+      e.ui.form = [...(e.ui.form ?? []), 'amountPaid'];
+    },
+    where: /entities\/\d+\/ui\/form/,
+    message: /CUSTOMER can type Address\.amountPaid directly/,
+    level: 'warning',
+  },
+  {
+    name: 'a slot checked by reading, with nothing to stop two people at once',
+    file: M,
+    mutate: (d) => {
+      d.backend.entities.push({
+        model: 'Slot',
+        fields: { startsAt: 'datetime', endsAt: 'datetime' },
+        api: { list: 'ADMIN', detail: 'ADMIN', create: 'ADMIN' },
+        hooks: {
+          afterWrite: [
+            { find: 'Slot', where: { startsAt: { lt: '$row.endsAt' }, endsAt: { gt: '$row.startsAt' }, id: { ne: '$row.id' } }, as: 'clash', require: false },
+            { assert: { '$clash': { isNull: true } }, message: 'That time has gone' },
+          ],
+        },
+      });
+    },
+    where: /entities\/\d+\/hooks/,
+    message: /two people at the same moment can both pass/,
+    level: 'warning',
+  },
   // ── what Prisma can't run: caught here, not as a server error in the running app ──
   {
     name: 'a yes/no field filtered by an empty list',
@@ -98,7 +155,7 @@ const cases: Case[] = [
       s.save = 'twice';
     },
     where: /seed\/scenarios\.json#\/scenarios\/0\/steps\/\d+\/save$/,
-    message: /a step with `each` runs several times; it can't `save` one result/,
+    message: /a step with `each` runs several times: give each item its own `save` instead/,
   },
   // ── workflow fragments with params ──────────────────────────────────────────
   {
@@ -182,11 +239,12 @@ const cases: Case[] = [
     message: /duplicate key "title"/,
   },
   {
-    name: 'a path crossing two relations',
+    // paths may cross several relations now (L3: `$row.customer.user.email` is fine); a list still has to come last
+    name: 'a path that goes on past a list',
     file: 'workflows/order-fulfillment.workflow.json',
-    mutate: (d) => transition(d, 'cancel').effects.push({ notify: { to: '$row.customer.user', title: 'For {$row.payments}', body: '{$row.shippingMethod.name}' } }, { set: { customerNote: '$row.customer.user.email' } }),
+    mutate: (d) => transition(d, 'cancel').effects.push({ set: { customerNote: '$row.payments.method' } }),
     where: /order-fulfillment\.workflow\.json#\/transitions\/\d+\/effects/,
-    message: /more than one relation/,
+    message: /it can only be the last segment/,
   },
   {
     name: 'a workflow state with no label',

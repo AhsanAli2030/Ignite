@@ -1,0 +1,317 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in page for the owner and invited helpers; no sign-up."
+    },
+    {
+      "id": "to-buy",
+      "surface": "gym",
+      "path": "/gym",
+      "title": "What to buy",
+      "kind": "list",
+      "entity": "GymItem",
+      "about": "Items still To buy, soonest date first, overdue highlighted, each with Mark as bought (asks actual price). Holds the notification center of the owner's reminders. Owner adds and skips; helpers only view and mark bought.",
+      "lead": "Everything still on the gym shopping list, soonest date first",
+      "empty": "Nothing left to buy. Add an item to remember it for its date.",
+      "custom": true,
+      "components": [
+        "notificationCenter"
+      ]
+    },
+    {
+      "id": "item",
+      "surface": "gym",
+      "path": "/gym/items/[id]",
+      "title": "Item",
+      "kind": "record",
+      "entity": "GymItem",
+      "about": "Details of one item: category, buy-on date, quantity, estimated and actual price, repeat, notes and state, with Mark as bought (price entry) for both roles and Skip, Back to list, Edit for the owner.",
+      "lead": "One item with its buy date, prices and notes"
+    },
+    {
+      "id": "item-new",
+      "surface": "gym",
+      "path": "/gym/items/new",
+      "title": "Add item",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "GymItem",
+      "about": "Create a gym item: name, category, buy-on date, quantity, estimated price, repeat and notes.",
+      "lead": "Note what to buy and on which date"
+    },
+    {
+      "id": "item-edit",
+      "surface": "gym",
+      "path": "/gym/items/[id]/edit",
+      "title": "Edit item",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "GymItem",
+      "about": "Edit an existing gym item's details.",
+      "lead": "Change what, when or how much"
+    },
+    {
+      "id": "calendar",
+      "surface": "gym",
+      "path": "/gym/calendar",
+      "title": "Buying calendar",
+      "kind": "content",
+      "entity": "GymItem",
+      "about": "Calendar of gym items by buy-on date, month view with each day listing what is to be bought; open an item from a day.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "history",
+      "surface": "gym",
+      "path": "/gym/history",
+      "title": "Bought and skipped",
+      "kind": "list",
+      "entity": "GymItem",
+      "about": "Past items that are Bought or Skipped, newest first, with actual price; the owner can send one back to the list.",
+      "lead": "Items already bought or skipped",
+      "empty": "Nothing bought or skipped yet. Finished items appear here."
+    },
+    {
+      "id": "notifications",
+      "surface": "gym",
+      "path": "/gym/notifications",
+      "title": "Reminders",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "The owner's in-app reminders for items due tomorrow or today."
+    },
+    {
+      "id": "people",
+      "surface": "gym",
+      "path": "/gym/people",
+      "title": "Helpers",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "People page with userAdmin: helper accounts and invitations.",
+      "lead": "Invite helpers and manage who can see the list",
+      "empty": "No helpers yet. Invite someone to share the list."
+    },
+    {
+      "id": "profile",
+      "surface": "gym",
+      "path": "/gym/profile",
+      "title": "Your profile",
+      "kind": "settings",
+      "about": "Personal details plus accountSettings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your details, password and sign-in security",
+      "empty": "Nothing to show yet."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "gym": {
+      "layout": "console",
+      "access": "OWNER|MEMBER",
+      "basePath": "/gym",
+      "home": "to-buy",
+      "menu": "gym"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Dumbbell"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your profile",
+            "page": "profile",
+            "icon": "Contact"
+          }
+        ],
+        "MEMBER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "Contact"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "GymBuy Reminder"
+  },
+  "menus": {
+    "gym": [
+      {
+        "label": "Shopping",
+        "items": [
+          {
+            "label": "What to buy",
+            "page": "to-buy",
+            "icon": "ShoppingBasket",
+            "badge": {
+              "entity": "GymItem",
+              "states": [
+                "TO_BUY"
+              ]
+            }
+          },
+          {
+            "label": "Buying calendar",
+            "page": "calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Bought and skipped",
+            "page": "history",
+            "icon": "PackageCheck"
+          },
+          {
+            "label": "Add item",
+            "page": "item-new",
+            "icon": "PlusCircle",
+            "roles": "OWNER"
+          }
+        ]
+      },
+      {
+        "label": "Owner",
+        "items": [
+          {
+            "label": "Reminders",
+            "page": "notifications",
+            "icon": "Bell",
+            "roles": "OWNER",
+            "badge": "unread"
+          },
+          {
+            "label": "Helpers",
+            "page": "people",
+            "icon": "UsersRound",
+            "roles": "OWNER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "GymItem": {
+        "name": "Gym item",
+        "plural": "Gym items",
+        "icon": "Dumbbell"
+      }
+    },
+    "states": {
+      "gymItemFlow": {
+        "TO_BUY": {
+          "text": "To buy",
+          "tone": "info",
+          "icon": "ShoppingBasket"
+        },
+        "BOUGHT": {
+          "text": "Bought",
+          "tone": "success",
+          "icon": "CheckCheck"
+        },
+        "SKIPPED": {
+          "text": "Skipped",
+          "tone": "muted",
+          "icon": "SkipForward"
+        }
+      }
+    },
+    "enums": {
+      "GymItem.category": {
+        "SUPPLEMENTS": {
+          "text": "Supplements",
+          "icon": "Pill"
+        },
+        "EQUIPMENT": {
+          "text": "Equipment",
+          "icon": "Dumbbell"
+        },
+        "CLOTHING": {
+          "text": "Clothing",
+          "icon": "Shirt"
+        },
+        "FOOTWEAR": {
+          "text": "Footwear",
+          "icon": "Footprints"
+        },
+        "ACCESSORIES": {
+          "text": "Accessories",
+          "icon": "Watch"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "Package"
+        }
+      }
+    },
+    "fields": {
+      "GymItem.buyOn": "Buy on",
+      "GymItem.estimatedPrice": "Estimated price",
+      "GymItem.actualPrice": "Actual price",
+      "GymItem.repeat": "Repeats"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "to-buy",
+      "MEMBER": "to-buy"
+    }
+  },
+  "entities": {
+    "GymItem": {
+      "api": {
+        "list": "OWNER|MEMBER",
+        "detail": "OWNER|MEMBER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "buyOn",
+          "quantity",
+          "estimatedPrice",
+          "actualPrice"
+        ],
+        "form": [
+          "name",
+          "category",
+          "buyOn",
+          "quantity",
+          "estimatedPrice",
+          "actualPrice",
+          "repeat",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "notes"
+        ],
+        "dateField": "buyOn"
+      }
+    }
+  }
+}

@@ -1,0 +1,1010 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Find your home",
+      "kind": "home",
+      "about": "Public search: filters for sale or rent, price range, bedrooms and postcode area. Split layout with big photo cards in a list beside a map with one pin per available or under-offer property; hovering a card highlights its pin. Clean and uncluttered, navy and gold.",
+      "custom": true
+    },
+    {
+      "id": "for-sale",
+      "surface": "site",
+      "path": "/for-sale",
+      "title": "Homes for sale",
+      "kind": "list",
+      "entity": "Property",
+      "about": "Every home currently for sale as photo cards, filter by type, price, bedrooms and postcode area, open one",
+      "lead": "Homes on the market with us right now",
+      "empty": "No homes for sale match your search. Widen the price or bedrooms, or save a search to be emailed when one arrives."
+    },
+    {
+      "id": "to-rent",
+      "surface": "site",
+      "path": "/to-rent",
+      "title": "Homes to rent",
+      "kind": "list",
+      "entity": "Property",
+      "about": "Every home to rent as photo cards with monthly rent, filter by type, rent, bedrooms and postcode area",
+      "lead": "Rentals ready for a viewing",
+      "empty": "No rentals match your search. Try a wider area or save a search for email alerts."
+    },
+    {
+      "id": "property",
+      "surface": "site",
+      "path": "/homes/[slug]",
+      "title": "{$page.property.title}",
+      "kind": "record",
+      "entity": "Property",
+      "about": "Property page: photo gallery, price, bedrooms, bathrooms, size, description, a map pin for the location, a Request a viewing button and Save as favourite (asks sign-in)",
+      "lead": "Everything about this home",
+      "custom": true
+    },
+    {
+      "id": "book-viewing",
+      "surface": "site",
+      "path": "/homes/[slug]/viewing",
+      "title": "Request a viewing",
+      "kind": "form",
+      "entity": "ViewingRequest",
+      "about": "No account needed: name, phone, email, preferred future date and time and an optional message, sent to the property's agent",
+      "lead": "Tell us when suits and the agent will confirm or suggest another time",
+      "custom": true
+    },
+    {
+      "id": "viewing-sent",
+      "surface": "site",
+      "path": "/viewing/sent",
+      "title": "Request sent",
+      "kind": "content",
+      "about": "Confirmation after a viewing request: the agent will reply by email, with what happens next"
+    },
+    {
+      "id": "respond-proposal",
+      "surface": "site",
+      "path": "/viewing/reply/[token]",
+      "title": "Reply to proposed time",
+      "kind": "form",
+      "entity": "ViewingRequest",
+      "about": "Reached from the private email link, no sign-in: shows the property and the time the agent proposed, with Accept, Decline, or Suggest a different time (which goes back to the agent)",
+      "lead": "The agent has suggested another time for your viewing",
+      "custom": true
+    },
+    {
+      "id": "market",
+      "surface": "site",
+      "path": "/market",
+      "title": "Market snapshot",
+      "kind": "dashboard",
+      "about": "Public figures from live listings only: homes for sale and to rent, split by property type, average asking price and rent, and number of bedrooms",
+      "custom": true
+    },
+    {
+      "id": "how-viewings-work",
+      "surface": "site",
+      "path": "/how-viewings-work",
+      "title": "How viewings work",
+      "kind": "content",
+      "about": "Plain steps from requesting a viewing to the agent confirming, proposing another time, and the visit; contact details for the office"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for buyers and renters, agents and the office manager"
+    },
+    {
+      "id": "register",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Buyers and renters create an account to save favourites and searches and get email alerts"
+    },
+    {
+      "id": "favourites",
+      "surface": "account",
+      "path": "/account/favourites",
+      "title": "My favourites",
+      "roles": "BUYER",
+      "kind": "list",
+      "entity": "Favourite",
+      "about": "Homes you saved with photo, price and your note; open or remove one",
+      "lead": "Homes you have saved to come back to",
+      "empty": "You have not saved any homes yet. Tap the heart on a property to keep it here."
+    },
+    {
+      "id": "favourite",
+      "surface": "account",
+      "path": "/account/favourites/[id]",
+      "title": "Saved home",
+      "roles": "BUYER",
+      "kind": "record",
+      "entity": "Favourite",
+      "about": "One saved home with your personal note, its status and a link to request a viewing",
+      "lead": "Your note and the latest on this home"
+    },
+    {
+      "id": "saved-searches",
+      "surface": "account",
+      "path": "/account/searches",
+      "title": "My saved searches",
+      "roles": "BUYER",
+      "kind": "list",
+      "entity": "SavedSearch",
+      "about": "Your saved searches with criteria and whether email alerts are on; edit, switch alerts or delete",
+      "lead": "We email you when a new home matches",
+      "empty": "No saved searches yet. Search for homes and save one to get alerts."
+    },
+    {
+      "id": "saved-search-new",
+      "surface": "account",
+      "path": "/account/searches/new",
+      "title": "New saved search",
+      "roles": "BUYER",
+      "kind": "form",
+      "entity": "SavedSearch",
+      "about": "Name a search and set sale or rent, type, price range, minimum bedrooms, postcode area and email alerts",
+      "lead": "Describe the home you are after"
+    },
+    {
+      "id": "saved-search",
+      "surface": "account",
+      "path": "/account/searches/[id]",
+      "title": "Saved search",
+      "roles": "BUYER",
+      "kind": "form",
+      "entity": "SavedSearch",
+      "about": "Edit one saved search and its alert setting",
+      "lead": "Change what we look out for"
+    },
+    {
+      "id": "my-viewings",
+      "surface": "account",
+      "path": "/account/viewings",
+      "title": "My viewings",
+      "roles": "BUYER",
+      "kind": "list",
+      "entity": "ViewingRequest",
+      "about": "Viewings you requested while signed in, with state and the time agreed or proposed",
+      "lead": "Where each of your viewing requests stands",
+      "empty": "You have not requested a viewing yet. Open a home and choose Request a viewing."
+    },
+    {
+      "id": "my-viewing",
+      "surface": "account",
+      "path": "/account/viewings/[id]",
+      "title": "Viewing",
+      "roles": "BUYER",
+      "kind": "record",
+      "entity": "ViewingRequest",
+      "about": "One viewing: property, requested and proposed times, agent notes, and accept, decline or suggest another time when one is proposed",
+      "lead": "Details of this viewing"
+    },
+    {
+      "id": "profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "BUYER",
+      "kind": "settings",
+      "entity": "Buyer",
+      "about": "Your name, email and phone used to pre-fill viewing requests",
+      "lead": "Your details"
+    },
+    {
+      "id": "account-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "BUYER",
+      "kind": "inbox",
+      "about": "Alerts for matching new listings and updates to your viewings"
+    },
+    {
+      "id": "agent-dashboard",
+      "surface": "office",
+      "path": "/office",
+      "title": "My day",
+      "roles": "AGENT",
+      "kind": "dashboard",
+      "about": "New viewing requests to answer, today's confirmed viewings, my listings by status as KPIs and a list",
+      "custom": true
+    },
+    {
+      "id": "manager-dashboard",
+      "surface": "office",
+      "path": "/office/overview",
+      "title": "Office overview",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "All listings by status and by agent, unanswered viewing requests older than 24 hours, and a way to reassign a listing to another agent",
+      "custom": true
+    },
+    {
+      "id": "listings",
+      "surface": "office",
+      "path": "/office/listings",
+      "title": "Listings",
+      "roles": "AGENT|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Property",
+      "about": "Own listings for agents, every listing for the manager: filter by state, type and agent, search by title, address or postcode",
+      "lead": "Every home we are marketing and where it stands",
+      "empty": "No listings yet. Add the first home and publish it when it is ready."
+    },
+    {
+      "id": "listing-new",
+      "surface": "office",
+      "path": "/office/listings/new",
+      "title": "New listing",
+      "roles": "AGENT|MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Property",
+      "about": "Create a draft listing: details, address with map coordinates, photos and description",
+      "lead": "Start as a draft, publish when ready"
+    },
+    {
+      "id": "listing",
+      "surface": "office",
+      "path": "/office/listings/[id]",
+      "title": "{$page.property.title}",
+      "roles": "AGENT|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Property",
+      "about": "One listing with details, its state and moves (publish, mark under offer, offer fell through, sold or let); the manager can reassign the agent",
+      "lead": "Details and status for this home"
+    },
+    {
+      "id": "listing-edit",
+      "surface": "office",
+      "path": "/office/listings/[id]/edit",
+      "title": "Edit listing",
+      "roles": "AGENT|MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Property",
+      "about": "Edit the listing details, photos and coordinates",
+      "lead": "Keep the listing accurate"
+    },
+    {
+      "id": "viewing-requests",
+      "surface": "office",
+      "path": "/office/viewings",
+      "title": "Viewing requests",
+      "roles": "AGENT|MANAGER|ADMIN",
+      "kind": "inbox",
+      "entity": "ViewingRequest",
+      "about": "Board of requests in columns Requested, Other time proposed, Confirmed and finished: accept, propose another time, complete, mark no show or cancel",
+      "custom": true
+    },
+    {
+      "id": "viewing-requests-list",
+      "surface": "office",
+      "path": "/office/viewings/all",
+      "title": "All viewings",
+      "roles": "AGENT|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "ViewingRequest",
+      "about": "Every viewing request in a table, search by visitor name or email",
+      "lead": "The full viewing diary",
+      "empty": "No viewing requests yet. They arrive here when visitors book from a listing."
+    },
+    {
+      "id": "viewing-request",
+      "surface": "office",
+      "path": "/office/viewings/[id]",
+      "title": "Viewing request",
+      "roles": "AGENT|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "ViewingRequest",
+      "about": "One request: visitor contact, property, preferred and proposed times, message, agent notes and the moves confirm, propose time, complete, no show and cancel",
+      "lead": "Answer this visitor"
+    },
+    {
+      "id": "reports",
+      "surface": "office",
+      "path": "/office/reports",
+      "title": "Reports",
+      "kind": "dashboard",
+      "about": "Viewings per agent each week (manager), unanswered requests over 24 hours by agent, listings by status by agent (manager)",
+      "custom": true
+    },
+    {
+      "id": "buyers",
+      "surface": "office",
+      "path": "/office/buyers",
+      "title": "Buyers",
+      "roles": "MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Buyer",
+      "about": "Registered buyers and renters with contact details",
+      "lead": "People with an account",
+      "empty": "No buyers have registered yet."
+    },
+    {
+      "id": "office-inbox",
+      "surface": "office",
+      "path": "/office/notifications",
+      "title": "Notifications",
+      "roles": "AGENT|MANAGER|ADMIN",
+      "kind": "inbox",
+      "about": "New viewing requests, confirmations, cancellations and requests unanswered for 24 hours"
+    },
+    {
+      "id": "office-settings",
+      "surface": "office",
+      "path": "/office/settings",
+      "title": "Settings",
+      "roles": "AGENT|MANAGER|ADMIN",
+      "kind": "settings",
+      "about": "Your account details and notification preferences",
+      "lead": "Your details and how we reach you"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "BUYER",
+      "basePath": "/account",
+      "home": "favourites",
+      "menu": "account"
+    },
+    "office": {
+      "layout": "console",
+      "access": "AGENT|MANAGER|ADMIN",
+      "basePath": "/office",
+      "home": "agent-dashboard",
+      "menu": "office"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Buy",
+        "page": "for-sale"
+      },
+      {
+        "label": "Rent",
+        "page": "to-rent"
+      },
+      {
+        "label": "Market",
+        "page": "market"
+      },
+      {
+        "label": "How viewings work",
+        "page": "how-viewings-work"
+      }
+    ],
+    "search": {
+      "page": "home",
+      "param": "q",
+      "placeholder": "Postcode or area"
+    },
+    "notifications": {
+      "roles": "BUYER|AGENT|MANAGER|ADMIN",
+      "page": "account-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "VISITOR": [
+          {
+            "label": "Find a home",
+            "page": "home",
+            "icon": "Search"
+          }
+        ],
+        "BUYER": [
+          {
+            "label": "Saved homes",
+            "page": "favourites",
+            "icon": "Heart"
+          },
+          {
+            "label": "Search alerts",
+            "page": "saved-searches",
+            "icon": "BellRing"
+          },
+          {
+            "label": "My viewings",
+            "page": "my-viewings",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My details",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ],
+        "AGENT": [
+          {
+            "label": "My day",
+            "page": "agent-dashboard",
+            "icon": "Sunrise"
+          },
+          {
+            "label": "Viewing diary",
+            "page": "viewing-requests",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "My listings",
+            "page": "listings",
+            "icon": "Home"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Office overview",
+            "page": "manager-dashboard",
+            "icon": "Building2"
+          },
+          {
+            "label": "Viewing diary",
+            "page": "viewing-requests",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "All listings",
+            "page": "listings",
+            "icon": "Home"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Office overview",
+            "page": "manager-dashboard",
+            "icon": "Building2"
+          },
+          {
+            "label": "All listings",
+            "page": "listings",
+            "icon": "Home"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© HomeViewing estate agents",
+    "about": "Homes for sale and to rent, with a local agent for every viewing.",
+    "columns": [
+      {
+        "title": "Find a home",
+        "links": [
+          {
+            "label": "Homes for sale",
+            "page": "for-sale"
+          },
+          {
+            "label": "Homes to rent",
+            "page": "to-rent"
+          },
+          {
+            "label": "Market snapshot",
+            "page": "market"
+          }
+        ]
+      },
+      {
+        "title": "Viewings",
+        "links": [
+          {
+            "label": "How viewings work",
+            "page": "how-viewings-work"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create an account",
+            "page": "register"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "CalendarCheck",
+        "title": "Book in minutes",
+        "text": "No account needed to request a viewing"
+      },
+      {
+        "icon": "MapPin",
+        "title": "See it on the map",
+        "text": "Every listing pinned to its street"
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Your search",
+        "items": [
+          {
+            "label": "Saved homes",
+            "page": "favourites",
+            "icon": "Heart"
+          },
+          {
+            "label": "Search alerts",
+            "page": "saved-searches",
+            "icon": "BellRing"
+          },
+          {
+            "label": "My viewings",
+            "page": "my-viewings",
+            "icon": "CalendarCheck"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "account-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "My details",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "office": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "My day",
+            "page": "agent-dashboard",
+            "icon": "Sunrise",
+            "roles": "AGENT"
+          },
+          {
+            "label": "Office overview",
+            "page": "manager-dashboard",
+            "icon": "Building2",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Viewing diary",
+            "page": "viewing-requests",
+            "icon": "CalendarClock",
+            "badge": {
+              "entity": "ViewingRequest",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "All viewings",
+            "page": "viewing-requests-list",
+            "icon": "ListChecks"
+          }
+        ]
+      },
+      {
+        "label": "Homes",
+        "items": [
+          {
+            "label": "Listings",
+            "page": "listings",
+            "icon": "Home"
+          },
+          {
+            "label": "New listing",
+            "page": "listing-new",
+            "icon": "PlusCircle"
+          },
+          {
+            "label": "Buyers",
+            "page": "buyers",
+            "icon": "Users",
+            "roles": "MANAGER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Notifications",
+            "page": "office-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Settings",
+            "page": "office-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Property": {
+        "name": "Property",
+        "plural": "Properties",
+        "icon": "Home"
+      },
+      "ViewingRequest": {
+        "name": "Viewing request",
+        "plural": "Viewing requests",
+        "icon": "CalendarClock"
+      },
+      "Favourite": {
+        "name": "Favourite",
+        "plural": "Favourites",
+        "icon": "Heart"
+      },
+      "SavedSearch": {
+        "name": "Saved search",
+        "plural": "Saved searches",
+        "icon": "BellRing"
+      },
+      "Buyer": {
+        "name": "Buyer",
+        "plural": "Buyers",
+        "icon": "Users"
+      },
+      "SavedSearchAlert": {
+        "name": "Search alert",
+        "plural": "Search alerts",
+        "icon": "Mail"
+      }
+    },
+    "states": {
+      "propertyFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "FilePen"
+        },
+        "AVAILABLE": {
+          "text": "Available",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "UNDER_OFFER": {
+          "text": "Under offer",
+          "tone": "warning",
+          "icon": "Handshake"
+        },
+        "SOLD_LET": {
+          "text": "Sold / Let",
+          "tone": "neutral",
+          "icon": "KeyRound"
+        }
+      },
+      "viewingRequestFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "info",
+          "customerText": "Waiting for the agent",
+          "icon": "Inbox"
+        },
+        "TIME_PROPOSED": {
+          "text": "Other time proposed",
+          "tone": "warning",
+          "customerText": "The agent suggested another time",
+          "icon": "CalendarSync"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "customerText": "Viewing confirmed",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "neutral",
+          "icon": "CircleCheck"
+        },
+        "NO_SHOW": {
+          "text": "No show",
+          "tone": "danger",
+          "icon": "UserX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CalendarX"
+        }
+      }
+    },
+    "enums": {
+      "Property.listingType": {
+        "SALE": {
+          "text": "For sale",
+          "icon": "Tag"
+        },
+        "RENT": {
+          "text": "To rent",
+          "icon": "Key"
+        }
+      },
+      "Property.propertyType": {
+        "HOUSE": {
+          "text": "House"
+        },
+        "FLAT": {
+          "text": "Flat"
+        },
+        "BUNGALOW": {
+          "text": "Bungalow"
+        },
+        "TOWNHOUSE": {
+          "text": "Townhouse"
+        },
+        "LAND": {
+          "text": "Land"
+        }
+      }
+    },
+    "fields": {
+      "Property.price": "Price (rent is per month)",
+      "Property.floorAreaM2": "Size (m²)",
+      "Property.latitudeE6": "Latitude (millionths of a degree)",
+      "Property.longitudeE6": "Longitude (millionths of a degree)",
+      "ViewingRequest.preferredAt": "Preferred date and time",
+      "ViewingRequest.proposedAt": "Proposed alternative time"
+    },
+    "formats": {
+      "Property.mainPhoto": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "register",
+    "landing": {
+      "VISITOR": "home",
+      "BUYER": "home",
+      "AGENT": "agent-dashboard",
+      "MANAGER": "manager-dashboard",
+      "ADMIN": "manager-dashboard",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Buyer": {
+      "api": {
+        "list": "MANAGER|ADMIN",
+        "detail": "MANAGER|ADMIN|BUYER",
+        "create": "BUYER",
+        "update": "BUYER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      }
+    },
+    "Property": {
+      "api": {
+        "list": "AGENT|MANAGER|ADMIN",
+        "detail": "AGENT|MANAGER|ADMIN",
+        "create": "AGENT|MANAGER|ADMIN",
+        "update": "AGENT|MANAGER|ADMIN",
+        "delete": "MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "mainPhoto",
+          "title",
+          "listingType",
+          "price",
+          "bedrooms",
+          "postcode",
+          "agent",
+          "state"
+        ],
+        "form": [
+          "title",
+          "slug",
+          "agent",
+          "listingType",
+          "propertyType",
+          "price",
+          "bedrooms",
+          "bathrooms",
+          "floorAreaM2",
+          "address",
+          "postcode",
+          "postcodeArea",
+          "latitudeE6",
+          "longitudeE6",
+          "availableFrom",
+          "description",
+          "mainPhoto",
+          "galleryPhotos"
+        ],
+        "search": [
+          "title",
+          "address",
+          "postcode"
+        ],
+        "dateField": "publishedAt",
+        "public": [
+          "slug",
+          "title",
+          "listingType",
+          "propertyType",
+          "price",
+          "bedrooms",
+          "bathrooms",
+          "address",
+          "postcode",
+          "postcodeArea",
+          "latitudeE6",
+          "longitudeE6",
+          "description",
+          "mainPhoto",
+          "galleryPhotos",
+          "availableFrom",
+          "floorAreaM2",
+          "state"
+        ],
+        "publicKey": "slug",
+        "filters": {
+          "minPrice": {
+            "field": "price",
+            "op": "gte"
+          },
+          "maxPrice": {
+            "field": "price",
+            "op": "lte"
+          },
+          "minBedrooms": {
+            "field": "bedrooms",
+            "op": "gte"
+          },
+          "postcodeArea": {
+            "field": "postcodeArea",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "state": [
+          "AVAILABLE",
+          "UNDER_OFFER"
+        ]
+      }
+    },
+    "Favourite": {
+      "api": {
+        "list": "BUYER",
+        "detail": "BUYER",
+        "create": "BUYER",
+        "update": "BUYER",
+        "delete": "BUYER"
+      },
+      "ui": {
+        "list": [
+          "property",
+          "note",
+          "savedAt"
+        ],
+        "form": [
+          "property",
+          "note"
+        ],
+        "dateField": "savedAt"
+      }
+    },
+    "SavedSearch": {
+      "api": {
+        "list": "BUYER",
+        "detail": "BUYER",
+        "create": "BUYER",
+        "update": "BUYER",
+        "delete": "BUYER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "listingType",
+          "propertyType",
+          "minPrice",
+          "maxPrice",
+          "minBedrooms",
+          "postcodeArea",
+          "emailAlerts"
+        ],
+        "form": [
+          "name",
+          "listingType",
+          "propertyType",
+          "minPrice",
+          "maxPrice",
+          "minBedrooms",
+          "postcodeArea",
+          "emailAlerts"
+        ],
+        "search": [
+          "name",
+          "postcodeArea"
+        ]
+      }
+    },
+    "ViewingRequest": {
+      "api": {
+        "list": "AGENT|MANAGER|ADMIN|BUYER",
+        "detail": "AGENT|MANAGER|ADMIN|BUYER",
+        "create": "VISITOR|BUYER|AGENT|MANAGER|ADMIN",
+        "update": "AGENT|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "property",
+          "visitorName",
+          "visitorPhone",
+          "preferredAt",
+          "proposedAt",
+          "state"
+        ],
+        "form": [
+          "property",
+          "visitorName",
+          "visitorPhone",
+          "visitorEmail",
+          "preferredAt",
+          "message",
+          "agentNotes"
+        ],
+        "search": [
+          "visitorName",
+          "visitorEmail"
+        ],
+        "dateField": "preferredAt"
+      }
+    }
+  }
+}

@@ -1,0 +1,464 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {
+    "id": "C1",
+    "title": "Logs hours by hand",
+    "rules": ["R19"],
+    "actors": {"f": {"role": "FREELANCER"}},
+    "steps": [
+      {
+        "as": "f",
+        "do": "logTime",
+        "with": {"project": "ref:Project:name=Customer portal rebuild", "workDate": "now-1d", "minutes": 210, "description": "Website work", "billable": true},
+        "save": "e"
+      },
+      {"read": "TimeEntry", "on": "$e", "as": "f", "save": "row", "check": [
+        {"path": "$row.minutes", "equals": 210},
+        {"path": "$row.billable", "equals": true},
+        {"path": "$row.invoiceId", "isNull": true}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C26",
+    "title": "Client sees only their own sent invoices",
+    "rules": ["R1", "R2"],
+    "actors": {"c": {"role": "CLIENT"}},
+    "steps": [
+      {"list": "Invoice", "query": {"state": "DRAFT"}, "as": "c", "save": "d", "check": [{"path": "$d.total", "equals": 0}]}
+    ],
+    "browser": true
+  },
+  {"id": "C2", "title": "Zero or more than 24 hours refused", "rules": ["R19"], "actors": {"f": {"role": "FREELANCER"}}, "steps": [
+    {
+      "as": "f",
+      "do": "logTime",
+      "with": {"project": "ref:Project:name=Customer portal rebuild", "workDate": "now-1d", "minutes": 0, "billable": true},
+      "expect": "refused"
+    },
+    {
+      "as": "f",
+      "do": "logTime",
+      "with": {"project": "ref:Project:name=Customer portal rebuild", "workDate": "now-1d", "minutes": 1500, "billable": true},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C27", "title": "Another client's invoice is hidden", "rules": ["R1"], "actors": {"c": {"role": "CLIENT"}, "f": {"role": "FREELANCER"}}, "steps": [
+    {"read": "Invoice", "on": "ref:Invoice:notes=Includes the extra hours for the checkout fixes.", "as": "c", "expect": 403},
+    {"as": "c", "do": "invoiceFlow.markPaid", "on": "ref:Invoice:notes=Includes the extra hours for the checkout fixes.", "expect": 403},
+    {"read": "Invoice", "on": "ref:Invoice:notes=Includes the extra hours for the checkout fixes.", "as": "f", "save": "row", "check": [{"path": "$row.state", "equals": "SENT"}]}
+  ]},
+  {
+    "id": "C3",
+    "title": "Timer creates a rounded entry",
+    "rules": ["R17"],
+    "actors": {"f": {"role": "FREELANCER"}},
+    "steps": [
+      {
+        "as": "f",
+        "do": "startTimer",
+        "with": {"project": "ref:Project:name=Customer portal rebuild", "description": "Timed work"},
+        "save": "t"
+      },
+      {"clock": "+97m"},
+      {"as": "f", "do": "stopTimer", "on": "$t", "save": "e", "check": [{"path": "$e.minutes", "equals": 90}]},
+      {"list": "ActiveTimer", "query": {}, "as": "f", "save": "left", "check": [{"path": "$left.total", "equals": 0}]}
+    ],
+    "browser": true
+  },
+  {"id": "C28", "title": "Client cannot see projects or time", "rules": ["R3"], "actors": {"c": {"role": "CLIENT"}}, "steps": [
+    {"list": "Client", "query": {}, "as": "c", "expect": 403},
+    {"list": "Project", "query": {}, "as": "c", "expect": 403},
+    {"list": "TimeEntry", "query": {}, "as": "c", "expect": 403}
+  ]},
+  {"id": "C4", "title": "Short timer still logs a quarter hour", "rules": ["R17"], "actors": {"f": {"role": "FREELANCER"}}, "steps": [
+    {"as": "f", "do": "startTimer", "with": {"project": "ref:Project:name=Customer portal rebuild"}, "save": "t1"},
+    {"clock": "+5m"},
+    {"as": "f", "do": "stopTimer", "on": "$t1", "save": "e1", "check": [{"path": "$e1.minutes", "equals": 15}]},
+    {"as": "f", "do": "startTimer", "with": {"project": "ref:Project:name=Customer portal rebuild"}, "save": "t2"},
+    {"clock": "+52m"},
+    {"as": "f", "do": "stopTimer", "on": "$t2", "save": "e2", "check": [{"path": "$e2.minutes", "equals": 45}]},
+    {"as": "f", "do": "startTimer", "with": {"project": "ref:Project:name=Customer portal rebuild"}, "save": "t3"},
+    {"clock": "+53m"},
+    {"as": "f", "do": "stopTimer", "on": "$t3", "save": "e3", "check": [{"path": "$e3.minutes", "equals": 60}]}
+  ]},
+  {
+    "id": "C29",
+    "title": "Client pays an open invoice",
+    "rules": ["R14", "R24"],
+    "actors": {"c": {"role": "CLIENT"}, "f": {"role": "FREELANCER"}},
+    "steps": [
+      {"as": "f", "do": "logTime", "with": {
+        "project": "ref:Project:name=Customer portal rebuild",
+        "workDate": "now-1d",
+        "minutes": 60,
+        "description": "Work {uid}",
+        "billable": true
+      }},
+      {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+      {"as": "f", "do": "invoiceFlow.send", "on": "$inv"},
+      {"as": "c", "do": "invoiceFlow.markPaid", "on": "$inv"},
+      {"read": "Invoice", "on": "$inv", "as": "f", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PAID"},
+        {"path": "$row.paymentMethod", "equals": "CARD"},
+        {"path": "$row.paidDate", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C5", "title": "Second timer refused", "rules": ["R18"], "actors": {"f": {"role": "FREELANCER"}}, "steps": [
+    {"as": "f", "do": "startTimer", "with": {"project": "ref:Project:name=Customer portal rebuild"}, "save": "t"},
+    {"as": "f", "do": "startTimer", "with": {"project": "ref:Project:name=Customer portal rebuild"}, "expect": "refused"},
+    {"list": "ActiveTimer", "query": {}, "as": "f", "save": "rows", "check": [{"path": "$rows.total", "equals": 1}]},
+    {"as": "f", "do": "stopTimer", "on": "$t"}
+  ]},
+  {"id": "C30", "title": "Client cannot pay a paid invoice", "rules": ["R14", "R16"], "actors": {"c": {"role": "CLIENT"}, "f": {"role": "FREELANCER"}}, "steps": [
+    {"as": "f", "do": "logTime", "with": {
+      "project": "ref:Project:name=Customer portal rebuild",
+      "workDate": "now-1d",
+      "minutes": 60,
+      "description": "Work {uid}",
+      "billable": true
+    }},
+    {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+    {"as": "f", "do": "invoiceFlow.send", "on": "$inv"},
+    {"as": "c", "do": "invoiceFlow.markPaid", "on": "$inv"},
+    {"read": "Invoice", "on": "$inv", "as": "f", "save": "before"},
+    {"as": "c", "do": "invoiceFlow.markPaid", "on": "$inv", "expect": "refused"},
+    {"read": "Invoice", "on": "$inv", "as": "f", "save": "after", "check": [
+      {"path": "$after.state", "equals": "PAID"},
+      {"path": "$after.paymentMethod", "equals": "$before.paymentMethod"},
+      {"path": "$after.paidDate", "equals": "$before.paidDate"}
+    ]}
+  ]},
+  {"id": "C6", "title": "No time on a finished project", "rules": ["R20"], "actors": {"f": {"role": "FREELANCER"}}, "steps": [
+    {"as": "f", "do": "projectFlow.complete", "on": "ref:Project:name=Shop stock sync tool"},
+    {
+      "as": "f",
+      "do": "logTime",
+      "on": "ref:Project:name=Shop stock sync tool",
+      "with": {"project": "ref:Project:name=Shop stock sync tool", "workDate": "now-1d", "minutes": 60, "billable": true},
+      "expect": "refused"
+    },
+    {"as": "f", "do": "startTimer", "with": {"project": "ref:Project:name=Shop stock sync tool"}, "expect": "refused"},
+    {"as": "f", "do": "logTime", "with": {
+      "project": "ref:Project:name=Online ordering site",
+      "workDate": "now-1d",
+      "minutes": 60,
+      "billable": true
+    }}
+  ]},
+  {"id": "C17", "title": "Client cannot send or void", "rules": ["R16", "R3"], "actors": {"f": {"role": "FREELANCER"}, "c": {"role": "CLIENT"}}, "steps": [
+    {"as": "f", "do": "logTime", "with": {
+      "project": "ref:Project:name=Customer portal rebuild",
+      "workDate": "now",
+      "minutes": 60,
+      "description": "C17 work",
+      "billable": true
+    }},
+    {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+    {"as": "c", "do": "invoiceFlow.send", "on": "$inv", "expect": 403},
+    {"as": "c", "do": "invoiceFlow.void", "on": "$inv", "with": {"note": "Not allowed"}, "expect": 403},
+    {"read": "Invoice", "on": "$inv", "as": "f", "save": "row", "check": [{"path": "$row.state", "equals": "DRAFT"}]},
+    {"as": "f", "do": "invoiceFlow.send", "on": "$inv"},
+    {"as": "c", "do": "invoiceFlow.void", "on": "$inv", "with": {"note": "Not allowed"}, "expect": 403},
+    {"read": "Invoice", "on": "$inv", "as": "f", "save": "row2", "check": [{"path": "$row2.state", "equals": "SENT"}]}
+  ]},
+  {
+    "id": "C34",
+    "title": "Project on hold and back",
+    "rules": ["R21"],
+    "actors": {"f": {"role": "FREELANCER"}},
+    "steps": [
+      {"as": "f", "do": "projectFlow.hold", "on": "ref:Project:name=Shop stock sync tool", "save": "p"},
+      {"read": "Project", "on": "ref:Project:name=Shop stock sync tool", "as": "f", "save": "r1", "check": [{"path": "$r1.state", "equals": "ON_HOLD"}]},
+      {"as": "f", "do": "projectFlow.resume", "on": "ref:Project:name=Shop stock sync tool"},
+      {"read": "Project", "on": "ref:Project:name=Shop stock sync tool", "as": "f", "save": "r2", "check": [{"path": "$r2.state", "equals": "ACTIVE"}]},
+      {"as": "f", "do": "projectFlow.complete", "on": "ref:Project:name=Shop stock sync tool"},
+      {"read": "Project", "on": "ref:Project:name=Shop stock sync tool", "as": "f", "save": "r3", "check": [{"path": "$r3.state", "equals": "COMPLETED"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C18",
+    "title": "Goes overdue after 30 days",
+    "rules": ["R4"],
+    "actors": {"f": {"role": "FREELANCER"}},
+    "steps": [
+      {"as": "f", "do": "logTime", "with": {
+        "project": "ref:Project:name=Customer portal rebuild",
+        "workDate": "now",
+        "minutes": 60,
+        "description": "C18 work",
+        "billable": true
+      }},
+      {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+      {"as": "f", "do": "invoiceFlow.send", "on": "$inv"},
+      {"clock": "+30d"},
+      {"do": "timers"},
+      {"read": "Invoice", "on": "$inv", "as": "f", "save": "a", "check": [{"path": "$a.state", "equals": "SENT"}]},
+      {"clock": "+1d"},
+      {"do": "timers"},
+      {"read": "Invoice", "on": "$inv", "as": "f", "save": "b", "check": [{"path": "$b.state", "equals": "OVERDUE"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C9",
+    "title": "Draft built from unbilled hours",
+    "rules": ["R7", "R9"],
+    "actors": {"f": {"role": "FREELANCER"}},
+    "steps": [
+      {
+        "as": "f",
+        "do": "logTime",
+        "with": {"project": "ref:Project:name=Customer portal rebuild", "workDate": "now-2d", "minutes": 210, "billable": true},
+        "save": "a"
+      },
+      {
+        "as": "f",
+        "do": "logTime",
+        "with": {"project": "ref:Project:name=Customer portal rebuild", "workDate": "now-2d", "minutes": 240, "billable": true},
+        "save": "b"
+      },
+      {
+        "as": "f",
+        "do": "logTime",
+        "with": {"project": "ref:Project:name=Customer portal rebuild", "workDate": "now-2d", "minutes": 60, "billable": false},
+        "save": "c"
+      },
+      {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:email=northwindltd@timebillstudio.dev"}, "save": "inv"},
+      {"read": "Invoice", "on": "$inv", "as": "f", "save": "i", "check": [
+        {"path": "$i.state", "equals": "DRAFT"},
+        {"path": "$i.totalMinutes", "gte": 450},
+        {"path": "$i.hourlyRate", "equals": 17499}
+      ]},
+      {"read": "TimeEntry", "on": "$a", "as": "f", "save": "ra", "check": [{"path": "$ra.invoiceId", "isNull": false}]},
+      {"read": "TimeEntry", "on": "$b", "as": "f", "save": "rb", "check": [{"path": "$rb.invoiceId", "isNull": false}]},
+      {"read": "TimeEntry", "on": "$c", "as": "f", "save": "rc", "check": [{"path": "$rc.invoiceId", "isNull": true}]}
+    ],
+    "browser": true
+  },
+  {"id": "C35", "title": "Finished project stays finished", "rules": ["R21", "R3"], "actors": {"f": {"role": "FREELANCER"}, "c": {"role": "CLIENT"}}, "steps": [
+    {"as": "f", "do": "projectFlow.complete", "on": "ref:Project:name=Warehouse dashboard"},
+    {"as": "f", "do": "projectFlow.resume", "on": "ref:Project:name=Warehouse dashboard", "expect": "refused"},
+    {"as": "f", "do": "projectFlow.hold", "on": "ref:Project:name=Warehouse dashboard", "expect": "refused"},
+    {"read": "Project", "on": "ref:Project:name=Warehouse dashboard", "as": "f", "save": "r", "check": [{"path": "$r.state", "equals": "COMPLETED"}]},
+    {"as": "c", "do": "projectFlow.hold", "on": "ref:Project:name=Online ordering site", "expect": 403}
+  ]},
+  {"id": "C19", "title": "Paid invoices never go overdue", "rules": ["R4"], "actors": {"f": {"role": "FREELANCER"}}, "steps": [
+    {"as": "f", "do": "logTime", "with": {
+      "project": "ref:Project:name=Customer portal rebuild",
+      "workDate": "now",
+      "minutes": 60,
+      "description": "C19 work",
+      "billable": true
+    }},
+    {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+    {"as": "f", "do": "invoiceFlow.send", "on": "$inv"},
+    {"clock": "+19d"},
+    {"as": "f", "do": "invoiceFlow.markPaid", "on": "$inv"},
+    {"clock": "+12d"},
+    {"do": "timers"},
+    {"read": "Invoice", "on": "$inv", "as": "f", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]}
+  ]},
+  {"id": "C11", "title": "Only that client's hours go on the invoice", "rules": ["R7"], "actors": {"f": {"role": "FREELANCER"}}, "steps": [
+    {
+      "as": "f",
+      "do": "logTime",
+      "with": {"project": "ref:Project:name=Online ordering site", "workDate": "now-3d", "minutes": 60, "billable": true},
+      "save": "other"
+    },
+    {
+      "as": "f",
+      "do": "logTime",
+      "with": {"project": "ref:Project:name=Customer portal rebuild", "workDate": "now-3d", "minutes": 60, "billable": true},
+      "save": "mine"
+    },
+    {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:email=northwindltd@timebillstudio.dev"}, "save": "inv"},
+    {"read": "TimeEntry", "on": "$other", "as": "f", "save": "ro", "check": [{"path": "$ro.invoiceId", "isNull": true}]},
+    {"read": "TimeEntry", "on": "$mine", "as": "f", "save": "rm", "check": [{"path": "$rm.invoiceId", "equals": "$inv.id"}]}
+  ]},
+  {
+    "id": "C20",
+    "title": "Freelancer marks paid by hand",
+    "rules": ["R15"],
+    "actors": {"f": {"role": "FREELANCER"}},
+    "steps": [
+      {"as": "f", "do": "logTime", "with": {
+        "project": "ref:Project:name=Customer portal rebuild",
+        "workDate": "now",
+        "minutes": 60,
+        "description": "C20 work",
+        "billable": true
+      }},
+      {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+      {"as": "f", "do": "invoiceFlow.send", "on": "$inv"},
+      {"clock": "+31d"},
+      {"do": "timers"},
+      {"read": "Invoice", "on": "$inv", "as": "f", "save": "a", "check": [{"path": "$a.state", "equals": "OVERDUE"}]},
+      {"clock": "+4d"},
+      {"as": "f", "do": "invoiceFlow.markPaid", "on": "$inv"},
+      {"read": "Invoice", "on": "$inv", "as": "f", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PAID"},
+        {"path": "$row.paidDate", "isNull": false},
+        {"path": "$row.paymentMethod", "equals": "BANK_TRANSFER"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C12", "title": "No unbilled hours, no invoice", "rules": ["R8"], "actors": {"f": {"role": "FREELANCER"}}, "steps": [
+    {"as": "f", "do": "logTime", "with": {
+      "project": "ref:Project:name=Customer portal rebuild",
+      "workDate": "now-4d",
+      "minutes": 60,
+      "billable": true
+    }},
+    {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:email=northwindltd@timebillstudio.dev"}, "save": "inv"},
+    {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:email=northwindltd@timebillstudio.dev"}, "expect": "refused"}
+  ]},
+  {"id": "C21", "title": "A draft cannot be paid", "rules": ["R16"], "actors": {"f": {"role": "FREELANCER"}}, "steps": [
+    {"as": "f", "do": "logTime", "with": {
+      "project": "ref:Project:name=Customer portal rebuild",
+      "workDate": "now",
+      "minutes": 60,
+      "description": "C21 work",
+      "billable": true
+    }},
+    {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+    {"as": "f", "do": "invoiceFlow.markPaid", "on": "$inv", "expect": "refused"},
+    {"read": "Invoice", "on": "$inv", "as": "f", "save": "a", "check": [{"path": "$a.state", "equals": "DRAFT"}]},
+    {"as": "f", "do": "invoiceFlow.send", "on": "$inv"},
+    {"as": "f", "do": "invoiceFlow.markPaid", "on": "$inv"},
+    {"as": "f", "do": "invoiceFlow.void", "on": "$inv", "with": {"note": "Too late"}, "expect": "refused"},
+    {"as": "f", "do": "invoiceFlow.markOverdue", "on": "$inv", "expect": "refused"},
+    {"read": "Invoice", "on": "$inv", "as": "f", "save": "b", "check": [{"path": "$b.state", "equals": "PAID"}]},
+    {"as": "f", "do": "logTime", "with": {
+      "project": "ref:Project:name=Customer portal rebuild",
+      "workDate": "now",
+      "minutes": 30,
+      "description": "C21 more",
+      "billable": true
+    }},
+    {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv2"},
+    {"as": "f", "do": "invoiceFlow.void", "on": "$inv2", "with": {"note": "Voided"}},
+    {"as": "f", "do": "invoiceFlow.markPaid", "on": "$inv2", "expect": "refused"},
+    {"as": "f", "do": "invoiceFlow.send", "on": "$inv2", "expect": "refused"},
+    {"read": "Invoice", "on": "$inv2", "as": "f", "save": "c", "check": [{"path": "$c.state", "equals": "VOID"}]}
+  ]},
+  {"id": "C22", "title": "Void needs a note", "rules": ["R13"], "actors": {"f": {"role": "FREELANCER"}}, "steps": [
+    {"as": "f", "do": "logTime", "with": {
+      "project": "ref:Project:name=Customer portal rebuild",
+      "workDate": "now",
+      "minutes": 60,
+      "description": "C22 work",
+      "billable": true
+    }},
+    {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+    {"as": "f", "do": "invoiceFlow.send", "on": "$inv"},
+    {"as": "f", "do": "invoiceFlow.void", "on": "$inv", "expect": "refused"},
+    {"read": "Invoice", "on": "$inv", "as": "f", "save": "row", "check": [{"path": "$row.state", "equals": "SENT"}]}
+  ]},
+  {
+    "id": "C23",
+    "title": "Void releases the hours",
+    "rules": ["R13", "R12"],
+    "actors": {"f": {"role": "FREELANCER"}},
+    "steps": [
+      {
+        "as": "f",
+        "do": "logTime",
+        "with": {"project": "ref:Project:name=Customer portal rebuild", "workDate": "now", "minutes": 450, "description": "C23 work", "billable": true},
+        "save": "entry"
+      },
+      {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+      {"read": "Invoice", "on": "$inv", "as": "f", "save": "before", "check": [{"path": "$before.totalMinutes", "gte": 450}]},
+      {"as": "f", "do": "invoiceFlow.send", "on": "$inv"},
+      {"as": "f", "do": "invoiceFlow.void", "on": "$inv", "with": {"note": "Wrong rate"}},
+      {"read": "Invoice", "on": "$inv", "as": "f", "save": "after", "check": [{"path": "$after.state", "equals": "VOID"}]},
+      {"read": "TimeEntry", "on": "$entry", "as": "f", "save": "te", "check": [{"path": "$te.invoiceId", "isNull": true}]},
+      {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv2"},
+      {"read": "Invoice", "on": "$inv2", "as": "f", "save": "new", "check": [
+        {"path": "$new.totalMinutes", "equals": "$before.totalMinutes"},
+        {"path": "$new.number", "isNull": false}
+      ]},
+      {"read": "TimeEntry", "on": "$entry", "as": "f", "save": "te2", "check": [{"path": "$te2.invoiceId", "isNull": false}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C15",
+    "title": "Sending sets the dates",
+    "rules": ["R5"],
+    "actors": {"f": {"role": "FREELANCER"}},
+    "steps": [
+      {"as": "f", "do": "logTime", "with": {
+        "project": "ref:Project:name=Customer portal rebuild",
+        "workDate": "now",
+        "minutes": 60,
+        "description": "C15 work",
+        "billable": true
+      }},
+      {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+      {"as": "f", "do": "invoiceFlow.send", "on": "$inv"},
+      {"read": "Invoice", "on": "$inv", "as": "f", "save": "row", "check": [
+        {"path": "$row.state", "equals": "SENT"},
+        {"path": "$row.issueDate", "isNull": false},
+        {"path": "$row.dueDate", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C10", "title": "Rounding at a quarter hour", "rules": ["R9"], "actors": {"f": {"role": "FREELANCER"}}, "steps": [
+    {"as": "f", "do": "logTime", "with": {
+      "project": "ref:Project:name=Customer portal rebuild",
+      "workDate": "now-1d",
+      "minutes": 15,
+      "description": "Quarter hour {uid}",
+      "billable": true
+    }},
+    {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "inv"},
+    {"read": "Invoice", "on": "$inv", "as": "f", "save": "row", "check": [
+      {"path": "$row.subtotal", "equals": 4375},
+      {"path": "$row.vatAmount", "equals": 875},
+      {"path": "$row.total", "equals": 5250}
+    ]}
+  ]},
+  {
+    "id": "C13",
+    "title": "Invoice numbers in sequence",
+    "rules": ["R6"],
+    "actors": {"f": {"role": "FREELANCER"}},
+    "steps": [
+      {"as": "f", "do": "logTime", "with": {
+        "project": "ref:Project:name=Customer portal rebuild",
+        "workDate": "now-1d",
+        "minutes": 60,
+        "description": "Sequence one",
+        "billable": true
+      }},
+      {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "i1"},
+      {"read": "Invoice", "on": "$i1", "as": "f", "save": "r1", "check": [{"path": "$r1.number", "equals": "INV-2026-001"}]},
+      {"as": "f", "do": "logTime", "with": {
+        "project": "ref:Project:name=Customer portal rebuild",
+        "workDate": "now-1d",
+        "minutes": 60,
+        "description": "Sequence two",
+        "billable": true
+      }},
+      {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "i2"},
+      {"read": "Invoice", "on": "$i2", "as": "f", "save": "r2", "check": [{"path": "$r2.number", "equals": "INV-2026-002"}]},
+      {"clock": "+60d"},
+      {"as": "f", "do": "logTime", "with": {
+        "project": "ref:Project:name=Customer portal rebuild",
+        "workDate": "now-1d",
+        "minutes": 60,
+        "description": "New year",
+        "billable": true
+      }},
+      {"as": "f", "do": "createInvoice", "with": {"client": "ref:Client:companyName=Northwind Ltd"}, "save": "i3"},
+      {"read": "Invoice", "on": "$i3", "as": "f", "save": "r3", "check": [{"path": "$r3.number", "equals": "INV-2027-001"}]}
+    ],
+    "browser": true
+  }
+]}

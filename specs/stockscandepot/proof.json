@@ -1,0 +1,442 @@
+{
+  "gaps": [
+    {
+      "need": "R7: select many products and move them to one location in one all-or-nothing action",
+      "why": "Steps can only loop over a child list of a subject row or picked `lines`; there is no input that takes an arbitrary list of products with per-product quantities on a collection action.",
+      "closest": "A single-product moveStock procedure with all checks (below zero, same location, warnings). A bulk move would call it once per product from the table, without all-or-nothing."
+    },
+    {
+      "need": "R29: quantity on hand at end of each day per product/location; R18 low-stock totals",
+      "why": "Per-day running totals and cross-location sums are read-side computations over movements; steps only write rows and cannot return a series.",
+      "closest": "Every movement is logged with product, locations, quantity, type and time, so a chart or low-stock view can be built from the movement and stock level tables."
+    },
+    {
+      "need": "R10, R13, R14: barcode unique across products and locations, no category loops, no deleting a category in use",
+      "why": "These are write-time rules on ordinary create/edit/delete of those tables, which workflows don't intercept; only per-table unique indexes and delete restrictions are available.",
+      "closest": "Per-table uniqueness and Restrict deletes from the data model; cross-table barcode and cycle checks are not enforced."
+    },
+    {
+      "need": "Test C5: Receiving into a shelf not in use warns",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C13: Bulk move is all-or-nothing when one product is short",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C14: Typing over a stock level directly is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C15: Floor staff can't edit a price",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Stock controller edits a price inline",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C17: A negative price is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C18: Price slider narrows the table, both ends included",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C19: A duplicate SKU or location code is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C20: A barcode already used anywhere is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: A category loop is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C22: A category in use can't be deleted",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Browse the category tree",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Movements can't be edited or deleted",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C25: Low and out of stock across all locations",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C41: Stock over time from movements",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C42: Scan finds a product or a shelf",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C43: Print labels for selected products and shelves",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C44: Floor staff can't create or edit products, categories or locations",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Starting counting fixes the system quantities",
+      "why": "\"addLine\" is a procedure: write it alone, as \"addLine\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C28: Over-limit lines are flagged as counts are typed",
+      "why": "\"addLine\" is a procedure: write it alone, as \"addLine\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C29: Only the stock controller edits counts, only while Counting",
+      "why": "\"addLine\" is a procedure: write it alone, as \"addLine\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C30: Submitting with an uncounted line is refused",
+      "why": "\"addLine\" is a procedure: write it alone, as \"addLine\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C31: All within limits applies straight away",
+      "why": "stocktakeFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C32: An over-limit line sends it for sign-off",
+      "why": "stocktakeFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C33: The wrong submit is refused",
+      "why": "stocktakeFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C34: Elena approves and the counts are applied",
+      "why": "stocktakeFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 16,
+    "failed": 13,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 2
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1629
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 26
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 173
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 136
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 198
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C27",
+        "name": "Counting can't start with no lines",
+        "ok": false,
+        "ms": 136,
+        "error": "step 1 (stocktakeFlow.startCount): expected refused, got 200 {\"id\":\"seed-stocktake-1\",\"title\":\"November aisle A cycle count\",\"countDate\":\"2026-09-04T00:00:00.000Z\",\"notes\":null,\"submittedAt\":null,\"approvedAt\":null,\"approvedById\":\"cmwgw80k90002s4r9so44yq8y\",\"sendBackNote\":null,\"cancelReason\":null,\"cancelledAt\":null,\"state\":\"COUNTING\",\"createdById\":null,\"update"
+      },
+      {
+        "id": "C1",
+        "name": "Priya receives a box onto a shelf",
+        "ok": false,
+        "ms": 203,
+        "error": "step 3 $lv.total: expected 1, got 14"
+      },
+      {
+        "id": "C2",
+        "name": "Receiving onto a new shelf starts one stock level",
+        "ok": false,
+        "ms": 89,
+        "error": "step 2 $a.total: expected 1, got 14"
+      },
+      {
+        "id": "C3",
+        "name": "Unknown barcode warns and records nothing",
+        "ok": false,
+        "ms": 46,
+        "error": "step 2 (GET /stockscandepot/stock-movements?product=ref%3AProduct%3Asku%3DPRO-1002&toLocation=ref%3ALocation%3Acode%3DLOC-1004): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C37",
+        "name": "Sent back for recount keeps the counts",
+        "ok": false,
+        "ms": 187,
+        "error": "step 4 (stocktakeFlow.startCount): expected 2xx, got 409 {\"message\":\"Can't start counting — this stocktake is counting\",\"statusCode\":409}"
+      },
+      {
+        "id": "C4",
+        "name": "Confirming past an unknown barcode means picking the product",
+        "ok": true,
+        "ms": 85
+      },
+      {
+        "id": "C6",
+        "name": "Large quantity warning above 10 times reorder level",
+        "ok": false,
+        "ms": 33,
+        "error": "step 1 (receiveStock): expected 2xx, got 409 {\"message\":\"Warning: this shelf already holds a different product.\",\"statusCode\":409}"
+      },
+      {
+        "id": "C38",
+        "name": "Cancelling changes no stock",
+        "ok": true,
+        "ms": 150
+      },
+      {
+        "id": "C39",
+        "name": "Approved is final",
+        "ok": false,
+        "ms": 121,
+        "error": "step 3 (addLine): expected 2xx, got 409 {\"message\":\"\\\"Add line\\\" isn't available while this stocktake is counting\",\"statusCode\":409}"
+      },
+      {
+        "id": "C8",
+        "name": "Zero, minus or part quantities are refused",
+        "ok": true,
+        "ms": 224
+      },
+      {
+        "id": "C40",
+        "name": "Floor staff don't see the audit and stocktake screens",
+        "ok": true,
+        "ms": 10
+      },
+      {
+        "id": "C46",
+        "name": "A negative count is refused",
+        "ok": false,
+        "ms": 65,
+        "error": "step 2 (addLine): expected 2xx, got 409 {\"message\":\"\\\"Add line\\\" isn't available while this stocktake is counting\",\"statusCode\":409}"
+      },
+      {
+        "id": "C9",
+        "name": "Move part of a shelf to another shelf",
+        "ok": false,
+        "ms": 347,
+        "error": "step 4 $a.data.0.quantity: expected 18, got 17"
+      },
+      {
+        "id": "C10",
+        "name": "Moving more than the shelf holds is refused",
+        "ok": false,
+        "ms": 457,
+        "error": "step 5 $b.data.0.quantity: expected 0, got 30"
+      },
+      {
+        "id": "C11",
+        "name": "Moving to the same location is refused",
+        "ok": false,
+        "ms": 91,
+        "error": "step 3 (GET /stockscandepot/stock-movements?product=ref%3AProduct%3Asku%3DPRO-1002&type=MOVE&fromLocation=ref%3ALocation%3Acode%3DLOC-1002): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Bulk move three products to one shelf",
+        "ok": false,
+        "ms": 517,
+        "error": "step 7 $d1.data.0.quantity: expected 10, got 6"
+      },
+      {
+        "id": "C7",
+        "name": "Shelf already holding a different product warns",
+        "ok": true,
+        "ms": 81
+      },
+      {
+        "id": "C36",
+        "name": "Sending back needs a note",
+        "ok": true,
+        "ms": 67
+      },
+      {
+        "id": "C35",
+        "name": "A stock controller can't approve or send back",
+        "ok": false,
+        "ms": 14,
+        "error": "bad target \"seed-stock-level-4\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  },
+  "at": "2026-11-14T21:04:25.546Z",
+  "unproven": [
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Counting can't start with no lines\" failed: step 1 (stocktakeFlow.startCount): expected refused, got 200 {\"id\":\"seed-stocktake-1\",\"title\":\"November aisle A cycle count\",\"countDate\":\"2026-09-04T00:00:00.000Z\",\"notes\":null,\"submittedAt\":null,\"approvedAt\":null,\"approvedById\":\"cmwgw80k90002s4r9so44yq8y\",\"sendBackNote\":null,\"cancelReason\":null,\"cancelledAt\":null,\"state\":\"COUNTING\",\"createdById\":null,\"update"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Priya receives a box onto a shelf\" failed: step 3 $lv.total: expected 1, got 14"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Receiving onto a new shelf starts one stock level\" failed: step 2 $a.total: expected 1, got 14"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Unknown barcode warns and records nothing\" failed: step 2 (GET /stockscandepot/stock-movements?product=ref%3AProduct%3Asku%3DPRO-1002&toLocation=ref%3ALocation%3Acode%3DLOC-1004): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C37",
+      "message": "The test \"Sent back for recount keeps the counts\" failed: step 4 (stocktakeFlow.startCount): expected 2xx, got 409 {\"message\":\"Can't start counting — this stocktake is counting\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Large quantity warning above 10 times reorder level\" failed: step 1 (receiveStock): expected 2xx, got 409 {\"message\":\"Warning: this shelf already holds a different product.\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C39",
+      "message": "The test \"Approved is final\" failed: step 3 (addLine): expected 2xx, got 409 {\"message\":\"\\\"Add line\\\" isn't available while this stocktake is counting\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C46",
+      "message": "The test \"A negative count is refused\" failed: step 2 (addLine): expected 2xx, got 409 {\"message\":\"\\\"Add line\\\" isn't available while this stocktake is counting\",\"statusCode\":409}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Move part of a shelf to another shelf\" failed: step 4 $a.data.0.quantity: expected 18, got 17"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Moving more than the shelf holds is refused\" failed: step 5 $b.data.0.quantity: expected 0, got 30"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Moving to the same location is refused\" failed: step 3 (GET /stockscandepot/stock-movements?product=ref%3AProduct%3Asku%3DPRO-1002&type=MOVE&fromLocation=ref%3ALocation%3Acode%3DLOC-1002): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Bulk move three products to one shelf\" failed: step 7 $d1.data.0.quantity: expected 10, got 6"
+    },
+    {
+      "where": "workflows/C35",
+      "message": "The test \"A stock controller can't approve or send back\" failed: bad target \"seed-stock-level-4\" (expected $alias or Entity:field=value)"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "stockscandepot",
+    "database": "stockscandepot_proof_mwgzogz0",
+    "passed": 0,
+    "failed": 5,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Priya receives a box onto a shelf",
+        "ok": false,
+        "ms": 33749,
+        "error": "receiveStock (form on /depot/receive): check: Timeout 30000ms exceeded.. At /depot/receive, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/receiveStock-mwgzpyus.png"
+      },
+      {
+        "id": "C2",
+        "name": "Receiving onto a new shelf starts one stock level",
+        "ok": false,
+        "ms": 33679,
+        "error": "receiveStock (form on /depot/receive): check: Timeout 30000ms exceeded.. At /depot/receive, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/receiveStock-mwgzqoxu.png"
+      },
+      {
+        "id": "C37",
+        "name": "Sent back for recount keeps the counts",
+        "ok": false,
+        "ms": 32624,
+        "error": "receiveStock (form on /depot/receive): check: Timeout 30000ms exceeded.. At /depot/receive, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/receiveStock-mwgzre2r.png"
+      },
+      {
+        "id": "C9",
+        "name": "Move part of a shelf to another shelf",
+        "ok": false,
+        "ms": 32195,
+        "error": "receiveStock (form on /depot/receive): check: Timeout 30000ms exceeded.. At /depot/receive, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/receiveStock-mwgzs2wc.png"
+      },
+      {
+        "id": "C12",
+        "name": "Bulk move three products to one shelf",
+        "ok": false,
+        "ms": 32416,
+        "error": "receiveStock (form on /depot/receive): check: Timeout 30000ms exceeded.. At /depot/receive, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/receiveStock-mwgzss0l.png"
+      }
+    ]
+  }
+}

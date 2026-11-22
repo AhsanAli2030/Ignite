@@ -9,15 +9,33 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import type { PlanPage, SiteForm, SiteFormField } from 'studio-shared';
 import { log } from '../events.ts';
 import { launch } from '../shoot.ts';
+import { NO_CHROME, Pixels, measureSection, type Misfit } from './kit-fit.ts';
+import { qualityOn, readQuality, sentence } from './quality.ts';
 
-export type Issue = { level: 'error' | 'warn'; page: string; what: string };
+/** `quality`: what a reader would notice. It gets one polish round, and never fails a build or leaves a gap. */
+export type Issue = { level: 'error' | 'warn' | 'quality'; page: string; what: string; rule?: string };
 export type Mode = 'desktop' | 'mobile' | 'dark';
 
 const MAX_TABS = 4;
 /** A section's quick look gives up rather than hold its writer: the final visit still sees the page. */
 const QUICK_LIMIT = 25_000;
+/** How long the pixel checks of one page may take before they are given up: the build doesn't wait on polish. */
+const LEGIBILITY_LIMIT = 90_000;
+/** What one page's polish fixer is given at most. */
+const MAX_QUALITY = 14;
 const NOISE = [/favicon/i, /Download the React DevTools/i, /\[HMR\]/, /\[Fast Refresh\]/, /webpack-hmr|turbopack-hmr/i, /Failed to load resource/i, /google\.com\/maps|maps\.g(oogle|static)/i];
 const VIEW: Record<Mode, { width: number; height: number }> = { desktop: { width: 1280, height: 800 }, mobile: { width: 390, height: 844 }, dark: { width: 1280, height: 800 } };
+
+/** What a section may hold on purpose and isn't read for legibility. Runs in the page. */
+export function markDecoration() {
+  const faint = (el: Element) => { let o = 1; for (let a: Element | null = el; a; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity || '1'); return o < 0.5; };
+  for (const el of document.querySelectorAll<HTMLElement>('[data-section], [data-section] *')) {
+    if (el.getAttribute('aria-hidden') === 'true' || faint(el)) el.setAttribute('data-fit-skip', '');
+    // a frame pinned to the screen lands across other things only in a full-length picture
+    const at = getComputedStyle(el).position;
+    if ((at === 'fixed' || at === 'sticky') && !(el.textContent ?? '').trim()) el.style.visibility = 'hidden';
+  }
+}
 
 export class Inspector {
   private browser: Browser | null = null;
@@ -67,6 +85,8 @@ export class Inspector {
   }
 
   private async tab<T>(mode: Mode, use: (page: Page) => Promise<T>): Promise<T> {
+    // a retry with every part already written reaches its first look before the browser warmed up in the background
+    if (!(await this.start()) || !this.contexts[mode]) throw new Error('The browser for the page checks could not start');
     if (this.free === 0) await new Promise<void>((r) => this.waiting.push(r));
     else this.free--;
     const page = await this.contexts[mode]!.newPage();
@@ -143,6 +163,110 @@ export class Inspector {
     return [...out];
   }
 
+  /**
+   * Ready-made sections as they stand on this site, in its own colours and type, on desktop and phone: what kit-fit proves of
+   * every look in general, proved of this one. Motion off, so each is seen as it finally rests. Misfits by section id.
+   * `writtenSections`: the sections writers wrote, read for legibility only.
+   */
+  async fit(pagePath: string, ids: string[], writtenSections = false): Promise<Map<string, Misfit[]>> {
+    const found = new Map<string, Misfit[]>(ids.map((id) => [id, []]));
+    if (!(await this.start()) || !this.browser || !(await this.siteUp(120_000))) return found;
+    for (const mode of ['desktop', 'mobile'] as const) {
+      const context = await this.browser.newContext({ viewport: VIEW[mode], deviceScaleFactor: 1, isMobile: mode === 'mobile', hasTouch: mode === 'mobile', reducedMotion: 'reduce', colorScheme: 'light' });
+      const pixels = new Pixels(context);
+      try {
+        const page = await context.newPage();
+        await page.goto(this.base + pagePath, { waitUntil: 'load', timeout: 120_000 });
+        await page.addStyleTag({ content: NO_CHROME });
+        // a dev server hydrates seconds after `load`: what enters the screen before that never plays its entrance
+        await page.waitForSelector('html[data-hydrated]', { timeout: 60_000 }).catch(() => undefined);
+        await page.evaluate(async () => {
+          const step = Math.max(300, innerHeight * 0.7);
+          for (let y = 0; y < document.documentElement.scrollHeight; y += step) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); }
+          window.scrollTo(0, 0);
+        });
+        await page.waitForTimeout(800);
+        // a writer's section may hold decoration on purpose, and faint words are decoration or an entrance caught halfway
+        if (writtenSections) await page.evaluate(markDecoration);
+        for (const id of ids) {
+          const { misfits, missing } = await measureSection(page, pixels, id);
+          if (missing) log(`fit ${pagePath}: ${id} wasn't on the page to measure (${mode})`);
+          found.get(id)!.push(...misfits.map((m) => ({ ...m, what: `${m.what}${mode === 'mobile' ? ' (on a phone)' : ''}` })));
+        }
+      } catch (e) {
+        // a look that couldn't finish isn't a misfit: the final visit still sees the page
+        log(`fit ${pagePath}: ${(e as Error).message.split('\n')[0]}`);
+      } finally {
+        await context.close().catch(() => undefined);
+      }
+    }
+    return found;
+  }
+
+  /**
+   * A ready-made section with what lies above and below it, as a person scrolling past would see it, marked so a reader knows
+   * which one is meant. Empty when it can't be taken.
+   */
+  async sectionInContext(pagePath: string, ids: string[]): Promise<Map<string, Buffer>> {
+    const shots = new Map<string, Buffer>();
+    if (!(await this.start()) || !this.browser) return shots;
+    const context = await this.browser.newContext({ viewport: VIEW.desktop, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: 'light' });
+    try {
+      const page = await context.newPage();
+      await page.goto(this.base + pagePath, { waitUntil: 'load', timeout: 120_000 });
+      await page.addStyleTag({ content: NO_CHROME });
+      await page.waitForSelector('html[data-hydrated]', { timeout: 60_000 }).catch(() => undefined);
+      await page.evaluate(async () => {
+        const step = Math.max(300, innerHeight * 0.7);
+        for (let y = 0; y < document.documentElement.scrollHeight; y += step) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 120)); }
+        window.scrollTo(0, 0);
+      });
+      await page.waitForTimeout(800);
+      for (const id of ids) {
+        const box = await page.evaluate((want) => {
+          const all = [...document.querySelectorAll('[data-section]')];
+          const at = all.findIndex((e) => e.getAttribute('data-section') === want);
+          const rect = (e: Element | undefined) => { const r = e?.firstElementChild?.getBoundingClientRect(); return r ? { top: r.top + scrollY, bottom: r.bottom + scrollY } : null; };
+          const me = rect(all[at]);
+          if (!me) return null;
+          all[at].firstElementChild?.setAttribute('style', `${all[at].firstElementChild?.getAttribute('style') ?? ''};outline:3px dashed #ff00d4;outline-offset:-3px`);
+          const room = 420;
+          const above = rect(all[at - 1]);
+          const below = rect(all[at + 1]);
+          return { y: Math.max(0, above ? Math.max(above.top, me.top - room) : me.top), bottom: below ? Math.min(below.bottom, me.bottom + room) : me.bottom, width: document.documentElement.clientWidth };
+        }, id);
+        if (!box) continue;
+        const clip = { x: 0, y: box.y, width: box.width, height: Math.min(3200, box.bottom - box.y) };
+        shots.set(id, await page.screenshot({ fullPage: true, clip }));
+        await page.evaluate((want) => {
+          const el = document.querySelector(`[data-section="${want}"]`)?.firstElementChild;
+          el?.setAttribute('style', (el.getAttribute('style') ?? '').replace(/;?outline:3px dashed #ff00d4;outline-offset:-3px/, ''));
+        }, id);
+      }
+    } catch (e) {
+      log(`pictures of ${pagePath}: ${(e as Error).message.split('\n')[0]}`);
+    } finally {
+      await context.close().catch(() => undefined);
+    }
+    return shots;
+  }
+
+  /**
+   * Words that can't be read against what is behind them, words lying on words, words cut off: what kit-fit measures on a
+   * ready-made section, measured on the sections writers wrote. Empty if it can't finish in time: polish never holds a build.
+   */
+  async legibility(p: PlanPage): Promise<Issue[]> {
+    const ids = p.sections.filter((s) => !s.block).map((s) => s.id);
+    if (!qualityOn() || !ids.length) return [];
+    const limit = new Promise<Map<string, Misfit[]>>((r) => setTimeout(() => r(new Map()), LEGIBILITY_LIMIT));
+    const found = await Promise.race([limit, this.fit(p.path, ids, true).catch(() => new Map<string, Misfit[]>())]);
+    const issues: Issue[] = [];
+    for (const [id, misfits] of found) {
+      for (const m of misfits) if (m.check === 'contrast' || m.check === 'overlap' || m.check === 'clipped') issues.push({ level: 'quality', page: p.path, rule: m.check, what: `in section ${id}: ${m.what}.` });
+    }
+    return [...new Map(issues.map((i) => [i.what, i])).values()].slice(0, MAX_QUALITY);
+  }
+
   /** The full visit to one page in one mode: a slow scroll down, everything that went wrong, and a picture. */
   visit(p: PlanPage, mode: Mode, shot: string | null): Promise<Issue[]> {
     return this.tab(mode, (page) => this.tour(page, p, mode, shot));
@@ -198,6 +322,11 @@ export class Inspector {
       if (found.hidden && mode === 'desktop') say('warn', `${found.hidden} part${found.hidden === 1 ? '' : 's'} of the page never appeared after scrolling`);
       for (const b of found.brokenImgs) say('warn', `A picture shows nothing: ${b.slice(0, 160)}`);
       if (found.words < 3) say('error', 'The page is empty');
+      if (qualityOn() && mode !== 'dark') {
+        const skip = p.sections.filter((s) => s.block).map((s) => s.id);
+        const findings = await page.evaluate(readQuality, { phone: mode === 'mobile', skip }).catch((e: Error) => { log(`quality ${p.path}: ${e.message.split('\n')[0]}`); return []; });
+        for (const f of findings.slice(0, MAX_QUALITY)) issues.push({ level: 'quality', page: p.path, rule: f.rule, what: `${sentence(f)}${mode === 'mobile' ? ' (on a 390 px phone)' : ''}` });
+      }
       if (shot) {
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.waitForTimeout(1400);

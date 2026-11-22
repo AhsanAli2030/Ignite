@@ -3,8 +3,8 @@ import type { UsageEntry } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ModelSpend } from './shared';
 
-export type UsageStage = 'INTERVIEW' | 'SPEC' | 'BUILD' | 'CHANGE';
-export const USAGE_STAGES: UsageStage[] = ['INTERVIEW', 'SPEC', 'BUILD', 'CHANGE'];
+export type UsageStage = 'INTERVIEW' | 'EXPLORE' | 'SPEC' | 'BUILD' | 'CHANGE';
+export const USAGE_STAGES: UsageStage[] = ['INTERVIEW', 'EXPLORE', 'SPEC', 'BUILD', 'CHANGE'];
 
 /** `known`: how many of the calls reported their tokens (older runs recorded their cost only). */
 type Totals = { costUsd: number; input: number; output: number; cacheRead: number; cacheWrite: number; calls: number; known: number };
@@ -22,9 +22,14 @@ const sum = (rows: UsageEntry[]) => rows.reduce(add, ZERO);
 const round = (t: Totals): Totals => ({ ...t, costUsd: Math.round(t.costUsd * 10000) / 10000 });
 
 /** A job's runs, as the Usage tab names them ("Build #4 · writer 2", "Spec run #1 · look agent"). */
-function labelOf(job: { kind: UsageStage; number: number; prompt: string | null; project?: { kind: string } }, agent?: string): string {
+/** A look designed for the Brief is Spec-stage work. */
+const stageOf = (kind: UsageStage | 'LOOK'): UsageStage => (kind === 'LOOK' ? 'SPEC' : kind);
+
+function labelOf(job: { kind: UsageStage | 'LOOK'; number: number; prompt: string | null; project?: { kind: string } }, agent?: string): string {
+  if (job.kind === 'LOOK') return `Look for the brief #${job.number}${agent ? ` · ${agent}` : ''}`;
   const quote = (t: string) => `“${t.length > 60 ? `${t.slice(0, 57).trim()}…` : t}”`;
   if (job.kind === 'CHANGE') return job.prompt ? `Change ${quote(job.prompt)}` : 'Change';
+  if (job.kind === 'EXPLORE') return `Explore #${job.number}${agent ? ` · ${agent}` : ''}`;
   if (job.kind === 'SPEC') return `${job.project?.kind === 'SITE' ? (job.prompt ? 'Plan change' : 'Plan run') : job.prompt ? 'Spec change' : 'Spec run'} #${job.number}${agent ? ` · ${agent}` : ''}`;
   const part = agent === 'fix' ? 'fix round' : agent === 'review' ? 'visual review' : agent && agent !== 'build' ? agent : '';
   return `Build #${job.number}${part ? ` · ${part}` : ''}`;
@@ -106,7 +111,7 @@ export class UsageService implements OnModuleInit {
     if (!e.spend?.length) return;
     const job = await this.prisma.buildJob.findUnique({ where: { id: jobId }, select: { projectId: true, kind: true, number: true, prompt: true, project: { select: { kind: true } } } });
     if (!job) return;
-    await this.record({ projectId: job.projectId, stage: job.kind, jobId, label: labelOf(job, e.agent), turns: job.kind === 'SPEC' ? 0 : e.turns }, e.spend, e.session);
+    await this.record({ projectId: job.projectId, stage: stageOf(job.kind), jobId, label: labelOf(job, e.agent), turns: job.kind === 'SPEC' || job.kind === 'EXPLORE' ? 0 : e.turns }, e.spend, e.session);
   }
 
   /**
@@ -124,7 +129,7 @@ export class UsageService implements OnModuleInit {
     if (rows._count && !(opts.leftover && missing >= 0.005)) return 0;
     await this.prisma.usageEntry.create({
       data: {
-        projectId: job.projectId, stage: job.kind, jobId, label: rows._count ? `${labelOf(job)} · stopped mid-call` : labelOf(job), model: '', turns: rows._count ? 0 : job.turns,
+        projectId: job.projectId, stage: stageOf(job.kind), jobId, label: rows._count ? `${labelOf(job)} · stopped mid-call` : labelOf(job), model: '', turns: rows._count ? 0 : job.turns,
         costUsd: rows._count ? Math.round(missing * 10000) / 10000 : job.costUsd, tokensKnown: false, createdAt: job.endedAt ?? job.createdAt,
       },
     });
@@ -142,7 +147,12 @@ export class UsageService implements OnModuleInit {
         ? { costUsd: Math.round(this.pendingOf(projectId) * 10000) / 10000, label: jobs.map((j) => labelOf(j)).join(' · ') || 'Running now' }
         : null,
       total: round(sum(rows)),
-      stages: USAGE_STAGES.map((stage) => ({ stage, ...round(sum(rows.filter((r) => r.stage === stage))) })),
+      // a website has one start or the other, and an app's tab stays as it always was
+      stages: USAGE_STAGES.filter((stage) => {
+        const has = (s: UsageStage) => rows.some((r) => r.stage === s);
+        if (stage === 'EXPLORE') return has('EXPLORE');
+        return !(stage === 'INTERVIEW' && !has('INTERVIEW') && has('EXPLORE'));
+      }).map((stage) => ({ stage, ...round(sum(rows.filter((r) => r.stage === stage))) })),
       models: models.map((model) => ({ model, ...round(sum(rows.filter((r) => r.model === model))) })).sort((a, b) => b.costUsd - a.costUsd),
       entries: rows.reverse().map((r) => ({
         id: r.id, at: r.createdAt.toISOString(), stage: r.stage, label: r.label, model: r.model, jobId: r.jobId, turns: r.turns,

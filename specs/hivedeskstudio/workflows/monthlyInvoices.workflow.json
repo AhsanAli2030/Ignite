@@ -1,0 +1,169 @@
+{
+  "kind": "schedule",
+  "name": "monthlyInvoices",
+  "every": "month on 1 at 06:00",
+  "steps": [
+    {
+      "forEach": {
+        "entity": "Member",
+        "limit": 1000
+      },
+      "as": "m",
+      "do": [
+        {
+          "find": "Invoice",
+          "where": {
+            "member": "$m.id",
+            "periodStart": {
+              "startOf": [
+                {
+                  "shift": [
+                    "$now",
+                    {
+                      "days": {
+                        "neg": 5
+                      }
+                    }
+                  ]
+                },
+                "month"
+              ]
+            }
+          },
+          "as": "dup",
+          "require": false
+        },
+        {
+          "if": {
+            "$dup": {
+              "isNull": true
+            }
+          },
+          "then": [
+            {
+              "create": "Invoice",
+              "data": {
+                "member": "$m.id",
+                "periodStart": {
+                  "startOf": [
+                    {
+                      "shift": [
+                        "$now",
+                        {
+                          "days": {
+                            "neg": 5
+                          }
+                        }
+                      ]
+                    },
+                    "month"
+                  ]
+                },
+                "periodEnd": {
+                  "shift": [
+                    {
+                      "startOf": [
+                        "$now",
+                        "month"
+                      ]
+                    },
+                    {
+                      "days": {
+                        "neg": 1
+                      }
+                    }
+                  ]
+                },
+                "planFee": 0,
+                "roomCharges": 0,
+                "total": 0,
+                "dueDate": {
+                  "shift": [
+                    "$now",
+                    "P14D"
+                  ]
+                }
+              },
+              "as": "inv"
+            },
+            {
+              "if": {
+                "$m.plan": {
+                  "isNull": false
+                }
+              },
+              "then": [
+                {
+                  "find": "Plan",
+                  "id": "$m.plan",
+                  "as": "pl"
+                },
+                {
+                  "set": {
+                    "planFee": "$pl.monthlyFee"
+                  },
+                  "on": "$inv"
+                }
+              ]
+            },
+            {
+              "forEach": {
+                "entity": "Booking",
+                "where": {
+                  "member": "$m.id",
+                  "kind": "ROOM",
+                  "state": [
+                    "CONFIRMED",
+                    "CHECKED_IN",
+                    "COMPLETED",
+                    "NO_SHOW"
+                  ],
+                  "startsAt": {
+                    "gte": "$inv.periodStart",
+                    "lt": {
+                      "startOf": [
+                        "$now",
+                        "month"
+                      ]
+                    }
+                  }
+                },
+                "limit": 500
+              },
+              "as": "bk",
+              "do": [
+                {
+                  "set": {
+                    "roomCharges": {
+                      "add": [
+                        "$inv.roomCharges",
+                        {
+                          "coalesce": [
+                            "$bk.price",
+                            0
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "on": "$inv"
+                }
+              ]
+            },
+            {
+              "set": {
+                "total": {
+                  "add": [
+                    "$inv.planFee",
+                    "$inv.roomCharges"
+                  ]
+                }
+              },
+              "on": "$inv"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

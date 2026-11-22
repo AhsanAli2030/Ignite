@@ -1,0 +1,505 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C28", "title": "Zero quantity or missing address is refused", "rules": ["R21"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Harlow Low Canvas Sneaker", "size": "EU_40", "quantity": 0, "shippingAddress": "1 Test Street"},
+      "expect": "refused"
+    },
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Harlow Low Canvas Sneaker", "size": "EU_40", "quantity": 1},
+      "expect": "refused"
+    },
+    {"list": "Order", "query": {}, "as": "c", "save": "orders", "check": [{"path": "$orders.total", "equals": 0}]}
+  ]},
+  {"id": "C30", "title": "Placed order cannot be shipped", "rules": ["R1"], "actors": {"c": {"register": "customerSignup"}, "s": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Harlow Low Canvas Sneaker", "size": "EU_40", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "order"
+    },
+    {"as": "s", "do": "orderFlow.ship", "on": "$order", "expect": "refused"},
+    {"read": "Order", "on": "$order", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "PLACED"}]}
+  ]},
+  {"id": "C31", "title": "Return refused for a cancelled order", "rules": ["R7"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Harlow Low Canvas Sneaker", "size": "EU_40", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "order"
+    },
+    {"as": "c", "do": "orderFlow.cancelUnpaid", "on": "$order"},
+    {"read": "Order", "on": "$order", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]},
+    {"as": "c", "do": "requestReturn", "on": "$order", "with": {"reason": "CHANGED_MY_MIND"}, "expect": "refused"}
+  ]},
+  {"id": "C13", "title": "Return refused after 30 days", "rules": ["R7"], "actors": {"c": {"register": "customerSignup"}, "owner": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "o1"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$o1"},
+    {"as": "owner", "do": "orderFlow.ship", "on": "$o1", "with": {"fields": {"trackingNumber": "TRK{uid}A"}}},
+    {"as": "owner", "do": "orderFlow.deliver", "on": "$o1"},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "o2"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$o2"},
+    {"as": "owner", "do": "orderFlow.ship", "on": "$o2", "with": {"fields": {"trackingNumber": "TRK{uid}B"}}},
+    {"as": "owner", "do": "orderFlow.deliver", "on": "$o2"},
+    {"clock": "+719h"},
+    {"as": "c", "do": "requestReturn", "on": "$o1", "with": {"reason": "CHANGED_MY_MIND"}, "save": "r1"},
+    {"clock": "+2h"},
+    {"as": "c", "do": "requestReturn", "on": "$o2", "with": {"reason": "CHANGED_MY_MIND"}, "expect": "refused"},
+    {"list": "ReturnRequest", "query": {}, "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 1}]}
+  ]},
+  {"id": "C14", "title": "Return refused for an order not yet delivered", "rules": ["R7"], "actors": {"c": {"register": "customerSignup"}, "owner": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "o"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$o"},
+    {"as": "owner", "do": "orderFlow.ship", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"as": "c", "do": "requestReturn", "on": "$o", "with": {"reason": "FAULTY"}, "expect": "refused"},
+    {"list": "ReturnRequest", "query": {}, "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C15", "title": "Worn shoes are rejected with a note", "rules": ["R8", "R9"], "actors": {"c": {"register": "customerSignup"}, "owner": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "o"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$o"},
+    {"as": "owner", "do": "orderFlow.ship", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"as": "owner", "do": "orderFlow.deliver", "on": "$o"},
+    {"as": "c", "do": "requestReturn", "on": "$o", "with": {"reason": "CHANGED_MY_MIND"}, "save": "r"},
+    {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41"}, "as": "owner", "save": "before"},
+    {"as": "owner", "do": "returnRequestFlow.reject", "on": "$r", "expect": "refused"},
+    {"as": "owner", "do": "returnRequestFlow.reject", "on": "$r", "with": {"note": "Soles show wear"}},
+    {"read": "ReturnRequest", "on": "$r", "as": "owner", "save": "rr", "check": [{"path": "$rr.state", "equals": "REJECTED"}]},
+    {"read": "Order", "on": "$o", "as": "owner", "save": "ord", "check": [{"path": "$ord.refundedAmount", "equals": 0}]},
+    {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41"}, "as": "owner", "save": "after", "check": [{"path": "$after.data.0.quantity", "equals": "$before.data.0.quantity"}]}
+  ]},
+  {
+    "id": "C1",
+    "title": "Places an order that qualifies for free shipping",
+    "rules": ["R3", "R14", "R15", "R16", "R24"],
+    "actors": {"c": {"register": "customerSignup"}},
+    "steps": [
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_36"}, "as": "c", "save": "before"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_36", "quantity": 2, "shippingAddress": "1 Test Street"},
+        "save": "order"
+      },
+      {"read": "Order", "on": "$order", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PLACED"},
+        {"path": "$row.placedAt", "gt": 0},
+        {"path": "$row.itemsSubtotal", "equals": 10798},
+        {"path": "$row.shippingFee", "equals": 0},
+        {"path": "$row.total", "equals": 10798}
+      ]},
+      {"list": "OrderItem", "query": {"order": "$order.id"}, "as": "c", "save": "items", "check": [{"path": "$items.data.0.unitPrice", "equals": 5399}]},
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_36"}, "as": "c", "save": "after", "check": [{"path": "$after.data.0.quantity", "equals": "$before.data.0.quantity"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C2",
+    "title": "Pays for an order and stock goes down",
+    "rules": ["R1", "R4", "R25"],
+    "actors": {"c": {"register": "customerSignup"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_36", "quantity": 2, "shippingAddress": "1 Test Street"},
+        "save": "order"
+      },
+      {"as": "c", "do": "orderFlow.pay", "on": "$order"},
+      {"read": "Order", "on": "$order", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]},
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_36"}, "as": "c", "save": "after", "check": [{"path": "$after.data.0.quantity", "equals": 7}]}
+    ],
+    "browser": true
+  },
+  {"id": "C37", "title": "Cancelling a paid order needs a note", "rules": ["R11"], "actors": {"c": {"register": "customerSignup"}, "sam": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "order"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$order"},
+    {"read": "SizeStock", "on": "seed-size-stock-1", "as": "sam", "save": "mid"},
+    {"as": "sam", "do": "orderFlow.cancelPaid", "on": "$order", "with": {}, "expect": "refused"},
+    {"read": "Order", "on": "$order", "as": "sam", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]},
+    {"read": "SizeStock", "on": "seed-size-stock-1", "as": "sam", "save": "after", "check": [{"path": "$after.quantity", "equals": "$mid.quantity"}]}
+  ]},
+  {
+    "id": "C16",
+    "title": "Return refunded and stock goes back up",
+    "rules": ["R10", "R23", "R26", "R9"],
+    "actors": {"c": {"register": "customerSignup"}, "owner": {"role": "OWNER"}},
+    "steps": [
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41"}, "as": "owner", "save": "start"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+        "save": "o"
+      },
+      {"read": "Order", "on": "$o", "as": "c", "save": "ord", "check": [
+        {"path": "$ord.itemsSubtotal", "equals": 2100},
+        {"path": "$ord.shippingFee", "equals": 500},
+        {"path": "$ord.total", "equals": 2600}
+      ]},
+      {"as": "c", "do": "orderFlow.pay", "on": "$o"},
+      {"as": "owner", "do": "orderFlow.ship", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+      {"as": "owner", "do": "orderFlow.deliver", "on": "$o"},
+      {"as": "c", "do": "requestReturn", "on": "$o", "with": {"reason": "FAULTY"}, "save": "r"},
+      {"as": "owner", "do": "returnRequestFlow.approve", "on": "$r"},
+      {"read": "ReturnRequest", "on": "$r", "as": "owner", "save": "ra", "check": [{"path": "$ra.refundAmount", "equals": 2100}]},
+      {"as": "owner", "do": "returnRequestFlow.receive", "on": "$r"},
+      {"as": "owner", "do": "returnRequestFlow.refund", "on": "$r"},
+      {"read": "ReturnRequest", "on": "$r", "as": "owner", "save": "rf", "check": [
+        {"path": "$rf.state", "equals": "REFUNDED"},
+        {"path": "$rf.refundAmount", "equals": 2100}
+      ]},
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41"}, "as": "owner", "save": "end", "check": [{"path": "$end.data.0.quantity", "equals": "$start.data.0.quantity"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C5", "title": "Cannot add a sold-out size", "rules": ["R2"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "order"
+    },
+    {
+      "as": "c",
+      "do": "addItem",
+      "on": "$order",
+      "with": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_43", "quantity": 1},
+      "expect": "refused"
+    },
+    {"read": "Order", "on": "$order", "as": "c", "save": "row", "check": [{"path": "$row.itemsSubtotal", "equals": 2100}]}
+  ]},
+  {"id": "C6", "title": "Cannot order more pairs than are in stock", "rules": ["R3"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_36", "quantity": 100, "shippingAddress": "1 Test Street"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C17", "title": "Refund amount cannot exceed the order total", "rules": ["R23"], "actors": {"c": {"register": "customerSignup"}, "owner": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "o"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$o"},
+    {"as": "owner", "do": "orderFlow.ship", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"as": "owner", "do": "orderFlow.deliver", "on": "$o"},
+    {"as": "c", "do": "requestReturn", "on": "$o", "with": {"reason": "FAULTY"}, "save": "r"},
+    {"as": "owner", "do": "returnRequestFlow.approve", "on": "$r"},
+    {"as": "owner", "do": "returnRequestFlow.receive", "on": "$r"},
+    {"as": "owner", "do": "returnRequestFlow.refund", "on": "$r", "with": {"fields": {"refundAmount": 2700}}, "expect": "refused"},
+    {"read": "ReturnRequest", "on": "$r", "as": "owner", "save": "rr", "check": [{"path": "$rr.state", "equals": "RECEIVED"}]}
+  ]},
+  {"id": "C7", "title": "Payment refused when the size sold out after placing", "rules": ["R4", "R2"], "actors": {"a": {"register": "customerSignup"}, "b": {"register": "customerSignup"}}, "steps": [
+    {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_36"}, "as": "a", "save": "s", "check": [{"path": "$s.data.0.quantity", "equals": 7}]},
+    {
+      "as": "a",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_36", "quantity": 7, "shippingAddress": "1 Test Street"},
+      "save": "oa"
+    },
+    {
+      "as": "b",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_36", "quantity": 7, "shippingAddress": "2 Test Street"},
+      "save": "ob"
+    },
+    {"as": "a", "do": "orderFlow.pay", "on": "$oa"},
+    {"as": "b", "do": "orderFlow.pay", "on": "$ob", "expect": "refused"},
+    {"read": "Order", "on": "$ob", "as": "b", "save": "row", "check": [{"path": "$row.state", "equals": "PLACED"}]},
+    {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Ridgeway Leather Chelsea Boot", "size": "EU_36"}, "as": "b", "save": "s2", "check": [{"path": "$s2.data.0.quantity", "equals": 0}]}
+  ]},
+  {"id": "C18", "title": "Only one open return per order", "rules": ["R22"], "actors": {"c": {"register": "customerSignup"}, "owner": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "o"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$o"},
+    {"as": "owner", "do": "orderFlow.ship", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"as": "owner", "do": "orderFlow.deliver", "on": "$o"},
+    {"as": "c", "do": "requestReturn", "on": "$o", "with": {"reason": "FAULTY"}, "save": "r"},
+    {"as": "c", "do": "requestReturn", "on": "$o", "with": {"reason": "CHANGED_MY_MIND"}, "expect": "refused"},
+    {"list": "ReturnRequest", "query": {}, "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 1}]}
+  ]},
+  {
+    "id": "C8",
+    "title": "Single-item order below the threshold",
+    "rules": ["R14", "R15"],
+    "actors": {"c": {"register": "customerSignup"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+        "save": "order"
+      },
+      {"read": "Order", "on": "$order", "as": "c", "save": "row", "check": [
+        {"path": "$row.itemsSubtotal", "equals": 2100},
+        {"path": "$row.shippingFee", "equals": 500},
+        {"path": "$row.total", "equals": 2600}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C9", "title": "Cannot ship without a tracking number", "rules": ["R6"], "actors": {"c": {"register": "customerSignup"}, "o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "order"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$order"},
+    {"as": "o", "do": "orderFlow.ship", "on": "$order", "expect": "refused"},
+    {"read": "Order", "on": "$order", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]}
+  ]},
+  {
+    "id": "C19",
+    "title": "Customer cancels an unpaid order",
+    "rules": ["R12"],
+    "actors": {"c": {"register": "customerSignup"}, "owner": {"role": "OWNER"}},
+    "steps": [
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41"}, "as": "owner", "save": "before"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+        "save": "o"
+      },
+      {"as": "c", "do": "orderFlow.cancelUnpaid", "on": "$o"},
+      {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.refundedAmount", "equals": 0}
+      ]},
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41"}, "as": "owner", "save": "after", "check": [{"path": "$after.data.0.quantity", "equals": "$before.data.0.quantity"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C10",
+    "title": "Ships an order with tracking",
+    "rules": ["R6", "R26"],
+    "actors": {"c": {"register": "customerSignup"}, "o": {"role": "OWNER"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+        "save": "order"
+      },
+      {"as": "c", "do": "orderFlow.pay", "on": "$order"},
+      {"as": "o", "do": "orderFlow.ship", "on": "$order", "with": {"fields": {"trackingNumber": "TRK123456"}}},
+      {"read": "Order", "on": "$order", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "SHIPPED"},
+        {"path": "$row.trackingNumber", "equals": "TRK123456"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C20", "title": "Customer cannot cancel a paid order", "rules": ["R11"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "o"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$o"},
+    {"as": "c", "do": "orderFlow.cancelPaid", "on": "$o", "with": {"note": "Changed my mind"}, "expect": 403},
+    {"as": "c", "do": "orderFlow.cancelUnpaid", "on": "$o", "expect": "refused"},
+    {"read": "Order", "on": "$o", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "PAID"}]}
+  ]},
+  {
+    "id": "C11",
+    "title": "Marks an order delivered",
+    "rules": ["R24"],
+    "actors": {"c": {"register": "customerSignup"}, "o": {"role": "OWNER"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+        "save": "order"
+      },
+      {"as": "c", "do": "orderFlow.pay", "on": "$order"},
+      {"as": "o", "do": "orderFlow.ship", "on": "$order", "with": {"fields": {"trackingNumber": "TRK123456"}}},
+      {"as": "o", "do": "orderFlow.deliver", "on": "$order"},
+      {"read": "Order", "on": "$order", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "DELIVERED"},
+        {"path": "$row.deliveredAt", "gt": 0}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C21",
+    "title": "Unpaid order is cancelled after 1 hour",
+    "rules": ["R13"],
+    "actors": {"c": {"register": "customerSignup"}, "owner": {"role": "OWNER"}},
+    "steps": [
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41"}, "as": "owner", "save": "before"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+        "save": "old"
+      },
+      {"clock": "+20m"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+        "save": "fresh"
+      },
+      {"clock": "+50m"},
+      {"do": "timers"},
+      {"read": "Order", "on": "$old", "as": "c", "save": "a", "check": [
+        {"path": "$a.state", "equals": "CANCELLED"},
+        {"path": "$a.refundedAmount", "equals": 0}
+      ]},
+      {"read": "Order", "on": "$fresh", "as": "c", "save": "b", "check": [{"path": "$b.state", "equals": "PLACED"}]},
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41"}, "as": "owner", "save": "after", "check": [{"path": "$after.data.0.quantity", "equals": "$before.data.0.quantity"}]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C12",
+    "title": "Requests a return within 30 days",
+    "rules": ["R7", "R25", "R24"],
+    "actors": {"c": {"register": "customerSignup"}, "o": {"role": "OWNER"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+        "save": "order"
+      },
+      {"as": "c", "do": "orderFlow.pay", "on": "$order"},
+      {"as": "o", "do": "orderFlow.ship", "on": "$order", "with": {"fields": {"trackingNumber": "TRK123456"}}},
+      {"as": "o", "do": "orderFlow.deliver", "on": "$order"},
+      {"clock": "+10d"},
+      {"as": "c", "do": "requestReturn", "on": "$order", "with": {"reason": "CHANGED_MY_MIND"}, "save": "ret"},
+      {"read": "ReturnRequest", "on": "$ret", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "REQUESTED"},
+        {"path": "$row.requestedAt", "gt": 0}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "Customer sees only their own orders", "rules": ["R17"], "actors": {"c": {"register": "customerSignup"}, "d": {"register": "customerSignup"}, "owner": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "o"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$o"},
+    {"as": "owner", "do": "orderFlow.ship", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"as": "owner", "do": "orderFlow.deliver", "on": "$o"},
+    {"as": "c", "do": "requestReturn", "on": "$o", "with": {"reason": "FAULTY"}, "save": "r"},
+    {"list": "Order", "query": {}, "as": "d", "save": "dOrders", "check": [{"path": "$dOrders.total", "equals": 0}]},
+    {"list": "Order", "query": {}, "as": "c", "save": "cOrders", "check": [{"path": "$cOrders.total", "equals": 1}]},
+    {"read": "Order", "on": "$o", "as": "d", "expect": 403},
+    {"read": "ReturnRequest", "on": "$r", "as": "d", "expect": 403}
+  ]},
+  {"id": "C23", "title": "Customer cannot handle returns or ship orders", "rules": ["R18"], "actors": {"c": {"register": "customerSignup"}, "owner": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "o"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$o"},
+    {"as": "c", "do": "orderFlow.ship", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}, "expect": 403},
+    {"read": "Order", "on": "$o", "as": "c", "save": "paid", "check": [{"path": "$paid.state", "equals": "PAID"}]},
+    {"as": "owner", "do": "orderFlow.ship", "on": "$o", "with": {"fields": {"trackingNumber": "TRK{uid}"}}},
+    {"as": "owner", "do": "orderFlow.deliver", "on": "$o"},
+    {"as": "c", "do": "requestReturn", "on": "$o", "with": {"reason": "FAULTY"}, "save": "r"},
+    {"as": "c", "do": "returnRequestFlow.approve", "on": "$r", "expect": 403},
+    {"read": "ReturnRequest", "on": "$r", "as": "c", "save": "rr", "check": [{"path": "$rr.state", "equals": "REQUESTED"}]}
+  ]},
+  {
+    "id": "C36",
+    "title": "Owner cancels a paid order with a note",
+    "rules": ["R11", "R5", "R26"],
+    "actors": {"c": {"register": "customerSignup"}, "sam": {"role": "OWNER"}},
+    "steps": [
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41"}, "as": "sam", "save": "s0"},
+      {
+        "as": "c",
+        "do": "placeOrder",
+        "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 2, "shippingAddress": "1 Test Street {uid}"},
+        "save": "o"
+      },
+      {"as": "c", "do": "orderFlow.pay", "on": "$o"},
+      {"as": "sam", "do": "orderFlow.cancelPaid", "on": "$o", "with": {"note": "Damaged in storage"}},
+      {"read": "Order", "on": "$o", "as": "sam", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.refundedAmount", "equals": "$row.total"},
+        {"path": "$row.cancelReason", "equals": "Damaged in storage"}
+      ]},
+      {"list": "SizeStock", "query": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41"}, "as": "sam", "save": "s2", "check": [{"path": "$s2.data.0.quantity", "equals": "$s0.data.0.quantity"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C24", "title": "Return ends only as refunded or rejected", "rules": ["R9"], "actors": {"c": {"register": "customerSignup"}, "o": {"role": "OWNER"}}, "steps": [
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "a"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$a"},
+    {"as": "o", "do": "orderFlow.ship", "on": "$a", "with": {"fields": {"trackingNumber": "TRKA{uid}"}}},
+    {"as": "o", "do": "orderFlow.deliver", "on": "$a"},
+    {"as": "c", "do": "requestReturn", "on": "$a", "with": {"reason": "CHANGED_MY_MIND"}, "save": "ra"},
+    {"as": "o", "do": "returnRequestFlow.approve", "on": "$ra"},
+    {"as": "o", "do": "returnRequestFlow.receive", "on": "$ra"},
+    {"as": "o", "do": "returnRequestFlow.refund", "on": "$ra"},
+    {"read": "ReturnRequest", "on": "$ra", "as": "o", "save": "rra", "check": [{"path": "$rra.state", "equals": "REFUNDED"}]},
+    {"as": "o", "do": "returnRequestFlow.reject", "on": "$ra", "with": {"note": "too late"}, "expect": "refused"},
+    {
+      "as": "c",
+      "do": "placeOrder",
+      "with": {"shoe": "ref:Shoe:name=Oxford Brogue in Black Calf", "size": "EU_41", "quantity": 1, "shippingAddress": "1 Test Street"},
+      "save": "b"
+    },
+    {"as": "c", "do": "orderFlow.pay", "on": "$b"},
+    {"as": "o", "do": "orderFlow.ship", "on": "$b", "with": {"fields": {"trackingNumber": "TRKB{uid}"}}},
+    {"as": "o", "do": "orderFlow.deliver", "on": "$b"},
+    {"as": "c", "do": "requestReturn", "on": "$b", "with": {"reason": "CHANGED_MY_MIND"}, "save": "rb"},
+    {"as": "o", "do": "returnRequestFlow.reject", "on": "$rb", "with": {"note": "Not eligible"}},
+    {"read": "ReturnRequest", "on": "$rb", "as": "o", "save": "rrb", "check": [{"path": "$rrb.state", "equals": "REJECTED"}]},
+    {"as": "o", "do": "returnRequestFlow.approve", "on": "$rb", "expect": "refused"}
+  ]}
+]}

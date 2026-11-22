@@ -21,7 +21,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { query, type HookCallback, type Options, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { attachmentsNote, briefSchema, dataFingerprint, estimateCost, priceOf, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type StepVerb, type TokenTotals } from 'studio-shared';
+import { attachmentsNote, briefSchema, dataFingerprint, estimateCost, priceOf, publicSiteOf, spendOf, type Brief, type GateKey, type PhaseKey, type RawEntity, type RawWorkflow, type SpecModel, type StepVerb, type TokenTotals } from 'studio-shared';
 import { drawDesignSeed, personOf, seedPrompt, seedSummary, type DesignSeed } from './design-seed.ts';
 import { PageAnnouncer, decodeContent, decodeKey } from './live-pages.ts';
 
@@ -201,7 +201,7 @@ function userPrompt(a: Args, brief: Brief | null): string {
   const rules = [
     `Your app's slug is \`${a.slug}\`. Write only inside \`specs/${a.slug}/\`; the manifest is \`specs/${a.slug}/${a.slug}.manifest.json\` with \`app.name\` = "${a.slug}".`,
     `Set \`app.dev\` to \`{ "webPort": ${a.webPort}, "apiPort": ${a.apiPort} }\` exactly — STUDIO runs and crawls the app on those ports.`,
-    'Give `frontend.auth.demoAccounts` at least one account per role (label, email, password) that the seed actually creates — the crawl signs in with them.',
+    'Seed at least one person per role (email, password) in `seed/users.json`: Studio shows those logins. Never put `frontend.auth.demoAccounts` in the manifest and never add role or demo-account buttons to the sign-in page: it is the email and password form only.',
     `Run the generator only as \`bun run app:fmt|app:check|app:create|app:gen ${a.slug}\`.`,
   ].map((r) => `- ${r}`).join('\n');
   if (a.mode === 'change') {
@@ -249,7 +249,7 @@ The workflows and the demo data are below, exactly as on disk: the only file to 
 ${workflows.map((w) => `\`\`\`json\n${JSON.stringify(w)}\n\`\`\``).join('\n')}
 
 ### Demo data
-\`frontend.auth.demoAccounts\` are exactly these seeded people, one per role:
+These are the seeded people, one per role. Studio shows their logins; the app's pages never list or offer them (no \`demoAccounts\`, no sign-in-as buttons):
 ${demo || '- (none in seed/users.json)'}
 Rows in seed/catalog.json: ${rows || 'none'}.
 
@@ -257,7 +257,7 @@ ${specLook ? `## The look is chosen and approved
 \`frontend\` already holds \`theme\`, \`brand\` and \`design\` — colours light and dark, fonts, shape, spacing, element presets and named styles — designed in the Spec stage and approved with it. Build every page in it: use its named styles as \`@name\` and its presets, and add a named style when a page needs one. Never change the theme, colours, fonts, shape or spacing: a change is put back.
 
 ## Your part, in this order — the person watches the Build page fill in as you write
-1. **The first pages, at once.** Read the manifest, then in one Edit add \`auth\` with the demo accounts above and the public site and sign-in pages.
+1. **The first pages, at once.** Read the manifest, then in one Edit add \`auth\` (the sign-in page is the email and password form: no demo accounts) and the public site and sign-in pages.
 2. **Then each role's pages** with its \`navbar\` and \`menus\`, in two or three more Edits. Plan each group when you reach it — don't plan every page before writing the first. Add the entities' presentation keys (\`ui\`, \`api\`, \`detail\`, \`publicWhere\`) where those screens need them.
 3. ${finish}
 
@@ -269,7 +269,7 @@ ${design ? `\n## Direction for the pages\n- Navigation: ${design.navigation}\n- 
 
 This order replaces the reference's "one Write" for this build: the data part of the manifest is already written.
 
-${design ? seedPrompt(design, personOf(brief?.design)) : ''}`}
+${design ? seedPrompt(design, personOf(brief?.design), brief ? publicSiteOf(brief) : 'site') : ''}`}
 
 ## The approved brief
 \`\`\`json

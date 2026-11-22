@@ -1,0 +1,159 @@
+{
+  "kind": "stateMachine",
+  "name": "appointmentFlow",
+  "label": "Appointment",
+  "subject": "Appointment",
+  "initial": "BOOKED",
+  "states": ["BOOKED", "CONFIRMED", "CHECKED_IN", "COMPLETED", "CANCELLED", "NO_SHOW"],
+  "final": ["COMPLETED", "CANCELLED", "NO_SHOW"],
+  "transitions": [
+    {
+      "action": "confirm",
+      "label": "Confirm",
+      "from": ["BOOKED"],
+      "to": "CONFIRMED",
+      "roles": "RECEPTION",
+      "effects": [
+        {"set": {"confirmedAt": "$now"}},
+        {"notify": {
+          "to": "$row.patient.user",
+          "title": "Your visit on {datetime:startsAt} is confirmed",
+          "kind": "appointments"
+        }}
+      ],
+      "implements": ["R13", "R30"]
+    },
+    {"action": "checkIn", "label": "Check in", "from": ["BOOKED", "CONFIRMED"], "to": "CHECKED_IN", "roles": "RECEPTION", "effects": [{"set": {"checkedInAt": "$now"}}], "implements": ["R14"]},
+    {
+      "action": "complete",
+      "label": "Complete visit",
+      "from": ["CHECKED_IN"],
+      "to": "COMPLETED",
+      "roles": "DENTIST",
+      "pre": {"where": [
+        {"test": {"$row.dentist.user": "$actor.id"}, "message": "Only the appointment's own dentist can complete the visit.", "status": 403}
+      ]},
+      "effects": [{"set": {"completedAt": "$now"}}],
+      "implements": ["R16"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["BOOKED", "CONFIRMED"],
+      "to": "CANCELLED",
+      "roles": "PATIENT|RECEPTION",
+      "pre": {"requireNote": "Tell us why you're cancelling", "where": [
+        {
+          "test": {"any": [{"$actor.role": "RECEPTION"}, {"$row.startsAt": {"gte": {"shift": ["$now", "PT24H"]}}}]},
+          "message": "Appointments can only be cancelled at least 24 hours before the start."
+        }
+      ]},
+      "effects": [
+        {"set": {"cancellationReason": "$note", "cancelledAt": "$now"}},
+        {"if": {"$actor.role": "PATIENT"}, "then": [
+          {"notify": {
+            "to": {"roles": ["RECEPTION"]},
+            "title": "Appointment on {datetime:startsAt} was cancelled by the patient",
+            "body": "{$note}",
+            "kind": "cancellations"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this appointment?", "danger": true},
+      "implements": ["R11", "R12", "R33"]
+    },
+    {"action": "noShow", "label": "Mark no-show", "from": ["BOOKED", "CONFIRMED"], "to": "NO_SHOW", "roles": "RECEPTION", "implements": ["R15"]}
+  ],
+  "procedures": [
+    {
+      "name": "book",
+      "label": "Book an appointment",
+      "roles": "PATIENT|RECEPTION",
+      "input": {"patient": {"type": "ref", "entity": "PatientProfile", "label": "Patient"}, "dentist": {"type": "ref", "entity": "DentistProfile", "required": true, "label": "Dentist"}, "treatment": {"type": "ref", "entity": "Treatment", "required": true, "label": "Treatment"}, "startsAt": {"type": "datetime", "required": true, "label": "Starts"}, "reason": {
+        "type": "text",
+        "label": "Reason for visit"
+      }},
+      "pre": {"where": [{"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}]},
+      "steps": [
+        {"find": "DentistProfile", "id": "$input.dentist", "as": "d"},
+        {"assert": {"$d.active": true}, "message": "This dentist is not taking bookings."},
+        {"find": "Treatment", "id": "$input.treatment", "as": "t"},
+        {"assert": {"any": [{"$actor.role": "RECEPTION"}, {"$t.bookableOnline": true}]}, "message": "This treatment can't be booked online."},
+        {"assert": {"any": [{"$actor.role": "PATIENT"}, {"$input.patient": {"isNull": false}}]}, "message": "Choose a patient."},
+        {"if": {"$actor.role": "PATIENT"}, "then": [
+          {
+            "assert": {"any": [{"$input.patient": {"isNull": true}}, {"$input.patient": "$actor.patientProfile.id"}]},
+            "message": "You can only book appointments for yourself.",
+            "status": 403
+          }
+        ]},
+        {"adjust": "DentistProfile", "id": "$input.dentist", "field": "bookingCount", "by": 1, "min": 0, "message": "Could not reserve the dentist's diary, try again.", "as": "lock"},
+        {
+          "find": "Appointment",
+          "where": {"dentist": "$input.dentist", "state": ["BOOKED", "CONFIRMED", "CHECKED_IN"], "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$t.durationMinutes"}]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That dentist already has an appointment at that time."},
+        {
+          "create": "Appointment",
+          "data": {
+            "patient": {"if": {"$actor.role": "PATIENT"}, "then": "$actor.patientProfile.id", "else": "$input.patient"},
+            "dentist": "$input.dentist",
+            "treatment": "$input.treatment",
+            "startsAt": "$input.startsAt",
+            "endsAt": {"shift": ["$input.startsAt", {"minutes": "$t.durationMinutes"}]},
+            "reason": "$input.reason"
+          },
+          "as": "a"
+        },
+        {"notify": {
+          "to": "$d.user",
+          "title": "New appointment on {datetime:$a.startsAt}",
+          "link": "appointmentMyDay",
+          "kind": "appointments"
+        }},
+        {"notify": {
+          "to": "$a.patient.user",
+          "title": "Your visit on {datetime:$a.startsAt} is booked and awaits confirmation",
+          "kind": "appointments"
+        }}
+      ],
+      "returns": {"id": "$a.id", "message": "Appointment booked."},
+      "implements": ["R1", "R2", "R3", "R5", "R6", "R7", "R8", "R9", "R30", "R32"]
+    },
+    {
+      "name": "reschedule",
+      "label": "Move appointment",
+      "subject": "Appointment",
+      "roles": "RECEPTION",
+      "when": ["BOOKED", "CONFIRMED"],
+      "input": {"dentist": {"type": "ref", "entity": "DentistProfile", "required": true, "label": "Dentist"}, "startsAt": {
+        "type": "datetime",
+        "required": true,
+        "label": "Starts"
+      }},
+      "pre": {"where": [{"test": {"$input.startsAt": {"gt": "$now"}}, "message": "Pick a time in the future."}]},
+      "steps": [
+        {"find": "DentistProfile", "id": "$input.dentist", "as": "d"},
+        {"assert": {"$d.active": true}, "message": "This dentist is not taking bookings."},
+        {"find": "Treatment", "id": "$row.treatment", "as": "t"},
+        {"adjust": "DentistProfile", "id": "$input.dentist", "field": "bookingCount", "by": 1, "min": 0, "message": "Could not reserve the dentist's diary, try again.", "as": "lock"},
+        {
+          "find": "Appointment",
+          "where": {"dentist": "$input.dentist", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CONFIRMED", "CHECKED_IN"], "startsAt": {"lt": {"shift": ["$input.startsAt", {"minutes": "$t.durationMinutes"}]}}, "endsAt": {"gt": "$input.startsAt"}},
+          "as": "clash",
+          "require": false
+        },
+        {"assert": {"$clash": {"isNull": true}}, "message": "That dentist already has an appointment at that time."},
+        {"set": {
+          "dentist": "$input.dentist",
+          "startsAt": "$input.startsAt",
+          "endsAt": {"shift": ["$input.startsAt", {"minutes": "$t.durationMinutes"}]}
+        }}
+      ],
+      "ui": {"successToast": "Appointment moved."},
+      "implements": ["R1", "R3", "R17", "R18"]
+    }
+  ]
+}

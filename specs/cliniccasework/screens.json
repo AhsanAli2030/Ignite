@@ -1,0 +1,747 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in page for clinic staff: email, password and two-step code. No sign-up."
+    },
+    {
+      "id": "my-desk",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "My desk",
+      "roles": "SOLICITOR",
+      "kind": "dashboard",
+      "about": "Solicitor's day: enquiries waiting for review (newest first, open one), deadlines overdue or due within seven days not yet done, and open cases.",
+      "custom": true
+    },
+    {
+      "id": "enquiries",
+      "surface": "desk",
+      "path": "/desk/enquiries",
+      "title": "Enquiries",
+      "roles": "SOLICITOR|VOLUNTEER",
+      "kind": "list",
+      "entity": "Enquiry",
+      "about": "Every enquiry, ones needing review first: filter by state and area of law, search by name, open one",
+      "lead": "Every approach for help, from first contact to decision",
+      "empty": "No enquiries yet. Log one when someone calls or walks in."
+    },
+    {
+      "id": "enquiry-new",
+      "surface": "desk",
+      "path": "/desk/enquiries/new",
+      "title": "Log an enquiry",
+      "roles": "SOLICITOR|VOLUNTEER",
+      "kind": "form",
+      "entity": "Enquiry",
+      "about": "Record a new enquiry taken by phone or in person: name, contact, area of law, what they need, household income",
+      "lead": "Record what the person told you"
+    },
+    {
+      "id": "enquiry",
+      "surface": "desk",
+      "path": "/desk/enquiries/[id]",
+      "title": "Enquiry from",
+      "roles": "SOLICITOR|VOLUNTEER",
+      "kind": "record",
+      "entity": "Enquiry",
+      "about": "One enquiry with its details and eligibility note. Send for review (volunteer or solicitor); solicitors accept, decline or refer with a written reason, and open a case from an accepted enquiry.",
+      "lead": "The enquiry and where it stands in review",
+      "custom": true
+    },
+    {
+      "id": "enquiry-edit",
+      "surface": "desk",
+      "path": "/desk/enquiries/[id]/edit",
+      "title": "Edit enquiry",
+      "roles": "SOLICITOR",
+      "kind": "form",
+      "entity": "Enquiry",
+      "about": "Correct an enquiry's details and eligibility note",
+      "lead": "Correct details or add the eligibility note"
+    },
+    {
+      "id": "clients",
+      "surface": "desk",
+      "path": "/desk/clients",
+      "title": "Clients",
+      "roles": "SOLICITOR",
+      "kind": "list",
+      "entity": "Client",
+      "about": "Every client, search by name, open one to see their cases",
+      "lead": "People the clinic is acting for",
+      "empty": "No clients yet. They appear when an enquiry is accepted."
+    },
+    {
+      "id": "client-new",
+      "surface": "desk",
+      "path": "/desk/clients/new",
+      "title": "Add a client",
+      "roles": "SOLICITOR",
+      "kind": "form",
+      "entity": "Client",
+      "about": "Create a client, optionally linked to the enquiry it came from",
+      "lead": "Add a person the clinic is acting for"
+    },
+    {
+      "id": "client",
+      "surface": "desk",
+      "path": "/desk/clients/[id]",
+      "title": "Client",
+      "roles": "SOLICITOR",
+      "kind": "record",
+      "entity": "Client",
+      "about": "One client with contact details, originating enquiry and their cases",
+      "lead": "Contact details and every case for this client"
+    },
+    {
+      "id": "cases",
+      "surface": "desk",
+      "path": "/desk/cases",
+      "title": "Cases",
+      "roles": "SOLICITOR",
+      "kind": "list",
+      "entity": "Case",
+      "about": "All cases: filter by state and area of law, search by reference or client, open one",
+      "lead": "Every matter the clinic is working on",
+      "empty": "No cases yet. Open one from an accepted enquiry."
+    },
+    {
+      "id": "case",
+      "surface": "desk",
+      "path": "/desk/cases/[id]",
+      "title": "Case",
+      "roles": "SOLICITOR",
+      "kind": "record",
+      "entity": "Case",
+      "about": "One case: client, working notes, deadlines, documents and assigned volunteers; put on hold, resume or close with a written reason.",
+      "lead": "Everything on this matter in one place",
+      "custom": true
+    },
+    {
+      "id": "case-edit",
+      "surface": "desk",
+      "path": "/desk/cases/[id]/edit",
+      "title": "Edit case",
+      "roles": "SOLICITOR",
+      "kind": "form",
+      "entity": "Case",
+      "about": "Edit a case's matter, working notes and outcome",
+      "lead": "Update the matter, notes and outcome"
+    },
+    {
+      "id": "deadlines",
+      "surface": "desk",
+      "path": "/desk/deadlines",
+      "title": "Deadlines",
+      "roles": "SOLICITOR",
+      "kind": "content",
+      "entity": "Deadline",
+      "about": "Calendar (eventCalendar on due date) and list of case deadlines with overdue ones highlighted and due-soon ones flagged; open one or mark it done.",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ]
+    },
+    {
+      "id": "deadline-new",
+      "surface": "desk",
+      "path": "/desk/deadlines/new",
+      "title": "Add a deadline",
+      "roles": "SOLICITOR",
+      "kind": "form",
+      "entity": "Deadline",
+      "about": "Add a deadline to a case: what is due, date and type",
+      "lead": "Put a date on something that must happen"
+    },
+    {
+      "id": "deadline",
+      "surface": "desk",
+      "path": "/desk/deadlines/[id]",
+      "title": "Deadline",
+      "roles": "SOLICITOR",
+      "kind": "record",
+      "entity": "Deadline",
+      "about": "One deadline with its case, due date, type and done status",
+      "lead": "What is due and for which case"
+    },
+    {
+      "id": "documents",
+      "surface": "desk",
+      "path": "/desk/documents",
+      "title": "Documents",
+      "roles": "SOLICITOR",
+      "kind": "list",
+      "entity": "Document",
+      "about": "Documents across cases, search by title, filter by case and kind",
+      "lead": "Files kept on cases",
+      "empty": "No documents yet. Upload one from a case."
+    },
+    {
+      "id": "document-new",
+      "surface": "desk",
+      "path": "/desk/documents/new",
+      "title": "Upload a document",
+      "roles": "SOLICITOR",
+      "kind": "form",
+      "entity": "Document",
+      "about": "Upload a file to a case with a title and kind",
+      "lead": "Add a file to a case"
+    },
+    {
+      "id": "document",
+      "surface": "desk",
+      "path": "/desk/documents/[id]",
+      "title": "Document",
+      "roles": "SOLICITOR",
+      "kind": "record",
+      "entity": "Document",
+      "about": "One document: its case, kind, upload date and the file",
+      "lead": "The file and where it belongs"
+    },
+    {
+      "id": "assignments",
+      "surface": "desk",
+      "path": "/desk/assignments",
+      "title": "Case assignments",
+      "roles": "SOLICITOR",
+      "kind": "list",
+      "entity": "CaseAssignment",
+      "about": "Which volunteers can see which cases; withdraw an assignment",
+      "lead": "Volunteers and the cases they can see",
+      "empty": "No volunteers assigned. Assign one to a case."
+    },
+    {
+      "id": "assignment-new",
+      "surface": "desk",
+      "path": "/desk/assignments/new",
+      "title": "Assign a volunteer",
+      "roles": "SOLICITOR",
+      "kind": "form",
+      "entity": "CaseAssignment",
+      "about": "Give one volunteer access to one case",
+      "lead": "Choose a case and a volunteer"
+    },
+    {
+      "id": "assignment",
+      "surface": "desk",
+      "path": "/desk/assignments/[id]",
+      "title": "Assignment",
+      "roles": "SOLICITOR",
+      "kind": "record",
+      "entity": "CaseAssignment",
+      "about": "One assignment: case, volunteer, date; withdraw it",
+      "lead": "Who can see this case"
+    },
+    {
+      "id": "my-cases",
+      "surface": "desk",
+      "path": "/desk/my-cases",
+      "title": "My assigned cases",
+      "roles": "VOLUNTEER",
+      "kind": "list",
+      "entity": "Case",
+      "about": "Cases assigned to this volunteer, no documents",
+      "lead": "Cases a solicitor has given you",
+      "empty": "Nothing assigned to you yet."
+    },
+    {
+      "id": "my-case",
+      "surface": "desk",
+      "path": "/desk/my-cases/[id]",
+      "title": "Case",
+      "roles": "VOLUNTEER",
+      "kind": "record",
+      "entity": "Case",
+      "about": "An assigned case with its matter, working notes and deadlines; no documents",
+      "lead": "Matter, notes and deadlines"
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "SOLICITOR|VOLUNTEER",
+      "kind": "inbox",
+      "about": "Enquiries sent for review and deadline reminders"
+    },
+    {
+      "id": "profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your account",
+      "roles": "SOLICITOR|VOLUNTEER",
+      "kind": "settings",
+      "about": "Your details, password, email, two-step sign-in, sessions and closing the account",
+      "lead": "Your sign-in and security"
+    },
+    {
+      "id": "staff-accounts",
+      "surface": "accounts",
+      "path": "/accounts",
+      "title": "Staff accounts",
+      "roles": "COORDINATOR",
+      "kind": "list",
+      "about": "Invite solicitors and volunteers, switch accounts off, change roles (userAdmin)",
+      "lead": "Everyone with access to the clinic",
+      "custom": true
+    },
+    {
+      "id": "accounts-settings",
+      "surface": "accounts",
+      "path": "/accounts/settings",
+      "title": "Your account",
+      "roles": "COORDINATOR",
+      "kind": "settings",
+      "about": "Your details, password, email, two-step sign-in, sessions and closing the account",
+      "lead": "Your sign-in and security"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "SOLICITOR|VOLUNTEER",
+      "basePath": "/desk",
+      "home": "my-desk",
+      "menu": "desk"
+    },
+    "accounts": {
+      "layout": "console",
+      "access": "COORDINATOR",
+      "basePath": "/accounts",
+      "home": "staff-accounts",
+      "menu": "accounts"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "SOLICITOR": [
+          {
+            "label": "Your account",
+            "page": "profile",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "VOLUNTEER": [
+          {
+            "label": "Your account",
+            "page": "profile",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "COORDINATOR": [
+          {
+            "label": "Your account",
+            "page": "accounts-settings",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "Clinic Casework — client information is confidential"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Intake",
+        "items": [
+          {
+            "label": "My desk",
+            "page": "my-desk",
+            "icon": "Gavel",
+            "roles": "SOLICITOR"
+          },
+          {
+            "label": "Enquiries",
+            "page": "enquiries",
+            "icon": "Inbox",
+            "roles": "SOLICITOR|VOLUNTEER",
+            "badge": {
+              "entity": "Enquiry",
+              "states": [
+                "NEW",
+                "UNDER_REVIEW"
+              ]
+            }
+          },
+          {
+            "label": "Log an enquiry",
+            "page": "enquiry-new",
+            "icon": "PhoneIncoming",
+            "roles": "SOLICITOR|VOLUNTEER"
+          },
+          {
+            "label": "My assigned cases",
+            "page": "my-cases",
+            "icon": "FolderOpen",
+            "roles": "VOLUNTEER"
+          }
+        ]
+      },
+      {
+        "label": "Casework",
+        "items": [
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Users",
+            "roles": "SOLICITOR"
+          },
+          {
+            "label": "Cases",
+            "page": "cases",
+            "icon": "Briefcase",
+            "roles": "SOLICITOR"
+          },
+          {
+            "label": "Deadlines",
+            "page": "deadlines",
+            "icon": "CalendarClock",
+            "roles": "SOLICITOR"
+          },
+          {
+            "label": "Documents",
+            "page": "documents",
+            "icon": "FileText",
+            "roles": "SOLICITOR"
+          },
+          {
+            "label": "Case assignments",
+            "page": "assignments",
+            "icon": "UserCheck",
+            "roles": "SOLICITOR"
+          }
+        ]
+      },
+      {
+        "label": "Updates",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "roles": "SOLICITOR|VOLUNTEER",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "accounts": [
+      {
+        "label": "Accounts",
+        "items": [
+          {
+            "label": "Staff accounts",
+            "page": "staff-accounts",
+            "icon": "UsersRound"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Enquiry": {
+        "name": "Enquiry",
+        "plural": "Enquiries",
+        "icon": "Inbox"
+      },
+      "Client": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Users"
+      },
+      "Case": {
+        "name": "Case",
+        "plural": "Cases",
+        "icon": "Briefcase"
+      },
+      "Deadline": {
+        "name": "Deadline",
+        "plural": "Deadlines",
+        "icon": "CalendarClock"
+      },
+      "Document": {
+        "name": "Document",
+        "plural": "Documents",
+        "icon": "FileText"
+      },
+      "CaseAssignment": {
+        "name": "Case assignment",
+        "plural": "Case assignments",
+        "icon": "UserCheck"
+      }
+    },
+    "states": {
+      "enquiryFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "icon": "Sparkles"
+        },
+        "UNDER_REVIEW": {
+          "text": "Under review",
+          "tone": "warning",
+          "icon": "Scale"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "danger",
+          "icon": "CircleX"
+        },
+        "REFERRED": {
+          "text": "Referred elsewhere",
+          "tone": "muted",
+          "icon": "Forward"
+        }
+      },
+      "caseFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "success",
+          "icon": "FolderOpen"
+        },
+        "ON_HOLD": {
+          "text": "On hold",
+          "tone": "warning",
+          "icon": "Pause"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "SOLICITOR": "my-desk",
+      "VOLUNTEER": "enquiries",
+      "COORDINATOR": "staff-accounts"
+    }
+  },
+  "entities": {
+    "Enquiry": {
+      "api": {
+        "list": "SOLICITOR|VOLUNTEER",
+        "detail": "SOLICITOR|VOLUNTEER",
+        "create": "SOLICITOR|VOLUNTEER",
+        "update": "SOLICITOR"
+      },
+      "ui": {
+        "list": [
+          "enquirerName",
+          "areaOfLaw",
+          "state",
+          "receivedAt"
+        ],
+        "form": [
+          "enquirerName",
+          "email",
+          "phone",
+          "areaOfLaw",
+          "summary",
+          "householdIncome",
+          "receivedAt",
+          "reviewNote"
+        ],
+        "search": [
+          "enquirerName",
+          "summary"
+        ],
+        "dateField": "receivedAt"
+      }
+    },
+    "Client": {
+      "api": {
+        "list": "SOLICITOR",
+        "detail": "SOLICITOR",
+        "create": "SOLICITOR",
+        "update": "SOLICITOR"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth",
+          "fromEnquiry"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "cases": [
+            "reference",
+            "areaOfLaw",
+            "state",
+            "openedOn"
+          ]
+        }
+      }
+    },
+    "Case": {
+      "api": {
+        "list": "SOLICITOR|VOLUNTEER",
+        "detail": "SOLICITOR|VOLUNTEER",
+        "create": "SOLICITOR",
+        "update": "SOLICITOR"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "client",
+          "areaOfLaw",
+          "state",
+          "openedOn"
+        ],
+        "form": [
+          "client",
+          "enquiry",
+          "areaOfLaw",
+          "openedOn",
+          "description",
+          "workingNotes",
+          "outcome"
+        ],
+        "search": [
+          "reference",
+          "description"
+        ],
+        "dateField": "openedOn"
+      },
+      "detail": {
+        "include": {
+          "deadlines": [
+            "title",
+            "dueOn",
+            "kind",
+            "completed"
+          ],
+          "documents": [
+            "title",
+            "kind",
+            "uploadedOn"
+          ],
+          "assignments": [
+            "volunteer",
+            "assignedOn"
+          ]
+        }
+      }
+    },
+    "Deadline": {
+      "api": {
+        "list": "SOLICITOR|VOLUNTEER",
+        "detail": "SOLICITOR|VOLUNTEER",
+        "create": "SOLICITOR",
+        "update": "SOLICITOR",
+        "delete": "SOLICITOR"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "case",
+          "kind",
+          "dueOn",
+          "completed"
+        ],
+        "form": [
+          "case",
+          "title",
+          "dueOn",
+          "kind",
+          "completed"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "dueOn"
+      }
+    },
+    "Document": {
+      "api": {
+        "list": "SOLICITOR",
+        "detail": "SOLICITOR",
+        "create": "SOLICITOR",
+        "update": "SOLICITOR",
+        "delete": "SOLICITOR"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "case",
+          "kind",
+          "uploadedOn"
+        ],
+        "form": [
+          "case",
+          "title",
+          "kind",
+          "file",
+          "uploadedOn"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "uploadedOn"
+      }
+    },
+    "CaseAssignment": {
+      "api": {
+        "list": "SOLICITOR",
+        "detail": "SOLICITOR",
+        "create": "SOLICITOR",
+        "delete": "SOLICITOR"
+      },
+      "ui": {
+        "list": [
+          "case",
+          "volunteer",
+          "assignedOn"
+        ],
+        "form": [
+          "case",
+          "volunteer",
+          "assignedOn"
+        ],
+        "search": []
+      }
+    }
+  }
+}

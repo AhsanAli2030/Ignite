@@ -1,0 +1,8 @@
+{"kind": "stateMachine", "name": "courseFlow", "label": "Course", "subject": "Course", "initial": "DRAFT", "states": ["DRAFT", "PUBLISHED", "ARCHIVED"], "final": ["ARCHIVED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "TEACHER|ADMIN", "ui": {"successToast": "Course published."}, "implements": ["R1"]},
+  {"action": "unpublish", "label": "Back to draft", "from": ["PUBLISHED"], "to": "DRAFT", "roles": "TEACHER|ADMIN"},
+  {"action": "archive", "label": "Archive", "from": ["DRAFT", "PUBLISHED"], "to": "ARCHIVED", "roles": "TEACHER|ADMIN", "ui": {
+    "confirm": "Archive this course? It leaves the catalogue; enrolled students keep access.",
+    "danger": true
+  }}
+]}

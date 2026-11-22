@@ -1,0 +1,1325 @@
+{
+  "version": 2,
+  "app": {"name": "documentapp", "title": "Contract Vault", "description": "We need a document app: store contracts in folders, draft them, collect signatures and keep an audit trail.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5564, "apiPort": 5565}},
+  "backend": {
+    "roles": [
+      {"name": "AUTHOR", "label": "Contract author", "staff": true, "description": "Drafts contracts, sends them for review and signature"},
+      {"name": "LEGAL", "label": "Legal reviewer", "staff": true, "description": "Approves or sends back contracts before they go out for signature"},
+      {"name": "SIGNER", "label": "Signer", "staff": false, "description": "Client who opens, reviews and signs contracts sent to them"},
+      {"name": "PARTNER", "label": "Countersigning partner", "staff": true, "description": "Partner who countersigns after the client has signed"}
+    ],
+    "scopes": [{"role": "SIGNER", "principal": "User", "entities": [{"entity": "Signatory", "via": "user"}]}],
+    "entities": [
+      {
+        "model": "Folder",
+        "label": ["name"],
+        "fields": {"name": "string", "description": "text?", "parentFolder": {
+          "relation": "Folder",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "subfolders"
+        }},
+        "api": {"list": "ADMIN|AUTHOR|LEGAL|PARTNER", "detail": "ADMIN|AUTHOR|LEGAL|PARTNER", "create": "ADMIN|AUTHOR", "update": "ADMIN|AUTHOR", "delete": "ADMIN"},
+        "ui": {"list": ["name", "parentFolder", "description"], "form": ["name", "parentFolder", "description"], "search": ["name"]}
+      },
+      {
+        "model": "Contract",
+        "audit": "log",
+        "label": ["reference", "title"],
+        "fields": {"reference": "string!unique", "title": "string", "folder": {"relation": "Folder", "onDelete": "Restrict", "inverse": "contracts"}, "counterpartyName": "string", "counterpartyEmail": "email", "body": "richtext", "value": "money?", "expiryDate": "date?", "signedAt": "datetime?", "declineReason": "text?", "sendBackNote": "text?", "sentAt": "datetime?", "declinedAt": "datetime?", "expiredAt": "datetime?", "archivedAt": "datetime?", "reminderSentAt": "datetime?", "document": "pdf?", "assignedPartnerEmail": "email", "attachments": "file[]?", "copiedFrom": {
+          "relation": "Contract",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "copies"
+        }},
+        "system": ["reference", "signedAt", "sentAt", "declinedAt", "expiredAt", "archivedAt", "reminderSentAt", "sendBackNote"],
+        "numbering": {"field": "reference", "prefix": "CV-", "pad": 4, "start": 1},
+        "api": {"list": "SIGNER|ADMIN|AUTHOR|LEGAL|PARTNER", "detail": "SIGNER|ADMIN|AUTHOR|LEGAL|PARTNER", "create": "ADMIN|AUTHOR", "update": "ADMIN|AUTHOR|LEGAL", "delete": "ADMIN"},
+        "detail": {"include": {
+          "signatories": ["name", "email", "party", "signature", "signedAt"],
+          "auditEvents": ["action", "actor", "occurredAt", "note"]
+        }},
+        "ui": {
+          "list": ["reference", "title", "folder", "counterpartyName", "value", "expiryDate", "state"],
+          "form": ["title", "folder", "counterpartyName", "counterpartyEmail", "assignedPartnerEmail", "value", "expiryDate", "body", "document", "attachments"],
+          "search": ["reference", "title", "counterpartyName"],
+          "dateField": "expiryDate"
+        }
+      },
+      {
+        "model": "AuditEvent",
+        "label": ["action", "actor"],
+        "fields": {
+          "contract": {"relation": "Contract", "onDelete": "Restrict", "inverse": "auditEvents"},
+          "action": {"values": [
+            "CREATED",
+            "SUBMITTED",
+            "APPROVED",
+            "SENT_BACK",
+            "SENT",
+            "VIEWED",
+            "SIGNED",
+            "DECLINED",
+            "EXPIRED",
+            "ARCHIVED"
+          ]},
+          "actor": "string",
+          "occurredAt": "datetime=now",
+          "note": "text?"
+        },
+        "system": ["occurredAt"],
+        "indexes": [["contract", "occurredAt"]],
+        "api": {"list": "ADMIN|AUTHOR|LEGAL|PARTNER", "detail": "ADMIN|AUTHOR|LEGAL|PARTNER"},
+        "ui": {"list": ["occurredAt", "contract", "action", "actor", "note"], "search": ["actor", "note"], "dateField": "occurredAt"}
+      },
+      {
+        "model": "Signatory",
+        "label": ["name", "email"],
+        "fields": {"contract": {"relation": "Contract", "onDelete": "Restrict", "inverse": "signatories"}, "user": {"relation": "User", "onDelete": "SetNull", "optional": true}, "name": "string", "email": "email", "party": {"values": ["CLIENT", "PARTNER"]}, "signature": "signature?", "signedAt": "datetime?"},
+        "system": ["signedAt"],
+        "unique": [["contract", "email"]],
+        "api": {"list": "SIGNER|ADMIN|AUTHOR|PARTNER", "detail": "SIGNER|ADMIN|AUTHOR|PARTNER", "create": "ADMIN|AUTHOR", "update": "SIGNER|PARTNER|ADMIN|AUTHOR"},
+        "ui": {"list": ["contract", "name", "email", "party", "signedAt"], "form": ["contract", "name", "email", "party", "signature"], "search": ["name", "email"]}
+      },
+      {
+        "model": "Comment",
+        "label": ["author", "postedAt"],
+        "fields": {"contract": {"relation": "Contract", "onDelete": "Restrict", "inverse": "comments"}, "author": "string", "body": "text", "postedAt": "datetime=now", "mentioned": "string[]?"},
+        "system": ["postedAt"],
+        "api": {"list": "ADMIN|AUTHOR|LEGAL|PARTNER", "detail": "ADMIN|AUTHOR|LEGAL|PARTNER", "create": "ADMIN|AUTHOR|LEGAL|PARTNER"},
+        "ui": {"list": ["postedAt", "contract", "author", "body", "mentioned"], "form": ["contract", "author", "body", "mentioned"], "search": ["author", "body"], "dateField": "postedAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "epilogue", "mode": "light", "radius": "sm"},
+    "brand": {"name": "Contract Vault", "tagline": "Draft, sign and file every contract with a full trail", "logoIcon": "FileSignature"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#0B1B3A", "primary": "#0B1F4B", "primaryForeground": "#FFFFFF", "card": "#F7F9FC", "muted": "#EEF2F7", "mutedForeground": "#4A5878", "accent": "#0E7C86", "border": "#D5DCE8", "dark": {
+        "background": "#091329",
+        "foreground": "#EAF0FA",
+        "primary": "#4FD1C0",
+        "primaryForeground": "#07122A",
+        "card": "#0F1D3A",
+        "muted": "#16264A",
+        "mutedForeground": "#A9B7D3",
+        "accent": "#3FC7B8",
+        "border": "#243759"
+      }},
+      "typography": {"heading": "epilogue", "body": "epilogue", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"tightHeadline": "text-display font-semibold tracking-tighter leading-none text-foreground", "monoLabel": "font-mono text-xs uppercase tracking-widest text-muted-foreground", "ruledRow": "border-b border-border py-4 flex items-baseline justify-between gap-4", "growButton": "inline-flex items-center px-4 py-2 rounded-sm bg-foreground text-background transition-transform hover:scale-105 active:scale-95", "outlineButton": "inline-flex items-center px-4 py-2 rounded-sm border border-border text-foreground transition-transform hover:scale-105 active:scale-95", "signalMark": "text-primary", "figureLine": "font-semibold tracking-tight leading-none text-title text-foreground", "sectionRule": "border-t border-border pt-8 mt-12", "leadSentence": "text-lede text-foreground max-w-2xl", "quietNote": "text-sm text-muted-foreground border-l-2 border-border pl-4", "folioPanel": "bg-card border border-border p-6", "signLine": "border-b-2 border-primary pb-2 text-accent"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-semibold tracking-tight leading-none text-foreground",
+          "lead": "text-muted-foreground",
+          "eyebrow": "font-mono text-xs uppercase tracking-widest text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border shadow-none",
+          "title": "font-semibold tracking-tight leading-none"
+        }},
+        "status": {"variant": "text", "parts": {"root": "font-mono text-xs uppercase tracking-wider"}},
+        "dataTable": {"variant": "rows", "parts": {
+          "row": "border-b border-border",
+          "head": "font-mono text-xs uppercase tracking-wider text-muted-foreground"
+        }},
+        "calendar": {"variant": "agenda", "parts": {
+          "header": "font-semibold tracking-tight text-foreground",
+          "day": "border-b border-border",
+          "row": "border-b border-border"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "uppercase tracking-wider text-xs text-muted-foreground",
+          "bar": "fill-chart-1",
+          "axis": "text-muted-foreground"
+        }},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-semibold tracking-tight leading-none text-foreground",
+          "label": "font-mono text-xs uppercase tracking-wider text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-semibold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-sm text-foreground hover:text-muted-foreground"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-card border border-border",
+          "card": "bg-background border border-border hover:border-primary",
+          "columnTitle": "uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary",
+          "milestone": "bg-accent",
+          "group": "font-semibold text-foreground"
+        }},
+        "attachments": {"variant": "grid", "parts": {
+          "tile": "border border-border bg-card",
+          "name": "font-medium text-foreground",
+          "meta": "text-xs text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border",
+          "groupLabel": "uppercase tracking-wider text-xs text-muted-foreground",
+          "unreadDot": "bg-accent"
+        }},
+        "signaturePad": {"variant": "line", "parts": {
+          "frame": "border-b-2 border-primary bg-card",
+          "baseline": "border-accent",
+          "label": "uppercase tracking-wider text-xs text-muted-foreground"
+        }},
+        "pdfViewer": {"variant": "frame", "parts": {
+          "toolbar": "bg-card border-b border-border text-foreground",
+          "page": "border border-border",
+          "title": "font-semibold tracking-tight"
+        }},
+        "tree": {"variant": "folders", "parts": {
+          "item": "hover:bg-muted text-foreground",
+          "toggle": "text-muted-foreground",
+          "title": "font-medium"
+        }},
+        "schedule": {"variant": "timeline"},
+        "thread": {"variant": "cards"},
+        "tabs": {"variant": "segmented"}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10 py-12", "narrow": "max-w-2xl mx-auto px-6 py-12"},
+      "density": "comfortable",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "ADMIN": "dashboard",
+      "AUTHOR": "contracts",
+      "LEGAL": "legal-queue",
+      "SIGNER": "my-signatures",
+      "PARTNER": "countersign",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "mobileNav", "side": "left"}, {"el": "brand", "variant": "name"}]},
+              {"el": "navLinks", "variant": "plain", "class": "text-sm", "links": [
+                {"label": "How signing works", "to": "how-it-works"},
+                {"label": "Sign in", "to": "login", "when": "signedOut"}
+              ]},
+              {"el": "div", "class": "flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button", "label": "Open your contracts"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-24", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-14 grid gap-10 md:grid-cols-[2fr_3fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "Contracts drafted, approved by legal, signed by your client, countersigned by a partner and filed, with every step written down."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Signing", "lines": [
+                  {"label": "How signing works", "to": "how-it-works"},
+                  {"label": "Sign a contract", "to": "login"}
+                ]},
+                {"title": "Staff", "lines": [
+                  {"label": "Sign in", "to": "login", "when": "signedOut"},
+                  {"label": "Dashboard", "to": "dashboard", "roles": "ADMIN|AUTHOR|LEGAL|PARTNER"},
+                  {"label": "Contracts", "to": "contracts", "roles": "ADMIN|AUTHOR|LEGAL|PARTNER"}
+                ]},
+                {"title": "Clients", "lines": [
+                  {"label": "My signatures", "to": "my-signatures", "roles": "SIGNER"},
+                  {"label": "Signing desk", "to": "signing-home", "roles": "SIGNER"},
+                  {"label": "Open the email link we sent you"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-6 border-t border-border flex items-center justify-between gap-4", "children": [
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "vault": {"layout": "console", "access": "ADMIN|AUTHOR|LEGAL|PARTNER", "basePath": "/vault", "home": "dashboard", "menu": "vault", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Contract Vault", "class": "border-r border-border bg-background", "children": [
+            {"el": "div", "class": "px-4 pt-6 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "name", "label": "Vault"}]},
+            {"el": "navLinks", "variant": "list", "menu": "vault", "label": "Vault sections", "class": "px-2 py-4"},
+            {"el": "div", "class": "mt-auto border-t border-border px-4 py-4 flex items-center gap-3", "children": [
+              {"el": "bell"},
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+            ]}
+          ]},
+          {"el": "headerBar", "variant": "sticky", "class": "md:hidden border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-3", "children": [
+              {"el": "mobileNav", "menu": "vault", "label": "Menu"},
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 md:px-10 py-3 flex items-center justify-between gap-4", "children": [
+            {"el": "p", "class": "@monoLabel", "text": "Every step on every contract is recorded"},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "signing": {"layout": "account", "access": "SIGNER", "basePath": "/signing", "home": "signing-home", "menu": "signing", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 h-14 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "mobileNav", "menu": "signing", "label": "Signing desk"},
+                {"el": "brand", "label": "Signing desk"}
+              ]},
+              {"el": "navLinks", "menu": "signing", "variant": "plain", "class": "text-sm", "label": "Signing"},
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "bell"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-24", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 py-12 grid gap-10 md:grid-cols-[2fr_3fr]", "children": [
+              {"el": "div", "class": "space-y-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "p", "class": "text-sm text-muted-foreground max-w-xs", "text": "Contracts sent to your email, read in full and signed on screen, with every step on the record."}
+              ]},
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Your desk", "lines": [
+                  {"label": "Signing desk", "to": "signing-home"},
+                  {"label": "My signatures", "to": "my-signatures"}
+                ]},
+                {"title": "Account", "lines": [
+                  {"label": "Notifications", "to": "signing-inbox"},
+                  {"label": "Profile", "to": "signing-settings"}
+                ]},
+                {"title": "About signing", "lines": [
+                  {"label": "How signing works", "to": "how-it-works"},
+                  {"label": "Contract Vault", "to": "home"}
+                ]}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 pb-8", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Every view and signature is kept in the contract's audit trail."}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "How signing works", "page": "how-it-works"}], "notifications": {"roles": "ADMIN|AUTHOR|LEGAL|PARTNER", "page": "inbox"}, "account": {
+      "signedOut": [
+        {"label": "Sign in", "page": "login", "icon": "KeyRound"},
+        {"label": "See how signing works", "page": "how-it-works", "icon": "PenLine"}
+      ],
+      "byRole": {
+        "ADMIN": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "Gauge"},
+          {"label": "Audit trail", "page": "audit-trail", "icon": "ScrollText"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "AUTHOR": [
+          {"label": "My contracts", "page": "contracts", "icon": "FileText"},
+          {"label": "Folders", "page": "folders", "icon": "FolderTree"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "LEGAL": [
+          {"label": "Review queue", "page": "legal-queue", "icon": "Scale"},
+          {"label": "Contracts", "page": "contracts", "icon": "FileText"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "SIGNER": [
+          {"label": "To sign", "page": "my-signatures", "icon": "Signature"},
+          {"label": "Profile", "page": "signing-settings", "icon": "IdCard"}
+        ],
+        "PARTNER": [
+          {"label": "To countersign", "page": "countersign", "icon": "PenTool"},
+          {"label": "Contracts", "page": "contracts", "icon": "FileText"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Contract Vault", "about": "Draft, sign and store contracts with a full audit trail.", "columns": [
+      {"title": "Contract Vault", "links": [
+        {"label": "How signing works", "page": "how-it-works"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {
+      "vault": [
+        {"label": "Work", "items": [
+          {"label": "Dashboard", "page": "dashboard", "icon": "Gauge", "roles": "ADMIN|AUTHOR|LEGAL|PARTNER"},
+          {"label": "Contracts", "page": "contracts", "icon": "FileText"},
+          {"label": "Legal queue", "page": "legal-queue", "icon": "Scale", "roles": "ADMIN|LEGAL", "badge": {"entity": "Contract", "states": ["IN_REVIEW"]}},
+          {"label": "To countersign", "page": "countersign", "icon": "PenTool", "roles": "ADMIN|PARTNER", "badge": {"entity": "Contract", "states": ["AWAITING_COUNTERSIGNATURE"]}},
+          {"label": "Folders", "page": "folders", "icon": "FolderTree", "roles": "ADMIN|AUTHOR|LEGAL"}
+        ]},
+        {"label": "People and notes", "items": [
+          {"label": "Signatories", "page": "signatories", "icon": "Users", "roles": "ADMIN|AUTHOR|PARTNER"},
+          {"label": "Comments", "page": "comments", "icon": "MessageSquareText"},
+          {"label": "Notifications", "page": "inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Oversight", "items": [
+          {"label": "Audit trail", "page": "audit-trail", "icon": "ScrollText", "roles": "ADMIN"},
+          {"label": "Weekly summary", "page": "reports", "icon": "ChartColumn", "roles": "ADMIN"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ]}
+      ],
+      "signing": [
+        {"label": "Signing", "items": [
+          {"label": "Signing desk", "page": "signing-home", "icon": "Gauge"},
+          {"label": "My signatures", "page": "my-signatures", "icon": "Signature"},
+          {"label": "Notifications", "page": "signing-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "signing-settings", "icon": "IdCard"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Folder": {"name": "Folder", "plural": "Folders", "icon": "Folder"}, "Contract": {"name": "Contract", "plural": "Contracts", "icon": "FileText"}, "AuditEvent": {"name": "Audit event", "plural": "Audit trail", "icon": "ScrollText"}, "Signatory": {"name": "Signatory", "plural": "Signatories", "icon": "Signature"}, "Comment": {"name": "Comment", "plural": "Comments", "icon": "MessageSquareText"}},
+      "states": {"contractFlow": {
+        "DRAFT": {"text": "Draft", "tone": "muted", "customerText": "Being prepared", "icon": "PencilLine"},
+        "IN_REVIEW": {"text": "In legal review", "tone": "info", "customerText": "Being prepared", "icon": "Scale"},
+        "OUT_FOR_SIGNATURE": {"text": "Out for signature", "tone": "warning", "customerText": "Waiting for your signature", "icon": "Send"},
+        "AWAITING_COUNTERSIGNATURE": {"text": "Awaiting countersignature", "tone": "primary", "customerText": "You signed; awaiting countersignature", "icon": "PenTool"},
+        "SIGNED": {"text": "Signed", "tone": "success", "customerText": "Fully signed", "icon": "BadgeCheck"},
+        "ARCHIVED": {"text": "Archived", "tone": "neutral", "customerText": "Filed", "icon": "Archive"},
+        "EXPIRED": {"text": "Expired", "tone": "danger", "customerText": "Expired", "icon": "Hourglass"},
+        "DECLINED": {"text": "Declined", "tone": "danger", "customerText": "Declined", "icon": "Ban"}
+      }},
+      "enums": {"Signatory.party": {
+        "CLIENT": {"text": "Client", "icon": "User"},
+        "PARTNER": {"text": "Partner", "icon": "Handshake"}
+      }},
+      "fields": {"Contract.counterpartyName": "Client name", "Contract.counterpartyEmail": "Client email", "Contract.value": "Contract value", "Contract.expiryDate": "Signing deadline", "Contract.assignedPartnerEmail": "Assigned partner"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Contract Vault", "layout": "wide", "view": [
+        {"el": "section", "class": "pt-6 pb-16 grid gap-10 md:grid-cols-[5fr_1fr] items-end", "children": [
+          {"el": "h1", "class": "@tightHeadline", "text": "Every contract we keep was drafted, checked by legal, signed by the client and countersigned by a partner, and it can show you who did each and when."},
+          {"el": "div", "class": "flex flex-col gap-6 md:items-end", "children": [
+            {"el": "use", "view": "signLineMark"},
+            {"el": "a", "to": "login", "class": "text-lg font-medium underline underline-offset-8 decoration-2 decoration-primary hover:text-primary whitespace-nowrap", "children": ["Sign in ", {"el": "icon", "icon": "ArrowRight"}]}
+          ]}
+        ]},
+        {"el": "section", "class": "border-t border-border pt-8 grid gap-12 md:grid-cols-[2fr_1fr] items-start", "children": [
+          {"el": "dl", "class": "font-mono text-sm", "children": [
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "text-muted-foreground", "text": "Approved"},
+              {"el": "dd", "text": "by legal, with the reviewer's name"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "text-muted-foreground", "text": "Viewed"},
+              {"el": "dd", "text": "the first time the client opens it"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "text-muted-foreground", "text": "Countersigned"},
+              {"el": "dd", "text": "by whichever partner actually signed"}
+            ]},
+            {"el": "div", "class": "@ruledRow", "children": [
+              {"el": "dt", "class": "text-muted-foreground", "text": "Expired"},
+              {"el": "dd", "text": "on its own, once the deadline passes"}
+            ]}
+          ]},
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "use", "view": "auditSeal"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Each step is written down with a name and a time, and no entry can be edited or deleted."}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-6", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Five stops, always in this order"},
+          {"el": "ol", "class": "border-t border-b border-border grid md:grid-cols-5 divide-y md:divide-y-0 md:divide-x divide-border", "children": [
+            {"el": "li", "class": "py-6 md:px-5 space-y-2", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "01 Drafted"},
+              {"el": "p", "class": "text-sm", "text": "An author writes it in a folder, with headings and numbered clauses."}
+            ]},
+            {"el": "li", "class": "py-6 md:px-5 space-y-2", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "02 Reviewed"},
+              {"el": "p", "class": "text-sm", "text": "Legal approves it for signature or sends it back with a note."}
+            ]},
+            {"el": "li", "class": "py-6 md:px-5 space-y-2", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "03 Signed"},
+              {"el": "p", "class": "text-sm", "text": "The client reads the PDF in the page and draws a signature, or declines."}
+            ]},
+            {"el": "li", "class": "py-6 md:px-5 space-y-2", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "04 Countersigned"},
+              {"el": "p", "class": "text-sm", "text": "The named partner signs last; another partner can cover."}
+            ]},
+            {"el": "li", "class": "py-6 md:px-5 space-y-2", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "05 Filed"},
+              {"el": "p", "class": "text-sm", "text": "Archived, and printable with every signature on it."}
+            ]}
+          ]},
+          {"el": "a", "to": "how-it-works", "class": "text-sm underline underline-offset-4", "text": "The whole route, step by step"}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-8 md:grid-cols-2", "children": [
+          {"el": "p", "class": "text-muted-foreground", "children": [
+            {"el": "strong", "class": "text-foreground", "text": "Sent a contract to sign? "},
+            "Sign in with the email address it was sent to. You only ever see contracts addressed to you."
+          ]},
+          {"el": "p", "class": "text-muted-foreground", "children": [
+            {"el": "strong", "class": "text-foreground", "text": "On the team? "},
+            "Authors, legal reviewers, partners and administrators work in the vault."
+          ]}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How signing works", "layout": "narrow", "view": [
+        {"el": "header", "class": "space-y-6 pb-10", "children": [
+          {"el": "use", "view": "signLineMark"},
+          {"el": "p", "class": "@monoLabel", "text": "For clients and partners"},
+          {"el": "h1", "class": "@tightHeadline", "text": "How signing works"},
+          {"el": "p", "class": "@leadSentence", "text": "A contract reaches you only after it has been written and checked. Here is what happened before, what you do, and what happens after."}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-4", "children": [
+          {"el": "h2", "class": "text-2xl font-semibold tracking-tight", "text": "Before it reaches you"},
+          {"el": "p", "text": "An author at the firm drafts the contract and names the partner who will countersign it. They submit it to legal, who either approve it for signature or send it back to the author with a note saying what to change. Once approved, the text is locked: nobody can alter it while it is out for signature."}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-4", "children": [
+          {"el": "h2", "class": "text-2xl font-semibold tracking-tight", "text": "When you sign"},
+          {"el": "p", "text": "You receive an email when the contract is ready. Sign in with that same email address and open it: the contract PDF is shown in the page so you can read every clause first."},
+          {"el": "p", "text": "To sign, draw your signature with a finger, pen or mouse. If something is wrong, decline instead and give your reason; the author is told straight away."},
+          {"el": "p", "class": "@quietNote", "text": "Watch the signing deadline. A contract not signed by then expires and has to be sent again."}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-4", "children": [
+          {"el": "h2", "class": "text-2xl font-semibold tracking-tight", "text": "Countersigning"},
+          {"el": "p", "text": "When every client signatory has signed, the assigned partner is emailed to countersign, drawing their signature the same way. If they are away, another partner may countersign in their place, and the trail records who actually did."}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-4", "children": [
+          {"el": "h2", "class": "text-2xl font-semibold tracking-tight", "text": "Filed, with its trail"},
+          {"el": "p", "text": "With the countersignature the contract is signed in full. It can then be printed with its signatures and later archived. Every step along the way, including the first time you opened it, is in an audit trail that cannot be edited or deleted."}
+        ]},
+        {"el": "section", "class": "@sectionRule space-y-6", "children": [
+          {"el": "h2", "class": "text-2xl font-semibold tracking-tight", "text": "Questions people ask"},
+          {"el": "accordion", "type": "single", "variant": "plain", "items": [
+            {"title": "Can I change the wording before I sign?", "children": [
+              {"el": "p", "text": "No. Decline with a note explaining what needs changing. The author can copy the declined contract into a new draft, which goes through legal again."}
+            ]},
+            {"title": "Will I see other people's contracts?", "children": [
+              {"el": "p", "text": "Never. You see only contracts sent to your own email address."}
+            ]},
+            {"title": "Does the firm know I have opened it?", "children": [
+              {"el": "p", "text": "Yes. Your first view is recorded in the trail, alongside your signature or decline."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "p", "class": "text-lg font-medium", "text": "Have a contract waiting for you?"},
+          {"el": "a", "to": "login", "class": "@growButton", "text": "Sign in to sign it"}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "w-full max-w-xl mx-auto px-6 py-16 space-y-10", "children": [
+          {"el": "a", "to": "home", "class": "@monoLabel hover:text-foreground", "text": "Contract Vault"},
+          {"el": "h1", "class": "@tightHeadline", "text": "Your name goes on the line here."},
+          {"el": "p", "class": "text-muted-foreground", "text": "Clients, use the email address the contract was sent to. Staff and partners, use your work address."},
+          {"el": "div", "class": "border-t border-border pt-8", "children": [
+            {"el": "form", "action": {"auth": "signIn"}, "class": "space-y-5", "children": [
+              {"el": "field", "name": "email", "label": "Email address"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@growButton w-full justify-center", "text": "Sign in", "pendingText": "Checking…"}
+            ]}
+          ]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+            "New to this? ",
+            {"el": "a", "to": "how-it-works", "class": "underline underline-offset-4", "text": "Read how signing works"}
+          ]}
+        ]}
+      ]},
+      {"id": "dashboard", "surface": "vault", "path": "/vault", "title": "Dashboard", "roles": "ADMIN|AUTHOR|LEGAL|PARTNER", "layout": "wide", "view": [
+        {"el": "use", "view": "signLineMark"},
+        {"el": "pageHeader", "eyebrow": "Today in the vault", "title": "Good to see you, {$user.firstName}"},
+        {"el": "div", "class": "text-title font-semibold tracking-tight leading-snug text-foreground max-w-4xl mt-6", "children": [
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["OUT_FOR_SIGNATURE"]}}},
+          " contracts are out with clients for signature, ",
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["AWAITING_COUNTERSIGNATURE"]}}},
+          " wait for a partner to countersign, and ",
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["IN_REVIEW"]}}},
+          " sit with legal for review."
+        ]},
+        {"el": "p", "class": "@quietNote mt-6", "text": "Contracts past their signing deadline move to Expired on their own; the author and an admin are reminded three days before."},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel mb-4", "text": "Deadlines in the next fortnight"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Contract", "filter": {"state": ["OUT_FOR_SIGNATURE", "AWAITING_COUNTERSIGNATURE"]}, "range": {"days": 14}, "sort": "expiryDate:asc", "limit": 10},
+            "as": "c",
+            "columns": [
+              {"label": "Contract", "value": "{$c.title} · {$c.counterpartyName}"},
+              {"label": "Deadline", "value": "{date:$c.expiryDate}", "align": "end"},
+              {"label": "Status", "status": "$c.state", "align": "end"}
+            ],
+            "to": {"page": "contract", "params": {"id": "$c.id"}},
+            "empty": "No signing deadline falls in the next fourteen days.",
+            "caption": "Deadlines in the next fortnight"
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-12 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-5", "children": [
+            {"el": "h2", "class": "@monoLabel mb-4", "text": "Where every contract stands"},
+            {"el": "chart", "type": "bars", "group": "state", "source": {"entity": "Contract", "limit": 100}, "field": "count", "title": "Contracts by status"}
+          ]},
+          {"el": "div", "class": "lg:col-span-7", "children": [
+            {"el": "h2", "class": "@monoLabel mb-4", "text": "Recent activity on the trail"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "AuditEvent", "sort": "occurredAt:desc", "limit": 8},
+              "as": "e",
+              "columns": [
+                {"label": "What", "value": "{$e.action} · {$e.contract}"},
+                {"label": "Who", "value": "{$e.actor}", "hide": "sm"},
+                {"label": "When", "value": "{relative:$e.occurredAt}", "align": "end"}
+              ],
+              "to": {"page": "contract", "params": {"id": "$e.contract.id"}},
+              "empty": "Nothing has happened on a contract yet. Start a draft and it will show here.",
+              "caption": "Recent audit activity"
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel mb-4", "text": "Mentions and reminders for you"},
+          {"el": "notificationCenter", "title": "Your notifications", "limit": 9}
+        ]}
+      ]},
+      {"id": "contracts", "surface": "vault", "path": "/vault/contracts", "title": "Contracts", "roles": "ADMIN|AUTHOR|LEGAL|PARTNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every contract in the vault, with its status and folder", "actions": [{"label": "New contract", "to": "contract-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "contracts"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search contracts", "placeholder": "Search contracts"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Contract", "sort": "expiryDate:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}", "hide": "sm"},
+              {"label": "Client name", "value": "{$r.counterpartyName}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "contract", "params": {"id": "$r.id"}},
+            "caption": "Contracts",
+            "empty": "No contracts yet. Authors can draft the first one with New contract."
+          }
+        ]}
+      ]},
+      {"id": "contract-new", "surface": "vault", "path": "/vault/contracts/new", "title": "New contract", "roles": "ADMIN|AUTHOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "contracts", "label": "Contracts"}, "lead": "Draft a contract for a client"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Draft a contract for a client"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Contract",
+              "mode": "create",
+              "fields": ["title", "folder", "counterpartyName", "counterpartyEmail", "assignedPartnerEmail", "value", "expiryDate", "body", "document", "attachments"],
+              "onSuccess": {"page": "contracts"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "contract", "surface": "vault", "path": "/vault/contracts/[id]", "title": "{$page.c.title}", "roles": "ADMIN|AUTHOR|LEGAL|PARTNER", "layout": "wide", "load": {"c": {"entity": "Contract", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "use", "view": "signLineMark"},
+        {"el": "pageHeader", "back": {"to": "contracts", "label": "All contracts"}, "eyebrow": "{$page.c.reference} · {$page.c.folder}", "title": "{$page.c.title}", "lead": "For {$page.c.counterpartyName}, countersigned by {$page.c.assignedPartnerEmail}", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.c.state", "size": "lg"}]}
+        ]},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-12 mt-8", "children": [
+          {"el": "div", "class": "lg:col-span-8 min-w-0", "children": [
+            {
+              "el": "p",
+              "class": "@quietNote mb-6",
+              "when": {"all": [{"$page.c.state": "DRAFT"}, {"$page.c.sendBackNote": {"isNull": false}}]},
+              "text": "Sent back by legal: {$page.c.sendBackNote}"
+            },
+            {"el": "p", "class": "@quietNote mb-6", "when": {"$page.c.state": "DECLINED"}, "text": "The client declined this contract: {$page.c.declineReason}"},
+            {"el": "p", "class": "@quietNote mb-6", "when": {"$page.c.copiedFrom": {"isNull": false}}, "children": [
+              "Copied from a declined contract. ",
+              {"el": "a", "class": "underline", "to": {"page": "contract", "params": {"id": "$page.c.copiedFrom"}}, "text": "Open the original"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@monoLabel mb-4", "text": "Contract text"},
+              {"el": "richText", "when": {"$page.c.state": "DRAFT"}, "record": "$page.c", "field": "body", "variant": "document", "placeholder": "Start with a heading, then number each clause…"},
+              {"el": "richText", "when": {"not": {"$page.c.state": "DRAFT"}}, "record": "$page.c", "field": "body", "readOnly": true, "variant": "document"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-3", "when": {"not": {"$page.c.state": "DRAFT"}}, "text": "The text is locked once the contract leaves draft. Legal can send it back to make it editable again."}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@monoLabel mb-4", "text": "Attached files"},
+              {"el": "fileInput", "record": "$page.c", "field": "attachments", "variant": "gallery"}
+            ]},
+            {"el": "section", "class": "@sectionRule", "when": {"$page.c.state": ["SIGNED", "ARCHIVED"]}, "children": [
+              {"el": "h2", "class": "@monoLabel mb-4", "text": "Print-ready copy"},
+              {"el": "document", "variant": "letter", "title": "{$page.c.reference} · {$page.c.title}", "children": [
+                {"el": "p", "class": "text-sm", "text": "Between Contract Vault and {$page.c.counterpartyName}. Fully signed {datetime:$page.c.signedAt}."},
+                {"el": "prose", "record": "$page.c", "field": "body", "variant": "article"},
+                {"el": "h3", "class": "font-semibold mt-8 mb-2", "text": "Signatures"},
+                {"el": "each", "source": "$page.c.signatories", "as": "s", "tag": "div", "class": "grid gap-6 sm:grid-cols-2", "children": [
+                  {"el": "div", "children": [
+                    {"el": "signaturePad", "record": "$s", "field": "signature", "readOnly": true, "label": "{$s.name} · {$s.party}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "Signed {datetime:$s.signedAt}"}
+                  ]}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@monoLabel mb-4", "text": "Every step"},
+              {"el": "activityLog", "record": "$page.c", "comments": false, "title": "Who did what, and when"}
+            ]},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@monoLabel mb-4", "text": "Discussion — type @ to mention a colleague"},
+              {
+                "el": "each",
+                "source": {"entity": "Comment", "filter": {"where": {"contract": "$page.c"}}, "sort": "postedAt:desc", "limit": 50},
+                "as": "m",
+                "tag": "div",
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$m.author}"},
+                      {"el": "p", "text": "{$m.body}"}
+                    ]},
+                    {"el": "p", "class": "text-sm text-right text-muted-foreground", "text": "{datetime:$m.postedAt}"}
+                  ]}
+                ],
+                "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "No comments yet."}]
+              },
+              {"el": "form", "create": "Comment", "initial": {"contract": "$page.c"}, "fields": ["contract", "author", "body"], "submit": "Post comment"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-10", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@monoLabel mb-2", "text": "Next step"},
+              {"el": "block", "block": {
+                "type": "workflowActions",
+                "record": "c",
+                "workflow": "contractFlow",
+                "procedures": ["copyToDraft"]
+              }},
+              {"el": "div", "class": "mt-4", "when": {"$page.c.state": "DRAFT"}, "roles": "ADMIN|AUTHOR|LEGAL", "children": [
+                {"el": "a", "class": "@outlineButton", "to": {"page": "contract-edit", "params": {"id": "$page.c.id"}}, "text": "Edit details"}
+              ]}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6", "children": [
+              {"el": "p", "class": "@monoLabel mb-3", "text": "Key facts"},
+              {"el": "facts", "record": "$page.c", "fields": [
+                "reference",
+                "folder",
+                "counterpartyName",
+                "counterpartyEmail",
+                "assignedPartnerEmail",
+                "value",
+                "expiryDate",
+                "signedAt"
+              ]}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6", "children": [
+              {"el": "p", "class": "@monoLabel mb-3", "text": "Signatories"},
+              {
+                "el": "each",
+                "source": "$page.c.signatories",
+                "as": "s",
+                "tag": "div",
+                "children": [
+                  {"el": "div", "class": "@ruledRow", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$s.name}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$s.party} · {$s.email}"}
+                    ]},
+                    {"el": "p", "class": "text-sm text-right", "when": {"$s.signedAt": {"isNull": false}}, "text": "Signed {date:$s.signedAt}"},
+                    {"el": "p", "class": "text-sm text-right text-muted-foreground", "when": {"$s.signedAt": {"isNull": true}}, "text": "Still to sign"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Signatories are added when legal approves the contract and sends it out."}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "contract-edit", "surface": "vault", "path": "/vault/contracts/[id]/edit", "title": "Edit contract", "roles": "ADMIN|AUTHOR|LEGAL", "layout": "wide", "load": {"r": {"entity": "Contract", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "contracts", "label": "Contracts"}, "lead": "Change the draft before it goes out; text is locked once out for signature"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Change the draft before it goes out; text is locked once out for signature"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Contract",
+              "mode": "edit",
+              "record": "r",
+              "fields": ["title", "folder", "counterpartyName", "counterpartyEmail", "assignedPartnerEmail", "value", "expiryDate", "body", "document", "attachments"],
+              "onSuccess": {"page": "contracts"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "folders", "surface": "vault", "path": "/vault/folders", "title": "Folders", "roles": "ADMIN|AUTHOR|LEGAL", "layout": "wide", "query": {"folder": "string"}, "load": {"f": {"entity": "Folder", "by": {"id": "$query.folder"}}}, "view": [
+        {"el": "use", "view": "signLineMark"},
+        {"el": "pageHeader", "eyebrow": "Filing", "title": "Folders", "lead": "Open a folder in the tree to see the contracts filed in it.", "children": [
+          {"el": "a", "roles": "ADMIN|AUTHOR", "class": "@growButton", "to": "folder-new", "text": "New folder"}
+        ]},
+        {"el": "splitView", "variant": "panes", "param": "folder", "record": "$page.f", "size": 32, "empty": "Choose a folder on the left to see its contracts.", "children": [
+          {"el": "tree", "variant": "outline", "source": {"entity": "Folder", "sort": "name:asc"}, "parent": "parentFolder", "as": "p", "title": "{$p.name}", "text": "{$p.description}", "to": {"page": "folders", "query": {"folder": "$p.id"}}, "expanded": 1, "search": true},
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold", "text": "{$page.f.name}"},
+              {"el": "a", "class": "text-sm underline", "to": {"page": "folder", "params": {"id": "$page.f.id"}}, "text": "Folder details"}
+            ]},
+            {"el": "p", "class": "text-muted-foreground", "when": {"$page.f.description": {"isNull": false}}, "text": "{$page.f.description}"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Contract", "filter": {"where": {"folder": "$page.f"}}, "sort": "expiryDate:asc"},
+              "as": "c",
+              "columns": [
+                {"label": "Contract", "value": "{$c.title}"},
+                {"label": "Client", "value": "{$c.counterpartyName}", "hide": "sm"},
+                {"label": "Deadline", "value": "{date:$c.expiryDate}", "hide": "md"},
+                {"label": "Status", "status": "$c.state"}
+              ],
+              "to": {"page": "contract", "params": {"id": "$c.id"}},
+              "empty": "Nothing is filed here yet. Start a new contract and choose this folder.",
+              "caption": "Contracts in this folder"
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "folder", "surface": "vault", "path": "/vault/folders/[id]", "title": "Folder", "roles": "ADMIN|AUTHOR|LEGAL|PARTNER", "layout": "wide", "load": {"r": {"entity": "Folder", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "folders", "label": "Folders"}, "title": "{$page.r.name}", "lead": "One folder and what it holds"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "folder-new", "surface": "vault", "path": "/vault/folders/new", "title": "New folder", "roles": "ADMIN|AUTHOR", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "folders", "label": "Folders"}, "lead": "Add a folder, optionally inside another"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a folder, optionally inside another"},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Folder",
+              "mode": "create",
+              "fields": ["name", "parentFolder", "description"],
+              "onSuccess": {"page": "folders"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "legal-queue", "surface": "vault", "path": "/vault/legal-queue", "title": "Legal queue", "roles": "ADMIN|LEGAL", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Contracts waiting for legal approval", "actions": [{"label": "New contract", "to": "contract-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "legal-queue"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search contracts", "placeholder": "Search contracts"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Contract", "sort": "expiryDate:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}", "hide": "sm"},
+              {"label": "Client name", "value": "{$r.counterpartyName}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "contract", "params": {"id": "$r.id"}},
+            "caption": "Legal queue",
+            "empty": "Nothing waiting for review. Contracts appear here when authors submit them."
+          }
+        ]}
+      ]},
+      {"id": "countersign", "surface": "vault", "path": "/vault/countersign", "title": "To countersign", "roles": "PARTNER|ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Contracts the client has signed that wait for a partner", "actions": [{"label": "New contract", "to": "contract-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "countersign"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search contracts", "placeholder": "Search contracts"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Contract", "sort": "expiryDate:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Title", "value": "{$r.title}"},
+              {"label": "Folder", "value": "{$r.folder}", "hide": "sm"},
+              {"label": "Client name", "value": "{$r.counterpartyName}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "contract", "params": {"id": "$r.id"}},
+            "caption": "To countersign",
+            "empty": "No contracts are waiting for countersignature."
+          }
+        ]}
+      ]},
+      {"id": "countersign-contract", "surface": "vault", "path": "/vault/countersign/[id]", "title": "Countersign {$page.c.title}", "roles": "PARTNER", "layout": "wide", "load": {"c": {"entity": "Contract", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "use", "view": "signLineMark"},
+        {"el": "pageHeader", "back": {"to": "countersign", "label": "To countersign"}, "eyebrow": "Contract {$page.c.reference}", "title": "{$page.c.title}", "lead": "With {$page.c.counterpartyName}. Assigned to {$page.c.assignedPartnerEmail}; any partner may countersign in their place."},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-12 mt-8", "children": [
+          {"el": "div", "class": "lg:col-span-8", "children": [
+            {"el": "h2", "class": "@monoLabel mb-4", "text": "Contract text"},
+            {"el": "prose", "record": "$page.c", "field": "body", "variant": "article"},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@monoLabel mb-4", "text": "Client's signature"},
+              {
+                "el": "each",
+                "source": {"entity": "Signatory", "filter": {"where": {"contract": "$page.c", "party": "CLIENT"}}, "limit": 10},
+                "as": "s",
+                "tag": "div",
+                "class": "grid gap-8 sm:grid-cols-2",
+                "empty": [
+                  {"el": "p", "class": "@quietNote", "text": "No client signature is on this contract yet. It can be countersigned once the client has signed."}
+                ],
+                "children": [
+                  {"el": "div", "children": [
+                    {"el": "signaturePad", "record": "$s", "field": "signature", "readOnly": true, "label": "{$s.name}"},
+                    {"el": "p", "class": "@monoLabel mt-2", "text": "Signed {datetime:$s.signedAt}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 flex flex-col gap-8", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@monoLabel mb-2", "text": "Status"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.c.state", "size": "lg"}]}
+            ]},
+            {"el": "div", "when": {"$page.c.state": "AWAITING_COUNTERSIGNATURE"}, "class": "flex flex-col gap-4", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "Your countersignature"},
+              {
+                "el": "each",
+                "source": {"entity": "Signatory", "filter": {"where": {"contract": "$page.c", "party": "PARTNER"}}, "limit": 1},
+                "as": "p",
+                "empty": [
+                  {"el": "p", "class": "@quietNote", "text": "The partner signature line has not been created yet. Ask an admin to check the contract."}
+                ],
+                "children": [
+                  {"el": "signaturePad", "record": "$p", "field": "signature", "save": "button", "label": "Draw your signature", "hint": "Use a finger, pen or mouse. Save it, then countersign."}
+                ]
+              },
+              {"el": "button", "class": "@growButton justify-center", "action": {"transition": "contractFlow.countersign", "record": "$page.c"}, "text": "Countersign contract", "pendingText": "Countersigning…", "onDone": {
+                "to": "countersign",
+                "toast": "Countersigned. The contract is now fully signed."
+              }},
+              {"el": "p", "class": "@quietNote", "text": "Countersigning marks the contract Signed and records your name on the audit trail."}
+            ]},
+            {"el": "facts", "record": "$page.c", "fields": ["counterpartyName", "counterpartyEmail", "value", "expiryDate", "folder"]},
+            {"el": "a", "class": "@outlineButton", "to": {"page": "contract", "params": {"id": "$page.c.id"}}, "text": "Open the full contract record"}
+          ]}
+        ]}
+      ]},
+      {"id": "audit-trail", "surface": "vault", "path": "/vault/audit", "title": "Audit trail", "roles": "ADMIN", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every step on every contract: who did what and when"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "audit-trail"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search audit trail", "placeholder": "Search audit trail"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "AuditEvent", "sort": "occurredAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Occurred at", "value": "{date:$r.occurredAt}"},
+              {"label": "Contract", "value": "{$r.contract}"},
+              {"label": "Action", "value": "{$r.action}", "hide": "sm"},
+              {"label": "Actor", "value": "{$r.actor}", "hide": "sm"},
+              {"label": "Note", "value": "{$r.note}", "hide": "sm"}
+            ],
+            "to": {"page": "audit-event", "params": {"id": "$r.id"}},
+            "caption": "Audit trail",
+            "empty": "No events yet. Every move on a contract is recorded here."
+          }
+        ]}
+      ]},
+      {"id": "audit-event", "surface": "vault", "path": "/vault/audit/[id]", "title": "Audit event", "roles": "ADMIN", "layout": "wide", "load": {"r": {"entity": "AuditEvent", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "audit-trail", "label": "Audit trail"}, "title": "{$page.r.action}", "lead": "One recorded step"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "signatories", "surface": "vault", "path": "/vault/signatories", "title": "Signatories", "roles": "ADMIN|AUTHOR|PARTNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Who has signed each contract and who is still to sign"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "signatories"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search signatories", "placeholder": "Search signatories"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Signatory", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Contract", "value": "{$r.contract}"},
+              {"label": "Name", "value": "{$r.name}"},
+              {"label": "Email", "value": "{$r.email}", "hide": "sm"},
+              {"label": "Party", "value": "{$r.party}", "hide": "sm"},
+              {"label": "Signed at", "value": "{date:$r.signedAt}", "hide": "sm"}
+            ],
+            "to": {"page": "signatory", "params": {"id": "$r.id"}},
+            "caption": "Signatories",
+            "empty": "No signatories yet. They are added to a contract when it is drafted."
+          }
+        ]}
+      ]},
+      {"id": "signatory", "surface": "vault", "path": "/vault/signatories/[id]", "title": "Signatory", "roles": "ADMIN|AUTHOR|PARTNER", "layout": "wide", "load": {"r": {"entity": "Signatory", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "signatories", "label": "Signatories"}, "title": "{$page.r.name}", "lead": "One person who must sign"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "comments", "surface": "vault", "path": "/vault/comments", "title": "Comments", "roles": "ADMIN|AUTHOR|LEGAL|PARTNER", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Comments and @mentions across contracts"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "comments"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search comments", "placeholder": "Search comments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Comment", "sort": "postedAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Posted at", "value": "{date:$r.postedAt}"},
+              {"label": "Contract", "value": "{$r.contract}"},
+              {"label": "Author", "value": "{$r.author}", "hide": "sm"},
+              {"label": "Body", "value": "{$r.body}", "hide": "sm"},
+              {"label": "Mentioned", "value": "{$r.mentioned}", "hide": "sm"}
+            ],
+            "to": {"page": "comment", "params": {"id": "$r.id"}},
+            "caption": "Comments",
+            "empty": "No comments yet. Comment on a contract and @mention a colleague."
+          }
+        ]}
+      ]},
+      {"id": "comment", "surface": "vault", "path": "/vault/comments/[id]", "title": "Comment", "roles": "ADMIN|AUTHOR|LEGAL|PARTNER", "layout": "wide", "load": {"r": {"entity": "Comment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "comments", "label": "Comments"}, "title": "{$page.r.author}", "lead": "One comment"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "reports", "surface": "vault", "path": "/vault/reports", "title": "Weekly summary", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "use", "view": "signLineMark"},
+        {"el": "pageHeader", "eyebrow": "Oversight", "title": "Weekly summary"},
+        {"el": "p", "class": "@leadSentence text-title leading-snug max-w-4xl", "children": [
+          "Right now ",
+          {"el": "stat", "class": "@signalMark font-semibold", "source": {"entity": "Contract", "filter": {"state": ["OUT_FOR_SIGNATURE"]}}},
+          " contracts are out with clients, ",
+          {"el": "stat", "class": "@signalMark font-semibold", "source": {"entity": "Contract", "filter": {"state": ["AWAITING_COUNTERSIGNATURE"]}}},
+          " wait for a partner, and ",
+          {"el": "stat", "class": "@signalMark font-semibold", "source": {"entity": "Contract", "filter": {"state": ["SIGNED", "ARCHIVED"]}}},
+          " are fully signed."
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "@monoLabel mb-4", "text": "Lost along the way"},
+          {"el": "figures", "variant": "lead", "items": [
+            {"label": "Declined by clients", "entity": "Contract", "state": ["DECLINED"], "to": "contracts"},
+            {"label": "Expired unsigned", "entity": "Contract", "state": ["EXPIRED"], "to": "contracts"},
+            {"label": "Still in legal review", "entity": "Contract", "state": ["IN_REVIEW"], "to": "legal-queue"}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-12 lg:grid-cols-[2fr_3fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold mb-4", "text": "Contracts by status"},
+            {"el": "chart", "type": "donut", "source": {"entity": "Contract", "limit": 100}, "group": "state", "field": "count", "title": "Contracts by status"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title font-semibold mb-4", "text": "Fully signed, week by week"},
+            {
+              "el": "chart",
+              "mark": "column",
+              "source": {"entity": "Contract", "filter": {"state": ["SIGNED", "ARCHIVED"]}, "limit": 100},
+              "field": "count",
+              "date": "signedAt",
+              "by": "week",
+              "periods": 12,
+              "title": "Contracts fully signed per week",
+              "compare": true
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-semibold mb-4", "text": "Declines, week by week"},
+          {"el": "chart", "mark": "line", "source": {"entity": "Contract", "filter": {"state": ["DECLINED"]}, "limit": 100}, "field": "count", "date": "declinedAt", "by": "week", "periods": 12, "title": "Contracts declined per week"}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "vault", "path": "/vault/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "vault", "path": "/vault/settings", "title": "Profile and settings", "layout": "wide", "view": [
+        {"el": "use", "view": "signLineMark"},
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Profile and settings", "lead": "Your name and email appear on every audit event and signature you make."},
+        {"el": "block", "block": {"type": "notifications", "limit": 10}}
+      ]},
+      {"id": "signing-home", "surface": "signing", "path": "/signing", "title": "Your signing desk", "roles": "SIGNER", "layout": "wide", "view": [
+        {"el": "use", "view": "signLineMark"},
+        {"el": "p", "class": "@monoLabel mt-6", "text": "Signing desk"},
+        {"el": "div", "class": "@tightHeadline mt-3 max-w-5xl", "children": [
+          "Hello {$user.firstName}. ",
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["OUT_FOR_SIGNATURE"]}}},
+          " waiting for your signature, ",
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["AWAITING_COUNTERSIGNATURE"]}}},
+          " with our partner to countersign, and ",
+          {"el": "stat", "source": {"entity": "Contract", "filter": {"state": ["SIGNED", "ARCHIVED"]}}},
+          " fully signed."
+        ]},
+        {"el": "p", "class": "@leadSentence mt-6 text-muted-foreground", "text": "Open a contract to read it in full before you draw your signature. You can also decline it with a reason."},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel mb-4", "text": "Waiting for your signature"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Contract", "filter": {"state": ["OUT_FOR_SIGNATURE"]}, "sort": "expiryDate:asc", "limit": 20},
+            "as": "c",
+            "columns": [
+              {"label": "Contract", "value": "{$c.title}"},
+              {"label": "Reference", "value": "{$c.reference}", "hide": "sm"},
+              {"label": "Sign by", "value": "{date:$c.expiryDate}"},
+              {"label": "Status", "status": "$c.state"}
+            ],
+            "to": {"page": "sign-contract", "params": {"id": "$c.id"}},
+            "empty": "Nothing is waiting for you. When a contract is sent to your email, it appears here to read and sign.",
+            "caption": "Waiting for your signature"
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel mb-4", "text": "Deadlines in the next fortnight"},
+          {
+            "el": "each",
+            "source": {"entity": "Contract", "filter": {"state": ["OUT_FOR_SIGNATURE"]}, "range": {"days": 14}, "sort": "expiryDate:asc", "limit": 10},
+            "as": "d",
+            "tag": "ul",
+            "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "a", "class": "font-medium hover:underline", "to": {"page": "sign-contract", "params": {"id": "$d.id"}}, "text": "{$d.title}"},
+                {"el": "span", "class": "text-sm text-muted-foreground tabular-nums", "text": "Sign by {date:$d.expiryDate}"}
+              ]}
+            ],
+            "empty": [{"el": "p", "class": "@quietNote", "text": "No signing deadline falls in the next two weeks."}]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@monoLabel mb-4", "text": "Signed by you"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Contract", "filter": {"state": ["AWAITING_COUNTERSIGNATURE", "SIGNED", "ARCHIVED"]}, "sort": "expiryDate:desc", "limit": 20},
+            "as": "s",
+            "columns": [
+              {"label": "Contract", "value": "{$s.title}"},
+              {"label": "Reference", "value": "{$s.reference}", "hide": "sm"},
+              {"label": "Status", "status": "$s.state"}
+            ],
+            "to": {"page": "signed-contract", "params": {"id": "$s.id"}},
+            "empty": "You haven't signed anything yet. Signed contracts are kept here for you to read again.",
+            "caption": "Signed by you"
+          }
+        ]}
+      ]},
+      {"id": "my-signatures", "surface": "signing", "path": "/signing/contracts", "title": "My signatures", "roles": "SIGNER", "layout": "wide", "view": [
+        {"el": "use", "view": "signLineMark"},
+        {"el": "pageHeader", "eyebrow": "Signing", "title": "My signatures", "lead": "Contracts sent to your email address. Open one to read it and sign."},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "waiting", "label": "Waiting for you", "count": {"entity": "Contract", "filter": {"state": ["OUT_FOR_SIGNATURE"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Contract", "filter": {"state": ["OUT_FOR_SIGNATURE"]}, "sort": "expiryDate:asc"},
+              "as": "c",
+              "columns": [
+                {"label": "Contract", "value": "{$c.title}"},
+                {"label": "Reference", "value": "{$c.reference}", "hide": "sm"},
+                {"label": "Sign by", "value": "{date:$c.expiryDate}"},
+                {"label": "Status", "status": "$c.state"}
+              ],
+              "to": {"page": "sign-contract", "params": {"id": "$c.id"}},
+              "empty": "Nothing is waiting for your signature. When a contract is sent to you, it will appear here and by email."
+            }
+          ]},
+          {"id": "done", "label": "Signed and closed", "children": [
+            {
+              "el": "dataTable",
+              "source": {
+                "entity": "Contract",
+                "filter": {"state": ["AWAITING_COUNTERSIGNATURE", "SIGNED", "ARCHIVED", "DECLINED", "EXPIRED"]},
+                "sort": "expiryDate:desc"
+              },
+              "as": "c",
+              "columns": [
+                {"label": "Contract", "value": "{$c.title}"},
+                {"label": "Reference", "value": "{$c.reference}", "hide": "sm"},
+                {"label": "Fully signed", "value": "{date:$c.signedAt}", "hide": "sm"},
+                {"label": "Status", "status": "$c.state"}
+              ],
+              "to": {"page": "signed-contract", "params": {"id": "$c.id"}},
+              "empty": "You haven't signed anything yet. Contracts you sign stay here for your records."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "sign-contract", "surface": "signing", "path": "/signing/contracts/[id]/sign", "title": "Review and sign {$page.c.title}", "roles": "SIGNER", "layout": "wide", "load": {"c": {"entity": "Contract", "by": {"id": "$param.id"}, "live": 10}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-signatures", "label": "My signatures"}, "eyebrow": "Reference {$page.c.reference}", "title": "{$page.c.title}", "lead": "From Contract Vault for {$page.c.counterpartyName}"},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] mt-8", "children": [
+          {"el": "div", "class": "space-y-8 min-w-0", "children": [
+            {"el": "pdfViewer", "record": "$page.c", "field": "document", "label": "Contract to read", "height": "80vh"},
+            {"el": "p", "class": "@quietNote", "text": "Read every page before you sign. If the PDF doesn't open, use the download button to read it on your device."}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "Status"},
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.c.state", "audience": "customer", "size": "lg"}
+              ]}
+            ]},
+            {"el": "facts", "variant": "list", "items": [
+              {"label": "Sign by", "value": "{date:$page.c.expiryDate}", "icon": "CalendarClock"},
+              {"label": "Sent to", "value": "{$page.c.counterpartyEmail}", "icon": "Mail"},
+              {"label": "Contract value", "value": "{money:$page.c.value}", "icon": "Banknote"}
+            ]},
+            {"el": "div", "class": "space-y-4 border-t border-border pt-6", "when": {"$page.c.state": "OUT_FOR_SIGNATURE"}, "children": [
+              {"el": "use", "view": "signLineMark"},
+              {"el": "h2", "class": "@figureLine", "text": "Your signature"},
+              {
+                "el": "each",
+                "source": {"entity": "Signatory", "filter": {"where": {"contract": "$page.c.id", "party": "CLIENT"}}, "limit": 5},
+                "as": "s",
+                "children": [
+                  {"el": "signaturePad", "record": "$s", "field": "signature", "variant": "line", "save": "button", "label": "Sign as {$s.name}", "hint": "Draw with your finger, a pen or the mouse, then save."}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@quietNote", "text": "Your signature line isn't ready yet. Open this page again from the link in your email."}
+                ]
+              },
+              {"el": "button", "class": "@growButton w-full justify-center", "action": {"transition": "contractFlow.clientsSigned", "record": "$page.c"}, "text": "Sign the contract", "pendingText": "Signing…", "onDone": {"to": {"page": "signed-contract", "params": {"id": "$page.c.id"}}}},
+              {"el": "button", "class": "@outlineButton w-full justify-center", "action": {"transition": "contractFlow.decline", "record": "$page.c"}, "text": "Decline with a reason", "pendingText": "Declining…"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Once you sign, our countersigning partner is told and signs last. Declining sends your reason to the author."}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6", "when": {"$page.c.state": {"ne": "OUT_FOR_SIGNATURE"}}, "children": [
+              {"el": "p", "class": "@quietNote", "text": "This contract isn't waiting for your signature any more."},
+              {"el": "a", "class": "@outlineButton mt-4", "to": {"page": "signed-contract", "params": {"id": "$page.c.id"}}, "text": "See the contract"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "signed-contract", "surface": "signing", "path": "/signing/contracts/[id]", "title": "{$page.c.title}", "roles": "SIGNER", "layout": "wide", "load": {"c": {"entity": "Contract", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-signatures", "label": "My signatures"}, "eyebrow": "Reference {$page.c.reference}", "title": "{$page.c.title}", "lead": "Prepared for {$page.c.counterpartyName}"},
+        {"el": "div", "class": "grid gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] mt-8", "children": [
+          {"el": "div", "class": "space-y-10 min-w-0", "children": [
+            {"el": "pdfViewer", "record": "$page.c", "field": "document", "label": "The contract", "height": "70vh"},
+            {"el": "section", "class": "@sectionRule", "children": [
+              {"el": "h2", "class": "@monoLabel mb-4", "text": "Who has signed"},
+              {
+                "el": "each",
+                "source": {"entity": "Signatory", "filter": {"where": {"contract": "$page.c.id"}}, "limit": 20},
+                "as": "s",
+                "tag": "ul",
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "div", "class": "min-w-0", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$s.name}"},
+                      {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$s.party}"}
+                    ]},
+                    {"el": "div", "class": "text-sm text-right tabular-nums", "children": [
+                      {"el": "span", "when": {"$s.signedAt": {"isNull": false}}, "text": "Signed {datetime:$s.signedAt}"},
+                      {"el": "span", "class": "text-muted-foreground", "when": {"$s.signedAt": {"isNull": true}}, "text": "Still to sign"}
+                    ]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "@quietNote", "text": "No signatories are listed yet. They appear once the contract goes out for signature."}
+                ]
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-8", "children": [
+            {"el": "use", "view": "auditSeal"},
+            {"el": "div", "class": "space-y-2", "children": [
+              {"el": "p", "class": "@monoLabel", "text": "Status"},
+              {"el": "div", "children": [
+                {"el": "status", "value": "$page.c.state", "audience": "customer", "size": "lg"}
+              ]}
+            ]},
+            {"el": "facts", "variant": "list", "items": [
+              {"label": "Sign by", "value": "{date:$page.c.expiryDate}", "icon": "CalendarClock"},
+              {"label": "Fully signed", "value": "{datetime:$page.c.signedAt}", "icon": "BadgeCheck"},
+              {"label": "Contract value", "value": "{money:$page.c.value}", "icon": "Banknote"}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6", "when": {"$page.c.state": "OUT_FOR_SIGNATURE"}, "children": [
+              {"el": "p", "class": "text-sm text-muted-foreground mb-4", "text": "This contract is waiting for your signature."},
+              {"el": "a", "class": "@growButton", "to": {"page": "sign-contract", "params": {"id": "$page.c.id"}}, "text": "Review and sign"}
+            ]},
+            {"el": "div", "class": "border-t border-border pt-6", "when": {"$page.c.state": "DECLINED"}, "children": [
+              {"el": "p", "class": "@monoLabel mb-2", "text": "Your reason for declining"},
+              {"el": "p", "class": "@quietNote", "text": "{$page.c.declineReason}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "signing-inbox", "surface": "signing", "path": "/signing/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "signing-settings", "surface": "signing", "path": "/signing/settings", "title": "Profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Profile", "lead": "Your name, the email contracts are sent to, and your password."},
+        {"el": "dl", "class": "@folioPanel", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@monoLabel", "text": "Name"},
+            {"el": "dd", "text": "{$user.fullName}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@monoLabel", "text": "Email"},
+            {"el": "dd", "text": "{$user.email}"}
+          ]}
+        ]},
+        {"el": "button", "class": "@outlineButton", "action": "signOut", "text": "Sign out"}
+      ]}
+    ],
+    "views": {
+      "signLineMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 10, "y1": 70, "x2": 86, "y2": 70, "stroke": "foreground", "strokeWidth": 3},
+          {"kind": "line", "x1": 22, "y1": 44, "x2": 38, "y2": 60, "stroke": "primary", "strokeWidth": 5, "round": true},
+          {"kind": "line", "x1": 38, "y1": 44, "x2": 22, "y2": 60, "stroke": "primary", "strokeWidth": 5, "round": true},
+          {"kind": "path", "d": "M46 56 C54 40 60 66 68 50 S80 54 86 46", "fill": "none", "stroke": "mark", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "auditSeal": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 34, "fill": "none", "stroke": "border", "strokeWidth": 2},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 26, "fill": "none", "stroke": "border", "strokeWidth": 2, "strokeDasharray": "3 4"},
+          {"kind": "polyline", "points": "36,49 45,58 61,38", "fill": "none", "stroke": "mark", "strokeWidth": 5, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-6 py-24 space-y-6", "children": [
+        {"el": "use", "view": "signLineMark"},
+        {"el": "p", "class": "@monoLabel", "text": "Not on file"},
+        {"el": "h1", "class": "@tightHeadline", "text": "There is no page at this address."},
+        {"el": "p", "class": "@leadSentence", "text": "The link may be old or mistyped. Contracts you were sent open from your email, or after you sign in."},
+        {"el": "div", "class": "flex gap-3", "children": [
+          {"el": "a", "to": "home", "class": "@growButton", "text": "Back to the front page"},
+          {"el": "a", "to": "login", "class": "@outlineButton", "text": "Sign in"}
+        ]}
+      ]}
+    ]
+  }
+}

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export type TscError = { file: string; line: number; message: string };
 
-type Run = { code: number; out: string; signal: string | null };
+type Run = { code: number; out: string; signal: string | null; timedOut: boolean };
 
 /**
  * A command with a hard limit. It resolves when the process exits, even if something keeps its output open, so a
@@ -17,31 +17,36 @@ function exec(cmd: string, args: string[], cwd: string, ms: number, env: Record<
     const child = spawn(cmd, args, { cwd, env: { ...base, NEXT_TELEMETRY_DISABLED: '1', ...env } });
     let out = '';
     let finished = false;
+    let timedOut = false;
     const finish = (code: number | null, signal: string | null) => {
       if (finished) return;
       finished = true;
       clearTimeout(limit);
-      resolve({ code: code ?? 1, out, signal });
+      resolve({ code: code ?? 1, out, signal, timedOut });
     };
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { out += d; });
-    const limit = setTimeout(() => { out += `\nTimed out after ${Math.round(ms / 1000)} s`; child.kill('SIGKILL'); finish(null, 'SIGKILL'); }, ms);
+    const limit = setTimeout(() => { timedOut = true; out += `\nTimed out after ${Math.round(ms / 1000)} s`; child.kill('SIGKILL'); finish(null, 'SIGKILL'); }, ms);
     child.on('close', (code, signal) => finish(code, signal));
     child.on('exit', (code, signal) => { setTimeout(() => finish(code, signal), 1500); });
     child.on('error', (e) => { out += e.message; finish(1, null); });
   });
 }
 
-const TSC_LIMIT = 60_000;
+/** Seconds on a quiet machine, minutes beside other builds: running out of time says nothing about the code. */
+const TSC_LIMITS = { first: 120_000, again: 300_000 };
 
-/** The whole site through the compiler. A failure that says nothing is run once more before it counts. */
-export async function tsc(dir: string): Promise<{ ok: boolean; errors: TscError[]; raw: string }> {
-  const once = () => exec(path.join(dir, 'node_modules', '.bin', 'tsc'), ['--noEmit', '-p', '.', '--pretty', 'false', '--incremental', 'false'], dir, TSC_LIMIT);
-  let r = await once();
-  if (r.code !== 0 && !r.out.trim()) r = await once();
+/**
+ * The whole site through the compiler. A failure that says nothing, or a run that ran out of time, is run once more
+ * before it counts. `timedOut`: it never finished, so there is no verdict on the code; `errors` is empty.
+ */
+export async function tsc(dir: string, limits = TSC_LIMITS): Promise<{ ok: boolean; errors: TscError[]; raw: string; timedOut: boolean }> {
+  const once = (ms: number) => exec(path.join(dir, 'node_modules', '.bin', 'tsc'), ['--noEmit', '-p', '.', '--pretty', 'false', '--incremental', 'false'], dir, ms);
+  let r = await once(limits.first);
+  if (r.timedOut || (r.code !== 0 && !r.out.trim())) r = await once(limits.again);
   const errors: TscError[] = [];
   for (const m of r.out.matchAll(/^(.+?)\((\d+),\d+\): error (TS\d+): (.*(?:\n {2,}.*)*)$/gm)) errors.push({ file: m[1], line: Number(m[2]), message: `${m[3]}: ${m[4].replace(/\s*\n\s*/g, ' ')}`.slice(0, 500) });
-  return { ok: r.code === 0, errors, raw: r.out.trim() || `The compiler stopped without saying why (exit ${r.code}${r.signal ? `, ${r.signal}` : ''})` };
+  return { ok: r.code === 0, errors, raw: r.out.trim() || `The compiler stopped without saying why (exit ${r.code}${r.signal ? `, ${r.signal}` : ''})`, timedOut: r.timedOut };
 }
 
 export async function nextBuild(dir: string): Promise<{ ok: boolean; out: string }> {

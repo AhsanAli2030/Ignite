@@ -1,0 +1,6 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "paymentFlow", "label": "Payment", "subject": "Invoice", "field": "payState", "initial": "UNPAID", "states": ["UNPAID", "PAID", "REFUNDED"], "final": ["REFUNDED"], "transitions": [
+  {"action": "markPaid", "label": "Mark paid", "from": "UNPAID", "to": "PAID", "roles": "@MANAGERS", "pre": {
+    "where": [{"test": {"$row.state": "SENT"}, "message": "Send it before it is paid"}]
+  }},
+  {"action": "refund", "label": "Refund", "from": "PAID", "to": "REFUNDED", "roles": "OWNER", "pre": {"requireNote": "Say why it is refunded"}}
+]}

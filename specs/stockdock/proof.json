@@ -1,0 +1,602 @@
+{
+  "gaps": [
+    {
+      "need": "Test C2: Direct edit of a stock level is refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C23: Movements cannot be edited or deleted",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Stock value per location",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Staff cannot open manager reports",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Movements counted per week",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C35: Lines are locked after approval",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C37: Import products from a spreadsheet",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C38: Import skips rows missing required fields",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "List endpoints for Supplier, Location and PurchaseOrder (GET /stockdock/suppliers, /locations, /purchase-orders)",
+      "why": "Every failure is a 404 on a list route, or an ADMIN list returning 404 where the checker expected 403. Those routes come from each entity's `api` section in the manifest, which belongs to the data architect. I can only write workflow files. None of my workflows is rejected, and the entity list shows no `api` setting that I could change.",
+      "closest": "The workflows are unchanged. Their procedures and transitions are routed by the generator, but the tests that look up suppliers, locations or purchase orders through the list API fail until the data architect exposes list/read on those three entities (STAFF and MANAGER, with ADMIN handled the way the G3 test expects)."
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 34,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 3
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": false,
+        "ms": 512,
+        "error": "ADMIN GET suppliers: expected 403, got 404"
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 2,
+        "error": "list PurchaseOrder: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/purchase-orders?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list PurchaseOrder: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/purchase-orders?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C25",
+        "name": "Reversal that would go below zero is refused",
+        "ok": false,
+        "ms": 35,
+        "error": "find Location:code=LOC-1004: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1004&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C13",
+        "name": "Transfer to the same location is refused",
+        "ok": false,
+        "ms": 25,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C26",
+        "name": "Reversal needs a reason and happens once",
+        "ok": false,
+        "ms": 26,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C1",
+        "name": "Product total is the sum across locations",
+        "ok": false,
+        "ms": 25,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C14",
+        "name": "Short delivery leaves the order Partly received",
+        "ok": false,
+        "ms": 28,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C27",
+        "name": "Reversing an issue puts stock back",
+        "ok": false,
+        "ms": 24,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C3",
+        "name": "Staff approves a 1000.00 EUR order directly",
+        "ok": false,
+        "ms": 38,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C15",
+        "name": "Receipt without a location is refused",
+        "ok": false,
+        "ms": 53,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C28",
+        "name": "Manager cancels a sent order",
+        "ok": false,
+        "ms": 8,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C4",
+        "name": "Order over 1000 EUR goes to the manager",
+        "ok": false,
+        "ms": 34,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C5",
+        "name": "Staff cannot approve or send a large order",
+        "ok": false,
+        "ms": 19,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C16",
+        "name": "Rest of the delivery arrives",
+        "ok": false,
+        "ms": 26,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C29",
+        "name": "Staff cannot cancel or reject",
+        "ok": false,
+        "ms": 7,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C6",
+        "name": "Manager approves a large order",
+        "ok": false,
+        "ms": 23,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C36",
+        "name": "Manager reviews staff adjustments",
+        "ok": false,
+        "ms": 25,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C17",
+        "name": "Over-receipt is refused",
+        "ok": false,
+        "ms": 34,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C7",
+        "name": "Manager rejects with a note",
+        "ok": false,
+        "ms": 39,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C18",
+        "name": "Receiving against an unsent order is refused",
+        "ok": false,
+        "ms": 26,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C8",
+        "name": "Adjustment without a reason is refused",
+        "ok": false,
+        "ms": 13,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C19",
+        "name": "Scanning a barcode picks the product",
+        "ok": false,
+        "ms": 17,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C9",
+        "name": "Staff adjustment applies at once and is visible",
+        "ok": false,
+        "ms": 19,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C10",
+        "name": "Shipping more than the location holds is blocked",
+        "ok": false,
+        "ms": 17,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C20",
+        "name": "Manager closes a short order",
+        "ok": false,
+        "ms": 16,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C11",
+        "name": "Shipping exactly what is there empties the location",
+        "ok": false,
+        "ms": 14,
+        "error": "find Location:code=LOC-1002: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1002&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C21",
+        "name": "Low stock after shipping",
+        "ok": false,
+        "ms": 6,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C22",
+        "name": "Adjustment cannot go below zero",
+        "ok": false,
+        "ms": 17,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C12",
+        "name": "Transfer between locations",
+        "ok": false,
+        "ms": 25,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C39",
+        "name": "Duplicate identifiers are refused",
+        "ok": true,
+        "ms": 47
+      },
+      {
+        "id": "C24",
+        "name": "Reverse a receipt",
+        "ok": false,
+        "ms": 17,
+        "error": "find Location:code=LOC-1004: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1004&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C40",
+        "name": "Fractional and negative quantities refused",
+        "ok": false,
+        "ms": 18,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C32",
+        "name": "Not low just above the reorder level",
+        "ok": false,
+        "ms": 28,
+        "error": "find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      },
+      {
+        "id": "C30",
+        "name": "Overdue delivery alert",
+        "ok": false,
+        "ms": 11,
+        "error": "find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+      }
+    ]
+  },
+  "at": "2026-11-14T17:56:43.374Z",
+  "unproven": [
+    {
+      "where": "workflows/G3",
+      "message": "The test \"list access follows api.list for every role\" failed: ADMIN GET suppliers: expected 403, got 404"
+    },
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list PurchaseOrder: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/purchase-orders?limit=1\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list PurchaseOrder: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/purchase-orders?limit=25\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Reversal that would go below zero is refused\" failed: find Location:code=LOC-1004: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1004&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Transfer to the same location is refused\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Reversal needs a reason and happens once\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Product total is the sum across locations\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Short delivery leaves the order Partly received\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Reversing an issue puts stock back\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Staff approves a 1000.00 EUR order directly\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Receipt without a location is refused\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Manager cancels a sent order\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Order over 1000 EUR goes to the manager\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"Staff cannot approve or send a large order\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Rest of the delivery arrives\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Staff cannot cancel or reject\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C6",
+      "message": "The test \"Manager approves a large order\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C36",
+      "message": "The test \"Manager reviews staff adjustments\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Over-receipt is refused\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Manager rejects with a note\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Receiving against an unsent order is refused\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Adjustment without a reason is refused\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Scanning a barcode picks the product\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Staff adjustment applies at once and is visible\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Shipping more than the location holds is blocked\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Manager closes a short order\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Shipping exactly what is there empties the location\" failed: find Location:code=LOC-1002: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1002&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Low stock after shipping\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Adjustment cannot go below zero\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Transfer between locations\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Reverse a receipt\" failed: find Location:code=LOC-1004: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1004&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C40",
+      "message": "The test \"Fractional and negative quantities refused\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Not low just above the reorder level\" failed: find Location:code=LOC-1001: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/locations?q=LOC-1001&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "where": "workflows/C30",
+      "message": "The test \"Overdue delivery alert\" failed: find Supplier:name=Mei Jensen: expected 2xx, got 404 {\"message\":\"Cannot GET /apis/v1/stockdock/suppliers?q=Mei%20Jensen&limit=50\",\"error\":\"Not Found\",\"statusCode\":404}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "stockdock",
+    "database": "stockdock_proof_mwgq4az1",
+    "passed": 0,
+    "failed": 16,
+    "results": [
+      {
+        "id": "C1",
+        "name": "Product total is the sum across locations",
+        "ok": false,
+        "ms": 28392,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgq5zqz.png"
+      },
+      {
+        "id": "C14",
+        "name": "Short delivery leaves the order Partly received",
+        "ok": false,
+        "ms": 26237,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today · StockDock. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgq6k0w.png"
+      },
+      {
+        "id": "C27",
+        "name": "Reversing an issue puts stock back",
+        "ok": false,
+        "ms": 25829,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today · StockDock. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgq73uq.png"
+      },
+      {
+        "id": "C3",
+        "name": "Staff approves a 1000.00 EUR order directly",
+        "ok": false,
+        "ms": 26093,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today · StockDock. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgq7o4r.png"
+      },
+      {
+        "id": "C28",
+        "name": "Manager cancels a sent order",
+        "ok": false,
+        "ms": 203,
+        "error": "no page offers \"createPurchaseOrder\" to this person: the screens can't do what the API can"
+      },
+      {
+        "id": "C4",
+        "name": "Order over 1000 EUR goes to the manager",
+        "ok": false,
+        "ms": 25574,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgq881b.png"
+      },
+      {
+        "id": "C16",
+        "name": "Rest of the delivery arrives",
+        "ok": false,
+        "ms": 25786,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today · StockDock. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgq8rsj.png"
+      },
+      {
+        "id": "C6",
+        "name": "Manager approves a large order",
+        "ok": false,
+        "ms": 26368,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgq9cca.png"
+      },
+      {
+        "id": "C36",
+        "name": "Manager reviews staff adjustments",
+        "ok": false,
+        "ms": 25617,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today · StockDock. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgq9w5k.png"
+      },
+      {
+        "id": "C7",
+        "name": "Manager rejects with a note",
+        "ok": false,
+        "ms": 25890,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today · StockDock. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgqafxm.png"
+      },
+      {
+        "id": "C19",
+        "name": "Scanning a barcode picks the product",
+        "ok": false,
+        "ms": 26828,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgqb0rh.png"
+      },
+      {
+        "id": "C9",
+        "name": "Staff adjustment applies at once and is visible",
+        "ok": false,
+        "ms": 26087,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today · StockDock. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgqbktm.png"
+      },
+      {
+        "id": "C20",
+        "name": "Manager closes a short order",
+        "ok": false,
+        "ms": 27381,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today · StockDock. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgqc5v0.png"
+      },
+      {
+        "id": "C21",
+        "name": "Low stock after shipping",
+        "ok": false,
+        "ms": 26219,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgqcqd3.png"
+      },
+      {
+        "id": "C12",
+        "name": "Transfer between locations",
+        "ok": false,
+        "ms": 25670,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today · StockDock. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgqda4g.png"
+      },
+      {
+        "id": "C24",
+        "name": "Reverse a receipt",
+        "ok": false,
+        "ms": 26398,
+        "error": "createProduct (form on /warehouse/products/import): for: Timeout 25000ms exceeded.. The page says: Stock today · StockDock. At /warehouse, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/createProduct-mwgqduiw.png"
+      }
+    ]
+  }
+}

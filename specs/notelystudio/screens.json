@@ -1,0 +1,541 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Notely",
+      "kind": "auth",
+      "about": "Opens straight onto the owner's notes; only forwards, no form needed."
+    },
+    {
+      "id": "notes",
+      "surface": "app",
+      "path": "/app/notes",
+      "title": "My notes",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "All active notes, pinned first; search by title, filter by folder, tag and state; open one or start a new note.",
+      "lead": "Everything you've written, pinned notes first",
+      "empty": "No notes yet. Write your first one."
+    },
+    {
+      "id": "note-new",
+      "surface": "app",
+      "path": "/app/notes/new",
+      "title": "New note",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Create a note: title, rich body, folder, tags and pin.",
+      "lead": "Jot something down and file it"
+    },
+    {
+      "id": "note",
+      "surface": "app",
+      "path": "/app/notes/[id]",
+      "title": "Note",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Note",
+      "about": "Read one note with its body, folder and tags; tick off, add and reorder its checklist (checklist component); pin, move to a folder, archive, bin or restore it.",
+      "lead": "Read, tick off and tidy this note",
+      "custom": true,
+      "components": [
+        "checklist"
+      ]
+    },
+    {
+      "id": "note-edit",
+      "surface": "app",
+      "path": "/app/notes/[id]/edit",
+      "title": "Edit note",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Note",
+      "about": "Edit a note's title, body, folder, tags and pin.",
+      "lead": "Change the words, folder or tags"
+    },
+    {
+      "id": "pinned",
+      "surface": "app",
+      "path": "/app/pinned",
+      "title": "Pinned",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Only pinned active notes; unpin or open one.",
+      "lead": "The notes you keep close",
+      "empty": "Nothing pinned. Pin a note to keep it here."
+    },
+    {
+      "id": "recent",
+      "surface": "app",
+      "path": "/app/recent",
+      "title": "Recent",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Active notes by last edited, newest first, to pick up where you left off.",
+      "lead": "What you touched lately",
+      "empty": "Nothing edited yet."
+    },
+    {
+      "id": "unfiled",
+      "surface": "app",
+      "path": "/app/unfiled",
+      "title": "Unfiled",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Active notes with no folder, to sort into folders.",
+      "lead": "Notes without a folder",
+      "empty": "Every note has a home. Nice."
+    },
+    {
+      "id": "archive",
+      "surface": "app",
+      "path": "/app/archive",
+      "title": "Archive",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Archived notes; restore or move to bin.",
+      "lead": "Notes put away but not deleted",
+      "empty": "Nothing archived."
+    },
+    {
+      "id": "bin",
+      "surface": "app",
+      "path": "/app/bin",
+      "title": "Bin",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Note",
+      "about": "Notes in the bin; restore one or delete it for good.",
+      "lead": "Notes waiting to be thrown away",
+      "empty": "The bin is empty."
+    },
+    {
+      "id": "search",
+      "surface": "app",
+      "path": "/app/search",
+      "title": "Search",
+      "kind": "content",
+      "about": "One search box over note titles, bodies and tags with results grouped by folder; open a result.",
+      "custom": true
+    },
+    {
+      "id": "tags",
+      "surface": "app",
+      "path": "/app/tags",
+      "title": "Tags",
+      "roles": "OWNER",
+      "kind": "content",
+      "about": "Every tag used across notes with how many notes carry it; open a tag to see them.",
+      "custom": true
+    },
+    {
+      "id": "tag-notes",
+      "surface": "app",
+      "path": "/app/tags/[tag]",
+      "title": "Tagged notes",
+      "kind": "content",
+      "about": "The active notes carrying one tag, pinned first.",
+      "custom": true
+    },
+    {
+      "id": "folder-board",
+      "surface": "app",
+      "path": "/app/board",
+      "title": "Folder board",
+      "roles": "OWNER",
+      "kind": "content",
+      "about": "Folders as columns of note cards; move a note between folders.",
+      "custom": true
+    },
+    {
+      "id": "folders",
+      "surface": "app",
+      "path": "/app/folders",
+      "title": "Folders",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Folder",
+      "about": "All folders with colour and description; create, open or edit one.",
+      "lead": "Places to group related notes",
+      "empty": "No folders yet. Create one to start grouping notes."
+    },
+    {
+      "id": "folder-new",
+      "surface": "app",
+      "path": "/app/folders/new",
+      "title": "New folder",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Folder",
+      "about": "Create a folder: name, description, colour.",
+      "lead": "Name a new place for notes"
+    },
+    {
+      "id": "folder",
+      "surface": "app",
+      "path": "/app/folders/[id]",
+      "title": "Folder",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Folder",
+      "about": "One folder with the notes inside it; open a note or edit the folder.",
+      "lead": "Everything filed here"
+    },
+    {
+      "id": "folder-edit",
+      "surface": "app",
+      "path": "/app/folders/[id]/edit",
+      "title": "Edit folder",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Folder",
+      "about": "Edit a folder's name, description and colour.",
+      "lead": "Rename or recolour this folder"
+    },
+    {
+      "id": "checklist-items",
+      "surface": "app",
+      "path": "/app/checklist",
+      "title": "Checklist items",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "ChecklistItem",
+      "about": "Checklist items from all notes with their note and done state; tick them off.",
+      "lead": "Every tick-off item across your notes",
+      "empty": "No checklist items yet. Add one inside a note."
+    },
+    {
+      "id": "open-items",
+      "surface": "app",
+      "path": "/app/checklist/open",
+      "title": "To do",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "ChecklistItem",
+      "about": "Only checklist items not done, with the note each belongs to.",
+      "lead": "Items not yet ticked off",
+      "empty": "All done. Nothing left to tick."
+    },
+    {
+      "id": "done-items",
+      "surface": "app",
+      "path": "/app/checklist/done",
+      "title": "Done",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "ChecklistItem",
+      "about": "Only completed checklist items; untick one to bring it back.",
+      "lead": "Items you've ticked off",
+      "empty": "Nothing ticked off yet."
+    },
+    {
+      "id": "checklist-item-new",
+      "surface": "app",
+      "path": "/app/checklist/new",
+      "title": "New checklist item",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "ChecklistItem",
+      "about": "Create a checklist item: text, note and done.",
+      "lead": "Add an item to a note's checklist"
+    },
+    {
+      "id": "checklist-item",
+      "surface": "app",
+      "path": "/app/checklist/[id]",
+      "title": "Checklist item",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "ChecklistItem",
+      "about": "One checklist item with its note and done state; edit or delete it.",
+      "lead": "One item and the note it belongs to"
+    },
+    {
+      "id": "checklist-item-edit",
+      "surface": "app",
+      "path": "/app/checklist/[id]/edit",
+      "title": "Edit checklist item",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "ChecklistItem",
+      "about": "Edit an item's text, note and done state.",
+      "lead": "Change the wording or move it to another note"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "app": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/app",
+      "home": "notes",
+      "menu": "app"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Open Notely",
+          "page": "sign-in",
+          "icon": "NotebookPen"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Recently edited",
+            "page": "recent",
+            "icon": "Clock"
+          },
+          {
+            "label": "Notes without a folder",
+            "page": "unfiled",
+            "icon": "Inbox"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "Notely — your notes, in one place"
+  },
+  "menus": {
+    "app": [
+      {
+        "label": "Write",
+        "items": [
+          {
+            "label": "Notes",
+            "page": "notes",
+            "icon": "NotebookPen"
+          },
+          {
+            "label": "Pinned",
+            "page": "pinned",
+            "icon": "Pin"
+          },
+          {
+            "label": "Search",
+            "page": "search",
+            "icon": "Search"
+          }
+        ]
+      },
+      {
+        "label": "Organise",
+        "items": [
+          {
+            "label": "Folders",
+            "page": "folders",
+            "icon": "FolderOpen"
+          },
+          {
+            "label": "Board",
+            "page": "folder-board",
+            "icon": "Columns3"
+          },
+          {
+            "label": "Tags",
+            "page": "tags",
+            "icon": "Tag"
+          }
+        ]
+      },
+      {
+        "label": "Checklists",
+        "items": [
+          {
+            "label": "To do",
+            "page": "open-items",
+            "icon": "ListTodo"
+          },
+          {
+            "label": "Done",
+            "page": "done-items",
+            "icon": "CheckCheck"
+          },
+          {
+            "label": "All items",
+            "page": "checklist-items",
+            "icon": "ListChecks"
+          }
+        ]
+      },
+      {
+        "label": "Put away",
+        "items": [
+          {
+            "label": "Archive",
+            "page": "archive",
+            "icon": "Archive"
+          },
+          {
+            "label": "Bin",
+            "page": "bin",
+            "icon": "Trash2"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Folder": {
+        "name": "Folder",
+        "plural": "Folders",
+        "icon": "FolderOpen"
+      },
+      "Note": {
+        "name": "Note",
+        "plural": "Notes",
+        "icon": "StickyNote"
+      },
+      "ChecklistItem": {
+        "name": "Checklist item",
+        "plural": "Checklist items",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "noteFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "NotebookPen"
+        },
+        "ARCHIVED": {
+          "text": "Archived",
+          "tone": "muted",
+          "icon": "Archive"
+        },
+        "BIN": {
+          "text": "In the bin",
+          "tone": "danger",
+          "icon": "Trash2"
+        }
+      }
+    },
+    "fields": {
+      "Note.pinned": "Pinned",
+      "ChecklistItem.done": "Done"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "notes"
+    },
+    "auto": "OWNER"
+  },
+  "entities": {
+    "Folder": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description",
+          "color"
+        ],
+        "form": [
+          "name",
+          "description",
+          "color"
+        ],
+        "search": [
+          "name",
+          "description"
+        ]
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "title",
+            "pinned",
+            "state"
+          ]
+        }
+      }
+    },
+    "Note": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "folder",
+          "tags",
+          "pinned",
+          "state"
+        ],
+        "form": [
+          "title",
+          "body",
+          "folder",
+          "tags",
+          "pinned"
+        ],
+        "search": [
+          "title",
+          "tags"
+        ]
+      },
+      "detail": {
+        "include": {
+          "checklistItems": [
+            "text",
+            "done"
+          ]
+        }
+      }
+    },
+    "ChecklistItem": {
+      "api": {
+        "list": "OWNER",
+        "detail": "OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "text",
+          "note",
+          "done"
+        ],
+        "form": [
+          "text",
+          "note",
+          "done"
+        ],
+        "search": [
+          "text"
+        ]
+      }
+    }
+  }
+}

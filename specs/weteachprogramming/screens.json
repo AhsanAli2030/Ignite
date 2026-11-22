@@ -1,0 +1,1327 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "We Teach Programming",
+      "kind": "home",
+      "about": "Landing page: what the school teaches, a few published courses, this week's challenge teaser and a Sign in / Join call to action",
+      "custom": true
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Email and password sign-in with one-click demo accounts for Maya, Dev and Sam"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Join",
+      "kind": "auth",
+      "about": "Students sign up themselves, no approval; name, email and password"
+    },
+    {
+      "id": "public-courses",
+      "surface": "site",
+      "path": "/courses",
+      "title": "Courses",
+      "kind": "list",
+      "entity": "Course",
+      "about": "Published courses anyone can browse, filter by level and search by title",
+      "lead": "Every course we teach, from first line of code to advanced.",
+      "empty": "No courses are published yet. Check back soon."
+    },
+    {
+      "id": "public-course",
+      "surface": "site",
+      "path": "/courses/[slug]",
+      "title": "Course",
+      "kind": "record",
+      "entity": "Course",
+      "about": "One published course: summary, level and a call to join",
+      "lead": "What you will learn and how hard it is.",
+      "empty": "This course is not available."
+    },
+    {
+      "id": "student-home",
+      "surface": "learn",
+      "path": "/learn",
+      "title": "My learning",
+      "roles": "STUDENT",
+      "kind": "dashboard",
+      "about": "Where I left off (latest lesson), module progress from completed lessons, a GitHub-style heatmap of days coded from my coding days, and this week's live challenge",
+      "custom": true,
+      "components": [
+        "heatmapCalendar"
+      ]
+    },
+    {
+      "id": "courses",
+      "surface": "learn",
+      "path": "/learn/courses",
+      "title": "Courses",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Course",
+      "about": "Published courses with level; search and filter by level, open one",
+      "lead": "Pick a course and keep going.",
+      "empty": "No courses are published yet; check back soon."
+    },
+    {
+      "id": "course",
+      "surface": "learn",
+      "path": "/learn/courses/[id]",
+      "title": "Course",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Course",
+      "about": "A course with its modules; each module shows a progress ring (completed lessons divided by total lessons) and lists its lessons to open",
+      "lead": "Modules and lessons in order.",
+      "empty": "This course has no modules yet.",
+      "custom": true,
+      "components": [
+        "progressRing"
+      ]
+    },
+    {
+      "id": "lesson",
+      "surface": "learn",
+      "path": "/learn/lessons/[id]",
+      "title": "Lesson",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "Video lecture plays at the top, formatted lesson text with headings and code blocks below, then an in-browser code editor starting from the starter code, then the multiple-choice quiz that marks each tapped answer right or wrong instantly; Mark complete records a lesson completion",
+      "lead": "Watch, read, try the code, then take the quiz.",
+      "empty": "This lesson has no content yet.",
+      "custom": true,
+      "components": [
+        "videoPlayer",
+        "formattedContent",
+        "codeEditor",
+        "quiz"
+      ]
+    },
+    {
+      "id": "challenges",
+      "surface": "learn",
+      "path": "/learn/challenges",
+      "title": "Challenges",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Challenge",
+      "about": "Weekly challenges by state, opening and closing dates and max points; open one to compete",
+      "lead": "Weekly challenges to test yourself against everyone else.",
+      "empty": "No challenge is live this week. Practise a lesson while you wait."
+    },
+    {
+      "id": "challenge",
+      "surface": "learn",
+      "path": "/learn/challenges/[id]",
+      "title": "Challenge",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Challenge",
+      "about": "Read the brief, write code in an in-browser editor with syntax highlighting and line numbers, press Run to see how many test cases pass before submitting (a Run is not a submission), submit as many times as you like until it closes, and see this challenge's leaderboard with the top spot highlighted",
+      "lead": "Brief, editor, Run and submit.",
+      "empty": "This challenge is not open yet.",
+      "custom": true,
+      "components": [
+        "codeEditor",
+        "other",
+        "leaderboard"
+      ]
+    },
+    {
+      "id": "leaderboard",
+      "surface": "learn",
+      "path": "/learn/leaderboard",
+      "title": "Leaderboard",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "Ranking of students by best score, filter by challenge",
+      "lead": "Best score per student on each challenge.",
+      "empty": "No submissions yet. Be the first on the board."
+    },
+    {
+      "id": "my-submissions",
+      "surface": "learn",
+      "path": "/learn/submissions",
+      "title": "My submissions",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "Every solution I submitted with score and tests passed, newest first",
+      "lead": "Everything you have submitted.",
+      "empty": "You have not submitted code yet. Open a live challenge."
+    },
+    {
+      "id": "my-progress",
+      "surface": "learn",
+      "path": "/learn/progress",
+      "title": "Lessons finished",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "LessonCompletion",
+      "about": "Lessons I have completed with date, newest first",
+      "lead": "Every lesson you have finished.",
+      "empty": "No lessons finished yet. Start your first lesson."
+    },
+    {
+      "id": "coding-log",
+      "surface": "learn",
+      "path": "/learn/coding-time",
+      "title": "Coding time",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "CodingDay",
+      "about": "Minutes coded per day, feeding the heatmap, with a way to log today's minutes",
+      "lead": "Minutes you coded each day.",
+      "empty": "No coding days logged yet. Log today's minutes."
+    },
+    {
+      "id": "coding-log-new",
+      "surface": "learn",
+      "path": "/learn/coding-time/new",
+      "title": "Log coding time",
+      "roles": "STUDENT",
+      "kind": "form",
+      "entity": "CodingDay",
+      "about": "Form to log minutes coded on a day",
+      "lead": "Add the minutes you coded today."
+    },
+    {
+      "id": "quiz-results",
+      "surface": "learn",
+      "path": "/learn/quizzes",
+      "title": "Quiz results",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "QuizAttempt",
+      "about": "My lesson quiz attempts with correct answers out of total",
+      "lead": "How you did on each lesson quiz.",
+      "empty": "No quizzes taken yet. Finish a lesson to try one."
+    },
+    {
+      "id": "tournaments",
+      "surface": "learn",
+      "path": "/learn/tournaments",
+      "title": "Tournaments",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "Tournament",
+      "about": "End-of-term tournaments with state and start date; open to see the bracket",
+      "lead": "End-of-term knockouts.",
+      "empty": "No tournament is scheduled yet."
+    },
+    {
+      "id": "tournament",
+      "surface": "learn",
+      "path": "/learn/tournaments/[id]",
+      "title": "Tournament",
+      "roles": "STUDENT",
+      "kind": "record",
+      "entity": "Tournament",
+      "about": "Knockout bracket round by round: each matchup is a box with both names and scores and the winner highlighted as they move on, with each round's close deadline countdown above the round",
+      "lead": "Who plays whom, and who moves on.",
+      "empty": "This tournament has no matches yet.",
+      "custom": true,
+      "components": [
+        "bracket",
+        "other",
+        "countdown"
+      ]
+    },
+    {
+      "id": "my-matches",
+      "surface": "learn",
+      "path": "/learn/matches",
+      "title": "My matches",
+      "roles": "STUDENT",
+      "kind": "list",
+      "entity": "TournamentMatch",
+      "about": "Tournament matches with round, opponents, scores and winner",
+      "lead": "Your head-to-head matchups.",
+      "empty": "You are not in a match yet."
+    },
+    {
+      "id": "notifications",
+      "surface": "learn",
+      "path": "/learn/notifications",
+      "title": "Notifications",
+      "roles": "STUDENT",
+      "kind": "inbox",
+      "about": "New live challenges, round closing reminders and match placements"
+    },
+    {
+      "id": "profile",
+      "surface": "learn",
+      "path": "/learn/profile",
+      "title": "Profile",
+      "roles": "STUDENT",
+      "kind": "settings",
+      "entity": "Student",
+      "about": "My name, email and sign-in details",
+      "lead": "Your account details."
+    },
+    {
+      "id": "instructor-home",
+      "surface": "teach",
+      "path": "/teach",
+      "title": "Instructor desk",
+      "roles": "INSTRUCTOR",
+      "kind": "dashboard",
+      "about": "KPIs and charts: my courses, draft and live challenges, recent submissions and lessons to finish",
+      "custom": true
+    },
+    {
+      "id": "weekly-report",
+      "surface": "teach",
+      "path": "/teach/report",
+      "title": "Weekly report",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "dashboard",
+      "about": "Submissions per challenge, quiz pass rates, active students this week and a donut chart of courses split by level",
+      "custom": true,
+      "components": [
+        "donutChart"
+      ]
+    },
+    {
+      "id": "teach-courses",
+      "surface": "teach",
+      "path": "/teach/courses",
+      "title": "Courses",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "list",
+      "entity": "Course",
+      "about": "All courses with level and published flag; search, filter, open or create",
+      "lead": "Every course, published or not.",
+      "empty": "No courses yet. Create the first one."
+    },
+    {
+      "id": "teach-course-new",
+      "surface": "teach",
+      "path": "/teach/courses/new",
+      "title": "New course",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "form",
+      "entity": "Course",
+      "about": "Create a course: title, summary, level, published",
+      "lead": "Describe the course."
+    },
+    {
+      "id": "teach-course",
+      "surface": "teach",
+      "path": "/teach/courses/[id]",
+      "title": "Course",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "record",
+      "entity": "Course",
+      "about": "One course with its modules, edit details and publish",
+      "lead": "Details and modules.",
+      "empty": "No modules yet. Add one."
+    },
+    {
+      "id": "modules",
+      "surface": "teach",
+      "path": "/teach/modules",
+      "title": "Modules",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "list",
+      "entity": "Module",
+      "about": "Modules per course and their order",
+      "lead": "How each course is split up.",
+      "empty": "No modules yet. Add one to a course."
+    },
+    {
+      "id": "module-new",
+      "surface": "teach",
+      "path": "/teach/modules/new",
+      "title": "New module",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "form",
+      "entity": "Module",
+      "about": "Add a module to a course with its position",
+      "lead": "Group lessons inside a course."
+    },
+    {
+      "id": "lessons",
+      "surface": "teach",
+      "path": "/teach/lessons",
+      "title": "Manage lessons",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "list",
+      "entity": "Lesson",
+      "about": "All lessons by module and order; upload and edit lessons and videos",
+      "lead": "Lessons and videos students will see.",
+      "empty": "No lessons yet. Upload the first."
+    },
+    {
+      "id": "lesson-new",
+      "surface": "teach",
+      "path": "/teach/lessons/new",
+      "title": "New lesson",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "form",
+      "entity": "Lesson",
+      "about": "Write lesson text, upload a video, add starter code and write the quiz questions with correct answers",
+      "lead": "Text, video, code and quiz in one place."
+    },
+    {
+      "id": "teach-lesson",
+      "surface": "teach",
+      "path": "/teach/lessons/[id]",
+      "title": "Lesson",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "record",
+      "entity": "Lesson",
+      "about": "One lesson as stored: text, video, starter code, quiz; edit it",
+      "lead": "What students see in this lesson.",
+      "empty": "Nothing here."
+    },
+    {
+      "id": "challenge-manager",
+      "surface": "teach",
+      "path": "/teach/challenges",
+      "title": "Manage challenges",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "list",
+      "entity": "Challenge",
+      "about": "All challenges by state with Publish and Close moves",
+      "lead": "Write, publish and close weekly challenges.",
+      "empty": "No challenges yet. Write this week's."
+    },
+    {
+      "id": "challenge-new",
+      "surface": "teach",
+      "path": "/teach/challenges/new",
+      "title": "New challenge",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "form",
+      "entity": "Challenge",
+      "about": "Brief, starter code, dates, max points and test cases",
+      "lead": "Write the brief and the test cases."
+    },
+    {
+      "id": "teach-challenge",
+      "surface": "teach",
+      "path": "/teach/challenges/[id]",
+      "title": "Challenge",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "record",
+      "entity": "Challenge",
+      "about": "One challenge with its state, Publish and Close moves, and its submissions",
+      "lead": "Brief, state and entries.",
+      "empty": "No submissions yet."
+    },
+    {
+      "id": "submissions",
+      "surface": "teach",
+      "path": "/teach/submissions",
+      "title": "Submissions",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "All submissions with score and tests passed per challenge",
+      "lead": "Every solution students sent in.",
+      "empty": "No submissions yet."
+    },
+    {
+      "id": "submission",
+      "surface": "teach",
+      "path": "/teach/submissions/[id]",
+      "title": "Submission",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "record",
+      "entity": "Submission",
+      "about": "One submission: code, score, tests passed",
+      "lead": "The code and how it scored.",
+      "empty": "Nothing here."
+    },
+    {
+      "id": "teach-leaderboard",
+      "surface": "teach",
+      "path": "/teach/leaderboard",
+      "title": "Leaderboard",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "list",
+      "entity": "Submission",
+      "about": "Ranking by challenge score",
+      "lead": "Who is on top.",
+      "empty": "No submissions yet."
+    },
+    {
+      "id": "teach-completions",
+      "surface": "teach",
+      "path": "/teach/completions",
+      "title": "Lesson completions",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "list",
+      "entity": "LessonCompletion",
+      "about": "Which students finished which lessons and when",
+      "lead": "Lesson completions across students.",
+      "empty": "No lessons finished yet."
+    },
+    {
+      "id": "teach-coding",
+      "surface": "teach",
+      "path": "/teach/coding-days",
+      "title": "Coding days",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "list",
+      "entity": "CodingDay",
+      "about": "Minutes coded per student per day",
+      "lead": "Who is coding and how much.",
+      "empty": "No coding days logged yet."
+    },
+    {
+      "id": "teach-quizzes",
+      "surface": "teach",
+      "path": "/teach/quizzes",
+      "title": "Quiz attempts",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "list",
+      "entity": "QuizAttempt",
+      "about": "Quiz attempts with correct answers out of total per lesson and student",
+      "lead": "How students do on your quizzes.",
+      "empty": "No quiz attempts yet."
+    },
+    {
+      "id": "teach-tournaments",
+      "surface": "teach",
+      "path": "/teach/tournaments",
+      "title": "Tournaments",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "list",
+      "entity": "Tournament",
+      "about": "Tournaments with state; open to view the bracket",
+      "lead": "Tournaments in progress and past.",
+      "empty": "No tournaments yet."
+    },
+    {
+      "id": "teach-tournament",
+      "surface": "teach",
+      "path": "/teach/tournaments/[id]",
+      "title": "Tournament",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "record",
+      "entity": "Tournament",
+      "about": "Knockout bracket round by round with matchup boxes showing names, scores and the highlighted winner, and each round's close deadline countdown above the round",
+      "lead": "The bracket as students see it.",
+      "empty": "No matches yet.",
+      "custom": true,
+      "components": [
+        "bracket",
+        "other",
+        "countdown"
+      ]
+    },
+    {
+      "id": "teach-notifications",
+      "surface": "teach",
+      "path": "/teach/notifications",
+      "title": "Notifications",
+      "roles": "INSTRUCTOR|ADMIN",
+      "kind": "inbox",
+      "about": "Notifications for staff"
+    },
+    {
+      "id": "admin-home",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Admin overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "KPIs and charts: students joined, courses, active challenges, recent submissions and running tournaments",
+      "custom": true
+    },
+    {
+      "id": "students",
+      "surface": "admin",
+      "path": "/admin/students",
+      "title": "Students",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Student",
+      "about": "All signed-up students with join date; search by name or email",
+      "lead": "Everyone who has signed up.",
+      "empty": "No students have signed up yet."
+    },
+    {
+      "id": "student",
+      "surface": "admin",
+      "path": "/admin/students/[id]",
+      "title": "Student",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Student",
+      "about": "One student with their submissions, lesson completions and coding days",
+      "lead": "Everything this student has done.",
+      "empty": "Nothing yet."
+    },
+    {
+      "id": "tournament-manager",
+      "surface": "admin",
+      "path": "/admin/tournaments",
+      "title": "Manage tournaments",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Tournament",
+      "about": "Tournaments by state with Start and Finish moves",
+      "lead": "Create and run end-of-term tournaments.",
+      "empty": "No tournaments yet. Create one."
+    },
+    {
+      "id": "tournament-new",
+      "surface": "admin",
+      "path": "/admin/tournaments/new",
+      "title": "New tournament",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Tournament",
+      "about": "Name and start date",
+      "lead": "Set up a knockout tournament."
+    },
+    {
+      "id": "admin-tournament",
+      "surface": "admin",
+      "path": "/admin/tournaments/[id]",
+      "title": "Tournament",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Tournament",
+      "about": "One tournament: state moves, its rounds with close dates and its matches; set matchups and record winners",
+      "lead": "Rounds, matches and winners.",
+      "empty": "No rounds or matches yet.",
+      "custom": true
+    },
+    {
+      "id": "rounds",
+      "surface": "admin",
+      "path": "/admin/rounds",
+      "title": "Rounds",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "TournamentRound",
+      "about": "Tournament rounds with one close date each and their head-to-head challenge",
+      "lead": "One close date per round.",
+      "empty": "No rounds yet. Add one to a tournament."
+    },
+    {
+      "id": "round-new",
+      "surface": "admin",
+      "path": "/admin/rounds/new",
+      "title": "New round",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "TournamentRound",
+      "about": "Set a round's close date and head-to-head challenge",
+      "lead": "Every match in the round closes at this moment."
+    },
+    {
+      "id": "matches",
+      "surface": "admin",
+      "path": "/admin/matches",
+      "title": "Matches",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "TournamentMatch",
+      "about": "All matches with round, players, seeds, scores and winner",
+      "lead": "Every matchup.",
+      "empty": "No matches yet."
+    },
+    {
+      "id": "match",
+      "surface": "admin",
+      "path": "/admin/matches/[id]",
+      "title": "Match R · slot",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "TournamentMatch",
+      "about": "Edit a match: players, challenge, scores and winner",
+      "lead": "Set matchups and record the winner."
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "learn": {
+      "layout": "account",
+      "access": "STUDENT",
+      "basePath": "/learn",
+      "home": "student-home",
+      "menu": "learn"
+    },
+    "teach": {
+      "layout": "console",
+      "access": "INSTRUCTOR|ADMIN",
+      "basePath": "/teach",
+      "home": "instructor-home",
+      "menu": "teach"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-home",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Courses",
+        "page": "public-courses"
+      }
+    ],
+    "notifications": {
+      "roles": "STUDENT",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "TerminalSquare"
+        }
+      ],
+      "byRole": {
+        "STUDENT": [
+          {
+            "label": "My learning",
+            "page": "student-home",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Challenges",
+            "page": "challenges",
+            "icon": "Swords"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "leaderboard",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ],
+        "INSTRUCTOR": [
+          {
+            "label": "Instructor desk",
+            "page": "instructor-home",
+            "icon": "PenTool"
+          },
+          {
+            "label": "Manage lessons",
+            "page": "lessons",
+            "icon": "Clapperboard"
+          },
+          {
+            "label": "Manage challenges",
+            "page": "challenge-manager",
+            "icon": "FlagTriangleRight"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Admin overview",
+            "page": "admin-home",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Students",
+            "page": "students",
+            "icon": "Users"
+          },
+          {
+            "label": "Tournaments",
+            "page": "tournament-manager",
+            "icon": "Medal"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© We Teach Programming",
+    "about": "Read, watch, code and compete.",
+    "columns": [
+      {
+        "title": "Learn",
+        "links": [
+          {
+            "label": "Courses",
+            "page": "public-courses"
+          },
+          {
+            "label": "Join",
+            "page": "join"
+          },
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "learn": [
+      {
+        "label": "Learn",
+        "items": [
+          {
+            "label": "My learning",
+            "page": "student-home",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "Courses",
+            "page": "courses",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Lessons finished",
+            "page": "my-progress",
+            "icon": "CheckCheck"
+          },
+          {
+            "label": "Quiz results",
+            "page": "quiz-results",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Coding time",
+            "page": "coding-log",
+            "icon": "Timer"
+          }
+        ]
+      },
+      {
+        "label": "Compete",
+        "items": [
+          {
+            "label": "Challenges",
+            "page": "challenges",
+            "icon": "Swords",
+            "badge": {
+              "entity": "Challenge",
+              "states": [
+                "LIVE"
+              ]
+            }
+          },
+          {
+            "label": "Leaderboard",
+            "page": "leaderboard",
+            "icon": "Trophy"
+          },
+          {
+            "label": "My submissions",
+            "page": "my-submissions",
+            "icon": "FileCode"
+          },
+          {
+            "label": "Tournaments",
+            "page": "tournaments",
+            "icon": "Medal"
+          },
+          {
+            "label": "My matches",
+            "page": "my-matches",
+            "icon": "Swords"
+          }
+        ]
+      },
+      {
+        "label": "Account",
+        "items": [
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "profile",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "teach": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Instructor desk",
+            "page": "instructor-home",
+            "icon": "PenTool",
+            "roles": "INSTRUCTOR"
+          },
+          {
+            "label": "Weekly report",
+            "page": "weekly-report",
+            "icon": "ChartPie"
+          }
+        ]
+      },
+      {
+        "label": "Teaching",
+        "items": [
+          {
+            "label": "Courses",
+            "page": "teach-courses",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Modules",
+            "page": "modules",
+            "icon": "Layers"
+          },
+          {
+            "label": "Lessons",
+            "page": "lessons",
+            "icon": "Clapperboard"
+          }
+        ]
+      },
+      {
+        "label": "Challenges",
+        "items": [
+          {
+            "label": "Challenges",
+            "page": "challenge-manager",
+            "icon": "FlagTriangleRight",
+            "badge": {
+              "entity": "Challenge",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "Submissions",
+            "page": "submissions",
+            "icon": "FileCode"
+          },
+          {
+            "label": "Leaderboard",
+            "page": "teach-leaderboard",
+            "icon": "Trophy"
+          },
+          {
+            "label": "Tournaments",
+            "page": "teach-tournaments",
+            "icon": "Medal"
+          }
+        ]
+      },
+      {
+        "label": "Student activity",
+        "items": [
+          {
+            "label": "Lesson completions",
+            "page": "teach-completions",
+            "icon": "CheckCheck"
+          },
+          {
+            "label": "Quiz attempts",
+            "page": "teach-quizzes",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Coding days",
+            "page": "teach-coding",
+            "icon": "Timer"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Admin overview",
+            "page": "admin-home",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Weekly report",
+            "page": "weekly-report",
+            "icon": "ChartPie"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Students",
+            "page": "students",
+            "icon": "Users"
+          }
+        ]
+      },
+      {
+        "label": "Tournaments",
+        "items": [
+          {
+            "label": "Tournaments",
+            "page": "tournament-manager",
+            "icon": "Medal",
+            "badge": {
+              "entity": "Tournament",
+              "states": [
+                "RUNNING"
+              ]
+            }
+          },
+          {
+            "label": "Rounds",
+            "page": "rounds",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Matches",
+            "page": "matches",
+            "icon": "Swords"
+          }
+        ]
+      },
+      {
+        "label": "Content",
+        "items": [
+          {
+            "label": "Courses",
+            "page": "teach-courses",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Lessons",
+            "page": "lessons",
+            "icon": "Clapperboard"
+          },
+          {
+            "label": "Challenges",
+            "page": "challenge-manager",
+            "icon": "FlagTriangleRight"
+          },
+          {
+            "label": "Submissions",
+            "page": "submissions",
+            "icon": "FileCode"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Student": {
+        "name": "Student",
+        "plural": "Students",
+        "icon": "GraduationCap"
+      },
+      "Course": {
+        "name": "Course",
+        "plural": "Courses",
+        "icon": "BookOpen"
+      },
+      "Module": {
+        "name": "Module",
+        "plural": "Modules",
+        "icon": "Layers"
+      },
+      "Lesson": {
+        "name": "Lesson",
+        "plural": "Lessons",
+        "icon": "Clapperboard"
+      },
+      "LessonCompletion": {
+        "name": "Lesson completion",
+        "plural": "Lesson completions",
+        "icon": "CheckCheck"
+      },
+      "CodingDay": {
+        "name": "Coding day",
+        "plural": "Coding days",
+        "icon": "Timer"
+      },
+      "Challenge": {
+        "name": "Weekly challenge",
+        "plural": "Weekly challenges",
+        "icon": "FlagTriangleRight"
+      },
+      "Submission": {
+        "name": "Submission",
+        "plural": "Submissions",
+        "icon": "FileCode"
+      },
+      "QuizAttempt": {
+        "name": "Quiz attempt",
+        "plural": "Quiz attempts",
+        "icon": "ListChecks"
+      },
+      "Tournament": {
+        "name": "Tournament",
+        "plural": "Tournaments",
+        "icon": "Medal"
+      },
+      "TournamentMatch": {
+        "name": "Match",
+        "plural": "Matches",
+        "icon": "Swords"
+      },
+      "TournamentRound": {
+        "name": "Round",
+        "plural": "Rounds",
+        "icon": "CalendarClock"
+      }
+    },
+    "states": {
+      "challengeFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "LIVE": {
+          "text": "Live",
+          "tone": "success",
+          "icon": "Radio"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "neutral",
+          "icon": "Lock"
+        }
+      },
+      "tournamentFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "RUNNING": {
+          "text": "Running",
+          "tone": "info",
+          "icon": "Play"
+        },
+        "FINISHED": {
+          "text": "Finished",
+          "tone": "success",
+          "icon": "Flag"
+        }
+      }
+    },
+    "enums": {
+      "Course.level": {
+        "BEGINNER": {
+          "text": "Beginner"
+        },
+        "INTERMEDIATE": {
+          "text": "Intermediate"
+        },
+        "ADVANCED": {
+          "text": "Advanced"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "STUDENT": "student-home",
+      "INSTRUCTOR": "instructor-home",
+      "ADMIN": "admin-home",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Student": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "update": "ADMIN"
+      },
+      "detail": {
+        "include": {
+          "submissions": [
+            "challenge",
+            "score",
+            "submittedAt"
+          ],
+          "completions": [
+            "lesson",
+            "completedAt"
+          ],
+          "codingDays": [
+            "day",
+            "minutesCoded"
+          ]
+        }
+      }
+    },
+    "Course": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "ADMIN|INSTRUCTOR",
+        "update": "ADMIN|INSTRUCTOR",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "level",
+          "published"
+        ],
+        "search": [
+          "title"
+        ],
+        "public": [
+          "slug",
+          "title",
+          "summary",
+          "level"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "published": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "modules": [
+            "title",
+            "position"
+          ]
+        }
+      }
+    },
+    "Challenge": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "ADMIN|INSTRUCTOR",
+        "update": "ADMIN|INSTRUCTOR",
+        "delete": "ADMIN"
+      },
+      "detail": {
+        "include": {
+          "submissions": [
+            "student",
+            "score",
+            "testsPassed",
+            "testsTotal",
+            "submittedAt"
+          ]
+        }
+      }
+    },
+    "Tournament": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      }
+    },
+    "Module": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "ADMIN|INSTRUCTOR",
+        "update": "ADMIN|INSTRUCTOR",
+        "delete": "ADMIN"
+      },
+      "detail": {
+        "include": {
+          "lessons": [
+            "title",
+            "position"
+          ]
+        }
+      }
+    },
+    "Submission": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "ADMIN",
+        "update": "ADMIN|INSTRUCTOR"
+      }
+    },
+    "CodingDay": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "STUDENT",
+        "update": "STUDENT"
+      }
+    },
+    "TournamentRound": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      }
+    },
+    "TournamentMatch": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      }
+    },
+    "Lesson": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "ADMIN|INSTRUCTOR",
+        "update": "ADMIN|INSTRUCTOR",
+        "delete": "ADMIN"
+      }
+    },
+    "LessonCompletion": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "STUDENT"
+      }
+    },
+    "QuizAttempt": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR|STUDENT",
+        "detail": "ADMIN|INSTRUCTOR|STUDENT",
+        "create": "STUDENT"
+      }
+    }
+  }
+}

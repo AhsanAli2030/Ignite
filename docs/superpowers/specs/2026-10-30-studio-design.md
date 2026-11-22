@@ -228,6 +228,14 @@ The interview stream (SSE) carries `question.delta`, `question.done {dimension, 
   - radius 6 px for controls, 10 px for cards.
 - **Motion:** 150–200 ms opacity and translate only, and `prefers-reduced-motion` is respected.
 - **Never:** gradients, glows, sparkle or robot icons, purple, "AI" badges, chat bubbles, emoji, or centred hero blobs.
+- **One exception, on websites:** the agent avatar (`components/studio/avatar`), a small drawn figure, not a robot, that acts out what the agents are doing. Its loops may run past 200 ms; they use transforms only and hold a still pose under reduced motion.
+- **A second exception, the app Build stage (2026-11-21):** the Build theater (`components/studio/theater`,
+  `docs/superpowers/specs/2026-11-21-studio-build-theater-design.md`) draws the app as it is built on one canvas. On that
+  stage only, things are drawn (strokes, 400–900 ms), typed (a stepped reveal), filled, counted (≤800 ms), washed in the
+  app's own colours (one clip-path sweep), and flown to by the camera (600–1800 ms); the stage's accent becomes the app's
+  primary once its look is set. Transforms, opacity, stroke and clip-path only — no glows, gradients or sparkles; reduced
+  motion shows every end state at once and the camera cuts. The interview's build card counts its numbers up and the home
+  composer types example ideas, under the same rules. Nothing else in Studio moves this way.
 - **States:** every list has a designed empty state; every async view has a skeleton that matches its layout; every
   error has a sentence and a next step.
 - **A11y:** AA contrast, visible focus (a 2 px accent ring with an offset), full keyboard paths. Composer: Enter sends,

@@ -1,0 +1,1540 @@
+{
+  "version": 2,
+  "app": {"name": "hybriddesk", "title": "Hybrid Desk", "description": "Our office is hybrid. Staff book desks and rooms, we see occupancy, and teams find a time to come in together.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5576, "apiPort": 5577}},
+  "backend": {
+    "roles": [
+      {"name": "STAFF", "label": "Staff", "staff": false, "description": "Books desks and rooms, sees team in-office days"},
+      {"name": "TEAM_LEAD", "label": "Team lead", "staff": false, "description": "Finds a common in-office day for the team"},
+      {"name": "OFFICE_MANAGER", "label": "Office manager", "staff": true, "description": "Manages desks, rooms, occupancy and rules"}
+    ],
+    "entities": [
+      {
+        "model": "Team",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "lead": "string?", "headcount": "int?", "active": "boolean=true"},
+        "api": {"list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "create": "OFFICE_MANAGER|ADMIN", "update": "OFFICE_MANAGER|ADMIN", "delete": "OFFICE_MANAGER|ADMIN"},
+        "ui": {"list": ["name", "lead", "headcount", "active"], "form": ["name", "lead", "headcount", "active"], "search": ["name", "lead"]}
+      },
+      {
+        "model": "Desk",
+        "label": ["label"],
+        "fields": {"label": "string!unique", "zone": {"values": ["WINDOW", "QUIET", "COLLABORATION"], "default": "WINDOW"}, "hasMonitor": "boolean=false", "active": "boolean=true", "mapX": "int?", "mapY": "int?", "lastBookedAt": "datetime?"},
+        "system": ["lastBookedAt"],
+        "api": {"list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "create": "OFFICE_MANAGER|ADMIN", "update": "OFFICE_MANAGER|ADMIN", "delete": "OFFICE_MANAGER|ADMIN"},
+        "ui": {"list": ["label", "zone", "hasMonitor", "active"], "form": ["label", "zone", "hasMonitor", "active", "mapX", "mapY"], "search": ["label"]}
+      },
+      {
+        "model": "Room",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "capacity": "int", "equipment": "string[]?", "active": "boolean=true", "lastBookedAt": "datetime?"},
+        "system": ["lastBookedAt"],
+        "api": {"list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "create": "OFFICE_MANAGER|ADMIN", "update": "OFFICE_MANAGER|ADMIN", "delete": "OFFICE_MANAGER|ADMIN"},
+        "ui": {"list": ["name", "capacity", "equipment", "active"], "form": ["name", "capacity", "equipment", "active"], "search": ["name"]}
+      },
+      {
+        "model": "DeskBooking",
+        "label": ["bookedBy", "date"],
+        "fields": {"desk": {"relation": "Desk", "onDelete": "Restrict", "inverse": "bookings"}, "person": {"relation": "User", "onDelete": "Restrict", "default": "$actor"}, "bookedBy": "string", "date": "date", "repeat": "recurrence?", "checkedInAt": "datetime?", "releasedAt": "datetime?", "cancelledAt": "datetime?", "completedAt": "datetime?", "moveReason": "text?"},
+        "system": ["checkedInAt", "releasedAt", "cancelledAt", "completedAt", "moveReason"],
+        "indexes": [["date", "state"]],
+        "api": {"list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "create": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "update": "OFFICE_MANAGER|ADMIN"},
+        "ui": {"list": ["desk", "bookedBy", "date", "state"], "form": ["desk", "bookedBy", "date", "repeat"], "search": ["bookedBy"], "dateField": "date"}
+      },
+      {
+        "model": "RoomBooking",
+        "label": ["title", "start"],
+        "fields": {"room": {"relation": "Room", "onDelete": "Restrict", "inverse": "bookings"}, "person": {"relation": "User", "onDelete": "Restrict", "default": "$actor"}, "title": "string", "organiser": "string", "start": "datetime", "end": "datetime", "cancelledAt": "datetime?"},
+        "system": ["cancelledAt"],
+        "indexes": [["room", "start"]],
+        "api": {"list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "create": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "update": "OFFICE_MANAGER|ADMIN"},
+        "invariants": [{"test": {"$row.end": {"gt": "$row.start"}}, "message": "The meeting must end after it starts"}],
+        "ui": {"list": ["room", "title", "organiser", "start", "end", "state"], "form": ["room", "title", "organiser", "start", "end"], "search": ["title", "organiser"], "dateField": "start"}
+      },
+      {
+        "model": "TeamAvailability",
+        "label": ["person", "date"],
+        "fields": {"person": "string", "user": {"relation": "User", "onDelete": "Cascade", "default": "$actor"}, "team": {"relation": "Team", "onDelete": "Restrict", "inverse": "availability"}, "date": "date", "canCome": "boolean=true"},
+        "unique": [["user", "team", "date"]],
+        "api": {"list": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "detail": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "create": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "update": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "delete": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN"},
+        "ui": {"list": ["person", "team", "date", "canCome"], "form": ["person", "team", "date", "canCome"], "search": ["person"], "dateField": "date"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "nature", "font": "work-sans", "mode": "system", "radius": "sm"},
+    "brand": {"name": "Hybrid Desk", "tagline": "Fifty desks. One day at a time.", "logoIcon": "LayoutGrid"},
+    "design": {
+      "colors": {"background": "#F0F4EC", "foreground": "#080B07", "primary": "#14A94E", "primaryForeground": "#04100A", "card": "#FAFCF8", "muted": "#E3EADB", "mutedForeground": "#4A5440", "accent": "#0D8A3F", "border": "#C6D1B8", "dark": {
+        "background": "#080B07",
+        "foreground": "#EFF4E8",
+        "primary": "#5CF065",
+        "primaryForeground": "#04110A",
+        "card": "#0F140C",
+        "muted": "#171E11",
+        "mutedForeground": "#A0AC92",
+        "accent": "#5CF065",
+        "border": "#28311E"
+      }},
+      "typography": {"heading": "barlow-condensed", "body": "work-sans", "headingWeight": 600, "headingCase": "upper", "headingTracking": "normal", "labels": "upper", "scale": "large"},
+      "shape": {"corners": "square", "buttons": "square", "shadows": "soft"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ledgerCell": "flex items-center px-5 border-r border-border", "marginGrid": "grid grid-cols-[5rem_1fr] border-t border-border", "marginStamp": "font-mono text-xs tabular-nums tracking-tight text-muted-foreground", "entryRow": "grid grid-cols-[5rem_1fr_auto] items-center gap-4 border-b border-border py-4", "emptySlot": "border border-dashed border-border text-muted-foreground font-mono text-xs uppercase tracking-[0.12em] px-3 py-2", "marginNote": "font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground", "groupCount": "font-mono text-xs text-accent tabular-nums", "photoBleed": "relative overflow-hidden min-h-[60vh] bg-muted", "photoVeil": "absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent", "driftPhoto": "ds-drift h-full w-full object-cover", "sheetFacts": "divide-y divide-border border-y border-border", "factRow": "grid grid-cols-[10rem_1fr] gap-6 py-3", "nextStepNote": "border-l-2 border-accent pl-5 text-sm text-muted-foreground", "signedNote": "max-w-xl text-lede tracking-tight", "statusStrip": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground border-t border-border px-6 py-2", "portraitFrame": "aspect-[3/4] overflow-hidden bg-muted", "formPanel": "border border-border bg-card p-6 lg:p-8", "laterNote": "text-sm text-muted-foreground border-t border-border pt-6"},
+      "elements": {
+        "pageHeader": {"variant": "split", "parts": {
+          "eyebrow": "font-mono text-[11px] uppercase tracking-[0.18em] text-accent",
+          "title": "text-title tracking-tight",
+          "lead": "text-muted-foreground max-w-xl",
+          "row": "border-b border-border pb-6"
+        }},
+        "field": {"variant": "stacked", "parts": {
+          "label": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "hint": "text-xs text-muted-foreground",
+          "control": "bg-card border-border"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "border border-border bg-card",
+          "media": "aspect-[4/3] overflow-hidden",
+          "title": "font-semibold tracking-tight",
+          "meta": "font-mono text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "font-mono text-xs uppercase tracking-[0.12em]"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border-border",
+          "title": "tracking-tight",
+          "text": "text-muted-foreground",
+          "icon": "text-accent"
+        }},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "row": "border-b border-border hover:bg-muted",
+          "cell": "py-4 tabular-nums"
+        }},
+        "tabs": {"variant": "underline", "parts": {
+          "tab": "font-mono text-xs uppercase tracking-[0.14em] data-[state=active]:text-foreground",
+          "count": "font-mono text-primary"
+        }},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "font-mono tabular-nums border border-border data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground",
+          "header": "font-mono text-xs uppercase tracking-[0.14em]"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "hours": "font-mono text-[11px] text-muted-foreground",
+          "event": "border-l-2 border-primary bg-muted",
+          "now": "bg-primary",
+          "laneHead": "font-mono text-xs uppercase tracking-[0.12em]"
+        }},
+        "map": {"variant": "frame", "parts": {
+          "pin": "bg-primary text-primary-foreground",
+          "card": "border border-border bg-card"
+        }},
+        "thread": {"variant": "cards", "parts": {"root": "border-border"}},
+        "chart": {"variant": "kpi", "parts": {
+          "title": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "total": "font-mono tabular-nums"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-mono tabular-nums tracking-tight",
+          "label": "font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground"
+        }},
+        "brand": {"variant": "inline", "parts": {
+          "wordmark": "font-semibold tracking-tight text-foreground",
+          "mark": "text-accent"
+        }},
+        "navLinks": {"variant": "plain", "parts": {
+          "link": "font-mono text-xs uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground",
+          "badge": "font-mono text-accent"
+        }},
+        "accountMenu": {"variant": "text", "panel": "sheet", "signedOut": "links"},
+        "mobileNav": {"variant": "full", "parts": {
+          "link": "text-2xl tracking-tight text-foreground",
+          "account": "font-mono text-xs uppercase tracking-[0.14em] text-muted-foreground",
+          "note": "font-mono text-xs text-muted-foreground"
+        }},
+        "chat": {"variant": "split", "parts": {
+          "bubble": "bg-muted text-foreground",
+          "rail": "border-r border-border",
+          "sender": "font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground"
+        }},
+        "board": {"variant": "columns", "parts": {
+          "columnTitle": "font-mono text-xs uppercase tracking-[0.14em]",
+          "count": "font-mono text-primary",
+          "card": "border border-border bg-card"
+        }},
+        "gantt": {"variant": "roadmap", "parts": {
+          "bar": "bg-primary",
+          "today": "bg-primary",
+          "tick": "font-mono text-[11px] text-muted-foreground"
+        }},
+        "attachments": {"variant": "inline", "parts": {"name": "text-sm", "meta": "font-mono text-xs text-muted-foreground"}},
+        "notificationCenter": {"variant": "split", "parts": {"item": "border-b border-border", "unreadDot": "bg-primary"}},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background border-border text-foreground"}},
+        "sideBar": {"variant": "open", "parts": {"panel": "bg-card border-border text-foreground"}},
+        "plan": {"variant": "blueprint", "parts": {
+          "item": "border border-border bg-card data-[state=selected]:bg-primary data-[state=selected]:text-primary-foreground",
+          "legend": "font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground"
+        }},
+        "slotPicker": {"variant": "grid", "parts": {
+          "slot": "border border-border font-mono tabular-nums hover:bg-primary hover:text-primary-foreground",
+          "time": "font-mono tabular-nums"
+        }},
+        "availabilityGrid": {"variant": "heat", "parts": {
+          "cell": "border border-border",
+          "mine": "bg-primary",
+          "best": "bg-primary text-primary-foreground",
+          "legend": "font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground"
+        }},
+        "recurrence": {"variant": "sentence", "parts": {"summary": "font-mono text-sm", "edit": "text-primary underline"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 lg:px-10 py-10", "narrow": "max-w-3xl mx-auto px-6 py-10"},
+      "customCss": ["@keyframes ds-drift { from { transform: scale(1.04) translate3d(0,0,0); } to { transform: scale(1.12) translate3d(-2%,-1.5%,0); } }", ".ds-drift { animation: ds-drift 24s ease-in-out infinite alternate; will-change: transform; }", "@media (prefers-reduced-motion: reduce) { .ds-drift { animation: none; } }"],
+      "density": "spacious",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "login", "registerPage": "register", "landing": {
+      "STAFF": "desk-map",
+      "TEAM_LEAD": "my-bookings",
+      "OFFICE_MANAGER": "occupancy",
+      "ADMIN": "occupancy",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background", "children": [
+            {"el": "div", "class": "flex h-14 items-stretch border-b border-border", "children": [
+              {"el": "div", "class": "@ledgerCell", "children": [{"el": "brand"}]},
+              {"el": "div", "class": "@ledgerCell hidden lg:flex", "children": [{"el": "span", "class": "@marginNote", "text": "50 desks / 6 rooms / 1 floor"}]},
+              {"el": "div", "class": "@ledgerCell hidden md:flex", "children": [
+                {"el": "navLinks", "links": [
+                  {"label": "How booking works", "to": "how-it-works"},
+                  {"label": "Join", "to": "register", "when": "signedOut"},
+                  {"label": "Floor map", "to": "desk-map", "when": "signedIn"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex-1 border-r border-border"},
+              {"el": "div", "class": "@ledgerCell", "when": "signedOut", "children": [
+                {"el": "a", "to": "login", "class": "font-mono text-xs uppercase tracking-[0.14em] text-foreground hover:text-accent", "text": "Sign in"}
+              ]},
+              {"el": "div", "class": "flex items-center px-4", "children": [
+                {"el": "mobileNav", "show": "always", "label": "Menu", "account": true, "theme": true, "notes": [{"label": "Desks free up at 10:00 if nobody checks in."}]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "mt-24 border-t-4 border-double border-border", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-6 py-14 grid gap-10 md:grid-cols-[1fr_16rem]", "children": [
+              {"el": "blockquote", "class": "space-y-5", "children": [
+                {"el": "p", "class": "ds-display text-title tracking-tight max-w-2xl", "text": "We used to keep the desks in a shared spreadsheet, and someone always arrived to find their row overwritten. Now each desk is one square on the map, and it's yours for the day once you click it."},
+                {"el": "footer", "class": "flex items-center gap-3", "children": [
+                  {"el": "span", "class": "inline-block h-3 w-3 bg-accent"},
+                  {"el": "span", "class": "@marginStamp", "text": "Priya Okafor, office manager, third floor"}
+                ]}
+              ]},
+              {"el": "div", "class": "border-l border-border pl-6 flex flex-col justify-end gap-4", "children": [
+                {"el": "a", "to": "how-it-works", "class": "@marginNote hover:text-foreground", "text": "The booking rules"},
+                {"el": "smallPrint", "variant": "stacked"}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "account", "access": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "basePath": "/desk", "home": "desk-map", "menu": "desk", "chrome": {
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Hybrid Desk", "children": [
+            {"el": "div", "class": "border-b border-border px-4 py-4", "children": [{"el": "brand", "label": "Desk"}]},
+            {"el": "navLinks", "variant": "list", "menu": "desk", "label": "Desk menu", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center justify-between gap-2 border-t border-border px-4 py-3", "children": [
+              {"el": "mobileNav", "variant": "full", "show": "always", "menu": "desk", "icon": "UserRound", "label": "You", "account": true, "theme": true, "children": [
+                {"el": "accountMenu", "variant": "text", "panel": "sheet", "signedOut": "links"}
+              ]},
+              {"el": "themeToggle"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden", "children": [
+            {"el": "headerBar", "variant": "sticky", "class": "bg-background", "children": [
+              {"el": "div", "class": "grid grid-cols-[auto_1fr_auto] items-stretch border-b border-border", "children": [
+                {"el": "div", "class": "@ledgerCell py-3", "children": [
+                  {"el": "mobileNav", "variant": "full", "menu": "desk", "account": true, "theme": true, "children": [
+                    {"el": "accountMenu", "variant": "text", "panel": "sheet", "signedOut": "links"}
+                  ]}
+                ]},
+                {"el": "div", "class": "@ledgerCell py-3", "children": [{"el": "brand"}]},
+                {"el": "div", "class": "flex items-center px-4", "children": [{"el": "span", "class": "@marginNote", "text": "Desk"}]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-6 lg:px-10", "children": [
+            {"el": "p", "class": "max-w-xl text-sm text-muted-foreground", "text": "We moved the desk spreadsheet in here so you can see who is in before you leave home. If something looks wrong, find me by the kitchen. — Priya, office manager"},
+            {"el": "div", "class": "mt-4", "children": [{"el": "smallPrint"}]}
+          ]}
+        ]
+      }},
+      "office": {"layout": "console", "access": "OFFICE_MANAGER|ADMIN", "basePath": "/office", "home": "occupancy", "menu": "office", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Office console", "children": [
+            {"el": "div", "class": "border-b border-border px-4 py-5", "children": [{"el": "brand", "label": "Office"}]},
+            {"el": "navLinks", "variant": "list", "menu": "office", "label": "Office console", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center gap-2 border-t border-border px-4 py-3", "children": [
+              {"el": "themeToggle"},
+              {"el": "accountMenu", "variant": "text", "panel": "sheet"}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-between border-b border-border px-4 py-3 md:hidden", "children": [
+            {"el": "brand", "label": "Office"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "mobileNav", "menu": "office", "theme": true}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "@statusStrip", "children": ["Hybrid Desk · office console · desks release at 10:00 if not checked in"]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "How booking works", "page": "how-it-works"}], "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "DoorOpen"}],
+      "byRole": {
+        "STAFF": [
+          {"label": "Book a desk", "page": "desk-map", "icon": "Armchair"},
+          {"label": "My bookings", "page": "my-bookings", "icon": "CalendarCheck"},
+          {"label": "Team days", "page": "team-days", "icon": "UsersRound"},
+          {"label": "Profile", "page": "desk-profile-settings", "icon": "Settings"}
+        ],
+        "TEAM_LEAD": [
+          {"label": "My bookings", "page": "my-bookings", "icon": "CalendarCheck"},
+          {"label": "Team days", "page": "team-days", "icon": "UsersRound"},
+          {"label": "Meeting rooms", "page": "room-day", "icon": "Presentation"},
+          {"label": "Profile", "page": "desk-profile-settings", "icon": "Settings"}
+        ],
+        "OFFICE_MANAGER": [
+          {"label": "Occupancy", "page": "occupancy", "icon": "Gauge"},
+          {"label": "Desk bookings", "page": "desk-bookings", "icon": "ClipboardList"},
+          {"label": "Office layout", "page": "desk-layout", "icon": "LayoutGrid"}
+        ],
+        "ADMIN": [
+          {"label": "Occupancy", "page": "occupancy", "icon": "Gauge"},
+          {"label": "Teams", "page": "teams", "icon": "Users"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Hybrid Desk", "about": "Desks, rooms and team days for our hybrid office.", "columns": [
+      {"title": "Office", "links": [
+        {"label": "How booking works", "page": "how-it-works"},
+        {"label": "Sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {
+      "desk": [
+        {"label": "Book", "items": [
+          {"label": "Book a desk", "page": "desk-map", "icon": "Armchair"},
+          {"label": "Meeting rooms", "page": "room-day", "icon": "Presentation"},
+          {"label": "My bookings", "page": "my-bookings", "icon": "CalendarCheck"},
+          {"label": "My week", "page": "my-week", "icon": "Sun"}
+        ]},
+        {"label": "Team", "items": [
+          {"label": "Team days", "page": "team-days", "icon": "UsersRound"},
+          {"label": "My in-office days", "page": "my-availability", "icon": "CalendarDays"},
+          {"label": "Teams", "page": "team-directory", "icon": "Users"}
+        ]},
+        {"label": "Office", "items": [
+          {"label": "Desks", "page": "desk-directory", "icon": "Monitor"},
+          {"label": "Rooms", "page": "room-directory", "icon": "DoorClosed"},
+          {"label": "Notifications", "page": "desk-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Profile", "page": "desk-profile-settings", "icon": "Settings"}
+        ]}
+      ],
+      "office": [
+        {"label": "Today", "items": [
+          {"label": "Occupancy", "page": "occupancy", "icon": "Gauge"},
+          {"label": "Weekly usage", "page": "usage-report", "icon": "ChartColumn"},
+          {"label": "Notifications", "page": "office-inbox", "icon": "Bell", "badge": "unread"}
+        ]},
+        {"label": "Bookings", "items": [
+          {"label": "Desk bookings", "page": "desk-bookings", "icon": "ClipboardList", "badge": {"entity": "DeskBooking", "states": ["BOOKED"]}},
+          {"label": "Room bookings", "page": "room-bookings", "icon": "CalendarClock"}
+        ]},
+        {"label": "Office", "items": [
+          {"label": "Desks", "page": "desks", "icon": "Monitor"},
+          {"label": "Meeting rooms", "page": "rooms", "icon": "DoorClosed"},
+          {"label": "Office layout", "page": "desk-layout", "icon": "LayoutGrid"}
+        ]},
+        {"label": "People", "items": [
+          {"label": "Teams", "page": "teams", "icon": "Users"},
+          {"label": "In-office availability", "page": "availability-list", "icon": "CalendarDays"},
+          {"label": "Settings", "page": "office-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Team": {"name": "Team", "plural": "Teams", "icon": "Users"}, "Desk": {"name": "Desk", "plural": "Desks", "icon": "Monitor"}, "Room": {"name": "Meeting room", "plural": "Meeting rooms", "icon": "DoorClosed"}, "DeskBooking": {"name": "Desk booking", "plural": "Desk bookings", "icon": "Armchair"}, "RoomBooking": {"name": "Room booking", "plural": "Room bookings", "icon": "CalendarClock"}, "TeamAvailability": {
+        "name": "In-office day",
+        "plural": "In-office availability",
+        "icon": "CalendarDays"
+      }},
+      "states": {
+        "deskBookingFlow": {"BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"}, "CHECKED_IN": {"text": "Checked in", "tone": "success", "icon": "BadgeCheck"}, "COMPLETED": {"text": "Completed", "tone": "muted", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "neutral", "icon": "CircleX"}, "NO_SHOW": {"text": "No-show", "tone": "danger", "icon": "UserX"}},
+        "roomBookingFlow": {"CONFIRMED": {"text": "Confirmed", "tone": "success", "icon": "CalendarCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "neutral", "icon": "CircleX"}}
+      },
+      "enums": {"Desk.zone": {
+        "WINDOW": {"text": "Window", "icon": "Sun"},
+        "QUIET": {"text": "Quiet", "icon": "VolumeX"},
+        "COLLABORATION": {"text": "Collaboration", "icon": "Users"}
+      }},
+      "fields": {"Desk.hasMonitor": "Has monitor", "Desk.active": "In service", "Room.active": "In service", "DeskBooking.repeat": "Repeats", "Desk.mapX": "Map X position", "Desk.mapY": "Map Y position"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Hybrid Desk", "view": [
+        {"el": "section", "class": "max-w-6xl mx-auto px-6 pt-14 pb-14 grid gap-10 lg:grid-cols-[minmax(0,1fr)_28rem] items-start", "children": [
+          {"el": "figure", "class": "border border-border p-8 space-y-6", "children": [
+            {"el": "use", "view": "deskGrid"},
+            {"el": "figcaption", "class": "@marginNote", "text": "Third floor, today. Filled squares are taken, outlines are free."}
+          ]},
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "h1", "class": "ds-display text-title", "text": "Pick a day, click a free square"},
+            {"el": "div", "when": "signedOut", "class": "@formPanel", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Work email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "text": "Open the floor map", "pendingText": "Opening…"}
+              ]},
+              {"el": "p", "class": "mt-5 text-sm text-muted-foreground", "children": [
+                "First time here? ",
+                {"el": "a", "to": "register", "class": "text-foreground underline underline-offset-4", "text": "Make an account"},
+                " with your work email."
+              ]}
+            ]},
+            {"el": "div", "when": "signedIn", "class": "@formPanel space-y-4", "children": [
+              {"el": "p", "class": "text-lede", "text": "Welcome back, {$user.firstName}."},
+              {"el": "div", "class": "flex flex-wrap gap-5 font-mono text-xs uppercase tracking-[0.14em]", "children": [
+                {"el": "a", "to": "desk-map", "class": "underline underline-offset-4", "text": "Book a desk"},
+                {"el": "a", "to": "room-day", "class": "underline underline-offset-4", "text": "Book a room"},
+                {"el": "a", "to": "team-days", "class": "underline underline-offset-4", "text": "Team days"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid max-w-6xl mx-auto px-6 py-10", "roles": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "children": [
+          {"el": "span", "class": "@marginNote pt-4", "text": "Rooms today"},
+          {
+            "el": "each",
+            "source": {"entity": "RoomBooking", "range": {"days": 1}, "filter": {"state": ["CONFIRMED"]}, "sort": "start:asc", "limit": 8},
+            "as": "r",
+            "live": 60,
+            "tag": "div",
+            "class": "min-w-0",
+            "children": [
+              {"el": "a", "to": {"page": "room-booking", "params": {"id": "$r.id"}}, "class": "@entryRow hover:bg-muted", "children": [
+                {"el": "time", "class": "@marginStamp", "text": "{time:$r.start}"},
+                {"el": "span", "class": "flex flex-col", "children": [
+                  {"el": "strong", "class": "font-medium", "text": "{$r.title}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$r.room} until {time:$r.end}"}
+                ]},
+                {"el": "span", "class": "@marginStamp", "text": "{$r.organiser}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@emptySlot mt-4 inline-block", "text": "Every room is free today. Book one from Meeting rooms."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "max-w-6xl mx-auto px-6 py-10", "children": [
+          {"el": "div", "class": "@marginGrid py-6", "children": [
+            {"el": "span", "class": "@marginStamp pt-1", "text": "Desk"},
+            {"el": "div", "class": "grid gap-2 md:grid-cols-[14rem_1fr]", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "A whole day"},
+              {"el": "p", "class": "text-muted-foreground", "text": "One desk per person per day, in the Window, Quiet or Collaboration zone. Going in every Tuesday and Thursday? Set it to repeat until a date; days someone else already has are skipped and listed for you."}
+            ]}
+          ]},
+          {"el": "div", "class": "@marginGrid py-6", "children": [
+            {"el": "span", "class": "@marginStamp pt-1", "text": "Room"},
+            {"el": "div", "class": "grid gap-2 md:grid-cols-[14rem_1fr]", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "Up to four hours"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Six meeting rooms on one day view, a row each. Click a free slot and give the meeting a title. A slot that overlaps someone's booking is refused before anything is held."}
+            ]}
+          ]},
+          {"el": "div", "class": "@marginGrid py-6 border-b", "children": [
+            {"el": "span", "class": "@marginStamp pt-1", "text": "Team"},
+            {"el": "div", "class": "grid gap-2 md:grid-cols-[14rem_1fr]", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "The day you overlap"},
+              {"el": "p", "class": "text-muted-foreground", "text": "Everyone paints the days they can come in. The days your team shares turn green, so a lead can pick one without a group chat."}
+            ]}
+          ]},
+          {"el": "p", "class": "@nextStepNote mt-10 max-w-xl", "children": [
+            "A desk you haven't checked in to by 10:00 goes back on the map for a colleague. ",
+            {"el": "a", "to": "how-it-works", "class": "text-foreground underline underline-offset-4", "text": "Read the booking rules"}
+          ]}
+        ]}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "section", "class": "@photoBleed min-h-screen flex items-center justify-center px-6 py-16", "children": [
+          {"el": "img", "src": "unsplash:1497366216548-37526070297c", "alt": "Rows of desks by the office windows", "eager": true, "width": 1920, "class": "@driftPhoto absolute inset-0"},
+          {"el": "div", "class": "@photoVeil"},
+          {"el": "div", "class": "relative w-full max-w-md bg-card border border-border p-8 space-y-6 shadow-lg", "children": [
+            {"el": "div", "class": "flex items-center justify-between", "children": [
+              {"el": "a", "to": "home", "class": "@marginNote hover:text-foreground", "text": "Hybrid Desk"},
+              {"el": "use", "view": "weekStrip"}
+            ]},
+            {"el": "h1", "class": "ds-display text-title", "text": "Back to the floor"},
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Work email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "p", "class": "@laterNote", "children": [
+              "No account yet? ",
+              {"el": "a", "to": "register", "class": "text-foreground underline underline-offset-4", "text": "Join with your work email"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "register", "surface": "site", "path": "/join", "title": "Join Hybrid Desk", "layout": "auth", "view": [
+        {"el": "section", "class": "@photoBleed min-h-screen flex items-center justify-end px-6 py-16 lg:px-20", "children": [
+          {"el": "img", "src": "unsplash:1524758631624-e2822e304c36", "alt": "A quiet desk with a monitor and a plant", "eager": true, "width": 1920, "class": "@driftPhoto absolute inset-0"},
+          {"el": "div", "class": "@photoVeil"},
+          {"el": "div", "class": "relative w-full max-w-md bg-card border border-border p-8 space-y-6 shadow-lg", "children": [
+            {"el": "a", "to": "home", "class": "@marginNote hover:text-foreground", "text": "Hybrid Desk"},
+            {"el": "h1", "class": "ds-display text-title", "text": "Get a square on the map"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Accounts are set up by the office team. Sign in with your account to book a desk or a meeting room."},
+            {"el": "a", "to": "login", "class": "inline-flex items-center border border-border px-4 py-2 text-foreground underline underline-offset-4", "text": "Go to sign in"},
+            {"el": "p", "class": "@laterNote", "children": [
+              "Already booking? ",
+              {"el": "a", "to": "login", "class": "text-foreground underline underline-offset-4", "text": "Sign in"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "how-it-works", "surface": "site", "path": "/how-it-works", "title": "How booking works", "view": [
+        {"el": "section", "class": "@marginGrid max-w-6xl mx-auto px-6 pt-16 pb-10 border-t-0", "children": [
+          {"el": "span", "class": "@marginNote pt-3", "text": "The rules"},
+          {"el": "div", "class": "space-y-5", "children": [
+            {"el": "h1", "class": "ds-display text-display max-w-3xl", "text": "How booking works"},
+            {"el": "p", "class": "text-lede text-muted-foreground max-w-2xl", "text": "Fifty desks and six meeting rooms, shared by about eighty people. These are the few rules that keep it fair."}
+          ]}
+        ]},
+        {"el": "section", "class": "max-w-6xl mx-auto px-6", "children": [
+          {"el": "div", "class": "@marginGrid py-8", "children": [
+            {"el": "span", "class": "@marginStamp pt-1", "text": "01 Desks"},
+            {"el": "div", "class": "grid gap-4 md:grid-cols-[16rem_1fr]", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "A desk is booked for the whole day"},
+              {"el": "p", "class": "text-muted-foreground", "text": "There are no morning or afternoon halves. You get one desk a day, and each desk has one person a day. If you try to book a second desk for the same day, or a desk someone already has, the booking is refused and nothing changes."}
+            ]}
+          ]},
+          {"el": "div", "class": "@marginGrid py-8", "children": [
+            {"el": "span", "class": "@marginStamp pt-1", "text": "02 10:00"},
+            {"el": "div", "class": "grid gap-4 md:grid-cols-[16rem_1fr]", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "Check in by ten"},
+              {"el": "p", "class": "text-muted-foreground", "text": "At 10:00 every desk still booked but not checked in is released as a no-show, so a colleague can take it. You get a notification when that happens. Check in from My week or from the booking itself."}
+            ]}
+          ]},
+          {"el": "div", "class": "@marginGrid py-8", "children": [
+            {"el": "span", "class": "@marginStamp pt-1", "text": "03 Repeats"},
+            {"el": "div", "class": "grid gap-6 md:grid-cols-[16rem_1fr]", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "Same days every week"},
+              {"el": "div", "class": "space-y-4", "children": [
+                {"el": "p", "class": "text-muted-foreground", "text": "Set a desk to repeat, say every Tuesday and Thursday until the end of December, and every date is booked in one go. Dates where that desk is already taken are skipped; the rest still go through, and you are told which ones were skipped."},
+                {"el": "use", "view": "weekStrip"}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@marginGrid py-8", "children": [
+            {"el": "span", "class": "@marginStamp pt-1", "text": "04 Rooms"},
+            {"el": "div", "class": "grid gap-4 md:grid-cols-[16rem_1fr]", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "Four hours, thirty days ahead"},
+              {"el": "dl", "class": "@sheetFacts", "children": [
+                {"el": "div", "class": "@factRow", "children": [
+                  {"el": "dt", "class": "@marginNote", "text": "Longest booking"},
+                  {"el": "dd", "class": "font-mono tabular-nums", "text": "4 hours"}
+                ]},
+                {"el": "div", "class": "@factRow", "children": [
+                  {"el": "dt", "class": "@marginNote", "text": "Furthest ahead"},
+                  {"el": "dd", "class": "font-mono tabular-nums", "text": "30 days"}
+                ]},
+                {"el": "div", "class": "@factRow", "children": [
+                  {"el": "dt", "class": "@marginNote", "text": "Overlaps"},
+                  {"el": "dd", "text": "Refused with a clear message; nothing is booked"}
+                ]}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@marginGrid py-8 border-b", "children": [
+            {"el": "span", "class": "@marginStamp pt-1", "text": "05 Moves"},
+            {"el": "div", "class": "grid gap-4 md:grid-cols-[16rem_1fr]", "children": [
+              {"el": "h2", "class": "ds-display text-lede", "text": "When a desk is broken"},
+              {"el": "p", "class": "text-muted-foreground", "text": "The office manager can move your booking to another free desk on the same day and notes why. You keep your day, and you get a notification saying where you sit now."}
+            ]}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "class": "mt-16", "children": [
+          {"el": "div", "class": "@marginGrid border-t-0 max-w-6xl mx-auto px-6", "children": [
+            {"el": "span"},
+            {"el": "div", "class": "flex flex-wrap items-baseline justify-between gap-6", "children": [
+              {"el": "p", "class": "ds-display text-title", "text": "That's all of it."},
+              {"el": "div", "class": "flex gap-6 font-mono text-xs uppercase tracking-[0.14em]", "children": [
+                {"el": "a", "to": "register", "when": "signedOut", "class": "underline underline-offset-4", "text": "Make an account"},
+                {"el": "a", "to": "login", "when": "signedOut", "class": "underline underline-offset-4", "text": "Sign in"},
+                {"el": "a", "to": "desk-map", "when": "signedIn", "class": "underline underline-offset-4", "text": "Book a desk"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-map", "surface": "desk", "path": "/desk", "title": "Book a desk", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Desk map", "title": "Book a desk", "lead": "Pick a day, then a free desk on the floor. Outlined squares are free; filled ones are taken."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_18rem]", "children": [
+          {"el": "form", "create": "DeskBooking", "onDone": {"to": "my-bookings", "toast": "Desk booked"}, "children": [
+            {"el": "field", "name": "date", "label": "Day"},
+            {"el": "plan", "mode": "pick", "source": {"entity": "Desk", "filter": {"where": {"active": true}}}, "as": "d", "x": "mapX", "y": "mapY", "label": "{$d.label}", "group": "zone", "input": "desk"},
+            {"el": "field", "name": "bookedBy", "label": "Your name"},
+            {"el": "field", "name": "repeat", "label": "Repeat on chosen weekdays"},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "text": "Book this desk", "pendingText": "Booking…"}
+          ]},
+          {"el": "aside", "class": "@nextStepNote space-y-4", "children": [
+            {"el": "use", "view": "weekStrip"},
+            {"el": "p", "text": "Desks are booked for the whole day. Check in by 10:00 or the desk is released for a colleague."},
+            {"el": "p", "text": "A repeat books every chosen weekday until its end date. Days where the desk is already taken are skipped, and you are told which."},
+            {"el": "p", "class": "@marginNote", "text": "One desk per person per day"}
+          ]}
+        ]}
+      ]},
+      {"id": "room-day", "surface": "desk", "path": "/desk/rooms", "title": "Meeting rooms", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Rooms · today", "title": "Meeting rooms", "lead": "Six rooms, one row each. Pick a free time below to book it."},
+        {"el": "schedule", "variant": "timeline", "view": "day", "source": {"entity": "RoomBooking", "filter": {"state": ["CONFIRMED"]}}, "start": "start", "end": "end", "resource": "room", "laneSource": {"entity": "Room", "filter": {"where": {"active": true}}}, "laneTitle": "name", "open": 8, "close": 19, "skip": ["CANCELLED"], "as": "b", "title": "{$b.title}", "subtitle": "{$b.organiser}", "to": {"page": "room-booking", "params": {"id": "$b.id"}}, "live": 30},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_18rem] mt-10", "children": [
+          {"el": "div", "class": "@formPanel", "children": [
+            {"el": "slotPicker", "title": "Book a free time", "bookings": {"entity": "RoomBooking", "filter": {"state": ["CONFIRMED"]}}, "start": "start", "end": "end", "resource": "room", "skip": ["CANCELLED"], "resources": {"entity": "Room", "filter": {"where": {"active": true}}}, "resourceTitle": "name", "hours": ["08:00", "19:00"], "closed": ["sat", "sun"], "length": 60, "step": 30, "days": 30, "run": {"procedure": "bookRoom"}, "inputName": "start", "endName": "end", "resourceName": "room", "live": 30}
+          ]},
+          {"el": "aside", "class": "@nextStepNote", "children": [
+            {"el": "p", "text": "A booking runs up to 4 hours and up to 30 days ahead."},
+            {"el": "p", "class": "mt-3", "text": "If someone else takes the same time first, the booking is refused and nothing is booked."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-bookings", "surface": "desk", "path": "/desk/bookings", "title": "My bookings", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Your days in the office", "title": "My bookings", "actions": [{"label": "Book a desk", "to": "desk-map", "icon": "Armchair"}]},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "desks", "label": "Desks", "count": {"entity": "DeskBooking", "filter": {"state": ["BOOKED", "CHECKED_IN"]}}, "children": [
+            {"el": "h2", "class": "@marginNote mt-6 mb-2", "text": "Coming up"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "DeskBooking", "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "sort": "date:asc", "limit": 50},
+              "as": "d",
+              "empty": [
+                {"el": "emptyState", "icon": "Armchair", "title": "No desk booked yet", "text": "Pick a free desk on the floor map.", "action": {"label": "Book a desk", "to": "desk-map"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@entryRow", "children": [
+                  {"el": "span", "class": "@marginStamp", "text": "{date:$d.date}"},
+                  {"el": "a", "to": {"page": "desk-booking", "params": {"id": "$d.id"}}, "children": [{"el": "strong", "text": "{$d.desk}"}]},
+                  {"el": "div", "class": "flex items-center gap-3", "children": [
+                    {"el": "status", "value": "$d.state"},
+                    {"el": "button", "action": {"transition": "deskBookingFlow.checkIn", "record": "$d"}, "text": "Check in"},
+                    {"el": "button", "action": {"transition": "deskBookingFlow.cancel", "record": "$d"}, "text": "Cancel"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "h2", "class": "@marginNote mt-10 mb-2", "text": "Past"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "DeskBooking", "filter": {"state": ["COMPLETED", "CANCELLED", "NO_SHOW"]}, "sort": "date:desc", "limit": 30},
+              "as": "d",
+              "empty": [
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Past desk bookings will show here."}
+              ],
+              "children": [
+                {"el": "a", "class": "@entryRow text-sm", "to": {"page": "desk-booking", "params": {"id": "$d.id"}}, "children": [
+                  {"el": "span", "class": "@marginStamp", "text": "{date:$d.date}"},
+                  {"el": "span", "text": "{$d.desk}"},
+                  {"el": "span", "text": "{$d.state}"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "rooms", "label": "Rooms", "count": {"entity": "RoomBooking", "filter": {"state": ["CONFIRMED"]}}, "children": [
+            {"el": "h2", "class": "@marginNote mt-6 mb-2", "text": "Confirmed"},
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "RoomBooking", "filter": {"state": ["CONFIRMED"]}, "sort": "start:asc", "limit": 50},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "Presentation", "title": "No rooms booked", "text": "Find a free time in the room day view.", "action": {"label": "Meeting rooms", "to": "room-day"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@entryRow", "children": [
+                  {"el": "span", "class": "@marginStamp", "text": "{datetime:$r.start}"},
+                  {"el": "a", "to": {"page": "room-booking", "params": {"id": "$r.id"}}, "children": [
+                    {"el": "strong", "text": "{$r.title}"},
+                    {"el": "span", "class": "text-muted-foreground", "text": " · {$r.room}"}
+                  ]},
+                  {"el": "button", "action": {"transition": "roomBookingFlow.cancel", "record": "$r"}, "text": "Cancel"}
+                ]}
+              ]
+            },
+            {"el": "h2", "class": "@marginNote mt-10 mb-2", "text": "Cancelled"},
+            {"el": "each", "tag": "div", "source": {"entity": "RoomBooking", "filter": {"state": ["CANCELLED"]}, "sort": "start:desc", "limit": 30}, "as": "r", "empty": [{"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing cancelled."}], "children": [
+              {"el": "a", "class": "@entryRow text-sm", "to": {"page": "room-booking", "params": {"id": "$r.id"}}, "children": [
+                {"el": "span", "class": "@marginStamp", "text": "{datetime:$r.start}"},
+                {"el": "span", "text": "{$r.title} · {$r.room}"},
+                {"el": "span", "text": "Cancelled"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "my-week", "surface": "desk", "path": "/desk/today", "title": "My week", "roles": "STAFF|TEAM_LEAD|OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-end justify-between gap-6", "children": [
+          {"el": "pageHeader", "eyebrow": "This week", "title": "My week", "lead": "Your desk today, the rooms you have booked and the days you said you can come in."},
+          {"el": "div", "class": "hidden md:block", "children": [{"el": "use", "view": "deskGrid"}]}
+        ]},
+        {"el": "section", "class": "@marginGrid mt-8", "children": [
+          {"el": "p", "class": "@marginNote pt-5", "text": "Today"},
+          {"el": "div", "class": "py-5", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "DeskBooking", "range": {"days": 1}, "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "sort": "date:asc", "limit": 5},
+              "as": "b",
+              "live": 30,
+              "tag": "div",
+              "children": [
+                {"el": "div", "class": "flex flex-wrap items-center justify-between gap-6", "children": [
+                  {"el": "div", "children": [
+                    {"el": "p", "class": "text-display ds-display", "text": "{$b.desk}"},
+                    {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$b.state"}]},
+                    {"el": "p", "class": "@marginStamp mt-2", "when": {"$b.checkedInAt": {"isNull": false}}, "text": "Checked in at {time:$b.checkedInAt}"}
+                  ]},
+                  {"el": "div", "class": "flex flex-col items-start gap-3", "children": [
+                    {"el": "button", "action": {"transition": "deskBookingFlow.checkIn", "record": "$b"}, "text": "Check in", "pendingText": "Checking in…"},
+                    {"el": "p", "class": "@nextStepNote max-w-xs", "when": {"$b.state": "BOOKED"}, "text": "Check in before 10:00 or the desk is released to a colleague."},
+                    {"el": "a", "class": "text-sm underline", "to": {"page": "desk-booking", "params": {"id": "$b.id"}}, "text": "Open booking"}
+                  ]}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Armchair", "title": "No desk booked for today", "text": "Pick a free desk on the floor map and it is yours for the full day.", "action": {"label": "Book a desk", "to": "desk-map"}}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid", "children": [
+          {"el": "p", "class": "@marginNote pt-5", "text": "Rooms"},
+          {"el": "div", "class": "py-2", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "RoomBooking", "range": {"days": 7}, "filter": {"state": ["CONFIRMED"]}, "sort": "start:asc", "limit": 10},
+              "as": "r",
+              "tag": "div",
+              "children": [
+                {"el": "a", "class": "@entryRow", "to": {"page": "room-booking", "params": {"id": "$r.id"}}, "children": [
+                  {"el": "span", "class": "@marginStamp", "text": "{weekday:$r.start} {time:$r.start}"},
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$r.title}"},
+                    {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$r.room} · until {time:$r.end}"}
+                  ]},
+                  {"el": "icon", "icon": "ChevronRight"}
+                ]}
+              ],
+              "empty": [
+                {"el": "div", "class": "flex flex-wrap items-center gap-4 py-4", "children": [
+                  {"el": "span", "class": "@emptySlot", "text": "No rooms this week"},
+                  {"el": "a", "class": "text-sm underline", "to": "room-day", "text": "Find a free room"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid", "children": [
+          {"el": "p", "class": "@marginNote pt-5", "text": "In office"},
+          {"el": "div", "class": "py-4", "children": [
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Days you said you can come in"},
+            {
+              "el": "each",
+              "source": {"entity": "TeamAvailability", "range": {"days": 7}, "filter": {"where": {"canCome": true}}, "sort": "date:asc", "limit": 14},
+              "as": "d",
+              "tag": "ul",
+              "class": "mt-3 flex flex-wrap gap-2",
+              "children": [
+                {"el": "li", "class": "border border-border px-3 py-2 text-sm", "children": [
+                  {"el": "span", "class": "@marginStamp", "text": "{weekday:$d.date} {day:$d.date}"},
+                  {"el": "span", "class": "ml-2", "text": "{$d.team}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "div", "class": "mt-3 flex flex-wrap items-center gap-4", "children": [
+                  {"el": "span", "class": "@emptySlot", "text": "No days painted"},
+                  {"el": "a", "class": "text-sm underline", "to": "team-days", "text": "Paint your team days"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "desk-booking", "surface": "desk", "path": "/desk/bookings/[id]", "title": "Desk {$page.b.desk} · {date:$page.b.date}", "layout": "narrow", "load": {"b": {"entity": "DeskBooking", "by": {"id": "$param.id"}, "live": 15}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-bookings", "label": "My bookings"}, "eyebrow": "{weekday:$page.b.date} {date:$page.b.date}", "title": "Desk {$page.b.desk}", "lead": "A full-day desk, held for {$page.b.bookedBy}.", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.b.state", "size": "lg"}]},
+          {"el": "use", "view": "deskGrid"}
+        ]},
+        {"el": "section", "class": "@marginGrid mt-8", "children": [
+          {"el": "p", "class": "@marginNote pt-3", "text": "The sheet"},
+          {"el": "div", "children": [
+            {"el": "facts", "record": "$page.b", "fields": ["desk", "bookedBy", "date", "checkedInAt"], "class": "@sheetFacts"},
+            {"el": "div", "class": "mt-6", "when": {"$page.b.repeat": {"isNull": false}}, "children": [
+              {"el": "recurrence", "record": "$page.b", "field": "repeat", "from": "$page.b.date", "count": 5, "readOnly": true, "label": "Repeats"}
+            ]},
+            {"el": "p", "class": "@nextStepNote mt-6", "when": {"$page.b.state": "BOOKED"}, "text": "Check in when you sit down. A desk not checked in by 10:00 is released so a colleague can take it."},
+            {"el": "p", "class": "@nextStepNote mt-6", "when": {"$page.b.state": "CHECKED_IN"}, "text": "You are checked in. The desk is yours for the rest of the day."},
+            {"el": "p", "class": "@nextStepNote mt-6", "when": {"$page.b.state": "NO_SHOW"}, "text": "This desk was released at 10:00 because nobody checked in. Book another from the floor map."},
+            {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-6", "children": [
+              {"el": "button", "action": {"transition": "deskBookingFlow.checkIn", "record": "$page.b"}, "text": "Check in", "pendingText": "Checking in…"},
+              {"el": "button", "class": "bg-transparent text-foreground border border-border", "action": {"transition": "deskBookingFlow.cancel", "record": "$page.b"}, "text": "Cancel this desk", "pendingText": "Cancelling…"},
+              {"el": "a", "class": "@marginNote ml-auto underline", "to": "desk-map", "text": "Book another desk"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid mt-12", "children": [
+          {"el": "p", "class": "@marginNote pt-3", "text": "Same desk"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title ds-display mt-2 mb-2", "text": "Next days on this desk"},
+            {
+              "el": "each",
+              "source": {"entity": "DeskBooking", "filter": {"state": ["BOOKED", "CHECKED_IN"], "where": {"desk": "$page.b.desk"}}, "range": {"days": 30}, "sort": "date:asc", "limit": 10},
+              "as": "o",
+              "tag": "div",
+              "children": [
+                {"el": "div", "class": "@entryRow", "children": [
+                  {"el": "a", "class": "contents", "to": {"page": "desk-booking", "params": {"id": "$o.id"}}, "children": [
+                    {"el": "time", "class": "@marginStamp", "text": "{date:$o.date}"},
+                    {"el": "span", "text": "{$o.bookedBy}"}
+                  ]},
+                  {"el": "status", "value": "$o.state", "size": "sm"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Armchair", "title": "Nobody else has this desk in the next month", "text": "It stays free on the floor map for anyone who wants it.", "action": {"label": "Open the floor map", "to": "desk-map"}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "room-booking", "surface": "desk", "path": "/desk/rooms/bookings/[id]", "title": "{$page.r.title}", "layout": "narrow", "load": {"r": {"entity": "RoomBooking", "by": {"id": "$param.id"}, "live": 30}}, "view": [
+        {"el": "pageHeader", "back": {"to": "room-day", "label": "Meeting rooms"}, "eyebrow": "{$page.r.room} · {date:$page.r.start}", "title": "{$page.r.title}", "lead": "{time:$page.r.start} – {time:$page.r.end}, organised by {$page.r.organiser}.", "children": [
+          {"el": "div", "children": [{"el": "status", "value": "$page.r.state", "size": "lg"}]}
+        ]},
+        {"el": "section", "class": "@marginGrid mt-8", "children": [
+          {"el": "p", "class": "@marginNote pt-3", "text": "The sheet"},
+          {"el": "div", "children": [
+            {"el": "facts", "record": "$page.r", "fields": ["room", "title", "organiser", "start", "end"], "class": "@sheetFacts"},
+            {"el": "p", "class": "@nextStepNote mt-6", "when": {"$page.r.state": "CONFIRMED"}, "text": "The room is held for this slot. Cancel it if plans change so the time opens up on the day view."},
+            {"el": "p", "class": "@nextStepNote mt-6", "when": {"$page.r.state": "CANCELLED"}, "text": "This booking was cancelled. The slot is free again for anyone to book."},
+            {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-3 border-t border-border pt-6", "children": [
+              {"el": "button", "class": "bg-transparent text-foreground border border-border", "action": {"transition": "roomBookingFlow.cancel", "record": "$page.r"}, "text": "Cancel this booking", "pendingText": "Cancelling…"},
+              {"el": "a", "class": "@marginNote ml-auto underline", "to": "room-day", "text": "Back to the day view"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid mt-12", "children": [
+          {"el": "p", "class": "@marginNote pt-3", "text": "Same room"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title ds-display mt-2 mb-2", "text": "Coming up in this room"},
+            {
+              "el": "each",
+              "source": {"entity": "RoomBooking", "filter": {"state": ["CONFIRMED"], "where": {"room": "$page.r.room"}}, "range": {"days": 7}, "sort": "start:asc", "limit": 10},
+              "as": "o",
+              "tag": "div",
+              "children": [
+                {"el": "a", "class": "@entryRow", "to": {"page": "room-booking", "params": {"id": "$o.id"}}, "children": [
+                  {"el": "time", "class": "@marginStamp", "text": "{weekday:$o.start} {time:$o.start}"},
+                  {"el": "span", "text": "{$o.title} · {$o.organiser}"},
+                  {"el": "span", "class": "@marginStamp", "text": "{time:$o.end}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarClock", "title": "Nothing else booked here this week", "text": "Pick a free slot on the day view to hold it.", "action": {"label": "Open meeting rooms", "to": "room-day"}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "team-days", "surface": "desk", "path": "/desk/team-days", "title": "Team in-office days", "layout": "wide", "query": {"team": "string"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Team days", "title": "When is the team in?", "lead": "Paint the days you can come in. The darker a day, the more of your team shares it."},
+        {"el": "div", "class": "@marginGrid pt-6", "children": [
+          {"el": "p", "class": "@marginNote pt-1", "text": "Team"},
+          {"el": "each", "tag": "div", "class": "flex flex-wrap items-center gap-3", "source": {"entity": "Team", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 50}, "as": "t", "children": [
+            {
+              "el": "a",
+              "to": {"page": "team-days", "query": {"team": "$t.id"}},
+              "class": "@emptySlot cursor-pointer",
+              "classIf": [
+                {"when": {"$query.team": "$t.id"}, "class": "border-accent bg-accent text-primary-foreground"}
+              ],
+              "text": "{$t.name}"
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_18rem] pt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "div", "when": {"$query.team": {"isNull": true}}, "children": [
+              {"el": "emptyState", "icon": "UsersRound", "title": "Pick your team above", "text": "Choose a team to see which days its people can come in."}
+            ]},
+            {"el": "div", "when": {"$query.team": {"isNull": false}}, "children": [
+              {
+                "el": "calendar",
+                "variant": "grid",
+                "months": 2,
+                "source": {"entity": "TeamAvailability", "filter": {"where": {"team": "$query.team"}}, "limit": 100},
+                "date": "date",
+                "heat": "count"
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-6", "children": [
+            {"el": "use", "view": "weekStrip"},
+            {"el": "div", "class": "@nextStepNote space-y-3", "children": [
+              {"el": "p", "text": "Darker days are the ones more of your team can come in."},
+              {"el": "p", "text": "Add the days you can come in from your in-office days page."},
+              {"el": "p", "text": "Painting a day doesn't book a desk. Once the team settles on a day, book your desk for it."}
+            ]},
+            {"el": "a", "to": "desk-map", "class": "@marginNote underline underline-offset-4", "text": "Book a desk →"}
+          ]}
+        ]}
+      ]},
+      {"id": "my-availability", "surface": "desk", "path": "/desk/my-availability", "title": "My in-office days", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Team", "title": "My in-office days", "lead": "Nothing here yet? Paint your days on the team grid.", "actions": [{"label": "Paint my days", "to": "team-days", "icon": "CalendarDays"}]},
+        {"el": "block", "block": {
+          "type": "crud",
+          "entity": "TeamAvailability",
+          "columns": ["team", "date", "canCome"],
+          "sort": "date:asc"
+        }}
+      ]},
+      {"id": "team-directory", "surface": "desk", "path": "/desk/teams", "title": "Teams", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "People", "title": "Teams", "lead": "Every active team in the office, with its lead and headcount."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Team", "filter": {"where": {"active": true}}, "sort": "name:asc"},
+          "as": "t",
+          "columns": [
+            {"label": "Team", "value": "{$t.name}"},
+            {"label": "Lead", "value": "{$t.lead}"},
+            {"label": "Headcount", "value": "{$t.headcount}", "align": "end"}
+          ],
+          "to": {"page": "team-profile", "params": {"id": "$t.id"}},
+          "empty": "No active teams yet. The office manager adds them; ask Priya if yours is missing."
+        }
+      ]},
+      {"id": "team-profile", "surface": "desk", "path": "/desk/teams/[id]", "title": "{$page.t.name}", "layout": "narrow", "load": {"t": {"entity": "Team", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "team-directory", "label": "Teams"}, "eyebrow": "Team", "title": "{$page.t.name}", "lead": "Led by {$page.t.lead}.", "actions": [
+          {"label": "Paint your in-office days", "to": "team-days", "icon": "UsersRound"}
+        ]},
+        {"el": "section", "class": "@marginGrid mt-8", "children": [
+          {"el": "p", "class": "@marginNote pt-3", "text": "The sheet"},
+          {"el": "div", "children": [
+            {"el": "facts", "record": "$page.t", "fields": ["name", "lead", "headcount", "active"], "class": "@sheetFacts"},
+            {"el": "p", "class": "@nextStepNote mt-6", "text": "Each person on the team marks the days they can come in on the team grid. Days everyone shares show up filled."}
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid mt-12", "children": [
+          {"el": "p", "class": "@marginNote pt-3", "text": "Next 14 days"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title ds-display mt-2 mb-2", "text": "Who has said they can come in"},
+            {
+              "el": "each",
+              "source": {"entity": "TeamAvailability", "filter": {"where": {"team": "$page.t.id", "canCome": true}}, "range": {"days": 14}, "sort": "date:asc", "limit": 50},
+              "as": "d",
+              "groupBy": {"day": "date"},
+              "tag": "div",
+              "children": [
+                {"el": "div", "class": "@entryRow", "let": {"n": {"count": "$d.items"}}, "children": [
+                  {"el": "time", "class": "@marginStamp", "text": "{weekday:$d.date} {day:$d.date}"},
+                  {"el": "each", "source": "$d.items", "as": "p", "tag": "div", "class": "text-sm", "children": [{"el": "span", "class": "mr-3", "text": "{$p.person}"}]},
+                  {"el": "span", "class": "@groupCount", "text": "{plural:$n|# person|# people}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarDays", "title": "No one on this team has marked a day yet", "text": "Paint the days you can come in and the rest of the team will see them.", "action": {"label": "Open team days", "to": "team-days"}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "desk-directory", "surface": "desk", "path": "/desk/desks", "title": "Desks", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "The floor", "title": "Desks", "actions": [{"label": "Book a desk", "to": "desk-map", "icon": "Armchair"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Desk", "sort": "label:asc"},
+          "as": "d",
+          "columns": [
+            {"label": "Desk", "value": "{$d.label}", "sort": "label"},
+            {"label": "Zone", "value": "{$d.zone}"},
+            {"label": "Monitor", "value": "{$d.hasMonitor}"},
+            {"label": "In service", "value": "{$d.active}"}
+          ],
+          "to": {"page": "desk-profile", "params": {"id": "$d.id"}},
+          "search": true,
+          "filters": ["zone"],
+          "empty": "No desks are set up yet. The office manager adds them.",
+          "caption": "Desks"
+        }
+      ]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/desks/[id]", "title": "Desk {$page.desk.label}", "layout": "narrow", "load": {"desk": {"entity": "Desk", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-directory", "label": "All desks"}, "eyebrow": "Desk", "title": "{$page.desk.label}", "lead": "{$page.desk.zone} zone"},
+        {"el": "div", "class": "mt-4", "children": [
+          {"el": "span", "class": "@marginNote", "when": {"$page.desk.active": true}, "text": "In service"},
+          {"el": "span", "class": "@marginNote", "when": {"$page.desk.active": false}, "text": "Out of service — not bookable"}
+        ]},
+        {"el": "div", "class": "mt-6", "children": [
+          {"el": "facts", "record": "$page.desk", "fields": ["zone", "hasMonitor", "active"], "class": "@sheetFacts"}
+        ]},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-4", "when": {"$page.desk.active": true}, "children": [
+          {"el": "a", "class": "inline-flex items-center gap-2 bg-primary px-4 py-2 text-sm text-primary-foreground", "to": "desk-map", "children": [{"el": "icon", "icon": "Armchair"}, "Book a desk on the map"]},
+          {"el": "p", "class": "@nextStepNote", "text": "Bookings are for the full day; the desk is held until 10:00."}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@marginNote", "text": "Booked in the next two weeks"},
+          {
+            "el": "each",
+            "source": {"entity": "DeskBooking", "filter": {"where": {"desk": "$page.desk.id"}, "state": ["BOOKED", "CHECKED_IN"]}, "range": {"days": 14}, "sort": "date:asc", "limit": 20},
+            "as": "b",
+            "tag": "div",
+            "class": "mt-3 border-t border-border",
+            "children": [
+              {"el": "div", "class": "@entryRow", "children": [
+                {"el": "span", "class": "@marginStamp", "text": "{weekday:$b.date} {day:$b.date}"},
+                {"el": "span", "text": "{$b.bookedBy}"},
+                {"el": "div", "children": [{"el": "status", "value": "$b.state"}]}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@laterNote mt-3", "text": "Nobody has this desk in the next two weeks. Pick a day on the floor map to take it."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "room-directory", "surface": "desk", "path": "/desk/room-list", "title": "Rooms", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Office", "title": "Rooms", "actions": [{"label": "Book a room", "to": "room-day", "icon": "Presentation"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Room", "sort": "name:asc"},
+          "as": "r",
+          "columns": [
+            {"label": "Room", "value": "{$r.name}"},
+            {"label": "Seats", "value": "{$r.capacity}", "align": "end"},
+            {"label": "Equipment", "value": "{$r.equipment}", "hide": "sm"}
+          ],
+          "to": {"page": "room-profile", "params": {"id": "$r.id"}},
+          "empty": "No meeting rooms are listed yet. Ask the office manager to add them."
+        }
+      ]},
+      {"id": "room-profile", "surface": "desk", "path": "/desk/room-list/[id]", "title": "{$page.r.name}", "layout": "narrow", "load": {"r": {"entity": "Room", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "room-directory", "label": "Rooms"}, "eyebrow": "Meeting room", "title": "{$page.r.name}", "lead": "Seats {plural:$page.r.capacity|# person|# people}.", "actions": [{"label": "Book a slot", "to": "room-day", "icon": "CalendarClock"}]},
+        {"el": "section", "class": "@marginGrid mt-8", "children": [
+          {"el": "p", "class": "@marginNote pt-3", "text": "The sheet"},
+          {"el": "div", "children": [
+            {"el": "facts", "record": "$page.r", "fields": ["capacity", "equipment", "active"], "class": "@sheetFacts"},
+            {"el": "p", "class": "@nextStepNote mt-6", "when": {"$page.r.active": true}, "text": "Book up to 4 hours at a time, as far as 30 days ahead. A slot that overlaps another booking is refused."},
+            {"el": "p", "class": "@nextStepNote mt-6", "when": {"$page.r.active": false}, "text": "This room is out of service for now and can't be booked."}
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid mt-12", "children": [
+          {"el": "p", "class": "@marginNote pt-3", "text": "Next 7 days"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title ds-display mt-2 mb-2", "text": "Already booked"},
+            {
+              "el": "each",
+              "source": {"entity": "RoomBooking", "filter": {"state": ["CONFIRMED"], "where": {"room": "$page.r.id"}}, "range": {"days": 7}, "sort": "start:asc", "limit": 20},
+              "as": "o",
+              "tag": "div",
+              "children": [
+                {"el": "a", "class": "@entryRow", "to": {"page": "room-booking", "params": {"id": "$o.id"}}, "children": [
+                  {"el": "time", "class": "@marginStamp", "text": "{weekday:$o.start} {time:$o.start}"},
+                  {"el": "span", "text": "{$o.title} · {$o.organiser}"},
+                  {"el": "span", "class": "@marginStamp", "text": "to {time:$o.end}"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "DoorClosed", "title": "Nothing booked here this week", "text": "Every slot is open. Pick one on the day view.", "action": {"label": "Open meeting rooms", "to": "room-day"}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What happened to your bookings."},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "desk-profile-settings", "surface": "desk", "path": "/desk/profile", "title": "Profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Profile", "lead": "Your name, email, password and how we tell you about released or moved desks."},
+        {"el": "dl", "class": "@sheetFacts", "children": [
+          {"el": "div", "class": "@factRow", "children": [
+            {"el": "dt", "class": "@marginNote", "text": "Name"},
+            {"el": "dd", "text": "{$user.fullName}"}
+          ]},
+          {"el": "div", "class": "@factRow", "children": [
+            {"el": "dt", "class": "@marginNote", "text": "Email"},
+            {"el": "dd", "text": "{$user.email}"}
+          ]}
+        ]},
+        {"el": "p", "class": "@laterNote", "children": [
+          "Notices about released or moved desks arrive in ",
+          {"el": "a", "to": "desk-inbox", "text": "your notifications"},
+          "."
+        ]}
+      ]},
+      {"id": "occupancy", "surface": "office", "path": "/office", "title": "Occupancy", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "div", "class": "flex items-end justify-between gap-6", "children": [
+          {"el": "pageHeader", "eyebrow": "Today · the office floor", "title": "Occupancy", "lead": "Fifty desks, counted as they fill. What needs you before 10:00 comes first."},
+          {"el": "use", "view": "deskGrid"}
+        ]},
+        {"el": "section", "class": "@marginGrid mt-8 py-8", "children": [
+          {"el": "p", "class": "@marginNote pt-2", "text": "Now"},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[auto_1fr] lg:items-center", "children": [
+            {
+              "el": "each",
+              "name": "occupancyRing",
+              "source": {"entity": "DeskBooking", "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "range": {"days": 1}, "limit": 100},
+              "groupBy": {"day": "date"},
+              "as": "g",
+              "live": 30,
+              "empty": [
+                {"el": "meter", "value": 0, "max": 50, "label": "Desks taken today", "hint": "No one has booked a desk for today yet", "format": "number", "variant": "ring", "size": "lg"}
+              ],
+              "children": [
+                {"el": "div", "let": {"taken": {"count": "$g.items"}}, "children": [
+                  {"el": "meter", "value": "$taken", "max": 50, "label": "Desks taken today", "hint": "{$taken} of 50 desks in service", "format": "number", "variant": "ring", "size": "lg", "tone": "auto", "target": 45}
+                ]}
+              ]
+            },
+            {"el": "figures", "variant": "ruled", "items": [
+              {"label": "Checked in", "entity": "DeskBooking", "state": ["CHECKED_IN"], "period": "today"},
+              {"label": "Booked, not in yet", "entity": "DeskBooking", "state": ["BOOKED"], "period": "today", "to": {"page": "desk-bookings"}},
+              {"label": "No-shows", "entity": "DeskBooking", "state": ["NO_SHOW"], "period": "today"},
+              {"label": "Room bookings", "entity": "RoomBooking", "state": ["CONFIRMED"], "period": "today", "to": {"page": "room-bookings"}}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid py-8", "children": [
+          {"el": "p", "class": "@marginNote pt-2", "text": "Before 10:00"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "Not checked in yet"},
+            {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "These desks go back to the pool at 10:00 unless their person checks in."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4 border-t border-border",
+              "source": {"entity": "DeskBooking", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}, "sort": "bookedBy:asc", "limit": 60},
+              "as": "b",
+              "live": 30,
+              "empty": [
+                {"el": "emptyState", "icon": "BadgeCheck", "title": "Everyone booked for today is in.", "text": "Nothing will be released at 10:00."}
+              ],
+              "children": [
+                {"el": "div", "class": "@entryRow", "children": [
+                  {"el": "span", "class": "@marginStamp", "text": "{$b.desk}"},
+                  {"el": "a", "class": "font-medium hover:underline", "to": {"page": "desk-booking-admin", "params": {"id": "$b.id"}}, "text": "{$b.bookedBy}"},
+                  {"el": "div", "class": "flex items-center gap-2", "children": [
+                    {"el": "button", "class": "text-sm text-muted-foreground hover:text-foreground", "action": {"transition": "deskBookingFlow.checkIn", "record": "$b"}, "text": "Check in", "pendingText": "Checking in…"},
+                    {"el": "button", "class": "text-sm text-muted-foreground hover:text-foreground", "action": {"transition": "deskBookingFlow.markNoShow", "record": "$b"}, "text": "Mark no-show", "pendingText": "Marking…"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid py-8", "children": [
+          {"el": "p", "class": "@marginNote pt-2", "text": "Rooms today"},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "Meetings, in order"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4 border-t border-border",
+              "source": {"entity": "RoomBooking", "filter": {"state": ["CONFIRMED"]}, "range": {"days": 1}, "sort": "start:asc", "limit": 50},
+              "as": "r",
+              "live": 60,
+              "empty": [
+                {"el": "emptyState", "icon": "DoorClosed", "title": "No rooms are booked today.", "text": "Every meeting room is free from open to close.", "action": {"label": "See all room bookings", "to": "room-bookings"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@entryRow", "children": [
+                  {"el": "span", "class": "@marginStamp", "text": "{time:$r.start}–{time:$r.end}"},
+                  {"el": "a", "class": "hover:underline", "to": {"page": "room-booking-admin", "params": {"id": "$r.id"}}, "children": [
+                    {"el": "strong", "class": "font-medium", "text": "{$r.title}"},
+                    {"el": "span", "class": "text-muted-foreground", "text": " · {$r.room} · {$r.organiser}"}
+                  ]},
+                  {"el": "button", "class": "text-sm text-muted-foreground hover:text-foreground", "action": {"transition": "roomBookingFlow.cancel", "record": "$r"}, "text": "Cancel", "pendingText": "Cancelling…"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid py-8 text-sm", "children": [
+          {"el": "p", "class": "@marginNote pt-2", "text": "The week ahead"},
+          {"el": "div", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "border-t border-border",
+              "source": {"entity": "DeskBooking", "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "range": {"days": 7}, "sort": "date:asc", "limit": 100},
+              "groupBy": {"day": "date"},
+              "as": "d",
+              "empty": [
+                {"el": "p", "class": "py-4 text-muted-foreground", "text": "No desks are booked for the next seven days yet."}
+              ],
+              "children": [
+                {"el": "div", "class": "flex items-center justify-between border-b border-border py-2", "let": {"n": {"count": "$d.items"}}, "children": [
+                  {"el": "span", "text": "{weekday:$d.date} {day:$d.date}"},
+                  {"el": "span", "class": "@groupCount", "text": "{plural:$n|# desk|# desks} of 50"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "mt-8", "children": [
+              {
+                "el": "chart",
+                "type": "calendarHeatmap",
+                "title": "How full each day was",
+                "source": {"entity": "DeskBooking", "filter": {"state": ["BOOKED", "CHECKED_IN", "COMPLETED"]}, "limit": 100},
+                "date": "date",
+                "field": "count",
+                "variant": "bare"
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-bookings", "surface": "office", "path": "/office/desk-bookings", "title": "All desk bookings", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "query": {"booking": "string"}, "load": {"booking": {"entity": "DeskBooking", "by": {"id": "$query.booking"}}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Bookings · desks", "title": "All desk bookings", "lead": "Pick a booking to move it to a free desk on the floor map."},
+        {"el": "splitView", "variant": "panes", "param": "booking", "record": "$page.booking", "size": 55, "empty": "Choose a booking on the left to move it to another desk.", "children": [
+          {"el": "div", "class": "space-y-10", "children": [
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-2", "children": [
+                {"el": "h2", "class": "@marginNote", "text": "Today, not checked in"},
+                {"el": "stat", "class": "@groupCount", "source": {"entity": "DeskBooking", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}}}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "source": {"entity": "DeskBooking", "filter": {"state": ["BOOKED"]}, "range": {"days": 1}, "sort": "bookedBy:asc", "limit": 50},
+                "as": "b",
+                "live": 30,
+                "empty": [
+                  {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "Everyone booked for today has checked in."}
+                ],
+                "children": [
+                  {"el": "div", "class": "@entryRow", "children": [
+                    {"el": "span", "class": "@marginStamp", "text": "{$b.desk}"},
+                    {"el": "a", "class": "hover:underline", "to": {"page": "desk-bookings", "query": {"booking": "$b.id"}}, "text": "{$b.bookedBy}"},
+                    {"el": "button", "class": "text-sm text-muted-foreground hover:text-foreground", "action": {"transition": "deskBookingFlow.markNoShow", "record": "$b"}, "text": "Mark no-show", "pendingText": "Marking…"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between border-b border-border pb-2", "children": [
+                {"el": "h2", "class": "@marginNote", "text": "Checked in"},
+                {"el": "stat", "class": "@groupCount", "source": {"entity": "DeskBooking", "filter": {"state": ["CHECKED_IN"]}}}
+              ]},
+              {"el": "each", "tag": "div", "source": {"entity": "DeskBooking", "filter": {"state": ["CHECKED_IN"]}, "sort": "date:desc", "limit": 50}, "as": "b", "live": 30, "empty": [{"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No one is checked in right now."}], "children": [
+                {"el": "div", "class": "@entryRow", "children": [
+                  {"el": "span", "class": "@marginStamp", "text": "{$b.desk}"},
+                  {"el": "a", "class": "hover:underline", "to": {"page": "desk-bookings", "query": {"booking": "$b.id"}}, "text": "{$b.bookedBy} · {date:$b.date}"},
+                  {"el": "button", "class": "text-sm text-muted-foreground hover:text-foreground", "action": {"transition": "deskBookingFlow.complete", "record": "$b"}, "text": "Complete", "pendingText": "Completing…"}
+                ]}
+              ]}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@marginNote border-b border-border pb-2", "text": "Every booking"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "DeskBooking", "sort": "date:desc"},
+                "as": "r",
+                "columns": [
+                  {"label": "Date", "value": "{date:$r.date}", "sort": "date"},
+                  {"label": "Desk", "value": "{$r.desk}"},
+                  {"label": "Person", "value": "{$r.bookedBy}", "sort": "bookedBy"},
+                  {"label": "Status", "status": "$r.state"}
+                ],
+                "to": {"page": "desk-bookings", "query": {"booking": "$r.id"}},
+                "search": true,
+                "filters": ["state"],
+                "pageSize": 25,
+                "rowActions": ["moves"],
+                "empty": "No desk bookings yet. They appear here as soon as staff book a desk.",
+                "caption": "Desk bookings"
+              }
+            ]}
+          ]},
+          {"el": "div", "class": "space-y-6", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@marginNote", "text": "{date:$page.booking.date}"},
+              {"el": "h2", "class": "text-title ds-display", "text": "{$page.booking.bookedBy} · {$page.booking.desk}"},
+              {"el": "div", "class": "mt-2", "children": [{"el": "status", "value": "$page.booking.state"}]},
+              {"el": "a", "class": "mt-2 inline-block text-sm text-muted-foreground hover:underline", "to": {"page": "desk-booking-admin", "params": {"id": "$page.booking.id"}}, "text": "Open the full booking"}
+            ]},
+            {"el": "form", "when": {"$page.booking.state": ["BOOKED", "CHECKED_IN"]}, "action": {"transition": "deskBookingFlow.moveDesk", "record": "$page.booking"}, "onDone": {"toast": "Booking moved — {$page.booking.bookedBy} has been told."}, "children": [
+              {"el": "plan", "mode": "pick", "source": {"entity": "Desk", "filter": {"where": {"active": true}}}, "as": "d", "x": "mapX", "y": "mapY", "label": "{$d.label}", "group": "zone", "input": "newDesk", "height": "26rem"},
+              {"el": "p", "class": "@nextStepNote mt-4", "text": "Click a free desk for the same day. The person keeps their date, is told about the move, and checks in again at the new desk."},
+              {"el": "field", "name": "note", "label": "Why it is moving", "hint": "For example: monitor broken, desk double-booked.", "rows": 2},
+              {"el": "error"},
+              {"el": "button", "class": "mt-4", "action": "submit", "text": "Move booking", "pendingText": "Moving…"}
+            ]},
+            {"el": "p", "class": "@laterNote", "when": {"$page.booking.state": ["COMPLETED", "CANCELLED", "NO_SHOW"]}, "text": "This booking is closed, so it can no longer be moved."}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-booking-admin", "surface": "office", "path": "/office/desk-bookings/[id]", "title": "Desk booking", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "DeskBooking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desk-bookings", "label": "All desk bookings"}, "title": "{$page.r.bookedBy}", "lead": "Handle this booking.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "deskBookingFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "deskBookingFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "room-bookings", "surface": "office", "path": "/office/room-bookings", "title": "All room bookings", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every meeting booked."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "RoomBooking",
+          "search": true,
+          "sort": "start:desc",
+          "rowLink": {"page": "room-booking-admin"},
+          "empty": "No room bookings yet.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Confirmed", "state": ["CONFIRMED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "room-booking-admin", "surface": "office", "path": "/office/room-bookings/[id]", "title": "Room booking", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "RoomBooking", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "room-bookings", "label": "All room bookings"}, "title": "{$page.r.title}", "lead": "Details of this meeting.", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "roomBookingFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "roomBookingFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "teams", "surface": "office", "path": "/office/teams", "title": "Teams", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The teams staff pick from.", "actions": [{"label": "New team", "to": "team-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Team",
+          "search": true,
+          "rowLink": {"page": "team-admin"},
+          "empty": "No teams yet. Add the first one."
+        }}
+      ]},
+      {"id": "team-new", "surface": "office", "path": "/office/teams/new", "title": "New team", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "teams", "label": "Teams"}, "lead": "Add a team to the list."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a team to the list."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Team",
+              "mode": "create",
+              "fields": ["name", "lead", "headcount", "active"],
+              "onSuccess": {"page": "teams"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "team-admin", "surface": "office", "path": "/office/teams/[id]", "title": "Team", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Team", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teams", "label": "Teams"}, "title": "{$page.r.name}", "lead": "Edit this team."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "desks", "surface": "office", "path": "/office/desks", "title": "Desks", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every desk on the floor.", "actions": [{"label": "New desk", "to": "desk-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Desk",
+          "search": true,
+          "rowLink": {"page": "desk-admin"},
+          "empty": "No desks yet. Add the first one.",
+          "facets": ["zone"]
+        }}
+      ]},
+      {"id": "desk-new", "surface": "office", "path": "/office/desks/new", "title": "New desk", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "desks", "label": "Desks"}, "lead": "Add a desk to the floor."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a desk to the floor."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Desk",
+              "mode": "create",
+              "fields": ["label", "zone", "hasMonitor", "active", "mapX", "mapY"],
+              "onSuccess": {"page": "desks"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-admin", "surface": "office", "path": "/office/desks/[id]", "title": "Desk", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Desk", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "desks", "label": "Desks"}, "title": "{$page.r.label}", "lead": "Edit this desk."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "rooms", "surface": "office", "path": "/office/rooms", "title": "Meeting rooms", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every meeting room.", "actions": [{"label": "New room", "to": "room-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Room",
+          "search": true,
+          "rowLink": {"page": "room-admin"},
+          "empty": "No rooms yet. Add the first one."
+        }}
+      ]},
+      {"id": "room-new", "surface": "office", "path": "/office/rooms/new", "title": "New room", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "rooms", "label": "Meeting rooms"}, "lead": "Add a room."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]", "children": [
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Add a room."},
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "block", "block": {
+              "type": "form",
+              "entity": "Room",
+              "mode": "create",
+              "fields": ["name", "capacity", "equipment", "active"],
+              "onSuccess": {"page": "rooms"}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "room-admin", "surface": "office", "path": "/office/rooms/[id]", "title": "Room", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Room", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "rooms", "label": "Meeting rooms"}, "title": "{$page.r.name}", "lead": "Edit this room."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "desk-layout", "surface": "office", "path": "/office/layout", "title": "Office layout", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Floor plan", "title": "Office layout", "lead": "Drag a desk to its new spot. Each move is saved on the desk as soon as you let go."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[1fr_18rem]", "children": [
+          {"el": "plan", "mode": "edit", "source": {"entity": "Desk"}, "as": "d", "x": "mapX", "y": "mapY", "label": "{$d.label}", "group": "zone", "minimap": true, "height": "70vh"},
+          {"el": "aside", "class": "@nextStepNote space-y-3", "children": [
+            {"el": "p", "class": "@marginNote", "text": "What happens next"},
+            {"el": "p", "text": "Staff see the new positions on the desk map straight away. Bookings stay with their desk wherever it moves."},
+            {"el": "p", "text": "To take a broken desk out of service, open it from the Desks list instead."}
+          ]}
+        ]}
+      ]},
+      {"id": "availability-list", "surface": "office", "path": "/office/availability", "title": "In-office availability", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Who says they can come in, and when."},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "TeamAvailability",
+          "search": true,
+          "sort": "date:desc",
+          "rowLink": {"page": "availability-record"},
+          "empty": "Nobody has declared any days yet."
+        }}
+      ]},
+      {"id": "availability-record", "surface": "office", "path": "/office/availability/[id]", "title": "Availability", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "TeamAvailability", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "availability-list", "label": "In-office availability"}, "title": "{$page.r.person}", "lead": "One declared day."},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "usage-report", "surface": "office", "path": "/office/reports", "title": "Weekly office usage", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Report · the week", "title": "Weekly office usage", "lead": "How the desks and rooms were used, day by day."},
+        {"el": "section", "class": "@marginGrid mt-8 py-8", "children": [
+          {"el": "p", "class": "@marginNote pt-2", "text": "This week"},
+          {"el": "figures", "variant": "lead", "items": [
+            {"label": "Desk days used", "entity": "DeskBooking", "state": ["CHECKED_IN", "COMPLETED"], "period": "7d", "compare": true},
+            {"label": "No-shows", "entity": "DeskBooking", "state": ["NO_SHOW"], "period": "7d", "compare": true},
+            {"label": "Room bookings", "entity": "RoomBooking", "state": ["CONFIRMED"], "period": "7d", "compare": true}
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid py-8", "children": [
+          {"el": "p", "class": "@marginNote pt-2", "text": "Desks by day"},
+          {
+            "el": "chart",
+            "source": {"entity": "DeskBooking", "filter": {"state": ["BOOKED", "CHECKED_IN", "COMPLETED"]}, "limit": 100},
+            "field": "count",
+            "date": "date",
+            "by": "day",
+            "periods": 7,
+            "mark": "column",
+            "title": "Desks taken by day",
+            "compare": true,
+            "variant": "card"
+          }
+        ]},
+        {"el": "section", "class": "@marginGrid py-8", "children": [
+          {"el": "p", "class": "@marginNote pt-2", "text": "No-shows"},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@nextStepNote mb-6", "text": "A no-show is a desk booked but not checked in by 10:00, released for someone else."},
+            {"el": "chart", "source": {"entity": "DeskBooking", "filter": {"state": ["NO_SHOW"]}, "limit": 100}, "field": "count", "date": "date", "by": "day", "periods": 7, "mark": "line", "title": "No-shows by day", "variant": "bare"}
+          ]}
+        ]},
+        {"el": "section", "class": "@marginGrid py-8", "children": [
+          {"el": "p", "class": "@marginNote pt-2", "text": "Rooms"},
+          {"el": "div", "class": "grid gap-8 lg:grid-cols-2", "children": [
+            {"el": "chart", "type": "bars", "group": "room", "source": {"entity": "RoomBooking", "filter": {"state": ["CONFIRMED"]}, "limit": 100}, "field": "count", "title": "Bookings per room", "variant": "card"},
+            {"el": "chart", "source": {"entity": "RoomBooking", "filter": {"state": ["CONFIRMED"]}, "limit": 100}, "field": "count", "date": "start", "by": "day", "periods": 7, "mark": "area", "title": "Room bookings by day", "variant": "card"}
+          ]}
+        ]}
+      ]},
+      {"id": "office-inbox", "surface": "office", "path": "/office/notifications", "title": "Notifications", "roles": "OFFICE_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What needs your attention."},
+        {"el": "notificationCenter", "limit": 30}
+      ]},
+      {"id": "office-settings", "surface": "office", "path": "/office/settings", "title": "Settings", "roles": "OFFICE_MANAGER|ADMIN", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your account", "title": "Settings", "lead": "Your name, email, password and how you hear about occupancy alerts."},
+        {"el": "p", "class": "@laterNote", "text": "Signed in as {$user.fullName} ({$user.email})."}
+      ]}
+    ],
+    "views": {
+      "deskGrid": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 12, "y": 12, "width": 20, "height": 20, "fill": "mark"},
+          {"kind": "rect", "x": 38, "y": 12, "width": 20, "height": 20, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 64, "y": 12, "width": 20, "height": 20, "fill": "mark"},
+          {"kind": "rect", "x": 12, "y": 38, "width": 20, "height": 20, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 38, "y": 38, "width": 20, "height": 20, "fill": "mark"},
+          {"kind": "rect", "x": 64, "y": 38, "width": 20, "height": 20, "fill": "none", "stroke": "border", "strokeWidth": 2, "strokeDasharray": "4 3"},
+          {"kind": "rect", "x": 12, "y": 64, "width": 20, "height": 20, "fill": "mark"},
+          {"kind": "rect", "x": 38, "y": 64, "width": 20, "height": 20, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 64, "y": 64, "width": 20, "height": 20, "fill": "mark"}
+        ]}
+      ],
+      "weekStrip": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 60, "x2": 88, "y2": 60, "stroke": "border", "strokeWidth": 2},
+          {"kind": "rect", "x": 8, "y": 28, "width": 12, "height": 24, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 26, "y": 28, "width": 12, "height": 24, "fill": "mark"},
+          {"kind": "rect", "x": 44, "y": 28, "width": 12, "height": 24, "fill": "none", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "rect", "x": 62, "y": 28, "width": 12, "height": 24, "fill": "mark"},
+          {"kind": "rect", "x": 80, "y": 28, "width": 8, "height": 24, "fill": "none", "stroke": "border", "strokeWidth": 2, "strokeDasharray": "3 3"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "@marginGrid max-w-6xl mx-auto px-6 py-24", "children": [
+        {"el": "span", "class": "@marginStamp pt-3", "text": "404"},
+        {"el": "div", "class": "space-y-6", "children": [
+          {"el": "h1", "class": "ds-display text-display", "text": "That desk isn't on the map"},
+          {"el": "p", "class": "text-lede text-muted-foreground max-w-xl", "text": "The page you followed has moved or never existed. The floor plan and the booking rules are still where they were."},
+          {"el": "div", "class": "flex gap-6 font-mono text-xs uppercase tracking-[0.14em]", "children": [
+            {"el": "a", "to": "home", "class": "underline underline-offset-4", "text": "Back to the start"},
+            {"el": "a", "to": "how-it-works", "class": "underline underline-offset-4", "text": "How booking works"}
+          ]}
+        ]}
+      ]}
+    ]
+  }
+}

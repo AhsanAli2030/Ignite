@@ -1,5 +1,7 @@
 /** The app generator's commands, run by Studio itself (never by a model), with their whole output. */
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
 /** Runs `tools/modctl` with these arguments from the repo root (`env`: added to its environment); resolves with its exit code and output. */
 export function cli(args: string[], env?: Record<string, string>): Promise<{ code: number; out: string; err: string }> {
@@ -12,6 +14,199 @@ export function cli(args: string[], env?: Record<string, string>): Promise<{ cod
     child.on('close', (code) => resolve({ code: code ?? 1, out, err }));
     child.on('error', () => resolve({ code: 127, out, err }));
   });
+}
+
+/**
+ * The web app's own code as its compiler sees it (`web/.studio-check.tsconfig.json`): the app's tsconfig over src/ and
+ * next-env.d.ts, without Next's route types (`.next/types`, `.next/dev/types`, which the app's tsconfig includes): they
+ * describe the routes the last dev server saw, so after a rebuild with a new site map they name pages that are gone, and
+ * deleting them would pull them from under a running dev server. Written on every use (a regenerate never removes it:
+ * it carries no generator banner).
+ */
+const CHECK_CONFIG = '.studio-check.tsconfig.json';
+function writeCheckConfig(webDir: string): string {
+  const config = { extends: './tsconfig.json', include: ['next-env.d.ts', 'src/**/*.ts', 'src/**/*.tsx', 'src/**/*.mts'], exclude: ['node_modules'] };
+  writeFileSync(path.join(webDir, CHECK_CONFIG), `${JSON.stringify(config, null, 2)}\n`);
+  return CHECK_CONFIG;
+}
+
+/** A compiler line naming an error: `src/x.tsx(3,4): error TS2322: …`, as `<part>/src/x.tsx(3,4): …`; null for anything else. */
+const errorLine = (part: string, line: string): string | null => (/error TS\d+/.test(line) ? `${part}/${line.trim()}` : null);
+
+/**
+ * The generated project's own compiler over its web and API code. A dev server only finds a page that doesn't compile
+ * when someone opens it. A check that can't finish in time says nothing about the code, so it counts as no errors.
+ */
+export async function typeCheck(root: string, slug: string, timeoutMs = 240_000, parts_: ('web' | 'api')[] = ['web', 'api']): Promise<{ errors: string[]; timedOut: string[] }> {
+  const parts = await Promise.all(
+    parts_.map(
+      (part) =>
+        new Promise<{ part: string; errors: string[]; timedOut: boolean }>((resolve) => {
+          const cwd = path.join(root, 'gen-projects', slug, part);
+          const bin = path.join(cwd, 'node_modules', '.bin', 'tsc');
+          if (!existsSync(bin)) return resolve({ part, errors: [], timedOut: false });
+          const config = part === 'web' ? writeCheckConfig(cwd) : 'tsconfig.json';
+          // incremental: a check after an earlier one (a live round's, the last change's) reads only what changed
+          const child = spawn(bin, ['--noEmit', '-p', config, '--incremental', '--tsBuildInfoFile', '.studio-check.tsbuildinfo'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+          let out = '';
+          let timedOut = false;
+          const timer = setTimeout(() => {
+            timedOut = true;
+            child.kill('SIGTERM');
+          }, timeoutMs);
+          child.stdout.on('data', (b) => (out += b));
+          child.stderr.on('data', (b) => (out += b));
+          const done = () => {
+            clearTimeout(timer);
+            resolve({ part, errors: out.split('\n').flatMap((l) => errorLine(part, l) ?? []), timedOut });
+          };
+          child.on('close', done);
+          child.on('error', done);
+        }),
+    ),
+  );
+  return { errors: parts.flatMap((p) => p.errors), timedOut: parts.filter((p) => p.timedOut).map((p) => p.part) };
+}
+
+/**
+ * A part's sources as one stamp (every file's path, size and time): the same stamp, the same code (app:gen leaves an
+ * unchanged file alone). The Prisma client (`src/generated`) is left out for the schema it is made from: starting the app
+ * makes it again, the same, with new times.
+ */
+export function sourceStamp(root: string, slug: string, part: 'web' | 'api'): string {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (e.name !== 'generated') walk(f);
+      }
+      else {
+        const st = statSync(f);
+        out.push(`${f}:${st.size}:${st.mtimeMs}`);
+      }
+    }
+  };
+  for (const dir of [path.join(root, 'gen-projects', slug, part, 'src'), path.join(root, 'gen-projects', slug, part, 'prisma', 'schema')]) if (existsSync(dir)) walk(dir);
+  return out.sort().join('\n');
+}
+
+/**
+ * The generated web app's compiler, kept running while a build writes it: `tsc --watch` over the app's own code
+ * (CHECK_CONFIG). Each pass ends with its summary ("Found 2 errors. Watching for file changes."), so a page's code is
+ * checked a second or two after it is written, and the end's verdict is the last pass instead of a cold compile. It
+ * writes nothing (no emit, no incremental file). `onPass` hears every finished pass's errors.
+ */
+export class TypeWatch {
+  private child: ChildProcess | null = null;
+  private pending = '';
+  private pass: { startedAt: number; errors: string[] } | null = null;
+  /** The last pass that finished. */
+  last: { startedAt: number; endedAt: number; errors: string[] } | null = null;
+  private listeners = new Set<() => void>();
+
+  constructor(private readonly root: string, private readonly slug: string, private readonly onPass: (errors: string[]) => void) {}
+
+  get running(): boolean {
+    return !!this.child && this.child.exitCode === null;
+  }
+
+  start(): boolean {
+    const cwd = path.join(this.root, 'gen-projects', this.slug, 'web');
+    const bin = path.join(cwd, 'node_modules', '.bin', 'tsc');
+    if (this.child || !existsSync(bin)) return false;
+    const config = writeCheckConfig(cwd);
+    // at low priority: it starts beside the app's own dev servers, which should get the machine first
+    const child = spawn('nice', ['-n', '10', bin, '--noEmit', '--watch', '--preserveWatchOutput', '--pretty', 'false', '--incremental', 'false', '-p', config], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    this.child = child;
+    const read = (b: Buffer) => {
+      this.pending += b.toString('utf8');
+      for (let i = this.pending.indexOf('\n'); i >= 0; i = this.pending.indexOf('\n')) {
+        const line = this.pending.slice(0, i).replace(/\r$/, '');
+        this.pending = this.pending.slice(i + 1);
+        this.line(line);
+      }
+    };
+    child.stdout?.on('data', read);
+    child.stderr?.on('data', read);
+    const gone = () => {
+      if (this.child === child) this.child = null;
+      this.wake();
+    };
+    child.on('exit', gone);
+    child.on('error', gone);
+    return true;
+  }
+
+  private line(l: string) {
+    if (/Starting (?:compilation in watch mode|incremental compilation)/.test(l)) {
+      this.pass = { startedAt: Date.now(), errors: [] };
+      return;
+    }
+    const e = errorLine('web', l);
+    if (e) {
+      // Next's own route types aren't the app's code (and CHECK_CONFIG leaves them out)
+      if (!e.startsWith('web/.next/')) (this.pass ??= { startedAt: Date.now(), errors: [] }).errors.push(e);
+      return;
+    }
+    // "Found 0 errors.", "Found 1 error.", "Found 3 errors in 2 files." — with or without "Watching for file changes."
+    if (/Found \d+ errors?\b/.test(l)) {
+      const p = this.pass ?? { startedAt: Date.now(), errors: [] };
+      this.pass = null;
+      this.last = { startedAt: p.startedAt, endedAt: Date.now(), errors: p.errors };
+      try {
+        this.onPass(p.errors);
+      } catch {
+        /* the listener's own trouble isn't the compiler's */
+      }
+      this.wake();
+    }
+  }
+
+  private wake() {
+    for (const f of [...this.listeners]) f();
+  }
+
+  /**
+   * The verdict on the code as written at `at` (ms since the epoch): the errors of the first pass that started at or after
+   * it. None started within `ms`, or the watcher stopped: null (the caller compiles once instead).
+   */
+  after(at: number, ms = 60_000): Promise<string[] | null> {
+    return new Promise((resolve) => {
+      const done = (v: string[] | null) => {
+        clearTimeout(timer);
+        this.listeners.delete(look);
+        resolve(v);
+      };
+      const look = () => {
+        if (this.last && this.last.startedAt >= at) done(this.last.errors);
+        else if (!this.running) done(null);
+      };
+      const timer = setTimeout(() => done(null), ms);
+      this.listeners.add(look);
+      look();
+    });
+  }
+
+  stop() {
+    const c = this.child;
+    this.child = null;
+    if (c && c.exitCode === null) c.kill('SIGTERM');
+    this.wake();
+  }
+}
+
+/**
+ * The piece a type error of the generated app belongs to, by the file it is in (the names the view compiler gives them,
+ * tools/modctl/src/app/views/compile.ts): a page's view (`web/src/app-gen/views/pages/<id>.tsx`, `_not-found` for the
+ * 404 page), an area's header and footer (`web/src/app-gen/views/chrome/<area>.tsx`, or the area's
+ * `web/src/app/(<area>)/layout.tsx`). Null for what no piece owns: the API, the kit, a route.
+ */
+export function compileOwner(error: string): { kind: 'page' | 'chrome' | 'notFound'; name: string } | null {
+  const page = /^web\/src\/app-gen\/views\/pages\/([^/(]+)\.tsx\(/.exec(error)?.[1];
+  if (page) return page === '_not-found' ? { kind: 'notFound', name: '404' } : { kind: 'page', name: page };
+  const area = /^web\/src\/app-gen\/views\/chrome\/([^/(]+)\.tsx\(/.exec(error)?.[1] ?? /^web\/src\/app\/\(([^)/]+)\)\/layout\.tsx\(/.exec(error)?.[1];
+  return area ? { kind: 'chrome', name: area } : null;
 }
 
 /** The JSON object a `--json` command prints after any log lines. */

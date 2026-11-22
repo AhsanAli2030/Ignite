@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { badInput } from './errors';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service';
 import { AppRegistry } from './registry';
@@ -139,10 +140,6 @@ const COUPON_REASONS: Record<string, string> = {
   ALREADY_USED: "You've already used this coupon",
 };
 
-function zodMessage(err: unknown): string {
-  const issues = (err as { issues?: { path: PropertyKey[]; message: string }[] })?.issues;
-  return issues?.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message)).join('; ') || 'Invalid input';
-}
 
 /**
  * Checkout capability: quote (prices from the database only — the client
@@ -174,7 +171,7 @@ export class CheckoutEngine {
   async quote(actor: Actor, body: unknown): Promise<Quote> {
     const cfg = this.cfg(actor);
     const parsed = QuoteBody.safeParse(body ?? {});
-    if (!parsed.success) throw new BadRequestException({ message: zodMessage(parsed.error), statusCode: 400 });
+    if (!parsed.success) throw badInput(parsed.error);
     const tx = this.prisma as unknown as Tx;
     const customer = await this.customer(tx, cfg, actor);
     return (await this.price(tx, cfg, actor, customer, parsed.data, false)).quote;
@@ -222,11 +219,11 @@ export class CheckoutEngine {
       else if (!v[cfg.variant.active] || !product || !cfg.product.states.includes(product.state)) problem = 'INACTIVE';
       else if (q > cfg.limits.maxQuantityPerLine) problem = 'QTY_LIMIT';
       else if (reserve) {
-        const { count } = await t[cfg.variant.delegate].updateMany({
-          where: { id, [cfg.variant.stock]: { gte: q } },
-          data: { [cfg.variant.stock]: { decrement: q } },
-        });
-        if (count === 0) problem = 'INSUFFICIENT_STOCK';
+        // a guarded decrement through the write gateway (S1): the variant's own rules run on the new stock
+        const changed = await this.rt.write.adjust(t, { actor, depth: 0, cause: 'checkout' }, cfg.variant.entity, id, () =>
+          t[cfg.variant.delegate].updateMany({ where: { id, [cfg.variant.stock]: { gte: q } }, data: { [cfg.variant.stock]: { decrement: q } } }),
+        );
+        if (!changed) problem = 'INSUFFICIENT_STOCK';
         else {
           const row = await t[cfg.variant.delegate].findUnique({ where: { id } });
           reserved.set(id, { row, before: row[cfg.variant.stock] + q, after: row[cfg.variant.stock] });
@@ -311,7 +308,7 @@ export class CheckoutEngine {
   async place(actor: Actor, body: unknown) {
     const cfg = this.cfg(actor);
     const parsed = PlaceBody.safeParse(body ?? {});
-    if (!parsed.success) throw new BadRequestException({ message: zodMessage(parsed.error), statusCode: 400 });
+    if (!parsed.success) throw badInput(parsed.error);
     const dto = parsed.data;
     if (!cfg.payment.methods[dto.paymentMethod]) throw new BadRequestException({ message: 'Unknown payment method', statusCode: 400 });
     return withTxRetry(() =>
@@ -374,7 +371,9 @@ export class CheckoutEngine {
         if (orderMeta.audit) data.createdById = data.updatedById = actor.id;
         const order = await t[O.delegate].create({ data });
         await this.rt.created(tx, actor, O.entity, order.id, 'checkout');
-        const ctx: StepCtx = { tx, rt: this.rt, actor, row: order, input: dto, note: null, depth: 0, cause: `checkout:${order.id}` };
+        this.rt.touched(O.entity);
+        // the order's own rules wait until its lines and payment exist (S1), then run once below
+        const ctx: StepCtx = { tx, rt: this.rt, actor, row: order, input: dto, note: null, depth: 0, cause: `checkout:${order.id}`, chain: new Set([`${O.entity}:${order.id}`]) };
 
         for (const l of okLines) {
           const variant = priced.variants.get(l.variantId);
@@ -386,18 +385,17 @@ export class CheckoutEngine {
             [cfg.line.lineTotal]: l.lineTotalCents,
             ...(await cfg.line.snapshot(ctx, variant)),
           };
-          const line = await t[cfg.line.delegate].create({ data: lineData });
+          const line = await this.rt.write.create(tx, ctx, cfg.line.entity, () => t[cfg.line.delegate].create({ data: lineData }));
           const v = priced.reserved.get(l.variantId)!;
           if (cfg.ledger) {
-            await t[cfg.ledger.delegate].create({
-              data: {
-                [cfg.ledger.variantFk]: l.variantId,
-                [cfg.ledger.quantity]: -l.quantity,
-                [cfg.ledger.balanceAfter]: v.after,
-                ...(await cfg.ledger.set(ctx, order)),
-                createdAt: now,
-              },
-            });
+            const ledgerData = {
+              [cfg.ledger.variantFk]: l.variantId,
+              [cfg.ledger.quantity]: -l.quantity,
+              [cfg.ledger.balanceAfter]: v.after,
+              ...(await cfg.ledger.set(ctx, order)),
+              createdAt: now,
+            };
+            await this.rt.write.create(tx, ctx, cfg.ledger.entity, () => t[cfg.ledger!.delegate].create({ data: ledgerData }));
           }
           if (cfg.onLine) await cfg.onLine(ctx, { order, line, variant, v });
         }
@@ -413,11 +411,12 @@ export class CheckoutEngine {
         const payMeta = this.registry.entity(P.entity);
         if (payMeta.numbering) payData[payMeta.numbering.field] = await this.rt.number(tx, P.entity);
         if (payMeta.audit) payData.createdById = payData.updatedById = actor.id;
-        const payment = await t[P.delegate].create({ data: payData });
-        await this.rt.created(tx, actor, P.entity, payment.id, 'checkout');
+        const payment = await this.rt.write.create(tx, ctx, P.entity, () => t[P.delegate].create({ data: payData }));
 
         const freshOrder = await t[O.delegate].findUnique({ where: { id: order.id } });
         if (cfg.after) await cfg.after({ ...ctx, row: freshOrder }, { order: freshOrder, payment });
+        // now the order is whole: its hooks and invariants (and a coupon's) run on the finished rows
+        await this.rt.write.finish(tx, { actor, depth: 0, cause: `checkout:${order.id}` }, O.entity, await t[O.delegate].findUnique({ where: { id: order.id } }), null);
         return { order: await t[O.delegate].findUnique({ where: { id: order.id } }), payment: await t[P.delegate].findUnique({ where: { id: payment.id } }) };
       }, TX_OPTS),
     );

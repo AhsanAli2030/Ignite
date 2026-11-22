@@ -1,0 +1,30 @@
+// Files on a record (`attachments` on an entity), in a record's file field (`photo: "image"`), in a chat message, or
+// staged by a form before its record exists. No foreign keys: the record can be any entity, and removing a record or a
+// message removes its files in the same write. (The columns after `stage` came later: all optional, so `db push` adds them.)
+
+model AppAttachment {
+  id         String   @id @default(cuid())
+  key        String   @unique @db.VarChar(191)
+  name       String   @db.VarChar(255)
+  size       Int
+  mime       String   @db.VarChar(127)
+  /// what the bytes are (image, pdf, office, text, archive, media), read from the file itself
+  kind       String   @db.VarChar(16)
+  uploaderId String?
+  entity     String?  @db.VarChar(64)
+  recordId   String?
+  messageId  String?
+  /// a form's token: the files wait here until the record they belong to is created
+  stage      String?  @db.VarChar(64)
+  /// the file field that holds it (D4); null for a record's attachments
+  field      String?  @db.VarChar(64)
+  /// an image's size in pixels, read from the file
+  width      Int?
+  height     Int?
+  createdAt  DateTime @default(now())
+
+  @@index([entity, recordId])
+  @@index([messageId])
+  @@index([stage])
+  @@index([uploaderId, createdAt])
+}

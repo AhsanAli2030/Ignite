@@ -1,0 +1,444 @@
+{
+  "gaps": [
+    {
+      "need": "Pay online at checkout: an order only exists once the card payment succeeds, and a failed payment must leave no order and no stock taken.",
+      "why": "The workflow checker rejected every form of the `charge` step I tried inside the placeOrder procedure, including a bare one. It gave no reason beyond \"Invalid input\". I could not find a form it accepts, so I left charging out.",
+      "closest": "`placeOrder` takes the sneaker, size and address. It reserves the pair with a guarded stock decrement, so the second buyer of the last pair gets a clear \"just sold out\" message. It then creates the order (PAID) and its line and notifies the owner. It does not take a card payment, so `paymentReference` stays empty."
+    },
+    {
+      "need": "Test C2: Order with two different sneakers",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C4: Two pairs of one size refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C5: Same size twice on one order refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C6: Two buyers race for the last pair",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C7: Hidden sneaker is not public",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C10: Later price change leaves past orders alone",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: Packing queue is oldest first",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Owner adds a sneaker and sizes",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Negative stock and zero price refused",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Low and sold-out sizes flagged",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: Packers told about new orders",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Dashboard counts",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Weekly summary numbers",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C24: Accepted return restocks the pair",
+      "why": "SizeStock has no field \"quantity+1\" (did you mean \"quantity\"?)",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 22,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1257
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 2,
+        "error": "list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 527
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 228
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "C25",
+        "name": "Declined return goes back to Delivered",
+        "ok": false,
+        "ms": 242,
+        "error": "find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C26",
+        "name": "Cancelled and returned orders are final",
+        "ok": false,
+        "ms": 230,
+        "error": "find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C1",
+        "name": "Customer orders one pair",
+        "ok": false,
+        "ms": 229,
+        "error": "find Sneaker:name=Air Jordan 1 Retro High OG: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C27",
+        "name": "Customer cannot move an order",
+        "ok": false,
+        "ms": 222,
+        "error": "find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C9",
+        "name": "Customer sees only their own orders",
+        "ok": false,
+        "ms": 432,
+        "error": "find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C32",
+        "name": "Owner marks an order delivered",
+        "ok": false,
+        "ms": 231,
+        "error": "find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Return requested within 30 days",
+        "ok": false,
+        "ms": 233,
+        "error": "find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C13",
+        "name": "Return window closes at exactly 30 days",
+        "ok": false,
+        "ms": 214,
+        "error": "find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Return refused after 30 days",
+        "ok": false,
+        "ms": 229,
+        "error": "find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Return without a reason refused",
+        "ok": false,
+        "ms": 211,
+        "error": "find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Return before shipping refused",
+        "ok": false,
+        "ms": 216,
+        "error": "find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C17",
+        "name": "Packer starts packing",
+        "ok": false,
+        "ms": 218,
+        "error": "find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Shipping without tracking refused",
+        "ok": false,
+        "ms": 226,
+        "error": "find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C19",
+        "name": "Packer ships with a tracking number",
+        "ok": false,
+        "ms": 233,
+        "error": "find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C20",
+        "name": "Packer cannot do owner tasks",
+        "ok": false,
+        "ms": 250,
+        "error": "find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C21",
+        "name": "Owner cancels and stock comes back",
+        "ok": false,
+        "ms": 265,
+        "error": "find Sneaker:name=Air Jordan 1 Retro High OG: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C22",
+        "name": "Cancel without a note refused",
+        "ok": false,
+        "ms": 266,
+        "error": "find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C23",
+        "name": "Cannot cancel a shipped order",
+        "ok": false,
+        "ms": 269,
+        "error": "find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C8",
+        "name": "Browse without signing in, sign in to order",
+        "ok": false,
+        "ms": 5,
+        "error": "step 1 (GET /soledrop/sneakers?limit=10): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      },
+      {
+        "id": "C3",
+        "name": "Sold-out size cannot be ordered",
+        "ok": false,
+        "ms": 250,
+        "error": "find Sneaker:slug=samba-og-cloud-white: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-15T19:39:28.519Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Order: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Declined return goes back to Delivered\" failed: find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Cancelled and returned orders are final\" failed: find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Customer orders one pair\" failed: find Sneaker:name=Air Jordan 1 Retro High OG: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C27",
+      "message": "The test \"Customer cannot move an order\" failed: find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Customer sees only their own orders\" failed: find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C32",
+      "message": "The test \"Owner marks an order delivered\" failed: find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Return requested within 30 days\" failed: find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Return window closes at exactly 30 days\" failed: find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Return refused after 30 days\" failed: find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Return without a reason refused\" failed: find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Return before shipping refused\" failed: find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Packer starts packing\" failed: find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Shipping without tracking refused\" failed: find Sneaker:name=Yeezy Boost 350 V2: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Packer ships with a tracking number\" failed: find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Packer cannot do owner tasks\" failed: find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C21",
+      "message": "The test \"Owner cancels and stock comes back\" failed: find Sneaker:name=Air Jordan 1 Retro High OG: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Cancel without a note refused\" failed: find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Cannot cancel a shipped order\" failed: find Sneaker:name=New Balance 550 White Green: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C8",
+      "message": "The test \"Browse without signing in, sign in to order\" failed: step 1 (GET /soledrop/sneakers?limit=10): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Sold-out size cannot be ordered\" failed: find Sneaker:slug=samba-og-cloud-white: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "soledrop",
+    "database": "soledrop_proof_mwi91zgu4z",
+    "passed": 0,
+    "failed": 8,
+    "results": [
+      {
+        "id": "C25",
+        "name": "Declined return goes back to Delivered",
+        "ok": false,
+        "ms": 34466,
+        "error": "placeOrder (form on /account/checkout/[slug]): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwi93wk1.png"
+      },
+      {
+        "id": "C1",
+        "name": "Customer orders one pair",
+        "ok": false,
+        "ms": 27421,
+        "error": "placeOrder (form on /account/checkout/[slug]): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwi94hsq.png"
+      },
+      {
+        "id": "C32",
+        "name": "Owner marks an order delivered",
+        "ok": false,
+        "ms": 27810,
+        "error": "placeOrder (form on /account/checkout/[slug]): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwi9537q.png"
+      },
+      {
+        "id": "C11",
+        "name": "Return requested within 30 days",
+        "ok": false,
+        "ms": 28514,
+        "error": "placeOrder (form on /account/checkout/[slug]): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwi95pbh.png"
+      },
+      {
+        "id": "C17",
+        "name": "Packer starts packing",
+        "ok": false,
+        "ms": 28360,
+        "error": "placeOrder (form on /account/checkout/[slug]): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwi96anc.png"
+      },
+      {
+        "id": "C19",
+        "name": "Packer ships with a tracking number",
+        "ok": false,
+        "ms": 29143,
+        "error": "placeOrder (form on /account/checkout/[slug]): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwi96xrn.png"
+      },
+      {
+        "id": "C21",
+        "name": "Owner cancels and stock comes back",
+        "ok": false,
+        "ms": 28755,
+        "error": "placeOrder (form on /account/checkout/[slug]): for: Timeout 25000ms exceeded.. At /account/checkout, picture: /var/folders/rw/rwv18jqs6fg1w6v5j89nym640000gn/T/cc-proof/placeOrder-mwi97k0g.png"
+      },
+      {
+        "id": "C8",
+        "name": "Browse without signing in, sign in to order",
+        "ok": false,
+        "ms": 14,
+        "error": "step 1 (GET /soledrop/sneakers?limit=10): expected 2xx, got 401 {\"message\":\"Unauthorized\",\"statusCode\":401}"
+      }
+    ]
+  }
+}

@@ -1,0 +1,239 @@
+{
+ "app": {
+  "name": "Boardroom",
+  "slug": "probecollab",
+  "oneLiner": "Collaborative whiteboard and docs: a team edits the same document or whiteboard at the same time and sees each other's cursors and changes live.",
+  "audience": "Remote teams",
+  "locale": "en-GB",
+  "currency": "USD",
+  "timezone": "Europe/London"
+ },
+ "context": {
+  "persona": "owner",
+  "industry": "Collaboration software",
+  "scale": "Small to start",
+  "today": "Spreadsheets and email",
+  "goals": "Work on the same page together in real time",
+  "depth": "standard",
+  "depthLocked": true
+ },
+ "roles": [
+  {
+   "key": "member",
+   "label": "Member",
+   "description": "Edits boards and docs",
+   "staff": false,
+   "landsOn": "myBoards"
+  },
+  {
+   "key": "admin",
+   "label": "Admin",
+   "description": "Manages the team",
+   "staff": true,
+   "landsOn": "team"
+  }
+ ],
+ "records": [
+  {
+   "key": "board",
+   "label": "Whiteboard",
+   "description": "A canvas with sticky notes, shapes and arrows",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "content",
+     "label": "Canvas",
+     "type": "longText",
+     "required": true,
+     "notes": "Freeform drawing: sticky notes, shapes, arrows, pen"
+    }
+   ],
+   "ownedBy": "member"
+  },
+  {
+   "key": "doc",
+   "label": "Document",
+   "description": "A rich text document",
+   "fields": [
+    {
+     "key": "title",
+     "label": "Title",
+     "type": "text",
+     "required": true
+    },
+    {
+     "key": "body",
+     "label": "Body",
+     "type": "longText",
+     "required": true,
+     "notes": "Rich text edited by several people at once"
+    }
+   ],
+   "ownedBy": "member"
+  }
+ ],
+ "lifecycles": [
+  {
+   "record": "board",
+   "states": [
+    {
+     "key": "ACTIVE",
+     "label": "Active"
+    },
+    {
+     "key": "ARCHIVED",
+     "label": "Archived",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "archive",
+     "label": "Archive",
+     "from": [
+      "ACTIVE"
+     ],
+     "to": "ARCHIVED",
+     "roles": [
+      "member",
+      "admin"
+     ]
+    }
+   ]
+  },
+  {
+   "record": "doc",
+   "states": [
+    {
+     "key": "DRAFT",
+     "label": "Draft"
+    },
+    {
+     "key": "FINAL",
+     "label": "Final"
+    },
+    {
+     "key": "ARCHIVED",
+     "label": "Archived",
+     "final": true
+    }
+   ],
+   "moves": [
+    {
+     "key": "finalise",
+     "label": "Finalise",
+     "from": [
+      "DRAFT"
+     ],
+     "to": "FINAL",
+     "roles": [
+      "member"
+     ]
+    },
+    {
+     "key": "archive",
+     "label": "Archive",
+     "from": [
+      "DRAFT",
+      "FINAL"
+     ],
+     "to": "ARCHIVED",
+     "roles": [
+      "member",
+      "admin"
+     ]
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "text": "Two people editing the same document see each other's typing and cursors live.",
+   "kind": "automation"
+  },
+  {
+   "text": "Members draw sticky notes, shapes and arrows on an infinite canvas.",
+   "kind": "computation"
+  },
+  {
+   "text": "Every change is kept as history and can be undone.",
+   "kind": "automation"
+  },
+  {
+   "text": "A board can be shared by link with view or edit rights.",
+   "kind": "permission"
+  }
+ ],
+ "screens": [
+  {
+   "key": "myBoards",
+   "title": "My boards",
+   "roles": [
+    "member"
+   ],
+   "purpose": "Boards and docs",
+   "kind": "list"
+  },
+  {
+   "key": "team",
+   "title": "Team",
+   "roles": [
+    "admin"
+   ],
+   "purpose": "Members",
+   "kind": "list"
+  }
+ ],
+ "notifications": [
+  {
+   "when": "Someone shares a board with me",
+   "to": "The member"
+  }
+ ],
+ "reports": [
+  {
+   "title": "Activity",
+   "measures": "Edits per board per week",
+   "roles": [
+    "admin"
+   ]
+  }
+ ],
+ "design": {
+  "direction": "Studio designs an original look",
+  "palette": {
+   "canvas": "",
+   "ink": "",
+   "accent": ""
+  },
+  "typeface": {
+   "heading": "",
+   "body": ""
+  },
+  "density": "comfortable",
+  "corners": "rounded",
+  "darkMode": true,
+  "fromPerson": false
+ },
+ "demo": {
+  "personas": [
+   {
+    "name": "Maya",
+    "role": "member",
+    "story": "Runs workshops"
+   },
+   {
+    "name": "Priya",
+    "role": "admin",
+    "story": "Manages the team"
+   }
+  ],
+  "volume": "small"
+ },
+ "openQuestions": []
+}

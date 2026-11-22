@@ -18,7 +18,7 @@ export interface ElBase {
   parts?: Record<string, string>;
   className?: string;
   /** The piece's address in the manifest (`pages/<id>/view/0/children/2`), written on the element's root as `data-studio`. Inert. */
-  mark?: string;
+  studio?: string;
 }
 
 /** An element that binds to the enclosing form's inputs. */
@@ -36,6 +36,26 @@ export function part(el: string, name: string, parts: Record<string, string> | u
     ...(state ? { 'data-state': state } : {}),
     className: legible(cn(classes, parts?.[name])),
   };
+}
+
+/**
+ * An element's `height`, written either as a class ("h-80", "h-[34rem]") or as CSS ("78vh", "22rem", "min(80vh,40rem)").
+ * A CSS length can't become a class at run time (Tailwind only makes the classes it found in the source), and as a class
+ * name it means nothing: the box would have no height. So a length is set as the style, and a class stays a class.
+ */
+export function heightOf(height: string | undefined, fallback: string): { cls?: string; style?: React.CSSProperties } {
+  const h = height?.trim();
+  if (!h) return { cls: fallback };
+  if (/^(\d+(\.\d+)?(px|rem|em|vh|svh|dvh|lvh|%)|(calc|min|max|clamp)\()/.test(h)) return { style: { height: h } };
+  return { cls: h };
+}
+
+/**
+ * Does a look draw a box round this part (a border, or a fill that isn't the page's)? A look writes one preset for an element, and
+ * the variants that have no padding of their own need some once they have a box round them.
+ */
+export function framedBy(classes: string | undefined): boolean {
+  return !!classes && /(^|\s)(border(\s|$)|bg-(card|muted|secondary|accent|popover|primary))/.test(classes);
 }
 
 /** A filled colour of the theme, and the text colour that reads on it. */

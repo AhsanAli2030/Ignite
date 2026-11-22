@@ -1,0 +1,892 @@
+{
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A ticket can be scanned in only once; a second scan shows 'Already used' with the time of the first scan, and the ticket stays Scanned.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Stops two people getting in on one ticket, the main reason for scanning at the door."
+    },
+    {
+      "id": "R2",
+      "text": "Tickets sold for a gig can never go over the gig's capacity, counting every ticket that is Valid or Scanned in.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "The venue has a hard limit on numbers."
+    },
+    {
+      "id": "R3",
+      "text": "Each ticket type cannot sell more than its quantity available, counting its Valid and Scanned tickets.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Early bird and VIP allocations are limited."
+    },
+    {
+      "id": "R4",
+      "text": "The order total is the sum of ticket price times quantity for each ticket type in the order, in pence.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "The buyer pays exactly what they chose."
+    },
+    {
+      "id": "R5",
+      "text": "No booking fee or any other charge is ever added to an order; the total is only the ticket prices.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "The organiser promises fans no booking fees."
+    },
+    {
+      "id": "R6",
+      "text": "Tickets are issued only when an order is paid, and each ticket then gets its own unique, hard-to-guess code shown as a QR code.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Codes must not be guessable or shared between tickets, or fakes get in."
+    },
+    {
+      "id": "R7",
+      "text": "Tickets can only be bought while the gig is On sale and before the ticket type's sales close time, if it has one.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Draft, sold-out, finished and cancelled gigs must not take money, and early bird must stop on time."
+    },
+    {
+      "id": "R8",
+      "text": "A buyer cannot take more of a ticket type in one order than its 'Max per order', when one is set, and every order must contain at least one ticket.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Stops one buyer hoovering up a limited allocation, and stops empty orders."
+    },
+    {
+      "id": "R9",
+      "text": "Confirming payment checks availability again; if the places have gone since checkout, payment is refused and the order stays Awaiting payment.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Places only count once tickets are issued, so two pending orders could otherwise oversell the gig."
+    },
+    {
+      "id": "R10",
+      "text": "An order totalling zero (a free gig) skips payment: it is marked Paid straight away, its paid time is recorded and its tickets are issued.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Free gigs still need tickets to control numbers at the door."
+    },
+    {
+      "id": "R11",
+      "text": "When a paid order is confirmed, its paid time is recorded; a free order has no payment reference.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "The organiser needs to see when money came in."
+    },
+    {
+      "id": "R12",
+      "text": "Guests can buy without an account; each order gets a hard-to-guess private link that shows its tickets without signing in, and a wrong link shows nothing.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Most fans don't want an account just to buy a ticket, but other people's tickets must stay private."
+    },
+    {
+      "id": "R13",
+      "text": "If an order's buyer email matches a fan account, the order and its tickets appear under that fan's My tickets.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Fans who buy as a guest still find all their tickets in one place."
+    },
+    {
+      "id": "R14",
+      "text": "A fan sees only their own orders and tickets, never anyone else's.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Buyer names and emails are personal data."
+    },
+    {
+      "id": "R15",
+      "text": "Door staff can only use the Door screen and see ticket scan results; they cannot see sales, revenue, orders or buyer payment details.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "Volunteers on the door don't need sales or buyers' details."
+    },
+    {
+      "id": "R16",
+      "text": "Only the organiser creates and edits gigs and ticket types, puts gigs on sale, marks them sold out, reopens, finishes or cancels them.",
+      "kind": "permission",
+      "mechanism": "capability",
+      "why": "The organiser runs the gigs."
+    },
+    {
+      "id": "R17",
+      "text": "Refunds are made by the organiser by hand and recorded in the app, only for Paid orders with no scanned tickets, with a note saying why; the refund time is recorded.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Money goes back outside the app, but the app must show which orders were refunded and stop refunds for people who already got in."
+    },
+    {
+      "id": "R18",
+      "text": "Refunding an order voids all its tickets, which frees their places for sale again.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "A refunded ticket must not get anyone in."
+    },
+    {
+      "id": "R19",
+      "text": "Cancelling a gig needs a note; it voids all the gig's Valid tickets and lists every Paid order of the gig as needing a refund until the organiser records the refund.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "Nobody can get into a cancelled gig, and the organiser must not forget to pay anyone back."
+    },
+    {
+      "id": "R20",
+      "text": "When tickets sold reach the gig's capacity, the gig moves to Sold out by itself; the organiser can reopen sales once places are free again.",
+      "kind": "automation",
+      "mechanism": "workflow",
+      "why": "The public page must stop selling the moment the gig is full."
+    },
+    {
+      "id": "R21",
+      "text": "Only Valid tickets for the gig being scanned let someone in: a Void ticket shows 'Void', a ticket for another gig shows 'Wrong gig', and an unknown code shows 'Not recognised'; none of these change the ticket.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Fake, refunded and wrong-night tickets must be turned away."
+    },
+    {
+      "id": "R22",
+      "text": "The organiser can void a Valid ticket with a note; a voided ticket frees its place and can never be scanned in.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Lost or disputed tickets need stopping without refunding the whole order."
+    },
+    {
+      "id": "R23",
+      "text": "Only an order Awaiting payment can be confirmed as paid or expired; an expired order issues no tickets and can never be paid.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Abandoned checkouts must not hold or create tickets."
+    },
+    {
+      "id": "R24",
+      "text": "A gig's capacity cannot be set below the tickets already sold for it, and a ticket type's quantity cannot be set below the tickets already sold of that type.",
+      "kind": "validation",
+      "mechanism": "workflow",
+      "why": "Otherwise the gig would be oversold on paper."
+    },
+    {
+      "id": "R25",
+      "text": "Capacity and ticket quantities are whole numbers of at least 1, max per order is at least 1 when set, and ticket prices are zero or more.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Negative prices or quantities make no sense."
+    },
+    {
+      "id": "R26",
+      "text": "Doors open, when given, must be before the gig starts.",
+      "kind": "validation",
+      "mechanism": "capability",
+      "why": "Fans rely on the door time being right."
+    },
+    {
+      "id": "R27",
+      "text": "The public What's on list and gig pages show only gigs that are On sale or Sold out; Draft, Finished and Cancelled gigs are not listed.",
+      "kind": "permission",
+      "mechanism": "workflow",
+      "why": "Unfinished gigs must not be seen before announcement."
+    },
+    {
+      "id": "R28",
+      "text": "The Door screen shows a live count of people in for the chosen gig: the number of its tickets scanned in.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "Door staff watch numbers against capacity."
+    },
+    {
+      "id": "R29",
+      "text": "The Sales report shows, per gig, tickets sold by type, revenue from orders still paid, remaining capacity, and check-ins against tickets sold.",
+      "kind": "computation",
+      "mechanism": "workflow",
+      "why": "The organiser checks sales every morning."
+    }
+  ],
+  "calculations": [
+    {
+      "id": "K1",
+      "name": "Line amount for one ticket type",
+      "formula": "price * quantity",
+      "examples": [
+        {
+          "given": {
+            "price": 1500,
+            "quantity": 2
+          },
+          "expect": 3000
+        },
+        {
+          "given": {
+            "price": 0,
+            "quantity": 3
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K2",
+      "name": "Order total (two ticket types, no booking fee)",
+      "formula": "gaPrice * gaQuantity + vipPrice * vipQuantity",
+      "examples": [
+        {
+          "given": {
+            "gaPrice": 1500,
+            "gaQuantity": 2,
+            "vipPrice": 4000,
+            "vipQuantity": 1
+          },
+          "expect": 7000
+        },
+        {
+          "given": {
+            "gaPrice": 1500,
+            "gaQuantity": 1,
+            "vipPrice": 4000,
+            "vipQuantity": 0
+          },
+          "expect": 1500
+        },
+        {
+          "given": {
+            "gaPrice": 0,
+            "gaQuantity": 3,
+            "vipPrice": 0,
+            "vipQuantity": 0
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K3",
+      "name": "Tickets sold for a gig",
+      "formula": "validTickets + scannedTickets",
+      "examples": [
+        {
+          "given": {
+            "validTickets": 60,
+            "scannedTickets": 90
+          },
+          "expect": 150
+        },
+        {
+          "given": {
+            "validTickets": 0,
+            "scannedTickets": 0
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K4",
+      "name": "Remaining capacity for a gig",
+      "formula": "max(0, capacity - ticketsSold)",
+      "examples": [
+        {
+          "given": {
+            "capacity": 180,
+            "ticketsSold": 150
+          },
+          "expect": 30
+        },
+        {
+          "given": {
+            "capacity": 180,
+            "ticketsSold": 180
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K5",
+      "name": "Tickets left of a ticket type",
+      "formula": "max(0, min(quantity - typeSold, capacity - gigSold))",
+      "examples": [
+        {
+          "given": {
+            "quantity": 150,
+            "typeSold": 140,
+            "capacity": 180,
+            "gigSold": 179
+          },
+          "expect": 1
+        },
+        {
+          "given": {
+            "quantity": 150,
+            "typeSold": 100,
+            "capacity": 180,
+            "gigSold": 130
+          },
+          "expect": 50
+        },
+        {
+          "given": {
+            "quantity": 50,
+            "typeSold": 50,
+            "capacity": 180,
+            "gigSold": 120
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K6",
+      "name": "Most a buyer can choose of a ticket type",
+      "formula": "min(maxPerOrder, typeLeft)",
+      "examples": [
+        {
+          "given": {
+            "maxPerOrder": 6,
+            "typeLeft": 20
+          },
+          "expect": 6
+        },
+        {
+          "given": {
+            "maxPerOrder": 6,
+            "typeLeft": 1
+          },
+          "expect": 1
+        },
+        {
+          "given": {
+            "maxPerOrder": 6,
+            "typeLeft": 0
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K7",
+      "name": "Gig revenue",
+      "formula": "takings - refunds",
+      "examples": [
+        {
+          "given": {
+            "takings": 303000,
+            "refunds": 3000
+          },
+          "expect": 300000
+        },
+        {
+          "given": {
+            "takings": 0,
+            "refunds": 0
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "K8",
+      "name": "Check-in rate (percent)",
+      "formula": "round(checkedIn * 100 / max(ticketsSold, 1))",
+      "examples": [
+        {
+          "given": {
+            "checkedIn": 90,
+            "ticketsSold": 150
+          },
+          "expect": 60
+        },
+        {
+          "given": {
+            "checkedIn": 1,
+            "ticketsSold": 3
+          },
+          "expect": 33
+        },
+        {
+          "given": {
+            "checkedIn": 150,
+            "ticketsSold": 150
+          },
+          "expect": 100
+        },
+        {
+          "given": {
+            "checkedIn": 0,
+            "ticketsSold": 0
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "fan",
+      "title": "Buy tickets for a gig",
+      "steps": [
+        "Open What's on and pick an On sale gig",
+        "See ticket types with price and tickets left",
+        "Choose quantities",
+        "Enter name and email (signed in or as a guest)",
+        "See the total and confirm payment",
+        "See the tickets with QR codes in My tickets or through the private link"
+      ],
+      "cases": [
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "C9",
+        "C10",
+        "C11",
+        "C22",
+        "C23",
+        "C24",
+        "C25",
+        "C33"
+      ]
+    },
+    {
+      "id": "J2",
+      "role": "doorStaff",
+      "title": "Scan fans in at the door",
+      "steps": [
+        "Open the Door screen",
+        "Pick tonight's gig",
+        "Scan a ticket's QR code",
+        "See Valid, Already used, Void, Wrong gig or Not recognised",
+        "Watch the count of people in"
+      ],
+      "cases": [
+        "C12",
+        "C13",
+        "C14",
+        "C15",
+        "C16",
+        "C21"
+      ]
+    },
+    {
+      "id": "J3",
+      "role": "organiser",
+      "title": "Set up and put a gig on sale",
+      "steps": [
+        "Create the gig with date, venue and capacity",
+        "Add ticket types with price, quantity, max per order and sales close",
+        "Put the gig on sale",
+        "Reopen sales if places come free after selling out"
+      ],
+      "cases": [
+        "C7",
+        "C27",
+        "C28",
+        "C29",
+        "C30",
+        "C34"
+      ]
+    },
+    {
+      "id": "J4",
+      "role": "organiser",
+      "title": "Refund an order",
+      "steps": [
+        "Open Orders and find the buyer",
+        "Pay the money back outside the app",
+        "Record the refund with a note"
+      ],
+      "cases": [
+        "C17",
+        "C18",
+        "C19",
+        "C20"
+      ]
+    },
+    {
+      "id": "J5",
+      "role": "organiser",
+      "title": "Cancel a gig",
+      "steps": [
+        "Open the gig",
+        "Cancel it with a note",
+        "Work through the paid orders listed as needing a refund"
+      ],
+      "cases": [
+        "C9",
+        "C31",
+        "C32"
+      ]
+    },
+    {
+      "id": "J6",
+      "role": "organiser",
+      "title": "Check sales",
+      "steps": [
+        "Open the Sales dashboard",
+        "See tickets sold by type, revenue, remaining capacity and check-ins per gig",
+        "Void a lost ticket if needed",
+        "Expire abandoned orders"
+      ],
+      "cases": [
+        "C35",
+        "C36",
+        "C26"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "C1",
+      "title": "Fan buys two general admission tickets",
+      "rules": [
+        "R4",
+        "R6",
+        "R11"
+      ],
+      "kind": "happy",
+      "expect": "Gig 'Saturday Live' is On sale with capacity 180; General admission costs 15.00 (1500 pence). Priya chooses 2; the order total is 30.00 (3000). After she confirms payment the order is Paid with a paid time, and 2 Valid tickets are issued, each with its own code, shown with QR codes in her My tickets."
+    },
+    {
+      "id": "C2",
+      "title": "Mixed order has no booking fee",
+      "rules": [
+        "R4",
+        "R5"
+      ],
+      "kind": "happy",
+      "expect": "2 General admission at 15.00 and 1 VIP at 40.00 give an order total of exactly 70.00 (7000 pence); nothing else is added. 3 tickets are issued when paid."
+    },
+    {
+      "id": "C3",
+      "title": "Free gig skips payment",
+      "rules": [
+        "R10",
+        "R11",
+        "R6"
+      ],
+      "kind": "edge",
+      "expect": "A free gig's ticket type costs 0.00. A fan takes 3; the order total is 0, the order is Paid straight away with a paid time and no payment reference, and 3 Valid tickets with unique codes are issued without any payment step."
+    },
+    {
+      "id": "C4",
+      "title": "Ticket type quantity is used up",
+      "rules": [
+        "R3"
+      ],
+      "kind": "refusal",
+      "expect": "VIP has quantity 50 and 49 sold. A fan asks for 2 VIP: refused with 'Only 1 left'. No order is created and VIP sold stays 49. Asking for 1 succeeds and VIP sold becomes 50."
+    },
+    {
+      "id": "C5",
+      "title": "Gig capacity is reached",
+      "rules": [
+        "R2",
+        "R20"
+      ],
+      "kind": "refusal",
+      "expect": "Capacity 180 with 179 sold (General admission 140 of 150, VIP 39 of 50). A fan asks for 2 General admission: refused, only 1 place left in the gig. Asking for 1 succeeds; sold is 180 of 180 and the gig moves to Sold out by itself, so no more tickets can be bought."
+    },
+    {
+      "id": "C6",
+      "title": "Over the max per order",
+      "rules": [
+        "R8"
+      ],
+      "kind": "refusal",
+      "expect": "General admission has max per order 6. Choosing 7 is refused and no order is created; choosing 6 is allowed (total 90.00, 9000 pence)."
+    },
+    {
+      "id": "C7",
+      "title": "Draft gig cannot be bought",
+      "rules": [
+        "R7",
+        "R27"
+      ],
+      "kind": "refusal",
+      "expect": "A gig still in Draft does not appear on What's on, and an attempt to buy its tickets is refused; no order is created."
+    },
+    {
+      "id": "C8",
+      "title": "Ticket type sales have closed",
+      "rules": [
+        "R7"
+      ],
+      "kind": "refusal",
+      "expect": "Early bird's sales close time has passed while the gig is still On sale. Buying Early bird is refused; buying General admission for the same gig still works."
+    },
+    {
+      "id": "C9",
+      "title": "Cancelled gig cannot be bought",
+      "rules": [
+        "R7",
+        "R27"
+      ],
+      "kind": "refusal",
+      "expect": "After the gig is Cancelled it disappears from What's on and any attempt to buy its tickets is refused."
+    },
+    {
+      "id": "C10",
+      "title": "Order with no tickets",
+      "rules": [
+        "R8"
+      ],
+      "kind": "refusal",
+      "expect": "Checking out with every quantity at 0 is refused; no order is created."
+    },
+    {
+      "id": "C11",
+      "title": "Places taken while awaiting payment",
+      "rules": [
+        "R9",
+        "R2"
+      ],
+      "kind": "refusal",
+      "expect": "Gig has 2 places left (178 of 180 sold). Two fans each start an order for 2 (both Awaiting payment). The first confirms payment and gets 2 tickets; sold is 180. The second's payment confirmation is refused, the order stays Awaiting payment and no tickets are issued; sold stays 180."
+    },
+    {
+      "id": "C12",
+      "title": "Valid ticket is scanned in",
+      "rules": [
+        "R1",
+        "R28"
+      ],
+      "kind": "happy",
+      "expect": "Dan picks 'Saturday Live' and scans Priya's Valid ticket: the screen shows Valid, the ticket becomes Scanned in with the scan time (e.g. 19:42), and the people-in count goes from 0 to 1."
+    },
+    {
+      "id": "C13",
+      "title": "Ticket scanned a second time",
+      "rules": [
+        "R1"
+      ],
+      "kind": "refusal",
+      "expect": "Scanning the same ticket again shows 'Already used' with the first scan time 19:42; the ticket stays Scanned in with its first scan time unchanged and the people-in count stays 1."
+    },
+    {
+      "id": "C14",
+      "title": "Void ticket at the door",
+      "rules": [
+        "R21",
+        "R18"
+      ],
+      "kind": "refusal",
+      "expect": "A ticket from a refunded order is scanned: the screen shows 'Void', nobody is let in, the ticket stays Void and the people-in count does not change."
+    },
+    {
+      "id": "C15",
+      "title": "Ticket for a different gig",
+      "rules": [
+        "R21"
+      ],
+      "kind": "refusal",
+      "expect": "A Valid ticket for next week's gig is scanned at 'Saturday Live': the screen shows 'Wrong gig', the ticket stays Valid and can still be scanned at its own gig."
+    },
+    {
+      "id": "C16",
+      "title": "Made-up code",
+      "rules": [
+        "R21",
+        "R6"
+      ],
+      "kind": "refusal",
+      "expect": "A code that belongs to no ticket shows 'Not recognised' and nothing changes."
+    },
+    {
+      "id": "C17",
+      "title": "Organiser refunds an unscanned order",
+      "rules": [
+        "R17",
+        "R18",
+        "R2"
+      ],
+      "kind": "happy",
+      "expect": "Priya's Paid order of 2 General admission (30.00) has no scanned tickets. Maya records the refund with the note 'Can't make it': the order is Refunded with a refund time, both tickets are Void, the gig's tickets sold drop by 2 (e.g. 150 to 148) and revenue drops by 30.00 (3000 pence)."
+    },
+    {
+      "id": "C18",
+      "title": "Refund refused after a scan",
+      "rules": [
+        "R17"
+      ],
+      "kind": "refusal",
+      "expect": "An order with 2 tickets, one already Scanned in. Recording a refund is refused; the order stays Paid, one ticket stays Scanned in and the other stays Valid."
+    },
+    {
+      "id": "C19",
+      "title": "Refund refused for an unpaid order or without a note",
+      "rules": [
+        "R17",
+        "R23"
+      ],
+      "kind": "refusal",
+      "expect": "Refunding an order Awaiting payment or Expired is refused. Refunding a Paid order without a note is refused; the order stays Paid."
+    },
+    {
+      "id": "C20",
+      "title": "Only the organiser can refund",
+      "rules": [
+        "R17",
+        "R15",
+        "R14"
+      ],
+      "kind": "refusal",
+      "expect": "A fan trying to refund their own order and door staff trying to refund any order are both refused; the order stays Paid."
+    },
+    {
+      "id": "C21",
+      "title": "Door staff cannot see sales",
+      "rules": [
+        "R15"
+      ],
+      "kind": "refusal",
+      "expect": "Dan lands on the Door screen. Opening Sales, Orders, Ticket types, Gigs admin or any buyer email, order total or payment reference is refused; he can only pick a gig, scan and see scan results and the people-in count."
+    },
+    {
+      "id": "C22",
+      "title": "Guest buys without an account",
+      "rules": [
+        "R12"
+      ],
+      "kind": "happy",
+      "expect": "A buyer with no account enters name and email and buys 1 ticket. The order gets a hard-to-guess private link; opening it without signing in shows the order's ticket with its QR code. Changing any character of the link shows no tickets."
+    },
+    {
+      "id": "C23",
+      "title": "Guest order shows under a matching fan account",
+      "rules": [
+        "R13"
+      ],
+      "kind": "happy",
+      "expect": "Priya, signed out, buys 2 tickets using the email of her fan account. When she signs in, that order and its 2 tickets appear in her My tickets."
+    },
+    {
+      "id": "C24",
+      "title": "Fan cannot see other fans' tickets",
+      "rules": [
+        "R14"
+      ],
+      "kind": "refusal",
+      "expect": "Another fan's orders and tickets never appear in Priya's My tickets, and opening one directly is refused."
+    },
+    {
+      "id": "C25",
+      "title": "Ticket codes are unique and not guessable",
+      "rules": [
+        "R6"
+      ],
+      "kind": "happy",
+      "expect": "An order of 4 tickets gets 4 different codes, none matching any other ticket's code, none following a sequence; an order still Awaiting payment has no tickets and no codes."
+    },
+    {
+      "id": "C26",
+      "title": "Abandoned order is expired",
+      "rules": [
+        "R23"
+      ],
+      "kind": "edge",
+      "expect": "Maya expires an order Awaiting payment: it becomes Expired with no tickets and no places counted. Confirming payment on it afterwards is refused, and expiring a Paid order is refused."
+    },
+    {
+      "id": "C27",
+      "title": "Organiser sets up a gig and puts it on sale",
+      "rules": [
+        "R16",
+        "R27"
+      ],
+      "kind": "happy",
+      "expect": "Maya creates 'Saturday Live' (capacity 180) with General admission 15.00 x150 (max 6) and VIP 40.00 x50 (max 2). It stays off What's on while Draft; after Put on sale it shows on What's on with 180 tickets left."
+    },
+    {
+      "id": "C28",
+      "title": "Bad gig or ticket type details",
+      "rules": [
+        "R25",
+        "R26"
+      ],
+      "kind": "refusal",
+      "expect": "Saving a gig with capacity 0 or doors open after the start time is refused; saving a ticket type with a price below 0, quantity 0 or max per order 0 is refused."
+    },
+    {
+      "id": "C29",
+      "title": "Capacity cut below tickets sold",
+      "rules": [
+        "R24"
+      ],
+      "kind": "refusal",
+      "expect": "With 179 sold, changing capacity from 180 to 170 is refused and capacity stays 180; changing it to 179 is allowed. With VIP 39 sold, setting VIP quantity to 30 is refused."
+    },
+    {
+      "id": "C30",
+      "title": "Only the organiser manages gigs",
+      "rules": [
+        "R16"
+      ],
+      "kind": "refusal",
+      "expect": "A fan or door staff trying to create a gig, edit a ticket type, put a gig on sale, or cancel it is refused and nothing changes."
+    },
+    {
+      "id": "C31",
+      "title": "Organiser cancels a gig",
+      "rules": [
+        "R19"
+      ],
+      "kind": "happy",
+      "expect": "'Saturday Live' has 3 Paid orders holding 5 Valid tickets. Maya cancels it with the note 'Venue flooded': the gig is Cancelled, all 5 tickets are Void, and the 3 orders are listed as needing a refund. After she records a refund for one, 2 remain listed."
+    },
+    {
+      "id": "C32",
+      "title": "Cancel without a note",
+      "rules": [
+        "R19"
+      ],
+      "kind": "refusal",
+      "expect": "Cancelling a gig without a note is refused; the gig keeps its status and its tickets stay Valid."
+    },
+    {
+      "id": "C33",
+      "title": "Sold out gig cannot be bought",
+      "rules": [
+        "R7",
+        "R20"
+      ],
+      "kind": "refusal",
+      "expect": "While the gig is Sold out, its page shows 0 tickets left and any purchase is refused."
+    },
+    {
+      "id": "C34",
+      "title": "Reopening after places come free",
+      "rules": [
+        "R20",
+        "R18"
+      ],
+      "kind": "edge",
+      "expect": "A Sold out gig (180 of 180) has a 2-ticket order refunded, so 178 sold. Maya reopens sales; the gig is On sale with 2 tickets left, and a fan can buy 2."
+    },
+    {
+      "id": "C35",
+      "title": "Sales report per gig",
+      "rules": [
+        "R29",
+        "R28"
+      ],
+      "kind": "happy",
+      "expect": "For 'Saturday Live' (capacity 180) with General admission 120 sold at 15.00 and VIP 30 sold at 40.00, and 90 scanned in: tickets sold 150, revenue 3,000.00 (300000 pence), remaining capacity 30, check-ins 90 of 150 (60%). A refunded 30.00 order is not counted in revenue."
+    },
+    {
+      "id": "C36",
+      "title": "Organiser voids a lost ticket",
+      "rules": [
+        "R22",
+        "R2"
+      ],
+      "kind": "edge",
+      "expect": "Maya voids one Valid ticket with the note 'Reported lost': it becomes Void, sold drops from 180 to 179 and one place is free; scanning it shows 'Void'. Voiding without a note, voiding a Scanned ticket, or door staff voiding a ticket is refused."
+    }
+  ]
+}

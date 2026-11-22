@@ -1,0 +1,846 @@
+{
+  "version": 2,
+  "app": {"name": "familyrecipebox", "title": "Family Recipe Box", "description": "A shared family recipe book where everyone adds their own recipes and can search and browse the whole collection.", "currency": "GBP", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5628, "apiPort": 5629}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Family organiser", "staff": true, "description": "Sets up the family recipe book, invites everyone, looks after accounts, and can edit or delete any recipe. Also adds recipes like everyone else."},
+      {"name": "MEMBER", "label": "Family member", "staff": true, "description": "Adds their own recipes, browses and searches everyone's, comments, saves favourites and keeps a shopping list."}
+    ],
+    "scopes": [
+      {"role": "MEMBER", "principal": "User", "entities": [
+        {"entity": "Favourite", "via": "user"},
+        {"entity": "ShoppingItem", "via": "user"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Recipe",
+        "label": ["title"],
+        "fields": {
+          "title": "string",
+          "slug": "slug<-title",
+          "addedBy": {"relation": "User", "onDelete": "SetNull", "optional": true, "default": "$actor"},
+          "photo": "image?",
+          "course": {"values": ["BREAKFAST", "STARTER", "MAIN", "SIDE", "DESSERT", "BAKING", "SNACK", "DRINK"]},
+          "ingredients": "text",
+          "method": "richtext",
+          "servings": "int?",
+          "prepMinutes": "int?",
+          "cookMinutes": "int?",
+          "cameFrom": "string?",
+          "story": "text?",
+          "tags": "string[]"
+        },
+        "system": ["addedBy"],
+        "search": {"fulltext": ["title", "ingredients", "cameFrom"]},
+        "api": {"list": "OWNER|MEMBER", "detail": "OWNER|MEMBER", "create": "OWNER|MEMBER", "update": "OWNER|MEMBER", "delete": "OWNER|MEMBER"},
+        "ui": {
+          "list": ["photo", "title", "course", "cameFrom", "tags"],
+          "form": ["title", "course", "photo", "ingredients", "method", "servings", "prepMinutes", "cookMinutes", "cameFrom", "story", "tags"],
+          "search": ["title", "cameFrom", "ingredients"],
+          "filters": {"courses": {"field": "course", "op": "in"}, "cook": {"field": "cameFrom", "op": "eq"}}
+        },
+        "detail": {"include": {"comments": ["body", "author", "postedOn"]}}
+      },
+      {
+        "model": "Comment",
+        "label": ["body"],
+        "fields": {
+          "recipe": {"relation": "Recipe", "onDelete": "Restrict", "inverse": "comments"},
+          "author": {"relation": "User", "onDelete": "SetNull", "optional": true, "default": "$actor"},
+          "body": "text",
+          "postedOn": "datetime=now"
+        },
+        "system": ["author", "postedOn"],
+        "api": {"list": "OWNER|MEMBER", "detail": "OWNER|MEMBER", "create": "OWNER|MEMBER", "update": "OWNER|MEMBER", "delete": "OWNER|MEMBER"},
+        "ui": {"list": ["recipe", "body", "author", "postedOn"], "form": ["recipe", "body"], "search": ["body"]}
+      },
+      {
+        "model": "Favourite",
+        "label": ["recipe"],
+        "fields": {"recipe": {"relation": "Recipe", "onDelete": "Restrict", "inverse": "favourites"}, "user": {"relation": "User", "onDelete": "Cascade", "default": "$actor"}, "savedOn": "date=today", "note": "string?"},
+        "system": ["user"],
+        "unique": [["user", "recipe"]],
+        "api": {"list": "OWNER|MEMBER", "detail": "OWNER|MEMBER", "create": "OWNER|MEMBER", "update": "OWNER|MEMBER", "delete": "OWNER|MEMBER"},
+        "ui": {"list": ["recipe", "savedOn", "note"], "form": ["recipe", "note"], "search": ["note"]}
+      },
+      {
+        "model": "ShoppingItem",
+        "label": ["item"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "Cascade", "default": "$actor"},
+          "item": "string",
+          "quantity": "string?",
+          "recipe": {"relation": "Recipe", "onDelete": "SetNull", "optional": true, "inverse": "shoppingItems"},
+          "bought": "boolean=false"
+        },
+        "system": ["user"],
+        "api": {"list": "OWNER|MEMBER", "detail": "OWNER|MEMBER", "create": "OWNER|MEMBER", "update": "OWNER|MEMBER", "delete": "OWNER|MEMBER"},
+        "ui": {"list": ["bought", "item", "quantity", "recipe"], "form": ["item", "quantity", "recipe"], "search": ["item"], "filters": {"isBought": {"field": "bought", "op": "eq"}}}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "OWNER", "roles": "MEMBER|OWNER"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "OWNER"}
+  },
+  "frontend": {
+    "theme": {"preset": "modern-minimal", "font": "mulish", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Family Recipe Box", "tagline": "Everyone's recipes, in one tin", "logoIcon": "CookingPot"},
+    "design": {
+      "colors": {"background": "#E9D6B9", "foreground": "#2B2118", "primary": "#134A1C", "primaryForeground": "#FFFFFF", "card": "#FAF1DF", "muted": "#DBC4A0", "mutedForeground": "#554430", "accent": "#3C7D1E", "border": "#C4A97E", "dark": {
+        "background": "#1E1A14",
+        "foreground": "#F1E8D8",
+        "primary": "#8FCB7A",
+        "primaryForeground": "#12200E",
+        "card": "#2A251D",
+        "muted": "#353027",
+        "mutedForeground": "#C4B8A2",
+        "accent": "#8FCB7A",
+        "border": "#4A4234"
+      }},
+      "typography": {"heading": "barlow-condensed", "body": "mulish", "headingWeight": 600, "headingCase": "upper", "headingTracking": "normal", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"tileWall": "columns-2 md:columns-3 lg:columns-5 gap-3 [&>*]:mb-3 [&>*]:break-inside-avoid", "wallTile": "bg-card rounded-3xl overflow-hidden text-foreground", "leadTile": "bg-muted rounded-[2.5rem] p-8 text-foreground", "sandButton": "bg-muted text-foreground rounded-2xl px-4 py-1.5 text-sm font-semibold", "signalButton": "bg-primary text-primary-foreground rounded-2xl px-4 py-1.5 text-sm font-semibold", "roundIconButton": "bg-muted text-foreground rounded-full size-9 inline-flex items-center justify-center", "searchPlate": "bg-muted text-foreground rounded-full px-5 py-2.5 border border-transparent", "warmChip": "bg-muted/60 text-foreground rounded-full px-3 py-1 text-xs", "tileCaption": "px-3 py-2 text-sm font-semibold text-foreground", "softPanel": "bg-card rounded-[2rem] p-6 border border-border", "waitingRow": "flex items-center gap-4 bg-card rounded-2xl px-4 py-3", "sectionLabel": "text-sm font-semibold text-muted-foreground"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-title font-semibold text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "bg-card border-0 rounded-3xl overflow-hidden",
+          "media": "rounded-3xl overflow-hidden",
+          "title": "text-sm font-semibold text-foreground",
+          "meta": "text-xs text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "bg-muted text-foreground text-xs rounded-full"}},
+        "emptyState": {"variant": "dashed", "parts": {"root": "rounded-3xl border-border", "title": "font-semibold text-foreground"}},
+        "dataTable": {"variant": "cards", "parts": {
+          "root": "bg-card rounded-3xl",
+          "row": "border-b border-border",
+          "head": "text-xs text-muted-foreground"
+        }},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "rounded-2xl bg-card text-foreground",
+          "header": "font-semibold text-foreground"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {
+          "tile": "rounded-2xl overflow-hidden border border-border",
+          "caption": "text-sm text-muted-foreground"
+        }},
+        "band": {"parts": {"root": "rounded-3xl"}},
+        "figures": {"variant": "inline", "parts": {
+          "value": "font-semibold text-foreground",
+          "label": "text-xs text-muted-foreground"
+        }},
+        "accountMenu": {"variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"},
+        "board": {"variant": "lanes"},
+        "notificationCenter": {"variant": "cards"},
+        "schedule": {"variant": "timeline"},
+        "chart": {"variant": "split"},
+        "thread": {"variant": "lines"},
+        "tabs": {"variant": "segmented"}
+      },
+      "page": {"wide": "max-w-[96rem] mx-auto px-4 sm:px-6 lg:px-8 py-8", "narrow": "max-w-2xl mx-auto px-4 sm:px-6 py-10"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "recipes", "MEMBER": "recipes"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-[60vh]",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-5 py-5 flex items-center justify-between gap-4 border-t-4 border-primary", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button", "label": "Open the book"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-md mx-auto px-5 pt-10 pb-12 text-center flex flex-col items-center gap-2", "children": [
+            {"el": "div", "class": "w-full border-t border-dashed border-border mb-4"},
+            {"el": "p", "class": "text-base text-muted-foreground italic", "text": "“Written down so nobody has to remember.”"},
+            {"el": "p", "class": "@sectionLabel", "text": "— the Family Recipe Box, kept for the family only"}
+          ]}
+        ]
+      }},
+      "book": {"layout": "account", "access": "OWNER|MEMBER", "basePath": "/book", "home": "recipes", "menu": "book", "chrome": {
+        "frame": "dual",
+        "header": [
+          {"el": "dualSide", "menu": "book", "label": "The recipe book", "children": [
+            {"el": "themeToggle", "variant": "icon"},
+            {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-background", "children": [
+            {"el": "mobileNav", "menu": "book", "label": "The book"},
+            {"el": "brand", "variant": "name"},
+            {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-6 py-4 border-t border-border text-sm text-muted-foreground", "children": [{"el": "p", "text": "Family Recipe Box — only the family can open this book."}]}
+        ]
+      }},
+      "organiser": {"layout": "console", "access": "OWNER", "basePath": "/organiser", "home": "people", "menu": "organiser", "chrome": {
+        "frame": "column",
+        "class": "bg-background text-foreground",
+        "main": "pb-12",
+        "header": [
+          {"el": "headerBar", "variant": "static", "class": "bg-background", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-4 sm:px-6 pt-4 pb-2 flex flex-col items-center gap-3", "children": [
+              {"el": "div", "class": "w-full flex justify-end", "children": [
+                {"el": "accountMenu", "variant": "text", "label": "Me", "face": "none", "panel": "sheet", "side": "right", "signedOut": "button"}
+              ]},
+              {"el": "brand", "variant": "stacked", "label": "Organiser's notebook", "class": "text-center"},
+              {"el": "navLinks", "variant": "pill", "menu": "organiser", "phone": "scroll", "label": "Organiser", "class": "justify-center"},
+              {"el": "div", "class": "w-full h-0.5 bg-primary rounded-full mt-2"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-2xl mx-auto px-4 sm:px-6 py-6 border-t border-border text-sm text-muted-foreground text-center", "children": [
+            {"el": "p", "text": "The organiser's pages: only you can see them. Recipes stay inside the family."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"OWNER": [{"label": "Your details", "page": "profile", "icon": "UserCog"}], "MEMBER": [{"label": "Your details", "page": "profile", "icon": "Smile"}]}
+    }},
+    "footer": {"note": "Family Recipe Box, made with love"},
+    "menus": {
+      "book": [
+        {"label": "The book", "items": [
+          {"label": "All recipes", "page": "recipes", "icon": "BookOpen"},
+          {"label": "Add a recipe", "page": "recipe-new", "icon": "ChefHat"},
+          {"label": "My recipes", "page": "my-recipes", "icon": "CookingPot"},
+          {"label": "Courses", "page": "recipes-by-course", "icon": "Utensils"},
+          {"label": "Who from", "page": "recipes-by-person", "icon": "HeartHandshake"},
+          {"label": "Tags", "page": "recipes-by-tag", "icon": "Tags"},
+          {"label": "Favourites", "page": "favourites", "icon": "Heart"},
+          {"label": "Shopping", "page": "shopping", "icon": "ShoppingBasket"},
+          {"label": "Comments", "page": "comments", "icon": "MessageCircleHeart"}
+        ]}
+      ],
+      "organiser": [
+        {"label": "Organiser", "items": [
+          {"label": "Family", "page": "people", "icon": "UsersRound"},
+          {"label": "Recipes", "page": "organiser-recipes", "icon": "BookOpenCheck"},
+          {"label": "Comments", "page": "organiser-comments", "icon": "MessagesSquare"},
+          {"label": "Back to the book", "page": "recipes", "icon": "BookOpen"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Recipe": {"name": "Recipe", "plural": "Recipes", "icon": "ChefHat"}, "Comment": {"name": "Comment", "plural": "Comments", "icon": "MessageCircleHeart"}, "Favourite": {"name": "Favourite", "plural": "Favourites", "icon": "Heart"}, "ShoppingItem": {"name": "Shopping item", "plural": "Shopping list", "icon": "ShoppingBasket"}},
+      "enums": {"Recipe.course": {
+        "BREAKFAST": {"text": "Breakfast"},
+        "STARTER": {"text": "Starter"},
+        "MAIN": {"text": "Main"},
+        "SIDE": {"text": "Side"},
+        "DESSERT": {"text": "Dessert"},
+        "BAKING": {"text": "Baking"},
+        "SNACK": {"text": "Snack"},
+        "DRINK": {"text": "Drink"}
+      }},
+      "fields": {"Recipe.cameFrom": "Who it came from", "Recipe.prepMinutes": "Prep time (minutes)", "Recipe.cookMinutes": "Cook time (minutes)", "Favourite.note": "Note to self"},
+      "formats": {"Recipe.photo": {"image": {"size": "md", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Welcome to the Recipe Box", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background text-foreground flex items-center justify-center px-5 py-12", "children": [
+          {"el": "div", "class": "w-full max-w-md flex flex-col gap-8", "children": [
+            {"el": "div", "class": "flex flex-col items-center gap-4 text-center", "children": [
+              {"el": "use", "view": "recipeCardMark"},
+              {"el": "brand", "variant": "stacked"},
+              {"el": "p", "class": "text-lede text-muted-foreground", "text": "Every recipe the Hughes family cooks, from Grandma Rose's scones to Sunday's roast, filed in one tin."}
+            ]},
+            {"el": "div", "class": "@softPanel border-t-4 border-t-primary flex flex-col gap-5", "children": [
+              {"el": "h1", "class": "ds-display text-title", "text": "Open the book"},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "flex flex-col gap-5 text-lg", "children": [
+                {"el": "field", "name": "email", "label": "Your email address"},
+                {"el": "field", "name": "password", "label": "Your password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "bg-primary text-primary-foreground rounded-2xl w-full py-4 text-lg font-semibold", "text": "Open the Recipe Box", "pendingText": "Opening…"}
+              ]},
+              {"el": "p", "class": "text-base text-muted-foreground", "text": "No account yet? Ask Margaret, our family organiser, to send you an invitation."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "recipes", "surface": "book", "path": "/book", "title": "All recipes", "layout": "wide", "query": {"q": "string", "courses": {"of": "Recipe.course", "multiple": true}, "cook": "string"}, "view": [
+        {"el": "div", "class": "flex flex-col gap-6 md:flex-row md:items-end md:justify-between", "children": [
+          {"el": "div", "class": "flex flex-col gap-2", "children": [
+            {"el": "use", "view": "recipeCardMark"},
+            {"el": "h1", "class": "ds-display text-display border-t-4 border-primary pt-3", "text": "All recipes"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Every dish the family has written down, newest first."}
+          ]},
+          {"el": "a", "to": "recipe-new", "class": "@signalButton text-lg px-8 py-4 inline-flex items-center gap-3 self-start md:self-auto", "children": [{"el": "icon", "icon": "ChefHat"}, "Add a recipe"]}
+        ]},
+        {"el": "div", "class": "mt-8 flex flex-col gap-4", "children": [
+          {"el": "form", "action": {"query": "recipes"}, "initial": {"q": "$query.q"}, "class": "flex flex-col gap-3 sm:flex-row sm:items-end", "children": [
+            {"el": "combobox", "name": "q", "source": {"entity": "Recipe", "limit": 100}, "field": "title", "icon": "Search", "placeholder": "Search recipes", "variant": "pill"},
+            {"el": "button", "action": "submit", "class": "@sandButton text-base px-5 py-2.5", "text": "Search"}
+          ]},
+          {"el": "filters", "page": "recipes", "variant": "bar", "count": {"entity": "Recipe"}, "sections": [{"kind": "choice", "title": "Course", "param": "courses"}]},
+          {"el": "form", "action": {"query": "recipes"}, "initial": {"cook": "$query.cook", "q": "$query.q"}, "class": "flex flex-col gap-3 sm:flex-row sm:items-end", "children": [
+            {"el": "label", "for": "cook", "class": "@sectionLabel", "text": "Who it came from"},
+            {"el": "combobox", "name": "cook", "source": {"entity": "Recipe", "limit": 100}, "field": "cameFrom", "icon": "HeartHandshake", "placeholder": "Grandma Rose, Auntie Jean…", "variant": "pill"},
+            {"el": "button", "action": "submit", "class": "@sandButton text-base px-5 py-2.5", "text": "Show their recipes"}
+          ]},
+          {"el": "p", "class": "text-base text-muted-foreground", "children": [
+            "Looking for something for Christmas, or quick? ",
+            {"el": "a", "to": "recipes-by-tag", "class": "underline underline-offset-4 text-foreground", "text": "Browse by tag"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@sectionLabel mb-3", "text": "Newest in the tin"},
+          {
+            "el": "each",
+            "source": {"entity": "Recipe", "sort": "createdAt:desc", "limit": 1, "query": {"q": "$query.q", "courses": "$query.courses", "cook": "$query.cook"}},
+            "as": "n",
+            "children": [
+              {"el": "card", "variant": "horizontal", "image": "$n.photo.url", "title": "{$n.title}", "subtitle": "From {$n.cameFrom}", "meta": "{$n.course}", "ratio": "landscape", "to": {"page": "recipe", "params": {"id": "$n.id"}}, "class": "@leadTile", "parts": {"title": "text-title ds-display"}}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@sectionLabel mb-3 border-b border-border pb-2", "text": "The whole box"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "@tileWall",
+            "source": {"entity": "Recipe", "sort": "title:asc", "limit": 100, "query": {"q": "$query.q", "courses": "$query.courses", "cook": "$query.cook"}},
+            "as": "r",
+            "empty": [
+              {"el": "div", "class": "relative", "children": [
+                {"el": "use", "view": "mugRing"},
+                {"el": "emptyState", "icon": "ChefHat", "title": "No recipes match yet", "text": "Try another word or course, or write this one down for the family.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+              ]}
+            ],
+            "children": [
+              {"el": "card", "image": "$r.photo.url", "title": "{$r.title}", "subtitle": "{$r.cameFrom}", "meta": "{$r.course}", "ratio": "portrait", "to": {"page": "recipe", "params": {"id": "$r.id"}}, "class": "@wallTile"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "recipe", "surface": "book", "path": "/book/recipes/[id]", "title": "{$page.r.title}", "layout": "wide", "load": {"r": {"entity": "Recipe", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "article", "class": "@softPanel border-t-4 border-t-primary space-y-8", "children": [
+            {"el": "use", "view": "recipeCardMark"},
+            {"el": "pageHeader", "back": {"to": "recipes", "label": "All recipes"}, "title": "{$page.r.title}", "lead": "{$page.r.course} · from {$page.r.cameFrom}"},
+            {"el": "facts", "variant": "inline", "items": [
+              {"label": "Serves", "value": "{$page.r.servings}", "icon": "Users"},
+              {"label": "Preparing", "value": "{$page.r.prepMinutes} minutes", "icon": "Timer"},
+              {"label": "Cooking", "value": "{$page.r.cookMinutes} minutes", "icon": "Flame"}
+            ]},
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Ingredients"},
+              {"el": "p", "class": "text-lede whitespace-pre-line leading-loose", "text": "{$page.r.ingredients}"}
+            ]},
+            {"el": "section", "class": "space-y-3 border-t border-border pt-6", "children": [
+              {"el": "h2", "class": "text-title ds-display", "text": "Method"},
+              {"el": "prose", "record": "$page.r", "field": "method", "variant": "article"}
+            ]},
+            {"el": "section", "when": {"$page.r.story": {"isNull": false}}, "class": "@leadTile space-y-2", "children": [
+              {"el": "h2", "class": "@sectionLabel", "text": "The family story"},
+              {"el": "p", "class": "text-lede italic whitespace-pre-line", "text": "{$page.r.story}"}
+            ]}
+          ]},
+          {"el": "aside", "class": "space-y-4", "children": [
+            {"el": "div", "class": "@softPanel space-y-4", "children": [
+              {"el": "h2", "class": "@sectionLabel", "text": "Keep this recipe"},
+              {"el": "toggle", "entity": "Favourite", "field": "recipe", "target": "$page.r", "variant": "pill", "label": "Save to my favourites", "labelOn": "In my favourites", "undo": true},
+              {"el": "button", "class": "@sandButton w-full py-3 text-base", "action": {"procedure": "addToShoppingList", "record": "$page.r"}, "text": "Add ingredients to my shopping list", "pendingText": "Adding…"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Each line of the ingredients becomes one item on your own list."}
+            ]},
+            {"el": "div", "class": "@softPanel space-y-3", "children": [
+              {"el": "h2", "class": "@sectionLabel", "text": "Your recipe?"},
+              {"el": "a", "class": "@sandButton inline-flex items-center gap-2", "to": {"page": "recipe-edit", "params": {"id": "$page.r.id"}}, "children": [{"el": "icon", "icon": "Pencil"}, "Change this recipe"]},
+              {"el": "rowActions", "record": "$page.r", "delete": true, "variant": "inline"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Only the person who added it, or the family organiser, can change or remove it."}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 max-w-3xl space-y-6", "children": [
+          {"el": "h2", "class": "text-title ds-display border-t-4 border-primary pt-3", "text": "Notes from the family"},
+          {
+            "el": "each",
+            "source": {"entity": "Comment", "filter": {"where": {"recipe": "$page.r.id"}}, "sort": "postedOn:asc", "limit": 100},
+            "as": "c",
+            "tag": "ol",
+            "class": "border-l-2 border-border ml-3 space-y-5",
+            "live": 20,
+            "empty": [
+              {"el": "emptyState", "icon": "MessageCircleHeart", "title": "No notes on this one yet", "text": "Made it? Write a tweak or a memory below for the rest of the family."}
+            ],
+            "children": [
+              {"el": "li", "class": "pl-6 relative", "children": [
+                {"el": "p", "class": "@sectionLabel", "text": "{$c.author.firstName} · {date:$c.postedOn}"},
+                {"el": "a", "class": "block text-lede whitespace-pre-line hover:underline", "to": {"page": "comment", "params": {"id": "$c.id"}}, "text": "{$c.body}"}
+              ]}
+            ]
+          },
+          {"el": "div", "class": "@softPanel", "children": [
+            {"el": "form", "create": "Comment", "fields": [{"name": "body", "label": "Add a note", "placeholder": "A tweak, a memory, how it went…", "rows": 4}], "submit": "Post my note", "onDone": {
+              "toast": "Your note is on the recipe"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "recipe-new", "surface": "book", "path": "/book/recipes/new", "title": "Add a recipe", "layout": "narrow", "view": [
+        {"el": "use", "view": "recipeCardMark"},
+        {"el": "pageHeader", "title": "Add a recipe", "lead": "Write it the way you'd copy it onto a card: the name, the course, then what goes in and how."},
+        {
+          "el": "form",
+          "create": "Recipe",
+          "fields": [
+            "title",
+            "course",
+            {"name": "ingredients", "hint": "One ingredient on each line, like 2 tbsp golden syrup.", "rows": 8},
+            "method",
+            "photo",
+            "servings",
+            "prepMinutes",
+            "cookMinutes",
+            {"name": "cameFrom", "placeholder": "Grandma Rose"},
+            "story",
+            "tags"
+          ],
+          "submit": "Save recipe",
+          "onDone": {"to": {"page": "recipe", "params": {"id": "$result.id"}}, "toast": "{$result.title} is in the book"}
+        },
+        {"el": "p", "class": "text-muted-foreground mt-4", "text": "Once you save, everyone in the family can see it straight away."}
+      ]},
+      {"id": "recipe-edit", "surface": "book", "path": "/book/recipes/[id]/edit", "title": "Edit {$page.r.title}", "layout": "narrow", "load": {"r": {"entity": "Recipe", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "recipe", "params": {"id": "$page.r.id"}}, "label": "Back to the recipe"},
+          "title": "Edit {$page.r.title}",
+          "lead": "Change anything on the card. Only the person who added it, or the organiser, can save."
+        },
+        {
+          "el": "form",
+          "edit": "$page.r",
+          "fields": ["title", "course", "photo", "ingredients", "method", "servings", "prepMinutes", "cookMinutes", "cameFrom", "story", "tags"],
+          "submit": "Save changes",
+          "onDone": {"to": {"page": "recipe", "params": {"id": "$result.id"}}, "toast": "Saved {$result.title}"}
+        },
+        {"el": "p", "class": "text-base text-muted-foreground mt-4", "text": "The family sees your changes straight away."}
+      ]},
+      {"id": "my-recipes", "surface": "book", "path": "/book/mine", "title": "My recipes", "layout": "wide", "view": [
+        {"el": "use", "view": "recipeCardMark"},
+        {"el": "pageHeader", "title": "My recipes", "lead": "The dishes you have written into the tin yourself.", "actions": [{"label": "Add a recipe", "to": "recipe-new", "icon": "ChefHat"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Recipe", "filter": {"where": {"addedBy": "$user.id"}}, "sort": "createdAt:desc", "limit": 100},
+          "as": "r",
+          "class": "@tileWall",
+          "empty": [
+            {"el": "emptyState", "icon": "CookingPot", "title": "You haven't added a recipe yet", "text": "Write down a dish your family loves and everyone will see it straight away.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@wallTile", "children": [
+              {"el": "card", "image": "{$r.photo.url}", "title": "{$r.title}", "subtitle": "{$r.course}", "meta": "{$r.cameFrom}", "to": {"page": "recipe", "params": {"id": "$r.id"}}},
+              {"el": "div", "class": "flex gap-2 p-3", "children": [
+                {"el": "a", "class": "@sandButton", "to": {"page": "recipe", "params": {"id": "$r.id"}}, "text": "Open"},
+                {"el": "a", "class": "@sandButton", "to": {"page": "recipe-edit", "params": {"id": "$r.id"}}, "text": "Edit"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "recipes-by-course", "surface": "book", "path": "/book/courses", "title": "Browse by course", "layout": "wide", "view": [
+        {"el": "use", "view": "recipeCardMark"},
+        {"el": "pageHeader", "title": "Browse by course", "lead": "Pick a course and open any card in it."},
+        {"el": "tabs", "param": "course", "tabs": [
+          {"id": "breakfast", "label": "Breakfast", "children": [
+            {
+              "el": "each",
+              "class": "@tileWall",
+              "source": {"entity": "Recipe", "filter": {"where": {"course": "BREAKFAST"}}, "sort": "title:asc", "limit": 100},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "ChefHat", "title": "No breakfasts in the tin yet", "text": "Add the first one for the family.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+              ],
+              "children": [
+                {"el": "card", "image": "{$r.photo.url}", "title": "{$r.title}", "subtitle": "{$r.cameFrom}", "to": {"page": "recipe", "params": {"id": "$r.id"}}}
+              ]
+            }
+          ]},
+          {"id": "starter", "label": "Starter", "children": [
+            {
+              "el": "each",
+              "class": "@tileWall",
+              "source": {"entity": "Recipe", "filter": {"where": {"course": "STARTER"}}, "sort": "title:asc", "limit": 100},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "ChefHat", "title": "No starters in the tin yet", "text": "Add the first one for the family.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+              ],
+              "children": [
+                {"el": "card", "image": "{$r.photo.url}", "title": "{$r.title}", "subtitle": "{$r.cameFrom}", "to": {"page": "recipe", "params": {"id": "$r.id"}}}
+              ]
+            }
+          ]},
+          {"id": "main", "label": "Main", "children": [
+            {
+              "el": "each",
+              "class": "@tileWall",
+              "source": {"entity": "Recipe", "filter": {"where": {"course": "MAIN"}}, "sort": "title:asc", "limit": 100},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "ChefHat", "title": "No mains in the tin yet", "text": "Add the first one for the family.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+              ],
+              "children": [
+                {"el": "card", "image": "{$r.photo.url}", "title": "{$r.title}", "subtitle": "{$r.cameFrom}", "to": {"page": "recipe", "params": {"id": "$r.id"}}}
+              ]
+            }
+          ]},
+          {"id": "side", "label": "Side", "children": [
+            {
+              "el": "each",
+              "class": "@tileWall",
+              "source": {"entity": "Recipe", "filter": {"where": {"course": "SIDE"}}, "sort": "title:asc", "limit": 100},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "ChefHat", "title": "No sides in the tin yet", "text": "Add the first one for the family.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+              ],
+              "children": [
+                {"el": "card", "image": "{$r.photo.url}", "title": "{$r.title}", "subtitle": "{$r.cameFrom}", "to": {"page": "recipe", "params": {"id": "$r.id"}}}
+              ]
+            }
+          ]},
+          {"id": "dessert", "label": "Dessert", "children": [
+            {
+              "el": "each",
+              "class": "@tileWall",
+              "source": {"entity": "Recipe", "filter": {"where": {"course": "DESSERT"}}, "sort": "title:asc", "limit": 100},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "ChefHat", "title": "No desserts in the tin yet", "text": "Add the first one for the family.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+              ],
+              "children": [
+                {"el": "card", "image": "{$r.photo.url}", "title": "{$r.title}", "subtitle": "{$r.cameFrom}", "to": {"page": "recipe", "params": {"id": "$r.id"}}}
+              ]
+            }
+          ]},
+          {"id": "baking", "label": "Baking", "children": [
+            {
+              "el": "each",
+              "class": "@tileWall",
+              "source": {"entity": "Recipe", "filter": {"where": {"course": "BAKING"}}, "sort": "title:asc", "limit": 100},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "ChefHat", "title": "No baking in the tin yet", "text": "Add the first one for the family.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+              ],
+              "children": [
+                {"el": "card", "image": "{$r.photo.url}", "title": "{$r.title}", "subtitle": "{$r.cameFrom}", "to": {"page": "recipe", "params": {"id": "$r.id"}}}
+              ]
+            }
+          ]},
+          {"id": "snack", "label": "Snack", "children": [
+            {
+              "el": "each",
+              "class": "@tileWall",
+              "source": {"entity": "Recipe", "filter": {"where": {"course": "SNACK"}}, "sort": "title:asc", "limit": 100},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "ChefHat", "title": "No snacks in the tin yet", "text": "Add the first one for the family.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+              ],
+              "children": [
+                {"el": "card", "image": "{$r.photo.url}", "title": "{$r.title}", "subtitle": "{$r.cameFrom}", "to": {"page": "recipe", "params": {"id": "$r.id"}}}
+              ]
+            }
+          ]},
+          {"id": "drink", "label": "Drink", "children": [
+            {
+              "el": "each",
+              "class": "@tileWall",
+              "source": {"entity": "Recipe", "filter": {"where": {"course": "DRINK"}}, "sort": "title:asc", "limit": 100},
+              "as": "r",
+              "empty": [
+                {"el": "emptyState", "icon": "ChefHat", "title": "No drinks in the tin yet", "text": "Add the first one for the family.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+              ],
+              "children": [
+                {"el": "card", "image": "{$r.photo.url}", "title": "{$r.title}", "subtitle": "{$r.cameFrom}", "to": {"page": "recipe", "params": {"id": "$r.id"}}}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "recipes-by-person", "surface": "book", "path": "/book/people-recipes", "title": "Who it came from", "layout": "wide", "view": [
+        {"el": "use", "view": "recipeCardMark"},
+        {"el": "pageHeader", "title": "Who it came from", "lead": "Every dish filed under the person who first made it."},
+        {
+          "el": "each",
+          "source": {"entity": "Recipe", "sort": "cameFrom:asc", "limit": 100},
+          "as": "r",
+          "tag": "div",
+          "class": "@tileWall",
+          "empty": [
+            {"el": "emptyState", "icon": "HeartHandshake", "title": "No recipes in the box yet", "text": "Add the first one and say who it came from.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+          ],
+          "children": [
+            {"el": "card", "title": "{$r.title}", "subtitle": "From {$r.cameFrom}", "meta": "{$r.course}", "to": {"page": "recipe", "params": {"id": "$r.id"}}}
+          ]
+        }
+      ]},
+      {"id": "recipes-by-tag", "surface": "book", "path": "/book/tags", "title": "Browse by tag", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Browse by tag", "lead": "Each card shows the tags it was filed under, like Christmas or quick."},
+        {
+          "el": "each",
+          "class": "@tileWall",
+          "source": {"entity": "Recipe", "sort": "title:asc", "limit": 100},
+          "as": "r",
+          "empty": [
+            {"el": "emptyState", "icon": "Tags", "title": "No recipes yet", "text": "Add the first one and give it a tag or two.", "action": {"label": "Add a recipe", "to": "recipe-new"}}
+          ],
+          "children": [
+            {"el": "a", "class": "@wallTile block p-5", "to": {"page": "recipe", "params": {"id": "$r.id"}}, "children": [
+              {"el": "strong", "class": "block text-xl", "text": "{$r.title}"},
+              {"el": "span", "class": "block text-muted-foreground", "text": "{$r.course}"},
+              {"el": "span", "class": "@warmChip inline-block mt-3", "text": "{$r.tags}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "favourites", "surface": "book", "path": "/book/favourites", "title": "My favourites", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My favourites", "lead": "The recipes you have saved. Only you can see this list.", "actions": [{"label": "Save a favourite", "to": "favourite-new", "icon": "Heart"}]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "flex flex-col gap-3 max-w-3xl",
+          "source": {"entity": "Favourite", "sort": "savedOn:desc", "limit": 100},
+          "as": "f",
+          "empty": [
+            {"el": "emptyState", "icon": "Heart", "title": "Nothing saved yet", "text": "Open any recipe and press Save as favourite to keep it here.", "action": {"label": "Browse all recipes", "to": "recipes"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@waitingRow", "children": [
+              {"el": "icon", "icon": "Heart", "class": "size-6 text-primary"},
+              {"el": "div", "class": "flex-1 min-w-0", "children": [
+                {"el": "a", "class": "text-xl font-semibold", "to": {"page": "recipe", "params": {"id": "$f.recipe"}}, "text": "{$f.recipe}"},
+                {"el": "p", "class": "text-base text-muted-foreground", "text": "{$f.note}", "when": {"$f.note": {"isNull": false}}},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Saved {date:$f.savedOn}"}
+              ]},
+              {"el": "a", "class": "@sandButton", "to": {"page": "favourite-edit", "params": {"id": "$f.id"}}, "text": "Edit note"},
+              {"el": "rowActions", "record": "$f", "delete": true}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "favourite", "surface": "book", "path": "/book/favourites/[id]", "title": "{$page.f.recipe}", "layout": "narrow", "load": {"f": {"entity": "Favourite", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "use", "view": "recipeCardMark"},
+        {"el": "pageHeader", "back": {"to": "favourites", "label": "My favourites"}, "eyebrow": "Saved on {date:$page.f.savedOn}", "title": "{$page.f.recipe}"},
+        {"el": "div", "class": "@leadTile space-y-3 border-t-4 border-t-primary", "children": [
+          {"el": "h2", "class": "@sectionLabel", "text": "My note to self"},
+          {"el": "p", "class": "text-lede", "when": {"$page.f.note": {"isNull": false}}, "text": "{$page.f.note}"},
+          {"el": "p", "class": "text-lede text-muted-foreground", "when": {"$page.f.note": {"isNull": true}}, "text": "No note yet. Add one to remember a swap or who loved it."}
+        ]},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-3", "children": [
+          {"el": "a", "class": "@signalButton inline-flex items-center gap-2 px-6 py-3 text-base", "to": {"page": "recipe", "params": {"id": "$page.f.recipe.id"}}, "children": [{"el": "icon", "icon": "BookOpen"}, "Open the recipe"]},
+          {"el": "a", "class": "@sandButton inline-flex items-center gap-2 px-5 py-3 text-base", "to": {"page": "favourite-edit", "params": {"id": "$page.f.id"}}, "children": [{"el": "icon", "icon": "Pencil"}, "Change my note"]},
+          {"el": "rowActions", "record": "$page.f", "delete": true, "variant": "inline"}
+        ]},
+        {"el": "p", "class": "mt-6 text-sm text-muted-foreground", "text": "Only you can see your favourites and notes."}
+      ]},
+      {"id": "favourite-new", "surface": "book", "path": "/book/favourites/new", "title": "Save a favourite", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Save a favourite", "lead": "Pick a recipe and, if you like, jot a note to yourself."},
+        {"el": "form", "create": "Favourite", "fields": ["recipe", {"name": "note", "placeholder": "Double the sugar next time"}], "submit": "Save to my favourites", "onDone": {"to": "favourites", "toast": "Saved to your favourites"}},
+        {"el": "p", "class": "text-muted-foreground mt-4", "text": "Only you can see your favourites."}
+      ]},
+      {"id": "favourite-edit", "surface": "book", "path": "/book/favourites/[id]/edit", "title": "Edit note", "layout": "narrow", "load": {"f": {"entity": "Favourite", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "favourites", "label": "My favourites"}, "title": "Edit note", "lead": "Your note on {$page.f.recipe}."},
+        {"el": "form", "edit": "$page.f", "fields": [{"name": "note", "label": "Note to self", "placeholder": "e.g. use less sugar"}], "submit": "Save note", "onDone": {
+          "to": "favourites",
+          "toast": "Note saved"
+        }},
+        {"el": "p", "class": "text-base text-muted-foreground mt-4", "text": "Only you can see this note."}
+      ]},
+      {"id": "shopping", "surface": "book", "path": "/book/shopping", "title": "Shopping list", "layout": "narrow", "view": [
+        {"el": "div", "class": "border-t-4 border-primary pt-4 flex items-end justify-between gap-4", "children": [
+          {"el": "h1", "class": "ds-display text-title", "text": "Shopping list"},
+          {"el": "a", "to": "shopping-new", "class": "@signalButton text-base px-5 py-2.5", "text": "Add an item"}
+        ]},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-2", "text": "Tick things off as they go in the basket."},
+        {
+          "el": "each",
+          "class": "mt-6 flex flex-col gap-3",
+          "source": {"entity": "ShoppingItem", "filter": {"where": {"bought": false}}, "limit": 100},
+          "live": 10,
+          "as": "s",
+          "empty": [
+            {"el": "emptyState", "icon": "ShoppingBasket", "title": "Nothing left to buy", "text": "Open a recipe and add its ingredients, or add an item yourself.", "action": {"label": "Add an item", "to": "shopping-new"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@softPanel", "children": [
+              {"el": "steps", "variant": "checklist", "id": "shop-item", "title": "{$s.item}", "items": [
+                {"label": "{$s.item} {$s.quantity}", "done": "$s.bought", "to": {"page": "shopping-edit", "params": {"id": "$s.id"}}, "hint": "For {$s.recipe}"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "a", "to": "shopping-bought", "class": "@sandButton inline-block mt-8", "text": "See what is already bought"}
+      ]},
+      {"id": "shopping-bought", "surface": "book", "path": "/book/shopping/bought", "title": "Already bought", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Already bought", "lead": "Things you have ticked off. Untick one to put it back on your list.", "back": {"to": "shopping", "label": "Back to the shopping list"}},
+        {
+          "el": "dataTable",
+          "source": {"entity": "ShoppingItem", "filter": {"where": {"bought": true}}, "sort": "item:asc"},
+          "as": "s",
+          "columns": [
+            {"label": "Bought", "value": "{$s.bought}", "edit": "bought"},
+            {"label": "Item", "value": "{$s.item}"},
+            {"label": "Quantity", "value": "{$s.quantity}"},
+            {"label": "For recipe", "value": "{$s.recipe}", "hide": "sm"}
+          ],
+          "rowActions": ["delete"],
+          "empty": "Nothing ticked off yet. Items you buy from your shopping list will show here.",
+          "caption": "Items already bought"
+        }
+      ]},
+      {"id": "shopping-new", "surface": "book", "path": "/book/shopping/new", "title": "Add an item", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Add an item", "back": {"to": "shopping", "label": "Shopping list"}},
+        {
+          "el": "form",
+          "create": "ShoppingItem",
+          "fields": [
+            "item",
+            {"name": "quantity", "placeholder": "e.g. 2 tins"},
+            {"name": "recipe", "hint": "Leave empty if it isn't for a recipe."}
+          ],
+          "submit": "Add to my list",
+          "onDone": {"to": "shopping", "toast": "Added {$result.item}"}
+        },
+        {"el": "p", "class": "@sectionLabel mt-4", "text": "It goes straight onto your own list; nobody else sees it."}
+      ]},
+      {"id": "shopping-edit", "surface": "book", "path": "/book/shopping/[id]/edit", "title": "Edit item", "layout": "narrow", "load": {"s": {"entity": "ShoppingItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "Edit {$page.s.item}", "back": {"to": "shopping", "label": "Shopping list"}},
+        {"el": "form", "edit": "$page.s", "fields": ["item", "quantity", "recipe"], "submit": "Save item", "onDone": {"to": "shopping", "toast": "Saved"}},
+        {"el": "p", "class": "text-muted-foreground mt-3", "text": "The change shows on your list straight away."}
+      ]},
+      {"id": "comments", "surface": "book", "path": "/book/comments", "title": "Recent comments", "layout": "narrow", "view": [
+        {"el": "use", "view": "recipeCardMark"},
+        {"el": "pageHeader", "title": "Recent comments", "lead": "What the family has said about the recipes lately."},
+        {
+          "el": "each",
+          "tag": "ul",
+          "class": "divide-y divide-border",
+          "source": {"entity": "Comment", "sort": "postedOn:desc", "limit": 50},
+          "as": "c",
+          "live": 30,
+          "empty": [
+            {"el": "emptyState", "icon": "MessageCircleHeart", "title": "Nobody has written a note yet", "text": "Open a recipe and leave a tweak or a memory underneath it.", "action": {"label": "Go to all recipes", "to": "recipes"}}
+          ],
+          "children": [
+            {"el": "li", "class": "py-5", "children": [
+              {"el": "a", "to": {"page": "recipe", "params": {"id": "$c.recipe.id"}}, "class": "block", "children": [
+                {"el": "span", "class": "block text-title", "text": "{$c.recipe}"},
+                {"el": "span", "class": "block text-lg mt-1", "text": "“{$c.body}”"},
+                {"el": "span", "class": "block @sectionLabel mt-2", "text": "{$c.author.firstName} {$c.author.lastName} · {relative:$c.postedOn}"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "comment", "surface": "book", "path": "/book/comments/[id]", "title": "A note on {$page.c.recipe}", "layout": "narrow", "load": {"c": {"entity": "Comment", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "use", "view": "recipeCardMark"},
+        {"el": "pageHeader", "back": {"to": "comments", "label": "Recent comments"}, "title": "A note on {$page.c.recipe}"},
+        {"el": "div", "class": "flex items-center gap-3 mb-4", "children": [
+          {"el": "avatar", "name": "{$page.c.author.firstName} {$page.c.author.lastName}", "size": "md"},
+          {"el": "p", "class": "text-base", "children": [
+            {"el": "strong", "text": "{$page.c.author.firstName} {$page.c.author.lastName}"},
+            {"el": "span", "class": "text-muted-foreground", "text": " wrote on {date:$page.c.postedOn}"}
+          ]}
+        ]},
+        {"el": "blockquote", "class": "@leadTile border-t-4 border-t-primary text-lede whitespace-pre-line", "text": "{$page.c.body}"},
+        {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-3", "children": [
+          {"el": "a", "class": "@signalButton inline-flex items-center gap-2 px-6 py-3 text-base", "to": {"page": "recipe", "params": {"id": "$page.c.recipe.id"}}, "children": [{"el": "icon", "icon": "BookOpen"}, "Open {$page.c.recipe}"]},
+          {"el": "a", "class": "@sandButton inline-flex items-center gap-2 px-5 py-3 text-base", "to": {"page": "comment-edit", "params": {"id": "$page.c.id"}}, "children": [{"el": "icon", "icon": "Pencil"}, "Change the words"]},
+          {"el": "rowActions", "record": "$page.c", "delete": true, "variant": "inline"}
+        ]},
+        {"el": "p", "class": "mt-6 text-sm text-muted-foreground", "text": "Only the person who wrote this note, or the family organiser, can change or remove it."}
+      ]},
+      {"id": "comment-new", "surface": "book", "path": "/book/comments/new", "title": "Write a comment", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Write a comment", "lead": "A tweak you made, or a memory of the dish."},
+        {"el": "form", "create": "Comment", "fields": [{"name": "recipe", "label": "Which recipe?"}, {"name": "body", "label": "Your comment", "rows": 6}], "submit": "Post comment", "onDone": {
+          "to": "comments",
+          "toast": "Comment posted"
+        }},
+        {"el": "p", "class": "@sectionLabel", "text": "The whole family will see your comment under the recipe straight away."}
+      ]},
+      {"id": "comment-edit", "surface": "book", "path": "/book/comments/[id]/edit", "title": "Edit comment", "layout": "narrow", "load": {"c": {"entity": "Comment", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "title": "Edit comment",
+          "back": {"to": {"page": "comment", "params": {"id": "$page.c.id"}}, "label": "Back to the comment"},
+          "lead": "On {$page.c.recipe}"
+        },
+        {"el": "form", "edit": "$page.c", "fields": [{"name": "body", "label": "Your comment", "rows": 6}], "submit": "Save comment", "onDone": {
+          "to": {"page": "comment", "params": {"id": "$page.c.id"}},
+          "toast": "Comment saved"
+        }},
+        {"el": "p", "class": "@sectionLabel mt-4", "text": "The family will see your changed words straight away."}
+      ]},
+      {"id": "profile", "surface": "book", "path": "/book/profile", "title": "Your details", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your details", "lead": "Your name, password and how you sign in."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "data"]}
+      ]},
+      {"id": "people", "surface": "organiser", "path": "/organiser", "title": "Family", "roles": "OWNER", "layout": "narrow", "view": [
+        {"el": "use", "view": "recipeCardMark"},
+        {"el": "pageHeader", "title": "Family", "lead": "Everyone who can open the recipe book. Invite someone new by email, change what they can do, or take them off the book."},
+        {"el": "p", "class": "@sectionLabel mb-3", "text": "Invitations go by email with a link to choose a password. Nobody outside this list can see the recipes."},
+        {"el": "userAdmin", "variant": "cards"}
+      ]},
+      {"id": "organiser-recipes", "surface": "organiser", "path": "/organiser/recipes", "title": "Tidy recipes", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Look after the whole collection"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Recipe",
+          "titleField": "title",
+          "fields": ["photo", "course", "cameFrom"],
+          "image": "photo"
+        }}
+      ]},
+      {"id": "organiser-comments", "surface": "organiser", "path": "/organiser/comments", "title": "Comments to look after", "roles": "OWNER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Keep the conversation friendly"},
+        {"el": "block", "block": {
+          "type": "cards",
+          "entity": "Comment",
+          "titleField": "body",
+          "fields": ["recipe", "author", "postedOn"]
+        }}
+      ]}
+    ],
+    "views": {
+      "recipeCardMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 18, "width": 76, "height": 60, "rx": 8, "fill": "card", "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 10, "y1": 30, "x2": 86, "y2": 30, "stroke": "primary", "strokeWidth": 4},
+          {"kind": "line", "x1": 22, "y1": 46, "x2": 74, "y2": 46, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 22, "y1": 58, "x2": 62, "y2": 58, "stroke": "border", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "mugRing": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 30, "fill": "none", "stroke": "muted", "strokeWidth": 6, "opacity": 0.9},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 24, "fill": "none", "stroke": "border", "strokeWidth": 1.5, "strokeDasharray": "3 5"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-5 py-20 text-center flex flex-col items-center gap-6", "children": [
+        {"el": "use", "view": "mugRing"},
+        {"el": "h1", "class": "ds-display text-title", "text": "This card isn't in the tin"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The page you were looking for has been moved or never existed. Sign in and you'll find every recipe the family has filed."},
+        {"el": "a", "to": "sign-in", "class": "@signalButton text-lg px-6 py-3", "text": "Back to the Recipe Box"}
+      ]}
+    ]
+  }
+}

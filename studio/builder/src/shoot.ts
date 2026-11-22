@@ -84,7 +84,13 @@ const FULL_MAX = 4000;
 /** The longest one picture takes; a page that holds it longer is given up on. */
 const SHOT_MAX = 90_000;
 
-export async function shoot(ctx: BrowserContext, url: string, out: string, opts: { settle?: 'idle' | 'spinners'; full?: boolean } = {}) {
+type ShotOpts = { settle?: 'idle' | 'spinners'; full?: boolean; links?: boolean; stale?: string };
+
+/**
+ * `links`: the same-site addresses the page links to (pathnames, no query), returned. `stale`: a text that means the page
+ * isn't the one wanted yet (a placeholder): when it shows, nothing is written and `stale` comes back true.
+ */
+export async function shoot(ctx: BrowserContext, url: string, out: string, opts: ShotOpts = {}): Promise<{ links: string[]; stale: boolean }> {
   const page = await ctx.newPage();
   // A page whose renderer died answers some calls (a locator's count) with nothing at all: no value, no error. So the
   // picture ends by itself when the page crashes, and after SHOT_MAX whatever else holds it.
@@ -96,14 +102,14 @@ export async function shoot(ctx: BrowserContext, url: string, out: string, opts:
   const taken = picture(page, url, out, opts);
   taken.catch(() => undefined); // given up on, it still throws once its page is closed
   try {
-    await Promise.race([taken, dead]);
+    return await Promise.race([taken, dead]);
   } finally {
     clearTimeout(timer);
     await page.close();
   }
 }
 
-async function picture(page: Page, url: string, out: string, opts: { settle?: 'idle' | 'spinners'; full?: boolean }) {
+async function picture(page: Page, url: string, out: string, opts: ShotOpts): Promise<{ links: string[]; stale: boolean }> {
   if (opts.settle === 'spinners') {
     await page.goto(url, { waitUntil: 'load', timeout: 30_000 }).catch((e: Error) => {
       if (!/timeout/i.test(e.message)) throw e;
@@ -123,6 +129,18 @@ async function picture(page: Page, url: string, out: string, opts: { settle?: 'i
       window.scrollTo(0, 0);
     }, FULL_MAX).catch(() => {});
   }
+  if (opts.stale && (await page.getByText(opts.stale).count().catch(() => 0)) > 0) return { links: [], stale: true };
+  const origin = new URL(url).origin;
+  const links = opts.links
+    ? [...new Set(((await page.$$eval('a[href]', (as) => as.map((a) => (a as HTMLAnchorElement).href)).catch(() => [])) as string[]).flatMap((h) => {
+        try {
+          const u = new URL(h);
+          return u.origin === origin ? [u.pathname] : [];
+        } catch {
+          return [];
+        }
+      }))]
+    : [];
   // the dev server's own badge (the black N in a corner) isn't part of the page
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' }).catch(() => undefined);
   // fonts, images and entrance animations settle after network idle
@@ -137,6 +155,7 @@ async function picture(page: Page, url: string, out: string, opts: { settle?: 'i
     await page.screenshot({ path: tmp, type: 'png' });
   }
   renameSync(tmp, out);
+  return { links, stale: false };
 }
 
 /** Until no spinner has shown for about 750 ms (at most 12 s). */

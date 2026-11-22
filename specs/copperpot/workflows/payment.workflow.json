@@ -1,0 +1,5 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "paymentFlow", "label": "Payment", "subject": "Order", "field": "payState", "initial": "UNPAID", "states": ["UNPAID", "PAID"], "final": ["PAID"], "transitions": [
+  {"action": "markPaid", "label": "Mark paid", "from": "UNPAID", "to": "PAID", "roles": "@OFFICE", "pre": {
+    "where": [{"test": {"$row.state": {"ne": "QUOTE"}}, "message": "Confirm the quote before it is paid"}]
+  }}
+]}

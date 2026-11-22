@@ -1,0 +1,105 @@
+{
+  "kind": "stateMachine",
+  "name": "restaurantFlow",
+  "label": "Restaurant",
+  "subject": "Restaurant",
+  "initial": "PENDING_APPROVAL",
+  "states": ["PENDING_APPROVAL", "LIVE", "SUSPENDED", "REJECTED"],
+  "final": ["REJECTED"],
+  "transitions": [
+    {
+      "action": "approve",
+      "label": "Approve",
+      "from": "PENDING_APPROVAL",
+      "to": "LIVE",
+      "roles": "ADMIN",
+      "effects": [
+        {"set": {"approvedAt": "$now"}},
+        {"notify": {"to": "$row.owner", "title": "{name} is approved and live", "link": "incomingOrders"}}
+      ],
+      "implements": ["R12"]
+    },
+    {
+      "action": "reject",
+      "label": "Reject",
+      "from": "PENDING_APPROVAL",
+      "to": "REJECTED",
+      "roles": "ADMIN",
+      "pre": {"requireNote": "Why is it rejected?"},
+      "effects": [
+        {"set": {"statusReason": "$note"}},
+        {"notify": {"to": "$row.owner", "title": "{name} was not approved", "body": "{$note}"}}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R12"]
+    },
+    {
+      "action": "suspend",
+      "label": "Suspend",
+      "from": "LIVE",
+      "to": "SUSPENDED",
+      "roles": "ADMIN",
+      "pre": {"requireNote": "Why suspend?"},
+      "effects": [
+        {"set": {"statusReason": "$note"}},
+        {"notify": {"to": "$row.owner", "title": "{name} was suspended", "body": "{$note}"}}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R12", "R34"]
+    },
+    {"action": "reinstate", "label": "Reinstate", "from": "SUSPENDED", "to": "LIVE", "roles": "ADMIN", "effects": [{"set": {"statusReason": null}}, {"notify": {"to": "$row.owner", "title": "{name} is live again"}}], "implements": [
+      "R12"
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "placeOrder",
+      "label": "Place order",
+      "subject": "Restaurant",
+      "roles": "CUSTOMER",
+      "when": ["LIVE"],
+      "input": {"deliveryAddress": {"type": "string", "required": true, "max": 300, "label": "Delivery address"}, "customerPhone": {"type": "string", "required": true, "max": 40, "label": "Phone"}, "lines": {
+        "type": "lines",
+        "from": "$row.menuItems",
+        "quantity": {"min": 1, "max": 50},
+        "min": 1,
+        "display": ["name", "price"]
+      }},
+      "steps": [
+        {
+          "create": "Order",
+          "data": {"customer": "$actor.customer.id", "restaurant": "$row.id", "deliveryAddress": "$input.deliveryAddress", "customerPhone": "$input.customerPhone", "deliveryFee": 250, "paymentStatus": "PAID", "placedAt": "$now"},
+          "as": "o"
+        },
+        {"each": "$input.lines", "as": "line", "do": [
+          {"find": "MenuItem", "id": "$line.item", "as": "m"},
+          {"assert": {"$m.restaurant": "$row.id"}, "message": "A cart can hold dishes from one restaurant only."},
+          {"assert": {"$m.available": true}, "message": "A dish in your cart is no longer available."},
+          {"create": "OrderItem", "data": {
+            "order": "$o.id",
+            "menuItem": "$m.id",
+            "quantity": "$line.quantity",
+            "unitPrice": "$m.price",
+            "lineTotal": {"mul": ["$m.price", "$line.quantity"]}
+          }}
+        ]},
+        {"aggregate": {
+          "entity": "Order",
+          "id": "$o.id",
+          "set": {"subtotal": {"fn": "sum", "of": "OrderItem.lineTotal", "via": "order"}}
+        }},
+        {"find": "Order", "id": "$o.id", "as": "o2"},
+        {"assert": {"$o2.subtotal": {"gte": 1000}}, "message": "The minimum order is 10.00 EUR of dishes."},
+        {"set": {"total": {"add": ["$o2.subtotal", "$o2.deliveryFee"]}}, "on": "$o2"},
+        {"notify": {
+          "to": "$row.owner",
+          "title": "New order {$o2.reference}",
+          "link": "incomingOrders",
+          "kind": "orders"
+        }}
+      ],
+      "returns": {"id": "$o.id", "message": "Order placed."},
+      "implements": ["R1", "R2", "R3", "R4", "R5", "R7", "R8", "R26", "R31"]
+    }
+  ]
+}

@@ -11,6 +11,8 @@
  * (runtime/web) from the typed spec — the generator validates every reference
  * here so a bad manifest fails `app:check`, not the browser.
  */
+import { webEngines } from '../engines';
+import { cityCentre } from '../city-centres';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type { EmitFile } from '../../gen/def';
@@ -18,12 +20,14 @@ import { REPO } from '../../manifests';
 import type { Diagnostics } from '../diagnostics';
 import { FONTS, type FontDef } from '../fonts';
 import { suggest } from '../diagnostics';
-import { expandRoles, humanize, kebab, ownRecordKey, parseDuration, rolesOf, type AppModel, type EntityModel, type TransitionModel, type WorkflowModel } from '../model';
+import { expandRoles, humanize, kebab, ownRecordKey, parseDuration, rolesOf, serverMade, type AppModel, type EntityModel, type TransitionModel, type WorkflowModel } from '../model';
 import type { BlockSpec, FlowSpec, InputField, PageSpec, Step } from '../schema';
 import { checkText, textFor } from '../text';
 import { compileViews, type ViewOutput } from '../views/compile';
+import { markTokens, mixColours, over, readableColour, TEXT_RATIO } from './colour';
 import { enumName } from './prisma';
 import { relationName } from './prisma';
+import { usesEmail } from './platform';
 
 type Json = Record<string, unknown>;
 
@@ -32,6 +36,22 @@ function roles(model: AppModel, expr: string | undefined, d: Diagnostics, where:
   const list = expandRoles(expr, model.groups, d, where).filter((r) => r !== 'system');
   for (const r of list) if (!model.role.has(r)) d.error(where, `unknown role "${r}"`);
   return list;
+}
+
+/**
+ * V16: who uses the automatic console at /console, or undefined when the app has none. On by default with
+ * `backend.auth`; `frontend.console: false` leaves it out, `{ roles }` names its people. By default they are the account
+ * admins or, in a workspace app, the workspace's managers (the console works inside a workspace there).
+ */
+export function consoleOf(model: AppModel, d?: Diagnostics): { roles: string[]; workspace: boolean } | undefined {
+  const c = model.frontend.console;
+  if (c === false || (c === undefined && !model.auth)) return undefined;
+  const W = `${model.manifestFile}#/frontend/console/roles`;
+  const given = typeof c === 'object' && c.roles ? [c.roles].flat().flatMap((x) => (d ? (roles(model, x, d, W) ?? []) : x.split('|'))) : undefined;
+  const list = given ?? (model.tenancy ? model.tenancy.manage : (model.auth?.admin ?? ['ADMIN']).filter((r) => model.role.has(r)));
+  const uniq = [...new Set(list)];
+  if (!uniq.length) return undefined;
+  return { roles: uniq, workspace: !!model.tenancy && uniq.some((r) => model.tenancy!.roles.some((x) => x.name === r)) };
 }
 
 /**
@@ -470,6 +490,17 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
   }
   checkPageLink(fe.auth.signInPage, known, d, `${W}#/frontend/auth/signInPage`);
   checkPageLink(fe.auth.registerPage, known, d, `${W}#/frontend/auth/registerPage`);
+  // no sign-in: one person, who has their account from the start, opens the app already signed in
+  if (fe.auth.auto) {
+    const at = `${W}#/frontend/auth/auto`;
+    const own = model.roles.filter((r) => !r.chassis);
+    if (!model.role.has(fe.auth.auto)) d.error(at, `unknown role "${fe.auth.auto}"`);
+    else if (own.length !== 1 || own[0].name !== fe.auth.auto) d.error(at, `an app without sign-in has exactly one role of its own (${fe.auth.auto}); it has ${own.map((r) => r.name).join(', ') || 'none'}`);
+    if (fe.auth.registerPage) d.error(at, 'an app without sign-in has no sign-up page: remove auth.registerPage');
+    if (model.registrations.length) d.error(at, 'an app without sign-in has no registration');
+    if (model.auth?.invite.by.length) d.error(at, 'an app without sign-in invites nobody: set backend.auth.invite to false');
+    if (model.tenancy) d.error(at, 'a workspace app needs sign-in');
+  }
   const landing = Object.entries(fe.auth.landing).map(([expr, page]) => {
     checkPageLink(page, known, d, `${W}#/frontend/auth/landing/${expr}`);
     return { roles: expr === '*' ? [] : (roles(model, expr, d, `${W}#/frontend/auth/landing`) ?? []), page };
@@ -507,7 +538,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       roles: roles(model, s.roles, d, `${W}#/frontend/menus/${id}/${si}`),
       items: s.items.map((it, ii) => {
         if (it.page) checkPageLink(it.page, known, d, `${W}#/frontend/menus/${id}/${si}/items/${ii}`);
-        if (it.badge && it.badge !== 'unread') {
+        if (it.badge && it.badge !== 'unread' && it.badge !== 'chat') {
           const e = model.entity.get(it.badge.entity);
           if (!e?.workflow) d.error(`${W}#/frontend/menus/${id}/${si}/items/${ii}/badge`, `${it.badge.entity} needs a workflow for a state badge`);
           for (const s2 of it.badge.states) if (e?.states && !e.states.includes(s2)) d.error(`${W}#/frontend/menus/${id}/${si}/items/${ii}/badge`, `"${s2}" is not a ${e.name} state`);
@@ -554,6 +585,11 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
         for (const [field, src] of Object.entries(l.by)) {
           if (field !== 'id' && !(e.field.get(field)?.unique)) d.error(`${pw}/load/${alias}`, `load by "${field}" needs a unique field (or id)`);
           if (src.startsWith('$param.') && !pathParams(p.path).includes(src.slice(7))) d.error(`${pw}/load/${alias}`, `"${src}" is not a param of ${p.path}`);
+          if (src.startsWith('$page.')) {
+            const from = src.split('.')[1];
+            if (from === alias || !(from in (p.load ?? {}))) d.error(`${pw}/load/${alias}`, `"${src}" reads a record this page doesn't load first (it loads ${Object.keys(p.load ?? {}).filter((k) => k !== alias).join(', ') || 'nothing else'})`);
+            else if ('by' in (p.load![from] as object) && String(Object.values((p.load![from] as { by: Record<string, string> }).by)[0]).startsWith('$page.')) d.error(`${pw}/load/${alias}`, `"${src}" reads "${from}", which reads another load itself: one step only`);
+          } else if (src.startsWith('$') && !/^\$(param|params|query)\./.test(src)) d.error(`${pw}/load/${alias}`, `"${src}": a load reads $param.<name>, $query.<name> or $page.<another load>.<field>`);
           if (l.source === 'public' && !e.ui.public.length) d.error(`${pw}/load/${alias}`, `${e.name} has no public fields`);
         }
       }
@@ -590,6 +626,7 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       ...(p.aside ? { aside: p.aside } : {}),
       roles: roles(model, p.roles, d, `${pw}/roles`),
       load: p.load ?? {},
+      ...(p.state ? { state: p.state } : {}),
       blocks: p.view ? (views.blocks.get(p.id) ?? []) : out,
       ...(p.view ? { view: true } : {}),
     };
@@ -658,9 +695,14 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
         name: f.name,
         label: fieldLabelOf(model, e, f.name),
         type: f.type,
-        optional: f.optional || f.default !== undefined,
+        // a value the server fills in when a form leaves it out (a slug, a list, `$actor`) is never required of a person
+        optional: f.optional || f.default !== undefined || serverMade(f),
         ...(f.values ? { values: f.values } : {}),
         ...(f.type === 'relation' ? { target: f.external ? 'User' : f.target, fk: f.fk } : {}),
+        ...(f.many ? { many: true } : {}),
+        ...(f.kind ? { kind: f.kind } : {}),
+        ...(f.of ? { of: f.of } : {}),
+        ...(f.scale !== undefined ? { scale: f.scale } : {}),
         ...(f.system ? { system: true } : {}),
       };
     }
@@ -685,8 +727,17 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       facets: {
         enums: e.fields.filter((f) => f.type === 'enum').map((f) => f.name),
         booleans: e.fields.filter((f) => f.type === 'boolean').map((f) => f.name),
-        fks: e.fields.filter((f) => f.type === 'relation').map((f) => f.fk!),
+        fks: e.fields.filter((f) => f.type === 'relation' && !f.many).map((f) => f.fk!),
       },
+      ...(e.ui.rank ? { rank: e.ui.rank } : {}),
+      // L9: an edit says which version it saw; P5: a delete goes to the trash; P6: a record has comments
+      ...(e.version ? { version: true } : {}),
+      ...(e.trash ? { trash: true } : {}),
+      ...(e.comments ? { comments: true } : {}),
+      ...(e.share ? { share: { people: e.share.people, link: e.share.linkMs !== null } } : {}),
+      ...(e.import ? { import: { key: e.import.key ?? null } } : {}),
+      // what a record's files may be, for the attachments element's limits (the API enforces them)
+      ...(e.attachments ? { attachments: { accept: e.attachments.accept, maxMb: e.attachments.maxMb ?? 20, max: e.attachments.max } } : {}),
     };
     const inc: Json = {};
     for (const key of Object.keys(e.detailInclude)) {
@@ -694,6 +745,8 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       const inv = e.inverses.find((i) => i.name === key);
       inc[key] = fwd?.type === 'relation' ? fwd.target : inv?.source;
     }
+    // L15: child lists written with the record come with its detail too (an invoice's lines)
+    for (const c of e.children ?? []) inc[c.key] ??= c.entity;
     includes[e.name] = inc;
   }
   const workflows: Json = {};
@@ -702,6 +755,8 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       name: wf.name,
       label: wf.label,
       entity: wf.subject,
+      // D15: a second machine moves this enum field (the main one moves `state`)
+      ...(wf.field ? { field: wf.field } : {}),
       initial: wf.initial,
       states: wf.states,
       final: wf.final,
@@ -762,27 +817,64 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       expose: e.expose,
       columns: [
         { name: 'id', type: 'String', isPrimaryKey: true },
-        ...e.fields.map((f) =>
-          f.type === 'relation'
-            ? { name: f.fk!, type: 'String', isForeignKey: true, isUnique: f.unique, nullable: f.optional }
-            : { name: f.name, type: f.type === 'enum' ? enumName(e.name, f.name) : f.type, isUnique: f.unique, nullable: f.optional },
-        ),
+        ...e.fields
+          .filter((f) => !f.many)
+          .map((f) =>
+            f.type === 'relation'
+              ? { name: f.fk!, type: 'String', isForeignKey: true, isUnique: f.unique, nullable: f.optional }
+              : { name: f.name, type: f.type === 'enum' ? enumName(e.name, f.name) : (f.kind ?? f.type), isUnique: f.unique, nullable: f.optional },
+          ),
         ...(e.workflow ? [{ name: 'state', type: `${e.name}State` }] : []),
       ],
     })),
     relations: model.entities.flatMap((e) =>
       e.fields
-        .filter((f) => f.type === 'relation' && !f.external)
+        .filter((f) => f.type === 'relation' && !f.external && !f.many)
         .map((f) => ({ id: relationName(e.name, f.name), fromTable: e.name, toTable: f.target!, fromColumns: [f.fk!], toColumns: ['id'], onDelete: f.onDelete, optional: f.optional, oneToOne: f.unique })),
     ),
   };
   return {
-    app: { name: model.name, title: model.title, description: model.description, currency: model.currency, locale: model.locale },
+    app: { name: model.name, title: model.title, description: model.description, currency: model.currency, locale: model.locale, timezone: model.timezone, center: cityCentre(model.timezone) },
     brand: fe.brand,
     theme: fe.theme,
     design: designChoices(model),
-    auth: { signInPage: fe.auth.signInPage, registerPage: fe.auth.registerPage, landing, demoAccounts: fe.auth.demoAccounts ?? [] },
-    roles: model.roles.map((r) => ({ name: r.name, label: r.label, staff: r.staff })),
+    auth: { signInPage: fe.auth.signInPage, registerPage: fe.auth.registerPage, landing, demoAccounts: fe.auth.demoAccounts ?? [], ...(fe.auth.auto ? { auto: fe.auth.auto } : {}) },
+    roles: [...model.roles.map((r) => ({ name: r.name, label: r.label, staff: r.staff })), ...(model.tenancy?.roles.map((r) => ({ name: r.name, label: r.label, staff: false, workspace: true })) ?? [])],
+    ...(model.auth
+      ? {
+          account: {
+            reset: model.auth.reset,
+            magicLink: model.auth.magicLink,
+            twoFactor: model.auth.twoFactor,
+            deleteAccount: model.auth.deleteAccount,
+            admin: model.auth.admin,
+            invite: model.auth.invite,
+            verify: model.auth.verify,
+          },
+        }
+      : {}),
+    ...(model.tenancy
+      ? {
+          tenancy: {
+            entity: model.tenancy.entity,
+            roles: model.tenancy.roles.map((r) => ({ name: r.name, label: r.label, ...(r.description ? { description: r.description } : {}) })),
+            manage: model.tenancy.manage,
+            signUp: model.tenancy.signUp,
+            customRoles: model.tenancy.customRoles,
+            plans: model.tenancy.plans ? Object.keys(model.tenancy.plans.limits) : [],
+            settingsPage: model.frontend.pages.find((p) => /"el":\s*"members"/.test(JSON.stringify(p.view ?? null)))?.id,
+          },
+        }
+      : {}),
+    ...(consoleOf(model) ? { console: consoleOf(model, d) } : {}),
+    // a record's own page, by entity (the page that loads one by its id): search results and links open it
+    recordPages: Object.fromEntries(
+      model.frontend.pages.flatMap((p) =>
+        Object.values((p as { load?: Record<string, { entity?: string; by?: Record<string, unknown> }> }).load ?? {})
+          .filter((l) => l.entity && l.by && Object.keys(l.by).length === 1 && typeof l.by.id === 'string' && /^\$param\.\w+$/.test(l.by.id as string))
+          .map((l) => [l.entity!, p.path.replace(`[${String(l.by!.id).slice(7)}]`, '[id]')] as const),
+      ),
+    ),
     surfaces: Object.fromEntries(
       Object.entries(fe.surfaces).map(([id, s]) => [
         id,
@@ -806,7 +898,11 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
       notifications: nb.notifications ? { roles: roles(model, nb.notifications.roles, d, `${W}#/frontend/navbar/notifications`) ?? [], page: nb.notifications.page } : undefined,
       account: {
         signedOut: navLinks(nb.account.signedOut, `${W}#/frontend/navbar/account/signedOut`),
-        byRole: Object.entries(nb.account.byRole).map(([expr, links]) => ({ roles: roles(model, expr, d, `${W}#/frontend/navbar/account/byRole`) ?? [], links: navLinks(links, `${W}#/frontend/navbar/account/byRole/${expr}`) })),
+        byRole: [
+          ...Object.entries(nb.account.byRole).map(([expr, links]) => ({ roles: roles(model, expr, d, `${W}#/frontend/navbar/account/byRole`) ?? [], links: navLinks(links, `${W}#/frontend/navbar/account/byRole/${expr}`) })),
+          // V16: the console's people reach it from their account menu
+          ...(consoleOf(model) ? [{ roles: consoleOf(model)!.roles, links: [{ label: textFor('console.title' as never, model.frontend.text ?? {}, {}, model.locale), page: '@console', icon: 'LayoutGrid' }] }] : []),
+        ],
       },
     },
     footer: fe.footer
@@ -826,6 +922,8 @@ function buildSpec(model: AppModel, d: Diagnostics): Json {
     includes,
     workflows,
     procedures,
+    // chat: what the element may offer (groups, calls, files); the API checks every one again
+    ...(model.chat ? { chat: { groups: model.chat.groups, calls: model.chat.calls, files: model.chat.files, records: model.chat.records.map((r) => r.entity) } } : {}),
     checkout: model.checkout ? checkoutSpec(model) : undefined,
     // the stay capability's resource (calendars, quotes and search read it)
     ...(model.stay ? { stay: { entity: model.stay.resource.entity } } : {}),
@@ -919,7 +1017,8 @@ function iconsFile(model: AppModel, d: Diagnostics): string {
   collectIcons(model.frontend, '#/frontend', found, fragmentIconParams(model.frontend.views as Record<string, unknown> | undefined));
   const known = lucideNames();
   if (!known) d.warn(`${model.manifestFile}#/frontend`, 'lucide-react is not installed (bun install) — icon names were only format-checked');
-  const names = new Set<string>(['Circle']);
+  // V16: the console's menu and empty states name these
+  const names = new Set<string>(['Circle', ...(consoleOf(model) ? ['ArrowLeft', 'LayoutGrid', 'Lock', 'SearchX', 'Trash2'] : [])]);
   for (const { name, where } of found) {
     if (!/^[A-Z][A-Za-z0-9]*$/.test(name) || (known && !known.has(name))) {
       d.error(`${model.manifestFile}${where}`, `"${name}" is not a lucide icon${known ? suggest(name, known) : ''} (https://lucide.dev/icons)`);
@@ -990,8 +1089,43 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+/** The template's status colours and how strong their tints are (apps/web globals.css). Tested against it in colour-parity.ts. */
+export const STATUS_COLOURS: Record<'light' | 'dark', Record<'success' | 'danger' | 'info' | 'warning', [string, number]>> = {
+  light: { success: ['#059669', 0.09], danger: ['#dc2626', 0.08], info: ['#2563eb', 0.09], warning: ['#d97706', 0.1] },
+  dark: { success: ['#34d399', 0.12], danger: ['#f87171', 0.12], info: ['#60a5fa', 0.14], warning: ['#fbbf24', 0.14] },
+};
+
+/**
+ * What a band of the page needs that a palette doesn't say outright. `--base-*` keep the design's colours while a tone swaps the
+ * working ones; the marks are the accent made sure to read; a status colour is words on its own tint, and is moved until it is.
+ */
+function toneVars(p: Palette, mode: 'light' | 'dark'): Record<string, string> {
+  const { foreground: fg, background: bg } = p;
+  const mix = (pct: number) => mixColours(fg, bg, pct);
+  const card = p.card ?? bg;
+  const onPrimary = p.primaryForeground ?? (luminance(p.primary) < 0.4 ? '#ffffff' : '#000000');
+  const surface = p.muted ?? mix(6);
+  const muted = p.mutedForeground ?? mix(62);
+  const rule = p.border ?? mix(14);
+  const vars: Record<string, string> = {
+    'base-canvas': bg,
+    'base-surface': surface,
+    'base-card': card,
+    'base-ink': fg,
+    'base-muted': muted,
+    'base-accent': p.primary,
+    'base-accent-ink': onPrimary,
+    'base-rule': rule,
+    ...Object.fromEntries(Object.entries(markTokens({ canvas: bg, surface, ink: fg, muted, accent: p.primary, accentInk: onPrimary, rule }, [card])).map(([k, v]) => [k.slice(2), v])),
+  };
+  for (const [tone, [colour, tint]] of Object.entries(STATUS_COLOURS[mode])) {
+    vars[tone] = readableColour(colour, fg, [over(colour, tint, card), over(colour, tint, bg)], TEXT_RATIO);
+  }
+  return vars;
+}
+
 /** A palette as the chassis' CSS variables; unset tones are mixed from foreground and background. */
-function paletteVars(p: Palette): string {
+function paletteVars(p: Palette, mode: 'light' | 'dark'): string {
   const { foreground: fg, background: bg } = p;
   const mix = (pct: number) => `color-mix(in oklab, ${fg} ${pct}%, ${bg})`;
   const card = p.card ?? bg;
@@ -1037,6 +1171,7 @@ function paletteVars(p: Palette): string {
     'chart-3': mix(45),
     'chart-4': `color-mix(in oklab, ${p.accent ?? p.primary} 55%, ${bg})`,
     'chart-5': mix(25),
+    ...toneVars(p, mode),
   };
   // !important: a theme preset sets its colours as inline styles on <html>.
   return Object.entries(vars)
@@ -1054,6 +1189,12 @@ function appFonts(model: AppModel): { body?: FontDef; heading?: FontDef; sameFon
   return { body, heading, sameFont: !!headKey && headKey === bodyKey };
 }
 
+/** Type that follows the screen: `text-display`, `text-title` and `text-lede` in a view, and the kit's own sections. */
+const TYPE_SCALE = {
+  calm: { display: 'clamp(2.25rem, 4vw + 1rem, 3.75rem)', title: 'clamp(1.625rem, 2vw + 1rem, 2.25rem)', lede: 'clamp(1.0625rem, 0.4vw + 1rem, 1.25rem)' },
+  large: { display: 'clamp(2.75rem, 1.4rem + 4.8vw, 6rem)', title: 'clamp(2rem, 1.3rem + 2.2vw, 3.25rem)', lede: 'clamp(1.125rem, 0.5vw + 1rem, 1.375rem)' },
+} as const;
+
 /**
  * The manifest's design, compiled to the app's stylesheet. It is unlayered, so it wins over the kit's
  * Tailwind utilities (which live in @layer utilities). The kit marks what the design styles with
@@ -1065,9 +1206,9 @@ function designCss(model: AppModel): string {
   const out: string[] = [`/* GENERATED by codecraft from ${model.manifestFile}#/frontend/design. Do not edit: change the manifest and run app:gen. */`];
   if (ds.colors) {
     const { dark, ...light } = ds.colors;
-    out.push(`:root:not(.dark) {\n${paletteVars(light)}\n}`);
+    out.push(`:root:not(.dark) {\n${paletteVars(light, 'light')}\n}`);
     // .dark anywhere (not only <html>), so a dark footer or sidebar takes the brand's dark palette.
-    if (dark) out.push(`.dark {\n${paletteVars(dark)}\n}`);
+    if (dark) out.push(`.dark {\n${paletteVars(dark, 'dark')}\n}`);
   }
   const t = ds.typography ?? {};
   const { heading, sameFont } = appFonts(model);
@@ -1077,7 +1218,9 @@ function designCss(model: AppModel): string {
   if (t.headingWeight) display.push(`font-weight: ${t.headingWeight};`);
   if (t.headingTracking) display.push(`letter-spacing: ${{ tight: '-0.02em', normal: '0', wide: '0.06em' }[t.headingTracking]};`);
   if (t.headingCase === 'upper') display.push('text-transform: uppercase;');
-  if (display.length) out.push(`.ds-display {\n  ${display.join('\n  ')}\n}`);
+  // an article's headings (rich text, markdown) read like the app's own headings
+  if (display.length) out.push(`.ds-display,\n.ds-prose :is(h1, h2, h3) {\n  ${display.join('\n  ')}\n}`);
+  out.push(`:root {\n${Object.entries(TYPE_SCALE[t.scale === 'large' ? 'large' : 'calm']).map(([k, v]) => `  --type-${k}: ${v};`).join('\n')}\n}`);
   if (t.scale === 'large') {
     out.push(
       '.ds-hero { font-size: clamp(2.75rem, 1.4rem + 4.8vw, 6rem); line-height: 1.02; }',
@@ -1091,6 +1234,8 @@ function designCss(model: AppModel): string {
       '[data-slot="button"] { font-size: 0.75rem; font-weight: 500; }',
       '.ds-nav { font-size: 0.75rem; font-weight: 500; }',
       '.ds-eyebrow { font-size: 0.6875rem; letter-spacing: 0.22em; }',
+      // the kit's small labels (weekdays, column heads, counts' captions)
+      '.ds-label { text-transform: uppercase; letter-spacing: 0.1em; }',
     );
   }
   const sh = ds.shape ?? {};
@@ -1102,7 +1247,14 @@ function designCss(model: AppModel): string {
       '[class*="rounded"]:not(.rounded-full), .ds-pill, .ds-shape, [data-slot="tabs-list"], [data-slot="tabs-trigger"] { border-radius: 0; }',
     );
   }
-  if (sh.buttons) out.push(`:root [data-slot="button"] { border-radius: ${{ square: '0', rounded: 'var(--radius)', pill: '9999px' }[sh.buttons]}; }`);
+  if (sh.radius && sh.corners !== 'square') {
+    const r = { none: '0px', sm: '0.25rem', md: '0.5rem', lg: '0.875rem', xl: '1.25rem' }[sh.radius];
+    out.push(`:root { --radius: ${r} !important; }`);
+    // the steps below and above the base are worked out from it; none can go below zero
+    if (sh.radius === 'none') out.push('[class*="rounded"]:not(.rounded-full), .ds-pill, .ds-shape { border-radius: 0; }');
+    if (sh.radius === 'sm') out.push(':root { --radius-sm: 0.125rem; --radius-md: 0.1875rem; }');
+  }
+  if (sh.buttons) out.push(`:root [data-slot="button"] { border-radius: ${{ square: '0', rounded: 'var(--radius)', pill: '9999px' }[sh.buttons]}; }`, `:root { --radius-button-value: ${{ square: '0px', rounded: 'var(--radius)', pill: '9999px' }[sh.buttons]}; }`);
   if (sh.shadows === 'none') {
     out.push(
       ':root { --shadow-sm: none !important; --shadow-lift: none !important; }',
@@ -1111,6 +1263,38 @@ function designCss(model: AppModel): string {
       '[data-slot$="-content"] { --tw-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.22); }',
     );
   }
+  if (sh.shadows === 'crisp' || sh.shadows === 'deep') {
+    // the shadow layer only (focus rings share box-shadow); crisp is a hard offset in the ink, deep a long soft drop
+    const ink = 'color-mix(in oklab, var(--foreground) 82%, transparent)';
+    const soft = (a: number) => `color-mix(in oklab, var(--foreground) ${a}%, transparent)`;
+    const s = sh.shadows === 'crisp'
+      ? { sm: `2px 2px 0 0 ${ink}`, md: `3px 3px 0 0 ${ink}`, lg: `5px 5px 0 0 ${ink}`, xl: `7px 7px 0 0 ${ink}` }
+      : {
+          sm: `0 2px 4px ${soft(6)}, 0 12px 28px -10px ${soft(22)}`,
+          md: `0 4px 8px ${soft(7)}, 0 22px 44px -14px ${soft(28)}`,
+          lg: `0 6px 12px ${soft(8)}, 0 32px 64px -18px ${soft(34)}`,
+          xl: `0 10px 20px ${soft(9)}, 0 44px 88px -22px ${soft(40)}`,
+        };
+    out.push(
+      `:root { --shadow-sm: ${s.sm} !important; --shadow-lift: ${s.md} !important; }`,
+      `.shadow-sm, .shadow-xs { --tw-shadow: ${s.sm}; }`,
+      `.shadow, .shadow-md { --tw-shadow: ${s.md}; }`,
+      `.shadow-lg { --tw-shadow: ${s.lg}; }`,
+      `.shadow-xl, .shadow-2xl { --tw-shadow: ${s.xl}; }`,
+    );
+  }
+  // a chosen thing (a selected day, the current page, a checked chip) is filled with the emphasis. Declared again on every
+  // tone and dark part, so it is worked out from that part's own colours
+  const sel = ds.emphasis && {
+    ink: undefined,
+    primary: ['var(--primary)', 'var(--primary-foreground)'],
+    tint: ['color-mix(in oklab, var(--primary) 16%, var(--background))', 'color-mix(in oklab, var(--primary) 55%, var(--foreground))'],
+  }[ds.emphasis];
+  if (sel) out.push(`:root, .dark, [data-tone] { --sel: ${sel[0]}; --sel-fg: ${sel[1]}; }`);
+  const dens = ds.density && { compact: ['2.25rem', '0.5rem', '2.25rem'], comfortable: undefined, spacious: ['3.25rem', '1rem', '3rem'] }[ds.density];
+  if (dens) out.push(`:root { --ds-row: ${dens[0]}; --ds-pad: ${dens[1]}; --ds-cell: ${dens[2]}; }`);
+  // over photos (a card's caption, the photo viewer): the darkest ink, leaning to the brand colour
+  if (ds.colors?.primary) out.push(`:root { --scrim: color-mix(in oklab, ${ds.colors.primary} 16%, #050507); }`);
   const gap = ds.spacing && { compact: ['2.5rem', '3.5rem'], comfortable: undefined, airy: ['4.5rem', '7rem'] }[ds.spacing];
   if (gap) out.push(`:root { --ds-gap-sm: ${gap[0]}; --ds-gap: ${gap[1]}; }`);
   // the manifest's own CSS last, so it can refine anything above
@@ -1133,9 +1317,11 @@ function rootLayout(model: AppModel): string {
   return `import type { Metadata } from 'next';
 ${imports.length ? `import { ${imports.join(', ')} } from 'next/font/google';\n` : ''}import { ThemePresetProvider } from '@/components/theme-preset-provider';
 import { Toaster } from '@/components/ui/sonner';
-import { AppBoot, AppQueryProvider, AppThemeProvider, StudioBridge } from '@/appkit';
+import { AppBoot, AppQueryProvider, AppThemeProvider, OfflineBanner, StudioBridge } from '@/appkit';${model.auth ? "\nimport { AccountBoot } from '@/appkit/account';" : ''}
 import { STUDIO_REV } from '@/app-gen/spec';
 import './globals.css';
+import '@/appkit/kit.css';
+import '@/appkit/site/kit-classes.css';
 import '@/app-gen/design.css';
 ${fontDecl}
 export const metadata: Metadata = {
@@ -1153,6 +1339,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <AppBoot />
               <StudioBridge />
               {children}
+              <OfflineBanner />${model.auth ? '\n              <AccountBoot />' : ''}
               <Toaster richColors />
             </ThemePresetProvider>
           </AppThemeProvider>
@@ -1179,6 +1366,52 @@ export default function NotFound() {
       <NotFoundPage />
     </Suspense>
   );
+}
+`;
+}
+
+/** web/src/app/dev/mailbox/page.tsx: the dev Mailbox (the kit's own page). */
+function mailboxFile(model: AppModel): string {
+  const title = textFor('mailbox.title', model.frontend.text ?? {}, { brand: model.frontend.brand.name }, model.locale);
+  return `import type { Metadata } from 'next';
+import { DevMailbox } from '@/appkit/dev-mailbox';
+
+export const metadata: Metadata = { title: ${JSON.stringify(title)}, robots: { index: false } };
+
+export default function Mailbox() {
+  return <DevMailbox />;
+}
+`;
+}
+
+/** U1–U9, A1: the pages a person reaches from an email or a sign-in, each in the sign-in page's look. */
+export const ACCOUNT_ROUTES: { path: string; flow: string; token?: boolean; titleKey: string; needs: (m: AppModel) => boolean }[] = [
+  { path: '/forgot', flow: 'forgot', titleKey: 'account.forgot.title', needs: (m) => !!m.auth?.reset },
+  { path: '/sign-in-link', flow: 'magic', titleKey: 'account.magic.title', needs: (m) => !!m.auth?.magicLink },
+  { path: '/reset/[token]', flow: 'reset', token: true, titleKey: 'account.reset.title', needs: (m) => !!m.auth?.reset },
+  { path: '/verify/[token]', flow: 'verify', token: true, titleKey: 'account.verify.title', needs: (m) => !!m.auth },
+  { path: '/magic/[token]', flow: 'magicLink', token: true, titleKey: 'account.magic.signInTitle', needs: (m) => !!m.auth?.magicLink },
+  { path: '/invite/[token]', flow: 'invite', token: true, titleKey: 'account.invite.signIn', needs: (m) => !!m.auth },
+  { path: '/two-factor/setup', flow: 'twoFactorSetup', titleKey: 'account.twoFactor.requiredTitle', needs: (m) => !!m.auth?.twoFactor.offered },
+  { path: '/signup', flow: 'signUp', titleKey: 'account.signUp.title', needs: (m) => !!m.tenancy?.signUp },
+];
+
+function accountFlowFile(model: AppModel, r: (typeof ACCOUNT_ROUTES)[number]): string {
+  const title = textFor(r.titleKey as never, model.frontend.text ?? {}, { brand: model.frontend.brand.name, where: model.title, email: '' }, model.locale);
+  return `import type { Metadata } from 'next';
+import { AccountFlow } from '@/appkit/account';
+
+export const metadata: Metadata = { title: ${JSON.stringify(title)}, robots: { index: false } };
+
+${
+  r.token
+    ? `export default async function Page({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  return <AccountFlow flow=${JSON.stringify(r.flow)} token={token} />;
+}`
+    : `export default function Page() {
+  return <AccountFlow flow=${JSON.stringify(r.flow)} />;
+}`
 }
 `;
 }
@@ -1217,6 +1450,29 @@ function checkoutSpec(model: AppModel): Json {
   };
 }
 
+/**
+ * Same-origin proxy for record and chat files (`/apis/v1/attachments/:id/file`): the browser sends this app's cookie here,
+ * and the API decides who may read the file. A private cache, because the answer depends on who asked.
+ */
+const ATTACHMENT_PROXY = `const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const download = new URL(request.url).searchParams.get('download') === '1' ? '?download=1' : '';
+  const upstream = await fetch(\`\${API_URL}/apis/v1/attachments/\${encodeURIComponent(id)}/file\${download}\`, {
+    headers: { cookie: request.headers.get('cookie') ?? '' },
+    cache: 'no-store',
+  });
+  if (!upstream.ok || !upstream.body) return new Response(null, { status: upstream.status });
+  const headers = new Headers({ 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' });
+  for (const h of ['content-type', 'content-length', 'content-disposition', 'content-security-policy']) {
+    const v = upstream.headers.get(h);
+    if (v) headers.set(h, v);
+  }
+  return new Response(upstream.body, { headers });
+}
+`;
+
 export function emitAppWeb(model: AppModel, d: Diagnostics): EmitFile[] {
   const spec = buildSpec(model, d);
   const files: EmitFile[] = [
@@ -1227,7 +1483,23 @@ export function emitAppWeb(model: AppModel, d: Diagnostics): EmitFile[] {
     { path: 'web/src/app-gen/icons.ts', contents: iconsFile(model, d) },
     { path: 'web/src/app-gen/design.css', contents: designCss(model) },
     { path: 'web/src/app/layout.tsx', contents: rootLayout(model) },
+    // V11: a page that fails while drawing says so, with Try again, inside the app's own layout
+    { path: 'web/src/app/error.tsx', contents: "'use client';\n\nimport { ErrorPage } from '@/appkit';\n\nexport default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {\n  return <ErrorPage error={error} reset={reset} />;\n}\n" },
+    { path: 'web/src/app/api/attachments/[id]/route.ts', contents: ATTACHMENT_PROXY },
+    // demo pictures, sounds, a clip and a PDF made by the app itself (autoseed's media; never an outside service)
+    {
+      path: 'web/src/app/demo/[kind]/[name]/route.ts',
+      contents: "import { demoMediaResponse } from '@/appkit/demo-media';\n\nexport async function GET(req: Request, { params }: { params: Promise<{ kind: string; name: string }> }) {\n  const { kind, name } = await params;\n  return demoMediaResponse(kind, name, req.headers.get('range'));\n}\n",
+    },
   ];
+  // the emoji data and the barcode reader's WebAssembly, served from the app's own packages (never a CDN)
+  const assetEngines = webEngines(model).filter((e) => e === 'emoji' || e === 'scan');
+  if (assetEngines.length) {
+    files.push({
+      path: 'web/src/app/engine-assets/[...path]/route.ts',
+      contents: "import { engineAssetResponse } from '@/appkit/engine-assets';\n\nexport async function GET(_req: Request, { params }: { params: Promise<{ path: string[] }> }) {\n  return engineAssetResponse((await params).path);\n}\n",
+    });
+  }
   const surfaces = new Set<string>();
   const route = (surface: string, path: string) => {
     const segs = path.split('/').filter(Boolean);
@@ -1245,6 +1517,30 @@ export function emitAppWeb(model: AppModel, d: Diagnostics): EmitFile[] {
   }
   for (const s of surfaces) if (!compiled.has(`web/src/app/(${s})/layout.tsx`)) files.push({ path: `web/src/app/(${s})/layout.tsx`, contents: surfaceLayout(s) });
   if (!compiled.has('web/src/app/not-found.tsx')) files.push({ path: 'web/src/app/not-found.tsx', contents: notFoundFile(model) });
+  // P1: the dev Mailbox: where the app's email arrives until an email service is plugged in
+  if (usesEmail(model)) files.push({ path: 'web/src/app/dev/mailbox/page.tsx', contents: mailboxFile(model) });
+  // U1–U9, A1: the account pages (reset, confirm, sign-in links, invitations, two-factor setup, sign-up with a workspace)
+  for (const r of ACCOUNT_ROUTES.filter((x) => x.needs(model))) {
+    const at = r.path.replace(/\[token\]/, ':token');
+    const taken = [...model.frontend.pages, ...(model.frontend.flows ?? [])].find((p) => p.path.replace(/\[[^\]]+\]/g, ':token') === at || p.path === r.path.replace('/[token]', ''));
+    if (taken) d.warn(`${model.manifestFile}#/frontend/pages`, `"${taken.path}" is where the account page ${r.path} goes: give it another path, or the account page is left out`);
+    else files.push({ path: `web/src/app${r.path}/page.tsx`, contents: accountFlowFile(model, r) });
+  }
+  // V16: the automatic console (/console, /console/<entity>, /console/<entity>/<id>)
+  if (consoleOf(model)) {
+    const taken = [...model.frontend.pages, ...(model.frontend.flows ?? [])].find((p) => p.path === '/console' || p.path.startsWith('/console/'));
+    if (taken) d.warn(`${model.manifestFile}#/frontend/pages`, `"${taken.path}" is where the automatic console goes: give it another path, or set "frontend.console": false`);
+    else {
+      const page = (c: string) =>
+        `import { ${c} } from '@/appkit/admin-console';\n\nexport const metadata = { robots: { index: false } };\n\nexport default function Page() {\n  return <${c} />;\n}\n`;
+      files.push(
+        { path: 'web/src/app/console/layout.tsx', contents: "import { ConsoleLayout } from '@/appkit/admin-console';\n\nexport default function Layout({ children }: { children: React.ReactNode }) {\n  return <ConsoleLayout>{children}</ConsoleLayout>;\n}\n" },
+        { path: 'web/src/app/console/page.tsx', contents: page('ConsoleHome') },
+        { path: 'web/src/app/console/[entity]/page.tsx', contents: page('ConsoleList') },
+        { path: 'web/src/app/console/[entity]/[id]/page.tsx', contents: page('ConsoleRecord') },
+      );
+    }
+  }
   if (d.ok) files.push(...lastViews.files);
   // The base project's session code sends an expired session to /login: point that at the sign-in page.
   const signIn = model.frontend.pages.find((p) => p.id === model.frontend.auth.signInPage);

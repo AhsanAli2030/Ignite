@@ -37,16 +37,20 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { APPROVE_AT, ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, DEPTH_QUESTIONS, DIMENSIONS, NOTE_MAX, answersKept, choiceFault, applyPatch, briefReady, controlOf, controlSaid, isDecide, heldTwins, briefSchema, coverage, keepDepth, lint, maxAnswers, overLimit, parseControl, previewEffects, questionsLeft, readControl, readFocus, readJsonField, sayable, stageOf, type AskControl, type AskKind, type Brief, type BriefPatch, type DimensionKey, type Resolved } from 'studio-shared';
+import { APPROVE_AT, ASK_KINDS, componentLines, unrecordedComponents, ASK_LIMITS, CONTROL_LIMITS, DEPTH_QUESTIONS, DIMENSIONS, NOTE_MAX, answersKept, choiceFault, applyPatch, briefReady, controlOf, controlSaid, isDecide, heldTwins, briefSchema, coverage, keepDepth, lint, maxAnswers, overLimit, parseControl, previewEffects, questionsLeft, readControl, readFocus, readJsonField, sayable, stageOf, type AskControl, type AskKind, type Brief, type BriefPatch, type DimensionKey, type Resolved } from 'studio-shared';
 import { authProblem } from './auth.ts';
 import { engineFor, engineTool, toolPatch, lineList } from './engine.ts';
 import { modelProblem } from './models.ts';
 import { supportedFonts } from './fonts.ts';
+import { skeletonProblems } from './skeleton-check.ts';
 import { targetBlock } from './target-block.ts';
 import type { Writing } from './writing.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SYSTEM = readFileSync(path.join(HERE, '..', 'prompt', 'interviewer.md'), 'utf8').replace(/^<!--.*?-->\n/, '') +
+// the components coverage dimension (studio-shared): what has to work a particular way on screen, recorded by its catalogue id
+const COMPONENTS = '\n\n## Components: what has to work a particular way on screen\nWhenever the person describes something on screen that has to look or work a particular way — a calendar they drag bookings on, a seat map, signing with a finger, a video that remembers where they stopped, a QR code on a ticket — record it in `components` with the catalogue id (listed below), their own words in `ask`, the `screen` it lives on, and the `record` and `field` it works on. Give that field the matching type. If nothing in the catalogue fits, use id "other" and describe it plainly.' +
+  `\n\n## The component catalogue (ids for components[].id)\n${componentLines().map((l) => `- ${l}`).join('\n')}\n- other — anything else: say it plainly in ask`;
+const SYSTEM = readFileSync(path.join(HERE, '..', 'prompt', 'interviewer.md'), 'utf8').replace(/^<!--.*?-->\n/, '') + COMPONENTS +
   `\n\n## Fonts\nThe generator supports only these typefaces; propose design.typeface.heading/body only from this list (use the key as written): ${supportedFonts(process.cwd()).join(', ')}.`;
 const DIMENSION_KEYS = DIMENSIONS.map((d) => d.key) as [DimensionKey, ...DimensionKey[]];
 
@@ -235,8 +239,10 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
       const report = {
         applied, rejected, coverage: cov.total, byDimension: cov.byDimension,
         stage: `${stage.number} of ${stage.of}: ${stage.label}`, focus: stage.focus,
-        blocking: items.filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`),
+        // a skeleton Brief (skeleton: 1) is also held to the generator's own schemas, once its own checks pass
+        blocking: [...items.filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`), ...skeletonProblems(brief, items)],
         advisory: items.filter((x) => x.level === 'advisory').map((x) => `${x.section}: ${x.message}`).slice(0, 8),
+        ...(unrecordedComponents(brief).length ? { unrecordedComponents: unrecordedComponents(brief) } : {}),
       };
       updateRefused = applied === 0 && rejected.length > 0;
       return { content: [{ type: 'text', text: JSON.stringify(report) }], isError: updateRefused };

@@ -8,7 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
-import type { AnswerPick, AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, Note, StoredJobEvent, Target } from 'studio-shared';
+import type { AnswerPick, AnswersBody, AssetView, Brief, BriefPatch, Coverage, DesignTokens, InterviewEvent, InterviewPatch, LintItem, LiveEvent, RawEntity, RawRole, RawWorkflow, ScreensPlan, SiteBrief, SiteCoverage, SpecCurrent, SpecVersion, Note, StoredJobEvent, Style, Target } from 'studio-shared';
 import { containerSchema, settingsSchema } from '@/lib/mock/studio/schemas';
 import type { BriefVersion, Job, Message, Project, Settings, SpecNode } from '@/lib/mock/studio/schemas';
 import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteBriefVersion, type SiteView } from '@/lib/mock/studio/site/schemas';
@@ -177,6 +177,10 @@ export const keys = {
 /** The check of every page as every role that runs after a build is ready: what a person would trip over. */
 export type JobQa = {
   status: 'none' | 'running' | 'done' | 'failed';
+  /** While running: the main journeys first (complex apps), then every page. */
+  step?: 'journeys' | 'pages';
+  /** A complex app's main journeys played through its screens, after Ready. */
+  journeys?: { passed?: number; failed?: number; failing?: string[]; error?: string; seconds?: number };
   visits?: number;
   seconds?: number;
   issues?: { level: 'error' | 'warn'; who: string; page: string; what: string }[];
@@ -196,14 +200,16 @@ export const useJobQa = (id: string, enabled: boolean, endedAt: string | null) =
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: async () => (await callList<Project>('/projects')).map(projectChecked), refetchInterval: 5000 });
 /** A project with a job running: its spend moves every few seconds (the header's Usage figure follows it). */
-export const isWorking = (p?: Project) => !!p && (p.status === 'SPECCING' || p.status === 'BUILDING' || !!p.changing);
+export const isWorking = (p?: Project) => !!p && (p.status === 'EXPLORING' || p.status === 'SPECCING' || p.status === 'BUILDING' || !!p.changing);
 export const useProject = (slug: string) =>
   useQuery({
     queryKey: keys.project(slug),
     queryFn: async () => projectChecked(await call<Project>(`/projects/${slug}`)),
     refetchInterval: (q) => (q.state.data?.thinking ? 1500 : isWorking(q.state.data) ? 2000 : 4000),
   });
-export const useMessages = (slug: string) => useQuery({ queryKey: keys.messages(slug), queryFn: () => callList<Message>(`/projects/${slug}/messages`) });
+/** `live`: read again every 2 seconds, while a run that Studio started on its own (the one run) writes the thread. */
+export const useMessages = (slug: string, live = false) =>
+  useQuery({ queryKey: keys.messages(slug), queryFn: () => callList<Message>(`/projects/${slug}/messages`), refetchInterval: live ? 2000 : false });
 /**
  * The brief polls nothing (an edit, an answer or a job's end reads it), and the Brief, Plan and Build draw from it: a first read that failed (twice, as the provider tries)
  * would leave them on "couldn’t be loaded" until Try again, though the polls around it (the project, the jobs) say Studio is back. So while it has failed it is asked again every
@@ -213,7 +219,8 @@ const healing = (q: { state: { status: string; error: unknown } }) => (q.state.s
 export const useBrief = (slug: string, version?: number, enabled = true) =>
   useQuery({ queryKey: keys.brief(slug, version), queryFn: () => callObject<BriefView>(`/projects/${slug}/brief${version ? `?version=${version}` : ''}`, ['data', 'version']), refetchInterval: healing, enabled });
 export const useJobs = (slug: string, enabled = true) => useQuery({ queryKey: keys.jobs(slug), queryFn: () => callList<Job>(`/projects/${slug}/jobs`), refetchInterval: 3000, enabled });
-export const useJob = (id: string) => useQuery({ queryKey: keys.job(id), queryFn: () => callObject<Job>(`/jobs/${id}`, ['id', 'status']), refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
+/** One job with what only its own view has (a stopped build's `resume`). `enabled`: false while there is none to read. */
+export const useJob = (id: string, enabled = true) => useQuery({ queryKey: keys.job(id), queryFn: () => callObject<Job>(`/jobs/${id}`, ['id', 'status']), enabled: enabled && !!id, refetchInterval: (q) => (q.state.data?.status === 'RUNNING' || q.state.data?.status === 'QUEUED' ? 2000 : false) });
 /** A refusal (404: no such file, not kept) is the answer, and asking again will not change it; a failure of the network or the server is tried twice more. */
 const retryUnlessRefused = (tries: number, e: Error) => tries < 2 && !(e instanceof StudioError && e.status >= 400 && e.status < 500);
 const versionQuery = (version?: number) => (version === undefined ? '' : `version=${version}`);
@@ -275,10 +282,17 @@ export type SpecModelView = {
   entities: RawEntity[];
   workflows: RawWorkflow[];
   hasFrontend: boolean;
+  /** Chat between people, and the app's pages and header: with entities and workflows they decide the built-in tables. */
+  chat?: boolean;
+  ui?: unknown;
   /** The app's look (from its manifest): chosen in the Spec stage, or by an older build. */
   look?: DesignTokens | null;
   /** The direction the look was drawn from (specs/<slug>/look.json), when the Spec stage chose it. */
   lookDirection?: string | null;
+  /** Whether the design was reused from the shared library or made new, and why. */
+  designSource?: { kind: 'reused' | 'new'; text: string } | null;
+  /** Whether a finished build added it to the shared library. */
+  sharedLibrary?: { saved: boolean; text: string } | null;
   /** The same, facet by facet (the person's own words first, when they described the look). */
   direction?: { summary: string; fromPerson: boolean; facets: { key: string; text: string }[] } | null;
   /** Every page and the way around them, as the screens agent planned them (specs/<slug>/screens.json). */
@@ -287,7 +301,7 @@ export type SpecModelView = {
   pages?: { id: string; title: string; path: string; roles: string | null; surface: string | null; param: boolean }[];
   seed: { counts: Record<string, number>; rows: number; users: number; demo: { email: string; password: string; role: string; firstName: string; lastName: string }[]; sample: Record<string, Record<string, unknown>[]> };
 } | null;
-export type UsageStage = 'INTERVIEW' | 'SPEC' | 'BUILD' | 'CHANGE';
+export type UsageStage = 'INTERVIEW' | 'EXPLORE' | 'SPEC' | 'BUILD' | 'CHANGE';
 /** `known`: how many of the calls reported their tokens (older runs recorded their cost only). */
 export type UsageTotals = { costUsd: number; input: number; output: number; cacheRead: number; cacheWrite: number; calls: number; known: number };
 /** What the AI spent on a project: totals, by stage and by model, and every call (newest first). */
@@ -363,9 +377,9 @@ export function useCreateProject(arrive?: (p: Project) => Promise<void>) {
   const qc = useQueryClient();
   return useMutation({
     mutationKey: createProjectKey,
-    mutationFn: async ({ line, depth, kind = 'APP', hint }: { line: string; depth: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE'; hint?: FirstRead }) => {
-      // `hint`: the first read the person saw beside the composer, so the interview's first question does not contradict it
-      const p = await call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind, hint }) });
+    mutationFn: async ({ line, depth, kind = 'APP', hint, source }: { line: string; depth?: 'quick' | 'standard' | 'thorough'; kind?: 'APP' | 'SITE'; hint?: FirstRead; source?: { url: string; request: string; permission: boolean } }) => {
+      // `hint`: the first read the person saw beside the composer, so the interview's first question does not contradict it; `source`: a website started from a URL (Studio reads that site first)
+      const p = await call<Project>('/projects', { method: 'POST', body: JSON.stringify({ line, depth, kind, hint, ...(source ? { source } : {}) }) });
       try { await arrive?.(p); } catch { /* the project is made: what was to be done with it is the page's concern */ }
       return p;
     },
@@ -471,11 +485,20 @@ export function useTryLook(slug: string) {
   });
 }
 
+/** "Try another look" on a website before it is approved: a new design made in the background (a LOOK job). */
+export function useAnotherSiteLook(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => call<Job>(`/projects/${slug}/brief/look`, { method: 'POST' }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); },
+  });
+}
+
 export function useJobAction(slug: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, action }: { id: string; action: 'cancel' | 'retry' | 'continue' }) => once(`job:${id}:${action}`, () => call<Job>(`/jobs/${id}/${action}`, { method: 'POST' })),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); },
+    onSuccess: (_, { id }) => { qc.invalidateQueries({ queryKey: keys.jobs(slug) }); qc.invalidateQueries({ queryKey: keys.project(slug) }); qc.invalidateQueries({ queryKey: keys.job(id) }); },
   });
 }
 
@@ -575,6 +598,65 @@ export const useSiteOutbox = (slug: string, enabled = true) =>
     enabled, retry: false, refetchInterval: enabled ? 5000 : false,
   });
 
+export type OwnModelView = { key: string; label: string; bytes: number };
+/** An upload of the person's own clip or model, and the part of the kit it added to the brief (film, live 3D), if any. */
+export type OwnUploadView = OwnModelView & { kitAdded?: Style | null };
+
+/** A WebGL site's own 3D models (.glb): the person's products. */
+export const useOwnModels = (slug: string, enabled = true) =>
+  useQuery({ queryKey: ['studio', 'own-models', slug], queryFn: () => call<OwnModelView[]>(`/projects/${slug}/site/own-models`), enabled });
+
+export function useUploadOwnModel(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, label = '' }: { file: File; label?: string }) => {
+      const body = new FormData();
+      body.set('file', file); body.set('label', label);
+      const res = await authed(`${BASE}/projects/${slug}/site/own-models`, { method: 'POST', body });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((out as { message?: string }).message ?? 'That model couldn’t be uploaded');
+      return out as OwnUploadView;
+    },
+    // an upload asks for live 3D: the brief may have changed with it
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['studio', 'own-models', slug] }), qc.invalidateQueries({ queryKey: keys.brief(slug) }), qc.invalidateQueries({ queryKey: keys.project(slug) })]),
+  });
+}
+
+export function useRemoveOwnModel(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => call<{ ok: true }>(`/projects/${slug}/site/own-models/${key}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['studio', 'own-models', slug] }),
+  });
+}
+
+export const useOwnVideos = (slug: string, enabled = true) =>
+  useQuery({ queryKey: ['studio', 'own-videos', slug], queryFn: () => call<OwnModelView[]>(`/projects/${slug}/site/own-videos`), enabled });
+
+export function useUploadOwnVideo(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ file, label = '' }: { file: File; label?: string }) => {
+      const body = new FormData();
+      body.set('file', file); body.set('label', label);
+      const res = await authed(`${BASE}/projects/${slug}/site/own-videos`, { method: 'POST', body });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((out as { message?: string }).message ?? 'That clip couldn’t be uploaded');
+      return out as OwnUploadView;
+    },
+    // an upload asks for film: the brief may have changed with it
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['studio', 'own-videos', slug] }), qc.invalidateQueries({ queryKey: keys.brief(slug) }), qc.invalidateQueries({ queryKey: keys.project(slug) })]),
+  });
+}
+
+export function useRemoveOwnVideo(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) => call<{ ok: true }>(`/projects/${slug}/site/own-videos/${key}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['studio', 'own-videos', slug] }),
+  });
+}
+
 /** A project's images, an app's and a website's alike (`url`: the API path of each one's bytes, for `srcUrl`). */
 export const useAssets = (slug: string, enabled = true) =>
   useQuery({ queryKey: keys.assets(slug), queryFn: () => callList<AssetView>(`/projects/${slug}/assets`), enabled });
@@ -631,6 +713,33 @@ export function useRemoveAsset(slug: string) {
   });
 }
 
+/** Explores the site again, with a new address or prompt (a website started from a URL, before its brief is approved). */
+export function useExploreAgain(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { url?: string; request?: string; permission?: boolean }) => call<Job>(`/projects/${slug}/explore`, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
+  });
+}
+
+/** Runs an app interview's pending step again (a failed run), or wraps up an older one-question-at-a-time interview. */
+export function useRetryInterview(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => call<Project>(`/projects/${slug}/interview/retry`, { method: 'POST' }),
+    onSuccess: (p) => { qc.setQueryData(keys.project(slug), p); qc.invalidateQueries({ queryKey: keys.messages(slug) }); },
+  });
+}
+
+/** Drops the URL and opens the interview instead. */
+export function useSwitchToInterview(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => call<Project>(`/projects/${slug}/interview`, { method: 'POST' }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['studio'] }); },
+  });
+}
+
 /* ---------- streams ---------- */
 
 /** A stream the server had started, cut off before its end (the network failed under it): what was sent may still be running there. */
@@ -669,6 +778,11 @@ async function* streamed(path: string, text: string, signal?: AbortSignal, more:
     throw new StudioError((body as { message?: string }).message ?? 'The interview could not continue', res.status);
   }
   for await (const f of frames(res)) { const e = readInterviewEvent(f); if (e) yield e; else console.warn('Studio skipped an interview event it could not read:', JSON.stringify(f)?.slice(0, 200)); }
+}
+
+/** Sends the answers to an app interview's round; Studio records them in the background (follow it with followInterview). */
+export async function sendAnswers(slug: string, body: AnswersBody): Promise<Project> {
+  return call<Project>(`/projects/${slug}/answers`, { method: 'POST', body: JSON.stringify(body) });
 }
 
 /**

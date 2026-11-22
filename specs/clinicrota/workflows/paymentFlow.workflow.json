@@ -1,0 +1,8 @@
+{"kind": "stateMachine", "name": "paymentFlow", "label": "Payment", "subject": "Payment", "initial": "UNPAID", "states": ["UNPAID", "PAID", "WAIVED"], "final": ["PAID", "WAIVED"], "transitions": [
+  {"action": "markPaid", "label": "Mark paid", "from": ["UNPAID"], "to": "PAID", "roles": "RECEPTION", "input": {"method": {"type": "enumOf", "of": "Payment.method", "required": true, "label": "Method"}}, "effects": [{"set": {"paidAt": "$now", "method": "$input.method"}}], "implements": [
+    "R14",
+    "R19",
+    "R29"
+  ]},
+  {"action": "waive", "label": "Waive", "from": ["UNPAID"], "to": "WAIVED", "roles": "RECEPTION", "pre": {"requireNote": "Why is the fee waived?"}, "effects": [{"set": {"waivedReason": "$note"}}], "implements": ["R12", "R19", "R29"]}
+]}

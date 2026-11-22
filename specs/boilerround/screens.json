@@ -1,0 +1,1034 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "BoilerRound",
+      "kind": "home",
+      "about": "Public front door for the boiler servicing company: what we service (annual services, repairs, breakdown call-outs), that we visit homes, and a clear 'phone us to book' call to action plus staff sign-in. No online booking."
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Staff sign-in for schedulers, engineers and admins, with one-click demo accounts (Priya the scheduler, Dave the engineer)."
+    },
+    {
+      "id": "book-a-visit",
+      "surface": "site",
+      "path": "/book-a-visit",
+      "title": "Book a visit",
+      "kind": "content",
+      "about": "Explains that customers book by phone: office number and opening hours, what to have ready (address, boiler make, the problem), and what happens on the day including signing on the engineer's phone."
+    },
+    {
+      "id": "schedule",
+      "surface": "office",
+      "path": "/office",
+      "title": "Day schedule",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "dashboard",
+      "about": "The scheduler's desk: one row per active engineer for the day, jobs as blocks on time slots; drag a job to another engineer or time to reassign. Urgent banner when a boiler is condemned, a panel of boilers awaiting clearance to confirm or reject, and a tray of Requested jobs to place.",
+      "custom": true
+    },
+    {
+      "id": "jobs",
+      "surface": "office",
+      "path": "/office/jobs",
+      "title": "Jobs",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "All jobs with reference, customer, type, engineer, start and state; filter by state, type and engineer, search by reference or customer; open one or book a new job.",
+      "lead": "Every visit, from the phone call to sign-off",
+      "empty": "No jobs yet. Book the first one when a customer phones."
+    },
+    {
+      "id": "job-new",
+      "surface": "office",
+      "path": "/office/jobs/new",
+      "title": "Book a job",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Book a visit for a customer who phoned: pick customer and boiler, job type, engineer, start time, duration, the problem reported, and the earlier job it follows up if any.",
+      "lead": "Take the details from the call and book the visit"
+    },
+    {
+      "id": "rebook-queue",
+      "surface": "office",
+      "path": "/office/rebook",
+      "title": "To rebook",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Jobs sent back as Requested (no access, parts needed or re-inspection follow-ups) waiting for the scheduler to give them an engineer and a new time.",
+      "lead": "Visits that need a new slot",
+      "empty": "Nothing waiting to be rebooked."
+    },
+    {
+      "id": "job-detail",
+      "surface": "office",
+      "path": "/office/jobs/[id]",
+      "title": "Job",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One job: customer, boiler, engineer, times, problem, state with the scheduler's moves (schedule, cancel, rebook), job sheet, signature, follow-up history and before/after photos with a drag slider to compare.",
+      "lead": "Everything about this visit in one place"
+    },
+    {
+      "id": "customers",
+      "surface": "office",
+      "path": "/office/customers",
+      "title": "Customers",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Find a customer by name, phone or postcode and open their boilers and visit history.",
+      "lead": "Everyone we service",
+      "empty": "No customers yet. Add one when the first call comes in."
+    },
+    {
+      "id": "customer-new",
+      "surface": "office",
+      "path": "/office/customers/new",
+      "title": "New customer",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "form",
+      "entity": "Customer",
+      "about": "Add a homeowner: name, phone, email, address, postcode and access notes such as key safe codes.",
+      "lead": "Add a homeowner who has phoned in"
+    },
+    {
+      "id": "customer-detail",
+      "surface": "office",
+      "path": "/office/customers/[id]",
+      "title": "Customer",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer with contact details, access notes, their boilers and every past and upcoming visit, with buttons to add a boiler or book a job.",
+      "lead": "Contact details, boilers and visit history"
+    },
+    {
+      "id": "boilers",
+      "surface": "office",
+      "path": "/office/boilers",
+      "title": "Boilers",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "list",
+      "entity": "Boiler",
+      "about": "Every boiler with owner, make, fuel, last serviced, QR code and safety state; filter by state and fuel, search by QR code or make.",
+      "lead": "Every boiler we look after",
+      "empty": "No boilers recorded yet. Add one from a customer."
+    },
+    {
+      "id": "boiler-new",
+      "surface": "office",
+      "path": "/office/boilers/new",
+      "title": "Add a boiler",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "form",
+      "entity": "Boiler",
+      "about": "Register a boiler for a customer: make, model, fuel, install date, last service date and the unique QR sticker code.",
+      "lead": "Register the boiler and its QR sticker"
+    },
+    {
+      "id": "boiler-history",
+      "surface": "office",
+      "path": "/office/boilers/[id]",
+      "title": "Boiler",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "record",
+      "entity": "Boiler",
+      "about": "One boiler with details, a clear Do not use banner when condemned (with reason and clearance note), moves for the scheduler (confirm or reject clearance, decommission) and every past visit.",
+      "custom": true
+    },
+    {
+      "id": "do-not-use",
+      "surface": "office",
+      "path": "/office/do-not-use",
+      "title": "Do not use",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "list",
+      "entity": "Boiler",
+      "about": "Condemned boilers and those with clearance proposed, so the scheduler can book re-inspections and confirm clearance.",
+      "lead": "Boilers that must stay switched off",
+      "empty": "No condemned boilers. Good news."
+    },
+    {
+      "id": "engineers",
+      "surface": "office",
+      "path": "/office/engineers",
+      "title": "Engineers",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "list",
+      "entity": "Engineer",
+      "about": "Engineers with phone, Gas Safe number, active and on-shift status.",
+      "lead": "The team on the road",
+      "empty": "No engineers yet. Add the first one."
+    },
+    {
+      "id": "engineer-new",
+      "surface": "office",
+      "path": "/office/engineers/new",
+      "title": "Add an engineer",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "form",
+      "entity": "Engineer",
+      "about": "Add an engineer with name, phone, Gas Safe number and whether they are active, linked to their sign-in.",
+      "lead": "Add someone to the schedule"
+    },
+    {
+      "id": "engineer-detail",
+      "surface": "office",
+      "path": "/office/engineers/[id]",
+      "title": "Engineer",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "record",
+      "entity": "Engineer",
+      "about": "One engineer: details, on-shift state, today's jobs and recent position pings.",
+      "lead": "Details and today's work"
+    },
+    {
+      "id": "live-map",
+      "surface": "office",
+      "path": "/office/live-map",
+      "title": "Live map",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "dashboard",
+      "entity": "EngineerLocation",
+      "about": "Map with each on-shift engineer's latest position; tap one to draw their route for the day as a line through their positions in time order and the jobs they visited.",
+      "custom": true
+    },
+    {
+      "id": "location-pings",
+      "surface": "office",
+      "path": "/office/location-pings",
+      "title": "Position log",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "list",
+      "entity": "EngineerLocation",
+      "about": "Raw position pings by engineer and time, with the job they were on, filterable by engineer and date.",
+      "lead": "Every position an engineer's phone has sent",
+      "empty": "No positions yet. They arrive once engineers go on shift."
+    },
+    {
+      "id": "job-sheets",
+      "surface": "office",
+      "path": "/office/job-sheets",
+      "title": "Job sheets",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "list",
+      "entity": "JobSheet",
+      "about": "All job sheets with job, outcome, parts cost and who signed; filter by outcome.",
+      "lead": "What engineers did and who signed",
+      "empty": "No job sheets yet."
+    },
+    {
+      "id": "job-report",
+      "surface": "office",
+      "path": "/office/job-sheets/[id]",
+      "title": "Job report",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "record",
+      "entity": "JobSheet",
+      "about": "Printable visit report: customer, boiler, work done, parts and cost, outcome, before/after photos and the signature, to print or email to the customer.",
+      "custom": true
+    },
+    {
+      "id": "photos",
+      "surface": "office",
+      "path": "/office/photos",
+      "title": "Job photos",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "list",
+      "entity": "JobPhoto",
+      "about": "Before and after photos by job with captions and time taken; filter by stage.",
+      "lead": "Evidence from every visit",
+      "empty": "No photos yet."
+    },
+    {
+      "id": "photo-detail",
+      "surface": "office",
+      "path": "/office/photos/[id]",
+      "title": "Photo",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "record",
+      "entity": "JobPhoto",
+      "about": "One photo large with caption, stage, time and a link to its job.",
+      "lead": "A single before or after photo"
+    },
+    {
+      "id": "reports",
+      "surface": "office",
+      "path": "/office/reports",
+      "title": "Reports",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly jobs completed per engineer split by type, weekly parts cost per engineer and type, repeat visits per boiler and no-access rate per week, as charts and tables.",
+      "custom": true
+    },
+    {
+      "id": "office-inbox",
+      "surface": "office",
+      "path": "/office/inbox",
+      "title": "Alerts",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "inbox",
+      "about": "Notifications: parts needed, no access, condemned boilers and clearance proposals, each linking to the job or boiler."
+    },
+    {
+      "id": "office-settings",
+      "surface": "office",
+      "path": "/office/settings",
+      "title": "Settings",
+      "roles": "SCHEDULER|ADMIN",
+      "kind": "settings",
+      "about": "Your name, password and notification preferences.",
+      "lead": "Your account"
+    },
+    {
+      "id": "my-day",
+      "surface": "field",
+      "path": "/field",
+      "title": "My day",
+      "roles": "ENGINEER|SCHEDULER|ADMIN",
+      "kind": "dashboard",
+      "about": "Phone-first list of today's jobs in order with big buttons (set off, start, no access), a large Scan boiler button, shift on/off, and any job awaiting customer sign-off at the top.",
+      "custom": true
+    },
+    {
+      "id": "scan-boiler",
+      "surface": "field",
+      "path": "/field/scan",
+      "title": "Scan boiler",
+      "roles": "ENGINEER|ADMIN",
+      "kind": "content",
+      "about": "Camera scanner for the QR sticker on a boiler that opens its history, with a type-the-code fallback.",
+      "custom": true
+    },
+    {
+      "id": "field-jobs",
+      "surface": "field",
+      "path": "/field/jobs",
+      "title": "My jobs",
+      "roles": "ENGINEER|ADMIN",
+      "kind": "list",
+      "entity": "Job",
+      "about": "The engineer's own jobs, today and past, by state.",
+      "lead": "Your visits",
+      "empty": "No jobs assigned to you yet."
+    },
+    {
+      "id": "field-job",
+      "surface": "field",
+      "path": "/field/jobs/[id]",
+      "title": "Job",
+      "roles": "ENGINEER|ADMIN",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One job on a phone: customer address and access notes with call button, boiler, problem, state moves (set off, start, request sign-off, no access with note), photos and job sheet links.",
+      "custom": true
+    },
+    {
+      "id": "job-sheet-form",
+      "surface": "field",
+      "path": "/field/jobs/[id]/sheet",
+      "title": "Job sheet",
+      "roles": "ENGINEER|ADMIN",
+      "kind": "form",
+      "entity": "JobSheet",
+      "about": "Phone form: work done, parts used and cost, outcome, then hand the phone to the customer to type their name and sign with a finger; completes the job.",
+      "custom": true
+    },
+    {
+      "id": "job-photo-new",
+      "surface": "field",
+      "path": "/field/jobs/[id]/photo",
+      "title": "Add photo",
+      "roles": "ENGINEER|ADMIN",
+      "kind": "form",
+      "entity": "JobPhoto",
+      "about": "Take or choose a before or after photo with a caption.",
+      "lead": "Repairs and breakdowns need a before and an after photo"
+    },
+    {
+      "id": "field-boiler",
+      "surface": "field",
+      "path": "/field/boilers/[id]",
+      "title": "Boiler",
+      "roles": "ENGINEER|ADMIN",
+      "kind": "record",
+      "entity": "Boiler",
+      "about": "Opened by scanning a QR sticker: boiler details, a loud Do not use banner when condemned, past visits, and moves to condemn or propose clearance with a note.",
+      "custom": true
+    },
+    {
+      "id": "field-report",
+      "surface": "field",
+      "path": "/field/jobs/[id]/report",
+      "title": "Job report",
+      "roles": "ENGINEER|ADMIN",
+      "kind": "record",
+      "entity": "JobSheet",
+      "about": "The finished visit report with signature and photos, to show or email to the customer.",
+      "lead": "Summary of the visit"
+    },
+    {
+      "id": "field-inbox",
+      "surface": "field",
+      "path": "/field/inbox",
+      "title": "Alerts",
+      "roles": "ENGINEER|ADMIN",
+      "kind": "inbox",
+      "about": "Notices for the engineer, linking to the job concerned."
+    },
+    {
+      "id": "field-settings",
+      "surface": "field",
+      "path": "/field/settings",
+      "title": "Profile",
+      "roles": "ENGINEER|ADMIN",
+      "kind": "settings",
+      "about": "Your name, password and Gas Safe details.",
+      "lead": "Your account"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "office": {
+      "layout": "console",
+      "access": "SCHEDULER|ADMIN",
+      "basePath": "/office",
+      "home": "schedule",
+      "menu": "office"
+    },
+    "field": {
+      "layout": "console",
+      "access": "ENGINEER|SCHEDULER|ADMIN",
+      "basePath": "/field",
+      "home": "my-day",
+      "menu": "field"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "SCHEDULER|ENGINEER|ADMIN",
+      "page": "office-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Staff sign in",
+          "page": "login",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Book a visit",
+          "page": "book-a-visit",
+          "icon": "PhoneCall"
+        }
+      ],
+      "byRole": {
+        "SCHEDULER": [
+          {
+            "label": "Day schedule",
+            "page": "schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Live map",
+            "page": "live-map",
+            "icon": "MapPinned"
+          },
+          {
+            "label": "My settings",
+            "page": "office-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "ENGINEER": [
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Scan boiler",
+            "page": "scan-boiler",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "Profile",
+            "page": "field-settings",
+            "icon": "IdCard"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Day schedule",
+            "page": "schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Engineers",
+            "page": "engineers",
+            "icon": "HardHat"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© BoilerRound",
+    "about": "Boiler servicing and repairs at your home, by Gas Safe engineers.",
+    "columns": [
+      {
+        "title": "Customers",
+        "links": [
+          {
+            "label": "Book a visit",
+            "page": "book-a-visit"
+          }
+        ]
+      },
+      {
+        "title": "Staff",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "office": [
+      {
+        "label": "Planning",
+        "items": [
+          {
+            "label": "Day schedule",
+            "page": "schedule",
+            "icon": "CalendarClock",
+            "badge": {
+              "entity": "Boiler",
+              "states": [
+                "CLEARANCE_PROPOSED"
+              ]
+            }
+          },
+          {
+            "label": "Live map",
+            "page": "live-map",
+            "icon": "MapPinned"
+          },
+          {
+            "label": "To rebook",
+            "page": "rebook-queue",
+            "icon": "RotateCcw",
+            "badge": {
+              "entity": "Job",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Jobs",
+            "page": "jobs",
+            "icon": "ClipboardList"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Home"
+          },
+          {
+            "label": "Boilers",
+            "page": "boilers",
+            "icon": "Flame"
+          },
+          {
+            "label": "Do not use",
+            "page": "do-not-use",
+            "icon": "OctagonAlert",
+            "badge": {
+              "entity": "Boiler",
+              "states": [
+                "DO_NOT_USE"
+              ]
+            }
+          },
+          {
+            "label": "Engineers",
+            "page": "engineers",
+            "icon": "HardHat"
+          },
+          {
+            "label": "Job sheets",
+            "page": "job-sheets",
+            "icon": "FileSignature"
+          }
+        ]
+      },
+      {
+        "label": "Insight",
+        "items": [
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Alerts",
+            "page": "office-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "field": [
+      {
+        "label": "On the road",
+        "items": [
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Scan boiler",
+            "page": "scan-boiler",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "My jobs",
+            "page": "field-jobs",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Alerts",
+            "page": "field-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Profile",
+            "page": "field-settings",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Home"
+      },
+      "Boiler": {
+        "name": "Boiler",
+        "plural": "Boilers",
+        "icon": "Flame"
+      },
+      "Engineer": {
+        "name": "Engineer",
+        "plural": "Engineers",
+        "icon": "HardHat"
+      },
+      "Job": {
+        "name": "Job",
+        "plural": "Jobs",
+        "icon": "ClipboardList"
+      },
+      "JobSheet": {
+        "name": "Job sheet",
+        "plural": "Job sheets",
+        "icon": "FileSignature"
+      },
+      "JobPhoto": {
+        "name": "Job photo",
+        "plural": "Job photos",
+        "icon": "Camera"
+      },
+      "EngineerLocation": {
+        "name": "Position",
+        "plural": "Positions",
+        "icon": "MapPin"
+      }
+    },
+    "states": {
+      "jobFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "icon": "PhoneIncoming"
+        },
+        "SCHEDULED": {
+          "text": "Scheduled",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "EN_ROUTE": {
+          "text": "En route",
+          "tone": "primary",
+          "icon": "Truck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "primary",
+          "icon": "Wrench"
+        },
+        "AWAITING_SIGNOFF": {
+          "text": "Awaiting sign-off",
+          "tone": "warning",
+          "icon": "PenLine"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "NO_ACCESS": {
+          "text": "No access",
+          "tone": "danger",
+          "icon": "DoorClosed"
+        }
+      },
+      "boilerFlow": {
+        "IN_SERVICE": {
+          "text": "In service",
+          "tone": "success",
+          "icon": "Flame"
+        },
+        "DO_NOT_USE": {
+          "text": "Do not use",
+          "tone": "danger",
+          "icon": "OctagonAlert"
+        },
+        "CLEARANCE_PROPOSED": {
+          "text": "Clearance proposed",
+          "tone": "warning",
+          "icon": "ShieldQuestion"
+        },
+        "DECOMMISSIONED": {
+          "text": "Decommissioned",
+          "tone": "muted",
+          "icon": "Archive"
+        }
+      }
+    },
+    "enums": {
+      "Job.jobType": {
+        "ANNUAL_SERVICE": {
+          "text": "Annual service",
+          "icon": "CalendarDays"
+        },
+        "REPAIR": {
+          "text": "Repair",
+          "icon": "Wrench"
+        },
+        "BREAKDOWN": {
+          "text": "Breakdown call-out",
+          "icon": "Siren"
+        },
+        "RE_INSPECTION": {
+          "text": "Re-inspection",
+          "icon": "SearchCheck"
+        }
+      },
+      "JobSheet.outcome": {
+        "FIXED": {
+          "text": "Fixed"
+        },
+        "SERVICED": {
+          "text": "Serviced"
+        },
+        "PARTS_NEEDED": {
+          "text": "Parts needed"
+        },
+        "UNSAFE_CONDEMNED": {
+          "text": "Unsafe / condemned"
+        }
+      },
+      "Boiler.fuelType": {
+        "GAS": {
+          "text": "Gas"
+        },
+        "OIL": {
+          "text": "Oil"
+        },
+        "LPG": {
+          "text": "LPG"
+        }
+      },
+      "JobPhoto.stage": {
+        "BEFORE": {
+          "text": "Before"
+        },
+        "AFTER": {
+          "text": "After"
+        }
+      }
+    },
+    "fields": {
+      "Job.durationMins": "Duration (mins)",
+      "Boiler.qrCode": "QR sticker code",
+      "Engineer.gasSafeNumber": "Gas Safe number",
+      "JobSheet.partsCost": "Parts cost"
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "SCHEDULER": "schedule",
+      "ENGINEER": "my-day",
+      "ADMIN": "schedule",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Engineer": {
+      "api": {
+        "list": "SCHEDULER|ADMIN|ENGINEER",
+        "detail": "SCHEDULER|ADMIN|ENGINEER",
+        "create": "SCHEDULER|ADMIN",
+        "update": "SCHEDULER|ADMIN|ENGINEER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "gasSafeNumber",
+          "active",
+          "onShift"
+        ],
+        "form": [
+          "user",
+          "name",
+          "phone",
+          "gasSafeNumber",
+          "active"
+        ],
+        "search": [
+          "name",
+          "gasSafeNumber"
+        ]
+      }
+    },
+    "Customer": {
+      "api": {
+        "list": "SCHEDULER|ADMIN|ENGINEER",
+        "detail": "SCHEDULER|ADMIN|ENGINEER",
+        "create": "SCHEDULER|ADMIN",
+        "update": "SCHEDULER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "addressLine",
+          "postcode"
+        ],
+        "form": [
+          "name",
+          "phone",
+          "email",
+          "addressLine",
+          "postcode",
+          "accessNotes"
+        ],
+        "search": [
+          "name",
+          "phone",
+          "postcode"
+        ]
+      }
+    },
+    "Boiler": {
+      "api": {
+        "list": "SCHEDULER|ADMIN|ENGINEER",
+        "detail": "SCHEDULER|ADMIN|ENGINEER",
+        "create": "SCHEDULER|ADMIN",
+        "update": "SCHEDULER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "customer",
+          "make",
+          "model",
+          "fuelType",
+          "lastServiceDate",
+          "qrCode",
+          "state"
+        ],
+        "form": [
+          "customer",
+          "make",
+          "model",
+          "fuelType",
+          "installDate",
+          "lastServiceDate",
+          "qrCode"
+        ],
+        "search": [
+          "qrCode",
+          "make",
+          "model"
+        ]
+      }
+    },
+    "Job": {
+      "api": {
+        "list": "SCHEDULER|ADMIN|ENGINEER",
+        "detail": "SCHEDULER|ADMIN|ENGINEER",
+        "create": "SCHEDULER|ADMIN",
+        "update": "SCHEDULER|ADMIN|ENGINEER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "jobType",
+          "engineer",
+          "scheduledStart",
+          "state"
+        ],
+        "form": [
+          "customer",
+          "boiler",
+          "jobType",
+          "engineer",
+          "scheduledStart",
+          "durationMins",
+          "problem",
+          "followUpOf"
+        ],
+        "search": [
+          "reference",
+          "problem"
+        ],
+        "dateField": "scheduledStart"
+      }
+    },
+    "JobSheet": {
+      "api": {
+        "list": "SCHEDULER|ADMIN|ENGINEER",
+        "detail": "SCHEDULER|ADMIN|ENGINEER",
+        "create": "ENGINEER|ADMIN",
+        "update": "ENGINEER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "job",
+          "outcome",
+          "partsCost",
+          "signedByName",
+          "signedAt"
+        ],
+        "form": [
+          "job",
+          "workDone",
+          "partsUsed",
+          "partsCost",
+          "outcome",
+          "signedByName",
+          "signature"
+        ],
+        "search": [
+          "workDone",
+          "signedByName"
+        ],
+        "dateField": "signedAt"
+      }
+    },
+    "JobPhoto": {
+      "api": {
+        "list": "SCHEDULER|ADMIN|ENGINEER",
+        "detail": "SCHEDULER|ADMIN|ENGINEER",
+        "create": "ENGINEER|ADMIN|SCHEDULER",
+        "update": "ENGINEER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "job",
+          "stage",
+          "caption",
+          "takenAt"
+        ],
+        "form": [
+          "job",
+          "stage",
+          "caption",
+          "takenAt"
+        ],
+        "search": [
+          "caption"
+        ],
+        "dateField": "takenAt"
+      }
+    },
+    "EngineerLocation": {
+      "api": {
+        "list": "SCHEDULER|ADMIN",
+        "detail": "SCHEDULER|ADMIN",
+        "create": "ENGINEER|ADMIN",
+        "update": "ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "engineer",
+          "recordedAt",
+          "job",
+          "latitudeE6",
+          "longitudeE6"
+        ],
+        "form": [
+          "engineer",
+          "latitudeE6",
+          "longitudeE6",
+          "recordedAt",
+          "job"
+        ],
+        "dateField": "recordedAt"
+      }
+    }
+  }
+}

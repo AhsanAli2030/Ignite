@@ -1,0 +1,114 @@
+{
+  "kind": "procedures",
+  "procedures": [
+    {
+      "name": "sendPatientMessage",
+      "label": "Message my doctor",
+      "roles": "PATIENT",
+      "input": {
+        "doctor": {
+          "type": "ref",
+          "entity": "DoctorProfile",
+          "required": true,
+          "label": "Doctor"
+        },
+        "body": {
+          "type": "text",
+          "required": true,
+          "max": 4000,
+          "label": "Message"
+        }
+      },
+      "steps": [
+        {
+          "create": "Message",
+          "data": {
+            "patient": "$actor.patient.id",
+            "doctor": "$input.doctor",
+            "sentBy": "PATIENT",
+            "body": "$input.body",
+            "sentAt": "$now"
+          },
+          "as": "m"
+        },
+        {
+          "find": "DoctorProfile",
+          "id": "$input.doctor",
+          "as": "d"
+        },
+        {
+          "notify": {
+            "to": "$d.user",
+            "title": "New message from {$actor.patient.fullName}",
+            "body": "{$input.body}",
+            "link": "messages",
+            "kind": "messages"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$m.id",
+        "message": "Sent."
+      }
+    },
+    {
+      "name": "sendDoctorMessage",
+      "label": "Message a patient",
+      "roles": "DOCTOR",
+      "input": {
+        "patient": {
+          "type": "ref",
+          "entity": "Patient",
+          "required": true,
+          "label": "Patient"
+        },
+        "body": {
+          "type": "text",
+          "required": true,
+          "max": 4000,
+          "label": "Message"
+        }
+      },
+      "steps": [
+        {
+          "find": "DoctorProfile",
+          "where": {
+            "user": "$actor.id"
+          },
+          "as": "me",
+          "require": true,
+          "message": "No doctor profile for this account."
+        },
+        {
+          "create": "Message",
+          "data": {
+            "patient": "$input.patient",
+            "doctor": "$me.id",
+            "sentBy": "DOCTOR",
+            "body": "$input.body",
+            "sentAt": "$now"
+          },
+          "as": "m"
+        },
+        {
+          "find": "Patient",
+          "id": "$input.patient",
+          "as": "p"
+        },
+        {
+          "notify": {
+            "to": "$p.user",
+            "title": "New message from your doctor",
+            "body": "{$input.body}",
+            "link": "messages",
+            "kind": "messages"
+          }
+        }
+      ],
+      "returns": {
+        "id": "$m.id",
+        "message": "Sent."
+      }
+    }
+  ]
+}

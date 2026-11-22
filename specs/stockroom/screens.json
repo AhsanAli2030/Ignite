@@ -1,0 +1,1047 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Staff sign-in to Stockroom: email and password, one-click demo accounts for each role."
+    },
+    {
+      "id": "overview",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Warehouse overview",
+      "roles": "MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Manager's morning screen: three big numbers (stock value, low-stock item count, late orders), then below them the list of work waiting: late orders, items below reorder level, deliveries over 5% variance, short lines to resolve.",
+      "custom": true,
+      "components": [
+        "other"
+      ]
+    },
+    {
+      "id": "pick-board",
+      "surface": "desk",
+      "path": "/desk/pick-board",
+      "title": "Pick board",
+      "roles": "PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "PickList",
+      "about": "Kanban board of pick lists in columns To pick, Picking, Ready to ship; urgent and late orders marked; big tap cards open the pick list and move it on.",
+      "lead": "Every order by where it stands: to pick, picking, ready to ship",
+      "empty": "No orders to pick right now. New pick lists appear here as they are created.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ]
+    },
+    {
+      "id": "pick-lists",
+      "surface": "desk",
+      "path": "/desk/pick-lists",
+      "title": "Pick lists",
+      "roles": "PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "PickList",
+      "about": "Every order, soonest required-by first: filter by status and priority, search by order number or customer, late ones flagged.",
+      "lead": "All orders with required-by date and status",
+      "empty": "No pick lists yet. Create one when an order comes in."
+    },
+    {
+      "id": "pick-list",
+      "surface": "desk",
+      "path": "/desk/pick-lists/[id]",
+      "title": "Order",
+      "roles": "PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "PickList",
+      "about": "One order with its lines, bins and quantities, the move buttons (start picking, ready to ship, mark shipped), a big camera scan button to confirm the item's barcode at picking with a type-the-SKU search box beside it for damaged labels, and per-line pick and mark-short actions.",
+      "lead": "One order and its lines to pick",
+      "custom": true,
+      "components": [
+        "qrScan",
+        "searchAutocomplete"
+      ]
+    },
+    {
+      "id": "pick-list-new",
+      "surface": "desk",
+      "path": "/desk/pick-lists/new",
+      "title": "New pick list",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "PickList",
+      "about": "Create a pick list: order number, customer, required-by date, priority.",
+      "lead": "Enter an order to be picked and packed"
+    },
+    {
+      "id": "short-lines",
+      "surface": "desk",
+      "path": "/desk/short-lines",
+      "title": "Short lines",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "PickLine",
+      "about": "Pick lines in state Short, with order, product, asked vs picked quantity and short note; open one to resolve with a note.",
+      "lead": "Lines picked short, waiting for you to resolve",
+      "empty": "No short lines. Every order line was found in full."
+    },
+    {
+      "id": "pick-line",
+      "surface": "desk",
+      "path": "/desk/pick-lines/[id]",
+      "title": "Pick line",
+      "roles": "PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "PickLine",
+      "about": "One pick line: quantity, picked, bin to pick from, short note, and the moves mark picked, mark short, resolve short line (with note).",
+      "lead": "One product and quantity on an order"
+    },
+    {
+      "id": "deliveries",
+      "surface": "desk",
+      "path": "/desk/deliveries",
+      "title": "Deliveries",
+      "roles": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Delivery",
+      "about": "Receiving screen: deliveries by state with expected date and supplier; mark arrived and book in the quantity actually received; a big camera scan button to scan an item's barcode when booking in; variance over 5% flagged red.",
+      "lead": "Expected and arrived deliveries to book in",
+      "empty": "No deliveries expected. Add one when a supplier confirms.",
+      "custom": true,
+      "components": [
+        "qrScan",
+        "other"
+      ]
+    },
+    {
+      "id": "delivery",
+      "surface": "desk",
+      "path": "/desk/deliveries/[id]",
+      "title": "Delivery",
+      "roles": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Delivery",
+      "about": "Expected vs received quantity, variance % (red over 5%), put-away bin, notes, and the moves mark arrived, book in, put away.",
+      "lead": "One delivery from a supplier"
+    },
+    {
+      "id": "delivery-new",
+      "surface": "desk",
+      "path": "/desk/deliveries/new",
+      "title": "New delivery",
+      "roles": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Delivery",
+      "about": "Create an expected delivery: supplier, product, expected date and quantity, notes.",
+      "lead": "Log an inbound delivery that is on its way"
+    },
+    {
+      "id": "putaway",
+      "surface": "desk",
+      "path": "/desk/putaway",
+      "title": "Putaway",
+      "roles": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Delivery",
+      "about": "Deliveries in state Booked in; each row has a bin dropdown showing aisle, rack and shelf, and a Put away button that moves the stock.",
+      "lead": "Booked-in pallets waiting for a bin",
+      "empty": "Nothing waiting to be put away.",
+      "custom": true,
+      "components": [
+        "other"
+      ]
+    },
+    {
+      "id": "cycle-counts",
+      "surface": "desk",
+      "path": "/desk/counts",
+      "title": "Cycle counts",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "CycleCount",
+      "about": "Counts by state: planned to count, counted awaiting confirm or adjustment; expected vs counted shown with the difference.",
+      "lead": "Counts to do and variances to approve",
+      "empty": "No counts planned. Plan one for a bin that needs checking."
+    },
+    {
+      "id": "cycle-count",
+      "surface": "desk",
+      "path": "/desk/counts/[id]",
+      "title": "Cycle count",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "CycleCount",
+      "about": "Expected and counted quantity, record the count, confirm with no change, or approve an adjustment with a note.",
+      "lead": "One product counted in one bin"
+    },
+    {
+      "id": "cycle-count-new",
+      "surface": "desk",
+      "path": "/desk/counts/new",
+      "title": "Plan a count",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "CycleCount",
+      "about": "Plan a cycle count: location, product, expected quantity.",
+      "lead": "Choose a bin and product to count"
+    },
+    {
+      "id": "stock-levels",
+      "surface": "desk",
+      "path": "/desk/stock",
+      "title": "Stock by location",
+      "kind": "list",
+      "entity": "StockLevel",
+      "about": "Quantity of each product in each bin, searchable by SKU, name or bin code, filterable by zone.",
+      "lead": "What is in stock and where",
+      "empty": "No stock on the shelves yet. Book in a delivery to start."
+    },
+    {
+      "id": "stock-level",
+      "surface": "desk",
+      "path": "/desk/stock/[id]",
+      "title": "Stock level",
+      "kind": "record",
+      "entity": "StockLevel",
+      "about": "The quantity of a product in a location with its recent stock movements.",
+      "lead": "One product in one bin"
+    },
+    {
+      "id": "movements",
+      "surface": "desk",
+      "path": "/desk/movements",
+      "title": "Stock movements",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "StockMovement",
+      "about": "Audit trail newest first: product, bin, change, reason, who and when; filter by reason and search by product.",
+      "lead": "Every change to stock, with who and why",
+      "empty": "No stock has moved yet."
+    },
+    {
+      "id": "movement",
+      "surface": "desk",
+      "path": "/desk/movements/[id]",
+      "title": "Stock movement",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "StockMovement",
+      "about": "One stock change with who, when, reason and note.",
+      "lead": "One stock change"
+    },
+    {
+      "id": "items",
+      "surface": "desk",
+      "path": "/desk/items",
+      "title": "Items",
+      "kind": "list",
+      "entity": "Product",
+      "about": "All products with SKU, barcode, unit, on hand, reorder level and low-stock flag; print barcode labels for selected items.",
+      "lead": "Products with SKU, barcode, reorder level and cost",
+      "empty": "No items yet. Add the first product.",
+      "custom": true,
+      "components": [
+        "barcodeLabels"
+      ]
+    },
+    {
+      "id": "item",
+      "surface": "desk",
+      "path": "/desk/items/[id]",
+      "title": "Item",
+      "kind": "record",
+      "entity": "Product",
+      "about": "Barcode, unit cost, default bin, stock by location, and the reorder level set on its own screen with a drag-to-sort control; managers and stock controllers edit it.",
+      "lead": "One product and where it is stocked",
+      "custom": true,
+      "components": [
+        "dragSort"
+      ]
+    },
+    {
+      "id": "item-new",
+      "surface": "desk",
+      "path": "/desk/items/new",
+      "title": "New item",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Create a product: SKU, name, barcode, unit, reorder level, unit cost, default bin.",
+      "lead": "Add a product we stock"
+    },
+    {
+      "id": "suppliers",
+      "surface": "desk",
+      "path": "/desk/suppliers",
+      "title": "Suppliers",
+      "roles": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Supplier",
+      "about": "Suppliers with contact email, phone and lead time.",
+      "lead": "Companies that deliver stock to us",
+      "empty": "No suppliers yet. Add one to expect deliveries."
+    },
+    {
+      "id": "supplier",
+      "surface": "desk",
+      "path": "/desk/suppliers/[id]",
+      "title": "Supplier",
+      "roles": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Supplier",
+      "about": "Contact details and lead time, with the supplier's deliveries listed.",
+      "lead": "One supplier and their contact details"
+    },
+    {
+      "id": "supplier-new",
+      "surface": "desk",
+      "path": "/desk/suppliers/new",
+      "title": "New supplier",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Supplier",
+      "about": "Create a supplier: name, email, phone, lead time.",
+      "lead": "Add a supplier"
+    },
+    {
+      "id": "locations",
+      "surface": "desk",
+      "path": "/desk/locations",
+      "title": "Locations",
+      "roles": "RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "list",
+      "entity": "Location",
+      "about": "Locations by zone with aisle, rack, shelf and capacity.",
+      "lead": "Bins, racks and floor areas by zone",
+      "empty": "No locations yet. Add the first bin."
+    },
+    {
+      "id": "location",
+      "surface": "desk",
+      "path": "/desk/locations/[id]",
+      "title": "Location",
+      "roles": "RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "record",
+      "entity": "Location",
+      "about": "Zone, aisle, rack, shelf, capacity and what is stored there.",
+      "lead": "One bin or floor area"
+    },
+    {
+      "id": "location-new",
+      "surface": "desk",
+      "path": "/desk/locations/new",
+      "title": "New location",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "form",
+      "entity": "Location",
+      "about": "Create a location: code, zone, aisle, rack, shelf, capacity.",
+      "lead": "Add a bin, rack slot or floor area"
+    },
+    {
+      "id": "reports",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Reports",
+      "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly warehouse summary: stock value, low-stock items, late orders and count accuracy by zone, with charts and tables from the reports.",
+      "custom": true
+    },
+    {
+      "id": "profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "about": "Own profile and password.",
+      "lead": "Your name, password and how you are notified"
+    },
+    {
+      "id": "notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Alerts",
+      "kind": "inbox",
+      "about": "Alerts for the signed-in person: variance over 5%, short lines, low stock, late orders."
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "ADMIN|RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER",
+      "basePath": "/desk",
+      "home": "overview",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "ADMIN|RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "ADMIN": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "RECEIVER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "PICKER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "STOCK_CONTROLLER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ],
+        "MANAGER": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "Stockroom · internal use only"
+  },
+  "menus": {
+    "desk": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Warehouse overview",
+            "page": "overview",
+            "icon": "Gauge",
+            "roles": "MANAGER|ADMIN"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn",
+            "roles": "STOCK_CONTROLLER|MANAGER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Receiving",
+        "items": [
+          {
+            "label": "Deliveries",
+            "page": "deliveries",
+            "icon": "Truck",
+            "roles": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+            "badge": {
+              "entity": "Delivery",
+              "states": [
+                "EXPECTED",
+                "ARRIVED"
+              ]
+            }
+          },
+          {
+            "label": "Putaway",
+            "page": "putaway",
+            "icon": "PackageCheck",
+            "roles": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+            "badge": {
+              "entity": "Delivery",
+              "states": [
+                "BOOKED_IN"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Picking",
+        "items": [
+          {
+            "label": "Pick board",
+            "page": "pick-board",
+            "icon": "Kanban",
+            "roles": "PICKER|STOCK_CONTROLLER|MANAGER|ADMIN"
+          },
+          {
+            "label": "Short lines",
+            "page": "short-lines",
+            "icon": "TriangleAlert",
+            "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+            "badge": {
+              "entity": "PickLine",
+              "states": [
+                "SHORT"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Counts",
+        "items": [
+          {
+            "label": "Cycle counts",
+            "page": "cycle-counts",
+            "icon": "ListChecks",
+            "roles": "STOCK_CONTROLLER|MANAGER|ADMIN",
+            "badge": {
+              "entity": "CycleCount",
+              "states": [
+                "COUNTED"
+              ]
+            }
+          },
+          {
+            "label": "Stock movements",
+            "page": "movements",
+            "icon": "ArrowLeftRight",
+            "roles": "STOCK_CONTROLLER|MANAGER|ADMIN"
+          }
+        ]
+      },
+      {
+        "label": "Stock",
+        "items": [
+          {
+            "label": "Stock by location",
+            "page": "stock-levels",
+            "icon": "Warehouse"
+          },
+          {
+            "label": "Items",
+            "page": "items",
+            "icon": "Package"
+          },
+          {
+            "label": "Locations",
+            "page": "locations",
+            "icon": "MapPin"
+          },
+          {
+            "label": "Suppliers",
+            "page": "suppliers",
+            "icon": "Factory",
+            "roles": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Product": {
+        "name": "Item",
+        "plural": "Items",
+        "icon": "Package"
+      },
+      "Location": {
+        "name": "Location",
+        "plural": "Locations",
+        "icon": "MapPin"
+      },
+      "StockLevel": {
+        "name": "Stock level",
+        "plural": "Stock levels",
+        "icon": "Warehouse"
+      },
+      "Delivery": {
+        "name": "Delivery",
+        "plural": "Deliveries",
+        "icon": "Truck"
+      },
+      "PickList": {
+        "name": "Pick list",
+        "plural": "Pick lists",
+        "icon": "ClipboardList"
+      },
+      "PickLine": {
+        "name": "Pick line",
+        "plural": "Pick lines",
+        "icon": "ListOrdered"
+      },
+      "StockMovement": {
+        "name": "Stock movement",
+        "plural": "Stock movements",
+        "icon": "ArrowLeftRight"
+      },
+      "CycleCount": {
+        "name": "Cycle count",
+        "plural": "Cycle counts",
+        "icon": "ListChecks"
+      },
+      "Supplier": {
+        "name": "Supplier",
+        "plural": "Suppliers",
+        "icon": "Factory"
+      }
+    },
+    "states": {
+      "deliveryFlow": {
+        "EXPECTED": {
+          "text": "Expected",
+          "tone": "muted",
+          "icon": "CalendarClock"
+        },
+        "ARRIVED": {
+          "text": "Arrived",
+          "tone": "info",
+          "icon": "Truck"
+        },
+        "BOOKED_IN": {
+          "text": "Booked in",
+          "tone": "warning",
+          "icon": "PackageOpen"
+        },
+        "PUT_AWAY": {
+          "text": "Put away",
+          "tone": "success",
+          "icon": "PackageCheck"
+        }
+      },
+      "pickLineFlow": {
+        "TO_PICK": {
+          "text": "To pick",
+          "tone": "muted",
+          "icon": "Circle"
+        },
+        "PICKED": {
+          "text": "Picked",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "SHORT": {
+          "text": "Short",
+          "tone": "danger",
+          "icon": "TriangleAlert"
+        },
+        "RESOLVED": {
+          "text": "Resolved",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      },
+      "cycleCountFlow": {
+        "PLANNED": {
+          "text": "Planned",
+          "tone": "muted",
+          "icon": "CalendarClock"
+        },
+        "COUNTED": {
+          "text": "Counted",
+          "tone": "warning",
+          "icon": "Hash"
+        },
+        "ADJUSTED": {
+          "text": "Adjusted",
+          "tone": "info",
+          "icon": "SlidersHorizontal"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        }
+      },
+      "pickListFlow": {
+        "TO_PICK": {
+          "text": "To pick",
+          "tone": "muted",
+          "icon": "Circle"
+        },
+        "PICKING": {
+          "text": "Picking",
+          "tone": "info",
+          "icon": "Hand"
+        },
+        "READY_TO_SHIP": {
+          "text": "Ready to ship",
+          "tone": "warning",
+          "icon": "PackageCheck"
+        },
+        "SHIPPED": {
+          "text": "Shipped",
+          "tone": "success",
+          "icon": "Send"
+        }
+      }
+    },
+    "enums": {
+      "Product.unit": {
+        "EACH": {
+          "text": "Each"
+        },
+        "BOX": {
+          "text": "Box"
+        },
+        "PALLET": {
+          "text": "Pallet"
+        }
+      },
+      "Location.zone": {
+        "RECEIVING": {
+          "text": "Receiving"
+        },
+        "RACKING": {
+          "text": "Racking"
+        },
+        "PICK_FACE": {
+          "text": "Pick face"
+        },
+        "DISPATCH": {
+          "text": "Dispatch"
+        }
+      },
+      "PickList.priority": {
+        "NORMAL": {
+          "text": "Normal"
+        },
+        "URGENT": {
+          "text": "Urgent",
+          "icon": "Flame"
+        }
+      },
+      "StockMovement.reason": {
+        "RECEIVED": {
+          "text": "Received"
+        },
+        "PICKED": {
+          "text": "Picked"
+        },
+        "MOVED": {
+          "text": "Moved"
+        },
+        "COUNT_ADJUSTMENT": {
+          "text": "Count adjustment"
+        },
+        "DAMAGED": {
+          "text": "Damaged"
+        }
+      }
+    },
+    "fields": {
+      "Product.onHand": "On hand",
+      "Product.defaultLocation": "Default bin",
+      "Delivery.variancePercent": "Variance %",
+      "Delivery.putawayLocation": "Put away to",
+      "PickLine.location": "Pick from",
+      "StockMovement.movedAt": "When",
+      "StockMovement.movedBy": "By"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "ADMIN": "overview",
+      "RECEIVER": "deliveries",
+      "PICKER": "pick-board",
+      "STOCK_CONTROLLER": "cycle-counts",
+      "MANAGER": "overview"
+    }
+  },
+  "entities": {
+    "Location": {
+      "api": {
+        "list": "RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "detail": "RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "create": "STOCK_CONTROLLER|MANAGER|ADMIN",
+        "update": "STOCK_CONTROLLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "code",
+          "zone",
+          "aisle",
+          "rack",
+          "shelf",
+          "capacity"
+        ],
+        "form": [
+          "code",
+          "zone",
+          "aisle",
+          "rack",
+          "shelf",
+          "capacity"
+        ],
+        "search": [
+          "code",
+          "aisle"
+        ]
+      }
+    },
+    "Supplier": {
+      "api": {
+        "list": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "detail": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "create": "STOCK_CONTROLLER|MANAGER|ADMIN",
+        "update": "STOCK_CONTROLLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "contactEmail",
+          "phone",
+          "leadTimeDays"
+        ],
+        "form": [
+          "name",
+          "contactEmail",
+          "phone",
+          "leadTimeDays"
+        ],
+        "search": [
+          "name",
+          "contactEmail"
+        ]
+      },
+      "detail": {
+        "include": {
+          "deliveries": [
+            "reference",
+            "expectedDate",
+            "expectedQuantity",
+            "state"
+          ]
+        }
+      }
+    },
+    "StockLevel": {
+      "api": {
+        "list": "RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "detail": "RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "product",
+          "location",
+          "quantity"
+        ]
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "detail": "RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "create": "STOCK_CONTROLLER|MANAGER|ADMIN",
+        "update": "STOCK_CONTROLLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "sku",
+          "name",
+          "barcode",
+          "unit",
+          "onHand",
+          "reorderLevel",
+          "unitCost"
+        ],
+        "form": [
+          "sku",
+          "name",
+          "barcode",
+          "unit",
+          "reorderLevel",
+          "unitCost",
+          "defaultLocation"
+        ],
+        "search": [
+          "sku",
+          "name",
+          "barcode"
+        ]
+      },
+      "detail": {
+        "include": {
+          "stockLevels": [
+            "location",
+            "quantity"
+          ]
+        }
+      }
+    },
+    "Delivery": {
+      "api": {
+        "list": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "detail": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "create": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "update": "RECEIVER|STOCK_CONTROLLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "supplier",
+          "expectedDate",
+          "expectedQuantity",
+          "receivedQuantity",
+          "variancePercent",
+          "state"
+        ],
+        "form": [
+          "supplier",
+          "product",
+          "expectedDate",
+          "expectedQuantity",
+          "notes"
+        ],
+        "search": [
+          "reference",
+          "notes"
+        ],
+        "dateField": "expectedDate"
+      }
+    },
+    "PickList": {
+      "api": {
+        "list": "PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "detail": "PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "create": "STOCK_CONTROLLER|MANAGER|ADMIN",
+        "update": "STOCK_CONTROLLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "customer",
+          "requiredBy",
+          "priority",
+          "state"
+        ],
+        "form": [
+          "orderNumber",
+          "customer",
+          "requiredBy",
+          "priority"
+        ],
+        "search": [
+          "orderNumber",
+          "customer"
+        ],
+        "dateField": "requiredBy"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "product",
+            "location",
+            "quantity",
+            "pickedQuantity",
+            "state"
+          ]
+        }
+      }
+    },
+    "PickLine": {
+      "api": {
+        "list": "PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "detail": "PICKER|STOCK_CONTROLLER|MANAGER|ADMIN",
+        "create": "STOCK_CONTROLLER|MANAGER|ADMIN",
+        "update": "PICKER|STOCK_CONTROLLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "pickList",
+          "product",
+          "location",
+          "quantity",
+          "pickedQuantity",
+          "shortNote",
+          "state"
+        ],
+        "form": [
+          "pickList",
+          "product",
+          "location",
+          "quantity"
+        ],
+        "search": [
+          "shortNote"
+        ]
+      }
+    },
+    "StockMovement": {
+      "api": {
+        "list": "STOCK_CONTROLLER|MANAGER|ADMIN",
+        "detail": "STOCK_CONTROLLER|MANAGER|ADMIN",
+        "create": "RECEIVER|PICKER|STOCK_CONTROLLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "movedAt",
+          "product",
+          "location",
+          "change",
+          "reason",
+          "movedBy"
+        ],
+        "form": [
+          "product",
+          "location",
+          "change",
+          "reason",
+          "note"
+        ],
+        "search": [
+          "note"
+        ],
+        "dateField": "movedAt"
+      }
+    },
+    "CycleCount": {
+      "api": {
+        "list": "STOCK_CONTROLLER|MANAGER|ADMIN",
+        "detail": "STOCK_CONTROLLER|MANAGER|ADMIN",
+        "create": "STOCK_CONTROLLER|MANAGER|ADMIN",
+        "update": "STOCK_CONTROLLER|MANAGER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "location",
+          "product",
+          "expectedQuantity",
+          "countedQuantity",
+          "countedOn",
+          "state"
+        ],
+        "form": [
+          "location",
+          "product",
+          "expectedQuantity"
+        ],
+        "dateField": "countedOn"
+      }
+    }
+  }
+}

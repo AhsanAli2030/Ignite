@@ -1,0 +1,71 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PENDING_PAYMENT",
+  "states": ["PENDING_PAYMENT", "PAID", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED"],
+  "final": ["DELIVERED", "CANCELLED", "RETURNED"],
+  "transitions": [
+    {"action": "markPaid", "label": "Mark paid", "from": ["PENDING_PAYMENT"], "to": "PAID", "roles": "STORE_MANAGER|system", "effects": [
+      {"set": {"paidAt": "$now"}},
+      {"each": "$row.items", "as": "line", "do": [
+        {"adjust": "Variant", "id": "$line.variant", "field": "stock", "by": {"neg": "$line.quantity"}, "min": 0, "message": "A size in this order is out of stock"},
+        {"find": "Variant", "id": "$line.variant", "as": "v"},
+        {"if": {"$v.lowStockLevel": {"isNull": false}, "$v.stock": {"lte": "$v.lowStockLevel"}}, "then": [
+          {"notify": {"to": {"roles": ["STORE_MANAGER"]}, "title": "Low stock: size {$v.size} is down to {$v.stock}"}}
+        ]}
+      ]},
+      {"notify": {
+        "to": "$row.customer.user",
+        "title": "Order {number} confirmed",
+        "body": "Thanks! We'll let you know when it ships."
+      }},
+      {"notify": {"to": {"roles": ["STORE_MANAGER"]}, "title": "New order {number} to pack"}}
+    ]},
+    {"action": "pack", "label": "Pack order", "from": ["PAID"], "to": "PACKED", "roles": "STORE_MANAGER"},
+    {
+      "action": "ship",
+      "label": "Ship with tracking",
+      "from": ["PACKED"],
+      "to": "SHIPPED",
+      "roles": "STORE_MANAGER",
+      "input": {"carrier": {"type": "string", "required": true, "max": 80, "label": "Carrier"}, "trackingNumber": {"type": "string", "required": true, "max": 80, "label": "Tracking number"}},
+      "effects": [
+        {"set": {"carrier": "$input.carrier", "trackingNumber": "$input.trackingNumber", "shippedAt": "$now"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order {number} has shipped",
+          "body": "{$input.carrier}: {$input.trackingNumber}"
+        }}
+      ]
+    },
+    {"action": "deliver", "label": "Mark delivered", "from": ["SHIPPED"], "to": "DELIVERED", "roles": "STORE_MANAGER", "effects": [
+      {"set": {"deliveredAt": "$now"}},
+      {"notify": {"to": "$row.customer.user", "title": "Order {number} was delivered"}}
+    ]},
+    {
+      "action": "cancel",
+      "label": "Cancel order",
+      "from": ["PENDING_PAYMENT", "PAID"],
+      "to": "CANCELLED",
+      "roles": "CUSTOMER|STORE_MANAGER",
+      "pre": {"requireNote": "Tell us why you're cancelling"},
+      "effects": [
+        {"set": {"cancelledAt": "$now"}},
+        {"if": {"$row.paidAt": {"isNull": false}}, "then": [{"use": "restock"}]},
+        {"notify": {"to": "$row.customer.user", "title": "Order {number} was cancelled", "body": "{$note}"}}
+      ],
+      "ui": {"confirm": "Cancel this order?", "danger": true}
+    },
+    {"action": "return", "label": "Accept return", "from": ["DELIVERED"], "to": "RETURNED", "roles": "STORE_MANAGER", "pre": {"requireNote": "Why is it being returned?"}, "effects": [
+      {"use": "restock"},
+      {"notify": {"to": "$row.customer.user", "title": "Return accepted for order {number}"}}
+    ]}
+  ],
+  "fragments": {"restock": [
+    {"each": "$row.items", "as": "line", "do": [
+      {"adjust": "Variant", "id": "$line.variant", "field": "stock", "by": "$line.quantity"}
+    ]}
+  ]}
+}

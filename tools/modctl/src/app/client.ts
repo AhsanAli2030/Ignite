@@ -28,8 +28,8 @@ export class Session {
     }
   }
 
-  async req<T = any>(method: string, path: string, body?: unknown): Promise<Res<T>> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+  async req<T = any>(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<Res<T>> {
+    const headers: Record<string, string> = { Accept: 'application/json', ...extraHeaders };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (this.cookies.size) headers.Cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
     const res = await fetch(`${this.base}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -55,6 +55,32 @@ export class Session {
   }
   del<T = any>(path: string) {
     return this.req<T>('DELETE', path);
+  }
+
+  /** A multipart upload (`file` field), as a browser's file input sends it. */
+  async upload<T = any>(path: string, bytes: Uint8Array, filename: string, mime: string): Promise<Res<T>> {
+    const form = new FormData();
+    form.append('file', new Blob([bytes as BlobPart], { type: mime }), filename);
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (this.cookies.size) headers.Cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+    const res = await fetch(`${this.base}${path}`, { method: 'POST', headers, body: form });
+    this.store(res);
+    const text = await res.text();
+    let parsed: unknown = text;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      /* keep text */
+    }
+    return { status: res.status, body: parsed as T };
+  }
+
+  /** A download: the status, the type and the bytes. */
+  async fetchRaw(path: string): Promise<{ status: number; type: string | null; bytes: Uint8Array }> {
+    const headers: Record<string, string> = {};
+    if (this.cookies.size) headers.Cookie = [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+    const res = await fetch(`${this.base}${path.replace(/^\/apis\/v1/, '')}`, { headers });
+    return { status: res.status, type: res.headers.get('content-type'), bytes: new Uint8Array(await res.arrayBuffer()) };
   }
 
   async login(email: string, password: string): Promise<Res> {

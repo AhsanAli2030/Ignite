@@ -1,0 +1,21 @@
+{"kind": "stateMachine", "name": "gymItemFlow", "label": "Gym item", "subject": "GymItem", "initial": "TO_BUY", "states": ["TO_BUY", "BOUGHT", "SKIPPED"], "final": ["BOUGHT", "SKIPPED"], "transitions": [
+  {
+    "action": "markBought",
+    "label": "Mark as bought",
+    "from": ["TO_BUY"],
+    "to": "BOUGHT",
+    "roles": "OWNER|MEMBER",
+    "input": {"actualPrice": {"type": "money", "min": 0, "label": "Actual price"}},
+    "effects": [
+      {"set": {
+        "boughtAt": "$now",
+        "skippedAt": null,
+        "actualPrice": {"coalesce": ["$input.actualPrice", "$row.actualPrice"]}
+      }}
+    ],
+    "ui": {"successToast": "Marked as bought."},
+    "implements": ["R5", "R6", "R7", "R8"]
+  },
+  {"action": "skip", "label": "Skip", "from": ["TO_BUY"], "to": "SKIPPED", "roles": "OWNER", "effects": [{"set": {"skippedAt": "$now"}}], "ui": {"successToast": "Skipped."}, "implements": ["R5", "R7", "R8"]},
+  {"action": "reopen", "label": "Back to list", "from": ["BOUGHT", "SKIPPED"], "to": "TO_BUY", "roles": "OWNER", "effects": [{"set": {"boughtAt": null, "skippedAt": null}}], "ui": {"successToast": "Back on the list."}, "implements": ["R5", "R7", "R8"]}
+]}

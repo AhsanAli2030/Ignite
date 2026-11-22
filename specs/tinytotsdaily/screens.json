@@ -1,0 +1,1283 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "Tiny Tots Daily",
+      "kind": "home",
+      "about": "Warm public front door of the daycare: sunny hero, what a day looks like, how parents get photo updates and safe pickup, and a Sign in button for families and staff",
+      "custom": true
+    },
+    {
+      "id": "about",
+      "surface": "site",
+      "path": "/about",
+      "title": "About us",
+      "kind": "content",
+      "about": "Who runs the daycare, our small-group approach, opening hours and how enrolment works"
+    },
+    {
+      "id": "safe-pickup",
+      "surface": "site",
+      "path": "/safe-pickup",
+      "title": "Safe pickup",
+      "kind": "content",
+      "about": "Explains the QR card check-in, signature at pickup on the tablet and that only authorised adults can collect a child"
+    },
+    {
+      "id": "contact",
+      "surface": "site",
+      "path": "/contact",
+      "title": "Contact",
+      "kind": "content",
+      "about": "Address, phone and email of the daycare and how to ask about a place"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for parents, caregivers and the owner, with one-click demo accounts"
+    },
+    {
+      "id": "owner-dashboard",
+      "surface": "staff",
+      "path": "/staff",
+      "title": "Today at a glance",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Counts of children expected, in, out and absent today, unlisted pickups waiting for approval, absences reported but unconfirmed, today's plan and latest photo updates",
+      "custom": true
+    },
+    {
+      "id": "today-board",
+      "surface": "staff",
+      "path": "/staff/today",
+      "title": "Today's attendance",
+      "roles": "CAREGIVER|OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "The working desk: scan a child's QR card to check in, check out with guardian choice and tablet signature, mark absent with a note; owner approves unlisted pickups with a note",
+      "custom": true
+    },
+    {
+      "id": "children",
+      "surface": "staff",
+      "path": "/staff/children",
+      "title": "Children",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "list",
+      "entity": "Child",
+      "about": "Every enrolled child with photo, age, allergies and QR card code; search by name, filter by enrolled",
+      "lead": "Everyone in our care, with allergies up front",
+      "empty": "No children enrolled yet. Add the first child to print their QR card."
+    },
+    {
+      "id": "child",
+      "surface": "staff",
+      "path": "/staff/children/[id]",
+      "title": "Child",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "record",
+      "entity": "Child",
+      "about": "One child: photo, date of birth, allergies and medical notes, QR card code and guardians",
+      "lead": "Profile, medical notes and who may collect"
+    },
+    {
+      "id": "child-new",
+      "surface": "staff",
+      "path": "/staff/children/new",
+      "title": "Enrol a child",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Child",
+      "about": "Create a child with photo, birth date, QR code, allergies and enrolled flag",
+      "lead": "Add a child and give them a QR card"
+    },
+    {
+      "id": "child-edit",
+      "surface": "staff",
+      "path": "/staff/children/[id]/edit",
+      "title": "Edit child",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Child",
+      "about": "Change a child's details, allergies or enrolment",
+      "lead": "Keep medical notes and enrolment up to date"
+    },
+    {
+      "id": "guardians",
+      "surface": "staff",
+      "path": "/staff/guardians",
+      "title": "Parents and guardians",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "list",
+      "entity": "Guardian",
+      "about": "Contacts with phone, email and whether each is authorised for pickup; search and filter by authorised",
+      "lead": "Who we can call and who may collect",
+      "empty": "No guardians yet. Add a parent so they can be linked to a child."
+    },
+    {
+      "id": "guardian",
+      "surface": "staff",
+      "path": "/staff/guardians/[id]",
+      "title": "Guardian",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "record",
+      "entity": "Guardian",
+      "about": "One guardian: contact details, pickup authorisation and the child they belong to",
+      "lead": "Contact details and pickup permission"
+    },
+    {
+      "id": "guardian-new",
+      "surface": "staff",
+      "path": "/staff/guardians/new",
+      "title": "Add a guardian",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Guardian",
+      "about": "Create a parent or authorised adult, set phone, email, pickup permission and child",
+      "lead": "Add someone who can be called or collect a child"
+    },
+    {
+      "id": "attendance-log",
+      "surface": "staff",
+      "path": "/staff/attendance",
+      "title": "Attendance log",
+      "roles": "OWNER|ADMIN",
+      "kind": "list",
+      "entity": "Attendance",
+      "about": "History of visits with check-in and check-out times, who collected and state; filter by state and date, search by child",
+      "lead": "Every visit, who collected and when",
+      "empty": "No visits recorded yet. They appear as children are checked in."
+    },
+    {
+      "id": "attendance-detail",
+      "surface": "staff",
+      "path": "/staff/attendance/[id]",
+      "title": "Visit",
+      "roles": "OWNER|ADMIN|CAREGIVER",
+      "kind": "record",
+      "entity": "Attendance",
+      "about": "One visit: times, collector, signature image, notes and the state moves available (check in, check out, approve unlisted pickup, mark absent)",
+      "lead": "Times, collector and signature for this visit"
+    },
+    {
+      "id": "post-photo",
+      "surface": "staff",
+      "path": "/staff/photos/new",
+      "title": "Post a photo update",
+      "roles": "CAREGIVER|OWNER|ADMIN",
+      "kind": "form",
+      "entity": "PhotoUpdate",
+      "about": "Pick a child, upload a photo and write a caption; it goes straight to that child's parents",
+      "lead": "Share a moment with a child's parents",
+      "custom": true
+    },
+    {
+      "id": "photo-review",
+      "surface": "staff",
+      "path": "/staff/photos",
+      "title": "All photo updates",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "list",
+      "entity": "PhotoUpdate",
+      "about": "Every photo posted, newest first, with child, caption and state; owner can hide or show again",
+      "lead": "Everything shared with parents, newest first",
+      "empty": "No photos posted yet. Post the first update from the Post a photo page."
+    },
+    {
+      "id": "photo-detail",
+      "surface": "staff",
+      "path": "/staff/photos/[id]",
+      "title": "Photo update",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "record",
+      "entity": "PhotoUpdate",
+      "about": "One photo full size with caption, child, posted time and hide/show actions with reason for owner",
+      "lead": "The photo as parents see it"
+    },
+    {
+      "id": "day-plans",
+      "surface": "staff",
+      "path": "/staff/calendar",
+      "title": "Calendar",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "content",
+      "entity": "DayPlan",
+      "about": "Month calendar of day plans and closures; owner clicks a day to add or edit activities, meals or a closure, caregivers view only",
+      "custom": true
+    },
+    {
+      "id": "day-plan-edit",
+      "surface": "staff",
+      "path": "/staff/calendar/[id]",
+      "title": "Edit",
+      "roles": "OWNER|ADMIN",
+      "kind": "form",
+      "entity": "DayPlan",
+      "about": "Set a day's type, theme or closure reason, activities and times, and meals",
+      "lead": "Plan the activities and meals, or mark a closure"
+    },
+    {
+      "id": "routine-board",
+      "surface": "staff",
+      "path": "/staff/routine",
+      "title": "Daily routine",
+      "roles": "CAREGIVER|OWNER|ADMIN",
+      "kind": "content",
+      "entity": "RoutineCheck",
+      "about": "Per child today: tick nap, lunch and nappy change, with a progress count such as 2 of 3 done and a notes box",
+      "custom": true
+    },
+    {
+      "id": "routine-history",
+      "surface": "staff",
+      "path": "/staff/routine/history",
+      "title": "Routine history",
+      "roles": "CAREGIVER|OWNER|ADMIN",
+      "kind": "list",
+      "entity": "RoutineCheck",
+      "about": "Past routine checklists by child and date showing ticks and notes",
+      "lead": "What each child did on past days",
+      "empty": "No routine checks yet. Tick the first one on the Daily routine page."
+    },
+    {
+      "id": "staff-messages",
+      "surface": "staff",
+      "path": "/staff/messages",
+      "title": "Messages",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "messages",
+      "entity": "Message",
+      "about": "One conversation per child with parents; staff see all and can reply"
+    },
+    {
+      "id": "drawing-pad",
+      "surface": "staff",
+      "path": "/staff/drawings/new",
+      "title": "Draw a picture",
+      "roles": "CAREGIVER|OWNER|ADMIN",
+      "kind": "form",
+      "entity": "Drawing",
+      "about": "Big finger-friendly drawing canvas on the tablet with colours; choose the child, add a title and save for parents",
+      "lead": "Let a child draw, then save it for their parents",
+      "custom": true
+    },
+    {
+      "id": "staff-drawings",
+      "surface": "staff",
+      "path": "/staff/drawings",
+      "title": "Drawings",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "list",
+      "entity": "Drawing",
+      "about": "Gallery of saved drawings with child, title and date",
+      "lead": "Pictures the children have made",
+      "empty": "No drawings saved yet. Open the drawing pad to make one."
+    },
+    {
+      "id": "absence-notices",
+      "surface": "staff",
+      "path": "/staff/absences",
+      "title": "Absence notices",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "list",
+      "entity": "AbsenceNotice",
+      "about": "Absences parents reported ahead, with dates, reason and a button to confirm each",
+      "lead": "Planned absences waiting for confirmation",
+      "empty": "No absences reported. When a parent tells us about one it will appear here."
+    },
+    {
+      "id": "absence-notice",
+      "surface": "staff",
+      "path": "/staff/absences/[id]",
+      "title": "Absence notice",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "record",
+      "entity": "AbsenceNotice",
+      "about": "One reported absence: child, dates, reason, and the confirm action",
+      "lead": "Dates away and whether staff have confirmed"
+    },
+    {
+      "id": "reports",
+      "surface": "staff",
+      "path": "/staff/reports",
+      "title": "Reports",
+      "roles": "OWNER|ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly attendance per child (days attended, absences, hours in care) and a chart of busiest days by week, from attendance records",
+      "custom": true
+    },
+    {
+      "id": "staff-inbox",
+      "surface": "staff",
+      "path": "/staff/notifications",
+      "title": "Notifications",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "inbox",
+      "about": "Alerts for unlisted pickups, absences, new messages and reported absences"
+    },
+    {
+      "id": "staff-settings",
+      "surface": "staff",
+      "path": "/staff/settings",
+      "title": "Settings",
+      "roles": "OWNER|CAREGIVER|ADMIN",
+      "kind": "settings",
+      "about": "Your name, password and notification preferences",
+      "lead": "Your account and how we reach you"
+    },
+    {
+      "id": "parent-home",
+      "surface": "family",
+      "path": "/family/overview",
+      "title": "My family",
+      "roles": "PARENT",
+      "kind": "dashboard",
+      "about": "For each of the parent's children: today's status (expected, in, out, absent), latest photo, today's plan and unread messages",
+      "custom": true
+    },
+    {
+      "id": "photo-feed",
+      "surface": "family",
+      "path": "/family",
+      "title": "Photo updates",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "PhotoUpdate",
+      "about": "Feed of their children's published photos that loads more as they scroll; tapping a photo opens it full screen",
+      "lead": "Moments from your child's day",
+      "empty": "No photos yet. When a caregiver shares one it will show up here.",
+      "custom": true
+    },
+    {
+      "id": "family-calendar",
+      "surface": "family",
+      "path": "/family/calendar",
+      "title": "Calendar",
+      "roles": "PARENT",
+      "kind": "content",
+      "entity": "DayPlan",
+      "about": "Read-only month calendar of activities, meals and closures",
+      "custom": true
+    },
+    {
+      "id": "family-attendance",
+      "surface": "family",
+      "path": "/family/visits",
+      "title": "Visits and pickup",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "Attendance",
+      "about": "Their children's visits with check-in and check-out times, who collected and status",
+      "lead": "When your child arrived and who collected them",
+      "empty": "No visits yet."
+    },
+    {
+      "id": "family-children",
+      "surface": "family",
+      "path": "/family/children",
+      "title": "My children",
+      "kind": "list",
+      "entity": "Child",
+      "about": "Their children with photo, allergies and QR card, and the guardians on file",
+      "lead": "Your children and what we have on file",
+      "empty": "No children are linked to your account yet. Ask the daycare to link them."
+    },
+    {
+      "id": "family-messages",
+      "surface": "family",
+      "path": "/family/messages",
+      "title": "Messages",
+      "roles": "PARENT",
+      "kind": "messages",
+      "entity": "Message",
+      "about": "One conversation per own child with the staff"
+    },
+    {
+      "id": "family-drawings",
+      "surface": "family",
+      "path": "/family/drawings",
+      "title": "Drawings",
+      "kind": "list",
+      "entity": "Drawing",
+      "about": "Gallery of their children's saved drawings",
+      "lead": "Pictures your child has made",
+      "empty": "No drawings yet."
+    },
+    {
+      "id": "report-absence",
+      "surface": "family",
+      "path": "/family/absence/new",
+      "title": "Tell us about an absence",
+      "roles": "PARENT",
+      "kind": "form",
+      "entity": "AbsenceNotice",
+      "about": "Pick a child, first and last day away and a reason; send it to staff",
+      "lead": "Let us know ahead when your child will be away",
+      "custom": true
+    },
+    {
+      "id": "my-absences",
+      "surface": "family",
+      "path": "/family/absence",
+      "title": "My absence notices",
+      "roles": "PARENT",
+      "kind": "list",
+      "entity": "AbsenceNotice",
+      "about": "Absences the parent reported and whether staff have confirmed each",
+      "lead": "What you've told us and whether it's confirmed",
+      "empty": "No absences reported. Tell us when your child will be away."
+    },
+    {
+      "id": "family-inbox",
+      "surface": "family",
+      "path": "/family/notifications",
+      "title": "Notifications",
+      "roles": "PARENT",
+      "kind": "inbox",
+      "about": "Check-in and check-out alerts, new photos, drawings and messages"
+    },
+    {
+      "id": "family-settings",
+      "surface": "family",
+      "path": "/family/settings",
+      "title": "Settings",
+      "kind": "settings",
+      "about": "Your name, password and notification preferences",
+      "lead": "Your account and how we reach you"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "staff": {
+      "layout": "console",
+      "access": "OWNER|CAREGIVER|ADMIN",
+      "basePath": "/staff",
+      "home": "today-board",
+      "menu": "staff"
+    },
+    "family": {
+      "layout": "account",
+      "access": "PARENT",
+      "basePath": "/family",
+      "home": "photo-feed",
+      "menu": "family"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "About us",
+        "page": "about"
+      },
+      {
+        "label": "Safe pickup",
+        "page": "safe-pickup"
+      },
+      {
+        "label": "Contact",
+        "page": "contact"
+      }
+    ],
+    "notifications": {
+      "roles": "PARENT|OWNER|CAREGIVER|ADMIN",
+      "page": "family-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "login",
+          "icon": "Smile"
+        }
+      ],
+      "byRole": {
+        "PARENT": [
+          {
+            "label": "Photo updates",
+            "page": "photo-feed",
+            "icon": "Camera"
+          },
+          {
+            "label": "Messages",
+            "page": "family-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Tell us about an absence",
+            "page": "report-absence",
+            "icon": "CalendarOff"
+          },
+          {
+            "label": "Settings",
+            "page": "family-settings",
+            "icon": "Settings"
+          }
+        ],
+        "CAREGIVER": [
+          {
+            "label": "Today's board",
+            "page": "today-board",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "Daily routine",
+            "page": "routine-board",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Post a photo",
+            "page": "post-photo",
+            "icon": "ImagePlus"
+          },
+          {
+            "label": "Settings",
+            "page": "staff-settings",
+            "icon": "Settings"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Today at a glance",
+            "page": "owner-dashboard",
+            "icon": "Sun"
+          },
+          {
+            "label": "Today's board",
+            "page": "today-board",
+            "icon": "ScanLine"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "Settings",
+            "page": "staff-settings",
+            "icon": "Settings"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Today at a glance",
+            "page": "owner-dashboard",
+            "icon": "Sun"
+          },
+          {
+            "label": "Children",
+            "page": "children",
+            "icon": "Baby"
+          },
+          {
+            "label": "Settings",
+            "page": "staff-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Tiny Tots Daily",
+    "about": "A small, friendly daycare where every child is seen, safe and sharing their day with you.",
+    "columns": [
+      {
+        "title": "Daycare",
+        "links": [
+          {
+            "label": "About us",
+            "page": "about"
+          },
+          {
+            "label": "Safe pickup",
+            "page": "safe-pickup"
+          },
+          {
+            "label": "Contact",
+            "page": "contact"
+          }
+        ]
+      },
+      {
+        "title": "Families and staff",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "ShieldCheck",
+        "title": "Safe pickup",
+        "text": "Only authorised adults collect, with a signature"
+      },
+      {
+        "icon": "Camera",
+        "title": "Photo updates",
+        "text": "See your child's day as it happens"
+      }
+    ]
+  },
+  "menus": {
+    "staff": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Today at a glance",
+            "page": "owner-dashboard",
+            "icon": "Sun",
+            "roles": "OWNER|ADMIN"
+          },
+          {
+            "label": "Attendance board",
+            "page": "today-board",
+            "icon": "ScanLine",
+            "badge": {
+              "entity": "Attendance",
+              "states": [
+                "EXPECTED"
+              ]
+            }
+          },
+          {
+            "label": "Daily routine",
+            "page": "routine-board",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Calendar",
+            "page": "day-plans",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Sharing",
+        "items": [
+          {
+            "label": "All photos",
+            "page": "photo-review",
+            "icon": "Images"
+          },
+          {
+            "label": "Draw a picture",
+            "page": "drawing-pad",
+            "icon": "Brush"
+          },
+          {
+            "label": "Messages",
+            "page": "staff-messages",
+            "icon": "MessagesSquare",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Families",
+        "items": [
+          {
+            "label": "Children",
+            "page": "children",
+            "icon": "Baby"
+          },
+          {
+            "label": "Parents and guardians",
+            "page": "guardians",
+            "icon": "Users",
+            "roles": "OWNER|ADMIN"
+          },
+          {
+            "label": "Absence notices",
+            "page": "absence-notices",
+            "icon": "CalendarOff",
+            "badge": {
+              "entity": "AbsenceNotice",
+              "states": [
+                "REPORTED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Attendance log",
+            "page": "attendance-log",
+            "icon": "ClipboardList",
+            "roles": "OWNER|ADMIN"
+          },
+          {
+            "label": "Reports",
+            "page": "reports",
+            "icon": "ChartColumn",
+            "roles": "OWNER|ADMIN"
+          }
+        ]
+      }
+    ],
+    "family": [
+      {
+        "label": "My family",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "parent-home",
+            "icon": "House"
+          },
+          {
+            "label": "Photo updates",
+            "page": "photo-feed",
+            "icon": "Camera"
+          },
+          {
+            "label": "Drawings",
+            "page": "family-drawings",
+            "icon": "Palette"
+          },
+          {
+            "label": "Messages",
+            "page": "family-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Notifications",
+            "page": "family-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Daycare",
+        "items": [
+          {
+            "label": "Calendar",
+            "page": "family-calendar",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Visits and pickup",
+            "page": "family-attendance",
+            "icon": "DoorOpen"
+          },
+          {
+            "label": "My children",
+            "page": "family-children",
+            "icon": "Baby"
+          },
+          {
+            "label": "Tell us about an absence",
+            "page": "report-absence",
+            "icon": "CalendarOff"
+          },
+          {
+            "label": "My absence notices",
+            "page": "my-absences",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Settings",
+            "page": "family-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Child": {
+        "name": "Child",
+        "plural": "Children",
+        "icon": "Baby"
+      },
+      "Guardian": {
+        "name": "Guardian",
+        "plural": "Parents and guardians",
+        "icon": "Users"
+      },
+      "ChildGuardian": {
+        "name": "Guardian link",
+        "plural": "Guardian links",
+        "icon": "Link"
+      },
+      "Attendance": {
+        "name": "Visit",
+        "plural": "Attendance",
+        "icon": "ClipboardList"
+      },
+      "PhotoUpdate": {
+        "name": "Photo update",
+        "plural": "Photo updates",
+        "icon": "Camera"
+      },
+      "DayPlan": {
+        "name": "Day plan",
+        "plural": "Day plans",
+        "icon": "CalendarDays"
+      },
+      "RoutineCheck": {
+        "name": "Routine check",
+        "plural": "Daily routine",
+        "icon": "ListChecks"
+      },
+      "Message": {
+        "name": "Message",
+        "plural": "Messages",
+        "icon": "MessagesSquare"
+      },
+      "Drawing": {
+        "name": "Drawing",
+        "plural": "Drawings",
+        "icon": "Palette"
+      },
+      "AbsenceNotice": {
+        "name": "Absence notice",
+        "plural": "Absence notices",
+        "icon": "CalendarOff"
+      }
+    },
+    "states": {
+      "attendanceFlow": {
+        "EXPECTED": {
+          "text": "Expected",
+          "tone": "info",
+          "customerText": "On the way",
+          "icon": "Clock"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "success",
+          "customerText": "Here with us",
+          "icon": "DoorOpen"
+        },
+        "CHECKED_OUT": {
+          "text": "Checked out",
+          "tone": "neutral",
+          "customerText": "Picked up",
+          "icon": "LogOut"
+        },
+        "ABSENT": {
+          "text": "Absent",
+          "tone": "warning",
+          "customerText": "Away today",
+          "icon": "CalendarOff"
+        }
+      },
+      "photoUpdateFlow": {
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "Eye"
+        },
+        "HIDDEN": {
+          "text": "Hidden",
+          "tone": "danger",
+          "icon": "EyeOff"
+        }
+      },
+      "absenceNoticeFlow": {
+        "REPORTED": {
+          "text": "Reported by parent",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed by staff",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        }
+      }
+    },
+    "enums": {
+      "DayPlan.kind": {
+        "ACTIVITIES": {
+          "text": "Activities",
+          "icon": "Puzzle"
+        },
+        "CLOSURE": {
+          "text": "Closed",
+          "icon": "Ban"
+        }
+      },
+      "Message.senderRole": {
+        "PARENT": {
+          "text": "Parent"
+        },
+        "CAREGIVER": {
+          "text": "Caregiver"
+        },
+        "OWNER": {
+          "text": "Owner"
+        }
+      }
+    },
+    "fields": {
+      "Child.qrCode": "QR card code",
+      "Child.allergies": "Allergies and medical notes",
+      "Guardian.authorisedPickup": "Authorised for pickup",
+      "Attendance.approvalNote": "Unlisted pickup approval note",
+      "PhotoUpdate.hiddenNote": "Reason hidden",
+      "DayPlan.theme": "Theme or closure reason"
+    },
+    "formats": {
+      "Child.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "circle"
+        }
+      },
+      "PhotoUpdate.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "Drawing.picture": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "Attendance.signature": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "Child.fullName": {
+        "avatar": true
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "landing": {
+      "OWNER": "owner-dashboard",
+      "ADMIN": "owner-dashboard",
+      "CAREGIVER": "today-board",
+      "PARENT": "photo-feed",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Guardian": {
+      "api": {
+        "list": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "detail": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "phone",
+          "email",
+          "authorisedPickup",
+          "child"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "email",
+          "authorisedPickup",
+          "child",
+          "user"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "filters": {
+          "authorised": {
+            "field": "authorisedPickup",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "Child": {
+      "api": {
+        "list": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "detail": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "dateOfBirth",
+          "allergies",
+          "qrCode",
+          "active"
+        ],
+        "form": [
+          "fullName",
+          "dateOfBirth",
+          "photo",
+          "qrCode",
+          "allergies",
+          "active"
+        ],
+        "search": [
+          "fullName",
+          "qrCode"
+        ],
+        "filters": {
+          "enrolled": {
+            "field": "active",
+            "op": "eq"
+          }
+        }
+      }
+    },
+    "ChildGuardian": {
+      "api": {
+        "list": "OWNER|CAREGIVER|ADMIN",
+        "detail": "OWNER|CAREGIVER|ADMIN",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "child",
+          "guardian",
+          "relationship"
+        ],
+        "form": [
+          "child",
+          "guardian",
+          "relationship"
+        ]
+      }
+    },
+    "Attendance": {
+      "api": {
+        "list": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "detail": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "create": "OWNER|CAREGIVER|ADMIN",
+        "update": "OWNER|CAREGIVER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "child",
+          "date",
+          "checkedInAt",
+          "checkedOutAt",
+          "pickedUpBy"
+        ],
+        "form": [
+          "child",
+          "date",
+          "pickedUpBy",
+          "signature",
+          "approvalNote",
+          "absenceNote"
+        ],
+        "search": [
+          "absenceNote"
+        ],
+        "dateField": "date",
+        "filters": {
+          "fromDate": {
+            "field": "date",
+            "op": "gte"
+          },
+          "toDate": {
+            "field": "date",
+            "op": "lte"
+          }
+        }
+      }
+    },
+    "PhotoUpdate": {
+      "api": {
+        "list": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "detail": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "create": "OWNER|CAREGIVER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "child",
+          "caption",
+          "postedAt"
+        ],
+        "form": [
+          "child",
+          "photo",
+          "caption"
+        ],
+        "search": [
+          "caption"
+        ],
+        "dateField": "postedAt"
+      }
+    },
+    "DayPlan": {
+      "api": {
+        "list": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "detail": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "create": "OWNER|ADMIN",
+        "update": "OWNER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "date",
+          "kind",
+          "theme"
+        ],
+        "form": [
+          "date",
+          "kind",
+          "theme",
+          "activities",
+          "meals"
+        ],
+        "search": [
+          "theme"
+        ],
+        "dateField": "date",
+        "filters": {
+          "planKind": {
+            "field": "kind",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "RoutineCheck": {
+      "api": {
+        "list": "OWNER|CAREGIVER|ADMIN",
+        "detail": "OWNER|CAREGIVER|ADMIN",
+        "create": "OWNER|CAREGIVER|ADMIN",
+        "update": "OWNER|CAREGIVER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "child",
+          "date",
+          "napDone",
+          "lunchDone",
+          "nappyDone"
+        ],
+        "form": [
+          "child",
+          "date",
+          "napDone",
+          "lunchDone",
+          "nappyDone",
+          "notes"
+        ],
+        "search": [
+          "notes"
+        ],
+        "dateField": "date"
+      }
+    },
+    "Message": {
+      "api": {
+        "list": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "detail": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "create": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "child",
+          "senderName",
+          "senderRole",
+          "body",
+          "sentAt"
+        ],
+        "form": [
+          "child",
+          "senderName",
+          "senderRole",
+          "body"
+        ],
+        "search": [
+          "body",
+          "senderName"
+        ],
+        "dateField": "sentAt"
+      }
+    },
+    "Drawing": {
+      "api": {
+        "list": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "detail": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "create": "OWNER|CAREGIVER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "picture",
+          "child",
+          "title",
+          "drawnAt"
+        ],
+        "form": [
+          "child",
+          "picture",
+          "title"
+        ],
+        "search": [
+          "title"
+        ],
+        "dateField": "drawnAt"
+      }
+    },
+    "AbsenceNotice": {
+      "api": {
+        "list": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "detail": "OWNER|CAREGIVER|ADMIN|PARENT",
+        "create": "PARENT|OWNER|ADMIN",
+        "update": "OWNER|CAREGIVER|ADMIN",
+        "delete": "OWNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "child",
+          "fromDate",
+          "toDate",
+          "reason"
+        ],
+        "form": [
+          "child",
+          "fromDate",
+          "toDate",
+          "reason"
+        ],
+        "search": [
+          "reason"
+        ],
+        "dateField": "fromDate"
+      }
+    }
+  }
+}

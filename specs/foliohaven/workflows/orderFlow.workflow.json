@@ -1,0 +1,128 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "PACKED", "SHIPPED", "READY_FOR_COLLECTION", "DELIVERED", "COLLECTED", "CANCELLED"],
+  "final": ["DELIVERED", "COLLECTED", "CANCELLED"],
+  "transitions": [
+    {"action": "pack", "label": "Pack order", "from": "PLACED", "to": "PACKED", "roles": "BOOKSELLER|OWNER", "effects": [{"set": {"packedAt": "$now"}}], "implements": ["R8"]},
+    {"action": "ship", "label": "Mark shipped", "from": "PACKED", "to": "SHIPPED", "roles": "BOOKSELLER|OWNER", "pre": {"where": [{"test": {"$row.fulfilment": "POST"}, "message": "Only orders to be posted can be shipped."}]}, "effects": [{"set": {"shippedAt": "$now"}}], "implements": [
+      "R6",
+      "R8"
+    ]},
+    {
+      "action": "readyForCollection",
+      "label": "Ready for collection",
+      "from": "PACKED",
+      "to": "READY_FOR_COLLECTION",
+      "roles": "BOOKSELLER|OWNER",
+      "pre": {"where": [
+        {"test": {"$row.fulfilment": "COLLECT_IN_SHOP"}, "message": "Only collect-in-shop orders can be ready for collection."}
+      ]},
+      "effects": [
+        {"set": {"readyAt": "$now"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Order {orderNumber} is ready to collect",
+          "body": "We hold it for 14 days.",
+          "kind": "orders"
+        }}
+      ],
+      "implements": ["R7", "R8"]
+    },
+    {"action": "deliver", "label": "Mark delivered", "from": "SHIPPED", "to": "DELIVERED", "roles": "BOOKSELLER|OWNER", "effects": [{"set": {"deliveredAt": "$now"}}], "implements": ["R8"]},
+    {"action": "collect", "label": "Mark collected", "from": "READY_FOR_COLLECTION", "to": "COLLECTED", "roles": "BOOKSELLER|OWNER", "effects": [{"set": {"collectedAt": "$now"}}], "implements": ["R8"]},
+    {"action": "cancel", "label": "Cancel order", "from": ["PLACED", "PACKED"], "to": "CANCELLED", "roles": "BOOKSELLER|OWNER|CUSTOMER", "pre": {"requireNote": "Why are you cancelling?"}, "effects": [{"set": {"cancelReason": "$note"}}, {"use": "releaseOrder"}], "ui": {"confirm": "Cancel this order?", "danger": true}, "implements": ["R9", "R10"]},
+    {
+      "action": "expireCollection",
+      "label": "Cancel uncollected order",
+      "from": "READY_FOR_COLLECTION",
+      "to": "CANCELLED",
+      "roles": "BOOKSELLER|OWNER",
+      "pre": {"requireNote": "Note", "where": [
+        {"test": {"$now": {"gte": {"shift": ["$row.readyAt", "P14D"]}}}, "message": "The order has not waited 14 days yet."}
+      ]},
+      "effects": [{"set": {"cancelReason": "$note"}}, {"use": "releaseOrder"}],
+      "ui": {"danger": true},
+      "implements": ["R14"]
+    },
+    {"action": "autoExpire", "label": "Expire uncollected order", "from": "READY_FOR_COLLECTION", "to": "CANCELLED", "roles": "system", "effects": [{"set": {"cancelReason": "Not collected within 14 days"}}, {"use": "releaseOrder"}], "timeout": {"after": "P14D", "since": "readyAt"}, "implements": [
+      "R14"
+    ]}
+  ],
+  "procedures": [
+    {
+      "name": "placeOrder",
+      "label": "Place order",
+      "roles": "CUSTOMER",
+      "input": {"fulfilment": {"type": "enumOf", "of": "Order.fulfilment", "required": true, "label": "Delivery or collection"}, "deliveryAddress": {"type": "text", "max": 1000, "label": "Delivery address"}, "book1": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "qty1": {"type": "int", "required": true, "min": 1, "max": 100, "label": "Copies"}, "book2": {"type": "ref", "entity": "Book", "label": "Second book"}, "qty2": {"type": "int", "min": 1, "max": 100, "label": "Copies"}, "book3": {"type": "ref", "entity": "Book", "label": "Third book"}, "qty3": {
+        "type": "int",
+        "min": 1,
+        "max": 100,
+        "label": "Copies"
+      }},
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$input.fulfilment": "COLLECT_IN_SHOP"}, {"$input.deliveryAddress": {"isNull": false}}]},
+          "message": "A delivery address is needed for posted orders."
+        }
+      ]},
+      "steps": [
+        {
+          "create": "Order",
+          "data": {"customer": "$actor.customer.id", "fulfilment": "$input.fulfilment", "deliveryAddress": "$input.deliveryAddress", "total": 0, "refundedTotal": 0, "placedAt": "$now"},
+          "as": "o"
+        },
+        {"use": "addLine", "with": {"book": "$input.book1", "qty": "$input.qty1"}},
+        {"if": {"$input.book2": {"isNull": false}}, "then": [
+          {"assert": {"$input.qty2": {"isNull": false}}, "message": "Give the copies for the second book.", "status": 400},
+          {"use": "addLine", "with": {"book": "$input.book2", "qty": "$input.qty2"}}
+        ]},
+        {"if": {"$input.book3": {"isNull": false}}, "then": [
+          {"assert": {"$input.qty3": {"isNull": false}}, "message": "Give the copies for the third book.", "status": 400},
+          {"use": "addLine", "with": {"book": "$input.book3", "qty": "$input.qty3"}}
+        ]},
+        {"notify": {"to": {"roles": ["BOOKSELLER"]}, "title": "New order {$o.orderNumber}", "kind": "orders"}}
+      ],
+      "returns": {"id": "$o.id", "message": {"fmt": "Order {$o.orderNumber} placed."}},
+      "implements": ["R1", "R2", "R3", "R4", "R5", "R26", "R28"]
+    }
+  ],
+  "fragments": {
+    "releaseOrder": [
+      {"each": "$row.lines", "as": "line", "do": [
+        {"if": {"$line.state": "ACTIVE"}, "then": [
+          {"adjust": "Book", "id": "$line.book", "field": "stock", "by": "$line.quantity", "min": 0, "message": "Stock could not be restored"}
+        ]}
+      ]},
+      {"set": {"refundedTotal": "$row.total", "cancelledAt": "$now"}},
+      {"notify": {
+        "to": "$row.customer.user",
+        "title": "Order {orderNumber} cancelled and refunded",
+        "body": "{money:total}",
+        "kind": "orders"
+      }}
+    ],
+    "addLine": {"params": {"book": {"doc": "book id"}, "qty": {"doc": "quantity"}}, "steps": [
+      {"find": "Book", "id": "{@book}", "as": "b"},
+      {"assert": {"$b.stock": {"gt": 0}}, "message": "A book is out of stock.", "status": 409},
+      {"adjust": "Book", "id": "{@book}", "field": "stock", "by": {"neg": "{@qty}"}, "min": 0, "message": "Not enough copies in stock.", "as": "s"},
+      {"create": "OrderLine", "as": "ln", "data": {
+        "order": "$o.id",
+        "book": "{@book}",
+        "quantity": "{@qty}",
+        "unitPrice": "$b.price"
+      }},
+      {"set": {"total": {"add": ["$o.total", {"mul": ["{@qty}", "$b.price"]}]}}, "on": "$o"},
+      {"if": {"$s.after": {"lte": 2}}, "then": [
+        {"notify": {
+          "to": {"roles": ["BOOKSELLER"]},
+          "title": "Low stock: {$b.title} ({$s.after} left)",
+          "kind": "stock"
+        }}
+      ]}
+    ]}
+  }
+}

@@ -1,0 +1,13 @@
+// Reactions on records (a feed's likes, an emoji under a post or a comment): one row per person, record and emoji.
+model AppReaction {
+  id          String   @id @default(cuid())
+  entity      String   @db.VarChar(64)
+  recordId    String
+  userId      String
+  emoji       String   @db.VarChar(32)
+  workspaceId String?
+  createdAt   DateTime @default(now())
+
+  @@unique([entity, recordId, userId, emoji])
+  @@index([entity, recordId])
+}

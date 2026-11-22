@@ -1,0 +1,49 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "addTicketType",
+    "label": "Add ticket type",
+    "roles": "ORGANISER",
+    "input": {"event": {"type": "ref", "entity": "Event", "required": true, "label": "Event"}, "name": {"type": "enumOf", "of": "TicketType.name", "required": true, "label": "Type"}, "price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "quantity": {
+      "type": "int",
+      "required": true,
+      "min": 1,
+      "max": 400,
+      "label": "Quantity available"
+    }},
+    "pre": {"notExists": [
+      {"entity": "TicketType", "where": {"event": "$input.event", "name": "$input.name"}, "message": "That event already has this ticket type."}
+    ]},
+    "steps": [
+      {
+        "create": "TicketType",
+        "data": {"event": "$input.event", "name": "$input.name", "price": "$input.price", "quantity": "$input.quantity", "sold": 0, "soldOut": false},
+        "as": "t"
+      }
+    ],
+    "returns": {"id": "$t.id", "message": "Ticket type added."}
+  },
+  {
+    "name": "updateTicketType",
+    "label": "Change price or quantity",
+    "subject": "TicketType",
+    "roles": "ORGANISER",
+    "input": {"price": {"type": "money", "required": true, "min": 0, "label": "Price"}, "quantity": {
+      "type": "int",
+      "required": true,
+      "min": 1,
+      "max": 400,
+      "label": "Quantity available"
+    }},
+    "pre": {"where": [
+      {"test": {"$input.quantity": {"gte": "$row.sold"}}, "message": "Quantity can't drop below what is already sold."}
+    ]},
+    "steps": [
+      {"set": {
+        "price": "$input.price",
+        "quantity": "$input.quantity",
+        "soldOut": {"if": {"$input.quantity": {"lte": "$row.sold"}}, "then": true, "else": false}
+      }}
+    ],
+    "ui": {"successToast": "Ticket type updated."}
+  }
+]}

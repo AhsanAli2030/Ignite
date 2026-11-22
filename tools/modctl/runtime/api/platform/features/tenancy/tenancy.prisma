@@ -1,0 +1,70 @@
+// A1, A11: workspaces. Who belongs to which, in what role; and the roles a workspace's owners define themselves.
+// No foreign keys to User or to the workspace entity: `auth.prisma` and the app's own models stay as they are.
+
+model AppMember {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  userId       String
+  /// a workspace role (OWNER, MEMBER …): what this person may do here
+  role         String   @db.VarChar(32)
+  /// A11: a role the workspace defined (its built-in `role`, less some abilities)
+  customRoleId String?
+  invitedById  String?
+  createdAt    DateTime @default(now())
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+/// A11: a role a workspace's owners made: a built-in role, less the abilities they took away.
+model AppWorkspaceRole {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String   @db.VarChar(64)
+  /// the built-in workspace role it starts from
+  base        String   @db.VarChar(32)
+  /// abilities taken away: "Task:delete", "Invoice:list" …
+  deny        Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, name])
+}
+
+/// P23: a workspace's paid plan: its card (a token the payment gateway keeps), when it next renews, and how it stands.
+model AppSubscription {
+  id            String    @id @default(cuid())
+  workspaceId   String    @unique
+  plan          String    @db.VarChar(32)
+  priceCents    Int
+  /// active | past_due | canceled (stays until the period ends) | ended
+  status        String    @db.VarChar(16)
+  cardToken     String    @db.VarChar(191)
+  cardBrand     String    @db.VarChar(32)
+  cardLast4     String    @db.VarChar(4)
+  periodStart   DateTime
+  nextChargeAt  DateTime
+  failedAt      DateTime?
+  failures      Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, nextChargeAt])
+}
+
+/// P23: each charge a subscription made (paid or failed): a workspace's billing history.
+model AppSubscriptionCharge {
+  id          String   @id @default(cuid())
+  workspaceId String
+  plan        String   @db.VarChar(32)
+  amountCents Int
+  /// paid | failed
+  status      String   @db.VarChar(16)
+  reference   String?  @db.VarChar(191)
+  message     String?  @db.VarChar(255)
+  periodStart DateTime
+  periodEnd   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
+}

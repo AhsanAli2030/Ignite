@@ -91,7 +91,8 @@ export class AssetsService {
 
   /* ---------- uploads ---------- */
 
-  add(o: AssetOwner, file: Upload | undefined, meta: { kind?: unknown; label?: unknown; alt?: unknown }): AssetView {
+  /** `first`: the image goes ahead of the others (the first logo is the one a website uses). */
+  add(o: AssetOwner, file: Upload | undefined, meta: { kind?: unknown; label?: unknown; alt?: unknown }, { first = false } = {}): AssetView {
     const list = this.list(o);
     const checked = checkUpload(file, list.length, o.kind);
     if (isAssetRefusal(checked)) return refuse(checked);
@@ -106,7 +107,7 @@ export class AssetsService {
     };
     mkdirSync(this.layout(o).files, { recursive: true });
     writeFileSync(this.fileOf(o, asset), file!.buffer);
-    this.save(o, [...list, asset]);
+    this.save(o, first ? [asset, ...list] : [...list, asset]);
     return this.view(o, asset);
   }
 
@@ -139,6 +140,15 @@ export class AssetsService {
     rmSync(this.fileOf(o, a), { force: true });
     this.save(o, list.filter((x) => x.key !== key));
     return { ok: true as const };
+  }
+
+  /** Takes images out by key with no check of where they are shown: what an Explore brought in, replaced by what the next one brings. */
+  drop(o: AssetOwner, keys: string[]) {
+    if (!keys.length) return;
+    const gone = new Set(keys);
+    const list = this.list(o);
+    for (const a of list) if (gone.has(a.key)) rmSync(this.fileOf(o, a), { force: true });
+    this.save(o, list.filter((a) => !gone.has(a.key)));
   }
 
   /** Why a website's image can't go (its sentence), or null: a plan section's media, or the look's logo. */

@@ -1,0 +1,146 @@
+{
+  "v": 1,
+  "id": "drawing-sheet-c16c",
+  "status": "proven",
+  "origin": "40c89ed6a13b",
+  "createdAt": "2026-11-15",
+  "card": {
+    "summary": "A ruled, framed page with a title block, numbered callouts, hairline-divided zones and real tables, with an asymmetric 12-column layout that swaps sides.",
+    "suits": "Makers, workshops, product businesses and technical or craft organisations with a main product, a parts or specification story and repeatable details to list.",
+    "avoid": "Organisations that rely on large emotive imagery, people-led stories, playful or card-heavy browsing, or that have no specifications or itemised details to show.",
+    "mood": "Precise, calm, exact, technical and quietly confident",
+    "surface": "mixed",
+    "density": "moderate",
+    "aliases": [
+      "manufacturer",
+      "workshop",
+      "maker",
+      "studio",
+      "engineering firm",
+      "product company",
+      "hardware company",
+      "repair service",
+      "design practice",
+      "craft business",
+      "electronics company",
+      "fabricator"
+    ],
+    "experience": [
+      "cinematic",
+      "depth",
+      "webgl"
+    ]
+  },
+  "fingerprint": {
+    "align": "asymmetric",
+    "build": "framed-page",
+    "lists": "tables",
+    "pictures": "small-inset",
+    "opening": "split",
+    "ending": "inset-panel",
+    "header": "utility-strip",
+    "footer": "colophon",
+    "labels": "sentence-case"
+  },
+  "family": {
+    "name": "Drawing Sheet",
+    "idea": "Every page is one sheet of technical drawing: a ruled border, a title block in the corner, a parts list with real columns, and the main subject as the principal view, set off-centre the way a draughtsman places it.",
+    "photos": "support",
+    "paper": false,
+    "structure": [
+      "The sheet: the page body sits inside a visible border, `mx-2 md:mx-4 border border-rule`, header and footer inside the same frame; heavy pieces (film, depth, 3D) break out to full width only as their own sections, and the frame resumes after them.",
+      "Asymmetric views: sections use `grid md:grid-cols-12 gap-8`; the main view takes `md:col-span-7` or `md:col-span-8` and the notes `md:col-span-4` offset with `md:col-start-9`; the side swaps each calm section. Nothing centred except the colophon.",
+      "Zones are divided by `border-t border-rule` hairlines, never by colour bands; section pad `py-16 md:py-24` inside `Container width=\"wide\"`.",
+      "Parts lists are real `<table className=\"w-full text-left tabular-nums\">` with columns No., Part, Detail, Note; wrapped in `overflow-x-auto` so 390 px never overflows.",
+      "Every heavy section gets a calm table or notes section after it; never two heavy sections in a row.",
+      "Signature pieces: the title block (a small bordered grid of name, part, scale 1:1, revision in sentence case) and numbered callout circles `size-7 rounded-full border text-sm tabular-nums` linking parts to rows."
+    ],
+    "headings": "h1 `text-display font-heading font-semibold tracking-tight max-w-[14ch]`; h2 `text-title font-semibold max-w-[20ch]`, preceded by its sheet number in plain `text-muted` sentence case like \\\"Sheet 2, the main view\\\". Figures always `tabular-nums`. Small text `text-sm text-muted`.",
+    "lists": "Specifications, parts, prices and intervals are tables with `border-b border-rule` rows, `py-3`, numbers right-aligned with tabular figures; a callout number in the first column. No cards, no icon grids.",
+    "pictures": "Photographs of the product and its details are small and exact: `Photo aspect=\\\"4/5\\\"` or `\\\"1/1\\\"` at `md:col-span-4`, `rounded-site` minimal, with a figure caption \\\"Fig. 3, the detail\\\" under it. Large imagery is left to the film, depth and 3D pieces.",
+    "tones": [
+      "canvas",
+      "surface",
+      "ink",
+      "accent"
+    ],
+    "toneRule": "The sheet is canvas; the title block and tables sit on surface; ink is reserved for the heavy cinema/3D sections; accent only for callout numbers, the one main button and the dimension lines.",
+    "scales": [
+      "editorial",
+      "display"
+    ],
+    "radius": [
+      0,
+      4
+    ],
+    "buttons": [
+      "square"
+    ],
+    "buttonRule": "One solid accent `LinkButton` \\\"Order now\\\" per page; others are `variant=\\\"outline\\\"`; text links `underline underline-offset-4 decoration-rule hover:decoration-accent`. No arrows.",
+    "moves": [
+      "reveal",
+      "stagger",
+      "count-up",
+      "sticky-steps",
+      "image-reveal"
+    ],
+    "fonts": [
+      [
+        "space-grotesk",
+        "inter"
+      ],
+      [
+        "archivo",
+        "work-sans"
+      ]
+    ],
+    "colours": [
+      "The canvas is the quiet field the sheet is drawn on, the surface holds title blocks and tables, ink is kept for the heavy full-width sections, and the accent marks only callout numbers, the one main action and the dimension lines."
+    ],
+    "heroes": [
+      "Split inside the frame: left `md:col-span-5` the h1, one lede and the order button over a small title block; right `md:col-span-7` the product (hero or film) as the main view with two or three numbered callouts; at 390 px words first."
+    ],
+    "innerOpenings": [
+      "Sheet heading: \\\"Sheet 1\\\" in muted, the h1 at `text-display` in `md:col-span-8`, a lede offset in `md:col-start-9 md:col-span-4`, then a hairline."
+    ],
+    "closings": [
+      "An inset title block: `border border-rule bg-surface grid md:grid-cols-[2fr_1fr]` in `md:col-span-8 md:col-start-5`, heading and one line left, price and order button right."
+    ],
+    "headers": [
+      "A utility strip inside the frame: `border-b border-rule h-10 text-sm` with opening hours and \\\"a short fact about the maker\\\" style fact from the brief; below it a `h-16` row with Logo left, links and the outline CTA right; MobileMenu on phones."
+    ],
+    "footers": [
+      "Colophon centred at the sheet's foot: Logo, the note, contact in one `text-sm text-muted` line, credits, and \\\"a closing sign-off line\\\"."
+    ],
+    "rhythms": [
+      "Heavy view, then a parts table, then an asymmetric notes section with a small figure, swapping sides; hairlines between every zone."
+    ],
+    "pageShape": "Home leads with the product: split opening; parts breakdown of the product; a bill-of-materials table; a secondary item with a small figure; film scene; intervals table; closing title block. Headings short, numbers concrete. No eyebrows beyond sheet numbers.",
+    "example": "A notes section: `grid md:grid-cols-12 gap-8`, the parts table in `md:col-span-7` with callout numbers in accent and tabular figures, arriving by Stagger; at `md:col-start-9 md:col-span-4` a small `Photo aspect=\\\"4/5\\\"` of the detail with \\\"Fig. 2\\\" caption. At 390 px the table scrolls in its own box under the heading."
+  },
+  "look": {
+    "language": "The site has one recurring drawn mark, `IdeaMark`, set at the head of every page and repeated wherever a section wants a device with no words. Section headings: a muted sentence-case sheet line (\"Sheet 2, the main view\") in `text-sm text-muted`, then the h2 `text-title font-semibold tracking-tight max-w-[20ch]`; the h1 is `text-display font-semibold tracking-tight max-w-[14ch]`. Small text is `text-sm text-muted` in sentence case, never uppercase; figures, prices, hours and dimensions are always `tabular-nums`, right-aligned in tables, large ones counted up with CountUp in `font-semibold`. Repeated things are tables, never cards: `border-b border-rule py-3` rows with a PartCallout in the first column and a DimensionLine where a measurement matters (\"a width\", \"a duration\"); pictures sit small at `md:col-span-4` with a \"Fig. n\" caption; each sheet carries one TitleBlock on `bg-surface`. Links are `underline underline-offset-4 decoration-rule hover:decoration-accent`; one solid accent \"Order now\" LinkButton per page, others `variant=\"outline\"`, square, no arrows; callouts fill with `bg-accent text-accent-ink` on hover. Zones are divided by `border-t border-rule` hairlines with `py-16 md:py-24` inside `Container width=\"wide\"`, on canvas, tables and title blocks on surface; the heavy film, exploded-drawing and live-product sections break out of the frame onto the dark ink stage (accent as the light: hotspots, glow, warm studio rig on a soft shadow), and each is followed by a calm parts table or notes section so the page breathes out after it, swapping sides of the 12-column grid. Quietly, the site speaks in a muted sheet line and a single hairline table; at its strongest, in one heavy section where the drawing becomes the thing itself, the product coming apart under its numbered leaders with the heading short and heavy in front. A page's one memorable moment may break any rule here, a giant IdeaMark, a heading across the frame, so long as it still reads as a drawing."
+  },
+  "chrome": {
+    "header": "Inside the sheet's frame (`mx-2 md:mx-4 border-x border-t border-rule`): a `h-10 border-b border-rule text-sm text-muted` utility strip with a small IdeaMark, the opening hours \"Opening hours\" left and \"A short fact about the maker\" right (the right fact hidden on phones). Below it a `h-16` row: wordmark Logo left, ActiveLink nav in `text-sm` with underline-on-hover, and the nav CTA as an outline square LinkButton right; MobileMenu below `md`. ScrollHeader hides on scroll down and returns on scroll up with `bg-canvas/90 backdrop-blur-md` and a bottom hairline; over a dark opening it takes the section's tone while clear, the strip staying quiet.",
+    "footer": "A centred colophon at the foot of the same frame, closed by `border border-rule` and a top hairline: a IdeaMark at 32 px, the wordmark Logo, the footer note, then one `text-sm text-muted tabular-nums` line of the email, phone and address with links underlined on hover, and the social link. The footer columns sit above in a quiet `text-sm` row of links on desktop that stack on a phone; below, every line of `credits` from `@/site/credits` in small muted text, and \"a closing sign-off line\" last."
+  },
+  "pieces": [
+    {
+      "file": "idea-mark.tsx",
+      "role": "idea"
+    },
+    {
+      "file": "dimension-line.tsx",
+      "role": "device"
+    },
+    {
+      "file": "part-callout.tsx",
+      "role": "device"
+    },
+    {
+      "file": "title-block.tsx",
+      "role": "device"
+    }
+  ]
+}

@@ -1,0 +1,1331 @@
+{
+  "pages": [
+    {
+      "id": "home",
+      "surface": "site",
+      "path": "/",
+      "title": "CityBites",
+      "kind": "home",
+      "about": "Landing page: appetising hero with big food photos, cuisine shortcuts, a row of top-rated live restaurants, how ordering works and a call for restaurants and couriers to join"
+    },
+    {
+      "id": "restaurants",
+      "surface": "site",
+      "path": "/restaurants",
+      "title": "Restaurants near you",
+      "kind": "list",
+      "entity": "Restaurant",
+      "about": "Live restaurants as photo cards with cuisine, address and average rating; filter by cuisine, search by name; open one to see its menu",
+      "lead": "Every live kitchen in the city, with big food photos",
+      "empty": "No restaurants are live yet. Check back soon."
+    },
+    {
+      "id": "restaurant-menu",
+      "surface": "site",
+      "path": "/restaurants/[slug]",
+      "title": "Restaurant menu",
+      "kind": "record",
+      "entity": "Restaurant",
+      "about": "One live restaurant: cover photo, cuisine, rating, and its available dishes grouped by category with photos and prices; add to cart (one restaurant per cart, with a prompt to empty the cart when switching); signed-out visitors are asked to sign in",
+      "custom": true
+    },
+    {
+      "id": "how-it-works",
+      "surface": "site",
+      "path": "/how-it-works",
+      "title": "How CityBites works",
+      "kind": "content",
+      "about": "Plain explanation for customers, restaurants and couriers: order online by card, 10 EUR minimum, flat 2.50 EUR delivery fee, no commission, cancel until the restaurant accepts"
+    },
+    {
+      "id": "login",
+      "surface": "site",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in with one-click demo accounts for admin, restaurant, courier and customer, beside a food photo"
+    },
+    {
+      "id": "join",
+      "surface": "site",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Customer sign-up with name, email, phone and password"
+    },
+    {
+      "id": "customer-dashboard",
+      "surface": "account",
+      "path": "/account",
+      "title": "Your CityBites",
+      "roles": "CUSTOMER",
+      "kind": "dashboard",
+      "about": "Customer overview: the order on its way with status, orders to rate, spend and count of orders, and quick links to favourite live restaurants"
+    },
+    {
+      "id": "cart",
+      "surface": "account",
+      "path": "/account/cart",
+      "title": "Your cart",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Cart",
+      "about": "The cart's dishes with quantity steppers and remove, subtotal, delivery fee of 2.50 EUR and total; warns under the 10 EUR minimum; button to checkout or empty the cart",
+      "lead": "Dishes from one restaurant, ready to check out",
+      "empty": "Your cart is empty. Pick a restaurant and add a dish.",
+      "custom": true
+    },
+    {
+      "id": "checkout",
+      "surface": "account",
+      "path": "/account/checkout",
+      "title": "Checkout",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Step-by-step checkout: order summary, delivery address and phone (both required), card payment, total with flat 2.50 EUR fee; places the order via Place order and goes to tracking",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Own orders newest first with restaurant, total, status; open one to track or rate it",
+      "lead": "Everything you have ordered, current and past",
+      "empty": "You have not ordered yet. Browse restaurants to place your first order."
+    },
+    {
+      "id": "track-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "Order status tracker, the lines ordered and totals; while out for delivery a live map of the courier's last known position; cancel button while still Placed; rate button once delivered",
+      "custom": true
+    },
+    {
+      "id": "rate-order",
+      "surface": "account",
+      "path": "/account/orders/[id]/rate",
+      "title": "Rate your order",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Five-star picker and optional comment for a delivered order, sent with Rate your order",
+      "lead": "Tell us how it went, once per order"
+    },
+    {
+      "id": "customer-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Alerts for the customer: order cancelled because the restaurant did not accept in 10 minutes, and delivered orders waiting for a rating"
+    },
+    {
+      "id": "customer-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Profile",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "Edit name and phone; email shown read-only",
+      "lead": "Your name and phone for deliveries"
+    },
+    {
+      "id": "kitchen-dashboard",
+      "surface": "kitchen",
+      "path": "/kitchen",
+      "title": "Kitchen overview",
+      "roles": "RESTAURANT",
+      "kind": "dashboard",
+      "about": "Restaurant performance: own orders, sales, average rating, orders waiting to be accepted, and orders per day chart"
+    },
+    {
+      "id": "incoming-orders",
+      "surface": "kitchen",
+      "path": "/kitchen/orders",
+      "title": "Incoming orders",
+      "roles": "RESTAURANT",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Live board of own orders in columns by status (Placed, Accepted, Preparing, Ready for pickup): accept or reject with a note, start preparing, mark ready; shows time left before auto-cancel at 10 minutes",
+      "lead": "Your live board of orders",
+      "empty": "No orders yet. They appear here the moment a customer places one.",
+      "custom": true
+    },
+    {
+      "id": "kitchen-order",
+      "surface": "kitchen",
+      "path": "/kitchen/orders/[id]",
+      "title": "Order",
+      "roles": "RESTAURANT",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One own order: lines and quantities, customer phone, delivery address, times, status history and the move buttons",
+      "lead": "What to prepare and where it goes"
+    },
+    {
+      "id": "kitchen-lines",
+      "surface": "kitchen",
+      "path": "/kitchen/dishes-ordered",
+      "title": "Dishes ordered",
+      "roles": "RESTAURANT",
+      "kind": "list",
+      "entity": "OrderItem",
+      "about": "Order lines of own orders: dish, quantity, unit price, line total, filter by order; shows which dishes sell most",
+      "lead": "Every dish line across your orders",
+      "empty": "No dishes ordered yet."
+    },
+    {
+      "id": "my-menu",
+      "surface": "kitchen",
+      "path": "/kitchen/menu",
+      "title": "My menu",
+      "roles": "RESTAURANT",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "Own dishes with photo, price, category and an availability switch; search and filter by category",
+      "lead": "The dishes customers can order from you",
+      "empty": "Your menu is empty. Add your first dish with a photo and price."
+    },
+    {
+      "id": "menu-item-new",
+      "surface": "kitchen",
+      "path": "/kitchen/menu/new",
+      "title": "Add a dish",
+      "roles": "RESTAURANT",
+      "kind": "form",
+      "entity": "MenuItem",
+      "about": "Create a dish for your restaurant: name, description, category, price, photo, available",
+      "lead": "A photo, price and category are required"
+    },
+    {
+      "id": "menu-item-edit",
+      "surface": "kitchen",
+      "path": "/kitchen/menu/[id]",
+      "title": "Edit",
+      "roles": "RESTAURANT",
+      "kind": "form",
+      "entity": "MenuItem",
+      "about": "Edit an own dish: details, price, photo, availability",
+      "lead": "Change a dish or hide it"
+    },
+    {
+      "id": "my-restaurant",
+      "surface": "kitchen",
+      "path": "/kitchen/restaurant",
+      "title": "My restaurant",
+      "roles": "RESTAURANT",
+      "kind": "record",
+      "entity": "Restaurant",
+      "about": "Own restaurant profile with approval status and any reason given by admin; edit name, cuisine, description, address, phone and cover photo",
+      "lead": "How customers see you and your approval status"
+    },
+    {
+      "id": "kitchen-inbox",
+      "surface": "kitchen",
+      "path": "/kitchen/notifications",
+      "title": "Notifications",
+      "roles": "RESTAURANT",
+      "kind": "inbox",
+      "about": "Alerts when a customer places an order and when the admin decides on the restaurant"
+    },
+    {
+      "id": "courier-dashboard",
+      "surface": "courier",
+      "path": "/courier",
+      "title": "Your shift",
+      "roles": "COURIER",
+      "kind": "dashboard",
+      "about": "Courier overview: on-shift status, the current delivery, deliveries completed and ready orders available to take"
+    },
+    {
+      "id": "available-deliveries",
+      "surface": "courier",
+      "path": "/courier/ready",
+      "title": "Ready for pickup",
+      "roles": "COURIER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Ready orders with restaurant address, drop-off address and wait time; 'Take this delivery' only when on shift with no other active delivery; once taken by someone else it disappears",
+      "lead": "Orders waiting for a courier, first to tap gets it",
+      "empty": "Nothing is waiting right now. New ready orders show up here.",
+      "custom": true
+    },
+    {
+      "id": "my-delivery",
+      "surface": "courier",
+      "path": "/courier/delivery",
+      "title": "Current delivery",
+      "roles": "COURIER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "The active delivery: pickup restaurant and phone, delivery address, customer phone, items; sends the courier's location while out; buttons Delivered or Delivery failed with required reason",
+      "custom": true
+    },
+    {
+      "id": "delivery-history",
+      "surface": "courier",
+      "path": "/courier/history",
+      "title": "My deliveries",
+      "roles": "COURIER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Own past deliveries with restaurant, address, status and times",
+      "lead": "Deliveries you have taken",
+      "empty": "No deliveries yet. Take one from the ready list."
+    },
+    {
+      "id": "courier-profile",
+      "surface": "courier",
+      "path": "/courier/profile",
+      "title": "My courier profile",
+      "roles": "COURIER",
+      "kind": "settings",
+      "entity": "Courier",
+      "about": "Edit name, phone, vehicle and go on or off shift; shows deliveries done",
+      "lead": "Vehicle, phone and shift status"
+    },
+    {
+      "id": "courier-inbox",
+      "surface": "courier",
+      "path": "/courier/notifications",
+      "title": "Notifications",
+      "roles": "COURIER",
+      "kind": "inbox",
+      "about": "Alerts for the courier about deliveries"
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Dashboard",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "What needs the admin: restaurants awaiting approval, ready orders untaken for 20 minutes, failed deliveries to decide on, plus orders today, delivery fees earned and orders per day chart"
+    },
+    {
+      "id": "admin-restaurants",
+      "surface": "admin",
+      "path": "/admin/restaurants",
+      "title": "Restaurants",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Restaurant",
+      "about": "All restaurants with status, cuisine, rating; filter by status; approve, reject, suspend or reinstate",
+      "lead": "Every restaurant and whether it is live",
+      "empty": "No restaurants have applied yet."
+    },
+    {
+      "id": "admin-restaurant",
+      "surface": "admin",
+      "path": "/admin/restaurants/[id]",
+      "title": "Restaurant",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Restaurant",
+      "about": "One restaurant's details, owner, menu summary and approval history with approve, reject, suspend, reinstate (note where required)",
+      "lead": "Review and decide"
+    },
+    {
+      "id": "admin-orders",
+      "surface": "admin",
+      "path": "/admin/orders",
+      "title": "All orders",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "All orders with reference, restaurant, courier, status, total and time; filter by status; search by reference",
+      "lead": "Every order on the platform",
+      "empty": "No orders have been placed yet."
+    },
+    {
+      "id": "admin-order",
+      "surface": "admin",
+      "path": "/admin/orders/[id]",
+      "title": "Order",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order with lines, customer, restaurant, courier, times and reasons; cancel while placed, refund to card or close without refund when delivery failed",
+      "lead": "The full story of one order"
+    },
+    {
+      "id": "admin-failed",
+      "surface": "admin",
+      "path": "/admin/failed-deliveries",
+      "title": "Failed deliveries",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Orders in Delivery failed with the courier's reason; refund to card or close without refund, each with a note",
+      "lead": "Deliveries a courier could not complete",
+      "empty": "No failed deliveries. Nothing to decide."
+    },
+    {
+      "id": "admin-couriers",
+      "surface": "admin",
+      "path": "/admin/couriers",
+      "title": "Couriers",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "Courier",
+      "about": "All couriers with vehicle, on-shift, last known position and time, deliveries done",
+      "lead": "Who is on shift and where",
+      "empty": "No couriers have joined yet."
+    },
+    {
+      "id": "admin-courier",
+      "surface": "admin",
+      "path": "/admin/couriers/[id]",
+      "title": "Courier",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Courier",
+      "about": "Courier details, current order, last known position and updated time",
+      "lead": "One courier at a glance"
+    },
+    {
+      "id": "admin-menu-items",
+      "surface": "admin",
+      "path": "/admin/menu-items",
+      "title": "All dishes",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "MenuItem",
+      "about": "All menu items with restaurant, category, price and availability; filter by restaurant",
+      "lead": "Every dish across restaurants",
+      "empty": "No dishes have been added."
+    },
+    {
+      "id": "admin-order-lines",
+      "surface": "admin",
+      "path": "/admin/order-lines",
+      "title": "Order lines",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "OrderItem",
+      "about": "All order lines with order, dish, quantity, unit price and line total",
+      "lead": "Every dish sold, line by line",
+      "empty": "No order lines yet."
+    },
+    {
+      "id": "admin-reports",
+      "surface": "admin",
+      "path": "/admin/reports",
+      "title": "Weekly summary",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Weekly platform summary: orders placed, delivery fees earned, cancellations, failed deliveries, top restaurants by orders and by average rating"
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Alerts",
+      "roles": "ADMIN",
+      "kind": "inbox",
+      "about": "Alerts: new restaurant awaiting approval, ready order untaken after 20 minutes, delivery marked failed"
+    }
+  ],
+  "surfaces": {
+    "site": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "home"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "customer-dashboard",
+      "menu": "account"
+    },
+    "kitchen": {
+      "layout": "console",
+      "access": "RESTAURANT",
+      "basePath": "/kitchen",
+      "home": "incoming-orders",
+      "menu": "kitchen"
+    },
+    "courier": {
+      "layout": "console",
+      "access": "COURIER",
+      "basePath": "/courier",
+      "home": "available-deliveries",
+      "menu": "courier"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-dashboard",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "Restaurants",
+        "page": "restaurants"
+      },
+      {
+        "label": "How it works",
+        "page": "how-it-works"
+      }
+    ],
+    "search": {
+      "page": "restaurants",
+      "param": "q",
+      "placeholder": "Search restaurants"
+    },
+    "cart": {
+      "page": "cart"
+    },
+    "notifications": {
+      "roles": "CUSTOMER",
+      "page": "customer-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Order now",
+          "page": "login",
+          "icon": "UtensilsCrossed"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Your table",
+            "page": "customer-dashboard",
+            "icon": "HandPlatter"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Your cart",
+            "page": "cart",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "Delivery details",
+            "page": "customer-profile",
+            "icon": "MapPin"
+          }
+        ],
+        "RESTAURANT": [
+          {
+            "label": "Kitchen board",
+            "page": "incoming-orders",
+            "icon": "ChefHat"
+          },
+          {
+            "label": "My menu",
+            "page": "my-menu",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "My restaurant",
+            "page": "my-restaurant",
+            "icon": "Store"
+          }
+        ],
+        "COURIER": [
+          {
+            "label": "Ready to take",
+            "page": "available-deliveries",
+            "icon": "Bike"
+          },
+          {
+            "label": "Current delivery",
+            "page": "my-delivery",
+            "icon": "Navigation"
+          },
+          {
+            "label": "My shift",
+            "page": "courier-profile",
+            "icon": "Timer"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Control room",
+            "page": "admin-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Restaurants",
+            "page": "admin-restaurants",
+            "icon": "Store"
+          },
+          {
+            "label": "All orders",
+            "page": "admin-orders",
+            "icon": "ClipboardList"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© CityBites",
+    "about": "Local food, delivered by local couriers, for a flat 2.50 EUR.",
+    "columns": [
+      {
+        "title": "CityBites",
+        "links": [
+          {
+            "label": "Restaurants",
+            "page": "restaurants"
+          },
+          {
+            "label": "How it works",
+            "page": "how-it-works"
+          }
+        ]
+      },
+      {
+        "title": "Account",
+        "links": [
+          {
+            "label": "Sign in",
+            "page": "login"
+          },
+          {
+            "label": "Create account",
+            "page": "join"
+          }
+        ]
+      }
+    ],
+    "trust": [
+      {
+        "icon": "Bike",
+        "title": "Flat 2.50 EUR delivery",
+        "text": "No commission, no surprises"
+      },
+      {
+        "icon": "CreditCard",
+        "title": "Pay by card",
+        "text": "Refunds go back to the same card"
+      }
+    ]
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Ordering",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "customer-dashboard",
+            "icon": "HandPlatter"
+          },
+          {
+            "label": "Your cart",
+            "page": "cart",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Receipt"
+          },
+          {
+            "label": "Notifications",
+            "page": "customer-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Delivery details",
+            "page": "customer-profile",
+            "icon": "MapPin"
+          }
+        ]
+      }
+    ],
+    "kitchen": [
+      {
+        "label": "Service",
+        "items": [
+          {
+            "label": "Overview",
+            "page": "kitchen-dashboard",
+            "icon": "TrendingUp"
+          },
+          {
+            "label": "Incoming orders",
+            "page": "incoming-orders",
+            "icon": "ChefHat",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "Dishes ordered",
+            "page": "kitchen-lines",
+            "icon": "Soup"
+          }
+        ]
+      },
+      {
+        "label": "Menu",
+        "items": [
+          {
+            "label": "My menu",
+            "page": "my-menu",
+            "icon": "BookOpen"
+          },
+          {
+            "label": "Add a dish",
+            "page": "menu-item-new",
+            "icon": "CirclePlus"
+          },
+          {
+            "label": "My restaurant",
+            "page": "my-restaurant",
+            "icon": "Store"
+          },
+          {
+            "label": "Notifications",
+            "page": "kitchen-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "courier": [
+      {
+        "label": "Deliveries",
+        "items": [
+          {
+            "label": "Your shift",
+            "page": "courier-dashboard",
+            "icon": "Timer"
+          },
+          {
+            "label": "Ready for pickup",
+            "page": "available-deliveries",
+            "icon": "Bike",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "READY_FOR_PICKUP"
+              ]
+            }
+          },
+          {
+            "label": "Current delivery",
+            "page": "my-delivery",
+            "icon": "Navigation"
+          },
+          {
+            "label": "My deliveries",
+            "page": "delivery-history",
+            "icon": "PackageCheck"
+          }
+        ]
+      },
+      {
+        "label": "Me",
+        "items": [
+          {
+            "label": "Profile",
+            "page": "courier-profile",
+            "icon": "CircleUser"
+          },
+          {
+            "label": "Notifications",
+            "page": "courier-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Dashboard",
+            "page": "admin-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Alerts",
+            "page": "admin-inbox",
+            "icon": "Siren",
+            "badge": "unread"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "admin-reports",
+            "icon": "TrendingUp"
+          }
+        ]
+      },
+      {
+        "label": "Marketplace",
+        "items": [
+          {
+            "label": "Restaurants",
+            "page": "admin-restaurants",
+            "icon": "Store",
+            "badge": {
+              "entity": "Restaurant",
+              "states": [
+                "PENDING_APPROVAL"
+              ]
+            }
+          },
+          {
+            "label": "All dishes",
+            "page": "admin-menu-items",
+            "icon": "UtensilsCrossed"
+          },
+          {
+            "label": "Couriers",
+            "page": "admin-couriers",
+            "icon": "Bike"
+          }
+        ]
+      },
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "All orders",
+            "page": "admin-orders",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Failed deliveries",
+            "page": "admin-failed",
+            "icon": "TriangleAlert",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "DELIVERY_FAILED"
+              ]
+            }
+          },
+          {
+            "label": "Order lines",
+            "page": "admin-order-lines",
+            "icon": "Receipt"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Restaurant": {
+        "name": "Restaurant",
+        "plural": "Restaurants",
+        "icon": "Store"
+      },
+      "MenuItem": {
+        "name": "Dish",
+        "plural": "Dishes",
+        "icon": "UtensilsCrossed"
+      },
+      "Courier": {
+        "name": "Courier",
+        "plural": "Couriers",
+        "icon": "Bike"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Receipt"
+      },
+      "OrderItem": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "Soup"
+      },
+      "Cart": {
+        "name": "Cart",
+        "plural": "Carts",
+        "icon": "ShoppingBasket"
+      },
+      "CartItem": {
+        "name": "Cart line",
+        "plural": "Cart lines",
+        "icon": "ShoppingBasket"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "CircleUser"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Waiting for the restaurant",
+          "icon": "Hourglass"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "info",
+          "customerText": "Restaurant accepted",
+          "icon": "CircleCheck"
+        },
+        "PREPARING": {
+          "text": "Preparing",
+          "tone": "warning",
+          "customerText": "Being cooked",
+          "icon": "ChefHat"
+        },
+        "READY_FOR_PICKUP": {
+          "text": "Ready for pickup",
+          "tone": "warning",
+          "customerText": "Waiting for a courier",
+          "icon": "PackageCheck"
+        },
+        "OUT_FOR_DELIVERY": {
+          "text": "Out for delivery",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Bike"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "CircleCheck"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "danger",
+          "customerText": "Restaurant could not take it",
+          "icon": "CircleX"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        },
+        "DELIVERY_FAILED": {
+          "text": "Delivery failed",
+          "tone": "danger",
+          "customerText": "Delivery problem",
+          "icon": "TriangleAlert"
+        },
+        "REFUNDED": {
+          "text": "Refunded",
+          "tone": "neutral",
+          "customerText": "Refunded to your card",
+          "icon": "Undo2"
+        },
+        "FAILED_CLOSED": {
+          "text": "Closed without refund",
+          "tone": "muted",
+          "customerText": "Closed",
+          "icon": "Archive"
+        }
+      },
+      "restaurantFlow": {
+        "PENDING_APPROVAL": {
+          "text": "Pending approval",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "LIVE": {
+          "text": "Live",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "SUSPENDED": {
+          "text": "Suspended",
+          "tone": "danger",
+          "icon": "CirclePause"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "muted",
+          "icon": "CircleX"
+        }
+      }
+    },
+    "enums": {
+      "Restaurant.cuisine": {
+        "ITALIAN": {
+          "text": "Italian",
+          "icon": "Pizza"
+        },
+        "BURGERS": {
+          "text": "Burgers",
+          "icon": "Beef"
+        },
+        "ASIAN": {
+          "text": "Asian",
+          "icon": "Soup"
+        },
+        "INDIAN": {
+          "text": "Indian",
+          "icon": "Flame"
+        },
+        "VEGETARIAN": {
+          "text": "Vegetarian",
+          "icon": "Salad"
+        },
+        "OTHER": {
+          "text": "Other",
+          "icon": "Utensils"
+        }
+      },
+      "Courier.vehicle": {
+        "BIKE": {
+          "text": "Bike",
+          "icon": "Bike"
+        },
+        "SCOOTER": {
+          "text": "Scooter",
+          "icon": "Bike"
+        },
+        "CAR": {
+          "text": "Car",
+          "icon": "Car"
+        },
+        "ON_FOOT": {
+          "text": "On foot",
+          "icon": "Footprints"
+        }
+      },
+      "MenuItem.category": {
+        "STARTER": {
+          "text": "Starter"
+        },
+        "MAIN": {
+          "text": "Main"
+        },
+        "DESSERT": {
+          "text": "Dessert"
+        },
+        "DRINK": {
+          "text": "Drink"
+        },
+        "SIDE": {
+          "text": "Side"
+        }
+      },
+      "Order.paymentStatus": {
+        "PAID": {
+          "text": "Paid by card",
+          "icon": "CreditCard"
+        },
+        "REFUNDED": {
+          "text": "Refunded to card",
+          "icon": "Undo2"
+        }
+      }
+    },
+    "fields": {
+      "Order.deliveryFee": "Delivery fee",
+      "Order.customerPhone": "Customer phone",
+      "Restaurant.averageRating": "Average rating",
+      "MenuItem.available": "Available to order"
+    },
+    "formats": {
+      "Restaurant.photo": {
+        "image": {
+          "size": "md",
+          "shape": "square"
+        }
+      },
+      "MenuItem.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      },
+      "Restaurant.averageRating": {
+        "rating": {
+          "scale": 1
+        }
+      },
+      "Order.rating": {
+        "rating": {
+          "scale": 5
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "login",
+    "registerPage": "join",
+    "landing": {
+      "ADMIN": "admin-dashboard",
+      "RESTAURANT": "incoming-orders",
+      "COURIER": "available-deliveries",
+      "CUSTOMER": "restaurants",
+      "*": "home"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "ADMIN",
+        "detail": "ADMIN|CUSTOMER",
+        "update": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "phone"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      }
+    },
+    "Courier": {
+      "api": {
+        "list": "ADMIN|COURIER",
+        "detail": "ADMIN|COURIER|CUSTOMER",
+        "create": "ADMIN",
+        "update": "ADMIN|COURIER",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "vehicle",
+          "phone",
+          "onShift",
+          "locationUpdatedAt",
+          "deliveriesDone"
+        ],
+        "form": [
+          "user",
+          "email",
+          "name",
+          "phone",
+          "vehicle",
+          "onShift"
+        ],
+        "search": [
+          "name",
+          "phone"
+        ]
+      }
+    },
+    "Restaurant": {
+      "api": {
+        "list": "ADMIN|RESTAURANT|CUSTOMER|COURIER",
+        "detail": "ADMIN|RESTAURANT|CUSTOMER|COURIER",
+        "create": "ADMIN|RESTAURANT",
+        "update": "ADMIN|RESTAURANT",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "cuisine",
+          "address",
+          "averageRating",
+          "state"
+        ],
+        "form": [
+          "owner",
+          "slug",
+          "name",
+          "cuisine",
+          "description",
+          "address",
+          "phone",
+          "photo"
+        ],
+        "search": [
+          "name",
+          "address"
+        ],
+        "public": [
+          "slug",
+          "name",
+          "cuisine",
+          "description",
+          "address",
+          "photo",
+          "averageRating"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "state": [
+          "LIVE"
+        ]
+      }
+    },
+    "MenuItem": {
+      "api": {
+        "list": "ADMIN|RESTAURANT|CUSTOMER",
+        "detail": "ADMIN|RESTAURANT|CUSTOMER",
+        "create": "RESTAURANT|ADMIN",
+        "update": "RESTAURANT|ADMIN",
+        "delete": "RESTAURANT|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "restaurant",
+          "category",
+          "price",
+          "available"
+        ],
+        "form": [
+          "name",
+          "description",
+          "category",
+          "price",
+          "photo",
+          "available"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "restaurant",
+          "name",
+          "description",
+          "category",
+          "price",
+          "photo",
+          "available"
+        ]
+      },
+      "publicWhere": {
+        "available": [
+          true
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "ADMIN|RESTAURANT|COURIER|CUSTOMER",
+        "detail": "ADMIN|RESTAURANT|COURIER|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "restaurant",
+          "deliveryAddress",
+          "total",
+          "placedAt",
+          "state"
+        ],
+        "form": [
+          "ratingComment"
+        ],
+        "search": [
+          "reference",
+          "deliveryAddress"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "menuItem",
+            "quantity",
+            "unitPrice",
+            "lineTotal"
+          ]
+        }
+      }
+    },
+    "Cart": {
+      "api": {
+        "list": "CUSTOMER",
+        "detail": "CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "restaurant"
+        ],
+        "form": []
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "menuItem",
+            "quantity"
+          ]
+        }
+      }
+    },
+    "OrderItem": {
+      "api": {
+        "list": "ADMIN|RESTAURANT|CUSTOMER",
+        "detail": "ADMIN|RESTAURANT|CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "menuItem",
+          "quantity",
+          "unitPrice",
+          "lineTotal"
+        ],
+        "search": []
+      }
+    },
+    "CartItem": {
+      "api": {
+        "list": "CUSTOMER",
+        "detail": "CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "CUSTOMER",
+        "delete": "CUSTOMER"
+      },
+      "ui": {
+        "list": [
+          "menuItem",
+          "quantity"
+        ],
+        "form": [
+          "cart",
+          "menuItem",
+          "quantity"
+        ]
+      }
+    }
+  }
+}

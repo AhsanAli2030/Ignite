@@ -1,0 +1,324 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {
+    "id": "C1",
+    "title": "Sara books an SUV for a week and gets 10% off",
+    "rules": ["R7", "R8", "R21", "R28"],
+    "actors": {"c": {"register": true}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+{n}00d", "endDate": "now+{n}07d"},
+        "save": "b"
+      },
+      {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "RESERVED"},
+        {"path": "$row.totalPrice", "equals": 76230},
+        {"path": "$row.reference", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C22", "title": "Return mileage lower than pickup is refused", "rules": ["R3"], "actors": {"c": {"register": "customerSignup"}, "tom": {"role": "COUNTER_STAFF"}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=YN72 HTF", "startDate": "now+{n}0d", "endDate": "now+{n}1d"},
+      "save": "b"
+    },
+    {"as": "tom", "do": "bookingFlow.pickUp", "on": "$b", "with": {"pickupMileage": 42000, "pickupFuel": "FULL"}},
+    {"as": "tom", "do": "bookingFlow.returnCar", "on": "$b", "with": {"returnMileage": 41900, "returnFuel": "FULL", "actualReturnDate": "now+{n}1d"}, "expect": "refused"},
+    {"read": "Booking", "on": "$b", "as": "tom", "save": "row", "check": [{"path": "$row.state", "equals": "PICKED_UP"}]}
+  ]},
+  {"id": "C2", "title": "Six days gets no discount", "rules": ["R7"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+{n}00d", "endDate": "now+{n}06d"},
+      "save": "b"
+    },
+    {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [{"path": "$row.totalPrice", "equals": 72600}]}
+  ]},
+  {"id": "C3", "title": "One-day booking is the minimum", "rules": ["R5", "R7"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=BD21 XKP", "startDate": "now+{n}00d", "endDate": "now+{n}01d"},
+      "save": "b"
+    },
+    {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [{"path": "$row.totalPrice", "equals": 11100}]}
+  ]},
+  {"id": "C4", "title": "Return date not after pickup is refused", "rules": ["R5"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=BD21 XKP", "startDate": "now+{n}00d", "endDate": "now+{n}00d"},
+      "expect": "refused"
+    },
+    {"list": "Booking", "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C5", "title": "Pickup in the past is refused", "rules": ["R6"], "actors": {"c": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=BD21 XKP", "startDate": "now-1d", "endDate": "now+2d"},
+      "expect": "refused"
+    },
+    {"list": "Booking", "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C6", "title": "Overlapping dates on the same car are refused", "rules": ["R4"], "actors": {"c": {"register": true}, "d": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+{n}00d", "endDate": "now+{n}07d"},
+      "save": "b"
+    },
+    {
+      "as": "d",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+{n}05d", "endDate": "now+{n}10d"},
+      "expect": "refused"
+    },
+    {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "RESERVED"}]}
+  ]},
+  {"id": "C7", "title": "Back-to-back booking on the return day is allowed", "rules": ["R4"], "actors": {"c": {"register": true}, "d": {"register": true}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+{n}00d", "endDate": "now+{n}07d"},
+      "save": "b"
+    },
+    {
+      "as": "d",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+{n}07d", "endDate": "now+{n}10d"},
+      "save": "b2"
+    },
+    {"read": "Booking", "on": "$b2", "as": "d", "save": "row", "check": [
+      {"path": "$row.state", "equals": "RESERVED"},
+      {"path": "$row.totalPrice", "equals": 36300}
+    ]}
+  ]},
+  {
+    "id": "C8",
+    "title": "A cancelled booking does not block the dates",
+    "rules": ["R4", "R17"],
+    "actors": {"c": {"register": true}, "d": {"register": true}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+{n}00d", "endDate": "now+{n}07d"},
+        "save": "b"
+      },
+      {"as": "c", "do": "bookingFlow.cancel", "on": "$b"},
+      {
+        "as": "d",
+        "do": "book",
+        "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+{n}02d", "endDate": "now+{n}05d"},
+        "save": "b2"
+      },
+      {"read": "Booking", "on": "$b2", "as": "d", "save": "row", "check": [{"path": "$row.state", "equals": "RESERVED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C10", "title": "Booking a car in maintenance is refused", "rules": ["R13"], "actors": {"c": {"register": true}, "s": {"role": "COUNTER_STAFF"}}, "steps": [
+    {"as": "s", "do": "carFlow.startMaintenance", "on": "ref:Car:registration=LK23 RDV", "with": {"note": "Brake check"}},
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=LK23 RDV", "startDate": "now+{n}00d", "endDate": "now+{n}02d"},
+      "expect": "refused"
+    },
+    {"list": "Booking", "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]},
+    {"as": "s", "do": "carFlow.endMaintenance", "on": "ref:Car:registration=LK23 RDV"}
+  ]},
+  {"id": "C13", "title": "Missing licence number is refused", "rules": ["R11"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=LK23 RDV", "startDate": "now+{n}d", "endDate": "now+{n}1d"},
+      "expect": "refused"
+    },
+    {"list": "Booking", "query": {}, "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]}
+  ]},
+  {"id": "C15", "title": "Customer cannot open another customer's booking", "rules": ["R15"], "actors": {"c": {"register": "customerSignup"}}, "steps": [
+    {"list": "Booking", "query": {}, "as": "c", "save": "rows", "check": [{"path": "$rows.total", "equals": 0}]},
+    {"read": "Booking", "on": "seed-booking-3", "as": "c", "expect": 403}
+  ]},
+  {"id": "C17", "title": "Customer cannot cancel a picked-up booking", "rules": ["R16"], "actors": {"s": {"role": "COUNTER_STAFF"}, "c": {"register": "customerSignup"}}, "steps": [
+    {"as": "c", "do": "bookingFlow.cancel", "on": "seed-booking-4", "expect": 403},
+    {"as": "s", "do": "bookingFlow.cancel", "on": "seed-booking-4", "expect": 409},
+    {"read": "Booking", "on": "seed-booking-4", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "PICKED_UP"}]}
+  ]},
+  {
+    "id": "C18",
+    "title": "Tom hands over a car",
+    "rules": ["R1", "R18"],
+    "actors": {"s": {"role": "COUNTER_STAFF"}},
+    "steps": [
+      {"as": "s", "do": "bookingFlow.pickUp", "on": "seed-booking-3", "with": {"pickupMileage": 42000, "pickupFuel": "FULL"}},
+      {"read": "Booking", "on": "seed-booking-3", "as": "s", "save": "row", "check": [
+        {"path": "$row.state", "equals": "PICKED_UP"},
+        {"path": "$row.pickupMileage", "equals": 42000},
+        {"path": "$row.pickupFuel", "equals": "FULL"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C23",
+    "title": "Late return adds one flat extra day",
+    "rules": ["R9"],
+    "actors": {"c": {"register": "customerSignup"}, "tom": {"role": "COUNTER_STAFF"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+{n}0d", "endDate": "now+{n}7d"},
+        "save": "b"
+      },
+      {"read": "Booking", "on": "$b", "as": "tom", "save": "r0", "check": [{"path": "$r0.totalPrice", "equals": 76230}]},
+      {"as": "tom", "do": "bookingFlow.pickUp", "on": "$b", "with": {"pickupMileage": 1000, "pickupFuel": "FULL"}},
+      {"as": "tom", "do": "bookingFlow.returnCar", "on": "$b", "with": {"returnMileage": 1500, "returnFuel": "FULL", "actualReturnDate": "now+{n}9d"}},
+      {"read": "Booking", "on": "$b", "as": "tom", "save": "row", "check": [
+        {"path": "$row.state", "equals": "RETURNED"},
+        {"path": "$row.lateFee", "equals": 12100},
+        {"path": "$row.totalPrice", "equals": 76230}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C19", "title": "Pickup without fuel level is refused", "rules": ["R1"], "actors": {"s": {"role": "COUNTER_STAFF"}}, "steps": [
+    {"as": "s", "do": "bookingFlow.pickUp", "on": "seed-booking-1", "with": {"pickupMileage": 42000}, "expect": "refused"},
+    {"as": "s", "do": "bookingFlow.pickUp", "on": "seed-booking-1", "with": {"pickupFuel": "FULL"}, "expect": "refused"},
+    {"read": "Booking", "on": "seed-booking-1", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "RESERVED"}]}
+  ]},
+  {"id": "C32", "title": "Return without actual return date is refused", "rules": ["R10"], "actors": {"c": {"register": "customerSignup"}, "tom": {"role": "COUNTER_STAFF"}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=YN72 HTF", "startDate": "now+{n}0d", "endDate": "now+{n}1d"},
+      "save": "b"
+    },
+    {"as": "tom", "do": "bookingFlow.pickUp", "on": "$b", "with": {"pickupMileage": 1000, "pickupFuel": "FULL"}},
+    {"as": "tom", "do": "bookingFlow.returnCar", "on": "$b", "with": {"returnMileage": 1100, "returnFuel": "FULL"}, "expect": 400},
+    {"read": "Booking", "on": "$b", "as": "tom", "save": "row", "check": [{"path": "$row.state", "equals": "PICKED_UP"}]}
+  ]},
+  {"id": "C24", "title": "Customer cannot mark a booking picked up", "rules": ["R18"], "actors": {"c": {"register": "customerSignup"}, "s": {"role": "COUNTER_STAFF"}}, "steps": [
+    {"as": "c", "do": "bookingFlow.pickUp", "on": "seed-booking-1", "with": {"pickupMileage": 42000, "pickupFuel": "FULL"}, "expect": 403},
+    {"as": "c", "do": "bookingFlow.returnCar", "on": "seed-booking-2", "with": {"returnMileage": 42850, "returnFuel": "FULL", "actualReturnDate": "now+1d"}, "expect": 403},
+    {"read": "Booking", "on": "seed-booking-1", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "RESERVED"}]}
+  ]},
+  {
+    "id": "C25",
+    "title": "Staff cancel a no-show",
+    "rules": ["R17"],
+    "actors": {"c": {"register": "customerSignup"}, "tom": {"role": "COUNTER_STAFF"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"car": "ref:Car:registration=LK23 RDV", "startDate": "now+{n}0d", "endDate": "now+{n}1d"},
+        "save": "b"
+      },
+      {"clock": "+2d"},
+      {"do": "timers"},
+      {"read": "Booking", "on": "$b", "as": "tom", "save": "mid", "check": [{"path": "$mid.state", "equals": "RESERVED"}]},
+      {"as": "tom", "do": "bookingFlow.cancel", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "tom", "save": "row", "check": [{"path": "$row.state", "equals": "CANCELLED"}]},
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"car": "ref:Car:registration=LK23 RDV", "startDate": "now+{n}0d", "endDate": "now+{n}1d"},
+        "save": "again"
+      }
+    ],
+    "browser": true
+  },
+  {"id": "C21", "title": "Return without mileage is refused", "rules": ["R2"], "actors": {"s": {"role": "COUNTER_STAFF"}}, "steps": [
+    {"as": "s", "do": "bookingFlow.returnCar", "on": "seed-booking-2", "with": {"returnFuel": "FULL", "actualReturnDate": "now+0d"}, "expect": "refused"},
+    {"as": "s", "do": "bookingFlow.returnCar", "on": "seed-booking-2", "with": {"returnMileage": 42850, "actualReturnDate": "now+0d"}, "expect": "refused"},
+    {"read": "Booking", "on": "seed-booking-2", "as": "s", "save": "row", "check": [{"path": "$row.state", "equals": "PICKED_UP"}]}
+  ]},
+  {"id": "C28", "title": "Maintenance needs a note", "rules": ["R20"], "actors": {"tom": {"role": "COUNTER_STAFF"}}, "steps": [
+    {"as": "tom", "do": "carFlow.startMaintenance", "on": "ref:Car:registration=LK23 RDV", "expect": 400},
+    {"read": "Car", "on": "ref:Car:registration=LK23 RDV", "as": "tom", "save": "c0", "check": [{"path": "$c0.state", "equals": "AVAILABLE"}]},
+    {"as": "tom", "do": "carFlow.startMaintenance", "on": "ref:Car:registration=LK23 RDV", "with": {"note": "brake pads"}},
+    {"read": "Car", "on": "ref:Car:registration=LK23 RDV", "as": "tom", "save": "c1", "check": [{"path": "$c1.state", "equals": "IN_MAINTENANCE"}]},
+    {"as": "tom", "do": "carFlow.endMaintenance", "on": "ref:Car:registration=LK23 RDV"},
+    {"read": "Car", "on": "ref:Car:registration=LK23 RDV", "as": "tom", "save": "c2", "check": [{"path": "$c2.state", "equals": "AVAILABLE"}]}
+  ]},
+  {
+    "id": "C31",
+    "title": "Owner retires a car with a note",
+    "rules": ["R19", "R20", "R13"],
+    "actors": {"owner": {"role": "OWNER"}},
+    "steps": [
+      {"as": "owner", "do": "carFlow.retireCar", "on": "ref:Car:registration=BD21 XKP", "expect": 400},
+      {"as": "owner", "do": "carFlow.retireCar", "on": "ref:Car:registration=BD21 XKP", "with": {"note": "sold"}},
+      {"read": "Car", "on": "ref:Car:registration=BD21 XKP", "as": "owner", "save": "c", "check": [{"path": "$c.state", "equals": "RETIRED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C11", "title": "Customer under 21 on the pickup date is refused", "rules": ["R12"], "actors": {"c": {"register": "customerSignup", "with": {"dateOfBirth": "now-20y+35d"}}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=BD21 XKP", "startDate": "now+35d", "endDate": "now+40d"},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C16",
+    "title": "Customer cancels a reserved booking",
+    "rules": ["R16", "R28"],
+    "actors": {"c": {"register": true}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+{n}d", "endDate": "now+1000d"},
+        "save": "b"
+      },
+      {"as": "c", "do": "bookingFlow.cancel", "on": "$b"},
+      {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.cancelledAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C20",
+    "title": "On-time return with no late charge",
+    "rules": ["R2", "R9", "R10", "R25"],
+    "actors": {"c": {"register": "customerSignup"}, "tom": {"role": "COUNTER_STAFF"}},
+    "steps": [
+      {
+        "as": "c",
+        "do": "book",
+        "with": {"car": "ref:Car:registration=MW22 CZA", "startDate": "now+100d", "endDate": "now+107d"},
+        "save": "b"
+      },
+      {"as": "tom", "do": "bookingFlow.pickUp", "on": "$b", "with": {"pickupMileage": 71, "pickupFuel": "FULL"}},
+      {"as": "tom", "do": "bookingFlow.returnCar", "on": "$b", "with": {"returnMileage": 42850, "returnFuel": "FULL", "actualReturnDate": "now+107d"}},
+      {"read": "Booking", "on": "$b", "as": "tom", "save": "row", "check": [
+        {"path": "$row.state", "equals": "RETURNED"},
+        {"path": "$row.lateFee", "equals": 0},
+        {"path": "$row.totalPrice", "equals": 76230}
+      ]},
+      {"read": "Car", "on": "$row.carId", "as": "tom", "save": "car", "check": [{"path": "$car.currentMileage", "equals": 42850}]}
+    ],
+    "browser": true
+  },
+  {"id": "C12", "title": "Customer turning 21 on the pickup date can book", "rules": ["R12"], "actors": {"c": {"register": "customerSignup", "with": {"dateOfBirth": "now-21y+36d"}}}, "steps": [
+    {
+      "as": "c",
+      "do": "book",
+      "with": {"car": "ref:Car:registration=BD21 XKP", "startDate": "now+36d", "endDate": "now+41d"},
+      "save": "b"
+    },
+    {"read": "Booking", "on": "$b", "as": "c", "save": "row", "check": [{"path": "$row.state", "equals": "RESERVED"}]}
+  ]}
+]}

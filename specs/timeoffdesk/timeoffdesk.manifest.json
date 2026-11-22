@@ -1,0 +1,1658 @@
+{
+  "version": 2,
+  "app": {"name": "timeoffdesk", "title": "TimeOffDesk", "description": "Staff request leave and claim expenses, managers approve, and everyone sees their remaining yearly leave allowance.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5666, "apiPort": 5667}},
+  "backend": {
+    "roles": [
+      {"name": "EMPLOYEE", "label": "Employee", "staff": true, "description": "Requests leave, claims expenses and sees their own balance and history."},
+      {"name": "MANAGER", "label": "Manager", "staff": true, "description": "Approves or rejects leave and expense requests from their team and sees who is away."},
+      {"name": "HR", "label": "HR", "staff": true, "description": "Looks after accounts, yearly allowances and pays approved expense claims."}
+    ],
+    "scopes": [
+      {"role": "EMPLOYEE", "principal": "Employee", "userField": "user", "entities": [
+        {"entity": "LeaveRequest", "via": "employee"},
+        {"entity": "ExpenseClaim", "via": "employee"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Employee",
+        "label": ["fullName"],
+        "fields": {
+          "user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true},
+          "fullName": "string",
+          "email": "email!unique",
+          "department": "string?",
+          "jobTitle": "string?",
+          "startDate": "date",
+          "manager": {"relation": "Employee", "onDelete": "SetNull", "optional": true, "inverse": "reports"},
+          "annualAllowanceDays": "int=25"
+        },
+        "api": {"list": "EMPLOYEE|MANAGER|HR", "detail": "EMPLOYEE|MANAGER|HR", "create": "HR", "update": "HR", "delete": "HR"},
+        "ui": {"list": ["fullName", "department", "jobTitle", "manager", "annualAllowanceDays", "startDate"], "form": ["fullName", "email", "department", "jobTitle", "startDate", "manager", "annualAllowanceDays"], "search": [
+          "fullName",
+          "email",
+          "department"
+        ]}
+      },
+      {
+        "model": "LeaveRequest",
+        "label": ["employee", "startDate"],
+        "fields": {
+          "employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "leaveRequests"},
+          "leaveType": {"values": ["ANNUAL", "SICK", "UNPAID", "OTHER"], "default": "ANNUAL"},
+          "startDate": "date",
+          "endDate": "date",
+          "days": "int=0",
+          "reason": "text?",
+          "decisionNote": "text?",
+          "decidedAt": "datetime?",
+          "decidedBy": {"relation": "Employee", "onDelete": "SetNull", "optional": true, "inverse": "leaveDecisions"},
+          "cancelledAt": "datetime?"
+        },
+        "system": ["days", "decidedAt", "decidedBy", "cancelledAt"],
+        "api": {"list": "EMPLOYEE|MANAGER|HR", "detail": "EMPLOYEE|MANAGER|HR", "update": "EMPLOYEE"},
+        "invariants": [
+          {"test": {"$row.endDate": {"gte": "$row.startDate"}}, "message": "The last day can't be before the first day"}
+        ],
+        "ui": {"list": ["employee", "leaveType", "startDate", "endDate", "days", "state"], "form": ["reason"], "search": ["reason"], "dateField": "startDate"}
+      },
+      {
+        "model": "LeaveBalance",
+        "label": ["employee", "year"],
+        "fields": {"employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "balances"}, "year": "int", "allowanceDays": "int", "carriedOverDays": "int=0", "usedDays": "int=0", "remainingDays": {
+          "computed": "$row.allowanceDays + $row.carriedOverDays - $row.usedDays",
+          "type": "int"
+        }},
+        "system": ["usedDays"],
+        "unique": [["employee", "year"]],
+        "api": {"list": "EMPLOYEE|MANAGER|HR", "detail": "EMPLOYEE|MANAGER|HR", "create": "HR", "update": "HR"},
+        "ui": {"list": ["employee", "year", "allowanceDays", "carriedOverDays", "usedDays", "remainingDays"], "form": ["employee", "year", "allowanceDays", "carriedOverDays"], "filters": {
+          "year": {"field": "year", "op": "eq"}
+        }}
+      },
+      {
+        "model": "ExpenseClaim",
+        "label": ["title"],
+        "fields": {
+          "employee": {"relation": "Employee", "onDelete": "Restrict", "inverse": "expenseClaims"},
+          "title": "string",
+          "category": {"values": ["TRAVEL", "MEALS", "ACCOMMODATION", "EQUIPMENT", "OTHER"], "default": "OTHER"},
+          "amount": "money",
+          "expenseDate": "date",
+          "receipt": "file?",
+          "description": "text?",
+          "decisionNote": "text?",
+          "decidedAt": "datetime?",
+          "paidOn": "date?"
+        },
+        "system": ["decidedAt", "paidOn"],
+        "api": {"list": "EMPLOYEE|MANAGER|HR", "detail": "EMPLOYEE|MANAGER|HR", "create": "EMPLOYEE", "update": "EMPLOYEE"},
+        "attachments": true,
+        "invariants": [
+          {"test": {"$row.amount": {"gt": 0}}, "message": "The amount must be more than zero"},
+          {"test": {"any": [{"$row.amount": {"lte": 2500}}, {"$row.receipt": {"isNull": false}}]}, "message": "Claims over £25 need a receipt attached"}
+        ],
+        "ui": {"list": ["employee", "title", "category", "amount", "expenseDate", "state"], "form": ["title", "category", "amount", "expenseDate", "receipt", "description"], "search": ["title"], "dateField": "expenseDate"}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "HR", "roles": "MANAGER|HR"}, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "HR"}
+  },
+  "frontend": {
+    "theme": {"preset": "violet-bloom", "font": "baloo", "mode": "light", "radius": "lg"},
+    "brand": {"name": "TimeOffDesk", "tagline": "Your days off, counted and approved", "logoIcon": "CalendarCheck"},
+    "design": {
+      "colors": {"background": "#F3F2FB", "foreground": "#22261F", "primary": "#4B6A00", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#E4EBC4", "mutedForeground": "#555A4A", "accent": "#668800", "border": "#D9D8EA", "dark": {
+        "background": "#181A14",
+        "foreground": "#F0F1E6",
+        "primary": "#C4E04A",
+        "primaryForeground": "#1B2200",
+        "card": "#22251C",
+        "muted": "#2D3222",
+        "mutedForeground": "#C0C4AE",
+        "accent": "#B0D030",
+        "border": "#3C4033"
+      }},
+      "typography": {"heading": "fredoka", "body": "baloo", "headingWeight": 500, "headingCase": "normal", "headingTracking": "normal", "labels": "normal"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"roundedCard": "bg-card border border-border rounded-[22px] p-6 md:p-8", "quietCard": "bg-background border border-border rounded-[22px] p-6", "deepBand": "bg-primary text-primary-foreground rounded-[22px] p-8 md:p-12", "figureLine": "border-t border-border pt-4 flex items-baseline justify-between", "ruledRow": "flex items-center justify-between gap-4 py-4 border-b border-border", "ghostAction": "bg-transparent text-foreground hover:text-primary hover:opacity-80 px-2", "solidAction": "bg-foreground text-background rounded-full px-5 py-2.5", "outlineAction": "border border-border text-foreground rounded-full px-5 py-2.5 hover:bg-muted", "displayHeading": "text-display tracking-tight text-foreground", "trustStrip": "flex flex-wrap items-center gap-x-10 gap-y-4 text-muted-foreground border-y border-border py-6", "sideNote": "bg-muted rounded-[22px] p-5 text-sm text-muted-foreground", "dayTag": "text-xs font-semibold uppercase tracking-wider text-muted-foreground", "pegWash": "bg-muted rounded-[22px] p-5 text-primary"},
+      "elements": {
+        "pageHeader": {"parts": {
+          "title": "text-foreground tracking-tight",
+          "lead": "text-muted-foreground",
+          "eyebrow": "text-muted-foreground uppercase tracking-widest"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border rounded-[22px]",
+          "title": "text-foreground",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border border-border text-foreground"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-muted-foreground text-xs font-semibold uppercase tracking-wider",
+          "row": "border-border",
+          "root": "bg-card rounded-[22px]"
+        }},
+        "tabs": {"variant": "underline", "parts": {"tab": "text-muted-foreground"}},
+        "calendar": {"variant": "agenda", "parts": {"header": "text-foreground bg-muted", "day": "border-border text-foreground"}},
+        "schedule": {"variant": "grid", "parts": {"event": "bg-muted text-primary", "weekday": "text-muted-foreground"}},
+        "chart": {"variant": "kpi", "parts": {
+          "root": "bg-card border border-border rounded-[22px]",
+          "title": "text-foreground",
+          "bar": "fill-primary"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "label": "text-muted-foreground uppercase tracking-wider text-xs",
+          "value": "text-foreground tracking-tight"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "text-foreground tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"},
+        "board": {"variant": "list", "parts": {
+          "column": "bg-muted/60 rounded-[22px]",
+          "card": "bg-card border border-border text-foreground",
+          "columnHeader": "text-primary"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary text-primary-foreground",
+          "row": "border-border",
+          "side": "bg-muted text-foreground"
+        }},
+        "attachments": {"variant": "inline", "parts": {"chip": "bg-muted text-primary", "root": "text-foreground"}},
+        "notificationCenter": {"variant": "split", "parts": {
+          "item": "border-border text-foreground",
+          "unreadDot": "bg-primary",
+          "detail": "bg-card text-foreground"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background border-b border-border"}},
+        "tabBar": {"variant": "floating", "parts": {
+          "root": "bg-card border border-border text-foreground",
+          "tab": "text-muted-foreground"
+        }},
+        "breadcrumbs": {"variant": "chevron", "parts": {"link": "text-muted-foreground", "current": "text-foreground"}}
+      },
+      "page": {"wide": "max-w-7xl mx-auto px-6 md:px-10", "narrow": "max-w-3xl mx-auto px-6"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"EMPLOYEE": "home-employee", "MANAGER": "approvals-queue", "HR": "home-hr"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "min-h-screen flex flex-col bg-background",
+        "main": "flex-1",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "border-b border-border", "children": [
+              {"el": "div", "class": "max-w-5xl mx-auto px-6 py-3 grid grid-cols-[1fr_auto_1fr] items-center gap-4", "children": [
+                {"el": "p", "class": "@dayTag hidden sm:block", "text": "Leave and expenses"},
+                {"el": "brand", "variant": "inline"},
+                {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                  {"el": "themeToggle", "variant": "icon"},
+                  {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-5xl mx-auto w-full px-6 py-8 flex flex-col md:flex-row md:items-center md:justify-between gap-3 text-sm text-muted-foreground", "children": [
+            {"el": "p", "text": "For staff of the company only. Ask HR if you need an account."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "me": {"layout": "account", "access": "EMPLOYEE", "basePath": "/me", "home": "home-employee", "menu": "me", "chrome": {
+        "frame": "tabs",
+        "class": "bg-background",
+        "main": "pb-16",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background/95 border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 flex items-center justify-between gap-4 h-14", "children": [
+              {"el": "brand", "variant": "inline", "label": "My desk"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+              ]}
+            ]},
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10", "children": [
+              {"el": "navLinks", "variant": "tabs", "menu": "me", "phone": "scroll", "label": "My desk"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-7xl mx-auto px-6 md:px-10 py-5 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-2", "children": [
+            {"el": "p", "text": "Requests go to your line manager; paid claims are settled by HR on Fridays."},
+            {"el": "smallPrint", "variant": "inline"}
+          ]}
+        ]
+      }},
+      "team": {"layout": "console", "access": "MANAGER", "basePath": "/team", "home": "approvals-queue", "menu": "team", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background/95 border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 h-14 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "name", "label": "Team"},
+              {"el": "div", "class": "hidden sm:block min-w-0 flex-1", "children": [{"el": "breadcrumbs", "variant": "chevron"}]},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "team"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-7xl mx-auto px-6 md:px-10 py-6 text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Decisions you make here notify the person straight away."}
+          ]}
+        ]
+      }},
+      "hr": {"layout": "console", "access": "HR", "basePath": "/hr", "home": "home-hr", "menu": "hr", "chrome": {
+        "frame": "dock",
+        "main": "pb-28",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background/95 border-b border-border", "children": [
+            {"el": "div", "class": "max-w-7xl mx-auto px-6 md:px-10 h-14 flex items-center gap-4", "children": [
+              {"el": "brand", "variant": "name", "label": "HR"},
+              {"el": "div", "class": "hidden md:block min-w-0 flex-1", "children": [{"el": "breadcrumbs", "variant": "chevron"}]},
+              {"el": "div", "class": "ml-auto flex items-center gap-2", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "hr"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-7xl mx-auto px-6 md:px-10 py-3 text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "HR desk · pay approved claims each Friday"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in to your desk", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"EMPLOYEE": [{"label": "Your settings", "page": "my-settings", "icon": "SlidersHorizontal"}], "MANAGER": [{"label": "Your settings", "page": "team-settings", "icon": "SlidersHorizontal"}], "HR": [
+        {"label": "Your settings", "page": "hr-settings", "icon": "SlidersHorizontal"}
+      ]}
+    }},
+    "footer": {"note": "© TimeOffDesk"},
+    "menus": {
+      "me": [
+        {"label": "My desk", "items": [
+          {"label": "Home", "page": "home-employee", "icon": "House"},
+          {"label": "Leave", "page": "my-leave", "icon": "Palmtree"},
+          {"label": "Expenses", "page": "my-expenses", "icon": "Receipt"},
+          {"label": "Allowance", "page": "my-balance", "icon": "Gauge"},
+          {"label": "Who is away", "page": "my-calendar", "icon": "CalendarDays"}
+        ]}
+      ],
+      "team": [
+        {"label": "My team", "items": [
+          {"label": "Approvals", "page": "approvals-queue", "icon": "ClipboardCheck"},
+          {"label": "Leave", "page": "team-leave", "icon": "Palmtree", "badge": {"entity": "LeaveRequest", "states": ["PENDING"]}},
+          {"label": "Expenses", "page": "team-expenses", "icon": "Receipt", "badge": {"entity": "ExpenseClaim", "states": ["SUBMITTED"]}},
+          {"label": "Who is away", "page": "team-calendar", "icon": "CalendarDays"},
+          {"label": "Allowances", "page": "team-balances", "icon": "Gauge"},
+          {"label": "Reports", "page": "team-reports", "icon": "ChartColumn"}
+        ]}
+      ],
+      "hr": [
+        {"label": "HR", "items": [
+          {"label": "Overview", "page": "home-hr", "icon": "House"},
+          {"label": "People", "page": "people", "icon": "Users"},
+          {"label": "Leave", "page": "hr-leave", "icon": "Palmtree"},
+          {"label": "Expenses", "page": "hr-expenses", "icon": "Receipt"},
+          {"label": "To pay", "page": "pay-queue", "icon": "Banknote", "badge": {"entity": "ExpenseClaim", "states": ["APPROVED"]}},
+          {"label": "Balances", "page": "hr-balances", "icon": "Gauge"},
+          {"label": "Who is away", "page": "hr-calendar", "icon": "CalendarDays"},
+          {"label": "Reports", "page": "hr-reports", "icon": "ChartColumn"},
+          {"label": "Accounts", "page": "hr-accounts", "icon": "UserCog"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Employee": {"name": "Person", "plural": "People", "icon": "User"}, "LeaveRequest": {"name": "Leave request", "plural": "Leave requests", "icon": "Palmtree"}, "LeaveBalance": {"name": "Leave balance", "plural": "Leave balances", "icon": "Gauge"}, "ExpenseClaim": {"name": "Expense claim", "plural": "Expense claims", "icon": "Receipt"}},
+      "states": {
+        "leaveRequestFlow": {"PENDING": {"text": "Pending", "tone": "warning", "icon": "Hourglass"}, "APPROVED": {"text": "Approved", "tone": "success", "icon": "CircleCheck"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "CircleX"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}},
+        "expenseClaimFlow": {"SUBMITTED": {"text": "Submitted", "tone": "warning", "icon": "Send"}, "APPROVED": {"text": "Approved", "tone": "info", "icon": "CircleCheck"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "CircleX"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgePoundSterling"}, "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "icon": "Undo2"}}
+      },
+      "enums": {
+        "LeaveRequest.leaveType": {"ANNUAL": {"text": "Annual leave", "icon": "Sun"}, "SICK": {"text": "Sick leave", "icon": "Thermometer"}, "UNPAID": {"text": "Unpaid leave", "icon": "Wallet"}, "OTHER": {"text": "Other", "icon": "Ellipsis"}},
+        "ExpenseClaim.category": {"TRAVEL": {"text": "Travel", "icon": "Train"}, "MEALS": {"text": "Meals", "icon": "Utensils"}, "ACCOMMODATION": {"text": "Accommodation", "icon": "Bed"}, "EQUIPMENT": {"text": "Equipment", "icon": "Laptop"}, "OTHER": {"text": "Other", "icon": "Ellipsis"}}
+      }
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "relative min-h-screen flex items-center justify-center px-6 py-16 bg-muted overflow-hidden", "children": [
+          {"el": "pattern"},
+          {"el": "div", "class": "relative w-full max-w-md flex flex-col gap-6", "children": [
+            {"el": "div", "class": "flex flex-col items-center gap-3 text-center", "children": [{"el": "brand", "variant": "stacked", "tagline": true}]},
+            {"el": "div", "class": "@roundedCard flex flex-col gap-6 shadow-sm", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h1", "class": "text-title text-foreground", "text": "Sign in to your desk"},
+                {"el": "p", "class": "text-muted-foreground", "text": "Request leave, claim expenses and check how many days you have left this year."}
+              ]},
+              {"el": "drawing", "viewBox": "0 0 300 20", "label": "A leave year as day-pegs: some taken, most still yours", "height": 20, "shapes": [
+                {"kind": "circle", "cx": 10, "cy": 10, "r": 7, "fill": "mark"},
+                {"kind": "circle", "cx": 32, "cy": 10, "r": 7, "fill": "mark"},
+                {"kind": "circle", "cx": 54, "cy": 10, "r": 7, "fill": "mark"},
+                {"kind": "circle", "cx": 76, "cy": 10, "r": 7, "fill": "mark"},
+                {"kind": "circle", "cx": 98, "cy": 10, "r": 7, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+                {"kind": "circle", "cx": 120, "cy": 10, "r": 7, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+                {"kind": "circle", "cx": 142, "cy": 10, "r": 7, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+                {"kind": "circle", "cx": 164, "cy": 10, "r": 7, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+                {"kind": "circle", "cx": 186, "cy": 10, "r": 7, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+                {"kind": "circle", "cx": 208, "cy": 10, "r": 7, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+                {"kind": "circle", "cx": 230, "cy": 10, "r": 7, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+                {"kind": "circle", "cx": 252, "cy": 10, "r": 7, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+                {"kind": "circle", "cx": 274, "cy": 10, "r": 7, "fill": "none", "stroke": "mark", "strokeWidth": 2, "opacity": 0.5},
+                {"kind": "circle", "cx": 294, "cy": 10, "r": 5, "fill": "none", "stroke": "mark", "strokeWidth": 2, "opacity": 0.3}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Work email", "autoComplete": "email", "placeholder": "you@company.co.uk"},
+                {"el": "field", "name": "password", "label": "Password", "autoComplete": "current-password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@solidAction w-full mt-2", "text": "Sign in", "pendingText": "Signing you in…"}
+              ]}
+            ]},
+            {"el": "p", "class": "@sideNote text-center", "text": "No account yet? HR sends an invitation by email when you join. Forgotten your password? Ask HR to send you a reset link."}
+          ]}
+        ]}
+      ]},
+      {"id": "home-employee", "surface": "me", "path": "/me", "title": "My time off and expenses", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Hello, {$user.firstName}", "lead": "Your days left this year, and where each request and claim has got to.", "actions": [
+          {"label": "Request leave", "to": "leave-request-new", "icon": "Palmtree"},
+          {"label": "Claim an expense", "to": "expense-new", "icon": "Receipt", "variant": "outline"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "LeaveBalance", "sort": "year:desc", "limit": 1},
+          "as": "b",
+          "tag": "section",
+          "class": "@roundedCard grid gap-8 md:grid-cols-[auto_1fr] items-center mt-6",
+          "empty": [
+            {"el": "div", "class": "@sideNote mt-6", "children": [
+              {"el": "p", "text": "HR hasn't set your allowance for this year yet. Your days left will show here once they have."}
+            ]}
+          ],
+          "children": [
+            {"el": "div", "class": "flex justify-center", "let": {"totalDays": {"add": ["$b.allowanceDays", "$b.carriedOverDays"]}}, "children": [
+              {"el": "meter", "variant": "ring", "size": "lg", "value": "$b.remainingDays", "max": "$totalDays", "label": "Days left in {$b.year}", "format": "number", "tone": "primary"}
+            ]},
+            {"el": "div", "class": "flex flex-col gap-5", "children": [
+              {"el": "p", "class": "@dayTag", "text": "Annual leave · {$b.year}"},
+              {"el": "p", "class": "text-display text-primary leading-none", "text": "{plural:$b.remainingDays|# day left|# days left}"},
+              {"el": "use", "view": "dayPegs"},
+              {"el": "dl", "class": "grid grid-cols-3 gap-4", "children": [
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "@dayTag", "text": "Allowance"},
+                  {"el": "dd", "class": "font-semibold", "text": "{$b.allowanceDays}"}
+                ]},
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "@dayTag", "text": "Carried over"},
+                  {"el": "dd", "class": "font-semibold", "text": "{$b.carriedOverDays}"}
+                ]},
+                {"el": "div", "class": "@figureLine", "children": [
+                  {"el": "dt", "class": "@dayTag", "text": "Taken"},
+                  {"el": "dd", "class": "font-semibold", "text": "{$b.usedDays}"}
+                ]}
+              ]},
+              {"el": "a", "class": "@ghostAction self-start text-sm", "to": {"page": "my-balance-detail", "params": {"id": "$b.id"}}, "text": "See this year's allowance"}
+            ]}
+          ]
+        },
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-2 mt-12", "children": [
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "text-title", "text": "My leave"},
+              {"el": "a", "class": "@ghostAction text-sm", "to": "my-leave", "text": "All requests"}
+            ]},
+            {"el": "board", "source": {"entity": "LeaveRequest"}, "as": "l", "columns": ["PENDING", "APPROVED"], "title": "{$l.leaveType}", "subtitle": "{date:$l.startDate} – {date:$l.endDate}", "meta": "{plural:$l.days|# working day|# working days}", "tag": "leaveType", "to": {"page": "my-leave-detail", "params": {"id": "$l.id"}}, "live": 30, "density": "compact"}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "text-title", "text": "My expense claims"},
+              {"el": "a", "class": "@ghostAction text-sm", "to": "my-expenses", "text": "All claims"}
+            ]},
+            {"el": "board", "source": {"entity": "ExpenseClaim"}, "as": "c", "columns": ["SUBMITTED", "APPROVED", "PAID"], "title": "{$c.title}", "subtitle": "{money:$c.amount} · {$c.category}", "meta": "Spent {date:$c.expenseDate}", "tag": "category", "to": {"page": "my-expense-detail", "params": {"id": "$c.id"}}, "live": 30, "density": "compact"}
+          ]}
+        ]},
+        {"el": "p", "class": "@sideNote mt-12", "text": "New requests and claims go to your line manager. Approved claims are paid by HR, usually on a Friday."}
+      ]},
+      {"id": "my-leave", "surface": "me", "path": "/me/leave", "title": "My leave", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My leave", "lead": "Every request you have made, grouped by where it stands.", "actions": [{"label": "Request leave", "to": "leave-request-new", "icon": "Plus"}]},
+        {"el": "div", "class": "flex flex-col gap-10", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@dayTag mb-2", "children": [
+              "Pending · ",
+              {"el": "stat", "source": {"entity": "LeaveRequest", "filter": {"state": ["PENDING"]}}}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "LeaveRequest", "filter": {"state": ["PENDING"]}, "sort": "startDate:desc"},
+              "as": "r",
+              "columns": [
+                {"label": "Type", "value": "{$r.leaveType}"},
+                {"label": "Dates", "value": "{date:$r.startDate} – {date:$r.endDate}"},
+                {"label": "Days", "value": "{plural:$r.days|# day|# days}", "align": "end"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "my-leave-detail", "params": {"id": "$r.id"}},
+              "empty": "Nothing waiting for your manager."
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@dayTag mb-2", "children": [
+              "Approved · ",
+              {"el": "stat", "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}}}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "sort": "startDate:desc"},
+              "as": "r",
+              "columns": [
+                {"label": "Type", "value": "{$r.leaveType}"},
+                {"label": "Dates", "value": "{date:$r.startDate} – {date:$r.endDate}"},
+                {"label": "Days", "value": "{plural:$r.days|# day|# days}", "align": "end"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "my-leave-detail", "params": {"id": "$r.id"}},
+              "empty": "No approved leave yet. Request some time off to fill this up."
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@dayTag mb-2", "text": "Rejected and cancelled"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "LeaveRequest", "filter": {"state": ["REJECTED", "CANCELLED"]}, "sort": "startDate:desc"},
+              "as": "r",
+              "columns": [
+                {"label": "Type", "value": "{$r.leaveType}"},
+                {"label": "Dates", "value": "{date:$r.startDate} – {date:$r.endDate}"},
+                {"label": "Days", "value": "{plural:$r.days|# day|# days}", "align": "end"},
+                {"label": "Status", "status": "$r.state"}
+              ],
+              "to": {"page": "my-leave-detail", "params": {"id": "$r.id"}},
+              "empty": "None here."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "leave-request-new", "surface": "me", "path": "/me/leave/new", "title": "Request leave", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "my-leave", "label": "My leave"}, "title": "Request leave", "lead": "Pick the type and your first and last day. Weekends are not counted."},
+        {"el": "wizard", "onDone": {"to": "my-leave"}, "header": [{"el": "steps", "variant": "bar"}], "steps": [
+          {"id": "dates", "title": "Dates", "children": [
+            {"el": "field", "name": "leaveType", "type": "pills"},
+            {"el": "field", "name": "startDate"},
+            {"el": "field", "name": "endDate"},
+            {"el": "button", "action": "submit", "text": "Continue"}
+          ]},
+          {"id": "send", "title": "Reason", "run": {"procedure": "requestLeave"}, "children": [
+            {"el": "div", "class": "@pegWash mb-6", "children": [
+              {"el": "p", "class": "@dayTag", "text": "Your allowance this year"},
+              {"el": "each", "source": {"entity": "LeaveBalance", "sort": "year:desc", "limit": 1}, "as": "b", "children": [
+                {"el": "p", "class": "text-title", "text": "{plural:$b.remainingDays|# day|# days} left"}
+              ]}
+            ]},
+            {"el": "field", "name": "reason", "rows": 4},
+            {"el": "error"},
+            {"el": "button", "action": "submit", "text": "Send to my manager", "pendingText": "Sending…"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-3", "text": "Your line manager is notified and decides; the working days are counted when you send it."}
+          ]}
+        ]}
+      ]},
+      {"id": "my-leave-detail", "surface": "me", "path": "/me/leave/[id]", "title": "Leave request", "layout": "narrow", "load": {"r": {"entity": "LeaveRequest", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "breadcrumbs", "class": "mt-6"},
+        {"el": "article", "class": "@roundedCard mt-4 flex flex-col gap-6", "children": [
+          {"el": "use", "view": "leaveTab"},
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@dayTag", "text": "{$page.r.leaveType}"},
+              {"el": "h1", "class": "text-title mt-1", "text": "{date:$page.r.startDate} – {date:$page.r.endDate}"},
+              {"el": "p", "class": "text-muted-foreground mt-1", "text": "{$page.r.employee}"}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.r.state", "size": "lg"}]}
+          ]},
+          {"el": "div", "class": "@pegWash flex items-baseline justify-between", "children": [
+            {"el": "span", "class": "@dayTag", "text": "Working days counted"},
+            {"el": "span", "class": "text-title font-semibold", "text": "{plural:$page.r.days|# day|# days}"}
+          ]},
+          {"el": "use", "view": "dayPegs"},
+          {"el": "div", "when": {"$page.r.reason": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@dayTag", "text": "Your reason"},
+            {"el": "p", "class": "mt-1", "text": "{$page.r.reason}"}
+          ]},
+          {"el": "div", "class": "@sideNote", "when": {"$page.r.decisionNote": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@dayTag", "text": "Note from your manager"},
+            {"el": "p", "class": "mt-1 text-foreground", "text": "{$page.r.decisionNote}"}
+          ]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.r.state": "PENDING"}, "text": "Waiting for your line manager to decide."}
+        ]},
+        {"el": "div", "class": "flex flex-wrap gap-3 mt-6", "children": [
+          {"el": "button", "class": "@outlineAction", "action": {"transition": "leaveRequestFlow.cancel", "record": "$page.r"}, "text": "Cancel this request", "pendingText": "Cancelling…"},
+          {"el": "button", "class": "@outlineAction", "action": {"transition": "leaveRequestFlow.cancelApproved", "record": "$page.r"}, "text": "Cancel and give the days back", "pendingText": "Cancelling…"},
+          {"el": "a", "class": "@ghostAction", "to": "my-leave", "text": "Back to my leave"}
+        ]},
+        {"el": "section", "class": "mt-12 mb-8", "children": [
+          {"el": "h2", "class": "text-title mb-4", "text": "What has happened"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "leaveRequestFlow",
+            "audience": "customer"
+          }}
+        ]}
+      ]},
+      {"id": "my-expenses", "surface": "me", "path": "/me/expenses", "title": "My expenses", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "My expenses", "lead": "Money you spent for work, and where each claim stands.", "actions": [{"label": "New claim", "to": "expense-new", "icon": "Plus"}]},
+        {"el": "div", "class": "flex flex-col gap-10", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@dayTag mb-2", "children": [
+              "Submitted · ",
+              {"el": "stat", "source": {"entity": "ExpenseClaim", "filter": {"state": ["SUBMITTED"]}}}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "ExpenseClaim", "filter": {"state": ["SUBMITTED"]}, "sort": "expenseDate:desc"},
+              "as": "c",
+              "columns": [
+                {"label": "What for", "value": "{$c.title}"},
+                {"label": "Category", "value": "{$c.category}"},
+                {"label": "Spent", "value": "{date:$c.expenseDate}", "hide": "sm"},
+                {"label": "Amount", "value": "{money:$c.amount}", "align": "end"},
+                {"label": "Status", "status": "$c.state"}
+              ],
+              "to": {"page": "my-expense-detail", "params": {"id": "$c.id"}},
+              "empty": "No claims waiting for a decision."
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@dayTag mb-2", "children": [
+              "Approved, to be paid · ",
+              {"el": "stat", "source": {"entity": "ExpenseClaim", "filter": {"state": ["APPROVED"]}}}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "ExpenseClaim", "filter": {"state": ["APPROVED"]}, "sort": "expenseDate:desc"},
+              "as": "c",
+              "columns": [
+                {"label": "What for", "value": "{$c.title}"},
+                {"label": "Category", "value": "{$c.category}"},
+                {"label": "Amount", "value": "{money:$c.amount}", "align": "end"},
+                {"label": "Status", "status": "$c.state"}
+              ],
+              "to": {"page": "my-expense-detail", "params": {"id": "$c.id"}},
+              "empty": "Nothing waiting for HR to pay."
+            }
+          ]},
+          {"el": "section", "children": [
+            {"el": "h2", "class": "@dayTag mb-2", "text": "Paid and closed"},
+            {
+              "el": "dataTable",
+              "source": {"entity": "ExpenseClaim", "filter": {"state": ["PAID", "REJECTED", "WITHDRAWN"]}, "sort": "expenseDate:desc"},
+              "as": "c",
+              "columns": [
+                {"label": "What for", "value": "{$c.title}"},
+                {"label": "Paid on", "value": "{date:$c.paidOn}", "hide": "sm"},
+                {"label": "Amount", "value": "{money:$c.amount}", "align": "end"},
+                {"label": "Status", "status": "$c.state"}
+              ],
+              "to": {"page": "my-expense-detail", "params": {"id": "$c.id"}},
+              "empty": "No finished claims yet. Start a new claim when you've spent something for work."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "expense-new", "surface": "me", "path": "/me/expenses/new", "title": "New expense claim", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "my-expenses", "label": "My expenses"}, "title": "New expense claim", "lead": "Tell us what you spent for work and we'll pay it back once it's approved."},
+        {
+          "el": "form",
+          "create": "ExpenseClaim",
+          "fields": [
+            "amount",
+            "expenseDate",
+            "title",
+            "category",
+            {"name": "receipt", "hint": "Needed for anything over £25 — a photo or PDF is fine."},
+            {"name": "description", "rows": 4}
+          ],
+          "submit": "Send claim",
+          "onDone": {"to": {"page": "my-expense-detail", "params": {"id": "$result.id"}}, "toast": "Claim sent: {$result.title}"}
+        },
+        {"el": "p", "class": "@sideNote mt-6", "text": "Your line manager is asked to approve it next; once approved, HR pays it and you'll see the paid date here."}
+      ]},
+      {"id": "my-expense-detail", "surface": "me", "path": "/me/expenses/[id]", "title": "Expense claim", "layout": "narrow", "load": {"c": {"entity": "ExpenseClaim", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "breadcrumbs", "class": "mt-6"},
+        {"el": "article", "class": "@roundedCard mt-4 flex flex-col gap-6", "children": [
+          {"el": "use", "view": "leaveTab"},
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@dayTag", "text": "{$page.c.category} · spent {date:$page.c.expenseDate}"},
+              {"el": "h1", "class": "text-title mt-1", "text": "{$page.c.title}"},
+              {"el": "p", "class": "text-muted-foreground mt-1", "text": "{$page.c.employee}"}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.c.state", "size": "lg"}]}
+          ]},
+          {"el": "div", "class": "@pegWash flex items-baseline justify-between", "children": [
+            {"el": "span", "class": "@dayTag", "text": "Amount claimed"},
+            {"el": "span", "class": "text-display leading-none font-semibold", "text": "{money:$page.c.amount}"}
+          ]},
+          {"el": "div", "when": {"$page.c.description": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@dayTag", "text": "Your notes"},
+            {"el": "p", "class": "mt-1", "text": "{$page.c.description}"}
+          ]},
+          {"el": "fileInput", "record": "$page.c", "field": "receipt", "variant": "button", "readOnly": true, "label": "Receipt", "hint": "Claims over £25 need a receipt."},
+          {"el": "div", "class": "@sideNote", "when": {"$page.c.decisionNote": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@dayTag", "text": "Note from your manager"},
+            {"el": "p", "class": "mt-1 text-foreground", "text": "{$page.c.decisionNote}"}
+          ]},
+          {"el": "p", "class": "text-sm text-primary font-semibold", "when": {"$page.c.state": "PAID"}, "text": "Paid on {date:$page.c.paidOn}"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.c.state": "SUBMITTED"}, "text": "Waiting for your line manager to decide."},
+          {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.c.state": "APPROVED"}, "text": "Approved — HR will pay it, usually on a Friday."}
+        ]},
+        {"el": "div", "class": "flex flex-wrap gap-3 mt-6", "children": [
+          {"el": "button", "class": "@outlineAction", "action": {"transition": "expenseClaimFlow.withdraw", "record": "$page.c"}, "text": "Withdraw this claim", "pendingText": "Withdrawing…"},
+          {"el": "a", "class": "@ghostAction", "to": "my-expenses", "text": "Back to my expenses"}
+        ]},
+        {"el": "section", "class": "mt-12 mb-8", "children": [
+          {"el": "h2", "class": "text-title mb-4", "text": "What has happened"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "c",
+            "workflow": "expenseClaimFlow",
+            "audience": "customer"
+          }}
+        ]}
+      ]},
+      {"id": "my-calendar", "surface": "me", "path": "/me/calendar", "title": "Who is away", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Who is away", "lead": "Approved leave across the team, one row per person. Pending requests appear once their manager approves them."},
+        {"el": "calendar", "variant": "agenda", "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "limit": 100}, "date": "startDate"},
+        {"el": "div", "class": "@sideNote mt-8 flex flex-wrap items-center justify-between gap-4", "children": [
+          {"el": "p", "text": "Planning time off? Check the calendar first, then send your request to your line manager."},
+          {"el": "a", "to": "leave-request-new", "class": "@solidAction", "text": "Request leave"}
+        ]}
+      ]},
+      {"id": "my-balance", "surface": "me", "path": "/me/balance", "title": "My allowance", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "My allowance", "lead": "Your leave allowance year by year: what you had, carried over, used and still have."},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "flex flex-col gap-4",
+          "source": {"entity": "LeaveBalance", "sort": "year:desc", "limit": 20},
+          "as": "b",
+          "empty": [
+            {"el": "emptyState", "icon": "Gauge", "title": "No allowance set yet", "text": "HR sets your yearly allowance. Ask them if this stays empty.", "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "my-balance-detail", "params": {"id": "$b.id"}}, "class": "@roundedCard flex items-center justify-between gap-6 hover:bg-muted", "children": [
+              {"el": "span", "class": "flex flex-col", "children": [
+                {"el": "strong", "class": "text-title", "text": "{$b.year}"},
+                {"el": "small", "class": "text-muted-foreground", "text": "{$b.allowanceDays} allowed · {$b.carriedOverDays} carried over · {$b.usedDays} used"}
+              ]},
+              {"el": "span", "class": "text-title text-primary", "text": "{plural:$b.remainingDays|# day|# days} left"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "my-balance-detail", "surface": "me", "path": "/me/balance/[id]", "title": "Allowance for the year", "layout": "narrow", "load": {"b": {"entity": "LeaveBalance", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "breadcrumbs", "class": "mt-6"},
+        {"el": "article", "class": "@roundedCard mt-4 flex flex-col gap-6", "let": {"total": {"add": ["$page.b.allowanceDays", "$page.b.carriedOverDays"]}}, "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@dayTag", "text": "Annual leave"},
+            {"el": "h1", "class": "text-title mt-1", "text": "Your allowance for {$page.b.year}"}
+          ]},
+          {"el": "div", "class": "grid gap-6 sm:grid-cols-[auto_1fr] items-center", "children": [
+            {"el": "meter", "variant": "ring", "size": "lg", "value": "$page.b.remainingDays", "max": "$total", "label": "Days left", "format": "number", "tone": "primary"},
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "p", "class": "text-display text-primary leading-none", "text": "{plural:$page.b.remainingDays|# day left|# days left}"},
+              {"el": "p", "class": "text-muted-foreground", "text": "out of {plural:$total|# day|# days} for the year"}
+            ]}
+          ]},
+          {"el": "use", "view": "dayPegs"},
+          {"el": "facts", "variant": "tiles", "record": "$page.b", "fields": ["allowanceDays", "carriedOverDays", "usedDays", "remainingDays"]},
+          {"el": "p", "class": "@sideNote", "text": "Approved annual leave counts as taken; cancelling it gives the days back. At year end up to 5 unused days carry over into next year."}
+        ]},
+        {"el": "div", "class": "flex flex-wrap gap-3 mt-6 mb-8", "children": [
+          {"el": "a", "class": "@solidAction", "to": "leave-request-new", "text": "Request leave"},
+          {"el": "a", "class": "@ghostAction", "to": "my-balance", "text": "All years"}
+        ]}
+      ]},
+      {"id": "my-settings", "surface": "me", "path": "/me/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your password, email, two-step sign-in and the devices you're signed in on."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "preferences", "data"]}
+      ]},
+      {"id": "approvals-queue", "surface": "team", "path": "/team", "title": "Waiting for my approval", "roles": "MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Waiting for my approval", "actions": [
+          {"label": "Who is away", "to": "team-calendar", "icon": "CalendarDays", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-6 lg:grid-cols-12 items-start", "children": [
+          {"el": "section", "class": "@roundedCard lg:col-span-7 flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "text-title text-foreground", "text": "Leave from your team"},
+              {"el": "a", "to": "team-leave", "class": "@ghostAction text-sm", "text": "All team leave"}
+            ]},
+            {"el": "board", "variant": "list", "source": {"entity": "LeaveRequest"}, "columns": ["PENDING", "APPROVED"], "as": "l", "title": "{$l.employee}", "subtitle": "{date:$l.startDate} – {date:$l.endDate}", "meta": "{plural:$l.days|# working day|# working days}", "tag": "leaveType", "due": "$l.startDate", "to": {"page": "team-leave-detail", "params": {"id": "$l.id"}}, "density": "compact", "live": 30},
+            {"el": "p", "class": "text-xs text-muted-foreground", "text": "Use a card's Move to… menu to approve or reject. Rejecting asks for a note the person will read."}
+          ]},
+          {"el": "div", "class": "lg:col-span-5 flex flex-col gap-6", "children": [
+            {"el": "section", "class": "@quietCard flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "text-title text-foreground", "text": "Expense claims"},
+                {"el": "a", "to": "team-expenses", "class": "@ghostAction text-sm", "text": "All claims"}
+              ]},
+              {"el": "board", "variant": "list", "source": {"entity": "ExpenseClaim"}, "columns": ["SUBMITTED", "APPROVED"], "as": "e", "title": "{$e.title}", "subtitle": "{$e.employee} · {money:$e.amount}", "meta": "Spent {date:$e.expenseDate}", "tag": "category", "to": {"page": "team-expense-detail", "params": {"id": "$e.id"}}, "density": "compact", "live": 30}
+            ]},
+            {"el": "aside", "class": "@sideNote flex flex-col gap-2", "children": [
+              {"el": "p", "class": "@dayTag", "text": "Starting leave this week"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "flex flex-col",
+                "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "range": {"days": 7}, "sort": "startDate:asc", "limit": 20},
+                "as": "a",
+                "live": 60,
+                "empty": [{"el": "p", "text": "Nobody in your team starts leave in the next seven days."}],
+                "children": [
+                  {"el": "li", "class": "flex items-center justify-between gap-3 py-2", "children": [
+                    {"el": "a", "to": {"page": "team-leave-detail", "params": {"id": "$a.id"}}, "class": "font-semibold text-foreground hover:text-primary truncate", "text": "{$a.employee}"},
+                    {"el": "span", "class": "text-sm", "text": "{weekday:$a.startDate}, {plural:$a.days|# day|# days}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "team-leave", "surface": "team", "path": "/team/leave", "title": "Team leave", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Leave requests from the people who report to you"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Pending"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "LeaveRequest", "sort": "startDate:desc", "limit": 20, "filter": {"state": ["PENDING"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Employee", "value": "{$r.employee}"},
+                {"label": "Leave type", "value": "{$r.leaveType}"},
+                {"label": "Start date", "value": "{date:$r.startDate}", "hide": "sm"},
+                {"label": "End date", "value": "{date:$r.endDate}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "team-leave-detail", "params": {"id": "$r.id"}},
+              "caption": "Pending",
+              "empty": "Nobody in your team has asked for leave yet."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Approved"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "LeaveRequest", "sort": "startDate:desc", "limit": 20, "filter": {"state": ["APPROVED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Employee", "value": "{$r.employee}"},
+                {"label": "Leave type", "value": "{$r.leaveType}"},
+                {"label": "Start date", "value": "{date:$r.startDate}", "hide": "sm"},
+                {"label": "End date", "value": "{date:$r.endDate}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "team-leave-detail", "params": {"id": "$r.id"}},
+              "caption": "Approved",
+              "empty": "Nobody in your team has asked for leave yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "team-leave-detail", "surface": "team", "path": "/team/leave/[id]", "title": "Leave request · {$page.lr.employee}", "roles": "MANAGER", "layout": "narrow", "load": {"lr": {"entity": "LeaveRequest", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "pageHeader", "back": {"to": "team-leave", "label": "Team leave"}, "title": "{$page.lr.employee}", "lead": "{$page.lr.leaveType}, {plural:$page.lr.days|# working day|# working days}"},
+        {"el": "article", "class": "@roundedCard flex flex-col gap-6", "children": [
+          {"el": "use", "view": "leaveTab"},
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [
+              {"el": "avatar", "name": "{$page.lr.employee}", "size": "lg"},
+              {"el": "div", "children": [
+                {"el": "p", "class": "font-semibold text-foreground", "text": "{$page.lr.employee}"},
+                {"el": "p", "class": "@dayTag", "text": "{$page.lr.leaveType}"}
+              ]}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.lr.state"}]}
+          ]},
+          {"el": "div", "class": "@pegWash flex items-baseline justify-between gap-4", "children": [
+            {"el": "p", "class": "text-sm", "text": "{date:$page.lr.startDate} – {date:$page.lr.endDate}"},
+            {"el": "p", "class": "text-display leading-none", "text": "{plural:$page.lr.days|# day|# days}"}
+          ]},
+          {"el": "div", "when": {"$page.lr.reason": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@dayTag mb-1", "text": "Reason"},
+            {"el": "p", "class": "text-foreground", "text": "{$page.lr.reason}"}
+          ]},
+          {"el": "div", "when": {"$page.lr.decisionNote": {"isNull": false}}, "class": "@sideNote", "children": [
+            {"el": "p", "class": "@dayTag mb-1", "text": "Decision note"},
+            {"el": "p", "text": "{$page.lr.decisionNote}"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "LeaveBalance", "filter": {"where": {"employee": "$page.lr.employee"}}, "sort": "year:desc", "limit": 1},
+            "as": "b",
+            "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "meter", "value": "$b.remainingDays", "max": "$b.allowanceDays", "label": "{$b.year} allowance left", "format": "number", "variant": "segmented", "segments": 25, "tone": "primary"},
+                {"el": "p", "class": "text-xs text-muted-foreground", "text": "{$b.remainingDays} of {$b.allowanceDays} days left before this request. Approving annual leave takes its working days from this balance."}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "flex flex-wrap items-center gap-3 mt-6", "when": {"$page.lr.state": "PENDING"}, "children": [
+          {"el": "button", "class": "@solidAction", "action": {"transition": "leaveRequestFlow.approve", "record": "$page.lr"}, "text": "Approve", "pendingText": "Approving…"},
+          {"el": "button", "class": "@outlineAction", "action": {"transition": "leaveRequestFlow.reject", "record": "$page.lr"}, "text": "Reject with a note", "pendingText": "Rejecting…"}
+        ]},
+        {"el": "p", "class": "text-sm text-muted-foreground mt-3", "when": {"$page.lr.state": "PENDING"}, "text": "Either way, {$page.lr.employee} is told at once."},
+        {"el": "div", "class": "flex gap-3 mt-4", "when": {"$page.lr.state": "APPROVED"}, "children": [
+          {"el": "button", "class": "@ghostAction text-sm", "action": {"transition": "leaveRequestFlow.cancelApproved", "record": "$page.lr"}, "text": "Cancel this approved leave", "pendingText": "Cancelling…"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-title text-foreground mb-3", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "lr", "workflow": "leaveRequestFlow"}}
+        ]}
+      ]},
+      {"id": "team-expenses", "surface": "team", "path": "/team/expenses", "title": "Team expenses", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Expense claims from your team"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Submitted"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "ExpenseClaim", "sort": "expenseDate:desc", "limit": 20, "filter": {"state": ["SUBMITTED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Employee", "value": "{$r.employee}"},
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Category", "value": "{$r.category}", "hide": "sm"},
+                {"label": "Amount", "value": "{money:$r.amount}", "hide": "sm", "align": "end"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "team-expense-detail", "params": {"id": "$r.id"}},
+              "caption": "Submitted",
+              "empty": "No expense claims from your team yet."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Approved"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "ExpenseClaim", "sort": "expenseDate:desc", "limit": 20, "filter": {"state": ["APPROVED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Employee", "value": "{$r.employee}"},
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Category", "value": "{$r.category}", "hide": "sm"},
+                {"label": "Amount", "value": "{money:$r.amount}", "hide": "sm", "align": "end"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "team-expense-detail", "params": {"id": "$r.id"}},
+              "caption": "Approved",
+              "empty": "No expense claims from your team yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "team-expense-detail", "surface": "team", "path": "/team/expenses/[id]", "title": "{$page.claim.title}", "layout": "narrow", "load": {"claim": {"entity": "ExpenseClaim", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "article", "class": "@roundedCard mt-4 space-y-6", "children": [
+          {"el": "use", "view": "leaveTab"},
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@dayTag", "text": "Expense claim · {$page.claim.category}"},
+              {"el": "h1", "class": "text-title mt-1", "text": "{$page.claim.title}"},
+              {"el": "p", "class": "text-muted-foreground", "text": "{$page.claim.employee} · spent {date:$page.claim.expenseDate}"}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.claim.state"}]}
+          ]},
+          {"el": "div", "class": "@pegWash flex items-baseline justify-between", "children": [
+            {"el": "span", "class": "@dayTag", "text": "Amount to pay back"},
+            {"el": "strong", "class": "text-display", "text": "{money:$page.claim.amount}"}
+          ]},
+          {"el": "fileInput", "record": "$page.claim", "field": "receipt", "variant": "button", "readOnly": true, "label": "Receipt"},
+          {"el": "p", "class": "@sideNote", "when": {"$page.claim.receipt": {"isNull": true}}, "text": "No receipt attached. Claims over £25 need one."},
+          {"el": "div", "when": {"$page.claim.description": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@dayTag", "text": "Notes from the claimant"},
+            {"el": "p", "class": "mt-1", "text": "{$page.claim.description}"}
+          ]},
+          {"el": "div", "class": "@sideNote", "when": {"$page.claim.decisionNote": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@dayTag", "text": "Decision note"},
+            {"el": "p", "class": "mt-1 text-foreground", "text": "{$page.claim.decisionNote}"}
+          ]},
+          {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.claim.paidOn": {"isNull": false}}, "text": "Paid on {date:$page.claim.paidOn}"}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-3", "when": {"$page.claim.state": "SUBMITTED"}, "children": [
+          {"el": "button", "class": "@solidAction", "action": {"transition": "expenseClaimFlow.approve", "record": "$page.claim"}, "text": "Approve claim", "pendingText": "Approving…"},
+          {"el": "button", "class": "@outlineAction", "action": {"transition": "expenseClaimFlow.reject", "record": "$page.claim"}, "text": "Reject with a note", "pendingText": "Rejecting…"},
+          {"el": "p", "class": "text-sm text-muted-foreground w-full", "text": "Approving tells the claimant and sends the claim to HR to pay. Rejecting asks you why."}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "What has happened"},
+          {"el": "block", "block": {"type": "timeline", "record": "claim", "workflow": "expenseClaimFlow"}}
+        ]}
+      ]},
+      {"id": "team-calendar", "surface": "team", "path": "/team/calendar", "title": "Who is away", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Who is away", "lead": "Approved leave for your team, one row per person."},
+        {"el": "section", "class": "@roundedCard", "children": [
+          {"el": "h2", "class": "@dayTag", "text": "Approved leave"},
+          {
+            "el": "each",
+            "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "sort": "startDate:asc", "limit": 100},
+            "as": "r",
+            "tag": "div",
+            "children": [
+              {"el": "a", "class": "@ruledRow", "to": {"page": "team-leave-detail", "params": {"id": "$r.id"}}, "children": [
+                {"el": "span", "text": "{$r.employee} · {$r.leaveType}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{date:$r.startDate} – {date:$r.endDate} · {plural:$r.days|# working day|# working days}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "Nobody is away at the moment."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@quietCard mt-8", "children": [
+          {"el": "h2", "class": "@dayTag", "text": "Still to decide"},
+          {
+            "el": "each",
+            "source": {"entity": "LeaveRequest", "filter": {"state": ["PENDING"]}, "sort": "startDate:asc", "limit": 10},
+            "as": "p",
+            "tag": "div",
+            "children": [
+              {"el": "a", "class": "@ruledRow", "to": {"page": "team-leave-detail", "params": {"id": "$p.id"}}, "children": [
+                {"el": "span", "text": "{$p.employee}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{date:$p.startDate} – {date:$p.endDate}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "Nothing pending: every request from your team has an answer."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "team-balances", "surface": "team", "path": "/team/balances", "title": "Team allowances", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Allowance, used and remaining days for your team"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "LeaveBalance",
+          "search": false,
+          "rowLink": {"page": "team-balance-detail"},
+          "empty": "No allowances to show yet."
+        }}
+      ]},
+      {"id": "team-balance-detail", "surface": "team", "path": "/team/balances/[id]", "title": "Allowance · {$page.bal.employee}", "roles": "MANAGER", "layout": "narrow", "load": {"bal": {"entity": "LeaveBalance", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "team-balances", "label": "Team allowances"}, "title": "{$page.bal.employee}", "lead": "Leave year {$page.bal.year}"},
+        {"el": "article", "class": "@roundedCard flex flex-col gap-6", "children": [
+          {"el": "div", "class": "@pegWash flex flex-col gap-1", "children": [
+            {"el": "p", "class": "@dayTag", "text": "Still to book"},
+            {"el": "p", "class": "text-display leading-none", "text": "{plural:$page.bal.remainingDays|# day|# days} left"}
+          ]},
+          {"el": "use", "view": "dayPegs"},
+          {"el": "meter", "value": "$page.bal.usedDays", "max": "$page.bal.allowanceDays", "label": "Days taken", "format": "number", "variant": "bar", "tone": "primary"},
+          {"el": "facts", "variant": "tiles", "record": "$page.bal", "fields": ["allowanceDays", "carriedOverDays", "usedDays", "remainingDays"]}
+        ]},
+        {"el": "p", "class": "text-sm text-muted-foreground mt-6", "text": "Used days count approved annual leave. Remaining is the allowance plus carried-over days, less what is used. HR sets the allowance; ask them if it needs changing."},
+        {"el": "section", "class": "mt-10 flex flex-col gap-3", "children": [
+          {"el": "h2", "class": "text-title text-foreground", "text": "Their leave requests"},
+          {
+            "el": "each",
+            "tag": "ul",
+            "source": {"entity": "LeaveRequest", "filter": {"where": {"employee": "$page.bal.employee"}}, "sort": "startDate:desc", "limit": 20},
+            "as": "r",
+            "empty": [{"el": "p", "class": "@sideNote", "text": "No leave requested yet this year."}],
+            "children": [
+              {"el": "li", "class": "@ruledRow", "children": [
+                {"el": "a", "to": {"page": "team-leave-detail", "params": {"id": "$r.id"}}, "class": "font-semibold text-foreground hover:text-primary", "text": "{date:$r.startDate} – {date:$r.endDate}"},
+                {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$r.leaveType} · {plural:$r.days|# day|# days}"},
+                {"el": "div", "children": [{"el": "status", "value": "$r.state", "size": "sm"}]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "team-reports", "surface": "team", "path": "/team/reports", "title": "Reports", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Reports", "lead": "Leave your team has taken this year, and what they have claimed back."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 space-y-8", "children": [
+            {"el": "chart", "type": "bars", "group": "leaveType", "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "limit": 100}, "field": "days", "title": "Days of leave taken, by type", "format": "number", "class": "@roundedCard"},
+            {
+              "el": "chart",
+              "variant": "bare",
+              "mark": "column",
+              "source": {"entity": "ExpenseClaim", "filter": {"state": ["APPROVED", "PAID"]}, "limit": 100},
+              "field": "amount",
+              "date": "expenseDate",
+              "by": "month",
+              "periods": 12,
+              "format": "money",
+              "title": "Expenses approved, by month",
+              "compare": true
+            },
+            {
+              "el": "chart",
+              "type": "donut",
+              "group": "category",
+              "source": {"entity": "ExpenseClaim", "filter": {"state": ["APPROVED", "PAID"]}, "limit": 100},
+              "field": "amount",
+              "format": "money",
+              "title": "Expenses by category"
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-6", "children": [
+            {"el": "div", "class": "@quietCard", "children": [
+              {"el": "h2", "class": "@dayTag", "text": "Leave waiting for you"},
+              {
+                "el": "each",
+                "source": {"entity": "LeaveRequest", "filter": {"state": ["PENDING"]}, "sort": "startDate:asc", "limit": 8},
+                "as": "r",
+                "tag": "div",
+                "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "team-leave-detail", "params": {"id": "$r.id"}}, "children": [
+                    {"el": "span", "text": "{$r.employee}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{date:$r.startDate} · {plural:$r.days|# day|# days}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "No leave is waiting for a decision."}
+                ]
+              }
+            ]},
+            {"el": "div", "class": "@quietCard", "children": [
+              {"el": "h2", "class": "@dayTag", "text": "Claims waiting for you"},
+              {
+                "el": "each",
+                "source": {"entity": "ExpenseClaim", "filter": {"state": ["SUBMITTED"]}, "sort": "expenseDate:asc", "limit": 8},
+                "as": "c",
+                "tag": "div",
+                "children": [
+                  {"el": "a", "class": "@ruledRow", "to": {"page": "team-expense-detail", "params": {"id": "$c.id"}}, "children": [
+                    {"el": "span", "text": "{$c.employee}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{money:$c.amount}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "py-3 text-sm text-muted-foreground", "text": "No claims are waiting for a decision."}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "team-settings", "surface": "team", "path": "/team/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your sign-in, password, two-step sign-in and the devices you use."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "preferences", "data"]}
+      ]},
+      {"id": "home-hr", "surface": "hr", "path": "/hr", "title": "HR overview", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "HR overview", "lead": "Claims your managers have approved, who is off this week, and the people with only a few days left."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-12 items-start", "children": [
+          {"el": "section", "class": "lg:col-span-8 space-y-4", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+              {"el": "h2", "class": "text-title text-foreground", "text": "Expense claims to settle"},
+              {"el": "a", "to": "pay-queue", "class": "@ghostAction text-sm", "text": "Open the pay list"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Approved claims wait here until you mark them paid. Move one to Paid once the money has gone out."},
+            {"el": "board", "source": {"entity": "ExpenseClaim"}, "as": "c", "columns": ["APPROVED", "PAID"], "title": "{$c.title}", "subtitle": "{$c.employee} · {money:$c.amount}", "meta": "Spent {date:$c.expenseDate}", "tag": "category", "to": {"page": "hr-expense-detail", "params": {"id": "$c.id"}}, "live": 30}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-6", "children": [
+            {"el": "div", "class": "@roundedCard space-y-2", "children": [
+              {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Off in the next 7 days"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "range": {"days": 7}, "sort": "startDate:asc", "limit": 20},
+                "as": "l",
+                "live": 60,
+                "children": [
+                  {"el": "li", "class": "@ruledRow", "children": [
+                    {"el": "a", "to": {"page": "hr-leave-detail", "params": {"id": "$l.id"}}, "class": "min-w-0", "children": [
+                      {"el": "strong", "class": "block text-foreground", "text": "{$l.employee}"},
+                      {"el": "span", "class": "text-sm text-muted-foreground", "text": "{date:$l.startDate} – {date:$l.endDate} · {$l.leaveType}"}
+                    ]},
+                    {"el": "span", "class": "text-primary font-semibold whitespace-nowrap", "text": "{plural:$l.days|# day|# days}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nobody's approved leave starts this week. The calendar shows further ahead."}
+                ]
+              },
+              {"el": "a", "to": "hr-calendar", "class": "@ghostAction text-sm", "text": "See who is away"}
+            ]},
+            {"el": "div", "class": "@pegWash space-y-2", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Running low on days"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "source": {"entity": "LeaveBalance", "sort": "remainingDays:asc", "limit": 5},
+                "as": "b",
+                "children": [
+                  {"el": "li", "class": "flex items-center justify-between gap-4 py-2", "children": [
+                    {"el": "a", "to": {"page": "hr-balance-detail", "params": {"id": "$b.id"}}, "class": "text-foreground hover:text-primary", "text": "{$b.employee} · {$b.year}"},
+                    {"el": "strong", "class": "text-primary whitespace-nowrap", "text": "{plural:$b.remainingDays|# day left|# days left}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "No balances set yet. Add one for each person from Balances."}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "people", "surface": "hr", "path": "/hr/people", "title": "People", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone in the company with their manager and allowance", "actions": [{"label": "New employee", "to": "person-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Employee",
+          "search": true,
+          "rowLink": {"page": "person"},
+          "empty": "No people yet. Add the first employee."
+        }}
+      ]},
+      {"id": "person-new", "surface": "hr", "path": "/hr/people/new", "title": "Add a person", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "people", "label": "People"}, "lead": "Add someone with their manager and allowance"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Employee",
+          "mode": "create",
+          "fields": ["fullName", "email", "department", "jobTitle", "startDate", "manager", "annualAllowanceDays"],
+          "onSuccess": {"page": "people"}
+        }}
+      ]},
+      {"id": "person", "surface": "hr", "path": "/hr/people/[id]", "title": "{$page.emp.fullName}", "layout": "wide", "load": {"emp": {"entity": "Employee", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-12 items-start mt-4", "children": [
+          {"el": "section", "class": "lg:col-span-5 @roundedCard space-y-6", "children": [
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "avatar", "name": "{$page.emp.fullName}", "size": "xl"},
+              {"el": "div", "children": [
+                {"el": "h1", "class": "text-title text-foreground", "text": "{$page.emp.fullName}"},
+                {"el": "p", "class": "text-muted-foreground", "text": "{$page.emp.jobTitle}"}
+              ]}
+            ]},
+            {"el": "div", "class": "@pegWash", "children": [
+              {"el": "p", "class": "@dayTag", "text": "Yearly allowance"},
+              {"el": "p", "class": "text-display", "text": "{plural:$page.emp.annualAllowanceDays|# day|# days}"}
+            ]},
+            {"el": "facts", "record": "$page.emp", "fields": ["email", "department", "manager", "startDate"]},
+            {"el": "a", "to": {"page": "person-edit", "params": {"id": "$page.emp.id"}}, "class": "@outlineAction inline-flex", "text": "Edit profile and allowance"}
+          ]},
+          {"el": "div", "class": "lg:col-span-7 space-y-8", "children": [
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Balances by year"},
+                {"el": "a", "to": "hr-balance-new", "class": "@ghostAction text-sm", "text": "Add a year"}
+              ]},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "grid gap-3 sm:grid-cols-2",
+                "source": {"entity": "LeaveBalance", "filter": {"where": {"employee": "$page.emp.id"}}, "sort": "year:desc", "limit": 10},
+                "as": "b",
+                "children": [
+                  {"el": "a", "to": {"page": "hr-balance-detail", "params": {"id": "$b.id"}}, "class": "@quietCard block hover:bg-muted", "children": [
+                    {"el": "span", "class": "@dayTag block", "text": "{$b.year}"},
+                    {"el": "strong", "class": "block text-2xl text-primary", "text": "{plural:$b.remainingDays|# day left|# days left}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$b.allowanceDays} allowed · {$b.carriedOverDays} carried over · {$b.usedDays} used"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "emptyState", "icon": "Gauge", "title": "No balance yet", "text": "Add this year's allowance so their days can be counted.", "action": {"label": "Add a balance", "to": "hr-balance-new"}, "variant": "dashed"}
+                ]
+              }
+            ]},
+            {"el": "section", "class": "space-y-3", "children": [
+              {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "Leave history"},
+              {
+                "el": "dataTable",
+                "source": {"entity": "LeaveRequest", "filter": {"where": {"employee": "$page.emp.id"}}, "sort": "startDate:desc"},
+                "as": "l",
+                "columns": [
+                  {"label": "Type", "value": "{$l.leaveType}"},
+                  {"label": "Dates", "value": "{date:$l.startDate} – {date:$l.endDate}"},
+                  {"label": "Days", "value": "{$l.days}", "align": "end"},
+                  {"label": "Status", "status": "$l.state"}
+                ],
+                "to": {"page": "hr-leave-detail", "params": {"id": "$l.id"}},
+                "empty": "No leave requested yet."
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "person-edit", "surface": "hr", "path": "/hr/people/[id]/edit", "title": "Edit person", "layout": "narrow", "load": {"r": {"entity": "Employee", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "people", "label": "People"}, "lead": "Change details, manager or allowance"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Employee",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["fullName", "email", "department", "jobTitle", "startDate", "manager", "annualAllowanceDays"],
+          "onSuccess": {"page": "people"}
+        }}
+      ]},
+      {"id": "hr-leave", "surface": "hr", "path": "/hr/leave", "title": "Leave requests", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every leave request in the company"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Pending"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "LeaveRequest", "sort": "startDate:desc", "limit": 20, "filter": {"state": ["PENDING"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Employee", "value": "{$r.employee}"},
+                {"label": "Leave type", "value": "{$r.leaveType}"},
+                {"label": "Start date", "value": "{date:$r.startDate}", "hide": "sm"},
+                {"label": "End date", "value": "{date:$r.endDate}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "hr-leave-detail", "params": {"id": "$r.id"}},
+              "caption": "Pending",
+              "empty": "No leave requests yet."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Approved"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "LeaveRequest", "sort": "startDate:desc", "limit": 20, "filter": {"state": ["APPROVED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Employee", "value": "{$r.employee}"},
+                {"label": "Leave type", "value": "{$r.leaveType}"},
+                {"label": "Start date", "value": "{date:$r.startDate}", "hide": "sm"},
+                {"label": "End date", "value": "{date:$r.endDate}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "hr-leave-detail", "params": {"id": "$r.id"}},
+              "caption": "Approved",
+              "empty": "No leave requests yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "hr-leave-detail", "surface": "hr", "path": "/hr/leave/[id]", "title": "Leave request · {$page.lr.employee}", "layout": "narrow", "load": {"lr": {"entity": "LeaveRequest", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "class": "mb-4"},
+        {"el": "article", "class": "@roundedCard space-y-6", "children": [
+          {"el": "use", "view": "leaveTab"},
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@dayTag", "text": "{$page.lr.leaveType}"},
+              {"el": "h1", "class": "text-title tracking-tight text-foreground", "text": "{$page.lr.employee}"}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.lr.state"}]}
+          ]},
+          {"el": "div", "class": "@pegWash flex items-baseline gap-3", "children": [
+            {"el": "span", "class": "text-display", "text": "{$page.lr.days}"},
+            {"el": "span", "class": "text-lede", "text": "{plural:$page.lr.days|working day|working days}, {date:$page.lr.startDate} to {date:$page.lr.endDate}"}
+          ]},
+          {"el": "facts", "record": "$page.lr", "fields": ["startDate", "endDate", "days", "leaveType"], "variant": "inline"},
+          {"el": "div", "when": {"$page.lr.reason": {"isNull": false}}, "class": "@sideNote", "children": [
+            {"el": "p", "class": "@dayTag mb-1", "text": "Reason"},
+            {"el": "p", "text": "{$page.lr.reason}"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-6 @quietCard space-y-3", "children": [
+          {"el": "h2", "class": "text-lg font-semibold", "text": "Decision"},
+          {"el": "p", "when": {"$page.lr.state": "PENDING"}, "class": "text-muted-foreground", "text": "Still waiting for the line manager to decide."},
+          {"el": "p", "when": {"$page.lr.decisionNote": {"isNull": false}}, "text": "“{$page.lr.decisionNote}”"},
+          {"el": "p", "when": {"$page.lr.decidedAt": {"isNull": false}}, "class": "text-sm text-muted-foreground", "text": "Decided by {$page.lr.decidedBy} on {datetime:$page.lr.decidedAt}"},
+          {"el": "p", "when": {"$page.lr.cancelledAt": {"isNull": false}}, "class": "text-sm text-muted-foreground", "text": "Cancelled on {datetime:$page.lr.cancelledAt}"}
+        ]},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "History"},
+          {"el": "block", "block": {"type": "timeline", "record": "lr", "workflow": "leaveRequestFlow"}}
+        ]}
+      ]},
+      {"id": "hr-expenses", "surface": "hr", "path": "/hr/expenses", "title": "Expense claims", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every expense claim in the company"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Submitted"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "ExpenseClaim", "sort": "expenseDate:desc", "limit": 20, "filter": {"state": ["SUBMITTED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Employee", "value": "{$r.employee}"},
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Category", "value": "{$r.category}", "hide": "sm"},
+                {"label": "Amount", "value": "{money:$r.amount}", "hide": "sm", "align": "end"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "hr-expense-detail", "params": {"id": "$r.id"}},
+              "caption": "Submitted",
+              "empty": "No expense claims yet."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Approved"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "ExpenseClaim", "sort": "expenseDate:desc", "limit": 20, "filter": {"state": ["APPROVED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Employee", "value": "{$r.employee}"},
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Category", "value": "{$r.category}", "hide": "sm"},
+                {"label": "Amount", "value": "{money:$r.amount}", "hide": "sm", "align": "end"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "hr-expense-detail", "params": {"id": "$r.id"}},
+              "caption": "Approved",
+              "empty": "No expense claims yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "pay-queue", "surface": "hr", "path": "/hr/expenses/to-pay", "title": "To pay", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "To pay", "lead": "Claims a manager has approved. Pay each one, then mark it paid so the claimant knows."},
+        {"el": "section", "class": "space-y-3", "children": [
+          {"el": "div", "class": "flex items-baseline gap-3", "children": [
+            {"el": "h2", "class": "text-title text-foreground", "text": "Approved, not yet paid"},
+            {"el": "span", "class": "text-primary font-semibold", "children": [
+              {"el": "stat", "source": {"entity": "ExpenseClaim", "filter": {"state": ["APPROVED"]}}}
+            ]},
+            {"el": "span", "class": "ml-auto text-sm text-muted-foreground", "children": [
+              "Total ",
+              {"el": "stat", "source": {"entity": "ExpenseClaim", "filter": {"state": ["APPROVED"]}}, "metric": "sum.amount"}
+            ]}
+          ]},
+          {
+            "el": "each",
+            "tag": "ul",
+            "class": "@roundedCard",
+            "source": {"entity": "ExpenseClaim", "filter": {"state": ["APPROVED"]}, "sort": "expenseDate:asc", "limit": 100},
+            "as": "c",
+            "live": 30,
+            "children": [
+              {"el": "li", "class": "@ruledRow flex-wrap", "children": [
+                {"el": "a", "to": {"page": "hr-expense-detail", "params": {"id": "$c.id"}}, "class": "min-w-0 flex-1", "children": [
+                  {"el": "strong", "class": "block text-foreground", "text": "{$c.employee}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "text": "{$c.title} · {$c.category} · spent {date:$c.expenseDate}"}
+                ]},
+                {"el": "fileInput", "record": "$c", "field": "receipt", "readOnly": true, "variant": "button", "label": "Receipt"},
+                {"el": "strong", "class": "text-xl text-primary whitespace-nowrap", "text": "{money:$c.amount}"},
+                {"el": "button", "class": "@solidAction", "action": {"transition": "expenseClaimFlow.markPaid", "record": "$c"}, "text": "Mark as paid", "pendingText": "Marking…"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Banknote", "title": "Nothing to pay", "text": "Every approved claim has been paid. New ones arrive here once a manager approves them.", "action": {"label": "All expense claims", "to": "hr-expenses"}, "variant": "dashed"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "hr-expense-detail", "surface": "hr", "path": "/hr/expenses/[id]", "title": "{$page.claim.title}", "layout": "narrow", "load": {"claim": {"entity": "ExpenseClaim", "by": {"id": "$params.id"}, "live": 10}}, "view": [
+        {"el": "breadcrumbs", "variant": "back"},
+        {"el": "article", "class": "@roundedCard mt-4 space-y-6", "children": [
+          {"el": "use", "view": "leaveTab"},
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@dayTag", "text": "Expense claim · {$page.claim.category}"},
+              {"el": "h1", "class": "text-title text-foreground", "text": "{$page.claim.title}"},
+              {"el": "p", "class": "text-muted-foreground", "text": "{$page.claim.employee} · spent {date:$page.claim.expenseDate}"}
+            ]},
+            {"el": "div", "children": [{"el": "status", "value": "$page.claim.state"}]}
+          ]},
+          {"el": "div", "class": "@pegWash", "children": [
+            {"el": "p", "class": "@dayTag", "text": "To pay back"},
+            {"el": "p", "class": "text-display", "text": "{money:$page.claim.amount}"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$page.claim.paidOn": {"isNull": false}}, "text": "Paid on {date:$page.claim.paidOn}"}
+          ]},
+          {"el": "fileInput", "record": "$page.claim", "field": "receipt", "readOnly": true, "variant": "button", "label": "Receipt"},
+          {"el": "div", "when": {"$page.claim.description": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@dayTag", "text": "Notes from the claimant"},
+            {"el": "p", "class": "text-foreground", "text": "{$page.claim.description}"}
+          ]},
+          {"el": "div", "class": "@sideNote", "when": {"$page.claim.decisionNote": {"isNull": false}}, "children": [
+            {"el": "p", "class": "@dayTag", "text": "Decision note"},
+            {"el": "p", "text": "{$page.claim.decisionNote}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-4", "when": {"$page.claim.state": "APPROVED"}, "children": [
+          {"el": "button", "class": "@solidAction", "action": {"transition": "expenseClaimFlow.markPaid", "record": "$page.claim"}, "text": "Mark as paid", "pendingText": "Marking paid…"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Records today as the paid date and tells the claimant."}
+        ]},
+        {"el": "section", "class": "mt-10 space-y-3", "children": [
+          {"el": "h2", "class": "text-lg font-semibold text-foreground", "text": "What happened"},
+          {"el": "block", "block": {"type": "timeline", "record": "claim", "workflow": "expenseClaimFlow"}}
+        ]}
+      ]},
+      {"id": "hr-calendar", "surface": "hr", "path": "/hr/calendar", "title": "Who is away", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Who is away", "lead": "Approved leave across the whole company, one row per person."},
+        {"el": "section", "class": "@roundedCard", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "sort": "startDate:asc", "limit": 100},
+            "as": "l",
+            "live": 60,
+            "children": [
+              {"el": "a", "to": {"page": "hr-leave-detail", "params": {"id": "$l.id"}}, "class": "@ruledRow", "children": [
+                {"el": "span", "text": "{$l.employee} · {$l.leaveType} · {date:$l.startDate} to {date:$l.endDate}"},
+                {"el": "span", "class": "text-primary font-semibold", "text": "{plural:$l.days|# day|# days}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nobody is away right now. Approved leave shows here."}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-8 @quietCard", "children": [
+          {"el": "h2", "class": "text-lg font-semibold mb-2", "text": "Waiting for a manager"},
+          {
+            "el": "each",
+            "source": {"entity": "LeaveRequest", "filter": {"state": ["PENDING"]}, "sort": "startDate:asc", "limit": 8},
+            "as": "p",
+            "children": [
+              {"el": "a", "to": {"page": "hr-leave-detail", "params": {"id": "$p.id"}}, "class": "@ruledRow", "children": [
+                {"el": "span", "text": "{$p.employee} · {date:$p.startDate} to {date:$p.endDate}"},
+                {"el": "span", "class": "text-primary font-semibold", "text": "{plural:$p.days|# day|# days}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "No requests are waiting. New ones show here until a manager decides."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "hr-balances", "surface": "hr", "path": "/hr/balances", "title": "Leave balances", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Allowance, used and remaining days per person", "actions": [{"label": "New leave balance", "to": "hr-balance-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "LeaveBalance",
+          "search": false,
+          "rowLink": {"page": "hr-balance-detail"},
+          "empty": "No balances yet. Add one for each person and year."
+        }}
+      ]},
+      {"id": "hr-balance-new", "surface": "hr", "path": "/hr/balances/new", "title": "New balance", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "hr-balances", "label": "Leave balances"}, "lead": "Set someone's allowance for a year"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "LeaveBalance",
+          "mode": "create",
+          "fields": ["employee", "year", "allowanceDays", "carriedOverDays"],
+          "onSuccess": {"page": "hr-balances"}
+        }}
+      ]},
+      {"id": "hr-balance-detail", "surface": "hr", "path": "/hr/balances/[id]", "title": "Balance · {$page.b.employee} {$page.b.year}", "layout": "narrow", "load": {"b": {"entity": "LeaveBalance", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs", "class": "mb-4"},
+        {"el": "article", "class": "@roundedCard space-y-6", "children": [
+          {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+            {"el": "div", "children": [
+              {"el": "p", "class": "@dayTag", "text": "Leave year {$page.b.year}"},
+              {"el": "h1", "class": "text-title tracking-tight text-foreground", "text": "{$page.b.employee}"}
+            ]},
+            {"el": "a", "to": {"page": "hr-balance-edit", "params": {"id": "$page.b.id"}}, "class": "@outlineAction text-sm", "children": [{"el": "icon", "icon": "Pencil"}, " Change allowance"]}
+          ]},
+          {"el": "div", "class": "@pegWash flex items-baseline gap-3", "children": [
+            {"el": "span", "class": "text-display", "text": "{$page.b.remainingDays}"},
+            {"el": "span", "class": "text-lede", "text": "{plural:$page.b.remainingDays|day|days} left to book"}
+          ]},
+          {"el": "div", "class": "flex justify-center", "let": {"totalDays": {"add": ["$page.b.allowanceDays", "$page.b.carriedOverDays"]}}, "children": [
+            {"el": "meter", "value": "$page.b.usedDays", "max": "$totalDays", "label": "Used so far", "variant": "bar"}
+          ]},
+          {"el": "div", "class": "space-y-0", "children": [
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "span", "class": "@dayTag", "text": "Allowance"},
+              {"el": "span", "class": "text-lg font-semibold", "text": "{plural:$page.b.allowanceDays|# day|# days}"}
+            ]},
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "span", "class": "@dayTag", "text": "Carried over"},
+              {"el": "span", "class": "text-lg font-semibold", "text": "+ {plural:$page.b.carriedOverDays|# day|# days}"}
+            ]},
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "span", "class": "@dayTag", "text": "Used"},
+              {"el": "span", "class": "text-lg font-semibold", "text": "− {plural:$page.b.usedDays|# day|# days}"}
+            ]},
+            {"el": "div", "class": "@figureLine", "children": [
+              {"el": "span", "class": "@dayTag", "text": "Remaining"},
+              {"el": "span", "class": "text-lg font-semibold text-primary", "text": "{plural:$page.b.remainingDays|# day|# days}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "Annual leave in {$page.b.year}"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "LeaveRequest", "filter": {"where": {"employee": "$page.b.employee", "leaveType": "ANNUAL"}}, "sort": "startDate:desc", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "First day", "value": "{date:$r.startDate}"},
+              {"label": "Last day", "value": "{date:$r.endDate}"},
+              {"label": "Days", "value": "{$r.days}", "align": "end"},
+              {"label": "Status", "status": "$r.state"}
+            ],
+            "to": {"page": "hr-leave-detail", "params": {"id": "$r.id"}},
+            "empty": "No annual leave booked for this person yet."
+          }
+        ]}
+      ]},
+      {"id": "hr-balance-edit", "surface": "hr", "path": "/hr/balances/[id]/edit", "title": "Edit balance", "layout": "narrow", "load": {"r": {"entity": "LeaveBalance", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "hr-balances", "label": "Leave balances"}, "lead": "Adjust allowance or carried-over days"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "LeaveBalance",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["employee", "year", "allowanceDays", "carriedOverDays"],
+          "onSuccess": {"page": "hr-balances"}
+        }}
+      ]},
+      {"id": "hr-reports", "surface": "hr", "path": "/hr/reports", "title": "Reports", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Reports", "lead": "Where the year's leave went, and what expenses have cost."},
+        {"el": "div", "class": "grid gap-8 lg:grid-cols-12", "children": [
+          {"el": "div", "class": "lg:col-span-8 space-y-8", "children": [
+            {"el": "section", "class": "@roundedCard", "children": [
+              {"el": "chart", "type": "stackedBars", "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "limit": 100}, "field": "days", "date": "startDate", "by": "month", "periods": 12, "group": "leaveType", "format": "number", "title": "Working days of leave taken, by month and type", "variant": "bare"}
+            ]},
+            {"el": "div", "class": "grid gap-6 md:grid-cols-2", "children": [
+              {
+                "el": "chart",
+                "type": "donut",
+                "source": {"entity": "ExpenseClaim", "filter": {"state": ["APPROVED", "PAID"]}, "limit": 100},
+                "field": "amount",
+                "group": "category",
+                "format": "money",
+                "title": "Expenses approved, by category"
+              },
+              {"el": "chart", "source": {"entity": "ExpenseClaim", "filter": {"state": ["PAID"]}, "limit": 100}, "field": "amount", "date": "paidOn", "by": "month", "periods": 12, "mark": "area", "format": "money", "title": "Paid out by month", "compare": true}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-lg font-semibold mb-3", "text": "Leave taken by person"},
+              {"el": "chart", "type": "bars", "source": {"entity": "LeaveRequest", "filter": {"state": ["APPROVED"]}, "limit": 100}, "field": "days", "group": "employee", "format": "number", "title": "Days taken per person", "variant": "bare"}
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-6", "children": [
+            {"el": "figures", "items": [
+              {"label": "Claims to pay", "entity": "ExpenseClaim", "state": ["APPROVED"], "to": "pay-queue"},
+              {"label": "Owed to staff", "entity": "ExpenseClaim", "state": ["APPROVED"], "metric": "sum.amount", "format": "money"},
+              {"label": "Leave waiting on managers", "entity": "LeaveRequest", "state": ["PENDING"], "to": "hr-leave"}
+            ]},
+            {"el": "div", "class": "@quietCard", "children": [
+              {"el": "h2", "class": "@dayTag mb-2", "text": "Next to pay"},
+              {
+                "el": "each",
+                "source": {"entity": "ExpenseClaim", "filter": {"state": ["APPROVED"]}, "sort": "expenseDate:asc", "limit": 6},
+                "as": "c",
+                "children": [
+                  {"el": "a", "to": {"page": "hr-expense-detail", "params": {"id": "$c.id"}}, "class": "@ruledRow", "children": [
+                    {"el": "span", "children": [
+                      {"el": "strong", "class": "block", "text": "{$c.employee}"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$c.title}"}
+                    ]},
+                    {"el": "span", "class": "font-semibold text-primary", "text": "{money:$c.amount}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "Nothing waiting to be paid. Approved claims will appear here."}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "hr-accounts", "surface": "hr", "path": "/hr/accounts", "title": "Accounts", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Accounts", "lead": "Invite employees and managers, change their roles, and pause anyone who should no longer sign in."},
+        {"el": "userAdmin", "variant": "table"},
+        {"el": "p", "class": "@sideNote mt-8", "text": "A person's profile, line manager and allowance live under People. An account here is only how they sign in."}
+      ]},
+      {"id": "hr-settings", "surface": "hr", "path": "/hr/settings", "title": "Your settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your settings", "lead": "Your password, email, two-step sign-in and the devices signed in to your desk."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "devices", "preferences", "data"]}
+      ]}
+    ],
+    "views": {
+      "dayPegs": [
+        {"el": "drawing", "viewBox": "0 0 96 24", "shapes": [
+          {"kind": "circle", "cx": 8, "cy": 12, "r": 6, "fill": "mark", "stroke": "none"},
+          {"kind": "circle", "cx": 24, "cy": 12, "r": 6, "fill": "mark", "stroke": "none"},
+          {"kind": "circle", "cx": 40, "cy": 12, "r": 6, "fill": "mark", "stroke": "none"},
+          {"kind": "circle", "cx": 56, "cy": 12, "r": 6, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+          {"kind": "circle", "cx": 72, "cy": 12, "r": 6, "fill": "none", "stroke": "mark", "strokeWidth": 2},
+          {"kind": "circle", "cx": 88, "cy": 12, "r": 6, "fill": "none", "stroke": "mark", "strokeWidth": 2}
+        ]}
+      ],
+      "leaveTab": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 20, "width": 68, "height": 62, "rx": 18, "fill": "surface", "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 14, "y1": 38, "x2": 82, "y2": 38, "stroke": "border", "strokeWidth": 2},
+          {"kind": "circle", "cx": 34, "cy": 14, "r": 5, "fill": "mark", "stroke": "none"},
+          {"kind": "circle", "cx": 62, "cy": 14, "r": 5, "fill": "mark", "stroke": "none"},
+          {"kind": "circle", "cx": 48, "cy": 60, "r": 8, "fill": "mark", "stroke": "none"}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "div", "class": "max-w-xl mx-auto px-6 py-20 text-center flex flex-col items-center gap-6", "children": [
+        {"el": "drawing", "viewBox": "0 0 160 24", "label": "Five open day-pegs", "height": 24, "shapes": [
+          {"kind": "circle", "cx": 12, "cy": 12, "r": 9, "fill": "none", "stroke": "mark", "strokeWidth": 2.5, "opacity": 0.5},
+          {"kind": "circle", "cx": 46, "cy": 12, "r": 9, "fill": "none", "stroke": "mark", "strokeWidth": 2.5, "opacity": 0.5},
+          {"kind": "circle", "cx": 80, "cy": 12, "r": 9, "fill": "none", "stroke": "mark", "strokeWidth": 2.5, "opacity": 0.5},
+          {"kind": "circle", "cx": 114, "cy": 12, "r": 9, "fill": "none", "stroke": "mark", "strokeWidth": 2.5, "opacity": 0.5},
+          {"kind": "circle", "cx": 148, "cy": 12, "r": 9, "fill": "none", "stroke": "mark", "strokeWidth": 2.5, "opacity": 0.5}
+        ]},
+        {"el": "h1", "class": "text-title text-foreground", "text": "This page isn't on the desk"},
+        {"el": "p", "class": "text-muted-foreground", "text": "The link may be old or mistyped. Sign in and you'll land on your own leave and expenses."},
+        {"el": "a", "to": "sign-in", "class": "@solidAction", "text": "Go to sign in"}
+      ]}
+    ]
+  }
+}

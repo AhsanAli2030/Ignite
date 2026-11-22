@@ -1,0 +1,71 @@
+{
+  "kind": "stateMachine",
+  "name": "noteFlow",
+  "label": "Note",
+  "subject": "Note",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "TRASHED", "DELETED"],
+  "final": ["DELETED"],
+  "transitions": [
+    {"action": "moveToTrash", "label": "Move to Trash", "from": "ACTIVE", "to": "TRASHED", "roles": "AUTHOR", "effects": [{"set": {"trashedAt": "$now"}}], "ui": {"successToast": "Moved to Trash. It will be deleted for good in 30 days."}},
+    {"action": "restore", "label": "Restore", "from": "TRASHED", "to": "ACTIVE", "roles": "AUTHOR", "effects": [{"set": {"trashedAt": null}}], "ui": {"successToast": "Note restored."}},
+    {"action": "deleteForever", "label": "Delete forever", "from": "TRASHED", "to": "DELETED", "roles": "AUTHOR", "ui": {
+      "confirm": "Delete this note for good? This cannot be undone.",
+      "successToast": "Note deleted for good.",
+      "danger": true
+    }},
+    {"action": "autoDelete", "label": "Delete for good (automatic)", "from": "TRASHED", "to": "DELETED", "roles": "system", "timeout": {"after": "P30D", "since": "trashedAt"}},
+    {"action": "emptyTrash", "label": "Empty Trash", "from": "TRASHED", "to": "DELETED", "roles": "AUTHOR", "ui": {
+      "confirm": "Delete every note in Trash for good? This cannot be undone.",
+      "successToast": "Deleted for good.",
+      "danger": true
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "saveVersion",
+      "label": "Save a version",
+      "subject": "Note",
+      "roles": "AUTHOR",
+      "when": ["ACTIVE"],
+      "steps": [
+        {"create": "NoteVersion", "data": {
+          "note": "$row.id",
+          "versionNumber": {"add": ["$row.versionCount", 1]},
+          "title": "$row.title",
+          "body": "$row.body",
+          "savedAt": "$now"
+        }},
+        {"set": {"versionCount": {"add": ["$row.versionCount", 1]}}}
+      ],
+      "ui": {"successToast": "Version saved."}
+    },
+    {
+      "name": "rollbackVersion",
+      "label": "Roll back to a version",
+      "subject": "Note",
+      "roles": "AUTHOR",
+      "when": ["ACTIVE"],
+      "input": {"version": {
+        "type": "ref",
+        "entity": "NoteVersion",
+        "where": {"note": "$row.id"},
+        "required": true,
+        "label": "Version"
+      }},
+      "steps": [
+        {"find": "NoteVersion", "id": "$input.version", "as": "v", "require": true, "message": "Version not found"},
+        {"assert": {"$v.note": "$row.id"}, "message": "That version belongs to another note."},
+        {"create": "NoteVersion", "data": {
+          "note": "$row.id",
+          "versionNumber": {"add": ["$row.versionCount", 1]},
+          "title": "$row.title",
+          "body": "$row.body",
+          "savedAt": "$now"
+        }},
+        {"set": {"versionCount": {"add": ["$row.versionCount", 1]}, "title": "$v.title", "body": "$v.body"}}
+      ],
+      "ui": {"confirm": "Replace the current text with this version?", "successToast": "Rolled back. The previous text was saved as a version."}
+    }
+  ]
+}

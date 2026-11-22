@@ -1,0 +1,1112 @@
+{
+  "version": 2,
+  "app": {"name": "matchdaytable", "title": "Matchday Table", "description": "App for our amateur football league: team managers submit results and squads, the public can see fixtures and the league table.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5596, "apiPort": 5597}},
+  "backend": {
+    "roles": [
+      {"name": "ORGANISER", "label": "League organiser", "staff": true, "description": "Runs the league: sets fixtures, approves results, manages teams"},
+      {"name": "TEAM_MANAGER", "label": "Team manager", "staff": false, "description": "Submits results and squad for their own team"}
+    ],
+    "scopes": [
+      {"role": "TEAM_MANAGER", "principal": "User", "entities": [
+        {"entity": "Team", "via": "manager"},
+        {"entity": "Fixture", "via": "submittedBy"},
+        {"entity": "Player", "through": "team"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Team",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "slug": "slug<-name", "shortName": "string", "homeGround": "string?", "managerEmail": "email", "manager": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}},
+        "api": {"list": "ORGANISER|TEAM_MANAGER|ADMIN", "detail": "ORGANISER|TEAM_MANAGER|ADMIN", "create": "ORGANISER|ADMIN", "update": "ORGANISER|ADMIN", "delete": "ORGANISER|ADMIN"},
+        "ui": {"list": ["name", "shortName", "homeGround", "managerEmail"], "form": ["name", "shortName", "homeGround", "managerEmail"], "search": ["name", "shortName"], "public": ["name", "slug", "shortName", "homeGround"], "publicKey": "slug"},
+        "detail": {"include": {"players": ["name", "shirtNumber", "position"]}}
+      },
+      {
+        "model": "Player",
+        "label": ["name"],
+        "fields": {
+          "name": "string",
+          "team": {"relation": "Team", "onDelete": "Restrict", "inverse": "players"},
+          "shirtNumber": "int?",
+          "position": {"values": ["GOALKEEPER", "DEFENDER", "MIDFIELDER", "FORWARD"], "optional": true},
+          "dateOfBirth": "date?"
+        },
+        "unique": [["team", "shirtNumber"]],
+        "api": {"list": "ORGANISER|TEAM_MANAGER|ADMIN", "detail": "ORGANISER|TEAM_MANAGER|ADMIN", "create": "ORGANISER|TEAM_MANAGER|ADMIN", "update": "ORGANISER|TEAM_MANAGER|ADMIN", "delete": "ORGANISER|TEAM_MANAGER|ADMIN"},
+        "invariants": [
+          {
+            "test": {"any": [{"$row.shirtNumber": {"isNull": true}}, {"$row.shirtNumber": {"gte": 1}}]},
+            "message": "Shirt number must be positive"
+          }
+        ],
+        "ui": {"list": ["name", "team", "shirtNumber", "position"], "form": ["name", "team", "shirtNumber", "position", "dateOfBirth"], "search": ["name"], "public": ["name", "team", "shirtNumber", "position"]}
+      },
+      {
+        "model": "Fixture",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "matchweek": "int", "homeTeam": {"relation": "Team", "onDelete": "Restrict", "inverse": "homeFixtures"}, "awayTeam": {"relation": "Team", "onDelete": "Restrict", "inverse": "awayFixtures"}, "kickOff": "datetime", "venue": "string?", "homeGoals": "int?", "awayGoals": "int?", "organiserNote": "text?", "submittedBy": {"relation": "User", "onDelete": "SetNull", "optional": true}, "submittedAt": "datetime?", "approvedAt": "datetime?", "rejectReason": "text?", "postponeReason": "text?", "postponedAt": "datetime?"},
+        "system": ["reference", "submittedBy", "submittedAt", "approvedAt", "postponedAt"],
+        "numbering": {"field": "reference", "prefix": "FX-", "pad": 4, "start": 1},
+        "api": {"list": "ORGANISER|TEAM_MANAGER|ADMIN", "detail": "ORGANISER|TEAM_MANAGER|ADMIN", "create": "ORGANISER|ADMIN", "update": "ORGANISER|TEAM_MANAGER|ADMIN", "delete": "ORGANISER|ADMIN"},
+        "invariants": [
+          {"test": {"any": [{"$row.homeGoals": {"isNull": true}}, {"$row.homeGoals": {"gte": 0}}]}, "message": "Goals must be zero or more"},
+          {"test": {"any": [{"$row.awayGoals": {"isNull": true}}, {"$row.awayGoals": {"gte": 0}}]}, "message": "Goals must be zero or more"},
+          {"test": {"$row.homeTeam": {"ne": "$row.awayTeam"}}, "message": "A team can't play itself"}
+        ],
+        "ui": {"list": ["reference", "matchweek", "homeTeam", "awayTeam", "kickOff", "homeGoals", "awayGoals", "state"], "form": ["matchweek", "homeTeam", "awayTeam", "kickOff", "venue", "organiserNote"], "search": ["reference", "venue"], "dateField": "kickOff", "public": ["matchweek", "homeTeam", "awayTeam", "kickOff", "venue", "homeGoals", "awayGoals", "state"], "filters": {
+          "matchweek": {"field": "matchweek", "op": "eq"}
+        }},
+        "publicWhere": {"state": ["SCHEDULED", "PLAYED", "POSTPONED"]}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "work-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Matchday Table", "tagline": "Fixtures, results and the table, every weekend", "logoIcon": "Trophy"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#16202B", "primary": "#1F7A3A", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#EEF3F0", "mutedForeground": "#475461", "accent": "#1F7A3A", "border": "#D5DED9", "dark": {
+        "background": "#0F1714",
+        "foreground": "#EAF1ED",
+        "primary": "#5FD08A",
+        "primaryForeground": "#06210F",
+        "card": "#16211C",
+        "muted": "#1F2C26",
+        "mutedForeground": "#A9B8B0",
+        "accent": "#5FD08A",
+        "border": "#2E3F37"
+      }},
+      "typography": {"heading": "epilogue", "body": "work-sans", "headingWeight": 700, "headingTracking": "tight"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "soft", "radius": "md"},
+      "spacing": "comfortable",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"ruledRow": "flex items-center justify-between gap-4 border-b border-border py-3", "outlinedBox": "bg-card border border-border p-5", "labelPlate": "text-xs uppercase tracking-[0.5px] text-muted-foreground", "tightHeadline": "text-display font-medium leading-[0.92] tracking-tight text-foreground", "figureLine": "text-4xl font-medium text-foreground", "mutedNote": "text-sm text-muted-foreground", "tabUnderline": "px-4 py-3 font-medium text-foreground shadow-[inset_0_-4px_0_0_var(--border)]", "tabActive": "shadow-[inset_0_-4px_0_0_var(--ds-accent)]", "bigAction": "bg-primary text-primary-foreground border border-primary px-6 py-5 font-medium", "quietAction": "bg-card text-foreground border border-border px-6 py-5 font-medium hover:bg-muted", "tagPill": "inline-flex items-center border border-border rounded-full px-3 text-sm text-foreground", "stepBand": "border-t border-border py-10 grid gap-6 md:grid-cols-[96px_1fr]", "sectionRule": "border-t border-border pt-8 mt-12"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "font-medium tracking-tight text-foreground",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {
+          "parts": {"root": "bg-card border border-border shadow-none hover:border-foreground/40", "title": "font-medium text-foreground"},
+          "variant": "stacked"
+        },
+        "status": {"variant": "pill", "parts": {"root": "border border-border bg-card text-foreground"}},
+        "dataTable": {"variant": "lined", "parts": {
+          "head": "text-xs uppercase tracking-wide text-muted-foreground border-b border-border",
+          "row": "border-b border-border hover:bg-muted"
+        }},
+        "tabs": {"variant": "segmented", "parts": {
+          "tab": "text-foreground font-medium data-[state=selected]:shadow-[inset_0_-4px_0_0_var(--ds-accent)] hover:shadow-[inset_0_-4px_0_0_var(--border)]"
+        }},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "font-mono data-[state=selected]:bg-primary-soft data-[state=selected]:text-primary",
+          "header": "font-bold tracking-tight text-foreground"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "font-bold text-foreground",
+          "axis": "font-mono text-xs text-muted-foreground"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "font-medium text-foreground",
+          "label": "text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-medium tracking-tight text-foreground"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground font-medium hover:text-muted-foreground"}},
+        "accountMenu": {"variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button"},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted/60 border border-border",
+          "card": "bg-card border border-border shadow-sm"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border border-border shadow-sm",
+          "groupLabel": "font-mono text-xs uppercase tracking-wide text-muted-foreground"
+        }},
+        "leaderboard": {"variant": "table", "parts": {
+          "row": "border-b border-border hover:bg-primary-soft",
+          "score": "font-mono font-bold text-primary"
+        }},
+        "filters": {"variant": "rail"},
+        "gantt": {"variant": "table"},
+        "schedule": {"variant": "timeline"}
+      },
+      "page": {"wide": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 sm:py-16", "narrow": "max-w-2xl mx-auto px-5 sm:px-8 py-10 sm:py-14"},
+      "density": "comfortable",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"ORGANISER": "approvals", "ADMIN": "approvals", "TEAM_MANAGER": "my-team"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "league-table", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-6", "children": [
+              {"el": "div", "class": "flex items-baseline gap-3", "children": [
+                {"el": "brand", "variant": "name"},
+                {"el": "span", "class": "hidden lg:inline @labelPlate font-mono", "text": "Division One"}
+              ]},
+              {"el": "nav", "class": "hidden md:flex flex-1 justify-center", "label": "Site", "children": [
+                {"el": "navLinks", "variant": "underline", "class": "text-sm font-mono", "links": [
+                  {"label": "The table", "to": "league-table", "exact": true},
+                  {"label": "Fixtures and results", "to": "public-fixtures"}
+                ]}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "signedOut": "button", "label": "Manager sign in"},
+                {"el": "mobileNav", "side": "right", "show": "phone", "label": "Menu"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 py-12 grid gap-8", "children": [
+              {"el": "blockquote", "class": "max-w-2xl grid gap-3 border-l-2 border-primary pl-5", "children": [
+                {"el": "p", "class": "text-lg text-foreground", "text": "I run this league on Sunday evenings with a laptop and a lot of tea. Every score here was sent in by a team manager and checked by me before it counts in the table."},
+                {"el": "p", "class": "@labelPlate font-mono", "text": "Helen Parry, league organiser"}
+              ]},
+              {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5", "children": [
+                {"el": "p", "class": "@mutedNote font-mono", "text": "Matchday Table · amateur football, one division, twelve clubs"},
+                {"el": "footerLinks", "variant": "inline", "columns": [
+                  {"title": "Around the league", "lines": [
+                    {"label": "The table", "to": "league-table"},
+                    {"label": "Fixtures and results", "to": "public-fixtures"},
+                    {"label": "Managers", "to": "sign-in", "when": "signedOut"}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "ORGANISER|ADMIN", "basePath": "/desk", "home": "desk-home", "menu": "desk", "chrome": {
+        "frame": "launcher",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background border-b border-border", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 h-14 flex items-center gap-6", "children": [
+              {"el": "brand", "variant": "name", "label": "League desk", "home": "desk-home"},
+              {"el": "div", "class": "flex-1 min-w-0 hidden sm:block", "children": [{"el": "breadcrumbs", "variant": "slash"}]},
+              {"el": "div", "class": "flex-1 sm:hidden", "children": [{"el": "breadcrumbs", "variant": "back"}]},
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "max-w-[1200px] mx-auto px-5 sm:px-8 py-3 flex items-center justify-between gap-4 @labelPlate font-mono", "children": [
+              {"el": "span", "text": "Matchday Table · League desk"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "club": {"layout": "account", "access": "TEAM_MANAGER", "basePath": "/club", "home": "club-home", "menu": "club", "chrome": {
+        "frame": "tabbar",
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "club"},
+          {"el": "headerBar", "variant": "static", "class": "bg-background", "children": [
+            {"el": "div", "class": "relative mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-4 sm:px-8", "children": [
+              {"el": "accountMenu", "variant": "name", "face": "none", "panel": "dropdown", "align": "start"},
+              {"el": "drawing", "viewBox": "0 0 64 32", "height": 28, "shapes": [
+                {"kind": "line", "x1": 0, "y1": 16, "x2": 64, "y2": 16, "stroke": "border", "strokeWidth": 1},
+                {"kind": "circle", "cx": 32, "cy": 16, "r": 12, "fill": "none", "stroke": "mark", "strokeWidth": 1.5},
+                {"kind": "circle", "cx": 32, "cy": 16, "r": 1.6, "fill": "mark"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "span", "class": "@labelPlate font-mono hidden sm:inline", "text": "Club room"},
+                {"el": "brand", "variant": "mark"}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto max-w-[1200px] px-5 sm:px-8", "children": [{"el": "div", "class": "h-px w-full bg-border"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "div", "class": "mx-auto max-w-[1200px] px-5 py-3 sm:px-8 @labelPlate font-mono", "text": "A score counts in the table once the organiser approves it"}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [
+        {"label": "Fixtures and results", "page": "public-fixtures", "icon": "CalendarDays"},
+        {"label": "Manager sign in", "page": "sign-in", "icon": "Shirt"}
+      ],
+      "byRole": {"ADMIN": [{"label": "Your profile", "page": "desk-profile", "icon": "IdCard"}], "ORGANISER": [{"label": "Your profile", "page": "desk-profile", "icon": "IdCard"}], "TEAM_MANAGER": [{"label": "Your details", "page": "club-profile", "icon": "ClipboardList"}]}
+    }},
+    "footer": {"note": "© Matchday Table", "about": "Fixtures, results and the league table for our amateur football league.", "columns": [
+      {"title": "The league", "links": [
+        {"label": "League table", "page": "league-table"},
+        {"label": "Fixtures and results", "page": "public-fixtures"},
+        {"label": "Sign in", "page": "sign-in"}
+      ]}
+    ]},
+    "menus": {
+      "desk": [
+        {"label": "Matchday", "items": [
+          {"label": "Results to approve", "page": "approvals", "icon": "CircleCheckBig", "badge": {"entity": "Fixture", "states": ["AWAITING_APPROVAL"]}},
+          {"label": "Fixtures", "page": "fixtures", "icon": "CalendarDays"},
+          {"label": "Outstanding results", "page": "outstanding-results", "icon": "Hourglass"},
+          {"label": "Season summary", "page": "season-summary", "icon": "Goal"}
+        ]},
+        {"label": "Clubs", "items": [
+          {"label": "Teams", "page": "teams", "icon": "Shield"},
+          {"label": "Players", "page": "players", "icon": "Users"},
+          {"label": "Alerts", "page": "desk-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ],
+      "club": [
+        {"label": "My club", "items": [
+          {"label": "My team", "page": "my-team", "icon": "Shirt"},
+          {"label": "My squad", "page": "my-squad", "icon": "Users"},
+          {"label": "Our fixtures", "page": "club-fixtures", "icon": "CalendarDays"},
+          {"label": "Alerts", "page": "club-inbox", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Team": {"name": "Team", "plural": "Teams", "icon": "Shield"}, "Player": {"name": "Player", "plural": "Players", "icon": "Shirt"}, "Fixture": {"name": "Fixture", "plural": "Fixtures", "icon": "CalendarDays"}},
+      "states": {"fixtureFlow": {
+        "SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarClock"},
+        "AWAITING_APPROVAL": {"text": "Awaiting approval", "tone": "warning", "icon": "Hourglass"},
+        "PLAYED": {"text": "Played", "tone": "success", "icon": "CircleCheckBig"},
+        "POSTPONED": {"text": "Postponed", "tone": "danger", "icon": "CalendarX"}
+      }},
+      "enums": {"Player.position": {
+        "GOALKEEPER": {"text": "Goalkeeper"},
+        "DEFENDER": {"text": "Defender"},
+        "MIDFIELDER": {"text": "Midfielder"},
+        "FORWARD": {"text": "Forward"}
+      }},
+      "fields": {"Fixture.homeGoals": "Home goals", "Fixture.awayGoals": "Away goals", "Fixture.kickOff": "Kick-off", "Team.homeGround": "Home ground", "Player.shirtNumber": "Shirt number"}
+    },
+    "pages": [
+      {"id": "league-table", "surface": "entry", "path": "/", "title": "League table", "layout": "wide", "view": [
+        {"el": "div", "class": "grid gap-3 justify-items-start", "children": [
+          {"el": "use", "view": "centreCircle"},
+          {"el": "p", "class": "@labelPlate font-mono", "text": "Division One · the table"},
+          {"el": "h1", "class": "@tightHeadline", "text": "Who's on top this weekend"},
+          {"el": "p", "class": "@mutedNote max-w-xl", "text": "Only results the organiser has approved count here. Three points for a win, one for a draw; level teams are split by goal difference, then goals scored. Click a club to see its squad."}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-[1fr_220px] items-start", "children": [
+          {"el": "leaderboard", "variant": "table", "label": "League table", "source": {"entity": "Team", "public": true, "sort": "name:asc", "limit": 12}, "as": "t", "name": "{$t.name}", "subtitle": "{$t.homeGround}", "format": "number", "limit": 12, "to": {"page": "team-public", "params": {"slug": "$t.slug"}}},
+          {"el": "aside", "class": "grid gap-4", "children": [
+            {"el": "use", "view": "penaltyBox"},
+            {"el": "p", "class": "@labelPlate font-mono", "text": "How to read it"},
+            {"el": "dl", "class": "grid gap-0 font-mono text-sm", "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "text": "P"},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Played"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "text": "W · D · L"},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Won, drawn, lost"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "text": "GF · GA"},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Goals for, against"}
+              ]},
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "dt", "text": "GD"},
+                {"el": "dd", "class": "text-muted-foreground", "text": "Goal difference"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule grid gap-6", "children": [
+          {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Coming up"},
+            {"el": "a", "to": "public-fixtures", "class": "text-sm font-mono text-foreground underline underline-offset-4", "text": "All fixtures and results"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid",
+            "as": "f",
+            "source": {"entity": "Fixture", "public": true, "range": {"days": 60}, "sort": "kickOff:asc", "limit": 6},
+            "empty": [
+              {"el": "p", "class": "@mutedNote", "text": "No matches on the calendar yet. The organiser posts the next matchweek's fixtures once they are agreed."}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "p", "class": "font-medium", "text": "{$f.homeTeam} v {$f.awayTeam}"},
+                {"el": "p", "class": "font-mono text-sm text-muted-foreground tabular-nums", "text": "MW {$f.matchweek} · {weekday:$f.kickOff} {time:$f.kickOff}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "public-fixtures", "surface": "entry", "path": "/fixtures", "title": "Fixtures and results", "layout": "wide", "query": {"matchweek": "int"}, "view": [
+        {"el": "div", "class": "grid gap-3 justify-items-start", "children": [
+          {"el": "use", "view": "centreCircle"},
+          {"el": "p", "class": "@labelPlate font-mono", "text": "Division One · the calendar"},
+          {"el": "h1", "class": "@tightHeadline", "text": "Fixtures and results"},
+          {"el": "p", "class": "@mutedNote max-w-xl", "text": "Every match by weekend: kick-off and ground for what's coming, the final score once the organiser has approved it."}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-10 lg:grid-cols-[240px_1fr] items-start", "children": [
+          {"el": "aside", "class": "grid gap-6", "children": [
+            {"el": "form", "action": {"query": "public-fixtures"}, "initial": {"matchweek": "$query.matchweek"}, "class": "grid gap-3", "children": [
+              {"el": "field", "name": "matchweek", "label": "Matchweek", "placeholder": "e.g. 4"},
+              {"el": "button", "action": "submit", "class": "@quietAction py-2", "text": "Show matchweek"}
+            ]},
+            {"el": "a", "when": {"$query.matchweek": {"isNull": false}}, "to": "public-fixtures", "class": "text-sm font-mono underline underline-offset-4", "text": "Show every matchweek"},
+            {"el": "div", "class": "grid gap-2", "children": [
+              {"el": "p", "class": "@labelPlate font-mono", "text": "One club's matches"},
+              {"el": "each", "tag": "div", "class": "flex flex-wrap gap-2", "as": "t", "source": {"entity": "Team", "public": true, "sort": "name:asc", "limit": 20}, "children": [
+                {"el": "a", "to": {"page": "team-public", "params": {"slug": "$t.slug"}}, "class": "@tagPill font-mono py-1", "text": "{$t.shortName}"}
+              ]}
+            ]},
+            {"el": "use", "view": "penaltyBox"}
+          ]},
+          {"el": "div", "class": "grid gap-10", "children": [
+            {"el": "div", "when": {"$query.matchweek": {"isNull": false}}, "class": "grid gap-3", "children": [
+              {"el": "h2", "class": "text-title font-medium", "text": "Matchweek {$query.matchweek}"},
+              {
+                "el": "each",
+                "tag": "div",
+                "class": "grid",
+                "as": "f",
+                "source": {"entity": "Fixture", "public": true, "query": {"matchweek": "$query.matchweek"}, "sort": "kickOff:asc", "limit": 20},
+                "empty": [
+                  {"el": "emptyState", "icon": "CalendarDays", "title": "Nothing in that matchweek", "text": "Try another number, or show every matchweek.", "action": {"label": "Every matchweek", "to": "public-fixtures"}}
+                ],
+                "children": [{"el": "use", "view": "entryFixtureRow", "with": {"f": "$f"}}]
+              }
+            ]},
+            {
+              "el": "each",
+              "when": {"$query.matchweek": {"isNull": true}},
+              "tag": "div",
+              "class": "grid gap-10",
+              "as": "day",
+              "groupBy": {"day": "kickOff"},
+              "source": {"entity": "Fixture", "public": true, "sort": "kickOff:asc", "limit": 100},
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarDays", "title": "No fixtures yet", "text": "The organiser hasn't posted this season's fixtures. The table is still open to look at.", "action": {"label": "See the table", "to": "league-table"}}
+              ],
+              "children": [
+                {"el": "section", "class": "grid gap-2", "children": [
+                  {"el": "h2", "class": "@labelPlate font-mono border-b border-border pb-2", "text": "{weekday:$day.date} {date:$day.date}"},
+                  {"el": "each", "tag": "div", "class": "grid", "source": "$day.items", "as": "f", "children": [{"el": "use", "view": "entryFixtureRow", "with": {"f": "$f"}}]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "team-public", "surface": "entry", "path": "/teams/[slug]", "title": "{$page.team.name}", "layout": "wide", "load": {"team": {"entity": "Team", "by": {"slug": "$param.slug"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "league-table", "class": "text-sm font-mono text-muted-foreground underline underline-offset-4", "text": "Back to the table"},
+        {"el": "div", "class": "mt-6 grid gap-3 justify-items-start", "children": [
+          {"el": "use", "view": "centreCircle"},
+          {"el": "p", "class": "@labelPlate font-mono", "text": "{$page.team.shortName}"},
+          {"el": "h1", "class": "@tightHeadline", "text": "{$page.team.name}"}
+        ]},
+        {"el": "dl", "class": "mt-8 max-w-xl font-mono text-sm", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "text-muted-foreground", "text": "Short name"},
+            {"el": "dd", "text": "{$page.team.shortName}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "text-muted-foreground", "text": "Home ground"},
+            {"el": "dd", "text": "{$page.team.homeGround}"}
+          ]}
+        ]},
+        {"el": "div", "class": "@sectionRule grid gap-12 lg:grid-cols-[1fr_1.3fr]", "children": [
+          {"el": "section", "class": "grid gap-4 content-start", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Squad"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid",
+              "as": "p",
+              "source": {"entity": "Player", "public": true, "filter": {"where": {"team": "$page.team"}}, "sort": "shirtNumber:asc", "limit": 50},
+              "empty": [
+                {"el": "emptyState", "icon": "Shirt", "title": "No squad registered yet", "text": "The manager hasn't added any players. Check back before the next matchweek."}
+              ],
+              "children": [
+                {"el": "div", "class": "@ruledRow justify-start", "children": [
+                  {"el": "span", "class": "w-10 font-mono tabular-nums text-muted-foreground", "text": "{$p.shirtNumber}"},
+                  {"el": "span", "class": "flex-1 font-medium", "text": "{$p.name}"},
+                  {"el": "span", "class": "@labelPlate font-mono", "text": "{$p.position}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "grid gap-4 content-start", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "Home matches"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid",
+              "as": "f",
+              "source": {"entity": "Fixture", "public": true, "filter": {"where": {"homeTeam": "$page.team"}}, "sort": "kickOff:asc", "limit": 30},
+              "empty": [{"el": "p", "class": "@mutedNote", "text": "No home matches on the calendar yet."}],
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "w-10 font-mono text-muted-foreground", "text": "MW{$f.matchweek}"},
+                  {"el": "span", "class": "flex-1 font-medium", "text": "{$f.homeTeam} v {$f.awayTeam}"},
+                  {"el": "span", "class": "font-mono tabular-nums text-sm", "when": {"$f.state": "PLAYED"}, "text": "{$f.homeGoals}–{$f.awayGoals}"},
+                  {"el": "span", "class": "font-mono tabular-nums text-sm text-muted-foreground", "text": "{datetime:$f.kickOff}"},
+                  {"el": "span", "class": "@labelPlate font-mono", "text": "{$f.state}"}
+                ]}
+              ]
+            },
+            {"el": "h2", "class": "text-title font-medium mt-6", "text": "Away matches"},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid",
+              "as": "f",
+              "source": {"entity": "Fixture", "public": true, "filter": {"where": {"awayTeam": "$page.team"}}, "sort": "kickOff:asc", "limit": 30},
+              "empty": [{"el": "p", "class": "@mutedNote", "text": "No away matches on the calendar yet."}],
+              "children": [
+                {"el": "div", "class": "@ruledRow", "children": [
+                  {"el": "span", "class": "w-10 font-mono text-muted-foreground", "text": "MW{$f.matchweek}"},
+                  {"el": "span", "class": "flex-1 font-medium", "text": "{$f.homeTeam} v {$f.awayTeam}"},
+                  {"el": "span", "class": "font-mono tabular-nums text-sm", "when": {"$f.state": "PLAYED"}, "text": "{$f.homeGoals}–{$f.awayGoals}"},
+                  {"el": "span", "class": "font-mono tabular-nums text-sm text-muted-foreground", "text": "{datetime:$f.kickOff}"},
+                  {"el": "span", "class": "@labelPlate font-mono", "text": "{$f.state}"}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2", "children": [
+          {"el": "band", "tone": "accent", "pad": "lg", "class": "hidden md:flex items-end", "children": [
+            {"el": "div", "class": "grid gap-6 p-10", "children": [
+              {"el": "use", "view": "centreCircle"},
+              {"el": "p", "class": "font-mono text-sm uppercase tracking-[0.5px]", "text": "Matchday Table"},
+              {"el": "p", "class": "text-display font-medium leading-[0.92] tracking-tight", "text": "Full time. Send the score."},
+              {"el": "p", "class": "max-w-sm", "text": "Managers send in their result and keep their squad up to date. The organiser checks each score before it moves the table."}
+            ]}
+          ]},
+          {"el": "div", "class": "flex items-center justify-center px-6 py-16", "children": [
+            {"el": "div", "class": "w-full max-w-sm grid gap-6", "children": [
+              {"el": "a", "to": "league-table", "class": "text-sm font-mono text-muted-foreground underline underline-offset-4", "text": "Back to the league table"},
+              {"el": "div", "class": "grid gap-2", "children": [
+                {"el": "p", "class": "@labelPlate font-mono", "text": "Organisers and managers"},
+                {"el": "h1", "class": "text-title font-medium tracking-tight", "text": "Sign in to the league"}
+              ]},
+              {"el": "form", "action": {"auth": "signIn"}, "class": "grid gap-4", "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@bigAction py-3", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "@mutedNote", "text": "No account? Ask the league organiser to add your club's manager email."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-home", "surface": "desk", "path": "/desk", "title": "League desk", "layout": "wide", "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "eyebrow": "Hello {$user.firstName}", "title": "League desk", "lead": "Pick up where the weekend left off: approve results first, then the fixtures and clubs."},
+        {"el": "launcher", "menu": "desk", "variant": "tiles"},
+        {"el": "div", "class": "@sectionRule grid gap-4 md:grid-cols-2", "children": [
+          {"el": "a", "to": "desk-profile", "class": "@ruledRow", "children": [
+            {"el": "span", "class": "font-medium", "text": "Your profile"},
+            {"el": "span", "class": "@mutedNote", "text": "Name, email, password and alerts"}
+          ]},
+          {"el": "a", "to": "desk-inbox", "class": "@ruledRow", "children": [
+            {"el": "span", "class": "font-medium", "text": "Notifications"},
+            {"el": "span", "class": "@mutedNote", "text": "Submitted results and the weekly digest"}
+          ]}
+        ]}
+      ]},
+      {"id": "approvals", "surface": "desk", "path": "/desk/approvals", "title": "Results to approve", "layout": "wide", "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "eyebrow": "Matchday", "title": "Results to approve", "lead": "Oldest submission first. A result counts in the table only once you approve it."},
+        {
+          "el": "each",
+          "source": {"entity": "Fixture", "filter": {"state": ["AWAITING_APPROVAL"]}, "sort": "submittedAt:asc", "limit": 1},
+          "as": "n",
+          "live": 30,
+          "tag": "div",
+          "class": "mb-12",
+          "children": [
+            {"el": "div", "class": "bg-primary/10 border border-border p-6 sm:p-8 grid gap-6 md:grid-cols-[1fr_auto] md:items-end", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "class": "@labelPlate font-mono", "text": "Waiting longest · MW {$n.matchweek} · submitted {relative:$n.submittedAt}"},
+                {"el": "p", "class": "@tightHeadline mt-3 text-primary", "text": "{$n.homeTeam} {$n.homeGoals}–{$n.awayGoals} {$n.awayTeam}"},
+                {"el": "p", "class": "@mutedNote mt-3 font-mono", "text": "Kick-off {datetime:$n.kickOff} · sent by {$n.submittedBy.firstName} {$n.submittedBy.lastName}"}
+              ]},
+              {"el": "div", "class": "flex flex-wrap gap-3", "children": [
+                {"el": "button", "class": "@bigAction", "action": {"transition": "fixtureFlow.approveResult", "record": "$n"}, "text": "Approve result", "pendingText": "Approving…"},
+                {"el": "button", "class": "@quietAction", "action": {"transition": "fixtureFlow.rejectResult", "record": "$n"}, "text": "Send back", "pendingText": "Sending back…"}
+              ]}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "CircleCheckBig", "title": "No results waiting", "text": "Every submitted score has been dealt with. New ones appear here as managers send them.", "action": {"label": "See outstanding fixtures", "to": "outstanding-results"}, "variant": "dashed"}
+          ]
+        },
+        {"el": "h2", "class": "text-title font-semibold mb-4", "text": "All waiting"},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Fixture", "filter": {"state": ["AWAITING_APPROVAL"]}, "sort": "submittedAt:asc"},
+          "as": "f",
+          "columns": [
+            {"label": "Fixture", "value": "{$f.homeTeam} v {$f.awayTeam}"},
+            {"label": "Score", "value": "{$f.homeGoals}–{$f.awayGoals}", "align": "end"},
+            {"label": "Matchweek", "value": "MW {$f.matchweek}", "sort": "matchweek", "hide": "sm"},
+            {"label": "Submitted by", "value": "{$f.submittedBy.firstName} {$f.submittedBy.lastName}", "hide": "md"},
+            {"label": "Submitted", "value": "{datetime:$f.submittedAt}", "sort": "submittedAt", "hide": "sm"},
+            {"label": "State", "status": "$f.state"}
+          ],
+          "to": {"page": "fixture-detail", "params": {"id": "$f.id"}},
+          "select": true,
+          "bulk": [{"label": "Approve", "transition": "approveResult"}],
+          "rowActions": ["moves"],
+          "pageSize": 25,
+          "empty": "No results are waiting for approval.",
+          "caption": "Results awaiting approval"
+        }
+      ]},
+      {"id": "fixtures", "surface": "desk", "path": "/desk/fixtures", "title": "Fixtures", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The full season schedule and results", "actions": [{"label": "New fixture", "to": "fixture-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Fixture",
+          "search": true,
+          "sort": "kickOff:desc",
+          "rowLink": {"page": "fixture-detail"},
+          "empty": "No fixtures yet. Add the first one to start the season.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Scheduled", "state": ["SCHEDULED"]},
+            {"label": "Awaiting approval", "state": ["AWAITING_APPROVAL"]},
+            {"label": "Played", "state": ["PLAYED"]},
+            {"label": "Postponed", "state": ["POSTPONED"]}
+          ]
+        }}
+      ]},
+      {"id": "fixture-new", "surface": "desk", "path": "/desk/fixtures/new", "title": "New fixture", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "approvals", "label": "Results to approve"}, "lead": "Add a match to the schedule"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Fixture",
+            "mode": "create",
+            "fields": ["matchweek", "homeTeam", "awayTeam", "kickOff", "venue", "organiserNote"],
+            "onSuccess": {"page": "approvals"}
+          }}
+        ]}
+      ]},
+      {"id": "fixture-detail", "surface": "desk", "path": "/desk/fixtures/[id]", "title": "Fixture", "layout": "wide", "load": {"r": {"entity": "Fixture", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "approvals", "label": "Results to approve"},
+          "title": "{$page.r.reference}",
+          "lead": "Match details, score and where it stands",
+          "actions": [
+            {"label": "Edit", "to": {"page": "fixture-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "fixtureFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "fixtureFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "fixture-edit", "surface": "desk", "path": "/desk/fixtures/[id]/edit", "title": "Edit fixture", "layout": "narrow", "load": {"r": {"entity": "Fixture", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "approvals", "label": "Results to approve"}, "lead": "Correct the details of this match"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Fixture",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["matchweek", "homeTeam", "awayTeam", "kickOff", "venue", "organiserNote"],
+            "onSuccess": {"page": "approvals"}
+          }}
+        ]}
+      ]},
+      {"id": "outstanding-results", "surface": "desk", "path": "/desk/outstanding", "title": "Results outstanding", "layout": "wide", "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "eyebrow": "Matchday", "lead": "Scores waiting for your approval, and past kick-offs with no score sent in yet."},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "Waiting for approval"},
+          {
+            "el": "each",
+            "source": {"entity": "Fixture", "filter": {"state": ["AWAITING_APPROVAL"]}, "sort": "matchweek:asc", "limit": 100},
+            "as": "f",
+            "groupBy": {"day": "kickOff"},
+            "tag": "div",
+            "empty": [
+              {"el": "emptyState", "icon": "CircleCheckBig", "title": "Nothing waiting for approval", "text": "Every submitted score has been dealt with.", "action": {"label": "Open the fixtures", "to": "fixtures"}}
+            ],
+            "children": [
+              {"el": "p", "class": "@labelPlate mt-6", "text": "{weekday:$f.date} {date:$f.date}"},
+              {"el": "each", "source": "$f.items", "as": "x", "children": [
+                {"el": "a", "class": "@ruledRow", "to": {"page": "fixture-detail", "params": {"id": "$x.id"}}, "children": [
+                  {"el": "span", "class": "font-mono text-sm", "text": "MW{$x.matchweek}"},
+                  {"el": "span", "class": "flex-1 font-medium", "text": "{$x.homeTeam} {$x.homeGoals}–{$x.awayGoals} {$x.awayTeam}"},
+                  {"el": "span", "class": "@mutedNote font-mono", "text": "sent {relative:$x.submittedAt}"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-medium", "text": "No score yet"},
+          {"el": "p", "class": "@mutedNote", "text": "Scheduled fixtures from the last four weeks; any with a kick-off already gone need chasing."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Fixture", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 28, "from": "$now"}, "sort": "kickOff:asc"},
+            "as": "s",
+            "columns": [
+              {"label": "Matchweek", "value": "{$s.matchweek}"},
+              {"label": "Fixture", "value": "{$s.homeTeam} v {$s.awayTeam}"},
+              {"label": "Kick-off", "value": "{datetime:$s.kickOff}"},
+              {"label": "Waiting", "value": "{relative:$s.kickOff}"},
+              {"label": "State", "status": "$s.state"}
+            ],
+            "to": {"page": "fixture-detail", "params": {"id": "$s.id"}},
+            "empty": "No scheduled fixtures are short of a score."
+          }
+        ]}
+      ]},
+      {"id": "season-summary", "surface": "desk", "path": "/desk/season", "title": "Season summary", "layout": "wide", "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "eyebrow": "Season", "title": "Season summary", "lead": "Goals by matchweek from approved results, where postponements fall, and what is still outstanding."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Results played", "entity": "Fixture", "state": ["PLAYED"]},
+          {"label": "Waiting for approval", "entity": "Fixture", "state": ["AWAITING_APPROVAL"], "to": "approvals"},
+          {"label": "Postponed", "entity": "Fixture", "state": ["POSTPONED"]},
+          {"label": "Still to play", "entity": "Fixture", "state": ["SCHEDULED"]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 lg:grid-cols-[2fr_1fr]", "children": [
+          {"el": "div", "class": "grid gap-8", "children": [
+            {"el": "chart", "type": "bars", "group": "matchweek", "source": {"entity": "Fixture", "filter": {"state": ["PLAYED"]}, "limit": 100}, "field": "homeGoals", "title": "Home goals per matchweek"},
+            {"el": "chart", "type": "bars", "group": "matchweek", "source": {"entity": "Fixture", "filter": {"state": ["PLAYED"]}, "limit": 100}, "field": "awayGoals", "title": "Away goals per matchweek"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate font-mono mb-3", "text": "Postponements"},
+            {"el": "chart", "type": "bars", "group": "homeTeam", "source": {"entity": "Fixture", "filter": {"state": ["POSTPONED"]}, "limit": 100}, "field": "count", "title": "Postponed fixtures by home team"},
+            {"el": "p", "class": "@mutedNote mt-3", "text": "Counted against the home side, who hosts the match."}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "text-title font-semibold mb-2", "text": "Results outstanding by matchweek"},
+          {"el": "p", "class": "@mutedNote mb-6", "text": "Scores submitted and waiting for your approval, earliest matchweek first."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Fixture", "filter": {"state": ["AWAITING_APPROVAL"]}, "sort": "matchweek:asc", "limit": 100},
+            "as": "f",
+            "columns": [
+              {"label": "Matchweek", "value": "MW {$f.matchweek}", "sort": "matchweek"},
+              {"label": "Fixture", "value": "{$f.homeTeam} v {$f.awayTeam}"},
+              {"label": "Score", "value": "{$f.homeGoals}–{$f.awayGoals}", "align": "end"},
+              {"label": "Submitted", "value": "{relative:$f.submittedAt}", "hide": "sm"},
+              {"label": "State", "status": "$f.state"}
+            ],
+            "to": {"page": "fixture-detail", "params": {"id": "$f.id"}},
+            "empty": "Nothing outstanding: every submitted result has been dealt with.",
+            "caption": "Results outstanding"
+          }
+        ]}
+      ]},
+      {"id": "teams", "surface": "desk", "path": "/desk/teams", "title": "Teams", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The clubs in the division", "actions": [{"label": "New team", "to": "team-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Team",
+          "search": true,
+          "rowLink": {"page": "team-detail"},
+          "empty": "No teams yet. Add your first club."
+        }}
+      ]},
+      {"id": "team-new", "surface": "desk", "path": "/desk/teams/new", "title": "New team", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "teams", "label": "Teams"}, "lead": "Register a club in the division"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Team",
+            "mode": "create",
+            "fields": ["name", "shortName", "homeGround", "managerEmail"],
+            "onSuccess": {"page": "teams"}
+          }}
+        ]}
+      ]},
+      {"id": "team-detail", "surface": "desk", "path": "/desk/teams/[id]", "title": "Team", "layout": "wide", "load": {"r": {"entity": "Team", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teams", "label": "Teams"}, "title": "{$page.r.name}", "lead": "Club details and squad", "actions": [
+          {"label": "Edit", "to": {"page": "team-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "players",
+            "columns": ["name", "shirtNumber", "position"],
+            "title": "Players"
+          }}
+        ]}
+      ]},
+      {"id": "team-edit", "surface": "desk", "path": "/desk/teams/[id]/edit", "title": "Edit team", "layout": "narrow", "load": {"r": {"entity": "Team", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "teams", "label": "Teams"}, "lead": "Update this club's details"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Team",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["name", "shortName", "homeGround", "managerEmail"],
+            "onSuccess": {"page": "teams"}
+          }}
+        ]}
+      ]},
+      {"id": "players", "surface": "desk", "path": "/desk/players", "title": "Players", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone registered in a squad", "actions": [{"label": "New player", "to": "player-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Player",
+          "search": true,
+          "rowLink": {"page": "player-detail"},
+          "empty": "No players registered yet. Managers add them from their squad page.",
+          "facets": ["position"]
+        }}
+      ]},
+      {"id": "player-detail", "surface": "desk", "path": "/desk/players/[id]", "title": "Player", "layout": "wide", "load": {"r": {"entity": "Player", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "players", "label": "Players"}, "title": "{$page.r.name}", "lead": "Squad registration details"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "player-new", "surface": "desk", "path": "/desk/players/new", "title": "Add player", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "players", "label": "Players"}, "lead": "Add someone to a squad"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Player",
+            "mode": "create",
+            "fields": ["name", "team", "shirtNumber", "position", "dateOfBirth"],
+            "onSuccess": {"page": "players"}
+          }}
+        ]}
+      ]},
+      {"id": "desk-inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "desk-profile", "surface": "desk", "path": "/desk/profile", "title": "Your profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "lead": "Your name, sign-in email, password and how alerts reach you."},
+        {"el": "dl", "class": "@outlinedBox grid gap-3", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Name"},
+            {"el": "dd", "class": "font-mono", "text": "{$user.fullName}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate", "text": "Email"},
+            {"el": "dd", "class": "font-mono", "text": "{$user.email}"}
+          ]}
+        ]}
+      ]},
+      {"id": "club-home", "surface": "club", "path": "/club", "title": "Your club", "layout": "wide", "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "eyebrow": "Club room", "title": "Your club", "lead": "Everything your team sends the league starts here: the score from Saturday, the squad, the run of fixtures."},
+        {"el": "launcher", "menu": "club", "variant": "tiles"},
+        {"el": "div", "class": "@sectionRule", "children": [
+          {"el": "p", "class": "@mutedNote", "children": [
+            "Your name, email and password live under ",
+            {"el": "a", "to": "club-profile", "class": "underline", "text": "Your details"},
+            "."
+          ]}
+        ]}
+      ]},
+      {"id": "my-team", "surface": "club", "path": "/club/team", "title": "My team", "layout": "wide", "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "eyebrow": "Matchday", "title": "My team"},
+        {
+          "el": "each",
+          "source": {"entity": "Fixture", "filter": {"state": ["SCHEDULED"]}, "sort": "kickOff:asc", "limit": 1},
+          "as": "f",
+          "live": 30,
+          "tag": "section",
+          "class": "border-y border-border py-10",
+          "empty": [
+            {"el": "emptyState", "icon": "CalendarDays", "title": "No fixture waiting for a score", "text": "When the organiser sets your next match it shows here, with the button to send in the result.", "action": {"label": "See our fixtures", "to": "club-fixtures"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "p", "class": "@labelPlate font-mono", "text": "Next up · Matchweek {$f.matchweek}"},
+            {"el": "h2", "class": "@tightHeadline mt-3", "text": "{$f.homeTeam} v {$f.awayTeam}"},
+            {"el": "p", "class": "mt-4 font-mono tabular-nums text-lg text-foreground", "text": "{weekday:$f.kickOff} {date:$f.kickOff} · {time:$f.kickOff}"},
+            {"el": "p", "class": "@mutedNote mt-1", "when": {"$f.venue": {"isNull": false}}, "text": "{$f.venue}"},
+            {"el": "div", "class": "mt-4", "children": [
+              {"el": "countdown", "to": "$f.kickOff", "prefix": "Kick-off in", "doneText": "Played? Send the score in now.", "variant": "pill"}
+            ]},
+            {"el": "p", "class": "mt-6 bg-primary/10 text-primary px-4 py-3 text-sm", "when": {"$f.organiserNote": {"isNull": false}}, "text": "From the organiser: {$f.organiserNote}"},
+            {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "children": [
+              {"el": "a", "to": {"page": "submit-result", "params": {"id": "$f.id"}}, "class": "@bigAction text-lg inline-flex items-center gap-3", "children": [{"el": "icon", "icon": "Goal"}, "Submit result"]},
+              {"el": "a", "to": {"page": "club-fixture", "params": {"id": "$f.id"}}, "class": "@quietAction inline-flex items-center", "text": "Match details"}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@labelPlate font-mono", "text": "With the organiser"},
+          {"el": "each", "source": {"entity": "Fixture", "filter": {"state": ["AWAITING_APPROVAL"]}, "sort": "kickOff:asc", "limit": 10}, "as": "a", "live": 30, "tag": "div", "class": "mt-2", "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "No score is waiting on the organiser."}], "children": [
+            {"el": "a", "to": {"page": "club-fixture", "params": {"id": "$a.id"}}, "class": "@ruledRow", "children": [
+              {"el": "span", "class": "text-sm", "text": "{$a.homeTeam} {$a.homeGoals}–{$a.awayGoals} {$a.awayTeam}"},
+              {"el": "span", "class": "@mutedNote font-mono", "text": "sent {relative:$a.submittedAt}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@labelPlate font-mono", "text": "Coming up"},
+          {"el": "each", "source": {"entity": "Fixture", "filter": {"state": ["SCHEDULED", "POSTPONED"]}, "sort": "kickOff:asc", "limit": 5}, "as": "u", "tag": "div", "class": "mt-2", "empty": [{"el": "p", "class": "@mutedNote py-3", "text": "Nothing else on the calendar yet."}], "children": [
+            {"el": "a", "to": {"page": "club-fixture", "params": {"id": "$u.id"}}, "class": "@ruledRow text-sm", "children": [
+              {"el": "span", "class": "font-mono tabular-nums text-muted-foreground w-28", "text": "{date:$u.kickOff}"},
+              {"el": "span", "class": "flex-1", "text": "{$u.homeTeam} v {$u.awayTeam}"},
+              {"el": "span", "class": "font-mono tabular-nums text-muted-foreground", "text": "{time:$u.kickOff}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+            {"el": "h2", "class": "text-title font-medium", "text": "The squad"},
+            {"el": "a", "to": "my-squad", "class": "text-sm underline", "text": "Manage the squad"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Player", "sort": "shirtNumber:asc", "limit": 40},
+            "as": "p",
+            "tag": "div",
+            "class": "mt-4 grid gap-x-10 md:grid-cols-2",
+            "empty": [
+              {"el": "emptyState", "icon": "Shirt", "title": "No players registered yet", "text": "Add your players so the league has your squad on file.", "action": {"label": "Add a player", "to": "my-squad-add"}, "variant": "plain"}
+            ],
+            "children": [
+              {"el": "div", "class": "@ruledRow", "children": [
+                {"el": "span", "class": "font-mono tabular-nums w-8 text-primary", "text": "{$p.shirtNumber}"},
+                {"el": "span", "class": "flex-1", "text": "{$p.name}"},
+                {"el": "span", "class": "@mutedNote", "text": "{$p.position}"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "submit-result", "surface": "club", "path": "/club/fixtures/[id]/result", "title": "Submit result", "layout": "narrow", "load": {"f": {"entity": "Fixture", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "eyebrow": "Matchweek {$page.f.matchweek}", "title": "{$page.f.homeTeam} v {$page.f.awayTeam}", "lead": "Kick-off {datetime:$page.f.kickOff}. The score goes to the organiser and counts in the table once approved.", "back": {
+          "to": {"page": "club-fixture", "params": {"id": "$page.f.id"}},
+          "label": "Back to the fixture"
+        }},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@outlinedBox", "children": [
+            {
+              "el": "form",
+              "action": {"transition": "fixtureFlow.submitResult", "record": "$page.f"},
+              "columns": 2,
+              "fields": [
+                {"name": "homeGoals", "label": "{$page.f.homeTeam} goals", "hint": "A whole number, 0 or more"},
+                {"name": "awayGoals", "label": "{$page.f.awayTeam} goals", "hint": "A whole number, 0 or more"}
+              ],
+              "submit": "Submit result",
+              "onDone": {"to": "my-team", "toast": "Result sent to the organiser for approval"}
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-squad", "surface": "club", "path": "/club/squad", "title": "My squad", "layout": "wide", "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "eyebrow": "Squad", "title": "My squad", "lead": "Everyone registered to play for your team.", "actions": [{"label": "Add player", "to": "my-squad-add", "icon": "UserPlus"}]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Player", "sort": "shirtNumber:asc", "limit": 100},
+          "as": "p",
+          "caption": "Squad players",
+          "columns": [
+            {"label": "No.", "value": "{$p.shirtNumber}", "align": "end"},
+            {"label": "Player", "value": "{$p.name}"},
+            {"label": "Position", "value": "{$p.position}", "hide": "sm"}
+          ],
+          "to": {"page": "my-player-edit", "params": {"id": "$p.id"}},
+          "rowActions": ["delete"],
+          "search": true,
+          "empty": "No players registered yet. Add your first player with a name and shirt number."
+        }
+      ]},
+      {"id": "my-squad-add", "surface": "club", "path": "/club/squad/new", "title": "Add player", "layout": "narrow", "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "eyebrow": "My squad", "title": "Add player", "lead": "Name and shirt number are enough; position and date of birth can wait.", "back": {"to": "my-squad", "label": "Back to my squad"}},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@outlinedBox", "children": [
+            {"el": "form", "create": "Player", "columns": 2, "fields": [{"name": "name", "wide": true}, "shirtNumber", "position", "dateOfBirth"], "submit": "Add player", "onDone": {"to": "my-squad", "toast": "{$result.name} added to the squad"}}
+          ]}
+        ]}
+      ]},
+      {"id": "my-player-edit", "surface": "club", "path": "/club/squad/[id]/edit", "title": "Edit {$page.pl.name}", "layout": "narrow", "load": {"pl": {"entity": "Player", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-squad", "label": "My squad"}, "title": "Edit {$page.pl.name}"},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "@outlinedBox", "children": [
+            {"el": "form", "edit": "$page.pl", "fields": ["name", "shirtNumber", "position", "dateOfBirth"], "submit": "Save player", "onDone": {"to": "my-squad", "toast": "Saved {$result.name}"}}
+          ]}
+        ]}
+      ]},
+      {"id": "club-fixtures", "surface": "club", "path": "/club/fixtures", "title": "Our fixtures", "layout": "wide", "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "eyebrow": "Season", "title": "Our fixtures", "lead": "Every match by matchweek. Open one to submit or check a score."},
+        {"el": "tabs", "param": "tab", "tabs": [
+          {"id": "all", "label": "All", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Fixture", "sort": "kickOff:asc", "limit": 100},
+              "as": "f",
+              "columns": [
+                {"label": "Week", "value": "{$f.matchweek}", "sort": "matchweek"},
+                {"label": "Match", "value": "{$f.homeTeam} v {$f.awayTeam}"},
+                {"label": "Kick-off", "value": "{datetime:$f.kickOff}", "hide": "sm", "sort": "kickOff"},
+                {"label": "Score", "value": "{$f.homeGoals} – {$f.awayGoals}", "align": "end"},
+                {"label": "State", "status": "$f.state"}
+              ],
+              "to": {"page": "club-fixture", "params": {"id": "$f.id"}},
+              "empty": "No fixtures yet. The organiser sets them; they appear here once scheduled."
+            }
+          ]},
+          {"id": "scheduled", "label": "To play", "count": {"entity": "Fixture", "filter": {"state": ["SCHEDULED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Fixture", "filter": {"state": ["SCHEDULED"]}, "sort": "kickOff:asc", "limit": 100},
+              "as": "f",
+              "columns": [
+                {"label": "Week", "value": "{$f.matchweek}"},
+                {"label": "Match", "value": "{$f.homeTeam} v {$f.awayTeam}"},
+                {"label": "Kick-off", "value": "{datetime:$f.kickOff}"},
+                {"label": "Venue", "value": "{$f.venue}", "hide": "sm"}
+              ],
+              "to": {"page": "club-fixture", "params": {"id": "$f.id"}},
+              "empty": "Nothing left to play right now."
+            }
+          ]},
+          {"id": "waiting", "label": "Awaiting approval", "count": {"entity": "Fixture", "filter": {"state": ["AWAITING_APPROVAL"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Fixture", "filter": {"state": ["AWAITING_APPROVAL"]}, "sort": "kickOff:asc", "limit": 100},
+              "as": "f",
+              "columns": [
+                {"label": "Week", "value": "{$f.matchweek}"},
+                {"label": "Match", "value": "{$f.homeTeam} v {$f.awayTeam}"},
+                {"label": "Score", "value": "{$f.homeGoals} – {$f.awayGoals}", "align": "end"}
+              ],
+              "to": {"page": "club-fixture", "params": {"id": "$f.id"}},
+              "empty": "No scores waiting on the organiser."
+            }
+          ]},
+          {"id": "played", "label": "Played", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Fixture", "filter": {"state": ["PLAYED"]}, "sort": "kickOff:desc", "limit": 100},
+              "as": "f",
+              "columns": [
+                {"label": "Week", "value": "{$f.matchweek}"},
+                {"label": "Match", "value": "{$f.homeTeam} v {$f.awayTeam}"},
+                {"label": "Score", "value": "{$f.homeGoals} – {$f.awayGoals}", "align": "end"}
+              ],
+              "to": {"page": "club-fixture", "params": {"id": "$f.id"}},
+              "empty": "No approved results yet. Submit a score after your next match."
+            }
+          ]},
+          {"id": "postponed", "label": "Postponed", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Fixture", "filter": {"state": ["POSTPONED"]}, "sort": "kickOff:asc", "limit": 100},
+              "as": "f",
+              "columns": [
+                {"label": "Week", "value": "{$f.matchweek}"},
+                {"label": "Match", "value": "{$f.homeTeam} v {$f.awayTeam}"},
+                {"label": "Reason", "value": "{$f.organiserNote}", "hide": "sm"}
+              ],
+              "to": {"page": "club-fixture", "params": {"id": "$f.id"}},
+              "empty": "No postponed matches."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "club-fixture", "surface": "club", "path": "/club/fixtures/[id]", "title": "{$page.f.homeTeam} v {$page.f.awayTeam}", "layout": "narrow", "load": {"f": {"entity": "Fixture", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "pageHeader", "back": {"to": "club-fixtures", "label": "Our fixtures"}, "eyebrow": "Matchweek {$page.f.matchweek} · {$page.f.reference}", "title": "{$page.f.homeTeam} v {$page.f.awayTeam}", "children": [{"el": "div", "children": [{"el": "status", "value": "$page.f.state"}]}]},
+        {"el": "div", "class": "py-8 text-center border-b border-border", "when": {"$page.f.homeGoals": {"isNull": false}}, "children": [
+          {"el": "p", "class": "@labelPlate font-mono", "text": "Score"},
+          {"el": "p", "class": "text-display font-mono tabular-nums font-medium text-foreground", "text": "{$page.f.homeGoals} – {$page.f.awayGoals}"},
+          {"el": "p", "class": "@mutedNote mt-2", "when": {"$page.f.state": "AWAITING_APPROVAL"}, "text": "Sent in {relative:$page.f.submittedAt}. If this score is wrong, tell the organiser before they approve it."}
+        ]},
+        {"el": "dl", "class": "mt-4", "children": [
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate font-mono", "text": "Kick-off"},
+            {"el": "dd", "class": "font-mono tabular-nums", "text": "{weekday:$page.f.kickOff} {datetime:$page.f.kickOff}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "children": [
+            {"el": "dt", "class": "@labelPlate font-mono", "text": "Venue"},
+            {"el": "dd", "text": "{$page.f.venue}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "when": {"$page.f.organiserNote": {"isNull": false}}, "children": [
+            {"el": "dt", "class": "@labelPlate font-mono", "text": "Organiser note"},
+            {"el": "dd", "class": "text-right", "text": "{$page.f.organiserNote}"}
+          ]},
+          {"el": "div", "class": "@ruledRow", "when": {"$page.f.postponeReason": {"isNull": false}}, "children": [
+            {"el": "dt", "class": "@labelPlate font-mono", "text": "Postponed because"},
+            {"el": "dd", "class": "text-right", "text": "{$page.f.postponeReason}"}
+          ]}
+        ]},
+        {"el": "div", "class": "mt-8", "when": {"$page.f.state": "SCHEDULED"}, "children": [
+          {"el": "a", "to": {"page": "submit-result", "params": {"id": "$page.f.id"}}, "class": "@bigAction inline-flex items-center gap-3", "children": [{"el": "icon", "icon": "Goal"}, "Submit result"]}
+        ]},
+        {"el": "section", "class": "@sectionRule", "children": [
+          {"el": "h2", "class": "@labelPlate font-mono", "text": "What has happened"},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "f",
+            "workflow": "fixtureFlow",
+            "audience": "customer"
+          }}
+        ]}
+      ]},
+      {"id": "club-inbox", "surface": "club", "path": "/club/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "club-profile", "surface": "club", "path": "/club/profile", "title": "Your profile", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Your profile", "lead": "Your name, email, password and alerts."},
+        {"el": "emptyState", "variant": "dashed", "title": "Account settings are not available yet", "text": "Profile, password and alert settings need accounts to be switched on for this app."}
+      ]}
+    ],
+    "views": {
+      "centreCircle": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 48, "y1": 8, "x2": 48, "y2": 88, "stroke": "border", "strokeWidth": 3},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 22, "fill": "none", "stroke": "primary", "strokeWidth": 3},
+          {"kind": "circle", "cx": 48, "cy": 48, "r": 4, "fill": "primary"}
+        ]}
+      ],
+      "penaltyBox": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 10, "y": 10, "width": 76, "height": 76, "rx": 4, "fill": "none", "stroke": "border", "strokeWidth": 3},
+          {"kind": "rect", "x": 28, "y": 10, "width": 40, "height": 26, "fill": "none", "stroke": "primary", "strokeWidth": 3},
+          {"kind": "circle", "cx": 48, "cy": 50, "r": 3, "fill": "primary"}
+        ]}
+      ],
+      "entryFixtureRow": {"params": {"f": {}}, "children": [
+        {"el": "div", "class": "@ruledRow", "children": [
+          {"el": "div", "class": "grid gap-1", "children": [
+            {"el": "p", "class": "font-medium", "text": "{$f.homeTeam} v {$f.awayTeam}"},
+            {"el": "p", "class": "font-mono text-xs text-muted-foreground tabular-nums", "text": "MW {$f.matchweek} · {weekday:$f.kickOff} {date:$f.kickOff} {time:$f.kickOff} · {$f.venue}"}
+          ]},
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "span", "when": {"$f.state": "PLAYED"}, "class": "font-mono text-lg tabular-nums", "text": "{$f.homeGoals} – {$f.awayGoals}"},
+            {"el": "div", "children": [{"el": "status", "value": "$f.state", "size": "sm"}]}
+          ]}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-5 py-20 grid gap-5 text-center justify-items-center", "children": [
+        {"el": "use", "view": "centreCircle"},
+        {"el": "p", "class": "@labelPlate font-mono", "text": "404 · Out of play"},
+        {"el": "h1", "class": "@tightHeadline", "text": "That page went over the touchline"},
+        {"el": "p", "class": "@mutedNote", "text": "The address may be old, or the team may have changed its name. The table and this weekend's fixtures are still where they always are."},
+        {"el": "div", "class": "flex gap-3", "children": [
+          {"el": "a", "to": "league-table", "class": "@bigAction", "text": "Back to the table"},
+          {"el": "a", "to": "public-fixtures", "class": "@quietAction", "text": "Fixtures and results"}
+        ]}
+      ]}
+    ]
+  }
+}

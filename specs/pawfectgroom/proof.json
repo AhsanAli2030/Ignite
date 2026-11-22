@@ -1,0 +1,346 @@
+{
+  "gaps": [
+    {
+      "need": "Test C25: Only staff add groom photos",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: Groomers join by invitation",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Salon week report adds up",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C16: A groom already started cannot be cancelled",
+      "why": "no route \"me/groomer\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C19: Groomer sees only their own bookings",
+      "why": "no route \"me/groomer\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C20: Groomer starts and finishes a groom",
+      "why": "no route \"me/groomer\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C21: No-show leaves the deposit Paid",
+      "why": "no route \"me/groomer\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C22: Groomer cannot refund or keep a deposit",
+      "why": "no route \"me/groomer\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C23: Owner keeps a no-show deposit",
+      "why": "no route \"me/groomer\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C24: A settled deposit or finished booking cannot change",
+      "why": "no route \"me/groomer\": a person's own row is \"me/customer-profile\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C8: Booking a groomer not taking bookings is refused",
+      "why": "create:Groomer needs \"displayName\", \"email\" (a new Groomer can't be made without them)",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 13,
+    "failed": 18,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1581
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": true,
+        "ms": 7
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": true,
+        "ms": 137
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 441
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 202
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C28",
+        "name": "Payments cannot be made by hand",
+        "ok": false,
+        "ms": 248,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C29",
+        "name": "Customer adds and edits own dogs",
+        "ok": false,
+        "ms": 207,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C30",
+        "name": "Duplicate service name is refused",
+        "ok": true,
+        "ms": 21
+      },
+      {
+        "id": "C13",
+        "name": "Late cancellation leaves the deposit for the owner",
+        "ok": false,
+        "ms": 231,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C31",
+        "name": "A service needs a price and length",
+        "ok": true,
+        "ms": 16
+      },
+      {
+        "id": "C2",
+        "name": "Deposit on a round price",
+        "ok": false,
+        "ms": 213,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C14",
+        "name": "Cancelling without a reason is refused",
+        "ok": false,
+        "ms": 246,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C15",
+        "name": "Cancelling another customer's booking is refused",
+        "ok": false,
+        "ms": 411,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C3",
+        "name": "Overlapping time with the same groomer is refused",
+        "ok": false,
+        "ms": 210,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C4",
+        "name": "Back-to-back booking is allowed",
+        "ok": false,
+        "ms": 203,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C5",
+        "name": "A cancelled booking frees its time",
+        "ok": false,
+        "ms": 196,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C6",
+        "name": "Booking someone else's dog is refused",
+        "ok": true,
+        "ms": 235
+      },
+      {
+        "id": "C7",
+        "name": "Booking a service that is not offered is refused",
+        "ok": false,
+        "ms": 202,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C9",
+        "name": "Booking a time in the past is refused",
+        "ok": false,
+        "ms": 211,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C10",
+        "name": "Customer sees only their own things",
+        "ok": false,
+        "ms": 395,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C11",
+        "name": "Early cancellation refunds the deposit automatically",
+        "ok": false,
+        "ms": 202,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C12",
+        "name": "Cancelling exactly 24 hours ahead still refunds",
+        "ok": false,
+        "ms": 210,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C1",
+        "name": "Customer books a groom and pays the deposit",
+        "ok": false,
+        "ms": 220,
+        "error": "step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "C18",
+        "name": "Customer cannot change services or groomers",
+        "ok": false,
+        "ms": 230,
+        "error": "step 8 $unseen.total: expected 0, got 1"
+      },
+      {
+        "id": "C26",
+        "name": "Customer notes are staff-only",
+        "ok": false,
+        "ms": 241,
+        "error": "step 3 $ro.notes: expected \"Often runs late c-mwneaudj-66\", got null"
+      },
+      {
+        "id": "C17",
+        "name": "Price change does not touch existing bookings",
+        "ok": false,
+        "ms": 221,
+        "error": "step 2 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      }
+    ]
+  },
+  "at": "2026-11-19T10:16:35.354Z",
+  "unproven": [
+    {
+      "where": "workflows/C28",
+      "message": "The test \"Payments cannot be made by hand\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C29",
+      "message": "The test \"Customer adds and edits own dogs\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Late cancellation leaves the deposit for the owner\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C2",
+      "message": "The test \"Deposit on a round price\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Cancelling without a reason is refused\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Cancelling another customer's booking is refused\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C3",
+      "message": "The test \"Overlapping time with the same groomer is refused\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C4",
+      "message": "The test \"Back-to-back booking is allowed\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C5",
+      "message": "The test \"A cancelled booking frees its time\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C7",
+      "message": "The test \"Booking a service that is not offered is refused\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C9",
+      "message": "The test \"Booking a time in the past is refused\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C10",
+      "message": "The test \"Customer sees only their own things\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C11",
+      "message": "The test \"Early cancellation refunds the deposit automatically\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C12",
+      "message": "The test \"Cancelling exactly 24 hours ahead still refunds\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C1",
+      "message": "The test \"Customer books a groom and pays the deposit\" failed: step 1 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Customer cannot change services or groomers\" failed: step 8 $unseen.total: expected 0, got 1"
+    },
+    {
+      "where": "workflows/C26",
+      "message": "The test \"Customer notes are staff-only\" failed: step 3 $ro.notes: expected \"Often runs late c-mwneaudj-66\", got null"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Price change does not touch existing bookings\" failed: step 2 (create:Dog): expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    }
+  ],
+  "tier": "complex",
+  "domain": null
+}

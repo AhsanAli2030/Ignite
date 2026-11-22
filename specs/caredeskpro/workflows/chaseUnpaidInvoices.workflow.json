@@ -1,0 +1,19 @@
+{"kind": "schedule", "name": "chaseUnpaidInvoices", "every": "day at 09:00", "steps": [
+  {
+    "forEach": {
+      "entity": "Invoice",
+      "where": {"state": ["ISSUED"], "issuedOn": {"lte": {"shift": ["$now", {"days": -14}]}}, "chasedAt": {"isNull": true}},
+      "limit": 500
+    },
+    "as": "i",
+    "do": [
+      {"notify": {
+        "to": {"roles": ["FRONT_DESK"]},
+        "title": "Invoice for {$i.patient.fullName} is unpaid after 14 days",
+        "link": "invoices",
+        "kind": "billing"
+      }},
+      {"set": {"chasedAt": "$now"}, "on": "$i"}
+    ]
+  }
+]}

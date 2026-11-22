@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 import { CHROME_BLOCKS, presetLayout } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
 import { HUE_BANDS, NEUTRAL_CHROMA, PARTS, accountProps, bandOfHue, degreesOutside, hexLab, lchOf, optionOf, seedIdsOf, type Lab, type SeedIds } from './design-seed.ts';
+import { usableElements } from './pack.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
 type Json = any;
@@ -26,6 +27,79 @@ const deltaE = (a: Lab, b: Lab) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b
 const KIT = WIDGETS as unknown as Record<string, WidgetSpec | undefined>;
 
 export type Issue = { rule: string; text: string };
+
+/** The complex elements whose layout the draw decides (an option's `needs` naming one of these with a variant is pinned). */
+const PINNED_ELEMENTS = new Set(['chat', 'board', 'gantt', 'notificationCenter', 'attachments', 'calendar', 'map', 'schedule', 'dataTable', 'filters', 'chart', 'thread', 'tabs', 'card', 'gallery']);
+
+/**
+ * The layouts drawn for this app's complex elements, for the ones the app can use (its backend has what they need).
+ * `stateful`: the app has workflows (records moving through states, so a board fits) — a manifest says so only once
+ * the build has added the states' labels. Any drawn option may name them (the Lists option names the table and the filters).
+ */
+export function drawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?: boolean } = {}): { el: string; variant: string; label: string }[] {
+  if (!PARTS || !manifest) return [];
+  const fits = usableElements(manifest);
+  const usable = (el: string) => fits(el) || (el === 'board' && !!opts.stateful);
+  const out: { el: string; variant: string; label: string }[] = [];
+  for (const [axis, drawnId] of Object.entries(ids as Record<string, string | undefined>)) {
+    const option = drawnId ? optionOf(axis as never, drawnId) : undefined;
+    for (const n of option?.needs ?? []) {
+      if (!n.variant || !PINNED_ELEMENTS.has(n.el) || !usable(n.el) || out.some((x) => x.el === n.el)) continue;
+      out.push({ el: n.el, variant: n.variant, label: option?.label ?? drawnId! });
+    }
+  }
+  return out;
+}
+
+/**
+ * Sets each usable complex element's preset to the layout drawn for the app, in place: which layout an app gets is
+ * the draw's, not a writer's, so it is set here rather than asked for (a preset's other settings stay).
+ */
+export function pinDrawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?: boolean; family?: readonly string[]; seed?: string } = {}): string[] {
+  const design = manifest?.frontend?.design;
+  if (!design) return [];
+  const pinned: string[] = [];
+  // the drawn tokens every element reads: corners, how chosen things are filled, how far things stand off the page, how tight
+  for (const [key, want] of Object.entries(drawnTokens(ids))) {
+    if (key === 'radius' || key === 'shadows') {
+      const shape = (design.shape ??= {});
+      if (key === 'radius' && shape.corners === 'square') continue;
+      if (shape[key] !== want) (shape[key] = want), pinned.push(`shape.${key}: ${want}`);
+    } else if (design[key] !== want) (design[key] = want), pinned.push(`${key}: ${want}`);
+  }
+  for (const d of drawnVariants(ids, manifest, opts)) {
+    const preset = (design.elements ??= {})[d.el] ?? {};
+    if (preset.variant === d.variant) continue;
+    design.elements[d.el] = { ...preset, variant: d.variant };
+    pinned.push(`${d.el}: ${d.variant}`);
+  }
+  // the family elements this app shows (a seat plan, a player, a signature pad): one of their layouts, drawn from the
+  // app's own name, so two apps asking for the same thing get different layouts; a look's preset that chose one stays
+  for (const el of opts.family ?? []) {
+    const spec = KIT[el];
+    if (!spec || spec.variants.length < 2) continue;
+    const preset = (design.elements ??= {})[el] ?? {};
+    if (preset.variant) continue;
+    let h = 2166136261;
+    for (const c of `${opts.seed ?? ''}:${el}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    const variant = spec.variants[(h >>> 0) % spec.variants.length];
+    design.elements[el] = { ...preset, variant };
+    pinned.push(`${el}: ${variant}`);
+  }
+  return pinned;
+}
+
+/** The design tokens the draw sets: shape → corner radius, density → the kit's inside spacing, emphasis, depth → shadows. */
+export function drawnTokens(ids: SeedIds): Record<string, string> {
+  const out: Record<string, string> = {};
+  const radius = ({ square: 'none', soft: 'md', pill: 'xl' } as Record<string, string>)[ids.shape ?? ''];
+  if (radius) out.radius = radius;
+  if (ids.density && ['compact', 'comfortable', 'spacious'].includes(ids.density)) out.density = ids.density;
+  if (ids.emphasis && ['ink', 'primary', 'tint'].includes(ids.emphasis)) out.emphasis = ids.emphasis;
+  const shadows = ({ flat: 'none', soft: 'soft', crisp: 'crisp', deep: 'deep' } as Record<string, string>)[ids.depth ?? ''];
+  if (shadows) out.shadows = shadows;
+  return out;
+}
 
 /* ---------- the palette ---------- */
 
@@ -155,6 +229,49 @@ function kitDefault(el: string, key: string): string | undefined {
   return p?.kind.k === 'lit' ? p.kind.values?.[0] : undefined;
 }
 
+/** A colour's relative luminance; null when it isn't #rgb or #rrggbb. */
+function lum(hex: unknown): number | null {
+  if (typeof hex !== 'string' || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) return null;
+  const h = hex.length === 4 ? hex.replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3') : hex;
+  const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const ratio = (a: unknown, b: unknown) => {
+  const [x, y] = [lum(a), lum(b)];
+  return x === null || y === null ? null : (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+
+/**
+ * L10: the pairs that must read, in light and in dark, measured rather than asked for. What the person named themselves
+ * stays: a pair is only sent back when one of its colours is Studio's own choice.
+ */
+export function contrastProblems(colors: Json, named: readonly string[] = []): Issue[] {
+  if (!colors) return [];
+  const mine = new Set(named.map((c) => c.toLowerCase()));
+  const out: Issue[] = [];
+  const check = (mode: string, c: Json) => {
+    const card = c.card ?? c.background;
+    const pairs: [string, unknown, unknown, number][] = [
+      ['foreground on background', c.foreground, c.background, 4.5],
+      ['foreground on card', c.foreground, card, 4.5],
+      ['mutedForeground on background', c.mutedForeground, c.background, 4.5],
+      ['mutedForeground on card', c.mutedForeground, card, 4.5],
+      ['primaryForeground on primary', c.primaryForeground, c.primary, 4.5],
+    ];
+    for (const [what, fg, bg, need] of pairs) {
+      const r = ratio(fg, bg);
+      if (r === null || r >= need) continue;
+      if (typeof fg === 'string' && typeof bg === 'string' && mine.has(fg.toLowerCase()) && mine.has(bg.toLowerCase())) continue;
+      out.push({ rule: 'L10', text: `design.colors${mode}: ${what} is ${r.toFixed(2)}:1 (${String(fg)} on ${String(bg)}) and has to reach ${need}:1` });
+    }
+  };
+  const { dark, ...light } = colors;
+  check('', light);
+  if (dark) check('.dark', dark);
+  return out;
+}
+
 /**
  * What makes a look (not yet on disk: `{ theme, brand, design }`) too close to the apps before it, each with the
  * other app and its values so the next try can move away. `ids`: the seed it was drawn with. `person`: what the
@@ -213,6 +330,17 @@ export function lookIssues(root: string, slug: string, look: Json, opts: { ids?:
     else {
       const off = keys.filter((k) => String(preset[k] ?? kitDefault('accountMenu', k) ?? '') !== drawn[k]);
       if (off.length) out.push({ rule: 'L8', text: `design.elements.accountMenu has ${off.map((k) => `${k} "${String(preset[k] ?? kitDefault('accountMenu', k) ?? '—')}"`).join(', ')}; the drawn account control (${optionOf('account', ids.account)?.label}) is ${want}` });
+    }
+  }
+  // L11: the complex elements the app has are set to the layouts drawn for it, so the next app's look different
+  // (a new app's manifest isn't written yet: the Spec stage pins them itself with pinDrawnVariants)
+  const manifest = json(path.join(root, 'specs', slug, `${slug}.manifest.json`));
+  if (manifest) {
+    const wf = path.join(root, 'specs', slug, 'workflows');
+    const stateful = existsSync(wf) && readdirSync(wf).some((f) => f.endsWith('.workflow.json'));
+    for (const d of drawnVariants(ids, manifest, { stateful })) {
+      const preset = own.elements[d.el] as { variant?: unknown } | undefined;
+      if (preset?.variant !== d.variant) out.push({ rule: 'L11', text: `design.elements.${d.el} should be variant "${d.variant}" (${d.label}), drawn for this app: ${preset ? `it has "${String(preset.variant ?? 'none')}"` : 'it is missing'}` });
     }
   }
   // L9: chrome-block presets apply to every area's chrome, while each area arranges its own (a top bar's
@@ -502,7 +630,25 @@ export function cliches(pageView: unknown, views?: Views): string[] {
 
 /* ---------- structure of an app ---------- */
 
-export type Structure = { surface: string; header: string; footer: string; account: string; home: string[]; homePage: string | null };
+export type Structure = { surface: string; header: string; footer: string; account: string; home: string[]; homePage: string | null; dashboard: string[]; frames?: Record<string, string> };
+
+/**
+ * The frame a signed-in area's chrome is drawn in (`chrome.frame`); for an app made before frames, the one its blocks
+ * make: a sideBar (rail or not), a tabBar, a row of tabs, else a top bar.
+ */
+export function frameSig(chrome: Json): string {
+  if (typeof chrome?.frame === 'string') return chrome.frame;
+  const top: Json[] = Array.isArray(chrome?.header) ? chrome.header : [];
+  const side = top.find((n) => n?.el === 'sideBar');
+  if (side) return side.variant === 'rail' ? 'rail' : 'sidebar';
+  if (top.some((n) => n?.el === 'dualSide')) return 'dual';
+  const tab = top.find((n) => n?.el === 'tabBar');
+  if (tab) return tab.variant === 'floating' ? 'dock' : 'tabbar';
+  const text = JSON.stringify(chrome?.header ?? []);
+  if (/"variant":"tabs"/.test(text)) return 'tabs';
+  if (/"show":"always"/.test(text)) return 'drawer';
+  return chrome?.header ? 'topbar' : 'kit';
+}
 
 /** The public surface's header, footer and account signatures and its home page's tokens (no public surface: the first customer area). */
 export function structureOf(manifest: Json): Structure | null {
@@ -519,6 +665,15 @@ export function structureOf(manifest: Json): Structure | null {
   const header = nodesOf(s?.chrome?.header);
   const footer = nodesOf(s?.chrome?.footer);
   const page = (fe.pages ?? []).find((p: Json) => p?.id === s?.home);
+  // the page the main staff role lands on (else the first staff area's opening page): where two apps' insides look alike
+  const console_ = surfaces.find(([, a]) => a?.layout === 'console')?.[1];
+  const pages: Json[] = fe.pages ?? [];
+  const consoles = new Set(surfaces.filter(([, a]) => a?.layout === 'console').map(([id]) => id));
+  const landed = Object.values((fe.auth?.landing ?? {}) as Record<string, string>).map((id) => pages.find((p) => p?.id === id)).find((p) => p && consoles.has(p.surface));
+  const staffHome = landed ?? (console_ ? pages.find((p: Json) => p?.id === console_.home) : undefined);
+  // each kind of signed-in area's frame (the first of its kind)
+  const frames: Record<string, string> = {};
+  for (const [, a] of surfaces) if (a?.access !== 'public' && a?.chrome && (a.layout === 'console' || a.layout === 'account') && !frames[a.layout]) frames[a.layout] = frameSig(a.chrome);
   return {
     surface: name,
     header: header.length ? chromeSig(header, els, views) || 'markup' : kit,
@@ -526,6 +681,8 @@ export function structureOf(manifest: Json): Structure | null {
     account: header.length ? accountSig(header, els, views) : kit,
     home: page?.view ? homeTokens(page.view, views) : page ? ['kit'] : [],
     homePage: page?.id ?? null,
+    dashboard: staffHome?.view ? homeTokens(staffHome.view, views) : [],
+    frames,
   };
 }
 
@@ -553,12 +710,17 @@ export function otherStructures(root: string, slug: string, n = 12): OtherStruct
  * The build's checks on the public chrome and home page: C1/C2 the same header/footer signature as another app,
  * C3 an account control other than the one drawn (with the chrome blocks only), H1 a home page composed like another's.
  */
-export function structureIssues(own: { header?: string; footer?: string; account?: string; home?: string[] }, others: OtherStructure[], drawnAccountProps?: Record<string, string>): Issue[] {
+/** How many of the newest apps a signed-in area's frame may not repeat (there are ten frames). */
+export const FRAME_WINDOW = 4;
+
+export function structureIssues(own: { header?: string; footer?: string; account?: string; home?: string[]; dashboard?: string[]; frame?: { layout: string; id: string } }, others: OtherStructure[], drawnAccountProps?: Record<string, string>): Issue[] {
   const out: Issue[] = [];
-  for (const o of others) {
+  for (const [i, o] of others.entries()) {
     const s = o.structure;
+    if (own.frame && i < FRAME_WINDOW && s.frames?.[own.frame.layout] === own.frame.id) out.push({ rule: own.frame.layout === 'account' ? 'S2' : 'S1', text: `${o.slug}, made just before, has its ${own.frame.layout === 'account' ? 'customer' : 'staff'} area in the same "${own.frame.id}" frame: this app's is the frame its task names, composed so it doesn't read as that app` });
     if (own.header && own.header === s.header) out.push({ rule: 'C1', text: `${o.slug} has the same header (${s.header}${o.labels.header ? `, its "${o.labels.header}" header` : ''}): arrange this app's header differently` });
     if (own.footer && own.footer === s.footer) out.push({ rule: 'C2', text: `${o.slug} has the same footer (${s.footer}${o.labels.footer ? `, its "${o.labels.footer}" footer` : ''}): arrange this app's footer differently` });
+    if (own.dashboard?.length && s.dashboard?.length && homeSimilar(own.dashboard, s.dashboard)) out.push({ rule: 'H3', text: `${o.slug}'s dashboard is built the same way (${s.dashboard.join(' / ')} against ${own.dashboard.join(' / ')}): build this one as its own direction says, around what this business watches` });
     if (own.home?.length && homeSimilar(own.home, s.home)) out.push({ rule: 'H1', text: `${o.slug}'s home page is composed the same way (${s.home.join(' / ')} against ${own.home.join(' / ')}): open and order the home page differently` });
   }
   if (PARTS && drawnAccountProps && own.account && !accountMatches(own.account, drawnAccountProps)) {

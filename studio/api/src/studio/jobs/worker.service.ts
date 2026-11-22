@@ -1,14 +1,20 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import type { Prisma } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AssetsService, assetKeys } from '../assets.service';
-import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
+import { writeBriefRow } from '../brief-write';
+import { seededLogins } from '../logins';
+import { BUILDER_ENTRY, CRAWL, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, buildSkipEnv, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
 import { PreviewService } from '../preview.service';
 import { killGroup, listening, spawnGroup, waitHttp, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
 import { snapshotSpec, versionAtEnd } from '../spec-versions';
-import { LOOK_REQUEST, briefSchema, cleanLead, cleanReason, cleanSay, cleanSpecTitle, type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type Note, type PhaseKey, type StopKind, type Target, type TokenTotals } from '../shared';
+import {
+  LOOK_REQUEST, briefSchema, cleanLead, cleanReason, cleanSay, cleanSpecTitle, coverage, demoKey, lookKey,
+  type Brief, type JobEvent, type LiveJobEvent, type ModelSpend, type Note, type PhaseKey, type StopKind, type Target, type TokenTotals,
+} from '../shared';
 import { SiteRun, SiteWorker } from '../site/site-worker';
 import { pointedLabel, storedNotes, targetArgs, withSources } from '../target';
 import { UsageService } from '../usage.service';
@@ -46,9 +52,11 @@ class Run {
   reply = '';
   /** A spec edit's closing sentence, in the editor's own words (its `spec.say` event). */
   say = '';
+  /** A Build that follows its Spec (one run from Approve): the Spec job's folder, where its progress lands. */
+  follow: string | null = null;
   constructor(
     readonly id: string, readonly projectId: string, readonly slug: string, readonly brief: Brief, readonly webPort: number, readonly apiPort: number, readonly limits: Limits,
-    readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' = 'BUILD', readonly prompt: string | null = null,
+    readonly kind: 'SPEC' | 'BUILD' | 'CHANGE' | 'LOOK' = 'BUILD', readonly prompt: string | null = null,
     /** A build from an approved spec: the data model, workflows and seed stay as approved. */
     readonly frozen = false,
     /** A CHANGE that undoes another: that change's id. */
@@ -75,6 +83,8 @@ class BuildStop extends Error {
 }
 
 const ANSI = /\u001b\[[0-9;]*m/g;
+/** A complex app's main journeys played through its screens after Ready (qa.json's `journeys`). */
+type JourneyResult = { passed?: number; failed?: number; failing?: string[]; error?: string; seconds?: number };
 /** Builder and spec-runner events stored and relayed as they are (`usage`, `session`, `done` are handled apart). */
 const FORWARD = new Set([
   'phase', 'note', 'file', 'gate', 'screenshot', 'error', 'activity', 'lane', 'build.plan', 'build.lead', 'build.design', 'build.page', 'build.shot', 'build.agent', 'reply',
@@ -116,9 +126,28 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   ) {}
 
   async onModuleInit() {
+    // a website's one-run Build is started by its Plan, beside the queue: it is a run like any other here
+    this.sites.onCompanion = (run, done) => { this.runs.set(run.id, run); void done.finally(() => this.runs.delete(run.id)); };
+    this.jobs.onCancel = (id) => this.cancel(id);
     // A build can't survive the API that drove it: close any left RUNNING.
-    const stale = await this.prisma.buildJob.findMany({ where: { status: 'RUNNING' } });
+    const stale = await this.prisma.buildJob.findMany({ where: { status: 'RUNNING' }, include: { project: { select: { kind: true } } } });
     for (const j of stale) {
+      // a look prepared for a Brief (an app's or a website's) is made again when the brief changes, or at Approve
+      if ((j.project.kind === 'SITE' && j.kind !== 'EXPLORE') || j.kind === 'LOOK') {
+        // a website keeps what it wrote: running it again picks it up (finished sections, pages already planned)
+        const said = j.kind === 'LOOK' ? 'Studio restarted while the design was being made. It is made again when the brief changes, or at Approve.' : 'Stopped: Studio restarted while this ran. Run it again: what was already written is kept.';
+        await this.jobs.emit(j.id, { type: 'error', message: 'The API restarted during this run', phase: (j.phase as PhaseKey) ?? 'queued' });
+        await this.jobs.emit(j.id, { type: 'done', ok: false, summary: said, gaps: [] });
+        await this.jobs.finish(j.id, 'FAILED', 'The API restarted during this run');
+        continue;
+      }
+      if (j.kind === 'EXPLORE') {
+        const said = 'Studio restarted while reading this site, and nothing was saved. Try again.';
+        await this.jobs.finish(j.id, 'FAILED', said);
+        await this.jobs.emit(j.id, { type: 'error', message: said, phase: (j.phase as PhaseKey) ?? 'queued' });
+        await this.jobs.emit(j.id, { type: 'done', ok: false, summary: said, gaps: [] });
+        continue;
+      }
       await this.jobs.emit(j.id, { type: 'error', message: 'The API restarted during this build', phase: (j.phase as PhaseKey) ?? 'queued' });
       // what it had accepted is kept: it can continue from there (resumeInfo reads it once the job is FAILED)
       const r = j.kind === 'BUILD' ? resumeInfo({ ...j, status: 'FAILED' }, (await this.prisma.project.findUnique({ where: { id: j.projectId } }))?.slug ?? '', true) : null;
@@ -151,23 +180,36 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         if (claimed.count !== 1) continue;
         // a website runs its own pipeline: nothing below (an app's Brief, its Spec) applies to it
         if (next.project.kind === 'SITE') {
-          const run = await this.sites.begin(next, await this.settings.limits());
-          this.runs.set(next.id, run);
-          void this.sites.execute(run).finally(() => this.runs.delete(next.id));
+          await this.startSite(next);
           continue;
         }
         const brief = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: next.projectId, version: next.briefVersion } } });
         const limits = await this.settings.limits();
         const frozen = next.kind !== 'SPEC' && !!(await this.prisma.buildJob.findFirst({ where: { projectId: next.projectId, kind: 'SPEC', approvedAt: { not: null } } }));
-        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind, next.prompt, frozen, next.ref, next.pagePath, assetKeys(next.assets), next.target as Target | null, storedNotes(next.notes));
+        const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind as Exclude<typeof next.kind, 'EXPLORE'>, next.prompt, frozen, next.ref, next.pagePath, assetKeys(next.assets), next.target as Target | null, storedNotes(next.notes));
         this.runs.set(next.id, run);
         void this.execute(run).finally(() => this.runs.delete(next.id));
+      }
+      // a website's Plan never waits behind its own design: it starts beside the LOOK it follows, even at concurrency 1
+      const designing = [...this.runs.values()].filter((r): r is SiteRun => r instanceof SiteRun && r.kind === 'LOOK').map((r) => r.projectId);
+      if (designing.length && this.runs.size >= concurrency) {
+        const lent = await this.prisma.buildJob.findFirst({ where: { status: 'QUEUED', kind: 'SPEC', projectId: { in: designing } }, orderBy: { createdAt: 'asc' }, include: { project: true } });
+        if (lent?.project.kind === 'SITE') {
+          const claimed = await this.prisma.buildJob.updateMany({ where: { id: lent.id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: new Date() } });
+          if (claimed.count === 1) await this.startSite(lent);
+        }
       }
     } catch (e) {
       this.log.error(`poll failed: ${(e as Error).message}`);
     } finally {
       this.polling = false;
     }
+  }
+
+  private async startSite(next: Parameters<SiteWorker['begin']>[0]) {
+    const run = await this.sites.begin(next, await this.settings.limits());
+    this.runs.set(next.id, run);
+    void this.sites.execute(run).finally(() => this.runs.delete(next.id));
   }
 
   /** Cancels a running build (kills what it started) or a queued one. */
@@ -206,6 +248,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
 
   private async execute(run: Run) {
     if (run.kind === 'SPEC') return this.executeSpec(run);
+    if (run.kind === 'LOOK') return this.executeLook(run);
     if (run.kind === 'CHANGE') return this.executeChange(run);
     const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
     try {
@@ -215,12 +258,16 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       writeFileSync(path.join(jobDir(run.id), 'brief.json'), JSON.stringify(run.brief, null, 2));
 
       // an approved spec with its look: the page writers, several at once, each page checked as it lands — or, continuing
-      // a stopped build (`ref`), only what it hadn't finished
-      const pages = this.writesPages(run);
-      await this.builder(run, 'build', undefined, pages ? PAGES_ENTRY : BUILDER_ENTRY, pages ? await this.continueArgs(run) : []);
+      // a stopped build (`ref`), only what it hadn't finished. Following its Spec (one run), the writers start while the
+      // Spec still works: each page the moment its map is ready
+      const pages = !!run.follow || this.writesPages(run);
+      const extra = pages ? [...(run.follow ? ['--follow', run.follow] : []), ...(await this.continueArgs(run))] : [];
+      await this.builder(run, 'build', undefined, pages ? PAGES_ENTRY : BUILDER_ENTRY, extra);
       // app:create may have laid the project down again: the person's images go back into it before the app starts
       this.assets.syncAppMedia(run.slug);
       await this.verify(run);
+      // a complex app's main journeys are played through its screens after Ready, in the background check below
+      // (they still run, and what they find is shown on the Build page; they no longer hold the app back)
 
       // the spec as built is this build's version, kept before `done` so a page that reads the versions on `done` finds it
       snapshotSpec(run.slug, jobDir(run.id));
@@ -229,8 +276,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.emit(run, { type: 'done', ok: true, summary: this.summary(run), webPort: run.webPort, apiPort: run.apiPort, gaps: this.gaps(run.slug), ...(version ? { version } : {}) });
       await this.jobs.finish(run.id, 'PASSED');
       this.preview.touch(run.slug);
-      // ready now; every page is opened as every role in the background, for the Build page to show
-      if (this.writesPages(run)) void this.qa(run);
+      // ready now; the main journeys played and every page opened as every role in the background, for the Build page to show
+      if (pages) void this.qa(run);
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
@@ -238,6 +285,9 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.emit(run, { type: 'error', message, phase: run.phase });
       // why it stopped, honestly, and whether it can continue from here (what it accepted is kept in its job folder)
       const kind: StopKind = run.cancelled ? (run.stopKind ?? 'user') : e instanceof BuildStop ? e.kind : 'crash';
+      // a Build that follows its Spec (one run) ends the run: a Spec still at work stops with it (Build again starts both)
+      const spec = run.follow && run.ref ? this.runs.get(run.ref) : undefined;
+      if (spec instanceof Run && spec.current && !spec.cancelled) this.stop(spec, cancelled ? 'Cancelled by you' : `The pages stopped: ${message.slice(0, 200)}`, kind);
       const r = resumeInfo({ id: run.id, kind: 'BUILD', status: cancelled ? 'CANCELLED' : 'FAILED', startedAt: new Date(run.startedAt) }, run.slug, true);
       await this.emit(run, {
         type: 'done', ok: false, gaps: [],
@@ -298,16 +348,24 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const problem = claudeProblem();
       if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
       const dir = jobDir(run.id);
-      writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(run.brief, null, 2));
+      // never waits: the Brief as it is now (with its look and demo rows when they are ready), and the job still making
+      // them, which the Spec follows lane by lane while everything else starts at once
+      const { brief, prep } = run.prompt ? { brief: run.brief, prep: null } : await this.briefAndPrep(run);
+      writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(brief, null, 2));
+      // approved with its Brief: one run — the Build follows this Spec from its first second, page by page
+      const oneRun = !run.prompt && !!(await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { approvedAt: true } }))?.approvedAt;
       const args = [
         SPEC_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'), '--dir', dir,
         '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', String(Math.max(1, run.limits.costUsd)),
+        ...(prep ? ['--prep', prep] : []),
+        ...(oneRun ? ['--through'] : []),
       ];
       if (run.prompt === LOOK_REQUEST) args.push('--mode', 'look');
       else if (run.prompt) {
         writeFileSync(path.join(dir, 'change.md'), run.prompt);
         args.push('--mode', 'edit', '--prompt', path.join(dir, 'change.md'), ...(await this.pointed(run)));
       }
+      if (oneRun) await this.startCompanion(run, brief, dir);
       run.stderr = [];
       run.current = spawnGroup('bun', args, {
         cwd: REPO,
@@ -325,13 +383,22 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         throw new BuildStop(code === 2 ? 'The spec still has problems after its fix rounds.' : `The spec run stopped unexpectedly (exit ${code})${tail ? `: ${tail}` : '.'}`,
           code === 2 ? 'Stopped: the checker still finds problems. Ask for a change, or build the spec again.' : undefined);
       }
-      snapshotSpec(run.slug, dir);   // this plan is a version of the spec, kept before `done` (see the build's)
+      snapshotSpec(run.slug, dir);   // this plan is a version of the spec, kept before `done` (see the build's), and before its Build goes on
+      // its Build goes on at once: what it waits for is on disk, not in the job's rows
+      this.endSpec(run, true);
       const version = await this.versionOf(run);
-      await this.emit(run, { type: 'done', ok: true, summary: run.prompt ? run.say || 'The change is in the spec, checked and seeded.' : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.', gaps: [], ...(version ? { version } : {}) });
+      await this.emit(run, {
+        type: 'done', ok: true, gaps: [], ...(version ? { version } : {}),
+        summary: run.prompt ? run.say || 'The change is in the spec, checked and seeded.'
+          : oneRun ? 'The data model, workflows, look, demo data and site map are ready and checked; the pages are being built from them.'
+          : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.',
+      });
       await this.jobs.finish(run.id, 'PASSED');
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
+      // its Build stops at once, before the rows are written (a slow database never keeps it waiting)
+      this.endSpec(run, false, message);
       if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
       await this.emit(run, { type: 'error', message, phase: run.phase });
       await this.emit(run, { type: 'done', ok: false, summary: e instanceof BuildStop && e.summary ? e.summary : cancelled ? 'Cancelled before it finished.' : `Stopped during “${run.phase}”.`, gaps: [] });
@@ -339,6 +406,123 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     } finally {
       clearTimeout(deadline);
       this.usage.clearPending(run.id);
+    }
+  }
+
+  /**
+   * The Build of a one-run Spec: created running (on the Spec's ports and Brief, `ref` = the Spec) and started at once,
+   * outside the queue, following the Spec's folder — its pages are written as their maps land, and the app is
+   * generated after the Spec ends. A Build that can't be made leaves the Spec as it is (it can still be approved).
+   */
+  private async startCompanion(spec: Run, brief: Brief, dir: string): Promise<void> {
+    try {
+      const row = await this.jobs.startCompanion(spec.id);
+      const b = new Run(row.id, spec.projectId, spec.slug, brief, row.webPort, row.apiPort, await this.settings.limits(), 'BUILD', null, true, spec.id, null);
+      b.follow = dir;
+      this.runs.set(row.id, b);
+      void this.execute(b).finally(() => this.runs.delete(row.id));
+      await this.emit(spec, { type: 'note', text: `Build #${row.number} follows this run: each page is written as soon as its map is ready` });
+    } catch (e) {
+      this.log.warn(`the build of ${spec.slug} couldn't start beside its spec: ${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * A one-run Spec has ended: its Build reads `spec.end` (it generates the app only after it), and one that failed or
+   * was stopped ends its Build too.
+   */
+  private endSpec(spec: Run, ok: boolean, reason?: string) {
+    const file = path.join(jobDir(spec.id), 'spec.end');
+    // said once: a row that fails to save after a passed Spec never turns it into a stopped one under its Build
+    if (existsSync(file)) return;
+    try {
+      writeFileSync(file, `${JSON.stringify({ ok, ...(reason ? { reason: reason.slice(0, 300) } : {}), at: new Date().toISOString() })}\n`);
+    } catch { /* the folder is gone */ }
+    if (ok) return;
+    const build = [...this.runs.values()].find((r) => r instanceof Run && r.kind === 'BUILD' && r.ref === spec.id);
+    if (build instanceof Run) this.stop(build, spec.cancelled && spec.reason === 'Cancelled by you' ? 'Cancelled by you' : `The data side stopped: ${(reason ?? 'see the spec').slice(0, 200)}`, spec.stopKind ?? 'unresolved');
+  }
+
+  /**
+   * The Brief this spec is written from, with its look and demo rows when they are ready, and the job still preparing
+   * them (a running LOOK job), which the Spec follows lane by lane instead of waiting for it.
+   */
+  private async briefAndPrep(run: Run): Promise<{ brief: Brief; prep: string | null }> {
+    const row = await this.prisma.brief.findUnique({ where: { projectId_version: { projectId: run.projectId, version: (await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { briefVersion: true } }))!.briefVersion } } });
+    const brief = row ? briefSchema.parse(row.data) : run.brief;
+    const prep = await this.prisma.buildJob.findFirst({ where: { projectId: run.projectId, kind: 'LOOK', status: { in: ['QUEUED', 'RUNNING'] } } });
+    if (!prep) return { brief, prep: null };
+    // one that hasn't started does nothing the Spec can't do itself, at once
+    if (prep.status === 'QUEUED') { await this.cancel(prep.id); return { brief, prep: null }; }
+    return { brief, prep: jobDir(prep.id) };
+  }
+
+  /* ---------- a LOOK: the app's look, designed for its Brief before Approve ---------- */
+
+  private async executeLook(run: Run) {
+    const deadline = setTimeout(() => this.stop(run, `Stopped at the ${run.limits.minutes}-minute limit`, 'time'), run.limits.minutes * 60_000);
+    // only a look that was made is made again when the Brief changed under it: a failed one is the Spec's to design
+    let passed = false;
+    try {
+      const problem = claudeProblem();
+      if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
+      const dir = jobDir(run.id);
+      writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(run.brief, null, 2));
+      run.stderr = [];
+      run.current = spawnGroup('bun', [
+        SPEC_ENTRY, '--job', run.id, '--slug', run.slug, '--brief', path.join(dir, 'brief.json'), '--dir', dir,
+        '--web-port', String(run.webPort), '--api-port', String(run.apiPort), '--max-cost', String(Math.max(1, run.limits.costUsd)), '--mode', 'prelook',
+      ], {
+        cwd: REPO,
+        log: path.join(dir, 'look.log'),
+        env: claudeChildEnv(),
+        onLine: (line) => void this.builderLine(run, line),
+        onErrLine: (line) => { run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
+      });
+      await this.prisma.buildJob.update({ where: { id: run.id }, data: { pid: run.current.child.pid ?? null } });
+      const code = await run.current.done;
+      run.current = undefined;
+      if (run.cancelled) throw new BuildStop(run.reason, undefined, run.stopKind ?? 'user');
+      // the look and the demo rows, whichever were made: each goes into the Brief it was made for (and any later draft)
+      const read = (name: string) => (existsSync(path.join(dir, name)) ? (JSON.parse(readFileSync(path.join(dir, name), 'utf8')) as Record<string, unknown>) : null);
+      const look = read('look.out.json');
+      const seed = read('demo.out.json');
+      if (code !== 0 || (!look && !seed)) {
+        const tail = run.stderr.map((l) => l.replace(ANSI, '')).filter(Boolean).slice(-3).join(' · ');
+        throw new BuildStop(`The brief couldn’t be prepared (exit ${code})${tail ? `: ${tail}` : '.'}`, 'Not prepared yet: the Spec stage will make the look and the demo data.');
+      }
+      const rows = await this.prisma.brief.findMany({ where: { projectId: run.projectId, version: { gte: (await this.prisma.buildJob.findUnique({ where: { id: run.id }, select: { briefVersion: true } }))!.briefVersion } }, select: { id: true } });
+      for (const { id } of rows) {
+        // only into a Brief they were made for, as it is when they land (through the guarded writer: an edit made meanwhile is
+        // built on, never undone); one that changed since (answers came in) gets its own from the next job
+        await writeBriefRow(this.prisma, id, (row) => {
+          const data = row.data as Record<string, unknown> & { demo?: Record<string, unknown> };
+          const parsed = briefSchema.parse(data);
+          const fitsLook = !!look && look.key === lookKey(parsed);
+          const fitsSeed = !!seed && seed.briefKey === demoKey(parsed);
+          if (!fitsLook && !fitsSeed) return null;
+          const next = briefSchema.parse({ ...data, ...(fitsLook ? { look } : {}), ...(fitsSeed ? { demo: { ...(data.demo ?? {}), seed } } : {}) });
+          return { json: next as unknown as Prisma.InputJsonValue, coverage: coverage(next).total };
+        });
+      }
+      const made = [look ? 'the look' : '', seed ? 'the demo data' : ''].filter(Boolean).join(' and ');
+      await this.emit(run, { type: 'done', ok: true, summary: `${made.charAt(0).toUpperCase()}${made.slice(1)} ${look && seed ? 'are' : 'is'} ready in the brief.`, gaps: [] });
+      await this.jobs.finish(run.id, 'PASSED');
+      passed = true;
+    } catch (e) {
+      const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
+      if (!(e instanceof BuildStop) && !run.cancelled) this.log.error((e as Error).stack ?? String(e));
+      await this.emit(run, { type: 'error', message, phase: run.phase });
+      await this.emit(run, { type: 'done', ok: false, summary: e instanceof BuildStop && e.summary ? e.summary : 'No look yet: the Spec stage will design it.', gaps: [] });
+      await this.jobs.finish(run.id, run.cancelled && run.reason === 'Cancelled by you' ? 'CANCELLED' : 'FAILED', message);
+    } finally {
+      clearTimeout(deadline);
+      this.usage.clearPending(run.id);
+      // a Spec following this job knows it is over, whatever it made
+      try { writeFileSync(path.join(jobDir(run.id), 'prep.end'), new Date().toISOString()); } catch { /* the folder is gone */ }
+      // the Brief may have changed while it worked (answers came in): what no longer fits is made again — after a look
+      // that was made only, so one that keeps failing never queues itself again and again
+      if (passed) void this.jobs.prepareLook({ id: run.projectId, slug: run.slug, kind: 'APP' }).catch((e) => this.log.warn(`brief prep for ${run.slug}: ${(e as Error).message}`));
     }
   }
 
@@ -495,26 +679,36 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   private async qa(run: Run) {
     const file = path.join(jobDir(run.id), 'qa.json');
     const started = Date.now();
-    writeFileSync(file, JSON.stringify({ status: 'running', startedAt: new Date(started).toISOString() }));
     const lines: string[] = [];
+    let journeys: JourneyResult | undefined;
     try {
+      // first a complex app's main journeys, through its real screens (they used to hold Ready back)
+      writeFileSync(file, JSON.stringify({ status: 'running', step: 'journeys', startedAt: new Date(started).toISOString() }));
+      journeys = await this.proveJourneys(run).catch((e: Error) => ({ error: e.message.slice(0, 300) }) as JourneyResult);
+      writeFileSync(file, JSON.stringify({ status: 'running', step: 'pages', startedAt: new Date(started).toISOString(), ...(journeys ? { journeys } : {}) }));
       const pw = playwrightEntry();
-      const crawl = spawnGroup('bun', [CRAWL, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`], {
-        cwd: path.join(REPO, 'tools', 'modctl'),
-        env: crawlEnv(pw),
-        log: path.join(jobDir(run.id), 'qa.log'),
-        onLine: (l) => lines.push(l.replace(ANSI, '')),
-      });
-      const code = await crawl.done;
+      let code = 0;
+      // signed in as every seeded person too (the app's sign-in page lists no one), then as a visitor on a desktop, on a phone and in dark mode
+      const logins = seededLogins(run.slug).map((l) => `--login=${l.email}:${l.password}`);
+      const crawl = (extra: string[]) =>
+        spawnGroup('bun', [CRAWL, run.slug, `--web=http://localhost:${run.webPort}`, `--api=http://localhost:${run.apiPort}`, ...logins, ...extra], {
+          cwd: path.join(REPO, 'tools', 'modctl'),
+          env: crawlEnv(pw),
+          log: path.join(jobDir(run.id), 'qa.log'),
+          onLine: (l) => lines.push(l.replace(ANSI, '')),
+        }).done;
+      // one pass after another: run side by side, the passes fight over the same accounts and dev server (measured: the
+      // phone and dark passes together took 521 s and 547 s against about 46 s each alone)
+      for (const extra of [[], ['--mobile'], ['--dark']]) code = (await crawl(extra)) || code;
       // "  ✗ <who> <page> <what>" (! for a warning), then "✓|✗ crawl <app>: N page visits, …"
       const issues = lines
         .map((l) => /^\s+([✗!])\s+(\S+)\s+(\S+)\s+(.+)$/.exec(l))
         .filter((m): m is RegExpExecArray => !!m)
         .map((m) => ({ level: m[1] === '✗' ? 'error' : 'warn', who: m[2], page: m[3], what: m[4].trim() }));
-      const visits = Number(/(\d+) page visits/.exec(lines.find((l) => / page visits, /.test(l)) ?? '')?.[1] ?? 0);
-      writeFileSync(file, JSON.stringify({ status: visits || !code ? 'done' : 'failed', visits, issues, seconds: Math.round((Date.now() - started) / 1000) }));
+      const visits = lines.filter((l) => / page visits, /.test(l)).reduce((n, l) => n + Number(/(\d+) page visits/.exec(l)?.[1] ?? 0), 0);
+      writeFileSync(file, JSON.stringify({ status: visits || !code ? 'done' : 'failed', visits, issues, seconds: Math.round((Date.now() - started) / 1000), ...(journeys ? { journeys } : {}) }));
     } catch (e) {
-      writeFileSync(file, JSON.stringify({ status: 'failed', error: (e as Error).message.slice(0, 300) }));
+      writeFileSync(file, JSON.stringify({ status: 'failed', error: (e as Error).message.slice(0, 300), ...(journeys ? { journeys } : {}) }));
     }
   }
 
@@ -564,7 +758,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     run.current = spawnGroup('bun', args, {
       cwd: REPO,
       log: path.join(dir, 'builder.log'),
-      env: claudeChildEnv(), // the subscription by default: no API key reaches the Builder
+      env: { ...claudeChildEnv(), ...buildSkipEnv() }, // the subscription by default: no API key reaches the Builder; STUDIO_LIVE / STUDIO_QUALITY pass on
       onLine: (line) => { lastOutput = Date.now(); void this.builderLine(run, line); },
       onErrLine: (line) => { lastOutput = Date.now(); run.stderr.push(line); if (run.stderr.length > 60) run.stderr.shift(); },
     });
@@ -614,7 +808,14 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       // the page writers want the app running while the rest of the pages are written (each ready page photographed)
       if (!run.live) {
         run.live = true;
-        void this.preview.start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled }).then((r) => { run.live = r.ok; }).catch(() => { run.live = false; });
+        void this.preview
+          .start(run.slug, run.webPort, run.apiPort, { stop: () => run.cancelled })
+          .then(async (r) => {
+            run.live = r.ok;
+            // the Build page links each ready page to the running app
+            if (r.ok) await this.emit(run, { type: 'build.app', webUrl: `http://localhost:${run.webPort}` });
+          })
+          .catch(() => { run.live = false; });
       }
       return;
     }
@@ -698,8 +899,62 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     return `Built and running. ${n(b.screens.length, 'screen')}, ${n(b.records.length, 'record')}, ${n(b.lifecycles.length, 'lifecycle')}${run.fixRounds ? `; passed after ${n(run.fixRounds, 'fix round')}` : ''}. Running on :${run.webPort}.`;
   }
 
-  /** The kit gaps the builder listed in specs/<slug>/elements.md (rows like "| C12 | `periodPicker` | …"). */
+  /**
+   * A complex app's main journeys, through its real screens against a throwaway database: what the page writers wired up
+   * either does what the rules say or is listed as not working. It doesn't stop the person getting their app.
+   */
+  private async proveJourneys(run: Run): Promise<JourneyResult | undefined> {
+    const file = path.join(SPECS, run.slug, 'proof.json');
+    const proof = (() => {
+      try {
+        return JSON.parse(readFileSync(file, 'utf8')) as { tier?: string } & Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    })();
+    if (proof?.tier !== 'complex') return undefined;
+    const started = Date.now();
+    const out = path.join(jobDir(run.id), 'proof-browser.json');
+    const pw = playwrightEntry();
+    const lines: string[] = [];
+    const test = spawnGroup('bun', ['src/cli.ts', 'app:test', run.slug, '--fresh', `--browser=http://localhost:${run.webPort}`, `--out=${out}`], {
+      cwd: path.join(REPO, 'tools', 'modctl'),
+      env: crawlEnv(pw),   // as the crawl: it never calls Claude, so it never gets the key
+      log: path.join(jobDir(run.id), 'proof.log'),
+      onLine: (l) => lines.push(l.replace(ANSI, '')),
+    });
+    await test.done;
+    let browser: { passed: number; failed: number; results: { id: string; name: string; ok: boolean; error?: string }[] } | null = null;
+    try {
+      browser = JSON.parse(readFileSync(out, 'utf8'));
+    } catch {
+      this.log.warn(`browser proof wrote no results for ${run.slug}: ${lines.slice(-3).join(' | ')}`);
+    }
+    writeFileSync(file, `${JSON.stringify({ ...proof, browser: browser ?? { error: lines.slice(-3).join(' ').slice(0, 400) } }, null, 2)}\n`);
+    const seconds = Math.round((Date.now() - started) / 1000);
+    if (!browser) return { error: lines.slice(-3).join(' ').slice(0, 300) || 'no results', seconds };
+    return { passed: browser.passed, failed: browser.failed, failing: browser.results.filter((r) => !r.ok).map((r) => r.name).slice(0, 20), seconds };
+  }
+
+  /** What isn't proven or can't be done, read from what the build wrote down; else the older list in elements.md. */
   private gaps(slug: string): string[] {
+    try {
+      const p = JSON.parse(readFileSync(path.join(SPECS, slug, 'proof.json'), 'utf8')) as {
+        gaps?: { need: string; why: string }[];
+        unproven?: { message: string }[];
+        browser?: { results?: { name: string; ok: boolean }[]; error?: string };
+      };
+      const list = [
+        // the build's own (a component no page holds, a simplified page) say it all in `need`
+        ...(p.gaps ?? []).map((g) => (g.why.startsWith('build:') ? `Not built: ${g.need}` : `Can't do yet: ${g.need} (${g.why})`)),
+        ...(p.unproven ?? []).map((u) => `Not proven: ${u.message}`),
+        ...(p.browser?.results ?? []).filter((r) => !r.ok).map((r) => `Doesn't work on screen yet: ${r.name}`),
+        ...(p.browser?.error ? [`The main journeys could not be played: ${p.browser.error}`] : []),
+      ];
+      if (list.length) return list.map((x) => x.slice(0, 240)).slice(0, 20);
+    } catch {
+      /* no proof yet: an older app */
+    }
     try {
       const md = readFileSync(path.join(SPECS, slug, 'elements.md'), 'utf8');
       return md

@@ -1,0 +1,249 @@
+{
+  "kind": "stateMachine",
+  "name": "creditPurchaseFlow",
+  "label": "Credit purchase",
+  "subject": "CreditPurchase",
+  "initial": "PENDING",
+  "states": [
+    "PENDING",
+    "PAID",
+    "REFUNDED",
+    "EXPIRED"
+  ],
+  "final": [
+    "REFUNDED",
+    "EXPIRED"
+  ],
+  "transitions": [
+    {
+      "action": "confirmPayment",
+      "label": "Confirm card payment",
+      "from": "PENDING",
+      "to": "PAID",
+      "roles": "MEMBER|MANAGER|system",
+      "effects": [
+        {
+          "set": {
+            "paidAt": "$now",
+            "creditsRemaining": "$row.pack.credits",
+            "expiresOn": {
+              "if": {
+                "$row.pack.validDays": {
+                  "isNull": false
+                }
+              },
+              "then": {
+                "shift": [
+                  "$row.purchasedAt",
+                  {
+                    "days": "$row.pack.validDays"
+                  }
+                ]
+              },
+              "else": null
+            }
+          }
+        },
+        {
+          "create": "CreditLedger",
+          "data": {
+            "member": "$row.member",
+            "purchase": "$row.id",
+            "delta": "$row.pack.credits",
+            "reason": "PURCHASE"
+          }
+        },
+        {
+          "notify": {
+            "to": "$row.member.user",
+            "title": "Payment confirmed: {$row.pack.credits} credits added",
+            "link": "memberCredits",
+            "kind": "payments"
+          }
+        }
+      ],
+      "implements": [
+        "R11",
+        "R14",
+        "R27"
+      ]
+    },
+    {
+      "action": "refund",
+      "label": "Refund purchase",
+      "from": "PAID",
+      "to": "REFUNDED",
+      "roles": "MANAGER",
+      "pre": {
+        "requireNote": "Why is it refunded?"
+      },
+      "effects": [
+        {
+          "create": "CreditLedger",
+          "data": {
+            "member": "$row.member",
+            "purchase": "$row.id",
+            "delta": {
+              "neg": "$row.creditsRemaining"
+            },
+            "reason": "REFUND"
+          }
+        },
+        {
+          "set": {
+            "creditsRemaining": 0,
+            "refundReason": "$note"
+          }
+        }
+      ],
+      "implements": [
+        "R16",
+        "R22"
+      ]
+    },
+    {
+      "action": "expire",
+      "label": "Expire pack",
+      "from": "PAID",
+      "to": "EXPIRED",
+      "roles": "MANAGER",
+      "effects": [
+        {
+          "create": "CreditLedger",
+          "data": {
+            "member": "$row.member",
+            "purchase": "$row.id",
+            "delta": {
+              "neg": "$row.creditsRemaining"
+            },
+            "reason": "EXPIRY"
+          }
+        },
+        {
+          "set": {
+            "creditsRemaining": 0
+          }
+        }
+      ],
+      "implements": [
+        "R16"
+      ]
+    },
+    {
+      "action": "autoExpire",
+      "label": "Expire pack",
+      "from": "PAID",
+      "to": "EXPIRED",
+      "roles": "system",
+      "effects": [
+        {
+          "create": "CreditLedger",
+          "data": {
+            "member": "$row.member",
+            "purchase": "$row.id",
+            "delta": {
+              "neg": "$row.creditsRemaining"
+            },
+            "reason": "EXPIRY"
+          }
+        },
+        {
+          "set": {
+            "creditsRemaining": 0
+          }
+        }
+      ],
+      "timeout": {
+        "after": "P1D",
+        "since": "expiresOn"
+      }
+    }
+  ],
+  "procedures": [
+    {
+      "name": "buyPack",
+      "label": "Buy a credit pack",
+      "roles": "MEMBER",
+      "input": {
+        "pack": {
+          "type": "ref",
+          "entity": "CreditPack",
+          "where": {
+            "active": true
+          },
+          "required": true,
+          "label": "Pack"
+        },
+        "card": {
+          "type": "card",
+          "label": "Card"
+        }
+      },
+      "steps": [
+        {
+          "find": "CreditPack",
+          "id": "$input.pack",
+          "as": "pk"
+        },
+        {
+          "assert": {
+            "$pk.active": true
+          },
+          "message": "This pack is not on sale."
+        },
+        {
+          "create": "CreditPurchase",
+          "data": {
+            "member": "$actor.memberProfile.id",
+            "pack": "$pk.id",
+            "purchasedAt": "$now",
+            "amountPaid": "$pk.price",
+            "creditsRemaining": 0
+          },
+          "as": "p"
+        },
+        {
+          "charge": {
+            "amount": "$pk.price",
+            "card": "$input.card",
+            "reference": "$p.id",
+            "onSuccess": [
+              {
+                "set": {
+                  "paymentReference": "$charge.reference"
+                },
+                "on": "$p"
+              },
+              {
+                "transition": {
+                  "workflow": "creditPurchaseFlow",
+                  "action": "confirmPayment",
+                  "target": "$p.id"
+                }
+              }
+            ],
+            "onFailure": [
+              {
+                "assert": {
+                  "$p.id": {
+                    "isNull": true
+                  }
+                },
+                "message": "The payment was declined: nothing was added.",
+                "status": 409
+              }
+            ]
+          }
+        }
+      ],
+      "ui": {
+        "successToast": "Payment confirmed. Credits added."
+      },
+      "implements": [
+        "R11",
+        "R23",
+        "R24"
+      ]
+    }
+  ]
+}

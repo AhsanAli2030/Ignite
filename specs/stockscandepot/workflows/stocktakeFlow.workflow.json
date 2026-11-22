@@ -1,0 +1,150 @@
+{
+  "kind": "stateMachine",
+  "name": "stocktakeFlow",
+  "label": "Stocktake",
+  "subject": "Stocktake",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "COUNTING", "SUBMITTED", "APPROVED", "CANCELLED"],
+  "final": ["APPROVED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "startCount",
+      "label": "Start counting",
+      "from": "DRAFT",
+      "to": "COUNTING",
+      "roles": "STOCK_CONTROLLER",
+      "effects": [
+        {"find": "StocktakeLine", "where": {"stocktake": "$row.id"}, "as": "firstLine", "require": true, "message": "Add at least one line before counting."},
+        {"each": "$row.lines", "as": "line", "do": [
+          {"find": "StockLevel", "where": {"product": "$line.product", "location": "$line.location"}, "as": "sl", "require": false},
+          {"if": {"$sl": {"isNull": true}}, "then": [{"set": {"expectedQty": 0}, "on": "$line"}], "else": [{"set": {"expectedQty": "$sl.quantity"}, "on": "$line"}]}
+        ]}
+      ],
+      "implements": ["R19", "R20"]
+    },
+    {
+      "action": "submit",
+      "label": "Submit for sign-off",
+      "from": "COUNTING",
+      "to": "SUBMITTED",
+      "roles": "STOCK_CONTROLLER",
+      "pre": {
+        "exists": [
+          {"entity": "StocktakeLine", "where": {"stocktake": "$row.id", "overLimit": true}, "message": "No line is over the limit; use Submit and apply counts."}
+        ],
+        "notExists": [
+          {"entity": "StocktakeLine", "where": {"stocktake": "$row.id", "countedQty": {"isNull": true}}, "message": "Every line needs a counted quantity."}
+        ]
+      },
+      "effects": [
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "Stocktake {title} needs sign-off",
+          "link": "stocktakeGrid",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R19", "R23", "R24", "R27"]
+    },
+    {
+      "action": "submitAndApply",
+      "label": "Submit and apply counts",
+      "from": "COUNTING",
+      "to": "APPROVED",
+      "roles": "STOCK_CONTROLLER",
+      "pre": {"notExists": [
+        {"entity": "StocktakeLine", "where": {"stocktake": "$row.id", "countedQty": {"isNull": true}}, "message": "Every line needs a counted quantity."},
+        {"entity": "StocktakeLine", "where": {"stocktake": "$row.id", "overLimit": true}, "message": "A line is over the limit; submit for manager sign-off."}
+      ]},
+      "effects": [{"use": "applyCounts"}],
+      "implements": ["R19", "R23", "R24", "R25"]
+    },
+    {"action": "approve", "label": "Approve and apply counts", "from": "SUBMITTED", "to": "APPROVED", "roles": "MANAGER", "effects": [{"use": "applyCounts"}], "implements": ["R19", "R25"]},
+    {
+      "action": "sendBack",
+      "label": "Send back for recount",
+      "from": "SUBMITTED",
+      "to": "COUNTING",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "What needs recounting?"},
+      "effects": [
+        {"each": "$row.lines", "as": "line", "do": [{"set": {"previousCountedQty": "$line.countedQty"}, "on": "$line"}]},
+        {"notify": {
+          "to": {"roles": ["STOCK_CONTROLLER"]},
+          "title": "Stocktake {title} was sent back for recount",
+          "body": "{$note}",
+          "link": "stocktakeGrid",
+          "kind": "approvals"
+        }}
+      ],
+      "implements": ["R19", "R26", "R27"]
+    },
+    {"action": "cancel", "label": "Cancel", "from": ["DRAFT", "COUNTING"], "to": "CANCELLED", "roles": "STOCK_CONTROLLER|MANAGER", "pre": {"requireNote": "Why cancel?"}, "ui": {"confirm": "Cancel this stocktake?", "danger": true}, "implements": ["R19", "R33"]}
+  ],
+  "procedures": [
+    {
+      "name": "addLine",
+      "label": "Add line",
+      "subject": "Stocktake",
+      "roles": "STOCK_CONTROLLER",
+      "when": ["DRAFT"],
+      "input": {"product": {"type": "ref", "entity": "Product", "required": true, "label": "Product"}, "location": {"type": "ref", "entity": "Location", "required": true, "label": "Location"}},
+      "pre": {"notExists": [
+        {
+          "entity": "StocktakeLine",
+          "where": {"stocktake": "$row.id", "product": "$input.product", "location": "$input.location"},
+          "message": "That product and location is already on this stocktake."
+        }
+      ]},
+      "steps": [
+        {
+          "create": "StocktakeLine",
+          "data": {"stocktake": "$row.id", "product": "$input.product", "location": "$input.location", "expectedQty": 0},
+          "as": "l"
+        }
+      ],
+      "returns": {"id": "$l.id", "message": "Line added."},
+      "implements": ["R20"]
+    }
+  ],
+  "fragments": {"applyCounts": [
+    {"each": "$row.lines", "as": "line", "do": [
+      {"find": "StockLevel", "where": {"product": "$line.product", "location": "$line.location"}, "as": "sl", "require": false},
+      {
+        "if": {"$sl": {"isNull": true}},
+        "then": [
+          {"if": {"$line.countedQty": {"gt": 0}}, "then": [
+            {"create": "StockLevel", "data": {
+              "product": "$line.product",
+              "location": "$line.location",
+              "quantity": "$line.countedQty"
+            }},
+            {"create": "StockMovement", "data": {
+              "product": "$line.product",
+              "toLocation": "$line.location",
+              "quantity": "$line.countedQty",
+              "type": "ADJUSTMENT",
+              "movedAt": "$now",
+              "note": "Stocktake {title}",
+              "actedBy": "$actor.id"
+            }}
+          ]}
+        ],
+        "else": [
+          {"if": {"$sl.quantity": {"ne": "$line.countedQty"}}, "then": [
+            {"create": "StockMovement", "data": {
+              "product": "$line.product",
+              "toLocation": "$line.location",
+              "quantity": {"sub": ["$line.countedQty", "$sl.quantity"]},
+              "type": "ADJUSTMENT",
+              "movedAt": "$now",
+              "note": "Stocktake {title}",
+              "actedBy": "$actor.id"
+            }},
+            {"set": {"quantity": "$line.countedQty"}, "on": "$sl"}
+          ]}
+        ]
+      }
+    ]}
+  ]}
+}

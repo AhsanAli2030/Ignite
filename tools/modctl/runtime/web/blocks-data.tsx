@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,18 +14,30 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DonutChart } from '@/components/charts/donut-chart';
 import { BarList } from '@/components/charts/bar-list';
-import { WorkflowDiagram } from '@/components/workflow/workflow-diagram';
-import { ErdDiagram } from '@/components/erd/erd-diagram';
+// the diagrams lay themselves out with elkjs (over a megabyte): loaded only on a page that draws one
+const diagramSkeleton = () => <div aria-busy className="h-96 animate-pulse rounded-xl border border-border bg-muted/40" />;
+const WorkflowDiagram = dynamic(() => import('@/components/workflow/workflow-diagram').then((m) => m.WorkflowDiagram), { ssr: false, loading: diagramSkeleton });
+const ErdDiagram = dynamic(() => import('@/components/erd/erd-diagram').then((m) => m.ErdDiagram), { ssr: false, loading: diagramSkeleton });
 import { cn } from '@/lib/utils';
 import { ActionButtons, rowActions, RowActionsMenu, useActionRunner, useRecordActions, fromProcedure } from './actions';
 import { api, errorMessage, type StaffUser } from './api';
 import { enumLabel, fieldLabel, formatDate, formatDateTime, formatMoney, interpolate, recordLabel, stateLabel, timeAgo, humanize, TONE_CHIP } from './format';
 import { EntityForm, EntityFormDialog } from './forms';
 import { controlFromInput, FieldInput, initialValue, missingRequired, RelationSelect } from './inputs';
-import { entity as entityOf, hasAny, linkFor, readPath, recordEntity, roleLabel, SPEC } from './spec';
+import { entity as entityOf, hasAny, linkFor, readPath, recordEntity, relatedLabel, roleLabel, SPEC } from './spec';
 import type { BlockSpec, EffectSpec, EntitySpec, PageCtx, TransitionSpec } from './types';
 import { Avatar, EmptyNote, FieldValue, Icon, ImageBox, Panel, QueryState, Spinner, StateBadge, ToneBadge, useRoles } from './ui';
 import { t, tn } from './text';
+
+/** A row's first cell as a real link: a click on the row reaches neither a keyboard, nor a screen reader, nor "open in a new tab". */
+function RowLink({ href, children }: { href?: string | null; children: React.ReactNode }) {
+  if (!href) return <>{children}</>;
+  return (
+    <Link href={href} onClick={(ev) => ev.stopPropagation()} className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+      {children}
+    </Link>
+  );
+}
 
 export interface BlockProps {
   block: BlockSpec;
@@ -256,7 +269,9 @@ export function EntityTable(o: TableOpts) {
                     <TableRow key={row.id} className={cn('h-14 border-border/60', href && 'cursor-pointer')} onClick={() => href && router.push(href)}>
                       {columns.map((c, ci) => (
                         <TableCell key={c} className={cn('max-w-[280px] truncate', ci === 0 && 'pl-5 font-medium')}>
-                          <FieldValue entity={e} name={c} row={row} audience={o.ctx.audience} />
+                          <RowLink href={ci === 0 ? href : undefined}>
+                            <FieldValue entity={e} name={c} row={row} audience={o.ctx.audience} compact />
+                          </RowLink>
                         </TableCell>
                       ))}
                       {hasRowMenu && (
@@ -398,7 +413,9 @@ export function CardsBlock({ block, ctx }: BlockProps) {
               const href = linkFor(block.rowLink, row, { params: ctx.params });
               const acts = rowActions(e.name, row, roles, block.rowActions);
               const iconValue = block.iconField ? enumLabel(e.name, block.iconField, String(row[block.iconField] ?? '')) : undefined;
-              const title = row[block.titleField] ?? recordLabel(row, e.labelFields);
+              // a relation as the title (a quiz attempt's lesson) reads as that row's label, never an object React can't draw
+              const rawTitle = row[block.titleField];
+              const title = rawTitle && typeof rawTitle === 'object' ? relatedLabel(e, block.titleField, rawTitle) || recordLabel(row, e.labelFields) : rawTitle ?? recordLabel(row, e.labelFields);
               return (
                 <div key={row.id} className="flex flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-shadow hover:shadow-[0_12px_32px_-20px_rgba(16,24,40,0.35)]">
                   {block.image && row[block.image] && <ImageBox src={row[block.image]} alt={String(title)} width={480} className="-mx-5 -mt-5 mb-1 aspect-[16/9] w-[calc(100%+2.5rem)] max-w-none" />}
@@ -478,14 +495,16 @@ export function RecordBlock({ block, ctx }: BlockProps) {
       description={header?.subtitle ? <FieldValue entity={e} name={header.subtitle} row={row} audience={ctx.audience} /> : undefined}
       icon={header ? SPEC.labels.entities[e.name]?.icon : undefined}
       actions={
-        <>
-          {header?.state && e.workflow && <StateBadge workflow={e.workflow} state={row.state} audience={ctx.audience} />}
-          {canEdit && (
-            <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setEditing(true)}>
-              <Pencil className="mr-1.5 h-3.5 w-3.5" /> {t('common.edit')}
-            </Button>
-          )}
-        </>
+        (header?.state && e.workflow) || canEdit ? (
+          <>
+            {header?.state && e.workflow && <StateBadge workflow={e.workflow} state={row.state} audience={ctx.audience} />}
+            {canEdit && (
+              <Button size="sm" variant="outline" className="rounded-lg" onClick={() => setEditing(true)}>
+                <Pencil className="mr-1.5 h-3.5 w-3.5" /> {t('common.edit')}
+              </Button>
+            )}
+          </>
+        ) : undefined
       }
     >
       {facts.length > 0 && (
@@ -583,7 +602,9 @@ export function RelatedBlock({ block, ctx }: BlockProps) {
                   <TableRow key={row.id} className={cn('h-14 border-border/60 last:border-0', href && 'cursor-pointer')} onClick={() => href && router.push(href)}>
                     {block.columns.map((c: string, ci: number) => (
                       <TableCell key={c} className={cn(ci === 0 && 'pl-5')}>
-                        <FieldValue entity={child} name={c} row={row} audience={ctx.audience} />
+                        <RowLink href={ci === 0 ? href : undefined}>
+                          <FieldValue entity={child} name={c} row={row} audience={ctx.audience} />
+                        </RowLink>
                       </TableCell>
                     ))}
                     {block.rowActions && (
@@ -610,10 +631,12 @@ export function FormBlock({ block, ctx }: BlockProps) {
   return (
     <Panel title={block.title ?? (record ? t('record.edit', { entity: e.label }) : t('record.new', { entity: e.label }))}>
       <EntityForm
+        key={record ? undefined : JSON.stringify(ctx.query)}
         entity={e}
         record={record}
         fields={block.fields}
-        mark={ctx.lists}
+        studio={ctx.lists}
+        given={record ? undefined : ctx.query}
         onSaved={(row) => {
           if (block.onSuccess?.toast) toast.success(block.onSuccess.toast);
           const href = block.onSuccess?.page ? linkFor({ page: block.onSuccess.page }, row, { params: ctx.params }) : undefined;

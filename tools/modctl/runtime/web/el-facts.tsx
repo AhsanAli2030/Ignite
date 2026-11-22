@@ -8,24 +8,61 @@
 import * as React from 'react';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { part, type ElBase, type IconComp } from './el-kit';
+import { framedBy, part, type ElBase, type IconComp } from './el-kit';
+import { KindValue } from './kind-values';
+import { InlineEdit } from './el-table';
+import { hasAny, SPEC } from './spec';
+import { useRoles } from './ui';
 import { tn } from './text';
 
 type Parts = Record<string, string> | undefined;
 
 interface Fact {
   label?: string;
-  value: string;
+  value: React.ReactNode;
   icon?: IconComp;
   hint?: string;
+  /** a record field of one of the richer types: its value, `Entity.field`, and the record */
+  raw?: unknown;
+  field?: string;
+  row?: Record<string, unknown>;
+  /** `Entity.field` changed in place (facts.edit), on `row` */
+  edit?: string;
 }
 
-export function ElFacts({ items = [], variant = 'list', mark, parts, className }: ElBase & { items?: Fact[] }) {
-  const shown = items.filter((f) => f.value !== '' && f.value !== undefined && f.value !== null);
+/** A fact the reader may change: the value as a quiet input; for anyone else, the value. */
+function EditableValue({ f, parts, end }: { f: Fact; parts: Parts; end: boolean }) {
+  const roles = useRoles();
+  const [entity, name] = f.edit!.split('.');
+  const spec = SPEC.entities[entity];
+  if (!spec || !f.row?.id || !hasAny(roles, spec.access.update)) return <>{f.value}</>;
+  return (
+    <span {...part('facts', 'edit', parts, 'block w-full min-w-[8rem] sm:max-w-[16rem] sm:justify-self-end')}>
+      <InlineEdit entity={entity} field={name} row={f.row} label={f.label ?? spec.fields[name]?.label ?? name} align={end ? 'end' : 'start'} />
+    </span>
+  );
+}
+
+const empty = (v: unknown) => v === '' || v === undefined || v === null || (Array.isArray(v) && !v.length);
+
+/** A fact's value: written out, or a record field drawn by its kind (a thumbnail, chips, a link, an address). */
+function valueOf(f: Fact, inline: boolean): React.ReactNode {
+  if (!f.field) return f.value;
+  const [entity, name] = f.field.split('.');
+  const spec = SPEC.entities[entity]?.fields[name];
+  return spec ? <KindValue field={spec} value={f.raw} entity={entity} row={f.row} compact={inline} /> : null;
+}
+
+export function ElFacts({ items = [], variant = 'list', studio, parts, className }: ElBase & { items?: Fact[] }) {
+  const shown = items
+    // a fact changed in place shows even while empty: that is where it gets its first value
+    .filter((f) => f.edit || (f.field ? !empty(f.raw) || (f.field && !empty(f.row?.[`${f.field.split('.')[1]}Html`])) : !empty(f.value)))
+    // a fact is short: a field drawn by its kind keeps to its compact form (a small thumbnail, a line of text, a few chips)
+    .map((f) => ({ ...f, value: valueOf(f, true) }));
   if (!shown.length) return null;
   if (variant === 'inline') {
     return (
-      <p {...part('facts', 'root', parts, cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground', className))} data-studio={mark}>
+      <p data-variant={variant} {...part('facts', 'root', parts, cn('flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground', className))} data-studio={studio}>
         {shown.map((f, i) => (
           <React.Fragment key={`${f.label ?? ''}-${i}`}>
             {i > 0 ? <span aria-hidden>·</span> : null}
@@ -39,23 +76,25 @@ export function ElFacts({ items = [], variant = 'list', mark, parts, className }
     );
   }
   const tiles = variant === 'tiles';
+  // a look's frame on an item, written for tiles, on a list whose rows have no padding of their own
+  const framed = !tiles && framedBy(parts?.item);
   return (
-    <dl {...part('facts', 'root', parts, cn(tiles ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : 'grid divide-y divide-border', className))} data-studio={mark}>
+    <dl data-variant={variant} {...part('facts', 'root', parts, cn(tiles ? 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3' : framed ? 'grid gap-2' : 'grid divide-y divide-border', className))} data-studio={studio}>
       {shown.map((f, i) => {
         const Icon = f.icon;
         return (
           <div
             key={`${f.label ?? ''}-${i}`}
-            {...part('facts', 'item', parts, tiles ? 'flex items-start gap-3 rounded-xl border border-border bg-card p-4' : 'flex items-start gap-3 py-3 first:pt-0 last:pb-0')}
+            {...part('facts', 'item', parts, tiles ? 'flex min-w-0 items-start gap-3 rounded-xl border border-border bg-card p-4' : framed ? 'flex min-w-0 items-start gap-3 rounded-lg p-3' : 'flex min-w-0 items-start gap-3 py-3 first:pt-0 last:pb-0')}
           >
             {Icon ? (
               <span {...part('facts', 'icon', parts, 'mt-0.5 shrink-0 text-muted-foreground')}>
                 <Icon aria-hidden className="size-5" />
               </span>
             ) : null}
-            <div className={cn('grid min-w-0 flex-1 gap-0.5', !tiles && 'sm:flex sm:items-baseline sm:justify-between sm:gap-6')}>
+            <div className={cn('grid min-w-0 flex-1 gap-0.5', !tiles && 'sm:flex sm:justify-between sm:gap-6', !tiles && (f.field ? 'sm:items-center' : 'sm:items-baseline'))}>
               {f.label ? <dt {...part('facts', 'label', parts, cn('text-sm', tiles ? 'text-muted-foreground' : 'text-foreground'))}>{f.label}</dt> : null}
-              <dd {...part('facts', 'value', parts, cn('text-sm', tiles ? 'font-semibold text-foreground' : 'text-muted-foreground sm:text-end'))}>{f.value}</dd>
+              <dd {...part('facts', 'value', parts, cn('min-w-0 text-sm [overflow-wrap:anywhere]', tiles ? 'font-semibold text-foreground' : 'text-muted-foreground sm:text-end', f.edit && '-mx-2 text-foreground'))}>{f.edit ? <EditableValue f={f} parts={parts} end={!tiles} /> : f.value}</dd>
               {f.hint ? <dd {...part('facts', 'hint', parts, 'text-xs text-muted-foreground sm:basis-full')}>{f.hint}</dd> : null}
             </div>
           </div>
@@ -76,13 +115,23 @@ interface FeatureGroup {
   items: Feature[];
 }
 
-function FeatureItem({ f, parts, tiles }: { f: Feature; parts: Parts; tiles: boolean }) {
+function FeatureItem({ f, parts, tiles, badge }: { f: Feature; parts: Parts; tiles: boolean; badge?: boolean }) {
   const Icon = f.icon;
   return (
-    <li {...part('facts', 'item', parts, cn('flex items-center gap-3 text-foreground', tiles ? 'rounded-xl border border-border bg-card px-4 py-3 text-sm' : 'text-[15px]'))}>
+    <li
+      {...part(
+        'facts',
+        'item',
+        parts,
+        cn(
+          'flex items-center text-foreground',
+          badge ? 'gap-2 rounded-full ds-shape border border-border bg-card px-3 py-1.5 text-sm' : tiles ? 'gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm' : 'gap-3 text-[15px]',
+        ),
+      )}
+    >
       {Icon ? (
         <span {...part('facts', 'icon', parts, 'shrink-0 text-foreground/80')}>
-          <Icon aria-hidden className="size-5" />
+          <Icon aria-hidden className={badge ? 'size-4' : 'size-5'} />
         </span>
       ) : null}
       <span {...part('facts', 'label', parts)}>{f.label}</span>
@@ -97,7 +146,7 @@ export function ElFeatureList({
   showAll,
   title,
   variant = 'list',
-  mark,
+  studio,
   parts,
   className,
 }: ElBase & { groups?: FeatureGroup[]; limit?: number; columns?: number; showAll?: string; title?: string }) {
@@ -106,12 +155,13 @@ export function ElFeatureList({
   if (!all.length) return null;
   const tiles = variant === 'tiles';
   const first = limit && limit < all.length ? all.slice(0, limit) : all;
-  const grid = cn('grid gap-x-8 gap-y-4', columns === 2 && 'sm:grid-cols-2');
+  const badges = variant === 'badges';
+  const grid = badges ? 'flex flex-wrap gap-2' : cn('grid gap-x-8 gap-y-4', columns === 2 && 'sm:grid-cols-2');
   return (
-    <div {...part('facts', 'root', parts, cn('grid gap-6', className))} data-studio={mark}>
+    <div data-variant={variant} {...part('facts', 'root', parts, cn('grid gap-6', className))} data-studio={studio}>
       <ul {...part('facts', 'list', parts, grid)}>
         {first.map((f) => (
-          <FeatureItem key={f.label} f={f} parts={parts} tiles={tiles} />
+          <FeatureItem key={f.label} f={f} parts={parts} tiles={tiles} badge={badges} />
         ))}
       </ul>
       {first.length < all.length ? (

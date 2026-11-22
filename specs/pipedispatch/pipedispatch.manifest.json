@@ -1,0 +1,706 @@
+{
+  "version": 2,
+  "app": {
+    "name": "pipedispatch",
+    "title": "Pipe Dispatch",
+    "description": "Job management for a Leeds plumbing company: the office books and assigns jobs, plumbers work them from their phones, and the office invoices.",
+    "currency": "GBP",
+    "locale": "en-GB",
+    "timezone": "Europe/London",
+    "dev": {
+      "webPort": 5702,
+      "apiPort": 5703
+    }
+  },
+  "backend": {
+    "roles": [
+      {
+        "name": "OFFICE",
+        "label": "Office",
+        "staff": true,
+        "description": "Takes calls, creates jobs, assigns plumbers and time slots, invoices and records payment, and watches the numbers."
+      },
+      {
+        "name": "PLUMBER",
+        "label": "Plumber",
+        "staff": true,
+        "description": "Sees their own jobs for the day on their phone, marks arrival, adds notes, photos, parts and hours, and gets the customer's signature."
+      }
+    ],
+    "entities": [
+      {
+        "model": "Customer",
+        "audit": true,
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "name": "string",
+          "phone": "phone",
+          "email": "email?",
+          "billingAddress": "text?",
+          "notes": "text?"
+        },
+        "api": {
+          "list": "OFFICE|PLUMBER",
+          "detail": "OFFICE|PLUMBER",
+          "create": "OFFICE",
+          "update": "OFFICE",
+          "delete": "OFFICE"
+        }
+      },
+      {
+        "model": "Plumber",
+        "label": [
+          "name"
+        ],
+        "fields": {
+          "user": {
+            "relation": "User",
+            "onDelete": "SetNull",
+            "optional": true,
+            "unique": true
+          },
+          "name": "string",
+          "phone": "phone",
+          "email": "email!unique",
+          "vanReg": "string?",
+          "active": "boolean=true"
+        },
+        "api": {
+          "list": "OFFICE|PLUMBER",
+          "detail": "OFFICE|PLUMBER",
+          "create": "OFFICE",
+          "update": "OFFICE",
+          "delete": "OFFICE"
+        }
+      },
+      {
+        "model": "Job",
+        "audit": true,
+        "label": [
+          "reference"
+        ],
+        "fields": {
+          "reference": "string!unique",
+          "customer": {
+            "relation": "Customer",
+            "onDelete": "Restrict",
+            "inverse": "jobs"
+          },
+          "address": "text",
+          "problem": "text",
+          "urgency": {
+            "values": [
+              "ROUTINE",
+              "URGENT",
+              "EMERGENCY"
+            ],
+            "default": "ROUTINE"
+          },
+          "plumber": {
+            "relation": "Plumber",
+            "onDelete": "SetNull",
+            "optional": true,
+            "inverse": "jobs"
+          },
+          "slotStart": "datetime?",
+          "slotEnd": "datetime?",
+          "arrivedAt": "datetime?",
+          "completedAt": "datetime?",
+          "hoursWorked": "decimal(6,2)?",
+          "workNotes": "text?",
+          "customerSignature": "signature?",
+          "assignedAt": "datetime?",
+          "invoicedAt": "datetime?",
+          "paidAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "cancelReason": "text?"
+        },
+        "system": [
+          "reference",
+          "assignedAt",
+          "invoicedAt",
+          "paidAt",
+          "cancelledAt",
+          "cancelReason"
+        ],
+        "numbering": {
+          "field": "reference",
+          "prefix": "J-",
+          "pad": 4,
+          "start": 1001
+        },
+        "indexes": [
+          [
+            "plumber",
+            "slotStart"
+          ]
+        ],
+        "api": {
+          "list": "OFFICE|PLUMBER",
+          "detail": "OFFICE|PLUMBER",
+          "create": "OFFICE",
+          "update": "OFFICE|PLUMBER"
+        },
+        "attachments": true,
+        "invariants": [
+          {
+            "test": {
+              "any": [
+                {
+                  "$row.slotStart": {
+                    "isNull": true
+                  }
+                },
+                {
+                  "$row.slotEnd": {
+                    "isNull": true
+                  }
+                },
+                {
+                  "$row.slotEnd": {
+                    "gt": "$row.slotStart"
+                  }
+                }
+              ]
+            },
+            "message": "The slot must end after it starts"
+          }
+        ]
+      },
+      {
+        "model": "JobPhoto",
+        "label": [
+          "caption"
+        ],
+        "fields": {
+          "job": {
+            "relation": "Job",
+            "onDelete": "Cascade",
+            "inverse": "photos"
+          },
+          "photo": "image",
+          "caption": "string?",
+          "takenAt": "datetime=now"
+        },
+        "api": {
+          "list": "OFFICE|PLUMBER",
+          "detail": "OFFICE|PLUMBER",
+          "create": "OFFICE|PLUMBER",
+          "update": "OFFICE|PLUMBER",
+          "delete": "OFFICE"
+        }
+      },
+      {
+        "model": "JobPart",
+        "label": [
+          "description"
+        ],
+        "fields": {
+          "job": {
+            "relation": "Job",
+            "onDelete": "Cascade",
+            "inverse": "parts"
+          },
+          "description": "string",
+          "quantity": "int=1",
+          "unitCost": "money"
+        },
+        "api": {
+          "list": "OFFICE|PLUMBER",
+          "detail": "OFFICE|PLUMBER",
+          "create": "OFFICE|PLUMBER",
+          "update": "OFFICE|PLUMBER",
+          "delete": "OFFICE|PLUMBER"
+        },
+        "invariants": [
+          {
+            "test": {
+              "$row.quantity": {
+                "gte": 1
+              }
+            },
+            "message": "Quantity must be at least 1"
+          }
+        ]
+      },
+      {
+        "model": "Invoice",
+        "audit": true,
+        "label": [
+          "number"
+        ],
+        "fields": {
+          "number": "string!unique",
+          "job": {
+            "relation": "Job",
+            "onDelete": "Restrict",
+            "unique": true,
+            "inverse": "invoice"
+          },
+          "issuedOn": "date?",
+          "hours": "decimal(6,2)=0",
+          "labour": "money=0",
+          "partsAtCost": "money=0",
+          "partsCharged": "money=0",
+          "vat": "money=0",
+          "total": "money=0",
+          "paidOn": "date?",
+          "paymentMethod": {
+            "values": [
+              "CARD",
+              "BANK_TRANSFER",
+              "CASH",
+              "CHEQUE"
+            ],
+            "optional": true
+          }
+        },
+        "system": [
+          "number",
+          "issuedOn",
+          "hours",
+          "labour",
+          "partsAtCost",
+          "partsCharged",
+          "vat",
+          "total"
+        ],
+        "numbering": {
+          "field": "number",
+          "prefix": "INV-",
+          "pad": 4,
+          "start": 1001
+        },
+        "api": {
+          "list": "OFFICE",
+          "detail": "OFFICE",
+          "create": "OFFICE",
+          "update": "OFFICE"
+        }
+      }
+    ],
+    "auth": {
+      "reset": true,
+      "invite": {
+        "by": "OFFICE",
+        "roles": "PLUMBER|OFFICE"
+      },
+      "twoFactor": true,
+      "magicLink": false,
+      "deleteAccount": true,
+      "admin": "OFFICE"
+    }
+  },
+  "frontend": {
+    "theme": {
+      "preset": "graphite",
+      "font": "mulish",
+      "mode": "system",
+      "radius": "lg"
+    },
+    "brand": {
+      "name": "Pipe Dispatch",
+      "tagline": "Every call-out, from the phone ringing to the invoice paid",
+      "logoIcon": "Wrench"
+    },
+    "design": {
+      "colors": {
+        "background": "#EEF1F5",
+        "foreground": "#1E1B33",
+        "primary": "#2A2340",
+        "primaryForeground": "#FFFFFF",
+        "card": "#FFFFFF",
+        "muted": "#E3E6EE",
+        "mutedForeground": "#535069",
+        "accent": "#7E5CEF",
+        "border": "#D3D7E2",
+        "dark": {
+          "background": "#14141C",
+          "foreground": "#ECEAF5",
+          "primary": "#C9BEFF",
+          "primaryForeground": "#1A1530",
+          "card": "#1C1B27",
+          "muted": "#252433",
+          "mutedForeground": "#A9A4C0",
+          "accent": "#A58BFF",
+          "border": "#33313F"
+        }
+      },
+      "typography": {
+        "heading": "ibm-plex-sans",
+        "body": "mulish",
+        "headingWeight": 600,
+        "headingCase": "normal",
+        "headingTracking": "tight",
+        "labels": "normal",
+        "scale": "standard"
+      },
+      "shape": {
+        "corners": "rounded",
+        "buttons": "pill",
+        "shadows": "none",
+        "radius": "xl"
+      },
+      "spacing": "compact",
+      "header": {
+        "layout": "classic",
+        "logo": "wordmark"
+      },
+      "console": {
+        "nav": "sidebar",
+        "sidebar": "light"
+      },
+      "styles": {
+        "docketSheet": "bg-card border border-border rounded-xl p-4 sm:p-5",
+        "docketRef": "font-mono tabular-nums text-sm font-semibold text-accent",
+        "pipeRule": "border-t-2 border-dashed border-border my-3",
+        "stateRunHead": "flex items-baseline justify-between text-sm font-semibold text-foreground border-b border-border pb-1 mt-5",
+        "stateRunCount": "font-mono tabular-nums text-xs text-muted-foreground",
+        "callOutRow": "flex items-center gap-3 py-2 border-b border-border hover:bg-muted",
+        "slotTime": "font-mono tabular-nums text-sm text-foreground w-16 shrink-0",
+        "urgencyEmergency": "bg-foreground text-background text-xs font-semibold px-2 py-0.5 rounded-full",
+        "urgencyUrgent": "bg-accent/15 text-accent text-xs font-semibold px-2 py-0.5 rounded-full border border-accent/40",
+        "urgencyRoutine": "bg-muted text-muted-foreground text-xs px-2 py-0.5 rounded-full",
+        "phoneCall": "bg-primary text-primary-foreground rounded-full px-4 py-2 font-semibold",
+        "factRule": "flex justify-between py-2 border-b border-border text-sm",
+        "moneyFigure": "font-mono tabular-nums text-right text-foreground",
+        "sectionAside": "text-sm font-semibold text-foreground md:w-56 shrink-0",
+        "sectionHelp": "text-xs text-muted-foreground mt-1",
+        "waitingLine": "text-sm text-muted-foreground border-b border-border pb-2",
+        "signOffBox": "border border-dashed border-border rounded-xl p-3 bg-muted/50",
+        "collageTile": "bg-primary/10 text-primary rounded-xl border border-border",
+        "vanTag": "font-mono text-xs uppercase tracking-wider text-muted-foreground"
+      },
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {
+            "title": "text-2xl font-semibold tracking-tight text-foreground",
+            "eyebrow": "font-mono text-xs tabular-nums text-muted-foreground",
+            "lead": "text-sm text-muted-foreground",
+            "actions": "gap-2"
+          }
+        },
+        "field": {
+          "variant": "stacked",
+          "parts": {
+            "label": "text-sm font-semibold text-foreground",
+            "hint": "text-xs text-muted-foreground",
+            "control": "bg-card border-border"
+          }
+        },
+        "card": {
+          "variant": "overlay",
+          "parts": {
+            "root": "border border-border bg-card",
+            "overlay": "bg-foreground/60",
+            "title": "font-semibold text-background",
+            "meta": "text-xs text-background/80"
+          }
+        },
+        "facts": {
+          "variant": "list",
+          "parts": {
+            "item": "border-b border-border py-2",
+            "label": "text-sm text-muted-foreground",
+            "value": "text-sm font-semibold text-foreground"
+          }
+        },
+        "status": {
+          "variant": "pill",
+          "parts": {
+            "root": "text-xs font-semibold",
+            "dot": "bg-current"
+          }
+        },
+        "emptyState": {
+          "variant": "dashed",
+          "parts": {
+            "root": "border-border bg-card",
+            "icon": "text-accent",
+            "title": "font-semibold text-foreground",
+            "text": "text-sm text-muted-foreground"
+          }
+        },
+        "dataTable": {
+          "variant": "lined",
+          "parts": {
+            "head": "text-xs font-semibold text-muted-foreground bg-muted",
+            "row": "border-b border-border hover:bg-muted",
+            "cell": "py-2 text-sm",
+            "number": "font-mono tabular-nums text-right",
+            "toolbar": "gap-2"
+          }
+        },
+        "tabs": {
+          "variant": "segmented",
+          "parts": {
+            "list": "bg-muted border border-border",
+            "tab": "text-sm text-muted-foreground data-[state=active]:bg-foreground data-[state=active]:text-background",
+            "count": "font-mono tabular-nums text-xs"
+          }
+        },
+        "calendar": {
+          "variant": "year",
+          "parts": {
+            "header": "font-semibold text-foreground",
+            "month": "text-sm font-semibold",
+            "day": "text-xs tabular-nums data-[state=selected]:bg-foreground data-[state=selected]:text-background",
+            "heat": "bg-accent",
+            "today": "ring-1 ring-accent"
+          }
+        },
+        "gallery": {
+          "variant": "mosaic",
+          "parts": {
+            "tile": "border border-border bg-muted",
+            "caption": "text-xs text-muted-foreground",
+            "counter": "font-mono tabular-nums text-xs"
+          }
+        },
+        "schedule": {
+          "variant": "timeline",
+          "parts": {
+            "laneHead": "text-sm font-semibold text-foreground bg-card",
+            "lane": "border-b border-border",
+            "event": "bg-primary/10 border-l-2 border-primary text-foreground text-xs",
+            "now": "bg-accent",
+            "hours": "font-mono text-xs text-muted-foreground"
+          }
+        },
+        "map": {
+          "variant": "full",
+          "parts": {
+            "panel": "bg-card border border-border",
+            "pin": "bg-primary text-primary-foreground",
+            "item": "border-b border-border text-sm",
+            "legend": "bg-card text-xs text-muted-foreground"
+          }
+        },
+        "chart": {
+          "variant": "split",
+          "parts": {
+            "root": "bg-card border border-border",
+            "title": "text-sm font-semibold text-foreground",
+            "total": "font-mono tabular-nums text-2xl font-semibold",
+            "bar": "fill-chart-1"
+          }
+        },
+        "figures": {
+          "variant": "inline",
+          "parts": {
+            "label": "text-sm text-muted-foreground",
+            "value": "font-mono tabular-nums font-semibold text-foreground"
+          }
+        },
+        "brand": {
+          "variant": "inline",
+          "parts": {
+            "mark": "bg-primary text-primary-foreground",
+            "wordmark": "font-semibold text-foreground"
+          }
+        },
+        "navLinks": {
+          "variant": "list",
+          "parts": {
+            "link": "text-base font-semibold text-foreground hover:text-accent",
+            "icon": "text-muted-foreground",
+            "badge": "bg-accent text-primary-foreground font-mono tabular-nums"
+          }
+        },
+        "accountMenu": {
+          "variant": "face",
+          "parts": {
+            "face": "bg-primary text-primary-foreground font-semibold",
+            "link": "text-xl font-semibold text-foreground",
+            "signOut": "text-base text-muted-foreground"
+          },
+          "face": "square",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {
+          "variant": "sheet",
+          "parts": {
+            "panel": "bg-card text-foreground",
+            "link": "text-lg font-semibold text-foreground",
+            "badge": "bg-accent text-primary-foreground",
+            "trigger": "text-foreground"
+          }
+        },
+        "board": {
+          "variant": "lanes",
+          "parts": {
+            "lane": "border-b border-border bg-muted/60",
+            "columnTitle": "text-sm font-semibold text-foreground",
+            "count": "font-mono tabular-nums text-muted-foreground",
+            "card": "bg-card border border-border",
+            "tag": "bg-primary/10 text-primary text-xs"
+          }
+        },
+        "gantt": {
+          "variant": "table",
+          "parts": {
+            "side": "bg-card border-r border-border text-sm",
+            "bar": "bg-primary/20 border border-primary text-foreground",
+            "today": "bg-accent",
+            "row": "border-b border-border"
+          }
+        },
+        "attachments": {
+          "variant": "grid",
+          "parts": {
+            "tile": "bg-card border border-border",
+            "name": "text-xs text-foreground",
+            "meta": "font-mono tabular-nums text-xs text-muted-foreground"
+          }
+        },
+        "notificationCenter": {
+          "variant": "cards",
+          "parts": {
+            "item": "bg-card border border-border",
+            "itemTitle": "text-sm font-semibold text-foreground",
+            "time": "font-mono tabular-nums text-xs text-muted-foreground",
+            "unreadDot": "bg-accent",
+            "chip": "data-[state=on]:bg-foreground data-[state=on]:text-background"
+          }
+        },
+        "headerBar": {
+          "variant": "sticky",
+          "parts": {
+            "root": "bg-background text-foreground border-b border-border"
+          }
+        },
+        "sideBar": {
+          "variant": "toggle",
+          "parts": {
+            "panel": "bg-card text-foreground border-r border-border"
+          }
+        },
+        "signaturePad": {
+          "variant": "line",
+          "parts": {
+            "frame": "bg-card border border-dashed border-border",
+            "baseline": "border-foreground",
+            "placeholder": "text-muted-foreground text-sm",
+            "signed": "text-foreground"
+          }
+        }
+      },
+      "page": {
+        "wide": "max-w-none w-full px-4 sm:px-6 py-5",
+        "narrow": "max-w-3xl mx-auto px-4 sm:px-6 py-5"
+      },
+      "customCss": "[data-el=\"calendar\"] [data-part=\"day\"][data-state=\"selected\"]{background:var(--foreground);color:var(--background)}",
+      "density": "compact",
+      "emphasis": "ink"
+    },
+    "views": {
+      "jobDocket": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "path",
+              "d": "M24 14 H64 L76 26 V82 H24 Z",
+              "fill": "card",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "circle",
+              "cx": 50,
+              "cy": 26,
+              "r": 5,
+              "fill": "background",
+              "stroke": "foreground",
+              "strokeWidth": 3
+            },
+            {
+              "kind": "line",
+              "x1": 34,
+              "y1": 46,
+              "x2": 66,
+              "y2": 46,
+              "stroke": "border",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 34,
+              "y1": 56,
+              "x2": 66,
+              "y2": 56,
+              "stroke": "border",
+              "strokeWidth": 3,
+              "round": true
+            },
+            {
+              "kind": "line",
+              "x1": 34,
+              "y1": 70,
+              "x2": 56,
+              "y2": 70,
+              "stroke": "mark",
+              "strokeWidth": 4,
+              "strokeDasharray": "4 4",
+              "round": true
+            }
+          ]
+        }
+      ],
+      "pipeRun": [
+        {
+          "el": "drawing",
+          "viewBox": "0 0 96 96",
+          "shapes": [
+            {
+              "kind": "path",
+              "d": "M8 30 H52 Q64 30 64 42 V88",
+              "fill": "none",
+              "stroke": "primary",
+              "strokeWidth": 8,
+              "round": true
+            },
+            {
+              "kind": "rect",
+              "x": 22,
+              "y": 23,
+              "width": 8,
+              "height": 14,
+              "rx": 2,
+              "fill": "mark"
+            },
+            {
+              "kind": "rect",
+              "x": 40,
+              "y": 23,
+              "width": 8,
+              "height": 14,
+              "rx": 2,
+              "fill": "card",
+              "stroke": "foreground",
+              "strokeWidth": 2
+            },
+            {
+              "kind": "rect",
+              "x": 57,
+              "y": 60,
+              "width": 14,
+              "height": 8,
+              "rx": 2,
+              "fill": "card",
+              "stroke": "foreground",
+              "strokeWidth": 2
+            }
+          ]
+        }
+      ]
+    },
+    "console": false
+  }
+}

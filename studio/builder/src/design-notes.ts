@@ -10,7 +10,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { accountProps, seedIdsOf, type SeedIds } from './design-seed.ts';
-import { accountSig, chromeSig, cliches, homeTokens, otherStructures, structureIssues, structureOf, type Issue, type OtherStructure } from './distinct.ts';
+import { accountSig, chromeSig, cliches, frameSig, homeTokens, otherStructures, structureIssues, structureOf, type Issue, type OtherStructure } from './distinct.ts';
 import { WIDGETS } from '../../../tools/modctl/src/app/views/widgets.ts';
 import { handRolledRail, offsetMain } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
 
@@ -23,7 +23,8 @@ const ROUNDS = 2;
 const DONE_REFUSALS = 2;
 const PARTS = 'accountMenu' in WIDGETS;
 
-export type LookFile = { v?: number; seedIds?: SeedIds; seed?: Record<string, string>; fromPerson?: boolean } | null;
+export type LookArt = { idea: string; language: string; pages: { dashboard: string; list: string; record: string; form: string }; signature: { name: string; use: string }[] };
+export type LookFile = { v?: number; seedIds?: SeedIds; seed?: Record<string, string>; fromPerson?: boolean; art?: LookArt } | null;
 
 export class DesignNotes {
   readonly on: boolean;
@@ -64,20 +65,24 @@ export class DesignNotes {
     const els = design?.elements;
     const isPublic = area.access === 'public';
     const customer = area.layout !== 'console';
+    const signedIn = !isPublic && (area.layout === 'console' || area.layout === 'account');
     const own = {
       header: isPublic ? chromeSig(chrome?.header ?? [], els, views) || undefined : undefined,
       footer: isPublic ? chromeSig(chrome?.footer ?? [], els, views) || undefined : undefined,
       account: customer ? accountSig(chrome?.header ?? [], els, views) || undefined : undefined,
+      // a signed-in area's frame is compared too: the inside of an app is where people spend their day
+      frame: signedIn ? { layout: area.layout!, id: frameSig(chrome) } : undefined,
     };
-    const issues = structureIssues(own, isPublic ? this.others : [], customer && this.ids.account ? accountProps(this.ids.account) : undefined);
+    const issues = structureIssues(own, isPublic || signedIn ? this.others : [], customer && this.ids.account ? accountProps(this.ids.account) : undefined);
     return this.note(writer, `chrome:${surface}`, issues);
   }
 
-  /** H1 for the home page (against other apps' home pages) and H2 (the house clichés) for it and the public content pages. */
-  page(writer: string, page: Json, isHome: boolean, views: Json): string[] {
+  /** H1 for the home page and a staff dashboard (against other apps' own) and H2 (the house clichés) for it and the public content pages. */
+  page(writer: string, page: Json, isHome: boolean, views: Json, isDashboard = false): string[] {
     if (!this.on || !page?.view) return [];
     const issues: Issue[] = [];
     if (isHome) issues.push(...structureIssues({ home: homeTokens(page.view, views) }, this.others));
+    if (isDashboard) issues.push(...structureIssues({ dashboard: homeTokens(page.view, views) }, this.others));
     issues.push(...cliches(page.view, views).map((text) => ({ rule: 'H2', text: `${text} — say it in this business's own words and shape` })));
     return this.note(writer, `page:${page.id}`, issues);
   }
@@ -122,7 +127,7 @@ export function recordStructure(specDir: string, manifest: Json, given: Record<s
     return;
   }
   const s = structureOf(manifest);
-  const fingerprint = s ? { surface: s.surface, header: s.header, footer: s.footer, account: s.account, home: s.home } : undefined;
+  const fingerprint = s ? { surface: s.surface, header: s.header, footer: s.footer, account: s.account, home: s.home, dashboard: s.dashboard } : undefined;
   const distinct = { ...((was.distinct as Record<string, unknown>) ?? {}), designNotes: given };
   writeFileSync(file, `${JSON.stringify({ ...was, ...(fingerprint ? { fingerprint } : {}), distinct }, null, 2)}\n`);
 }

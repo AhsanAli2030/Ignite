@@ -8,41 +8,58 @@
  * to implement it.
  *
  *   bun studio/builder/src/site/plan-run.ts --job <id> --slug <slug> --brief <file> --dir <jobDir>
- *        [--max-cost 8] [--mode look | --mode edit --prompt <file> [--target <file>]]
+ *        [--max-cost 8] [--mode look | --mode edit --prompt <file> [--target <file>] | --mode recompose]
  *
  * cwd: the repo root. stdout: NDJSON JobEvents. Exit 0: the plan passes its checks. 2: it doesn't, after its fix
  * rounds, or a cost limit. 1: a crash or bad input.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  MEDIA_REF, MOTION_EFFECTS, SECTION_TONES, SITE_PATH, cleanSay, contrastIssues, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
-  type PlanPage, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan,
+  CINEMATIC_EFFECTS, CINEMA_PINNED, cinemaLookSchema, DEPTH_PINNED, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, PICTURE_KEY, depthWorldSchema, modelRefs, sceneRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, isPremiumStyles, premiumLabel, siteLookKey, shellFromBrief, stylesOf, styleOfEffect, blockCatalogText, blockProblems, cleanSay, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteFormSchema, siteLookSchema, sitePlanSchema,
+  type PlanBlock, type PlanPage, type Style, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SiteModel, type SitePicture, type SitePlan, type SiteReference,
 } from 'studio-shared';
+import { CHART_ADAPTERS, chartProblem, type ChartRow } from '../../../sitekit/src/kit/charts/adapters.ts';
 import { abort, costStopped, def, reply, run, setMaxCost, zodWhy, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { hexLab } from '../design-seed.ts';
 import { emit, log } from '../events.ts';
 import { supportedFonts } from '../fonts.ts';
-import { effort, model, modelProblem } from '../models.ts';
+import { effort, model, modelProblem, type ModelRole } from '../models.ts';
 import { partialJson } from '../partial-json.ts';
 import { readTargetFile, targetBlock } from '../target-block.ts';
-import { KIT_DIR, ROOT, arg, briefText, need, prompt, readAssets, readBrief, readLook, readPlan, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
+import { KIT_DIR, ROOT, arg, briefText, dataBlock, kitDoc, need, prompt, stylePrompt, readAssets, readBrief, readIngested, readLook, readPlan, readReference, realSpecDir, recipients, specDir, writeAtomic, writeLook, writePlan } from './common.ts';
+import { blockAsComposition, blockSectionSource, chartFactProblems } from './block-source.ts';
 import { checkFile, loadCheckContext, type CheckCtx } from './checker.ts';
+import { NOT_TECHNICAL, industryNotes, isTechnical, shaderProblems } from './industry.ts';
 import { LiveTypes } from './live-types.ts';
 import { FAMILIES, type Family } from './families.ts';
 import { inventFamily } from './invent.ts';
-import { chooseFamily, designRules, directionText, drawDirection, familyForContent, familyOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
+import { IDEA_FILE, importOrder, type Candidate, type System } from './library.ts';
+import { libraryOn, matchBar, matchDesign, reuseFamily } from './library-match.ts';
+import { chooseFamily, designRules, directionFromSite, directionText, drawDirection, familyForContent, familyOf, fingerprintOf, history, hueName, isCream, readFullDirection, recentLooks, writeDirection, type Direction } from './seed.ts';
+import { sectionFile } from './generate.ts';
+import { checkOptions } from './style.ts';
+import { aiCandidate, dropModel, prepareModel, readModels, searchModels, type ModelCandidate } from './model-source.ts';
+import { lookAtModel, modelDetailsSchema, modelPartsSheet, redrawFlat, setModelDetails, type Picture } from './model-details.ts';
+import { meshyOn, meshyStart, sketchfabOn } from './remote-models.ts';
+import { clipSheet, dropVideo, ownClips, ownSheet, prepareReel, prepareVideo, readVideos, searchClips, videoSearchOn, videosDir, type Candidate as Clip } from './video-source.ts';
+import { recentCinemaLooks } from './depth-worlds.ts';
+import { dropPicture, preparePictureFor, readPictures } from './picture-source.ts';
+import { recentDepthWorlds } from './depth-worlds.ts';
 
 const MAX_PIECES = 4;
 const OBJECT = z.record(z.string(), z.unknown());
 const FIX_ROUNDS = 2;
 const PHOTOS_AT_ONCE = 12;
+
+/** Ready-made sections are for sites made from an interview, while they prove themselves (docs: 2026-11-06-studio-kit-blocks-design.md). */
+const blocksOn = (brief: SiteBrief) => process.env.STUDIO_KIT_BLOCKS === 'on' && !brief.source;
 
 /* ---------- checks ---------- */
 
@@ -57,7 +74,15 @@ function photoExists(id: string): Promise<boolean> {
   return hit;
 }
 
-function pageWordProblems(p: PlanPage, family: Family | null): string[] {
+/** `real`: a page of a site rebuilt from an existing one, whose words are the site's own: only what the kit can't hold is refused. */
+const isCinematic = (m: string) => (CINEMATIC_EFFECTS as readonly string[]).includes(m);
+
+/**
+ * `styles`: the kit's heavy parts the site uses (none for a site with only the ordinary moves), chosen from its needs
+ * at the interview. Only their own pieces and media are allowed: clips on a site with film, 3D models on one with live
+ * 3D or depth, and each part's moves on its sites alone.
+ */
+function pageWordProblems(p: PlanPage, family: Family | null, real = false, styles: Style[] = []): string[] {
   const out: string[] = [];
   if (!SITE_PATH.test(p.path)) out.push(`path "${p.path}" must be "/" or "/kebab-case"`);
   if (!p.sections.length) out.push('a page needs sections');
@@ -66,15 +91,25 @@ function pageWordProblems(p: PlanPage, family: Family | null): string[] {
   for (const s of p.sections) {
     if (ids.has(s.id)) out.push(`two sections are called "${s.id}"`);
     ids.add(s.id);
-    if (s.kind === prev && s.kind !== 'custom') out.push(`two "${s.kind}" sections in a row ("${s.id}"): change the pace`);
+    if (!real && s.kind === prev && s.kind !== 'custom') out.push(`two "${s.kind}" sections in a row ("${s.id}"): change the pace`);
     prev = s.kind;
-    if (s.heading.length > 140) out.push(`"${s.id}": the heading is ${s.heading.length} characters; keep it under 140`);
+    const maxHeading = real ? 300 : 140;
+    if (s.heading.length > maxHeading) out.push(`"${s.id}": the heading is ${s.heading.length} characters; keep it under ${maxHeading}`);
     const body = typeof s.copy.body === 'string' ? s.copy.body : '';
-    if (body.length > 1400) out.push(`"${s.id}": the body is ${body.length} characters; keep it under 1400`);
-    if (Array.isArray(s.copy.items) && s.copy.items.length > 24) out.push(`"${s.id}": ${s.copy.items.length} items is too many; keep it under 24`);
+    if (!real && body.length > 1400) out.push(`"${s.id}": the body is ${body.length} characters; keep it under 1400`);
+    if (!real && Array.isArray(s.copy.items) && s.copy.items.length > 24) out.push(`"${s.id}": ${s.copy.items.length} items is too many; keep it under 24`);
+    // a section still has to fit in one file its writer can save
+    if (real && Buffer.byteLength(JSON.stringify(s.copy)) > 60_000) out.push(`"${s.id}": its words are too long for one section: split them into another section`);
+    if (s.copy.data !== undefined && (!Array.isArray(s.copy.data) || s.copy.data.some((r) => typeof r === 'string'))) out.push(`"${s.id}": copy.data is a list of rows, each a set of strings: [{ "label": "Jan", "value": "48" }]`);
     for (const m of s.media) if (!MEDIA_REF.test(m)) out.push(`"${s.id}": "${m}" isn't unsplash:<id> or asset:<key>`);
+    const foreign = s.motion.filter((m) => { const st = styleOfEffect(m); return st !== null && !styles.includes(st); });
+    if (foreign.length) out.push(`"${s.id}": ${foreign.join(', ')} ${styles.length ? `belong to a website style this site doesn't have: this site is ${premiumLabel(styles)}, whose moves are ${styles.flatMap((x) => STYLES[x].effects).join(', ')}` : "belong to a website style this site doesn't have"}`);
+    if (!styles.includes('cinematic') && s.media.some((m) => m.startsWith('video:'))) out.push(`"${s.id}": this site isn't cinematic: no video: clips`);
+    if (!styles.includes('webgl') && !styles.includes('depth') && s.media.some((m) => m.startsWith('model:'))) out.push(`"${s.id}": this site isn't 3D WebGL or 3D Parallax: no model: 3D models`);
+    if (!styles.includes('depth') && s.media.some((m) => m.startsWith('scene:'))) out.push(`"${s.id}": this site isn't 3D Parallax: no scene: prepared photos`);
     if (family?.photos === 'none' && s.media.some((m) => m.startsWith('unsplash:'))) out.push(`"${s.id}": this design family uses no stock photographs: what it needs to show is drawn in code, so take them out`);
-    const moves = family ? s.motion.filter((m) => !family.moves.includes(m)) : [];
+    // a style's own pieces are the style's, not the family's: never counted against its moves
+    const moves = family ? s.motion.filter((m) => !(family.moves as readonly string[]).includes(m) && styleOfEffect(m) === null) : [];
     if (moves.length) out.push(`"${s.id}": ${moves.join(', ')} isn't one of this design family's moves (${family!.moves.join(', ')})`);
     const alts = Array.isArray(s.copy.alts) ? s.copy.alts : [];
     if (s.media.length && alts.length !== s.media.length) out.push(`"${s.id}": copy.alts needs one line for each of its ${s.media.length} picture${s.media.length === 1 ? '' : 's'}, saying what it shows`);
@@ -82,8 +117,258 @@ function pageWordProblems(p: PlanPage, family: Family | null): string[] {
   return out;
 }
 
-async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], family: Family | null, seen: Set<string>): Promise<string[]> {
-  const out = pageWordProblems(p, family);
+/** On a site rebuilt from an existing one: a link in its words goes to its own pages or to addresses it really had. */
+function linkProblems(p: PlanPage, plan: SitePlan, allowed: Set<string>): string[] {
+  const out: string[] = [];
+  const bad = (href: string) => /^[a-z][a-z0-9+.-]*:/i.test(href) && !allowed.has(href.trim()) && !allowed.has(href.trim().replace(/\/$/, ''));
+  const walk = (v: unknown, where: string) => {
+    if (typeof v === 'string') { if (/^\s*javascript:/i.test(v) || (/^(https?:|mailto:|tel:)/i.test(v.trim()) && bad(v))) out.push(`"${where}": "${v.slice(0, 80)}" isn't an address from the site or the brief`); return; }
+    if (Array.isArray(v)) v.forEach((x) => walk(x, where));
+    else if (v && typeof v === 'object') Object.values(v).forEach((x) => walk(x, where));
+  };
+  for (const s of p.sections) walk(s.copy, s.id);
+  void plan;
+  return out;
+}
+
+/** A cinematic site's clips: chosen (by key), and those chosen for the scroll. */
+type Clips = { chosen: Set<string>; scroll: Set<string> };
+
+/** How a cinematic page uses its moving moments: clips that exist, the right media for each piece, calm between them. */
+/** The cinematic moves that show a clip, and how many clips each takes from its media (or its copy.items). */
+const CLIP_MOVES = ['video', 'video-band', 'video-type', 'video-portal', 'video-mosaic', 'video-words', 'video-reel', 'video-credits', 'scroll-video'];
+const ITEM_CLIP_MOVES = ['video-acts', 'video-split', 'video-gallery'];
+/** Moments big enough to happen once on a whole site. */
+const CINEMA_ONCE = ['scroll-video', 'video-acts', 'video-reel', 'video-credits'];
+/** Pinned or full-screen moments that never open a page. */
+const CINEMA_NEVER_FIRST = ['scroll-video', 'video-acts', 'video-portal', 'video-mosaic', 'video-split', 'video-credits'];
+
+/** How a cinematic page uses its clips: chosen ones, the right number for each piece, the once-a-site moments, calm between. */
+function cinematicProblems(p: PlanPage, plan: SitePlan, clips: Clips): string[] {
+  const out: string[] = [];
+  const has = (s: PlanSection, m: string) => (s.motion as string[]).includes(m);
+  let moving = 0;
+  p.sections.forEach((s, i) => {
+    const vids = s.media.filter((m) => m.startsWith('video:'));
+    const items = Array.isArray(s.copy.items) ? s.copy.items : [];
+    const itemVids = items.flatMap((it) => (typeof it === 'object' && typeof it.media === 'string' && it.media.startsWith('video:') ? [it.media] : []));
+    for (const v of [...vids, ...itemVids]) if (!clips.chosen.has(v.slice(6))) out.push(`"${s.id}": ${v} hasn't been chosen: call choose_video (or make_reel) first (chosen so far: ${[...clips.chosen].map((k) => `video:${k}`).join(', ') || 'none'})`);
+    const one = CLIP_MOVES.filter((m) => has(s, m));
+    if (one.length > 1) out.push(`"${s.id}": one cinematic piece a section (${one.join(', ')})`);
+    if (one.length && !has(s, 'scroll-video') && vids.length !== 1) out.push(`"${s.id}": ${one[0]} shows exactly one video: clip, in its media`);
+    if (has(s, 'parallax-layers') && (s.media.length < 2 || s.media.length > 4)) out.push(`"${s.id}": parallax-layers takes two to four layers in its media, back to front`);
+    if (has(s, 'scroll-video')) {
+      if (vids.length !== 1) out.push(`"${s.id}": a scroll-video plays one video: clip`);
+      else if (!clips.scroll.has(vids[0].slice(6))) out.push(`"${s.id}": ${vids[0]} wasn't chosen for the scroll: choose_video again with scroll: true`);
+      if (items.length < 2 || items.length > 5) out.push(`"${s.id}": a scroll-video's captions are two to five copy.items`);
+    }
+    if (has(s, 'video-type')) {
+      const w = String(s.copy.word ?? '').trim();
+      if (!w || /\s/.test(w) || w.length > 10) out.push(`"${s.id}": video-type sets one word of up to ten letters, the clip playing inside it: copy.word`);
+    }
+    if (has(s, 'video-acts')) {
+      if (items.length < 3 || items.length > 5) out.push(`"${s.id}": video-acts tells three to five acts: copy.items, each { title, text, media: "video:<key>" }`);
+      if (itemVids.length !== items.length) out.push(`"${s.id}": every act needs its own clip: copy.items[].media`);
+    }
+    if (has(s, 'video-split') && (items.length !== 2 || itemVids.length !== 2)) out.push(`"${s.id}": video-split sets two clips side by side: two copy.items, each with media`);
+    if (has(s, 'video-gallery') && (items.length < 4 || items.length > 9 || itemVids.length !== items.length)) out.push(`"${s.id}": video-gallery shows four to nine films: copy.items, each with media`);
+    if ((has(s, 'video-mosaic') || has(s, 'video-words')) && (items.length < 2 || items.length > (has(s, 'video-words') ? 5 : 4))) out.push(`"${s.id}": ${has(s, 'video-mosaic') ? 'video-mosaic shows two to four' : 'video-words says two to five'} short lines: copy.items`);
+    if (has(s, 'video-credits') && (items.length < 4 || items.length > 12)) out.push(`"${s.id}": video-credits rolls four to twelve credits: copy.items, each { role, name }`);
+    if (has(s, 'video-reel') && i !== 0) out.push(`"${s.id}": a video-reel opens a page: make it the first section`);
+    if (CINEMA_NEVER_FIRST.some((m) => has(s, m)) && i === 0) out.push(`"${s.id}": ${CINEMA_NEVER_FIRST.find((m) => has(s, m))} never opens a page`);
+    if (vids.length && !s.motion.some(isCinematic)) out.push(`"${s.id}": a clip shows through a cinematic move: add one to its motion`);
+    if ([...CLIP_MOVES, ...ITEM_CLIP_MOVES, 'parallax-layers'].some((m) => has(s, m))) moving++;
+  });
+  if (moving > 3) out.push(`${moving} sections on clips on one page: three at most, with calm ones between, so each lands`);
+  const pinned = p.sections.filter((s) => CINEMA_PINNED.some((m) => has(s, m))).length;
+  if (pinned > 2) out.push(`${pinned} pinned film moments on one page: two at most`);
+  for (const once of CINEMA_ONCE) {
+    const n = plan.pages.filter((x) => x.key !== p.key).flatMap((x) => x.sections).filter((s) => (s.motion as string[]).includes(once)).length + p.sections.filter((s) => has(s, once)).length;
+    if (n > 1) out.push(`a ${once} is once on the whole site`);
+  }
+  return out;
+}
+
+const itemsOf = (s: PlanSection) => (Array.isArray(s.copy.items) ? s.copy.items.length : 0);
+const hasMove = (s: PlanSection, m: string) => (s.motion as string[]).includes(m);
+/** How many sections of the whole site (this page as it is now) use a move. */
+const siteCount = (p: PlanPage, plan: SitePlan, m: string) => plan.pages.filter((x) => x.key !== p.key).flatMap((x) => x.sections).filter((s) => hasMove(s, m)).length + p.sections.filter((s) => hasMove(s, m)).length;
+
+/** A 3D parallax site's prepared photos (scene:<key>): made, and what Studio found in each. */
+type Pictures = { prepared: Set<string>; records: () => SitePicture[] };
+
+/** The depth pieces that show one model taken apart or turned: the model in the section's media. */
+const DEPTH_MODEL = ['parts-breakdown', 'scroll-turn'];
+/** Moments big enough to happen once on a whole site. */
+const DEPTH_ONCE = ['depth-dolly', 'parts-breakdown', 'scroll-turn', 'zoom-through', 'infinite-zoom'];
+/** Pinned pieces that never open a page: the visitor should first see where they are. */
+const NEVER_FIRST = ['depth-dolly', 'parts-breakdown', 'scroll-turn', 'zoom-through', 'infinite-zoom', 'photo-shatter', 'depth-track'];
+
+/** How a 3D parallax page uses its depth: the words and pictures each piece needs, the once-a-site moments, calm between them. */
+function depthProblems(p: PlanPage, plan: SitePlan, models?: Models, pictures?: Pictures, live = false): string[] {
+  const out: string[] = [];
+  const recs = new Map((models?.records() ?? []).map((m) => [m.key, m]));
+  const pics = new Map((pictures?.records() ?? []).map((x) => [x.key, x]));
+  let deep = 0;
+  p.sections.forEach((s, i) => {
+    const photos = s.media.filter((m) => m.startsWith('unsplash:') || m.startsWith('asset:'));
+    const scenes = s.media.filter((m) => m.startsWith('scene:'));
+    const mods = s.media.filter((m) => m.startsWith('model:'));
+    const n = itemsOf(s);
+    // on a site that is also 3D WebGL, the WebGL checks say which models exist and how each one shows
+    if (!live) for (const m of mods) if (!models?.chosen.has(m.slice(6))) out.push(`"${s.id}": ${m} hasn't been chosen: find_models, then choose_model (chosen so far: ${[...(models?.chosen ?? [])].map((k) => `model:${k}`).join(', ') || 'none'})`);
+    for (const m of scenes) if (!pictures?.prepared.has(m.slice(6))) out.push(`"${s.id}": ${m} hasn't been prepared: prepare_picture first (prepared so far: ${[...(pictures?.prepared ?? [])].map((k) => `scene:${k}`).join(', ') || 'none'})`);
+    if (!live && mods.length && !DEPTH_MODEL.some((m) => hasMove(s, m))) out.push(`"${s.id}": a model on a parallax page shows through parts-breakdown (taken apart) or scroll-turn (turned by the scroll): add one to its motion, or take the model out`);
+    if (hasMove(s, 'depth-scene')) {
+      if (scenes.length > 1 || (scenes.length === 1 && s.media.length > 1)) out.push(`"${s.id}": depth-scene is made of one prepared photo (scene:) or of one to four layered pictures, not both`);
+      else if (!scenes.length && (s.media.length < 1 || s.media.length > 4)) out.push(`"${s.id}": depth-scene takes one to four layers in its media, back to front, or one scene: prepared photo`);
+    }
+    if (hasMove(s, 'depth-dolly') && (n < 3 || n > 6)) out.push(`"${s.id}": a depth-dolly flies through three to six frames: copy.items`);
+    if (hasMove(s, 'card-stack-3d') && (n < 3 || n > 6)) out.push(`"${s.id}": card-stack-3d stacks three to six copy.items`);
+    if (hasMove(s, 'carousel-3d') && (n < 5 || n > 10)) out.push(`"${s.id}": carousel-3d turns a ring of five to ten copy.items`);
+    if (hasMove(s, 'type-3d') && !s.heading.trim()) out.push(`"${s.id}": type-3d sets the heading in 3D: give it one`);
+    if (hasMove(s, 'parts-breakdown')) {
+      const m = mods[0] ? recs.get(mods[0].slice(6)) : undefined;
+      if (mods.length + scenes.length !== 1) out.push(`"${s.id}": parts-breakdown takes apart exactly one thing: one model:<key> (or one scene:<key>) in its media`);
+      const parts = m?.cut?.length ?? (scenes[0] ? (pics.get(scenes[0].slice(6))?.files.bands.length ?? 0) : 0);
+      if (m && parts < 3) out.push(`"${s.id}": model:${m.key} comes apart into ${parts} part${parts === 1 ? '' : 's'}; parts-breakdown needs three or more (model_parts shows them)`);
+      if (n < 3 || n > 8) out.push(`"${s.id}": parts-breakdown has one card a part, three to eight: copy.items, each { title, text, part }`);
+      itemRecords(s).forEach((it, k) => {
+        const part = Number(it.part);
+        if (it.part !== undefined && (!Number.isInteger(part) || part < 1 || (parts && part > parts))) out.push(`"${s.id}": copy.items[${k}].part is a part's number, 1 to ${parts || 'its count'}, as model_parts numbers them`);
+      });
+    }
+    if (hasMove(s, 'scroll-turn')) {
+      const m = mods[0] ? recs.get(mods[0].slice(6)) : undefined;
+      if (mods.length !== 1) out.push(`"${s.id}": scroll-turn turns exactly one model:<key>, in its media`);
+      else if (m && !m.turn) out.push(`"${s.id}": model:${m.key} has no turn: choose it again (it is rendered for parallax when chosen on this site)`);
+      if (n < 2 || n > 5) out.push(`"${s.id}": scroll-turn shows two to five captions as it turns: copy.items`);
+    }
+    if (hasMove(s, 'photo-depth') && (scenes.length !== 1)) out.push(`"${s.id}": photo-depth shows one prepared photo: one scene:<key> in its media (prepare_picture)`);
+    if (hasMove(s, 'subject-title')) {
+      if (scenes.length !== 1) out.push(`"${s.id}": subject-title stands one prepared photo's subject in front of the title: one scene:<key> in its media`);
+      const pic = scenes[0] ? pics.get(scenes[0].slice(6)) : undefined;
+      if (pic && !pic.cutout) out.push(`"${s.id}": scene:${pic.key} has no clean cut-out (prepare_picture said why): pick a photo with one clear subject, or use depth-scene with it`);
+      if (i !== 0) out.push(`"${s.id}": subject-title opens a page: make it the first section`);
+      if (!s.heading.trim() || s.heading.trim().split(/\s+/).length > 3) out.push(`"${s.id}": subject-title's heading is the giant title behind the subject: one to three short words`);
+    }
+    if (hasMove(s, 'zoom-through') && photos.length + scenes.length !== 1) out.push(`"${s.id}": zoom-through flies into one picture: one photo in its media (and copy.word, a word of up to eight letters, or copy.shape)`);
+    if (hasMove(s, 'depth-reveal') && !(photos.length + scenes.length)) out.push(`"${s.id}": depth-reveal opens a picture: give it one in its media`);
+    if (hasMove(s, 'photo-shatter')) {
+      if (photos.length + scenes.length !== 1) out.push(`"${s.id}": photo-shatter breaks one photo apart: one in its media`);
+      if (n < 2 || n > 4) out.push(`"${s.id}": photo-shatter shows two to four short lines in the gap: copy.items`);
+    }
+    if (hasMove(s, 'depth-track') && (n < 4 || n > 10)) out.push(`"${s.id}": depth-track carries four to ten panels: copy.items`);
+    if (hasMove(s, 'infinite-zoom')) {
+      if (n < 3 || n > 6) out.push(`"${s.id}": infinite-zoom dives through three to six pictures: copy.items, each with its media`);
+      itemRecords(s).forEach((it, k) => { if (!it.media) out.push(`"${s.id}": copy.items[${k}] needs "media": a photo it dives into`); });
+    }
+    if (hasMove(s, 'split-scroll') && (photos.length < 6 || photos.length > 12)) out.push(`"${s.id}": split-scroll runs six to twelve photos in its media`);
+    if (NEVER_FIRST.some((m) => hasMove(s, m)) && i === 0) out.push(`"${s.id}": ${NEVER_FIRST.find((m) => hasMove(s, m))} never opens a page`);
+    if (DEPTH_PINNED.some((m) => hasMove(s, m)) || hasMove(s, 'depth-scene') || hasMove(s, 'depth-landscape') || hasMove(s, 'subject-title')) deep++;
+  });
+  if (deep > 3) out.push(`${deep} deep 3D sections on one page: three at most, with calm ones between`);
+  for (const once of DEPTH_ONCE) if (siteCount(p, plan, once) > 1) out.push(`a ${once} is once on the whole site`);
+  return out;
+}
+
+/** A WebGL site's 3D models: chosen (by key), and what Studio knows of each once it is prepared. */
+type Models = { chosen: Set<string>; records: () => SiteModel[] };
+
+/** The effects that show one chosen model, given in the section's media. */
+const ONE_MODEL = ['model-3d', 'product-hero', 'product-viewer', 'model-configure', 'model-tour', 'model-explode'];
+const ITEMS_MODEL = ['model-lineup', 'model-compare'];
+const SCENES_3D = ['scene-3d', 'model-3d', 'scene-scroll', ...ONE_MODEL, ...ITEMS_MODEL, 'material-study'];
+
+const itemRecords = (s: PlanSection) => (Array.isArray(s.copy.items) ? s.copy.items : []).map((it) => (typeof it === 'object' ? it : { title: it }));
+
+/** How a WebGL page uses its 3D: models that exist, the right number of them for each piece, the once-a-site moments. */
+function webglProblems(p: PlanPage, plan: SitePlan, models: Models, flat = false): string[] {
+  const out: string[] = [];
+  const recs = new Map(models.records().map((m) => [m.key, m]));
+  let scenes = 0;
+  p.sections.forEach((s, i) => {
+    const media = s.media.filter((m) => m.startsWith('model:'));
+    for (const r of modelRefs(s)) if (!models.chosen.has(r.replace(/^model:/, ''))) out.push(`"${s.id}": ${r} hasn't been chosen: call choose_model with a model you looked at (chosen so far: ${[...models.chosen].map((k) => `model:${k}`).join(', ') || 'none'})`);
+    const one = ONE_MODEL.filter((m) => hasMove(s, m));
+    if (one.length > 1) out.push(`"${s.id}": one 3D piece a section (${one.join(', ')})`);
+    if (one.length && media.length !== 1) out.push(`"${s.id}": ${one[0]} shows exactly one model: in its media`);
+    if (media.length && !one.length && !hasMove(s, 'scene-scroll') && !(flat && DEPTH_MODEL.some((m) => hasMove(s, m)))) out.push(`"${s.id}": a model in the media shows through model-3d, product-viewer, product-hero, model-configure, model-tour, model-explode or scene-scroll${flat ? ' (live), or parts-breakdown or scroll-turn (taken apart, turned by the scroll)' : ''}: add one to its motion`);
+    if (hasMove(s, 'scene-scroll') && i === 0) out.push(`"${s.id}": a scene-scroll never opens a page`);
+    if (hasMove(s, 'product-hero') && i !== 0) out.push(`"${s.id}": product-hero opens a page: make it the first section`);
+    const m = media[0] ? recs.get(media[0].slice(6)) : undefined;
+    if (m && hasMove(s, 'model-tour') && m.hotspots.length < 2) out.push(`"${s.id}": model-tour walks round the model's hotspots: give model:${m.key} two or more with set_model_details`);
+    if (m && hasMove(s, 'model-configure') && !m.materials.some((x) => x.area) && m.looks.length < 2) out.push(`"${s.id}": model-configure needs parts to change (set_model_details parts) or two or more looks on model:${m.key}`);
+    if (m && hasMove(s, 'model-explode') && m.meshes < 3) out.push(`"${s.id}": model:${m.key} has ${m.meshes} separate part${m.meshes === 1 ? '' : 's'}; an exploded view needs three or more (look_at_model says how many)`);
+    if (ITEMS_MODEL.some((x) => hasMove(s, x)) || hasMove(s, 'material-study')) {
+      const items = itemRecords(s);
+      const [lo, hi] = hasMove(s, 'model-compare') ? [2, 3] : hasMove(s, 'material-study') ? [3, 6] : [2, 8];
+      const what = hasMove(s, 'model-compare') ? 'model-compare' : hasMove(s, 'material-study') ? 'material-study' : 'model-lineup';
+      if (items.length < lo || items.length > hi) out.push(`"${s.id}": ${what} takes ${lo} to ${hi} copy.items`);
+      if (what !== 'material-study') {
+        items.forEach((it, k) => {
+          if (!it.model) out.push(`"${s.id}": copy.items[${k}] needs "model": "model:<key>"`);
+          const rec = it.model ? recs.get(String(it.model).replace(/^model:/, '')) : undefined;
+          if (rec && it.look && !rec.looks.some((l) => l.name === it.look)) out.push(`"${s.id}": copy.items[${k}] wears look "${it.look}", which model:${rec.key} doesn't have (${rec.looks.map((l) => `"${l.name}"`).join(', ') || 'none set: set_model_details looks'})`);
+        });
+      } else {
+        items.forEach((it, k) => {
+          if (!it.finish || !(MODEL_FINISHES as readonly string[]).includes(String(it.finish))) out.push(`"${s.id}": copy.items[${k}].finish is one of ${MODEL_FINISHES.join(', ')}`);
+          if (!/^#[0-9a-fA-F]{6}$/.test(String(it.color ?? ''))) out.push(`"${s.id}": copy.items[${k}].color is a colour as #rrggbb`);
+        });
+      }
+    }
+    if (SCENES_3D.some((x) => hasMove(s, x))) scenes++;
+  });
+  if (scenes > 3) out.push(`${scenes} 3D sections on one page: three at most, with calm ones between, so each lands and the page stays fast`);
+  for (const once of ['scene-scroll', 'model-tour', 'model-explode']) if (siteCount(p, plan, once) > 1) out.push(`a ${once} is once on the whole site`);
+  return out;
+}
+
+/** The site's styles as a page is checked against them, with its chosen clips, models or photos. */
+type PageStyle = { styles: Style[]; clips?: Clips; models?: Models; pictures?: Pictures };
+
+/** Whether a section is one of a style's heavy moments: the ones each style counts toward its three a page. */
+function heavyStyle(s: PlanSection): Style | null {
+  if ([...CLIP_MOVES, ...ITEM_CLIP_MOVES, 'parallax-layers'].some((m) => hasMove(s, m))) return 'cinematic';
+  if (DEPTH_PINNED.some((m) => hasMove(s, m)) || ['depth-scene', 'depth-landscape', 'subject-title'].some((m) => hasMove(s, m))) return 'depth';
+  if (SCENES_3D.some((m) => hasMove(s, m))) return 'webgl';
+  return null;
+}
+/** Pinned pieces of every style: the page holds still while they play. */
+const ALL_PINNED: string[] = [...CINEMA_PINNED, ...DEPTH_PINNED, 'scene-scroll', 'model-tour', 'model-explode'];
+
+/**
+ * A Premium page (two or three styles): one site, not three stacked. On top of each style's own rules: at most four
+ * heavy moments and three pinned ones a page, a calm section between any two, one style a section, and away from the
+ * home page at most two styles' heavy moments on one page.
+ */
+function premiumProblems(p: PlanPage, styles: Style[]): string[] {
+  const out: string[] = [];
+  const heavy = p.sections.map(heavyStyle);
+  const count = heavy.filter(Boolean).length;
+  if (count > 4) out.push(`${count} heavy moments (clips, depth scenes, live 3D) on one page: four at most on a Premium site, with calm sections between, so each lands and the page stays fast`);
+  const pinned = p.sections.filter((s) => ALL_PINNED.some((m) => hasMove(s, m))).length;
+  if (pinned > 3) out.push(`${pinned} pinned moments on one page: three at most on a Premium site`);
+  heavy.forEach((h, i) => { if (h && i > 0 && heavy[i - 1]) out.push(`"${p.sections[i].id}" follows "${p.sections[i - 1].id}", another heavy moment: put a calm section between them`); });
+  for (const s of p.sections) {
+    const own = [...new Set(s.motion.map(styleOfEffect).filter((x): x is Style => !!x))];
+    if (own.length > 1) out.push(`"${s.id}": one style a section (it has ${own.map((x) => STYLES[x].label).join(' and ')} pieces): give each its own section`);
+  }
+  const used = new Set(heavy.filter((h): h is Style => !!h));
+  if (p.path !== '/' && used.size > 2) out.push(`this page has heavy moments of all ${used.size} styles: away from the home page, at most two styles' (${styles.map((x) => STYLES[x].label).join(', ')}), each where it serves the page`);
+  return out;
+}
+
+async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], family: Family | null, seen: Set<string>, real = false, allowedLinks?: Set<string>, st: PageStyle = { styles: [] }): Promise<string[]> {
+  const has = (x: Style) => st.styles.includes(x);
+  const out = [
+    ...pageWordProblems(p, family, real, st.styles), ...(allowedLinks ? linkProblems(p, plan, allowedLinks) : []),
+    ...(has('cinematic') && st.clips ? cinematicProblems(p, plan, st.clips) : []),
+    ...(has('depth') ? depthProblems(p, plan, st.models, st.pictures, has('webgl')) : []),
+    ...(has('webgl') && st.models ? webglProblems(p, plan, st.models, has('depth')) : []),
+    ...(isPremiumStyles(st.styles) ? premiumProblems(p, st.styles) : []),
+  ];
   const keys = new Set(assets.map((a) => a.key));
   const forms = new Set(plan.forms.map((f) => f.key));
   for (const s of p.sections) {
@@ -104,11 +389,6 @@ async function pageProblems(p: PlanPage, plan: SitePlan, assets: SiteAsset[], fa
   return out;
 }
 
-/** The recipients a form may name: only what the person gave. */
-function recipients(b: SiteBrief): Set<string> {
-  return new Set([b.contact.email, ...b.contact.forms.map((f) => f.sendTo)].map((x) => x.trim().toLowerCase()).filter(Boolean));
-}
-
 function lab(hex: string) { return hexLab(hex) ?? [0, 0, 0]; }
 const distance = (a: string, b: string) => { const x = lab(a); const y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
 
@@ -116,12 +396,17 @@ function lookProblems(look: SiteLook, slug: string, brief: SiteBrief, assets: Si
   const out = contrastIssues(look);
   const fonts = new Set(supportedFonts(ROOT));
   for (const k of [look.type.heading, look.type.body]) if (!fonts.has(k)) out.push(`there is no font "${k}" (use a key from the list)`);
-  if (look.type.heading === look.type.body) out.push('one typeface for headings and text: give the site two voices');
+  if (look.type.heading === look.type.body && !(brief.source?.exploredAt && brief.source.design !== 'new')) out.push('one typeface for headings and text: give the site two voices');
   const bad = look.motion.signature.filter((m) => !(MOTION_EFFECTS as readonly string[]).includes(m));
   if (bad.length) out.push(`motion.signature: no such moves: ${bad.join(', ')}`);
+  if (look.motion.signature.includes('shader') && !isTechnical(brief)) out.push(`motion.signature: ${NOT_TECHNICAL}`);
   if (look.logo.mode === 'image' && !assets.some((a) => a.key === look.logo.asset)) out.push(`logo.asset "${look.logo.asset}" isn't an upload`);
+  for (const [part, classes] of Object.entries(look.voice ?? {})) {
+    if (/#|\btext-(?!mark\b|xs\b|sm\b)[a-z]+-\d|\b(?:bg|border)-/.test(classes)) out.push(`voice.${part} "${classes}": weights, case, tracking and italics only, and text-mark`);
+    for (const r of designRules(family)) if (!r.must && !r.files && r.re.test(classes)) out.push(`voice.${part}: ${r.why}`);
+  }
   const logo = assets.find((a) => a.kind === 'logo');
-  if (logo && look.logo.mode !== 'image') out.push(`the person uploaded a logo: logo must be { "mode": "image", "asset": "${logo.key}" }`);
+  if (logo && (look.logo.mode !== 'image' || (brief.source?.exploredAt && look.logo.asset !== logo.key))) out.push(`the site has a logo: logo must be { "mode": "image", "asset": "${logo.key}" }`);
   if (brief.design.darkMode && !look.palette.dark) out.push('the brief asks for dark mode: add palette.dark');
   if (family && !brief.design.fromPerson) {
     if (!family.scales.includes(look.type.scale)) out.push(`type.scale "${look.type.scale}" isn't this design family's: use ${family.scales.join(' or ')}`);
@@ -149,6 +434,14 @@ const deepMerge = (a: unknown, b: unknown): unknown => {
 
 /* ---------- shared state, as the tools change it ---------- */
 
+type Reuse = {
+  candidate: Candidate; system: System | null; score: number; why: string;
+  /** The idea piece as it was copied in (null: it had none, or it failed its check): `done` waits for it to change. */
+  ideaBefore: string | null;
+  /** The first sentence of the stored design language: the other organisation's idea, to be replaced. */
+  oldIdea: string;
+};
+
 type Ctx = {
   slug: string; brief: SiteBrief; assets: SiteAsset[]; plan: SitePlan; look: SiteLook | null; lookDone: boolean; contentDone: boolean; direction: Direction | null; family: Family | null; viewed: Set<string>; editing: boolean; missingToldOnce: boolean; picturesToldOnce: boolean;
   /** Each page's words as last composed, so only pages whose words changed are composed again. */
@@ -159,10 +452,78 @@ type Ctx = {
   pieces: Map<string, string>;
   check: CheckCtx | null;
   types: LiveTypes | null;
+  /** A design reused from the library: what it came from, and what its tailor has to change before it can finish. */
+  reuse: Reuse | null;
+  /** A site made from an existing one: what was read from it, and which images came from it. */
+  reference: SiteReference | null;
+  /** It should look like that site. Off for a new design, which takes only the information. */
+  follow: boolean;
+  ingested: Set<string>;
+  /** The kit's heavy parts the site uses (brief.experience): none for the ordinary moves only, two or three for Premium. */
+  styles: Style[];
+  /** A cinematic site: its clips, the ones looked at, and those still being prepared. */
+  cinema: Cinema | null;
+  /** A WebGL site (or a 3D parallax one, which takes its models apart): its 3D models, the ones looked at, and those still being prepared. */
+  gl: Gl | null;
+  /** A 3D parallax site: its prepared photos. */
+  depth: { pictures: Pictures } | null;
+  /**
+   * Who sets the film's look and the depth world: the art director, with the palette (a design made before the pages:
+   * the background design and the one run), or the content agent before its pages (the two-step Plan, an edit).
+   */
+  worldBy: 'look' | 'content';
+  /** The one run: which page took each media key (`video:hero` → home), so two pages never prepare the same one. */
+  owners: Map<string, string>;
+  /** The one run: the SPEC's job folder, where each finished page is handed to the Build (`pages/<key>.json`). */
+  handoff: { dir: string; versions: Record<string, number>; sent: Record<string, string> } | null;
 };
 
+type Cinema = { clips: Clips; seen: Map<string, Clip>; preparing: Map<string, Promise<void>>; failed: Map<string, string> };
+type Gl = { models: Models; seen: Map<string, ModelCandidate>; preparing: Map<string, Promise<void>>; failed: Map<string, string> };
+
+/** What a page of a rebuilt site may link to: everything its brief knows, and the site itself. */
+function allowedLinks(ctx: Ctx) {
+  const c = ctx.brief.contact;
+  const known = [ctx.brief.source?.url ?? '', ...c.socials.map((s) => s.url), c.email && `mailto:${c.email}`, c.phone && `tel:${c.phone}`, ...(ctx.reference?.pages.map((p) => p.url) ?? [])];
+  return new Set(known.filter(Boolean).map((x) => x.trim().replace(/\/$/, '')));
+}
+
+/** The look lane's name follows whoever is working on it: the library search, the inventor, the art director or the tailor. */
+let lookLabel = 'Art director';
+let lookRole: ModelRole = 'PLAN';
 const lane = (id: 'content' | 'look', state: 'waiting' | 'working' | 'done' | 'failed', text?: string) =>
-  emit({ type: 'build.agent', id, label: id === 'content' ? 'Pages and words' : 'Art director', model: model('PLAN'), state, text });
+  emit({ type: 'build.agent', id, label: id === 'content' ? 'Pages and words' : lookLabel, model: model(id === 'content' ? 'PLAN' : lookRole), state, text });
+
+/** A page writer's lane in the one run (`words-<key>`): one per page, all at once. */
+const wordsLane = (ctx: Ctx, who: string, state: 'waiting' | 'working' | 'done' | 'failed', text?: string) =>
+  emit({ type: 'build.agent', id: `words-${who}`, label: `Words: ${ctx.plan.pages.find((p) => p.key === who)?.title ?? who}`, model: model('PLAN'), state, text });
+/** A step of the content work, on the lane of whoever did it: a page's writer in the one run, else the content agent. */
+const contentLane = (ctx: Ctx, who: string | undefined, text: string) => (who ? wordsLane(ctx, who, 'working', text) : lane('content', 'working', text));
+
+/** At most `n` at once: clip encodes, model renders and depth pictures started by many page writers wait their turn. */
+function limiter(n: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(f: () => Promise<T>): Promise<T> => {
+    while (active >= n) await new Promise<void>((r) => waiting.push(r));
+    active++;
+    try { return await f(); } finally { active--; waiting.shift()?.(); }
+  };
+}
+const encodes = limiter(2);
+const renders = limiter(2);
+const depthCuts = limiter(2);
+/** A site's clips: enough for film where it lands best, few enough to encode while the pages are written. */
+const MAX_CLIPS = 6;
+
+/** In the one run a media key belongs to the page that chose it first: another page uses it, or picks another key. */
+function claim(ctx: Ctx, ref: string, who: string | undefined): string | null {
+  if (!who) return null;
+  const owner = ctx.owners.get(ref);
+  if (owner && owner !== who) return `${ref} is already this site's (the ${ctx.plan.pages.find((p) => p.key === owner)?.title ?? owner} page chose it): use it as it is, or choose another key.`;
+  ctx.owners.set(ref, who);
+  return null;
+}
 
 /** What an agent is reasoning, as a sentence or two: the live line under its lane. */
 const thinking = (agent: string) => (text: string) => emit({ type: 'site.thinking', agent, text: text.slice(-600) });
@@ -177,9 +538,9 @@ function savePlan(ctx: Ctx) {
 /* ---------- the tools ---------- */
 
 /** Shows the agent the pictures themselves: its memory of what an id shows is often wrong. */
-async function viewPhotos(ctx: Ctx, ids: string[]) {
+async function viewPhotos(ctx: Ctx, ids: string[], who?: string) {
   const clean = [...new Set(ids.map((x) => x.trim().replace(/^unsplash:/, '').replace(/^photo-/, '')))].filter((x) => /^[A-Za-z0-9_-]+$/.test(x)).slice(0, PHOTOS_AT_ONCE);
-  lane('content', 'working', `Looking at ${clean.length} photograph${clean.length === 1 ? '' : 's'}`);
+  contentLane(ctx, who, `Looking at ${clean.length} photograph${clean.length === 1 ? '' : 's'}`);
   const shown = await Promise.all(clean.map(async (id) => {
     try {
       const r = await fetch(`https://images.unsplash.com/photo-${id}?w=420&q=55&fm=jpg`, { signal: AbortSignal.timeout(10_000) });
@@ -199,11 +560,320 @@ async function viewPhotos(ctx: Ctx, ids: string[]) {
 /** The content agent's word to the site's owner, in a first plan: its most notable choice, and what it invented that they must replace. */
 const SAY = z.string().optional().describe('One or two sentences, at most 40 words, for the site’s owner: the plan’s most notable choice, and anything you invented that they must replace before the site goes public. Plain words, no page paths.');
 
+/** Whether this site has footage to work with: stock video search, or the person's own clips. */
+const footageOn = (slug: string) => videoSearchOn() || ownClips(slug).length > 0;
+
+/** The person's own clips first, then stock clips for a query (with a search key), each shown as a contact sheet. */
+async function findVideos(ctx: Ctx, query: string, orientation?: 'landscape' | 'portrait', who?: string) {
+  const cinema = ctx.cinema!;
+  // the person's own footage first, every search, until it is chosen: with or without stock search
+  const own = ownClips(ctx.slug).filter((c) => !cinema.seen.has(c.id));
+  if (!videoSearchOn() && !own.length) {
+    return reply(ownClips(ctx.slug).length
+      ? 'You have seen every clip of the person\'s own, and stock video search isn\'t set up here: choose from those, or make the moment from photographs (parallax-layers).'
+      : 'Video search isn\'t set up here. Make the moving moments from photographs instead: parallax-layers.', true);
+  }
+  contentLane(ctx, who, `Looking for clips: ${query.slice(0, 60)}`);
+  let list: Clip[] = [];
+  if (videoSearchOn()) {
+    try {
+      list = await searchClips(query, { orientation, count: 6 });
+    } catch (e) {
+      if (!own.length) return reply(`The search failed (${(e as Error).message}). Try once more, or make the moment from photographs: parallax-layers.`, true);
+    }
+  }
+  list = [...own, ...list];
+  if (!list.length) return reply(`No clips for "${query}": try other words.`);
+  // each clip as a contact sheet: six frames across it with timecodes, cuts marked red, its best uncut stretch in green
+  const shown = await Promise.all(list.map(async (c) => {
+    cinema.seen.set(c.id, c);
+    try {
+      const { sheet, text } = c.id.startsWith('upload:') ? await ownSheet(c) : await clipSheet(c);
+      const whose = c.id.startsWith('upload:') ? ` — THE PERSON'S OWN FOOTAGE ("${c.alt}"): use it where it fits` : c.alt ? ` (tagged: ${c.alt})` : '';
+      return [{ type: 'text' as const, text: `${c.id}: ${text}${whose}` }, { type: 'image' as const, data: sheet.toString('base64'), mimeType: 'image/webp' }];
+    } catch {
+      return [{ type: 'text' as const, text: `${c.id}: ${Math.round(c.duration)} s, ${c.width}×${c.height}${c.alt ? ` (tagged: ${c.alt})` : ''} (its frames couldn't be loaded: you can't see it)` }];
+    }
+  }));
+  return { content: shown.flat(), isError: false };
+}
+
+/** A site's cinema look, once, before its clips: the grade every clip is made in, its film, its pace, its type. */
+function setCinemaLook(ctx: Ctx, look: unknown) {
+  const parsed = cinemaLookSchema.safeParse(look);
+  if (!parsed.success) return reply(zodWhy(parsed.error), true);
+  const before = ctx.plan.cinema?.grade;
+  ctx.plan = { ...ctx.plan, cinema: parsed.data };
+  savePlan(ctx);
+  lane(ctx.worldBy === 'look' ? 'look' : 'content', 'working', `Chose the film's look: ${parsed.data.grade}, ${parsed.data.pace}`);
+  const regrade = before && before !== parsed.data.grade && ctx.cinema!.clips.chosen.size ? ' The clips already chosen were graded in the old look: choose them again to regrade.' : '';
+  return reply({ ok: true, look: parsed.data, note: `Every clip you choose from now on is graded ${parsed.data.grade}.${regrade}` });
+}
+
+/** A chosen clip as Studio made it: graded frames across it, its phone framing, its poster. */
+async function videoFramesTool(ctx: Ctx, key: string) {
+  const cinema = ctx.cinema!;
+  await cinema.preparing.get(key);
+  if (cinema.failed.has(key)) return reply(`video:${key} couldn't be prepared (${cinema.failed.get(key)!.slice(0, 160)}): choose another.`, true);
+  const v = readVideos(ctx.slug).find((x) => x.key === key);
+  if (!v) return reply(`video:${key} isn't chosen.`, true);
+  const dir = path.join(videosDir(ctx.slug), key);
+  const { analyse, contactSheet } = await import('./footage.ts');
+  try {
+    const clip = path.join(dir, v.files.mp4);
+    const sheet = await contactSheet(clip, await analyse(clip), { width: 720 });
+    const pics: { label: string; data: Buffer; mime: 'image/webp' }[] = [{ label: `video:${key} as made (${v.duration} s, graded ${v.grade ?? 'natural'}${v.loop ? ', looped' : ''})`, data: sheet, mime: 'image/webp' }];
+    if (v.files.posterMobile && existsSync(path.join(dir, v.files.posterMobile))) pics.push({ label: 'How a phone frames it (upright, around its subject)', data: readFileSync(path.join(dir, v.files.posterMobile)), mime: 'image/webp' });
+    return { content: pics.flatMap((p) => [{ type: 'text' as const, text: p.label }, { type: 'image' as const, data: p.data.toString('base64'), mimeType: p.mime }]), isError: false };
+  } catch (e) {
+    return reply((e as Error).message, true);
+  }
+}
+
+/** Joins chosen clips into a reel (a showreel, a montage opening), once they are prepared. */
+async function makeReelTool(ctx: Ctx, key: string, clips: string[], transition: 'fade' | 'fadeblack' | 'wipeleft' | 'hblur', alt: string, who?: string) {
+  const cinema = ctx.cinema!;
+  if (!VIDEO_KEY.test(key)) return reply('The key is short, lower case, with dashes: "reel".', true);
+  const keys = clips.map((c) => c.replace(/^video:/, ''));
+  if (keys.length < 3 || keys.length > 6) return reply('A reel joins three to six chosen clips.', true);
+  const missing = keys.filter((k) => !cinema.clips.chosen.has(k));
+  if (missing.length) return reply(`Choose these first: ${missing.map((k) => `video:${k}`).join(', ')}.`, true);
+  await Promise.all(keys.map((k) => cinema.preparing.get(k)));
+  const owned = claim(ctx, `video:${key}`, who);
+  if (owned) return reply(owned, true);
+  cinema.clips.chosen.add(key);
+  cinema.failed.delete(key);
+  const job = encodes(() => prepareReel(ctx.slug, key, keys, transition, alt.trim() || 'A reel'))
+    .then((v) => emit({ type: 'note', text: `Made the reel video:${key} (${v.duration} s)` }))
+    .catch((e) => { cinema.failed.set(key, (e as Error).message); cinema.clips.chosen.delete(key); log(`reel ${key}: ${(e as Error).message}`); });
+  cinema.preparing.set(key, job);
+  contentLane(ctx, who, `Cutting a reel of ${keys.length} clips`);
+  return reply({ ok: true, use: `video:${key}` });
+}
+
+const luma = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11; };
+
+/** Takes a clip for this site under a key, and starts preparing its files while the plan goes on. */
+function chooseVideo(ctx: Ctx, key: string, clip: string, alt: string, scroll = false, window?: { start: number; length?: number }, who?: string) {
+  const cinema = ctx.cinema!;
+  if (!ctx.plan.cinema) return reply('Set the film\'s look first (set_cinema_look): every clip is graded in it as it is prepared.', true);
+  if (!VIDEO_KEY.test(key)) return reply('The key is short, lower case, with dashes: "hero", "kitchen-pass".', true);
+  const found = cinema.seen.get(String(clip).trim());
+  if (!found) return reply(`You haven't looked at "${clip}": find it with find_videos first, and give its id as shown ("pixabay:123").`, true);
+  if (!alt.trim()) return reply('Say what the clip shows, in a plain line (alt).', true);
+  if (who && !cinema.clips.chosen.has(key) && cinema.clips.chosen.size >= MAX_CLIPS) return reply(`This site has its ${MAX_CLIPS} clips (${[...cinema.clips.chosen].map((k) => `video:${k}`).join(', ')}): use one of them where film lands best.`, true);
+  const owned = claim(ctx, `video:${key}`, who);
+  if (owned) return reply(owned, true);
+  cinema.clips.chosen.add(key);
+  if (scroll) cinema.clips.scroll.add(key); else cinema.clips.scroll.delete(key);
+  cinema.failed.delete(key);
+  // the duotone takes the site's own darkest and lightest colours (the look's, or the brief's until the look is set)
+  const pal = ctx.look?.palette.light;
+  const palette = pal ? (luma(pal.ink) < luma(pal.canvas) ? { dark: pal.ink, light: pal.canvas } : { dark: pal.canvas, light: pal.ink }) : undefined;
+  const from = found.id.startsWith('upload:') ? { file: found.file, alt: found.alt, source: found.id } : { stock: found };
+  const grade = ctx.plan.cinema.grade;
+  const job = encodes(() => prepareVideo(ctx.slug, key, from, { scrub: scroll, alt: alt.trim(), grade, palette, window }))
+    .then((v) => emit({ type: 'note', text: `Prepared the clip video:${key} (${v.duration} s)` }))
+    .catch((e) => {
+      cinema.failed.set(key, (e as Error).message);
+      cinema.clips.chosen.delete(key);
+      cinema.clips.scroll.delete(key);
+      log(`clip ${key}: ${(e as Error).message}`);
+    });
+  cinema.preparing.set(key, job);
+  contentLane(ctx, who, `Chose a clip: ${alt.trim().slice(0, 60)}`);
+  return reply({ ok: true, use: `video:${key}`, chosen: [...cinema.clips.chosen] });
+}
+
+/** Models for a query from every source Studio has (the person's own first), each shown by its picture. */
+async function findModels(ctx: Ctx, query: string, who?: string) {
+  const gl = ctx.gl!;
+  contentLane(ctx, who, `Looking for 3D models: ${query.slice(0, 60)}`);
+  let list: ModelCandidate[];
+  try {
+    list = await searchModels(query, 8, ctx.slug);
+  } catch (e) {
+    return reply(`The search failed (${(e as Error).message}). Try once more, or draw the moment in code: scene-3d.`, true);
+  }
+  if (!list.length) return reply(`No 3D models for "${query}". Try the object's plainer name; for anything else, draw the moment in code with scene-3d.`);
+  const shown = await Promise.all(list.map(async (c) => {
+    gl.seen.set(c.id, c);
+    const facts = [c.polycount ? `${c.polycount.toLocaleString('en')} triangles` : '', c.note ?? '', c.licence === 'own' ? '' : c.licence, c.tags.length ? `tags: ${c.tags.join(', ')}` : ''].filter(Boolean).join('; ');
+    const head = { type: 'text' as const, text: `${c.id}: ${c.name}${facts ? ` (${facts})` : ''}` };
+    try {
+      if (!c.thumb) throw new Error('no picture');
+      if (!/^https?:/.test(c.thumb)) return [head, { type: 'image' as const, data: readFileSync(c.thumb).toString('base64'), mimeType: 'image/webp' }];
+      const r = await fetch(c.thumb, { signal: AbortSignal.timeout(10_000), headers: { 'User-Agent': 'CodeCraftStudio-SiteBuilder/1.0' } });
+      if (!r.ok) throw new Error(String(r.status));
+      const type = (r.headers.get('content-type') ?? '').split(';')[0].trim();
+      return [head, { type: 'image' as const, data: Buffer.from(await r.arrayBuffer()).toString('base64'), mimeType: ['image/png', 'image/webp'].includes(type) ? type : 'image/jpeg' }];
+    } catch {
+      return [{ ...head, text: `${head.text} (its picture couldn't be loaded: you can't see it)` }];
+    }
+  }));
+  return { content: shown.flat(), isError: false };
+}
+
+const pictures = (list: Picture[]) => list.flatMap((p) => [{ type: 'text' as const, text: p.label }, { type: 'image' as const, data: p.data.toString('base64'), mimeType: p.mime }]);
+
+/** A chosen model, looked at closely: its views gridded for placing hotspots, each material lit, its own variants. */
+async function lookAtModelTool(ctx: Ctx, key: string, who?: string) {
+  const gl = ctx.gl!;
+  await gl.preparing.get(key);
+  if (gl.failed.has(key)) return reply(`model:${key} couldn't be prepared (${gl.failed.get(key)!.slice(0, 160)}): choose another.`, true);
+  try {
+    const r = await lookAtModel(ctx.slug, key);
+    contentLane(ctx, who, `Looking closely at model:${key}`);
+    return { content: [{ type: 'text' as const, text: r.text }, ...pictures(r.pictures)], isError: false };
+  } catch (e) {
+    return reply((e as Error).message, true);
+  }
+}
+
+/** Names a model's parts, gives it looks and pins its hotspots; shows where they landed. */
+async function setModelDetailsTool(ctx: Ctx, key: string, details: unknown, who?: string) {
+  const gl = ctx.gl!;
+  await gl.preparing.get(key);
+  const parsed = modelDetailsSchema.safeParse(details);
+  if (!parsed.success) return reply(zodWhy(parsed.error), true);
+  const r = await setModelDetails(ctx.slug, key, parsed.data);
+  if (!r.ok) return reply(`Not saved. ${r.problems.join('; ')}`, true);
+  contentLane(ctx, who, `Set up model:${key}: ${r.model?.looks.length ?? 0} looks, ${r.model?.hotspots.length ?? 0} hotspots`);
+  // on a site that also shows it taken apart and turned (3D Parallax), those pictures wear the same look as the live pieces
+  const flat = ctx.styles.includes('depth') && !!(r.model?.cut?.length || r.model?.turn);
+  const wear = flat ? parsed.data.pictures ?? (parsed.data.looks?.length ? r.model!.looks[0]?.name : undefined) : undefined;
+  let drawn = '';
+  if (wear) {
+    const job = redrawFlat(ctx.slug, key, wear)
+      .then(() => { emit({ type: 'note', text: `Drew model:${key}'s parts and turn in its look "${wear}"` }); })
+      .catch((e) => { log(`model ${key}: redraw in "${wear}": ${(e as Error).message}`); });
+    gl.preparing.set(key, job);
+    drawn = ` Its parts and its turn (parts-breakdown, scroll-turn) are being drawn again in the look "${wear}" (a minute): show it in that look on the live pieces too, so it is the same thing both ways (set pictures to another look's name to change it).`;
+  }
+  return { content: [{ type: 'text' as const, text: `Saved. Check the pictures: each hotspot's dot should sit on the feature it names (pick again where one doesn't), and each look should read as its name. Looks by name: ${r.model?.looks.map((l) => `"${l.name}"`).join(', ') || 'none'}.${drawn}` }, ...pictures(r.pictures)], isError: false };
+}
+
+/** Starts a model made from one of the person's photos (Meshy), prepared in the background like any other. */
+async function modelFromPhoto(ctx: Ctx, key: string, asset: string, alt: string, who?: string) {
+  const gl = ctx.gl!;
+  if (!MODEL_KEY.test(key)) return reply('The key is short, lower case, with dashes: "boot", "lamp".', true);
+  const a = ctx.assets.find((x) => x.key === asset && x.kind === 'photo');
+  if (!a) return reply(`"${asset}" isn't one of the person's photos (${ctx.assets.filter((x) => x.kind === 'photo').map((x) => x.key).join(', ') || 'none'}).`, true);
+  if (!alt.trim()) return reply('Say what the model shows, in a plain line (alt).', true);
+  const file = path.join(specDir(ctx.slug), 'assets', a.file);
+  const mime = a.file.endsWith('.png') ? 'image/png' : a.file.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+  gl.models.chosen.add(key);
+  gl.failed.delete(key);
+  const job = meshyStart(readFileSync(file), mime)
+    .then((task) => prepareModel(ctx.slug, key, aiCandidate(task, a.label || alt), { alt: alt.trim(), flat: ctx.styles.includes('depth') }))
+    .then((m) => emit({ type: 'note', text: `Made the 3D model model:${key} from ${a.label || asset} (${Math.round(m.bytes / 1024)} KB)` }))
+    .catch((e) => {
+      gl.failed.set(key, (e as Error).message);
+      gl.models.chosen.delete(key);
+      log(`model ${key}: ${(e as Error).message}`);
+    });
+  gl.preparing.set(key, job);
+  contentLane(ctx, who, `Making a 3D model from a photo: ${alt.trim().slice(0, 50)}`);
+  return reply({ ok: true, use: `model:${key}`, note: 'It takes a minute or three: go on planning; look_at_model waits for it.' });
+}
+
+const DEPTH_WORLD_LIST = 'landscape (a world drawn in code: mountains, hills, dunes, sea, city, forest, canyon or shapes), diorama (real photos cut into planes: a person, a place), product (a thing taken apart and turned), gallery (pictures in tracks, zooms and shatters), architectural (lines, floors, fly-throughs)';
+
+/** A parallax site's world, once: what its depth is made of. */
+function setDepthWorld(ctx: Ctx, world: unknown) {
+  const parsed = depthWorldSchema.safeParse(world);
+  if (!parsed.success) return reply(zodWhy(parsed.error), true);
+  if (parsed.data.world === 'landscape' && !parsed.data.landscape) return reply('A landscape world says what it draws: landscape is one of mountains, hills, dunes, sea, city, forest, canyon, shapes.', true);
+  ctx.plan = { ...ctx.plan, depth: parsed.data };
+  savePlan(ctx);
+  lane(ctx.worldBy === 'look' ? 'look' : 'content', 'working', `Chose the depth world: ${parsed.data.world}${parsed.data.landscape ? ` (${parsed.data.landscape})` : ''}`);
+  return reply({ ok: true, world: parsed.data });
+}
+
+/** Prepares a photo for depth: its subject cut out, its planes; shows them, and says if the cut-out can stand in front. */
+async function preparePictureTool(ctx: Ctx, key: string, photo: string, alt: string, who?: string) {
+  const depth = ctx.depth!;
+  if (!PICTURE_KEY.test(key)) return reply('The key is short, lower case, with dashes: "portrait", "harbour".', true);
+  const src = photo.trim();
+  if (src.startsWith('unsplash:') && !ctx.viewed.has(src.slice(9).replace(/^photo-/, ''))) return reply(`Look at ${src} first (view_photos): you can't prepare a picture you haven't seen.`, true);
+  if (!alt.trim()) return reply('Say what the photo shows, in a plain line (alt).', true);
+  const owned = claim(ctx, `scene:${key}`, who);
+  if (owned) return reply(owned, true);
+  contentLane(ctx, who, `Preparing a photo for depth: ${alt.trim().slice(0, 50)}`);
+  try {
+    const r = await depthCuts(() => preparePictureFor(ctx.slug, key, src, alt.trim(), ctx.assets));
+    depth.pictures.prepared.add(key);
+    const facts = `scene:${key} is ready: ${r.picture.files.bands.length} planes, the subject covers ${Math.round(r.picture.coverage * 100)}% of the frame.`;
+    const verdict = r.problems.length ? `Its cut-out can't stand in front (${r.problems.join('; ')}): use it for depth-scene, photo-depth or a parts-breakdown of its planes, not subject-title.` : 'Its cut-out is clean: it can stand in front of a title (subject-title) or in front of the words of a depth-scene.';
+    return { content: [{ type: 'text' as const, text: `${facts} ${verdict} The picture shows: the photo, the cut-out, the background left behind, then the planes far to near.` }, { type: 'image' as const, data: r.sheet.toString('base64'), mimeType: 'image/webp' }], isError: false };
+  } catch (e) {
+    return reply(`Couldn't prepare it (${(e as Error).message.slice(0, 200)}): try another photo.`, true);
+  }
+}
+
+/** A chosen model taken apart: the whole with numbered parts, and each part. */
+async function modelPartsTool(ctx: Ctx, key: string, who?: string) {
+  const gl = ctx.gl!;
+  await gl.preparing.get(key);
+  if (gl.failed.has(key)) return reply(`model:${key} couldn't be prepared (${gl.failed.get(key)!.slice(0, 160)}): choose another.`, true);
+  try {
+    const r = await modelPartsSheet(ctx.slug, key);
+    contentLane(ctx, who, `Looking at model:${key} taken apart`);
+    return { content: [{ type: 'text' as const, text: r.text }, ...pictures(r.pictures)], isError: false };
+  } catch (e) {
+    return reply((e as Error).message, true);
+  }
+}
+
+/** Takes a model for this site under a key, and starts preparing its GLB while the plan goes on. */
+function chooseModel(ctx: Ctx, key: string, id: string, alt: string, who?: string) {
+  const gl = ctx.gl!;
+  if (!MODEL_KEY.test(key)) return reply('The key is short, lower case, with dashes: "chair", "espresso-cup".', true);
+  const found = gl.seen.get(String(id).trim());
+  if (!found) return reply(`You haven't looked at "${id}": find it with find_models first, and give its id as shown ("polyhaven:ArmChair_01").`, true);
+  if (!alt.trim()) return reply('Say what the model shows, in a plain line (alt).', true);
+  const owned = claim(ctx, `model:${key}`, who);
+  if (owned) return reply(owned, true);
+  gl.models.chosen.add(key);
+  gl.failed.delete(key);
+  const job = renders(() => prepareModel(ctx.slug, key, found, { alt: alt.trim(), flat: ctx.styles.includes('depth') }))
+    .then((m) => emit({ type: 'note', text: `Prepared the 3D model model:${key} (${Math.round(m.bytes / 1024)} KB)` }))
+    .catch((e) => {
+      gl.failed.set(key, (e as Error).message);
+      gl.models.chosen.delete(key);
+      log(`model ${key}: ${(e as Error).message}`);
+    });
+  gl.preparing.set(key, job);
+  contentLane(ctx, who, `Chose a 3D model: ${alt.trim().slice(0, 60)}`);
+  return reply({ ok: true, use: `model:${key}`, chosen: [...gl.models.chosen] });
+}
+
+/** Waits for the clips and models being prepared: what failed is said, so another can be chosen. */
+async function clipsReady(ctx: Ctx): Promise<string[]> {
+  await Promise.all([...(ctx.cinema?.preparing.values() ?? []), ...(ctx.gl?.preparing.values() ?? [])]);
+  return [
+    ...[...(ctx.cinema?.failed ?? [])].map(([k, why]) => `the clip video:${k} couldn't be prepared (${why.slice(0, 120)}): choose another, or take it out`),
+    ...[...(ctx.gl?.failed ?? [])].map(([k, why]) => `the 3D model model:${k} couldn't be prepared (${why.slice(0, 120)}): choose another, or draw it in code`),
+  ];
+}
+/** The chosen clips, models and prepared photos, as planProblems takes them: only for a site of that style. */
+const chosenMedia = (ctx: Ctx): [string[] | undefined, string[] | undefined, string[] | undefined] => [ctx.cinema ? [...ctx.cinema.clips.chosen] : undefined, ctx.gl ? [...ctx.gl.models.chosen] : undefined, ctx.depth ? [...ctx.depth.pictures.prepared] : undefined];
+
+/** The film's look and the depth world: set once a site, by whoever `ctx.worldBy` names. */
+function worldTools(ctx: Ctx): AnyTool[] {
+  return [
+    ...(ctx.cinema ? [def(tool('set_cinema_look', 'Sets the film\'s look, once, before choosing clips: grade (natural, warm, cool, teal-orange, bleach, noir, duotone in the site\'s own colours), film { grain, vignette, letterbox }, pace (slow or cut), type (display, subtitles, credits), and why.', { look: OBJECT }, async ({ look }) => setCinemaLook(ctx, look)))] : []),
+    ...(ctx.depth ? [def(tool('set_depth_world', `Sets what this parallax site's depth is made of, once, before its pages: world (${DEPTH_WORLD_LIST}), and for a drawn world its landscape and finish, the hour, the camera, the atmosphere and how pictures open (reveal). Say why in a line.`, { world: OBJECT }, async ({ world }) => setDepthWorld(ctx, world)))] : []),
+  ];
+}
+
+/** `who`: the page writer these are for, in the one run (media keys are claimed, steps shown on its lane). */
 /** `onSay`: a first plan's `done` takes `say` too (a change to the plan already has its own line in the thread). */
-function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void; onSay?: (say: string | undefined) => void }): AnyTool[] {
+function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void; onSay?: (say: string | undefined) => void; who?: string }): AnyTool[] {
+  const who = opts.who;
   /** `done`: refused while the plan has problems; a first plan's takes `say` too. */
-  const finish = (summary: string, say?: string) => {
-    const problems = planProblems(ctx.plan, ctx.assets.map((a) => a.key));
+  const finish = async (summary: string, say?: string) => {
+    const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx)), ...(ctx.worldBy === 'content' && ctx.cinema && footageOn(ctx.slug) && !ctx.plan.cinema ? ['this cinematic site has no look yet: set_cinema_look'] : []), ...(ctx.worldBy === 'content' && ctx.depth && !ctx.plan.depth ? ['this parallax site has no world yet: set_depth_world'] : [])];
     // a page of the brief left out is told once: the agent may have folded it into another on purpose
     const missing = ctx.editing || ctx.missingToldOnce ? [] : ctx.brief.pages.filter((p) => !ctx.plan.pages.some((x) => x.key === p.key || x.path === p.path)).map((p) => p.title);
     if (missing.length) ctx.missingToldOnce = true;
@@ -224,8 +894,36 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void; onSay
   const done = opts.onSay
     ? def(tool('done', DONE, { summary: z.string(), say: SAY }, async ({ summary, say }) => finish(summary, say)))
     : def(tool('done', DONE, { summary: z.string() }, async ({ summary }) => finish(summary)));
+  const cinematic: AnyTool[] = ctx.cinema ? [
+    def(tool('find_videos', 'Shows the person\'s own clips first, then searches stock video, and shows you each clip as a contact sheet: six frames across it with timecodes, the frames just after a cut marked red, its best uncut stretch outlined green, and a line on how it moves. A clip you haven\'t seen can\'t be chosen.', { query: z.string(), orientation: z.enum(['landscape', 'portrait']).optional() }, async ({ query, orientation }) => findVideos(ctx, query, orientation, who))),
+    def(tool('choose_video', 'Takes a clip you looked at for this site, as video:<key>: Studio cuts it to its best uncut seconds (or `window`: { start, length } in seconds), grades it in the site\'s look, loops it, frames it for phones. scroll: true for the clip a scroll-video plays.', { key: z.string(), clip: z.string(), alt: z.string(), scroll: z.boolean().optional(), window: z.object({ start: z.number(), length: z.number().optional() }).optional() }, async ({ key, clip, alt, scroll, window }) => chooseVideo(ctx, key, clip, alt, scroll, window, who))),
+    def(tool('video_frames', 'Shows a chosen clip as Studio made it (graded, cut, looped), and how a phone frames it. Waits for it to be ready.', { key: z.string() }, async ({ key }) => videoFramesTool(ctx, key))),
+    def(tool('make_reel', 'Joins three to six chosen clips into one reel (for a video-reel opening or the gallery\'s showreel), with a transition: fade, fadeblack (a dip to black), wipeleft, hblur (a whip pan).', { key: z.string(), clips: z.array(z.string()), transition: z.enum(['fade', 'fadeblack', 'wipeleft', 'hblur']), alt: z.string() }, async ({ key, clips, transition, alt }) => makeReelTool(ctx, key, clips, transition, alt, who))),
+  ] : [];
+  const depth: AnyTool[] = ctx.depth ? [
+    def(tool('prepare_picture', 'Prepares a photo for depth, as scene:<key>: Studio finds its subject and its depth, cuts the subject out and slices the rest into planes (about twenty seconds). Shows you the photo, the cut-out, the background left behind and the planes, and says whether the cut-out is clean enough to stand in front (subject-title needs that). The photo is unsplash:<id> you have viewed, or asset:<key>.', { key: z.string(), photo: z.string(), alt: z.string() }, async ({ key, photo, alt }) => preparePictureTool(ctx, key, photo, alt, who))),
+    def(tool('model_parts', 'Shows a chosen model taken apart, once it is ready: the whole with each part numbered, and each part alone. A parts-breakdown card names a part by that number (copy.items[].part).', { key: z.string() }, async ({ key }) => modelPartsTool(ctx, key, who))),
+  ] : [];
+  // one pair of model tools, whichever 3D styles the site has: live (WebGL), taken apart and turned (parallax), or both
+  const live = ctx.styles.includes('webgl'), flat = ctx.styles.includes('depth');
+  const shown = live && flat ? 'Each model is ready both ways: drawn live (the WebGL pieces) and rendered into pictures of its parts and a turn (parts-breakdown, scroll-turn).'
+    : flat ? 'On this site a model is never shown live: Studio renders it into pictures of its parts (parts-breakdown) and a turn (scroll-turn).' : '';
+  const models: AnyTool[] = ctx.gl ? [
+    def(tool('find_models', `Searches 3D models and shows you each one: the business's own uploads first, then curated product models (a sneaker, sofas, chairs, lamps), Poly Haven's free models (furniture, cameras, props, food, plants, tools, lighting)${sketchfabOn() ? ' and Sketchfab' : ''}.${shown ? ` ${shown}` : ''} A model you haven't seen can't be chosen.`, { query: z.string() }, async ({ query }) => findModels(ctx, query, who))),
+    def(tool('choose_model', flat ? 'Takes a 3D model you looked at for this site, as model:<key>, and renders its parts and a turn of it (a minute or two, in the background).' : 'Takes a 3D model you looked at for this site, as model:<key>.', { key: z.string(), id: z.string(), alt: z.string() }, async ({ key, id, alt }) => chooseModel(ctx, key, id, alt, who))),
+  ] : [];
+  const webgl: AnyTool[] = ctx.gl && live ? [
+    def(tool('look_at_model', 'Shows a chosen model closely, once it is prepared: its five views with a grid (for placing hotspots), each material lit in turn (which part is which), its own colourways, how many separate parts it has.', { key: z.string() }, async ({ key }) => lookAtModelTool(ctx, key, who))),
+    def(tool('set_model_details', `Gives a chosen model what the showroom pieces use: parts (a material and what it is: "upper"), looks (colourways: one of its own variants, or parts painted with a colour and a finish), and hotspots (features picked on a view: x and y across it, 0 to 1). Shows where they landed.${flat ? ' pictures: the look (by name) its parts and turn are drawn in, to match the live pieces (by default its first look).' : ''}`, { key: z.string(), details: OBJECT }, async ({ key, details }) => setModelDetailsTool(ctx, key, details, who))),
+    ...(meshyOn() ? [def(tool('model_from_photo', 'Makes a 3D model from one of the person\'s own product photos (a minute or three, and it costs): use it for their real product when no model of it exists. The photo should show the product alone, whole, on a plain background.', { key: z.string(), asset: z.string(), alt: z.string() }, async ({ key, asset, alt }) => modelFromPhoto(ctx, key, asset, alt, who)))] : []),
+  ] : [];
   return [
-    def(tool('view_photos', `Shows you Unsplash photographs by id, up to ${PHOTOS_AT_ONCE} at once, so you can see what they really show. A picture you haven't seen can't go in a page.`, { ids: z.array(z.string()) }, async ({ ids }) => viewPhotos(ctx, ids))),
+    ...(ctx.worldBy === 'content' ? worldTools(ctx) : []),
+    ...cinematic,
+    ...models,
+    ...webgl,
+    ...depth,
+    def(tool('view_photos', `Shows you Unsplash photographs by id, up to ${PHOTOS_AT_ONCE} at once, so you can see what they really show. A picture you haven't seen can't go in a page.`, { ids: z.array(z.string()) }, async ({ ids }) => viewPhotos(ctx, ids, who))),
     def(tool('set_shell', 'The navigation, footer and forms. Call it before the pages.', { shell: OBJECT }, async ({ shell }) => {
       const parsed = sitePlanSchema.pick({ nav: true, footer: true, forms: true }).safeParse(shell);
       if (!parsed.success) return reply(zodWhy(parsed.error), true);
@@ -239,13 +937,13 @@ function contentTools(ctx: Ctx, opts: { onDone: (summary: string) => void; onSay
     def(tool('put_page', 'Adds a page, or replaces the page with the same key: all its sections and words.', { page: OBJECT }, async ({ page }) => {
       const parsed = planPageSchema.safeParse(page);
       if (!parsed.success) return reply(zodWhy(parsed.error), true);
-      const problems = await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed);
+      const problems = [...await pageProblems(parsed.data, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined, { styles: ctx.styles, clips: ctx.cinema?.clips, models: ctx.gl?.models, pictures: ctx.depth?.pictures }), ...parsed.data.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))), ...shaderProblems(parsed.data.sections, ctx.brief)];
       if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
       const at = ctx.plan.pages.findIndex((x) => x.key === parsed.data.key);
       const pages = [...ctx.plan.pages];
       const before = at === -1 ? null : pages[at];
       // a layout already decided stays, unless this page brings its own
-      const next: PlanPage = { ...parsed.data, sections: parsed.data.sections.map((s) => { const old = before?.sections.find((x) => x.id === s.id); return !s.composition && old ? { ...s, composition: old.composition, tone: old.tone } : s; }) };
+      const next: PlanPage = { ...parsed.data, sections: parsed.data.sections.map((s) => { const old = before?.sections.find((x) => x.id === s.id); return !s.composition && old ? { ...s, composition: old.composition, tone: old.tone, ...(old.block ? { block: old.block } : {}) } : s; }) };
       if (at === -1) pages.push(next); else pages[at] = next;
       ctx.plan = { ...ctx.plan, pages };
       savePlan(ctx);
@@ -290,6 +988,7 @@ function lookTools(ctx: Ctx, onDone: (summary: string) => void, opts: { withDone
     })),
   ];
   if (opts.withDone !== false) {
+    if (ctx.worldBy === 'look') tools.push(...worldTools(ctx));
     tools.push(def(tool('put_piece', `A signature piece: one small, real component every writer will import (at most ${MAX_PIECES}). Checked at once against the kit; a refusal says why.`, { name: z.string(), code: z.string() }, async ({ name, code }) => putPiece(ctx, name, code))));
     tools.push(def(tool('set_chrome', 'How the header and footer are composed: a few sentences each.', { header: z.string(), footer: z.string() }, async ({ header, footer }) => {
       if (header.trim().length < 30 || footer.trim().length < 30) return reply('Say how each is composed, in a sentence or two at least.', true);
@@ -299,7 +998,18 @@ function lookTools(ctx: Ctx, onDone: (summary: string) => void, opts: { withDone
     })));
     tools.push(def(tool('done', 'Finish: one line about the look. Refused until the look, the pieces and the header and footer are in.', { summary: z.string() }, async ({ summary }) => {
       if (!readLook(ctx.slug) || !ctx.look || lookProblems(ctx.look, ctx.slug, ctx.brief, ctx.assets, ctx.family).length) return reply('The look hasn’t passed yet.', true);
-      const missing = [!ctx.look.language.trim() && 'the design language (look.language, through adjust_look)', ctx.pieces.size < 2 && 'at least two signature pieces (put_piece)', !ctx.plan.chrome.header && 'the header and footer directions (set_chrome)'].filter(Boolean);
+      const reuse = ctx.reuse;
+      const sameIdea = !!reuse && !!reuse.oldIdea && ctx.look.language.trim().split(/(?<=[.!?])\s/)[0] === reuse.oldIdea;
+      const missing = [
+        !ctx.look.language.trim() && 'the design language (look.language, through adjust_look)',
+        sameIdea && 'the first sentence of the design language is still the other organisation\'s idea: write this one\'s (adjust_look)',
+        ctx.pieces.size < 2 && 'at least two signature pieces (put_piece)',
+        !!reuse && reuse.ideaBefore !== null && ctx.pieces.get(IDEA_FILE) === reuse.ideaBefore && 'the idea piece is still the other organisation\'s: put_piece idea-mark with this one\'s idea, keeping its props',
+        !!reuse && reuse.ideaBefore === null && !ctx.pieces.has(IDEA_FILE) && 'the first signature piece draws the idea: put_piece idea-mark, exporting IdeaMark',
+        !ctx.plan.chrome.header && 'the header and footer directions (set_chrome)',
+        ctx.worldBy === 'look' && ctx.cinema && footageOn(ctx.slug) && !ctx.plan.cinema && 'the film\'s look (set_cinema_look)',
+        ctx.worldBy === 'look' && ctx.depth && !ctx.plan.depth && 'the depth world (set_depth_world)',
+      ].filter(Boolean);
       if (missing.length) return reply(`Not finished: ${missing.join('; ')}`, true);
       ctx.lookDone = true;
       onDone(summary);
@@ -317,14 +1027,22 @@ async function putPiece(ctx: Ctx, name: string, code: string) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) return reply('The name is the file name in kebab-case, without .tsx: "section-heading".', true);
   const file = `${name}.tsx`;
   if (!ctx.pieces.has(file) && ctx.pieces.size >= MAX_PIECES) return reply(`${MAX_PIECES} pieces is the limit: replace one, or finish.`, true);
-  ctx.check ??= { ...(await loadCheckContext(ctx.assets.map((a) => a.key))), design: designRules(ctx.family) };
+  ctx.check ??= { ...(await loadCheckContext(ctx.assets.map((a) => a.key), checkOptions(ctx.slug, ctx.brief))), design: designRules(ctx.family) };
   ctx.types ??= new LiveTypes(KIT_DIR);
   const rel = `src/components/${file}`;
   const r = checkFile(rel, code, ctx.check);
   if (!r.ok) return reply(`Not saved. ${r.reasons.slice(0, 6).join(' ')}`, true);
-  // left in the compiler's memory, so a later piece can import this one
+  // left in the compiler's memory, so a later piece can import this one: and put back as it was if it is refused
+  const before = ctx.pieces.get(file);
+  const undo = () => { if (before === undefined) ctx.types!.forget(rel); else ctx.types!.check(rel, before); };
   const errors = ctx.types.check(rel, r.code);
-  if (errors.length) return reply(`Not saved. Type errors: ${errors.join('; ')}`, true);
+  if (errors.length) { undo(); return reply(`Not saved. Type errors: ${errors.join('; ')}`, true); }
+  // replacing a piece must not break the pieces that import it: that would only be found when the site is built
+  if (before !== undefined) {
+    const users = new RegExp(`@/components/${name}['"]`);
+    const broken = [...ctx.pieces].filter(([other, text]) => other !== file && users.test(text)).flatMap(([other, text]) => ctx.types!.check(`src/components/${other}`, text).slice(0, 2).map((e) => `${other}: ${e}`));
+    if (broken.length) { undo(); return reply(`Not saved. It breaks the pieces that import it (${broken.join('; ')}). Keep the props and exports they use.`, true); }
+  }
   mkdirSync(piecesDir(ctx.slug), { recursive: true });
   writeFileSync(path.join(piecesDir(ctx.slug), file), r.code);
   ctx.pieces.set(file, r.code);
@@ -341,7 +1059,8 @@ const readComposed = (slug: string): Record<string, string> => { try { return JS
 /** Starts this page's composer if its words changed and the language exists. A composer already at work runs again after. */
 function compose(ctx: Ctx, key: string) {
   const page = ctx.plan.pages.find((p) => p.key === key);
-  if (!page || !ctx.look?.language.trim() || ctx.composed[key] === wordsOf(page)) return;
+  if (!page || !ctx.look?.language.trim()) return;
+  if (ctx.composed[key] === wordsOf(page)) { handOff(ctx, key); return; }
   if (ctx.composing.has(key)) { ctx.recompose.add(key); return; }
   const job = composer(ctx, key)
     // not fatal: that section's writer decides the layout itself
@@ -349,12 +1068,83 @@ function compose(ctx: Ctx, key: string) {
     .finally(() => {
       ctx.composing.delete(key);
       if (ctx.recompose.delete(key)) compose(ctx, key);
+      else handOff(ctx, key);
     });
   ctx.composing.set(key, job);
 }
 
+/**
+ * The one run: a page with its words, and its layout unless its composer failed, goes to the Build
+ * (`pages/<key>.json` = { v, page }, written whole). A newer version only when the page changed.
+ */
+function handOff(ctx: Ctx, key: string) {
+  const h = ctx.handoff;
+  const page = ctx.plan.pages.find((p) => p.key === key);
+  if (!h || !page?.sections.length) return;
+  const sig = createHash('sha1').update(JSON.stringify(page)).digest('hex');
+  if (h.sent[key] === sig) return;
+  h.sent[key] = sig;
+  h.versions[key] = (h.versions[key] ?? 0) + 1;
+  writeAtomic(path.join(h.dir, 'pages', `${key}.json`), JSON.stringify({ v: h.versions[key], page }));
+}
+
 async function composersFinished(ctx: Ctx) {
   while (ctx.composing.size) await Promise.all(ctx.composing.values());
+}
+
+/** The signature pieces with the props each takes, so a block can draw its heading with one. */
+function pieceSignatures(ctx: Ctx): string {
+  return [...ctx.pieces.entries()].map(([file, code]) => {
+    const exports = [...code.matchAll(/export\s+(?:function|const)\s+([A-Z]\w*)\s*(?:=\s*)?\(?\s*\{([^}]*)\}/g)].map((m) => `${m[1]}({ ${m[2].replace(/\s+/g, ' ').replace(/=[^,]+/g, '').trim()} })`);
+    return `- ${file.replace(/\.tsx$/, '')}: ${exports.join(', ') || 'see the language'}`;
+  }).join('\n');
+}
+
+/** The composers' catalog: only what suits this site's way of showing lists. */
+function blocksPrompt(ctx: Ctx): string {
+  const lists = fingerprintOf(ctx.direction!).lists;
+  const charts = Object.entries(CHART_ADAPTERS).map(([type, a]) => `- \`${type}\`: ${a.shape.rows}`).join('\n');
+  return `${prompt('plan-compose-blocks.md')}${blockCatalogText(lists)}\n\n### What each chart's copy.data holds\n${charts}\nA sankey is never on the accent tone.\n`;
+}
+
+/** A design language whose device is carried through every section (a line, snapped tabs, a frame): a plain block reads as foreign there. */
+export const deviceLed = (language: string): boolean =>
+  /\b(?:runs?|running|threads?|carried|carries|repeats?)\s+(?:down|through|along|across)\b|\bsnap(?:s|ped)?\b|\bnotch(?:es|ed)?\b|\b(?:every|each)\s+section\b[^.]{0,80}\b(?:carries|has|wears|opens with|holds|shares)\b/i.test(language);
+
+/** Can this section be this block on this site? Its words, the family's list style, the family's rules on what it would draw. */
+async function blockChoiceProblems(ctx: Ctx, page: PlanPage, s: PlanSection, raw: unknown): Promise<{ block: PlanBlock | null; problems: string[] }> {
+  const parsed = planBlockSchema.safeParse(raw);
+  if (!parsed.success) return { block: null, problems: [`the block: ${zodWhy(parsed.error)}`] };
+  const block = parsed.data;
+  const f = fingerprintOf(ctx.direction!);
+  const problems = blockProblems(block, s, f.lists as Parameters<typeof blockProblems>[2]);
+  const first = page.sections[0]?.id === s.id;
+  if (first && page.path === '/') problems.push('the home page\'s opening is written: give it a composition');
+  for (const [slot, piece] of Object.entries(block.pieces ?? {})) {
+    const code = piece ? ctx.pieces.get(`${piece.file}.tsx`) : undefined;
+    if (!piece) continue;
+    if (!code) problems.push(`there is no signature piece "${piece.file}"`);
+    else if (!new RegExp(`export\\s+(?:function|const)\\s+${piece.name}\\b`).test(code)) problems.push(`${piece.file} doesn't export ${piece.name}`);
+    else if (!new RegExp(`\\b${piece.text}\\b`).test(code)) problems.push(`${piece.name} has no prop "${piece.text}"`);
+    if (slot === 'heading' && first) problems.push('the first section of a page holds its h1: use the plain heading there, or write it');
+  }
+  if (ctx.look && deviceLed(ctx.look.language) && ctx.pieces.size && !block.pieces?.heading && !block.classes?.inner && !block.classes?.outer) {
+    problems.push('this design language carries a device through its sections: the block must carry it too (`pieces.heading` with a signature piece, or `classes.inner`/`classes.outer`), or be written');
+  }
+  if (block.el === 'ChartBlock') {
+    if (!block.chart) problems.push(`a ChartBlock needs \`chart\` (${Object.keys(CHART_ADAPTERS).join(', ')})`);
+    else {
+      const wrong = chartProblem(block.chart, s.copy.data as ChartRow[] | undefined);
+      if (wrong) problems.push(wrong);
+      if (block.chart === 'sankey' && s.tone === 'accent') problems.push('a sankey\'s labels can\'t read on the accent tone: choose another tone');
+    }
+    problems.push(...chartFactProblems(s, JSON.stringify(ctx.brief)));
+  }
+  if (problems.length) return { block, problems };
+  // what it would draw goes through the same check as anything a writer writes, under this family's rules
+  ctx.check ??= { ...(await loadCheckContext(ctx.assets.map((a) => a.key), checkOptions(ctx.slug, ctx.brief))), design: designRules(ctx.family) };
+  const r = checkFile(sectionFile(page.key, s.id), blockSectionSource(block, s, ctx.plan, ctx.look, f, first), ctx.check);
+  return { block, problems: r.ok ? [] : r.reasons.slice(0, 3).map((why) => `${block.el} "${block.variant ?? ''}" can't be used here: ${why}`) };
 }
 
 async function composer(ctx: Ctx, key: string) {
@@ -363,20 +1153,48 @@ async function composer(ctx: Ctx, key: string) {
   const say = (state: 'working' | 'done' | 'failed', text: string) => emit({ type: 'build.agent', id, label: `Layout: ${first.title}`, model: model('PLAN'), state, text });
   const words = wordsOf(first);
   let finished = false;
-  const set = def(tool('set_composition', 'Every section\'s composition and tone.', { sections: z.array(z.object({ id: z.string(), composition: z.string(), tone: z.string() })) }, async ({ sections }) => {
+  const useBlocks = blocksOn(ctx.brief) && !!ctx.direction;
+  const shape = useBlocks
+    ? { id: z.string(), composition: z.string().optional(), tone: z.string(), block: z.record(z.string(), z.unknown()).optional() }
+    : { id: z.string(), composition: z.string(), tone: z.string() };
+  const set = def(tool('set_composition', useBlocks ? 'Every section\'s tone, and its composition or a ready-made block.' : 'Every section\'s composition and tone.', { sections: z.array(z.object(shape)) }, async ({ sections }) => {
     const page = ctx.plan.pages.find((p) => p.key === key);
     if (!page) { finished = true; return reply('That page is gone: stop here.'); }
+    const list = sections as { id: string; composition?: string; tone: string; block?: Record<string, unknown> }[];
     const problems: string[] = [];
-    for (const s of page.sections) if (!sections.some((x) => x.id === s.id)) problems.push(`"${s.id}" is missing`);
-    for (const x of sections) {
+    const chosen = new Map<string, PlanBlock>();
+    for (const s of page.sections) if (!list.some((x) => x.id === s.id)) problems.push(`"${s.id}" is missing`);
+    for (const x of list) {
       if (!(SECTION_TONES as readonly string[]).includes(x.tone)) problems.push(`"${x.id}": no tone "${x.tone}" (${SECTION_TONES.join(', ')})`);
-      else if (ctx.family && !ctx.family.tones.includes(x.tone as Family['tones'][number])) problems.push(`"${x.id}": this design family doesn't use the tone "${x.tone}" (${ctx.family.tones.join(', ')})`);
-      for (const r of designRules(ctx.family)) if (!r.must && !r.files && r.re.test(x.composition)) problems.push(`"${x.id}": ${r.why}`);
-      if (x.composition.trim().length < 60) problems.push(`"${x.id}": decide the layout, in two or three sentences`);
-      if (x.composition.length > 700) problems.push(`"${x.id}": ${x.composition.length} characters: keep it to three sentences`);
+      else if (ctx.family && !ctx.family.tones.includes(x.tone as Family['tones'][number]) && !page.sections.find((s) => s.id === x.id)?.motion.some((m) => { const st = styleOfEffect(m); return st !== null && ctx.styles.includes(st); })) problems.push(`"${x.id}": this design family doesn't use the tone "${x.tone}" (${ctx.family.tones.join(', ')})`);
+      if (useBlocks && x.block) {
+        const section = page.sections.find((s) => s.id === x.id);
+        if (!section) { problems.push(`"${x.id}" isn't a section of this page`); continue; }
+        const own = section.motion.map(styleOfEffect).find((st) => st !== null);
+        if (own) { problems.push(`"${x.id}": a section with a ${STYLES[own].label} piece is never a ready-made block: give it a composition`); continue; }
+        const wrong = await blockChoiceProblems(ctx, page, { ...section, tone: x.tone as PlanSection['tone'] }, x.block);
+        if (wrong.problems.length) problems.push(...wrong.problems.map((w) => `"${x.id}": ${w}`));
+        else if (wrong.block) chosen.set(x.id, wrong.block);
+        continue;
+      }
+      const composition = x.composition ?? '';
+      for (const r of designRules(ctx.family)) if (!r.must && !r.files && r.re.test(composition)) problems.push(`"${x.id}": ${r.why}`);
+      if (composition.trim().length < 60) problems.push(`"${x.id}": decide the layout, in two or three sentences`);
+      // long enough for anything worth saying: a refusal costs a whole page's compositions written out again
+      if (composition.length > 1400) problems.push(`"${x.id}": ${composition.length} characters: keep it to three sentences`);
     }
+    if (ctx.look && deviceLed(ctx.look.language) && page.sections.length >= 4 && chosen.size > Math.floor(page.sections.length / 3)) problems.push(`this design language carries a device through its sections: at most ${Math.floor(page.sections.length / 3)} of this page's ${page.sections.length} sections can be ready-made; write the rest`);
+    if (page.sections.length >= 3 && page.sections.every((s) => chosen.has(s.id))) problems.push('every section on this page is ready-made: its strongest moment needs a composition');
     if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
-    const pages = ctx.plan.pages.map((p) => (p.key !== key ? p : { ...p, sections: p.sections.map((s) => { const x = sections.find((y) => y.id === s.id)!; return { ...s, composition: x.composition.trim(), tone: x.tone as PlanPage['sections'][number]['tone'] }; }) }));
+    // the page was put again while this composer worked: its words changed, and it is composed again after this
+    const current = ctx.plan.pages.find((p) => p.key === key);
+    if (!current || wordsOf(current) !== words) { finished = true; return reply('This page changed while you worked: stop here, it is composed again.'); }
+    const pages = ctx.plan.pages.map((p) => (p.key !== key ? p : { ...p, sections: p.sections.map((s) => {
+      const x = list.find((y) => y.id === s.id)!;
+      const { block: _old, ...rest } = s;
+      const block = chosen.get(s.id);
+      return { ...rest, tone: x.tone as PlanPage['sections'][number]['tone'], composition: block ? blockAsComposition(block, { ...s, tone: x.tone as PlanSection['tone'] }) : (x.composition ?? '').trim(), ...(block ? { block } : {}) };
+    }) }));
     ctx.plan = { ...ctx.plan, pages };
     savePlan(ctx);
     ctx.composed[key] = words;
@@ -384,22 +1202,57 @@ async function composer(ctx: Ctx, key: string) {
     finished = true;
     return reply('ok — finished; stop here.');
   }));
-  const agent: Agent = { name: `composer ${key}`, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 6, system: prompt('plan-compose.md'), tools: [set], summarize: true, onThinking: thinking(id) };
+  const source = ctx.direction?.from === 'site' ? ctx.reference?.pages.find((x) => x.path === first.path) ?? null : null;
+  const agent: Agent = {
+    name: `composer ${key}`, stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 6, system: `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}${useBlocks ? blocksPrompt(ctx) : ''}${stylePrompt('plan-compose', ctx.brief)}`, tools: [set], summarize: true, onThinking: thinking(id),
+    ...(source ? { images: sliceImages(ctx.slug, source.slices.filter((f) => !f.includes('-m')).slice(0, first.path === '/' ? 4 : 2)) } : {}),
+  };
   const look = ctx.look!;
-  const pieces = [...ctx.pieces.keys()].map((f) => f.replace(/\.tsx$/, '')).join(', ');
+  const pieces = useBlocks ? pieceSignatures(ctx) : [...ctx.pieces.keys()].map((f) => f.replace(/\.tsx$/, '')).join(', ');
   const text = [
     `<look>\n${JSON.stringify({ summary: look.summary, character: look.character, type: look.type, shape: look.shape, motion: look.motion, imagery: look.imagery })}\n</look>`,
     `<design_language>\n${look.language}\n</design_language>`,
+    ctx.plan.depth ? `<depth_world>\n${JSON.stringify(ctx.plan.depth)}\n</depth_world>` : '',
+    ctx.plan.cinema ? `<cinema_look>\n${JSON.stringify(ctx.plan.cinema)}\n</cinema_look>` : '',
+    ctx.depth ? depthMediaText(ctx) : '',
     ctx.direction ? directionText(ctx.direction, ctx.brief) : '',
     pieces ? `<signature_pieces>${pieces}</signature_pieces>` : '',
     `<site_map>\n${ctx.plan.pages.map((p) => `- ${p.title} (${p.path}): ${p.sections.map((s) => s.kind).join(', ')}`).join('\n')}\n</site_map>`,
-    `<page>\n${JSON.stringify({ ...first, sections: first.sections.map(({ composition: _c, tone: _t, ...s }) => s) })}\n</page>`,
+    `<page>\n${JSON.stringify({ ...first, sections: first.sections.map(({ composition: _c, tone: _t, block: _b, ...s }) => s) })}\n</page>`,
+    ctx.follow ? (source ? dataBlock('reference_page', `The screenshots above show this page on the site, top to bottom.\n${source.layout}`) : '<no_reference>This page is new, or is being redrawn.</no_reference>') : '',
     'Compose this page: set_composition, with every section.',
   ].filter(Boolean).join('\n\n');
   say('working', 'Composing its sections');
   await run(agent, text, id);
   if (!finished && !costStopped()) await run(agent, 'You stopped before set_composition. Call it now, with every section.', `${id}-2`);
   say(finished ? 'done' : 'failed', finished ? `${first.sections.length} section${first.sections.length === 1 ? '' : 's'} composed` : 'Left to the writers');
+}
+
+/** What the composer knows of a parallax site's prepared photos and taken-apart models. */
+function depthMediaText(ctx: Ctx): string {
+  const pics = ctx.depth!.pictures.records();
+  const mods = ctx.gl?.models.records() ?? [];
+  const lines = [
+    ...pics.map((p) => `scene:${p.key}: ${p.alt}; ${p.width}×${p.height}; subject box ${p.box.join(', ')}; ${p.cutout ? 'clean cut-out' : 'no clean cut-out'}; ${p.files.bands.length} planes`),
+    ...mods.map((m) => `model:${m.key}: ${m.alt}; ${m.cut?.length ?? 0} parts${m.turn ? '; a turn' : ''}`),
+  ];
+  return lines.length ? `<depth_media>\n${lines.join('\n')}\n</depth_media>` : '';
+}
+
+/** An existing look's language as classes, for a site that had no ready-made sections when its look was written. */
+async function voiceAgent(ctx: Ctx) {
+  let done = false;
+  const set = def(tool('set_voice', 'The language as classes.', { heading: z.string(), title: z.string(), figure: z.string() }, async (voice) => {
+    const look = { ...ctx.look!, voice };
+    const wrong = lookProblems(look, ctx.slug, ctx.brief, ctx.assets, ctx.family).filter((w) => w.startsWith('voice.'));
+    if (wrong.length) return reply(`Not saved. ${wrong.join('; ')}`, true);
+    ctx.look = look;
+    writeLook(ctx.slug, look);
+    done = true;
+    return reply('ok — finished; stop here.');
+  }));
+  await run({ name: 'voice', model: model('PLAN'), effort: effort('SMALL'), maxTurns: 4, system: `You turn a website's design language into classes.${prompt('plan-look-blocks.md')}\nCall \`set_voice\` once. Write nothing else.`, tools: [set] }, `<design_language>\n${ctx.look!.language}\n</design_language>`, 'voice');
+  if (!done) log('voice: none set, so ready-made sections use the plain default');
 }
 
 /* ---------- what the look agent sees ---------- */
@@ -423,6 +1276,14 @@ function pictureBytes(file: string): { data: Buffer; ext: string } | null {
     rmSync(tmp, { recursive: true, force: true });
   }
 }
+
+/** Slices of the source site, ready to send. */
+function sliceImages(slug: string, files: string[]): NonNullable<Agent['images']> {
+  const dir = path.join(specDir(slug), 'reference', 'slices');
+  return files.filter((f) => existsSync(path.join(dir, f))).map((f) => ({ mediaType: 'image/jpeg' as const, data: readFileSync(path.join(dir, f)).toString('base64') }));
+}
+
+const MAX_LOOK_IMAGES = 20;
 
 function assetsForLook(slug: string, assets: SiteAsset[]): { images: NonNullable<Agent['images']>; note: string } {
   const images: NonNullable<Agent['images']> = [];
@@ -453,7 +1314,7 @@ async function rateFamilies(ctx: Ctx): Promise<Record<string, number>> {
   }));
   const agent: Agent = { name: 'family judge', model: model('JUDGE'), effort: effort('SMALL'), maxTurns: 3, system: prompt('plan-family.md'), tools: [rate] };
   const { site, voice, design, motion } = ctx.brief;
-  const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(design.fromPerson ? { lookInThePersonsWords: design.direction } : {}), imagery: design.imagery, motion: motion.level, pages: ctx.brief.pages.map((p) => p.title) };
+  const who = { name: site.name, what: site.oneLiner, type: site.type, audience: site.audience, mainAction: site.primaryAction, voice, ...(design.avoid ? { looksToAvoid: design.avoid } : {}), ...(design.fromPerson ? { lookInThePersonsWords: design.direction } : {}), imagery: design.imagery, motion: motion.level, pages: ctx.brief.pages.map((p) => p.title) };
   const text = `<organisation>\n${JSON.stringify(who)}\n</organisation>\n\n<families>\n${FAMILIES.map((f) => `- ${f.id}: ${f.name}. ${f.idea} Suits: ${f.suits}`).join('\n')}\n</families>\n\nRate every family.`;
   try {
     await run(agent, text, 'family');
@@ -464,32 +1325,112 @@ async function rateFamilies(ctx: Ctx): Promise<Record<string, number>> {
   return scores;
 }
 
-/** Chooses the family and draws the direction. `old`: the site's last direction, when the person wants another look. */
+/**
+ * Chooses the family and draws the direction. `old`: the site's last direction, when the person wants another look.
+ * First the design library: a design that already exists and rates at the bar is reused (and its tailor makes it this
+ * organisation's own); otherwise an inventor writes a new family, and failing that a fixed one is chosen.
+ */
 async function setDirection(ctx: Ctx, old?: Direction | null) {
+  // what this project was already shown survives a new plan and "another look"
+  const prior = old ?? readFullDirection(ctx.slug);
+  const tried = [...new Set([...(prior?.tried ?? []), ...(old?.library ? [old.library.id] : [])])];
+  const keep = (d: Direction, extra: Partial<Direction> = {}): Direction => ({ ...d, ...(tried.length ? { tried } : {}), ...extra });
+  let missed: number | undefined;
+
+  ctx.reuse = null;
+  if (libraryOn() && !ctx.brief.source) {
+    lookLabel = 'Design library';
+    lookRole = 'JUDGE';
+    lane('look', 'working', 'Looking for a design in the library that fits');
+    const m = await matchDesign(ctx.slug, ctx.brief, ctx.assets, { old, tried });
+    if (abort.signal.aborted) throw new Error('Stopped');
+    if (m.chosen) {
+      const { candidate, score, why } = m.chosen;
+      try {
+        const { family, found } = reuseFamily(candidate, ctx.slug);
+        ctx.family = family;
+        const drawn = drawDirection(ctx.slug, ctx.brief, family, {}, old, found);
+        ctx.direction = keep(drawn, { library: { id: candidate.id, name: candidate.name, score, why, status: candidate.status }, tried: [...tried, candidate.id] });
+        ctx.reuse = { candidate, system: candidate.system ?? null, score, why, ideaBefore: null, oldIdea: (candidate.system?.look.language.trim().split(/(?<=[.!?])\s/)[0]) ?? '' };
+        writeDirection(ctx.slug, ctx.direction);
+        emit({ type: 'note', text: `Reusing the “${candidate.name}” design from the library (${score}/10): ${why}` });
+        return;
+      } catch (e) {
+        // an entry that can't be drawn is no match: the site still gets made
+        log(`design library: ${candidate.id} could not be used: ${(e as Error).message}`);
+        ctx.reuse = null;
+        ctx.family = null;
+      }
+    }
+    missed = m.closest;
+  }
+
+  lookLabel = 'Art director';
+  lookRole = 'PLAN';
   lane('look', 'working', 'Inventing a design family for this organisation');
   const invented = await inventFamily(ctx.slug, ctx.brief, ctx.assets, old);
   if (abort.signal.aborted) throw new Error('Stopped');
   if (invented) {
     ctx.family = invented.family;
-    ctx.direction = drawDirection(ctx.slug, ctx.brief, invented.family, {}, null, invented);
+    ctx.direction = keep(drawDirection(ctx.slug, ctx.brief, invented.family, {}, null, invented), missed === undefined ? {} : { missed });
     writeDirection(ctx.slug, ctx.direction);
-    emit({ type: 'note', text: `Invented a design family: ${invented.family.name}. It differs from the closest earlier site on ${invented.distance} of 9 structural choices` });
+    emit({ type: 'note', text: `Invented a design family: ${invented.family.name}. It differs from the closest earlier site on ${invented.distance} of 9 structural choices${missed !== undefined && missed >= 0 ? `. The closest library design rated ${missed}/10` : ''}` });
     return;
   }
   // the inventor failed: a fixed family, so the site still gets made
   const scores = old?.scores ?? (await rateFamilies(ctx));
-  const family = chooseFamily(scores, history(ctx.slug), old?.family);
+  // film and depth are made of pictures: a family that shows none can't carry them
+  const pictured = ctx.styles.includes('cinematic') || ctx.styles.includes('depth');
+  const family = chooseFamily(scores, history(ctx.slug), old?.family, (f) => !pictured || f.photos !== 'none');
   ctx.family = family;
-  ctx.direction = drawDirection(ctx.slug, ctx.brief, family, scores, old);
+  ctx.direction = keep(drawDirection(ctx.slug, ctx.brief, family, scores, old), missed === undefined ? {} : { missed });
   writeDirection(ctx.slug, ctx.direction);
   emit({ type: 'note', text: `Chose the ${family.name} design family for this organisation, clear of recent sites` });
+}
+
+/** What a cinematic site's content agent is told: its tools, and the looks the studio's last cinematic sites had. */
+function cinemaHint(ctx: Ctx): string {
+  // the one run: the art director set the film's look with the palette; a page writer only uses it
+  if (ctx.worldBy === 'look') return 'This site is cinematic: its film\'s look is set (<world>), and every clip is graded in it as it is prepared. Find and choose the clips this page needs (find_videos shows contact sheets; choose_video), and plan it with the cinematic pieces.';
+  const recent = recentCinemaLooks(ctx.slug, 4);
+  return [
+    'This site is cinematic. First set the film\'s look (set_cinema_look): its grade, its film, its pace, its type. Then find and choose its clips (find_videos shows contact sheets; choose_video), and plan the pages with the cinematic pieces.',
+    recent.length ? `The studio's last cinematic sites were graded: ${recent.map((r) => `${r.grade} (${r.pace}, ${r.type})`).join('; ')}. Make this one look different, unless this business's own nature calls for the same.` : '',
+  ].filter(Boolean).join(' ');
+}
+
+/**
+ * What the content agent is told of the site's styles, in order: a Premium site first hears how they share one site,
+ * then each style's own line (the look and the world first, then clips, pictures and models, then pages).
+ */
+function styleHint(ctx: Ctx): string {
+  const has = (x: Style) => ctx.styles.includes(x);
+  const parts = [
+    isPremiumStyles(ctx.styles) && ctx.worldBy === 'look' ? `This is a Premium site: ${premiumLabel(ctx.styles).replace(/^Premium · /, '')}, one site in one art direction. Its film's look and depth world are set (<world>): choose the clips, photos and models this page needs, giving each style the moments it does best, with calm between.` : '',
+    isPremiumStyles(ctx.styles) && ctx.worldBy !== 'look' ? `This is a Premium site: ${premiumLabel(ctx.styles).replace(/^Premium · /, '')}, one site in one art direction. Decide the whole first: ${[has('cinematic') && footageOn(ctx.slug) ? 'the film\'s look (set_cinema_look)' : '', has('depth') ? 'the depth world (set_depth_world)' : ''].filter(Boolean).join(' and ') || 'what each style is for'}, in the same palette and mood; then the clips, photos and models; then the pages, giving each style the moments it does best, with calm between.` : '',
+    has('cinematic') ? (videoSearchOn() ? cinemaHint(ctx) : footageOn(ctx.slug) ? `${cinemaHint(ctx)} Stock video search isn't set up here: its clips are the person's own (find_videos shows them); make any other moving moment from photographs (parallax-layers).` : 'This site is cinematic, but video search isn\'t set up here: make its moving moments from photographs (parallax-layers).') : '',
+    has('depth') ? depthHint(ctx) : '',
+    has('webgl') ? 'This site is 3D WebGL: its 3D moments are drawn live. Where real products tell the story, find and choose 3D models (find_models, choose_model), look at each (look_at_model) and set its parts, looks and hotspots (set_model_details) before the pages that show it; otherwise a scene is drawn in code (scene-3d).' : '',
+  ];
+  return parts.filter(Boolean).join('\n\n');
+}
+
+/** What a parallax site's content agent is told: its tools, and the worlds the studio's last parallax sites used, to keep clear of. */
+function depthHint(ctx: Ctx): string {
+  if (ctx.worldBy === 'look') return 'This site is 3D Parallax: its depth world is set (<world>). Plan this page with that world\'s pieces. Real photos become depth with prepare_picture (a subject cut out, planes by depth). A real product comes apart with find_models, choose_model and model_parts. A drawn world (depth-landscape) needs no pictures at all.';
+  const recent = recentDepthWorlds(ctx.slug, 4);
+  return [
+    'This site is 3D Parallax. First decide what its depth is made of (set_depth_world), from this business: its world, the camera, the air, how pictures open. Then plan the pages with that world\'s pieces.',
+    'Real photos become depth with prepare_picture (a subject cut out, planes by depth). A real product comes apart with find_models, choose_model and model_parts. A drawn world (depth-landscape) needs no pictures at all.',
+    recent.length ? `The studio's last parallax sites were: ${recent.map((r) => `${r.world}${r.landscape ? ` (${r.landscape})` : ''}, ${r.reveal} reveals, ${r.camera} camera`).join('; ')}. Make this one feel different: another world, or the same world drawn another way, unless this business's own nature calls for it.` : '',
+  ].filter(Boolean).join(' ');
 }
 
 async function contentAgent(ctx: Ctx) {
   let summary = '';
   let said = false;
   const agent: Agent = {
-    name: 'content agent', model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 40, system: prompt('plan-content.md'),
+    name: 'content agent', stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 40, system: `${prompt('plan-content.md')}${ctx.follow ? prompt('plan-content-source.md') : ctx.reference ? prompt('plan-content-new.md') : ''}${blocksOn(ctx.brief) ? prompt('plan-content-blocks.md') : ''}${stylePrompt('plan-content', ctx.brief)}`,
     tools: contentTools(ctx, {
       onDone: (s) => { summary = s; },
       // what the plan says about its own choices: told once, as it is finished; no line at all when the agent said nothing
@@ -500,7 +1441,18 @@ async function contentAgent(ctx: Ctx) {
     onThinking: thinking('content'),
   };
   lane('content', 'working', 'Writing the sitemap');
-  const text = [`<brief>\n${briefText(ctx.brief)}\n</brief>`, `<uploads>\n${assetList(ctx.assets)}\n</uploads>`, ctx.family ? familyForContent(ctx.family) : '', 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
+  const own = ctx.reference ? ctx.assets.filter((a) => !ctx.ingested.has(a.key)) : ctx.assets;
+  const fromSite = ctx.reference ? [
+    ctx.brief.source?.changes.length || ctx.brief.source?.request ? dataBlock('person_request', ctx.brief.source.changes.join('\n') || ctx.brief.source.request) : '',
+    // only the pictures still there: the person may have removed some on the Brief
+    dataBlock(`site_text_${ctx.slug}`, ctx.reference.pages.map((p) => `## Page: ${p.title} (${p.path})\n${p.text.replace(/\[picture asset:([a-z0-9-]+)\]\n?/g, (m, k: string) => (ctx.assets.some((a) => a.key === k && a.kind === 'photo') ? m : ''))}`).join('\n\n').slice(0, 120_000)),
+    `<site_pictures>\n${assetList(ctx.assets.filter((a) => ctx.ingested.has(a.key) && a.kind === 'photo'))}\n</site_pictures>`,
+  ].filter(Boolean).join('\n\n') : '';
+  // a site rebuilt as it is has no family to name the moves
+  const moves = ctx.follow ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '';
+  const clips = styleHint(ctx);
+  const text = [dataBlock('brief', briefText(ctx.brief)), industryNotes(ctx.brief), `<uploads>\n${assetList(own)}\n</uploads>`, clips, fromSite, ctx.family ? familyForContent(ctx.family) : '', moves, ctx.follow ? 'Plan this website: set_shell, then put_page for every page, home first, then done.' : 'Plan this website: look at the photographs you might use, then set_shell, then put_page for every page, home first, then done.'].filter(Boolean).join('\n\n');
+  if (ctx.follow) ctx.picturesToldOnce = true;
   await run(agent, text, 'content');
   for (let round = 1; !ctx.contentDone && round <= FIX_ROUNDS && !costStopped(); round++) {
     await run(agent, 'You stopped before done. Finish the plan: put any missing pages, fix what was refused, and call done.', `content-${round}`);
@@ -529,34 +1481,107 @@ function draftLane(toolName: string, input: string) {
   }
 }
 
+/**
+ * A reused design's pieces and header and footer directions, put where the art director's would be. Each piece is
+ * checked again here, in import order: it is another organisation's code, under this site's own family rules. What
+ * fails is left out and the tailor is told. Done here and not where the design is chosen, because a new plan clears
+ * the pieces folder after that.
+ */
+async function prefill(ctx: Ctx): Promise<string> {
+  const reuse = ctx.reuse!;
+  const sys = reuse.system;
+  const notes: string[] = [];
+  const kept: string[] = [];
+  if (sys) {
+    ctx.check ??= { ...(await loadCheckContext(ctx.assets.map((a) => a.key), checkOptions(ctx.slug, ctx.brief))), design: designRules(ctx.family) };
+    ctx.types ??= new LiveTypes(KIT_DIR);
+    mkdirSync(piecesDir(ctx.slug), { recursive: true });
+    for (const file of importOrder(sys.files)) {
+      const rel = `src/components/${file}`;
+      const r = checkFile(rel, sys.files[file], ctx.check);
+      const errors = r.ok ? ctx.types.check(rel, r.code) : [];
+      if (!r.ok || errors.length) {
+        ctx.types.forget(rel);
+        notes.push(`${file} was left out: ${(r.ok ? errors : r.reasons).slice(0, 2).join('; ')}`);
+        continue;
+      }
+      writeFileSync(path.join(piecesDir(ctx.slug), file), r.code);
+      ctx.pieces.set(file, r.code);
+      kept.push(`--- ${rel}\n${r.code}`);
+    }
+    ctx.plan = { ...ctx.plan, chrome: { header: sys.chrome.header, footer: sys.chrome.footer } };
+  } else {
+    // a design with no header or footer of its own: the tailor writes them
+    ctx.plan = { ...ctx.plan, chrome: { header: '', footer: '' } };
+  }
+  savePlan(ctx);
+  reuse.ideaBefore = ctx.pieces.get(IDEA_FILE) ?? null;
+  const shown = kept.join('\n\n').replaceAll('</existing_pieces>', '‹/existing_pieces>');
+  return [
+    `<existing_pieces>\n${shown || 'none: write your own signature pieces'}\n</existing_pieces>`,
+    notes.length ? dataBlock('left_out', notes.join('\n')) : '',
+    sys ? dataBlock('design_language_template', sys.look.language) : '',
+    sys ? 'The header and footer directions are already set from the design; set_chrome only if this organisation needs them to differ.' : '',
+  ].filter(Boolean).join('\n\n');
+}
+
+/** The art director's part of the film's look and the depth world, when it sets them (`worldBy` look). */
+function worldPrompt(ctx: Ctx): string {
+  if (ctx.worldBy !== 'look') return '';
+  const film = !!ctx.cinema && footageOn(ctx.slug);
+  return [film ? prompt('plan-look-world-cinematic.md') : '', ctx.depth ? prompt('plan-look-world-depth.md') : '', film && ctx.depth ? prompt('plan-look-world-premium.md') : ''].filter(Boolean).join('\n\n');
+}
+
+/** What the studio's last film and depth sites were, for the art director to keep clear of. */
+function worldHint(ctx: Ctx): string {
+  if (ctx.worldBy !== 'look') return '';
+  const lines: string[] = [];
+  if (ctx.cinema && footageOn(ctx.slug)) {
+    const recent = recentCinemaLooks(ctx.slug, 4);
+    if (recent.length) lines.push(`The studio's last cinematic sites were graded: ${recent.map((r) => `${r.grade} (${r.pace}, ${r.type})`).join('; ')}. Make this film look different, unless this business's own nature calls for the same.`);
+  }
+  if (ctx.depth) {
+    const recent = recentDepthWorlds(ctx.slug, 4);
+    if (recent.length) lines.push(`The studio's last parallax sites were: ${recent.map((r) => `${r.world}${r.landscape ? ` (${r.landscape})` : ''}, ${r.reveal} reveals, ${r.camera} camera`).join('; ')}. Make this one feel different: another world, or the same world drawn another way, unless this business's own nature calls for it.`);
+  }
+  return lines.join('\n');
+}
+
 async function lookAgent(ctx: Ctx, extra = '') {
+  const tailoring = !!ctx.reuse;
+  lookLabel = tailoring ? 'Design tailor' : 'Art director';
+  lookRole = 'PLAN';
+  const reused = tailoring ? await prefill(ctx) : '';
   const pics = assetsForLook(ctx.slug, ctx.assets);
   let summary = '';
+  // slices go after the uploads, so the note's "Image N" stays right: the home page in full, then each page's first
+  const sourcePages = ctx.direction?.from === 'site' ? ctx.reference?.pages ?? [] : [];
+  const sliceFiles = [...(sourcePages[0]?.slices ?? []), ...sourcePages.slice(1).flatMap((p) => p.slices.slice(0, 1))].slice(0, Math.max(0, MAX_LOOK_IMAGES - pics.images.length));
   const agent: Agent = {
-    name: 'art director', model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 20,
-    system: `${prompt('plan-look.md')}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${readFileSync(path.join(KIT_DIR, 'KIT.md'), 'utf8')}`,
+    name: tailoring ? 'design tailor' : 'art director', stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 20,
+    system: `${prompt('plan-look.md')}${ctx.follow ? prompt('plan-look-source.md') : ctx.reference ? prompt('plan-look-new.md') : ''}${tailoring ? prompt('plan-look-tailor.md') : ''}${blocksOn(ctx.brief) ? prompt('plan-look-blocks.md') : ''}${stylePrompt('plan-look', ctx.brief)}${worldPrompt(ctx) ? `\n\n${worldPrompt(ctx)}` : ''}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}\n\n# The kit your pieces are written on\n${kitDoc(ctx.brief)}`,
     tools: lookTools(ctx, (s) => { summary = s; }),
-    images: pics.images,
+    images: [...pics.images, ...sliceImages(ctx.slug, sliceFiles)],
     summarize: true,
     onThinking: thinking('look'),
   };
-  lane('look', 'working', 'Choosing colours and type');
-  const accents = [...new Set(recentLooks(ctx.slug).slice(0, 4).map((r) => hueName(r.look.palette.light.accent)))];
+  lane('look', 'working', tailoring ? 'Making the design its own' : 'Choosing colours and type');
+  const accents = ctx.follow ? [] : [...new Set(recentLooks(ctx.slug).slice(0, 4).map((r) => hueName(r.look.palette.light.accent)))];
   const clear = accents.length ? `The studio's last sites used these accent colours: ${accents.join(', ')}. Keep clear of them unless this organisation's own brand says otherwise.` : '';
-  const text = [`<brief>\n${briefText(ctx.brief)}\n</brief>`, pics.note, ctx.direction ? directionText(ctx.direction, ctx.brief) : '', clear, extra, 'Direct the design: set_look (with the language), the signature pieces, set_chrome, then done.'].filter(Boolean).join('\n\n');
+  const text = [dataBlock('brief', briefText(ctx.brief)), pics.note, sliceFiles.length ? `After those, ${sliceFiles.length} screenshots of the existing site, top of the home page first.` : '', ctx.brief.source?.changes.length ? dataBlock('person_request', ctx.brief.source.changes.join('\n')) : '', ctx.reference && !ctx.follow ? dataBlock('old_site', JSON.stringify({ colours: ctx.reference.colours, fonts: ctx.reference.fonts })) : '', ctx.direction ? directionText(ctx.direction, ctx.brief) : '', ctx.follow && !ctx.family ? `The motion moves there are: ${MOTION_EFFECTS.join(', ')}.` : '', clear, worldHint(ctx), reused, extra, tailoring ? `Make this design the organisation's own: set_look (with the language)${worldPrompt(ctx) ? ', the film\'s look or the depth world' : ''}, the idea piece and any others that need it, then done.` : `Direct the design: set_look (with the language)${worldPrompt(ctx) ? ', the film\'s look or the depth world' : ''}, the signature pieces, set_chrome, then done.`].filter(Boolean).join('\n\n');
   await run(agent, text, 'look');
   for (let round = 1; !ctx.lookDone && round <= FIX_ROUNDS && !costStopped(); round++) {
     await run(agent, 'You stopped before done. Fix what the checker sent back, put whatever is missing, then call done.', `look-${round}`);
   }
-  if (!ctx.lookDone) throw new Error('The art director stopped before the look passed');
+  if (!ctx.lookDone) throw new Error(`The ${tailoring ? 'design tailor' : 'art director'} stopped before the look passed`);
   lane('look', 'done', ctx.look?.summary ?? summary);
 }
 
 async function editAgent(ctx: Ctx, request: string, pointed: string) {
   let summary = '';
   const agent: Agent = {
-    name: 'plan editor', model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 30,
-    system: `${prompt('plan-edit.md')}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}`,
+    name: 'plan editor', stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 30,
+    system: `${prompt('plan-edit.md')}${stylePrompt('plan-content', ctx.brief)}\n\n## Fonts\n${supportedFonts(ROOT).join(', ')}`,
     tools: [...contentTools(ctx, { onDone: (s) => { summary = s; } }), ...lookTools(ctx, () => undefined, { withDone: false }).filter((t) => (t as { name: string }).name === 'adjust_look')],
     onDraft: draftLane,
   };
@@ -568,6 +1593,294 @@ async function editAgent(ctx: Ctx, request: string, pointed: string) {
   lane('content', 'done', summary || 'Changed');
 }
 
+/**
+ * A background design's folder: the project's uploads (linked: read, never written) and the direction and look it moves
+ * on from (copied: the `tried` list survives, and "another look" knows what to leave), from the earlier background
+ * design (`--from-prep`, its prep folder) or else the project's own.
+ */
+function prepareSpecRoot(slug: string, fromPrep?: string) {
+  const own = specDir(slug);
+  const real = realSpecDir(slug);
+  mkdirSync(own, { recursive: true });
+  const copy = (from: string, name: string) => { const f = path.join(from, name); if (existsSync(f)) copyFileSync(f, path.join(own, name)); };
+  copy(real, 'assets.json');
+  if (existsSync(path.join(real, 'assets')) && !existsSync(path.join(own, 'assets'))) symlinkSync(path.join(real, 'assets'), path.join(own, 'assets'), 'dir');
+  const prev = fromPrep ? path.join(path.resolve(fromPrep), slug) : real;
+  copy(prev, 'direction.json');
+  copy(prev, 'look.json');
+}
+
+/* ---------- the one run: the design, the shell, a writer per page, each page handed to the Build ---------- */
+
+const MAX_PAGE_WRITERS = 6;
+const WAIT_DESIGN_MS = 8 * 60_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const readJson = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch { return null; } };
+/** At most one page is checked and saved at a time: "once a site" moments and photos are checked against the others. */
+const putLock = limiter(1);
+
+/** Waits for `ready()` (checked every second) until `stop()` or the time runs out. */
+async function waitUntil(ready: () => boolean, stop: () => boolean, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!ready()) {
+    if (stop() || Date.now() > end || abort.signal.aborted) return ready();
+    await sleep(1000);
+  }
+  return true;
+}
+
+/**
+ * The design made in the background, applied to this run: checked again against the sites built since it was made
+ * (`lookProblems`) and its pieces against the kit as it is now (as `prefill` does). False when anything fails: the
+ * caller designs here instead.
+ */
+async function applyDesign(ctx: Ctx, from: string, look: SiteLook): Promise<boolean> {
+  const direction = readJson<Direction>(path.join(from, 'direction.json'));
+  if (!direction) return false;
+  ctx.direction = direction;
+  ctx.family = familyOf(direction);
+  const problems = lookProblems(look, ctx.slug, ctx.brief, ctx.assets, ctx.family);
+  if (problems.length) { log(`the design made before Approve no longer passes: ${problems.slice(0, 3).join('; ')}`); return false; }
+  ctx.check ??= { ...(await loadCheckContext(ctx.assets.map((a) => a.key), checkOptions(ctx.slug, ctx.brief))), design: designRules(ctx.family) };
+  ctx.types ??= new LiveTypes(KIT_DIR);
+  const dir = path.join(from, 'pieces');
+  const files: Record<string, string> = existsSync(dir) ? Object.fromEntries(readdirSync(dir).map((f) => [f, readFileSync(path.join(dir, f), 'utf8')])) : {};
+  rmSync(piecesDir(ctx.slug), { recursive: true, force: true });
+  mkdirSync(piecesDir(ctx.slug), { recursive: true });
+  ctx.pieces.clear();
+  for (const file of importOrder(files)) {
+    const rel = `src/components/${file}`;
+    const r = checkFile(rel, files[file], ctx.check);
+    const errors = r.ok ? ctx.types.check(rel, r.code) : [];
+    if (!r.ok || errors.length) { ctx.types.forget(rel); log(`the design's piece ${file} no longer passes: ${(r.ok ? errors : r.reasons).slice(0, 2).join('; ')}`); return false; }
+    writeFileSync(path.join(piecesDir(ctx.slug), file), r.code);
+    ctx.pieces.set(file, r.code);
+  }
+  if (ctx.pieces.size < 2) return false;
+  const prepPlan = readJson<Partial<SitePlan>>(path.join(from, 'plan.json')) ?? {};
+  const world = sitePlanSchema.pick({ chrome: true, cinema: true, depth: true }).safeParse({ chrome: prepPlan.chrome, cinema: prepPlan.cinema, depth: prepPlan.depth });
+  if (!world.success || !world.data.chrome.header) return false;
+  ctx.plan = { ...ctx.plan, chrome: world.data.chrome, ...(world.data.cinema ? { cinema: world.data.cinema } : {}), ...(world.data.depth ? { depth: world.data.depth } : {}) };
+  writeDirection(ctx.slug, direction);
+  ctx.look = look;
+  writeLook(ctx.slug, look);
+  ctx.lookDone = true;
+  savePlan(ctx);
+  emit({ type: 'site.look', look });
+  lookLabel = direction.library ? 'Design tailor' : 'Art director';
+  lookRole = 'PLAN';
+  lane('look', 'done', `Made before you approved: ${look.summary}`);
+  emit({ type: 'note', text: direction.library ? `The design: “${direction.library.name}” from the library, made this organisation's own before you approved` : `The design: a new design family, ${ctx.family?.name ?? 'drawn for this organisation'}, made before you approved` });
+  return true;
+}
+
+/**
+ * The one run's design: the one made in the background for this Brief (its LOOK job's folder, `--prep`), followed as it
+ * lands when that job is still at work; else, if it ended without a look, the art director here on its direction (or
+ * the whole design when it has none). `onDirection` as soon as the design family is known: page writers start on it.
+ */
+async function throughDesign(ctx: Ctx, prep: string | undefined, onDirection: () => void) {
+  const from = prep ? path.join(prep, 'prep', ctx.slug) : null;
+  if (from && prep) {
+    const ended = () => existsSync(path.join(prep, 'prep.end'));
+    const out = () => readJson<{ key: string; look: unknown }>(path.join(prep, 'look.out.json'));
+    // the Brief it is designing for: from its start (a job that ended before this was written says it in its result)
+    const keyOf = () => { try { return readFileSync(path.join(prep, 'prep.key'), 'utf8').trim(); } catch { return out()?.key ?? null; } };
+    await waitUntil(() => keyOf() !== null, ended, WAIT_DESIGN_MS);
+    if (keyOf() === siteLookKey(ctx.brief)) {
+      // its family once it has chosen it (the direction copied in at its start is the one it moves on from)
+      if (await waitUntil(() => existsSync(path.join(prep, 'direction.ready')) || !!out(), ended, WAIT_DESIGN_MS)) {
+        const d = readJson<Direction>(path.join(from, 'direction.json'));
+        if (d) { ctx.direction = d; ctx.family = familyOf(d); onDirection(); }
+      }
+      await waitUntil(() => !!out(), ended, WAIT_DESIGN_MS);
+      const o = out();
+      const look = o && o.key === siteLookKey(ctx.brief) ? siteLookSchema.safeParse(o.look) : null;
+      if (look?.success && await applyDesign(ctx, from, look.data)) { onDirection(); return; }
+      emit({ type: 'note', text: 'The design made before Approve couldn’t be used: designing it now' });
+    } else emit({ type: 'note', text: 'The design being made was for the Brief as it was before: designing it now' });
+  }
+  // designed here: on the background design's family when it had one (pages may already be written in it)
+  if (!ctx.family) await setDirection(ctx);
+  onDirection();
+  rmSync(piecesDir(ctx.slug), { recursive: true, force: true });
+  ctx.look = null;
+  await lookAgent(ctx);
+}
+
+/** What every page writer is told, the same for all of them (one cached prompt): the whole site, the family, the world. */
+function pageWriterSystem(ctx: Ctx, formPage: Record<string, string>): string {
+  const siteMap = ctx.plan.pages.map((p) => {
+    const b = ctx.brief.pages.find((x) => x.key === p.key);
+    return `- ${p.key}: ${p.path} (${p.title})${b?.purpose ? `: ${b.purpose}` : ''}`;
+  }).join('\n');
+  const forms = ctx.plan.forms.map((f) => `- ${f.key}: ${f.title}, on the page ${formPage[f.key] ?? 'home'}`).join('\n') || 'none';
+  const world = [ctx.plan.cinema ? `<cinema_look>\n${JSON.stringify(ctx.plan.cinema)}\n</cinema_look>` : '', ctx.plan.depth ? `<depth_world>\n${JSON.stringify(ctx.plan.depth)}\n</depth_world>` : ''].filter(Boolean).join('\n');
+  return [
+    `${prompt('plan-content.md')}\n\n${prompt('plan-content-page.md')}${blocksOn(ctx.brief) ? prompt('plan-content-blocks.md') : ''}${stylePrompt('plan-content', ctx.brief)}`,
+    dataBlock('brief', briefText(ctx.brief)),
+    industryNotes(ctx.brief),
+    `<uploads>\n${assetList(ctx.assets)}\n</uploads>`,
+    styleHint(ctx),
+    ctx.family ? familyForContent(ctx.family) : '',
+    `<site_map>\n${siteMap}\n</site_map>`,
+    `<forms>\n${forms}\n</forms>`,
+    world ? `<world>\n${world}\n</world>` : '',
+  ].filter(Boolean).join('\n\n');
+}
+
+/** A page writer's put_page: its own page only (key, address and title fixed), checked and saved under one lock. */
+async function putOwnPage(ctx: Ctx, key: string, raw: unknown) {
+  const parsed = planPageSchema.safeParse(raw);
+  if (!parsed.success) return reply(zodWhy(parsed.error), true);
+  const shell = ctx.plan.pages.find((p) => p.key === key);
+  if (!shell) return reply('That page is gone: stop here.', true);
+  if (parsed.data.key !== key) return reply(`You write the page "${key}" only: put it with that key.`, true);
+  const page: PlanPage = { ...parsed.data, key, path: shell.path, title: shell.title };
+  return putLock(async () => {
+    const used = new Map(ctx.plan.pages.filter((p) => p.key !== key).flatMap((p) => p.sections.flatMap((s) => s.media.filter((m) => m.startsWith('unsplash:')).map((m) => [m, p.title] as const))));
+    const twice = [...new Set(page.sections.flatMap((s) => s.media.filter((m) => used.has(m))))].map((m) => `${m} is already on the ${used.get(m)} page: choose another photograph, or none`);
+    const problems = [
+      ...twice,
+      ...await pageProblems(page, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined, { styles: ctx.styles, clips: ctx.cinema?.clips, models: ctx.gl?.models, pictures: ctx.depth?.pictures }),
+      ...page.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))),
+      ...shaderProblems(page.sections, ctx.brief),
+    ];
+    if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
+    const before = ctx.plan.pages.find((p) => p.key === key)!;
+    // a layout already decided stays, unless this page brings its own
+    const next: PlanPage = { ...page, sections: page.sections.map((s) => { const old = before.sections.find((x) => x.id === s.id); return !s.composition && old ? { ...s, composition: old.composition, tone: old.tone, ...(old.block ? { block: old.block } : {}) } : s; }) };
+    ctx.plan = { ...ctx.plan, pages: ctx.plan.pages.map((p) => (p.key === key ? next : p)) };
+    savePlan(ctx);
+    wordsLane(ctx, key, 'working', `Wrote ${next.sections.length} sections`);
+    compose(ctx, key);
+    return reply({ ok: true });
+  });
+}
+
+/** One page's writer: its words, then done. Returns the agent, so a site-wide check can send the page back to it. */
+async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string, onStart?: () => void): Promise<Agent> {
+  let finished = false;
+  let drafted = -1;
+  const titleOf = (k: string) => ctx.plan.forms.find((f) => f.key === k)?.title ?? k;
+  const tools: AnyTool[] = [
+    ...contentTools(ctx, { onDone: () => undefined, who: key }).filter((t) => !['set_shell', 'put_page', 'remove_page', 'done'].includes(t.name)),
+    def(tool('put_page', 'Puts your page: every section and every word. Its key, address and title are fixed. Put it again to change it.', { page: OBJECT }, async ({ page }) => putOwnPage(ctx, key, page))),
+    def(tool('done', 'Finish: a one-line summary. Refused until your page is in, with the forms it holds.', { summary: z.string() }, async () => {
+      const p = ctx.plan.pages.find((x) => x.key === key);
+      if (!p?.sections.length) return reply('Put your page first (put_page).', true);
+      const missing = forms.filter((f) => !p.sections.some((sec) => sec.copy.form === f));
+      if (missing.length) return reply(`Not finished: ${missing.map(titleOf).join(', ')} belong${missing.length === 1 ? 's' : ''} on this page: put it again with a contact section whose copy.form is the form's key.`, true);
+      finished = true;
+      return reply('ok — finished; stop here.');
+    })),
+  ];
+  const agent: Agent = {
+    name: `page writer ${key}`, stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 24, system, tools,
+    summarize: true, onThinking: thinking(`words-${key}`), onStart,
+    onDraft: (toolName, input) => {
+      if (toolName !== 'put_page') return;
+      const v = partialJson(input) as { page?: { sections?: unknown[] } } | undefined;
+      const count = v?.page?.sections?.length ?? 0;
+      if (v?.page && count !== drafted) { drafted = count; emit({ type: 'site.draft', page: { ...v.page, key } }); }
+    },
+  };
+  const p = ctx.plan.pages.find((x) => x.key === key)!;
+  const b = ctx.brief.pages.find((x) => x.key === key);
+  wordsLane(ctx, key, 'working', 'Writing its words');
+  const text = [
+    `Write the page ${p.title} (${p.path}), key "${key}".`,
+    b?.purpose ? `Its purpose: ${b.purpose}` : '',
+    b?.sections.length ? `Its sections, as the brief intends them: ${b.sections.map((x, i) => `${i + 1}. ${x}`).join(' ')}` : '',
+    forms.length ? `It holds the form${forms.length === 1 ? '' : 's'} ${forms.map((f) => `${f} (${titleOf(f)})`).join(', ')}.` : 'It holds no form.',
+    'Look at the photographs you might use, then put_page with this page, then done.',
+  ].filter(Boolean).join('\n');
+  try {
+    await run(agent, text, `words-${key}`);
+    for (let round = 1; !finished && round <= FIX_ROUNDS && !costStopped(); round++) await run(agent, 'You stopped before done. Put your page (fixing what was refused) and call done.', `words-${key}-${round}`);
+  } catch (e) {
+    if (abort.signal.aborted) throw e;
+    log(`page writer ${key}: ${(e as Error).message}`);
+  }
+  if (!finished) { wordsLane(ctx, key, 'failed', 'Stopped before its page was in'); throw new Error(`The words for ${p.title} weren't finished`); }
+  wordsLane(ctx, key, 'done', `${ctx.plan.pages.find((x) => x.key === key)?.sections.length ?? 0} sections`);
+  return agent;
+}
+
+/** The page writers, at most MAX_PAGE_WRITERS at once: home first, the rest as soon as its prompt is cached. */
+async function pageWriters(ctx: Ctx, keys: string[], formPage: Record<string, string>): Promise<Map<string, Agent>> {
+  const agents = new Map<string, Agent>();
+  if (!keys.length) return agents;
+  const system = pageWriterSystem(ctx, formPage);
+  const formsOf = (k: string) => ctx.plan.forms.filter((f) => (formPage[f.key] ?? '') === k).map((f) => f.key);
+  const one = async (k: string, onStart?: () => void) => { agents.set(k, await pageWriter(ctx, k, formsOf(k), system, onStart)); };
+  const queue = [...keys];
+  const head = queue.shift()!;
+  let opened!: () => void;
+  const cached = new Promise<void>((r) => { opened = r; });
+  const first = one(head, opened);
+  await Promise.race([cached, first.catch(() => undefined), sleep(30_000)]);
+  const worker = async () => { for (let k = queue.shift(); k; k = queue.shift()) await one(k); };
+  const results = await Promise.allSettled([first, ...Array.from({ length: Math.min(MAX_PAGE_WRITERS - 1, queue.length) }, worker)]);
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+  if (failed) throw failed.reason;
+  return agents;
+}
+
+/**
+ * The one run's Plan (`--through`), with the Build following it page by page (build-run --follow): the design, the
+ * shell from the Brief (no model), a writer per page in parallel, a composer per page the moment its words land, and
+ * each page handed to the Build in `pages/<key>.json`. Files in the job folder say what is ready: `shell.ready` and
+ * `design.ready`. Pages written and composed by an earlier run of this same Brief (a retry) are kept.
+ */
+async function oneRun(ctx: Ctx, o: { prep?: string; dir: string }) {
+  ctx.handoff = { dir: o.dir, versions: {}, sent: {} };
+  mkdirSync(path.join(o.dir, 'pages'), { recursive: true });
+  // the Brief's words and wishes: the design Studio keeps in it (prepared) can land mid-run and changes no page
+  const { prepared: _prepared, ...asked } = ctx.brief;
+  const briefHash = createHash('sha1').update(JSON.stringify(asked)).digest('hex').slice(0, 16);
+  const throughFile = path.join(specDir(ctx.slug), 'through.json');
+  const same = readJson<{ briefHash: string }>(throughFile)?.briefHash === briefHash;
+  const before = ctx.plan;
+  const { plan: shell, formPage } = shellFromBrief(ctx.brief);
+  const kept = new Map(same ? before.pages.filter((p) => p.sections.length && ctx.composed[p.key] === wordsOf(p) && shell.pages.some((x) => x.key === p.key && x.path === p.path)).map((p) => [p.key, p] as const) : []);
+  if (!same) ctx.composed = {};
+  writeAtomic(throughFile, JSON.stringify({ briefHash }));
+  ctx.look = null;
+  ctx.plan = { ...shell, pages: shell.pages.map((p) => kept.get(p.key) ?? p) };
+  savePlan(ctx);
+  writeFileSync(path.join(o.dir, 'shell.ready'), new Date().toISOString());
+  if (kept.size) emit({ type: 'note', text: `Kept ${kept.size} page${kept.size === 1 ? '' : 's'} already written for this brief` });
+
+  // page writers start once the design family is known; composers once the look exists
+  let known!: () => void;
+  const directionKnown = new Promise<void>((r) => { known = r; });
+  const design = throughDesign(ctx, o.prep, () => known()).then(() => {
+    writeFileSync(path.join(o.dir, 'design.ready'), new Date().toISOString());
+    // pages written before the look arrived are composed now
+    for (const p of ctx.plan.pages) compose(ctx, p.key);
+  });
+  // a site with film or depth plans its pages in the film's look or the depth world: those come with the look
+  const needsWorld = (!!ctx.cinema && footageOn(ctx.slug)) || !!ctx.depth;
+  await (needsWorld ? design : Promise.race([directionKnown, design]));
+  const writers = pageWriters(ctx, ctx.plan.pages.filter((p) => !kept.has(p.key)).map((p) => p.key), formPage);
+  const [designResult, writersResult] = await Promise.allSettled([design, writers]);
+  if (designResult.status === 'rejected') throw designResult.reason;
+  if (writersResult.status === 'rejected') throw writersResult.reason;
+  await composersFinished(ctx);
+
+  // what only the whole site shows goes back to that page's writer, once
+  const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx))];
+  if (problems.length && !costStopped()) {
+    for (const p of ctx.plan.pages) {
+      const mine = problems.filter((x) => x.startsWith(`${p.title} → `));
+      const agent = writersResult.value.get(p.key);
+      if (mine.length && agent) await run(agent, `The site's checks found, on your page: ${mine.join('; ')}. Put the page again with these fixed, then done.`, `words-${p.key}-site`).catch((e) => log(`page writer ${p.key}: ${(e as Error).message}`));
+    }
+    await composersFinished(ctx);
+  }
+}
+
 /* ---------- main ---------- */
 
 async function main() {
@@ -576,6 +1889,12 @@ async function main() {
   const briefFile = need('brief');
   need('dir');
   const mode = arg('mode') ?? 'build';
+  // a design made in the background works in a folder of its own, with the project's uploads and the design it moves on from
+  const specRoot = arg('spec-root');
+  if (specRoot) {
+    process.env.STUDIO_SITE_SPEC_ROOT = path.resolve(specRoot);
+    prepareSpecRoot(slug, arg('from-prep'));
+  }
   setMaxCost(Number(arg('max-cost') ?? 8));
   const problem = authProblem() ?? modelProblem(['PLAN', 'JUDGE'], ['GENERATE', 'SMALL']);
   if (problem) { emit({ type: 'error', message: problem, phase: 'plan' }); process.exit(1); }
@@ -584,10 +1903,22 @@ async function main() {
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
   const assets = readAssets(slug);
   const existing = readPlan(slug);
+  // a site rebuilt from an existing one, once it has really been read; a brief edited since still rules
+  const reference = brief.source?.exploredAt ? readReference(slug) : null;
+  const follow = !!reference && brief.source?.design !== 'new';
   const ctx: Ctx = {
-    slug, brief, assets, direction: null, family: null, viewed: new Set(), contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
+    slug, brief, assets, direction: null, family: null, reuse: null, viewed: new Set(), contentDone: false, lookDone: false, look: readLook(slug), editing: mode === 'edit', missingToldOnce: false, picturesToldOnce: false,
     composed: readComposed(slug), composing: new Map(), recompose: new Set(), pieces: new Map(), check: null, types: null,
-    plan: existing ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
+    reference, follow, ingested: readIngested(slug),
+    styles: stylesOf(brief),
+    worldBy: mode === 'prelook' || process.argv.includes('--through') ? 'look' : 'content',
+    owners: new Map(),
+    handoff: null,
+    gl: stylesOf(brief).includes('webgl') || stylesOf(brief).includes('depth') ? { models: { chosen: new Set(readModels(slug).map((m) => m.key)), records: () => readModels(slug) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
+    depth: stylesOf(brief).includes('depth') ? { pictures: { prepared: new Set(readPictures(slug).map((p) => p.key)), records: () => readPictures(slug) } } : null,
+    cinema: stylesOf(brief).includes('cinematic') ? { clips: { chosen: new Set(readVideos(slug).map((v) => v.key)), scroll: new Set(readVideos(slug).filter((v) => v.files.scrub).map((v) => v.key)) }, seen: new Map(), preparing: new Map(), failed: new Map() } : null,
+    // a run from the start on a rebuilt site begins clean, so nothing of an earlier read stays
+    plan: (reference && mode === 'build' ? null : existing) ?? sitePlanSchema.parse({ forms: brief.contact.forms.map((f) => siteFormSchema.parse(f)) }),
   };
 
   emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });
@@ -595,16 +1926,57 @@ async function main() {
     emit({ type: 'site.plan', plan: ctx.plan });
     if (ctx.look) emit({ type: 'site.look', look: ctx.look });
   }
-  emit({ type: 'phase', phase: 'design', label: 'Planning the pages and the look' });
+  emit({ type: 'phase', phase: 'design', label: mode === 'prelook' ? 'Designing the look' : 'Planning the pages and the look' });
 
-  if (mode === 'look') {
-    await setDirection(ctx, readFullDirection(slug));
+  if (mode === 'build' && process.argv.includes('--through')) {
+    await oneRun(ctx, { prep: arg('prep'), dir: need('dir') });
+  } else if (mode === 'prelook') {
+    // the design for the Brief as it is, made while the person is still in the interview or on the Brief (a LOOK job):
+    // the same library judge and tailor, or inventor and art director, as a Plan; nothing of the project's is touched
+    const another = process.argv.includes('--another');
+    // whose design this is (a Plan only follows a design made for its own Brief), and, once chosen, that the direction
+    // in the folder is this job's: the one copied in from before is what it moves on from, not what it chose
+    writeAtomic(path.join(need('dir'), 'prep.key'), siteLookKey(brief));
+    const old = another ? readFullDirection(slug) : null;
+    const previous = another ? ctx.look : null;
+    await setDirection(ctx, old);
+    writeAtomic(path.join(need('dir'), 'direction.ready'), new Date().toISOString());
+    rmSync(piecesDir(slug), { recursive: true, force: true });
+    ctx.composed = {};
+    ctx.look = null;
+    await lookAgent(ctx, previous ? `The design the person saw before, which they want to move away from: ${previous.summary} (${previous.type.heading} + ${previous.type.body}, accent ${previous.palette.light.accent}). Make something clearly different.` : '');
+    if (!ctx.look) throw new Error('The design wasn’t finished');
+    const out = {
+      key: siteLookKey(brief),
+      look: ctx.look,
+      family: { name: ctx.family?.name ?? '', idea: ctx.family?.idea ?? ctx.direction?.summary ?? '' },
+      ...(ctx.direction?.library ? { library: { id: ctx.direction.library.id, name: ctx.direction.library.name, score: ctx.direction.library.score } } : {}),
+      world: { ...(ctx.plan.cinema ? { cinema: ctx.plan.cinema } : {}), ...(ctx.plan.depth ? { depth: ctx.plan.depth } : {}) },
+    };
+    writeAtomic(path.join(need('dir'), 'look.out.json'), JSON.stringify(out, null, 2));
+    emit({ type: 'phase', phase: 'done', label: 'Done' });
+    process.exit(0);
+  } else if (mode === 'look') {
+    // "another look" on a site rebuilt as it is: a new composition, in its colours and type
+    const old = readFullDirection(slug);
+    await setDirection(ctx, old?.from === 'site' ? null : old);
+    if (follow && ctx.direction) { ctx.direction = { ...ctx.direction, from: 'site-redrawn' }; writeDirection(slug, ctx.direction); }
     const previous = ctx.look;
     ctx.look = null;
     // a new look is a new design: new pieces, and every page composed again
     rmSync(piecesDir(slug), { recursive: true, force: true });
     ctx.composed = {};
-    await lookAgent(ctx, previous ? `The site's current look, which the person wants to move away from: ${previous.summary} (${previous.type.heading} + ${previous.type.body}, accent ${previous.palette.light.accent}). Make something clearly different.` : '');
+    await lookAgent(ctx, follow && previous
+      ? `This site keeps its colours, its type and its logo: ${JSON.stringify(previous.palette)}, ${previous.type.heading} + ${previous.type.body}. The person wants another take on how it is composed: follow the direction's hero, header and rhythm, and write a new language and pieces.`
+      : previous ? `The site's current look, which the person wants to move away from: ${previous.summary} (${previous.type.heading} + ${previous.type.body}, accent ${previous.palette.light.accent}). Make something clearly different.` : '');
+  } else if (mode === 'recompose') {
+    // the same words, look and pieces, composed again: how an existing site is tried with the kit's ready-made sections
+    ctx.direction = readFullDirection(slug);
+    ctx.family = familyOf(ctx.direction);
+    if (existsSync(piecesDir(slug))) for (const n of readdirSync(piecesDir(slug))) ctx.pieces.set(n, readFileSync(path.join(piecesDir(slug), n), 'utf8'));
+    if (blocksOn(brief) && ctx.look && !ctx.look.voice) await voiceAgent(ctx);
+    ctx.composed = {};
+    for (const p of ctx.plan.pages) compose(ctx, p.key);
   } else if (mode === 'edit') {
     const request = readFileSync(need('prompt'), 'utf8').trim();
     // the pages composed again keep to the site's family, whatever is asked of the words
@@ -614,11 +1986,15 @@ async function main() {
     // only the pages whose words changed are composed again
     for (const p of ctx.plan.pages) compose(ctx, p.key);
   } else {
-    await setDirection(ctx);
+    if (follow && reference) {
+      ctx.direction = directionFromSite(reference.design, brief);
+      writeDirection(slug, ctx.direction);
+    } else await setDirection(ctx);
     // a plan run from the start: nothing of an earlier design stays
     rmSync(piecesDir(slug), { recursive: true, force: true });
     ctx.composed = {};
     ctx.look = null;
+    if (follow) emit({ type: 'note', text: 'Read the brief and what was read from the site' });
     const results = await Promise.allSettled([contentAgent(ctx), lookAgent(ctx)]);
     const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed.length) throw failed[0].reason;
@@ -628,7 +2004,22 @@ async function main() {
   if (costStopped()) throw new Error(`Stopped at the cost limit`);
   emit({ type: 'phase', phase: 'check', label: 'Checking' });
   const look = ctx.look ?? readLook(slug);
-  const errors = [...planProblems(ctx.plan, assets.map((a) => a.key)), ...(look ? contrastIssues(look) : ['There is no look'])];
+  const errors = [...await clipsReady(ctx), ...planProblems(ctx.plan, assets.map((a) => a.key), ...chosenMedia(ctx)), ...(look ? contrastIssues(look) : ['There is no look'])];
+  // clips chosen and then left out of every page aren't carried into the site
+  if (ctx.cinema && !errors.length) {
+    // clips named in a section's media or its items (acts, a split, a gallery)
+    const named = ctx.plan.pages.flatMap((p) => p.sections.flatMap((s) => [...s.media, ...(Array.isArray(s.copy.items) ? s.copy.items.flatMap((it) => (typeof it === 'object' && typeof it.media === 'string' ? [it.media] : [])) : [])]));
+    const used = new Set(named.filter((m) => m.startsWith('video:')).map((m) => m.slice(6)));
+    for (const v of readVideos(slug)) if (!used.has(v.key)) dropVideo(slug, v.key);
+  }
+  if (ctx.gl && !errors.length) {
+    const used = new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap(modelRefs)).map((m) => m.replace(/^model:/, '')));
+    for (const m of readModels(slug)) if (!used.has(m.key)) dropModel(slug, m.key);
+  }
+  if (ctx.depth && !errors.length) {
+    const used = new Set(ctx.plan.pages.flatMap((p) => p.sections.flatMap(sceneRefs)).map((m) => m.slice(6)));
+    for (const p of readPictures(slug)) if (!used.has(p.key)) dropPicture(slug, p.key);
+  }
   const warnings = ctx.plan.pages.reduce((n, p) => n + p.sections.filter((s) => s.samples.length).length, 0);
   emit({ type: 'spec.check', ok: !errors.length, errors: errors.length, warnings, round: 1 });
   if (errors.length) {
@@ -639,7 +2030,63 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((e) => {
+/**
+ * The style rules on made-up pages: a standard site, each style alone as before, and Premium combinations.
+ *   bun studio/builder/src/site/plan-run.ts --self-test
+ */
+async function selfTest() {
+  const sec = (id: string, motion: string[] = [], media: string[] = [], copy: Record<string, unknown> = {}, kind = 'custom') => ({ id, kind, heading: 'A heading', motion, media, copy: { ...(media.length ? { alts: media.map(() => 'What it shows') } : {}), ...copy } });
+  const page = (sections: unknown[], path = '/') => planPageSchema.parse({ key: path === '/' ? 'home' : 'about', path, title: 'T', sections });
+  const plan = sitePlanSchema.parse({});
+  const items = (n: number, extra: (i: number) => Record<string, unknown> = () => ({})) => Array.from({ length: n }, (_, i) => ({ title: `Item ${i + 1}`, text: 'Words', ...extra(i) }));
+  const camera = { key: 'camera', looks: [], hotspots: [], materials: [], meshes: 5, cut: [{}, {}, {}, {}], turn: { frames: 48, size: 960 } } as unknown as SiteModel;
+  const clips: Clips = { chosen: new Set(['reel', 'sea', 'fire']), scroll: new Set() };
+  const models: Models = { chosen: new Set(['camera']), records: () => [camera] };
+  const pictures: Pictures = { prepared: new Set(), records: () => [] };
+  const st = (styles: Style[]): PageStyle => ({ styles, clips: styles.includes('cinematic') ? clips : undefined, models: styles.includes('webgl') || styles.includes('depth') ? models : undefined, pictures: styles.includes('depth') ? pictures : undefined });
+  const calm = (id: string) => sec(id, [], [], { body: 'Calm words.' }, 'story');
+  const reel = sec('opening', ['video-reel'], ['video:reel']);
+  const band = (id: string) => sec(id, ['video-band'], ['video:sea']);
+  const breakdown = sec('made', ['parts-breakdown'], ['model:camera'], { items: items(3, (i) => ({ part: String(i + 1) })) });
+  const viewer = sec('hold', ['product-viewer'], ['model:camera']);
+  const land = (id: string) => sec(id, ['depth-landscape']);
+  const all3: Style[] = ['cinematic', 'depth', 'webgl'];
+  const cases: [string, ReturnType<typeof page>, Style[], string | null][] = [
+    // a standard site and each style alone, as before
+    ['a plain page on a standard site', page([sec('hero', [], [], {}, 'hero'), calm('story')]), [], null],
+    ['a clip on a standard site', page([band('film')]), [], "isn't cinematic"],
+    ['a depth piece on a cinematic site', page([reel, calm('a'), land('world')]), ['cinematic'], "doesn't have"],
+    ['four clips on a cinematic site, as before', page([reel, calm('a'), band('b'), calm('c'), band('d'), calm('e'), sec('f', ['video'], ['video:fire'])]), ['cinematic'], 'three at most'],
+    ['live 3D on a depth site', page([land('world'), calm('a'), viewer]), ['depth'], "doesn't have"],
+    ['a breakdown on a depth site', page([land('world'), calm('a'), breakdown]), ['depth'], null],
+    ['a breakdown on a WebGL site', page([viewer, calm('a'), breakdown]), ['webgl'], "doesn't have"],
+    ['a viewer on a WebGL site', page([calm('a'), viewer]), ['webgl'], null],
+    // Premium
+    ['the full premium home page', page([reel, calm('a'), breakdown, calm('b'), viewer, calm('c'), band('close')]), all3, null],
+    ['five heavy moments', page([reel, calm('a'), breakdown, calm('b'), viewer, calm('c'), land('w'), calm('d'), band('close')]), all3, 'four at most'],
+    ['two heavy moments in a row', page([reel, breakdown, calm('a')]), all3, 'calm section between'],
+    ['two styles in one section', page([calm('a'), sec('mixed', ['video-band', 'product-viewer'], ['video:sea', 'model:camera'])]), all3, 'one style a section'],
+    ['all three styles on an inner page', page([calm('a'), band('b'), calm('c'), breakdown, calm('d'), viewer], '/about'), all3, 'at most two styles'],
+    ['two styles on an inner page', page([calm('a'), band('b'), calm('c'), viewer], '/about'), all3, null],
+    ['a model live and taken apart on depth + webgl', page([land('w'), calm('a'), breakdown, calm('b'), viewer]), ['depth', 'webgl'], null],
+    ['a model with no move on depth + webgl', page([calm('a'), sec('m', [], ['model:camera'])]), ['depth', 'webgl'], 'parts-breakdown or scroll-turn'],
+    ['a clip on depth + webgl', page([calm('a'), band('b')]), ['depth', 'webgl'], "isn't cinematic"],
+    ['live 3D on cinematic + depth', page([reel, calm('a'), viewer]), ['cinematic', 'depth'], "doesn't have"],
+    ['a film and a world on cinematic + depth', page([reel, calm('a'), land('w'), calm('b'), band('close')]), ['cinematic', 'depth'], null],
+    ['a model not chosen on a premium site', page([calm('a'), sec('m', ['product-viewer'], ['model:kettle'])]), all3, "hasn't been chosen"],
+  ];
+  let failed = 0;
+  for (const [name, p, styles, needle] of cases) {
+    const out = await pageProblems(p, plan, [], null, new Set(), false, undefined, st(styles));
+    const pass = needle === null ? out.length === 0 : out.some((x) => x.includes(needle));
+    if (!pass) { failed++; console.log(`FAIL ${name}: ${out.join(' | ') || 'no problems'}`); }
+  }
+  console.log(failed ? `${failed} of ${cases.length} failed` : `all ${cases.length} passed`);
+  process.exit(failed ? 1 : 0);
+}
+
+if (process.argv.includes('--self-test')) await selfTest();
+else main().catch((e) => {
   const message = (e as Error).message ?? String(e);
   log(message);
   emit({ type: 'error', message: message.slice(0, 400), phase: 'design' });

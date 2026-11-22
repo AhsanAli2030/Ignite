@@ -1,0 +1,34 @@
+{"kind": "stateMachine", "name": "orderFlow", "label": "Order fulfilment", "subject": "Order", "initial": "PAID", "states": ["PAID", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED"], "final": ["DELIVERED", "CANCELLED"], "transitions": [
+  {"action": "pack", "label": "Mark packed", "from": ["PAID"], "to": "PACKED", "roles": "OWNER", "ui": {"successToast": "Order packed."}},
+  {"action": "ship", "label": "Mark shipped", "from": ["PACKED"], "to": "SHIPPED", "roles": "OWNER", "pre": {"requireFields": ["carrier", "trackingNumber"]}, "effects": [
+    {"set": {"shippedAt": "$now"}},
+    {"notify": {
+      "to": "$row.customer.user",
+      "title": "Order {number} has shipped",
+      "body": "Carrier {carrier}, tracking {trackingNumber}",
+      "link": "orderDetail"
+    }}
+  ]},
+  {"action": "deliver", "label": "Mark delivered", "from": ["SHIPPED"], "to": "DELIVERED", "roles": "OWNER", "effects": [{"set": {"deliveredAt": "$now"}}]},
+  {
+    "action": "cancel",
+    "label": "Cancel and refund",
+    "from": ["PAID"],
+    "to": "CANCELLED",
+    "roles": "CUSTOMER|OWNER",
+    "pre": {"requireNote": "Why is the order being cancelled?"},
+    "effects": [
+      {"set": {"cancelledAt": "$now", "cancelReason": "$note"}},
+      {"each": "$row.items", "as": "line", "do": [
+        {"adjust": "Variant", "id": "$line.variant", "field": "stock", "by": "$line.quantity"}
+      ]},
+      {"notify": {
+        "to": {"roles": ["OWNER"]},
+        "title": "Order {number} cancelled and refunded",
+        "body": "{$note}",
+        "link": "orderDetail"
+      }}
+    ],
+    "ui": {"confirm": "Cancel this order and refund the card in full?", "danger": true}
+  }
+]}

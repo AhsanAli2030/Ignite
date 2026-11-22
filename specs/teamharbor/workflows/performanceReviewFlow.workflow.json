@@ -1,0 +1,35 @@
+{"kind": "stateMachine", "name": "performanceReviewFlow", "subject": "PerformanceReview", "initial": "DRAFT", "states": ["DRAFT", "SUBMITTED", "COMPLETED"], "final": ["COMPLETED"], "transitions": [
+  {
+    "action": "submit",
+    "label": "Submit rating",
+    "from": ["DRAFT"],
+    "to": "SUBMITTED",
+    "roles": "LINE_MANAGER",
+    "pre": {"requireFields": ["rating"], "where": [
+      {"test": {"$row.reviewer.user": "$actor.id"}, "message": "Only the reviewing manager can submit"},
+      {"test": {"$row.reviewer": "$row.employee.manager"}, "message": "The reviewer must be the employee's manager"}
+    ]},
+    "implements": ["R2", "R16"]
+  },
+  {"action": "complete", "label": "Complete review", "from": ["SUBMITTED"], "to": "COMPLETED", "roles": "HR", "implements": ["R15"]},
+  {
+    "action": "sendBack",
+    "label": "Send back to manager",
+    "from": ["SUBMITTED"],
+    "to": "DRAFT",
+    "roles": "HR",
+    "pre": {"requireNote": "What should the manager fix?"},
+    "effects": [
+      {"if": {"$row.reviewer.user": {"isNull": false}}, "then": [
+        {"notify": {
+          "to": "$row.reviewer.user",
+          "title": "Review of {$row.employee.fullName} sent back",
+          "body": "{$note}",
+          "link": "performanceReviews",
+          "kind": "reviews"
+        }}
+      ]}
+    ],
+    "implements": ["R14", "R34"]
+  }
+]}

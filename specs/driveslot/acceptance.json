@@ -1,0 +1,2962 @@
+{
+  "actors": {
+    "admin": {
+      "role": "ADMIN"
+    }
+  },
+  "cases": [
+    {
+      "id": "C3",
+      "title": "Maya tries to book for 1 hour",
+      "rules": [
+        "R3"
+      ],
+      "actors": {
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+1d@09:00",
+            "hours": 1
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "m",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C4",
+      "title": "Maya tries to book for 13 hours",
+      "rules": [
+        "R3"
+      ],
+      "actors": {
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+1d@09:00",
+            "hours": 13
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "m",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C5",
+      "title": "Maya tries to book for 2.5 hours",
+      "rules": [
+        "R3"
+      ],
+      "actors": {
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+1d@09:00",
+            "hours": 2.5
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "m",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C6",
+      "title": "Drop-off but no pickup chosen",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "",
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+1d@09:00",
+            "hours": 2
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "m",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C7",
+      "title": "Pickup but no drop-off chosen",
+      "rules": [
+        "R1"
+      ],
+      "actors": {
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "",
+            "startsAt": "now+1d@09:00",
+            "hours": 2
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "m",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C8",
+      "title": "Start 1h55m from now is refused",
+      "rules": [
+        "R2"
+      ],
+      "actors": {
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+115m",
+            "hours": 2
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "m",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C15",
+      "title": "Client-sent price and driver are ignored on a new booking",
+      "rules": [
+        "R6",
+        "R8"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:slug=lark",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+15d@09:00",
+            "hours": 3,
+            "price": 100,
+            "driver": "ref:Driver:name=Daniel Mensah"
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.price",
+              "equals": 15000
+            },
+            {
+              "path": "$row.driverId",
+              "isNull": true
+            },
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "Executive for 5 passengers is refused",
+      "rules": [
+        "R5"
+      ],
+      "actors": {
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Lark",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+1d@09:00",
+            "hours": 2,
+            "passengers": 5
+          },
+          "expect": "refused"
+        },
+        {
+          "list": "Booking",
+          "query": {},
+          "as": "m",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "title": "Executive for 4 passengers is saved",
+      "rules": [
+        "R5"
+      ],
+      "actors": {
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Lark",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+1d@09:00",
+            "hours": 2,
+            "passengers": 4
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.passengers",
+              "equals": 4
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C16",
+      "title": "Admin assigns a matching free driver",
+      "rules": [
+        "R9",
+        "R10",
+        "R11",
+        "R24"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        },
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+16d@10:00",
+            "hours": 3
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            },
+            {
+              "path": "$row.driverId",
+              "equals": "$dr.id"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C17",
+      "title": "A customer cannot assign a driver",
+      "rules": [
+        "R9"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        },
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+17d@10:00",
+            "hours": 3
+          },
+          "save": "b"
+        },
+        {
+          "as": "c",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          },
+          "expect": 403
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C18",
+      "title": "A driver cannot assign himself",
+      "rules": [
+        "R9"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        },
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+18d@10:00",
+            "hours": 3
+          },
+          "save": "b"
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          },
+          "expect": 403
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C19",
+      "title": "A driver of another class cannot be assigned",
+      "rules": [
+        "R10"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        },
+        "admin": {
+          "role": "ADMIN"
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:slug=lark",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+19d@10:00",
+            "hours": 3
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "ref:Driver:name=Bilal García"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C21",
+      "title": "Overlapping booking for the same driver is refused",
+      "rules": [
+        "R12"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        },
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+21d@10:00",
+            "hours": 3
+          },
+          "save": "b1"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b1",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+21d@12:00",
+            "hours": 2
+          },
+          "save": "b2"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b2",
+          "with": {
+            "driver": "$dr.id"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b2",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C25",
+      "title": "Assigning a driver to a booking that overlaps another of their bookings is refused",
+      "rules": [
+        "R12"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "maya": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@10:00",
+            "hours": 3
+          },
+          "save": "a"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Riverside",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@11:00",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$a",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "ref:Driver:name=Bilal García"
+          }
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$a",
+          "with": {
+            "driver": "ref:Driver:name=Bilal García"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$a",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            },
+            {
+              "path": "$row.driverId",
+              "equals": "$dr.id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C1",
+      "title": "Maya books Standard for 2 hours",
+      "rules": [
+        "R1",
+        "R2",
+        "R3",
+        "R6",
+        "R7",
+        "R8"
+      ],
+      "actors": {
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+125m",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            },
+            {
+              "path": "$row.price",
+              "equals": 7000
+            },
+            {
+              "path": "$row.hours",
+              "equals": 2
+            },
+            {
+              "path": "$row.driverId",
+              "isNull": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C22",
+      "title": "Back-to-back bookings for the same driver are allowed",
+      "rules": [
+        "R12"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        },
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+22d@10:00",
+            "hours": 3
+          },
+          "save": "b1"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b1",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+22d@13:00",
+            "hours": 2
+          },
+          "save": "b2"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b2",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b2",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            },
+            {
+              "path": "$row.driverId",
+              "equals": "$dr.id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C26",
+      "title": "Taking the driver off an assigned booking puts it back to needing a driver",
+      "rules": [
+        "R9"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "maya": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@10:00",
+            "hours": 2
+          },
+          "save": "a"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$a",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.unassign",
+          "on": "$a"
+        },
+        {
+          "read": "Booking",
+          "on": "$a",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            },
+            {
+              "path": "$row.driverId",
+              "isNull": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "title": "Maya books Executive for 12 hours",
+      "rules": [
+        "R3",
+        "R6",
+        "R7"
+      ],
+      "actors": {
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Lark",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+1d@09:00",
+            "hours": 12
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.price",
+              "equals": 55500
+            },
+            {
+              "path": "$row.hours",
+              "equals": 12
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C23",
+      "title": "A cancelled booking no longer blocks the driver",
+      "rules": [
+        "R12"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        },
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+23d@10:00",
+            "hours": 3
+          },
+          "save": "b1"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b1",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.cancel",
+          "on": "$b1"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+23d@11:00",
+            "hours": 3
+          },
+          "save": "b2"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b2",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$b2",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            },
+            {
+              "path": "$row.driverId",
+              "equals": "$dr.id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C27",
+      "title": "A driver can't be assigned a booking overlapping their time off",
+      "rules": [
+        "R13"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "maya": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "d",
+          "do": "addTimeOff",
+          "with": {
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@12:00"
+          }
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@11:00",
+            "hours": 2
+          },
+          "save": "a"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$a",
+          "with": {
+            "driver": "$dr.id"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$a",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            },
+            {
+              "path": "$row.driverId",
+              "isNull": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C28",
+      "title": "A booking starting exactly when time off ends can be assigned",
+      "rules": [
+        "R13"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "maya": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "d",
+          "do": "addTimeOff",
+          "with": {
+            "startsAt": "now+{n}d@09:00",
+            "endsAt": "now+{n}d@12:00"
+          }
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@12:00",
+            "hours": 2
+          },
+          "save": "a"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$a",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "read": "Booking",
+          "on": "$a",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            },
+            {
+              "path": "$row.driverId",
+              "equals": "$dr.id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C14",
+      "title": "Booking 3 hours from 23:00 ends after midnight",
+      "rules": [
+        "R7"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:slug=lark",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+1d@23:00",
+            "hours": 3
+          },
+          "save": "b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "c",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.hours",
+              "equals": 3
+            },
+            {
+              "path": "$row.endsAt",
+              "isNull": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C29",
+      "title": "A customer sees only their own bookings",
+      "rules": [
+        "R14"
+      ],
+      "actors": {
+        "maya": {
+          "register": "customerSignup"
+        },
+        "sam": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@09:00",
+            "hours": 2
+          },
+          "save": "m1"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@14:00",
+            "hours": 2
+          },
+          "save": "m2"
+        },
+        {
+          "as": "sam",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@09:00",
+            "hours": 2
+          },
+          "save": "s1"
+        },
+        {
+          "list": "Booking",
+          "query": {
+            "limit": 50
+          },
+          "as": "maya",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "equals": 2
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$s1",
+          "as": "maya",
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C30",
+      "title": "A driver sees only their assigned bookings",
+      "rules": [
+        "R15"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "maya": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@09:00",
+            "hours": 2
+          },
+          "save": "d1"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@13:00",
+            "hours": 2
+          },
+          "save": "d2"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Riverside",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@10:00",
+            "hours": 2
+          },
+          "save": "a1"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@16:00",
+            "hours": 2
+          },
+          "save": "open"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$d1",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$d2",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$a1",
+          "with": {
+            "driver": "ref:Driver:name=Bilal García"
+          }
+        },
+        {
+          "list": "Booking",
+          "query": {
+            "limit": 100
+          },
+          "as": "d",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "gte": 2
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$a1",
+          "as": "d",
+          "expect": 403
+        },
+        {
+          "read": "Booking",
+          "on": "$open",
+          "as": "d",
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C31",
+      "title": "An admin sees all bookings",
+      "rules": [
+        "R16"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "maya": {
+          "register": "customerSignup"
+        },
+        "sam": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@09:00",
+            "hours": 2
+          },
+          "save": "b1"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Riverside",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@12:00",
+            "hours": 2
+          },
+          "save": "b2"
+        },
+        {
+          "as": "sam",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@15:00",
+            "hours": 2
+          },
+          "save": "b3"
+        },
+        {
+          "as": "sam",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@18:00",
+            "hours": 2
+          },
+          "save": "b4"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b1",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b2",
+          "with": {
+            "driver": "ref:Driver:name=Bilal García"
+          }
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b3",
+          "with": {
+            "driver": "ref:Driver:name=Ruth Rossi"
+          }
+        },
+        {
+          "list": "Booking",
+          "query": {
+            "limit": 100
+          },
+          "as": "admin",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "gte": 4
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$b1",
+          "as": "admin",
+          "save": "r1",
+          "check": [
+            {
+              "path": "$r1.state",
+              "equals": "ASSIGNED"
+            }
+          ]
+        },
+        {
+          "read": "Booking",
+          "on": "$b4",
+          "as": "admin",
+          "save": "r4",
+          "check": [
+            {
+              "path": "$r4.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C32",
+      "title": "A customer cancels a booking needing a driver, more than 24h away",
+      "rules": [
+        "R17"
+      ],
+      "actors": {
+        "maya": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@10:00",
+            "hours": 2
+          },
+          "save": "a"
+        },
+        {
+          "as": "maya",
+          "do": "bookingFlow.cancel",
+          "on": "$a"
+        },
+        {
+          "read": "Booking",
+          "on": "$a",
+          "as": "maya",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C33",
+      "title": "Cancelling an assigned booking just over 24h before start costs nothing",
+      "rules": [
+        "R17",
+        "R18",
+        "R19"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "maya": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Lark",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+1445m",
+            "hours": 3
+          },
+          "save": "a"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$a",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "maya",
+          "do": "bookingFlow.cancel",
+          "on": "$a"
+        },
+        {
+          "read": "Booking",
+          "on": "$a",
+          "as": "maya",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.price",
+              "equals": 15000
+            },
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.cancelFee",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C34",
+      "title": "Cancelling just under 24h before start costs half the price",
+      "rules": [
+        "R19"
+      ],
+      "actors": {
+        "maya": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Lark",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+1435m",
+            "hours": 3
+          },
+          "save": "a"
+        },
+        {
+          "as": "maya",
+          "do": "bookingFlow.cancel",
+          "on": "$a"
+        },
+        {
+          "read": "Booking",
+          "on": "$a",
+          "as": "maya",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.price",
+              "equals": 15000
+            },
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.cancelFee",
+              "equals": 7500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C35",
+      "title": "Cancelling 3 hours before start costs half the price, rounded down",
+      "rules": [
+        "R19"
+      ],
+      "actors": {
+        "maya": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Lark",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+190m",
+            "hours": 3
+          },
+          "save": "a"
+        },
+        {
+          "as": "maya",
+          "do": "bookingFlow.cancel",
+          "on": "$a"
+        },
+        {
+          "read": "Booking",
+          "on": "$a",
+          "as": "maya",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.cancelFee",
+              "equals": 7500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C36",
+      "title": "An admin cancelling a customer's booking 5h before start charges half",
+      "rules": [
+        "R18",
+        "R19"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "maya": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "as": "maya",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+5h",
+            "hours": 2
+          },
+          "save": "a"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.cancel",
+          "on": "$a"
+        },
+        {
+          "read": "Booking",
+          "on": "$a",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.price",
+              "equals": 7000
+            },
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.cancelFee",
+              "equals": 3500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C50",
+      "title": "Daniel tries to add time off that ends before it starts",
+      "rules": [
+        "R27"
+      ],
+      "actors": {
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "d",
+          "do": "addTimeOff",
+          "with": {
+            "startsAt": "now+{n}d@17:00",
+            "endsAt": "now+{n}d@09:00",
+            "reason": "Backwards time off"
+          },
+          "expect": "refused"
+        }
+      ]
+    },
+    {
+      "id": "C51",
+      "title": "Time off overlapping an assigned booking is saved and the booking stays assigned",
+      "rules": [
+        "R28"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "c": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@10:00",
+            "hours": 3
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "d",
+          "do": "addTimeOff",
+          "with": {
+            "startsAt": "now+{n}d@12:00",
+            "endsAt": "now+{n}d@15:00",
+            "reason": "Overlapping time off"
+          },
+          "save": "t"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            },
+            {
+              "path": "$row.driverId",
+              "equals": "$dr.id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C59",
+      "title": "A visitor who is not signed in cannot make a booking",
+      "rules": [
+        "R34"
+      ],
+      "actors": {},
+      "steps": [
+        {
+          "as": "anonymous",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "ref:VehicleClass:name=Cedar",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@10:00",
+            "hours": 2
+          },
+          "expect": 403
+        }
+      ]
+    },
+    {
+      "id": "C38",
+      "title": "Sam has a booking needing a driver and Maya tries to cancel it",
+      "rules": [
+        "R18"
+      ],
+      "actors": {
+        "s": {
+          "register": "customerSignup"
+        },
+        "m": {
+          "register": "customerSignup"
+        },
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "s",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51500000,
+            "pickupLng": -100000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51510000,
+            "dropoffLng": -90000,
+            "startsAt": "now+38d@09:00",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "expect": 403
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "s",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "REQUESTED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C39",
+      "title": "Daniel is assigned a booking and tries to cancel it",
+      "rules": [
+        "R18"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51500000,
+            "pickupLng": -100000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51510000,
+            "dropoffLng": -90000,
+            "startsAt": "now+39d@09:00",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "expect": 403
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C61",
+      "title": "Maya's booking is Completed and Priya tries to cancel it",
+      "rules": [
+        "R35"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        },
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@09:00",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.start",
+          "on": "$b"
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.complete",
+          "on": "$b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "COMPLETED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C43",
+      "title": "Daniel tries to complete an assigned booking he has not started",
+      "rules": [
+        "R22"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "before"
+        },
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$before.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51500000,
+            "pickupLng": -100000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51510000,
+            "dropoffLng": -90000,
+            "startsAt": "now+43d@09:00",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$before.id"
+          }
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.complete",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            }
+          ]
+        },
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.tripsDone",
+              "equals": "$before.tripsDone"
+            },
+            {
+              "path": "$after.earned",
+              "equals": "$before.earned"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C62",
+      "title": "Maya's booking is Cancelled and Priya tries to assign Daniel",
+      "rules": [
+        "R35"
+      ],
+      "actors": {
+        "c": {
+          "register": "customerSignup"
+        },
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+{n}d@09:00",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "c",
+          "do": "bookingFlow.cancel",
+          "on": "$b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          },
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "CANCELLED"
+            },
+            {
+              "path": "$row.driverId",
+              "isNull": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C48",
+      "title": "Daniel adds time off with the reason Dentist",
+      "rules": [
+        "R26",
+        "R27"
+      ],
+      "actors": {
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "as": "d",
+          "do": "addTimeOff",
+          "with": {
+            "startsAt": "now+48d@09:00",
+            "endsAt": "now+48d@17:00",
+            "reason": "Dentist"
+          },
+          "save": "t"
+        },
+        {
+          "read": "TimeOff",
+          "on": "$t",
+          "as": "d",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.reason",
+              "equals": "Dentist"
+            }
+          ]
+        },
+        {
+          "list": "TimeOff",
+          "query": {
+            "limit": 50
+          },
+          "as": "d",
+          "save": "rows",
+          "check": [
+            {
+              "path": "$rows.total",
+              "gte": 1
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C37",
+      "title": "Maya's booking is On the trip and she tries to cancel it",
+      "rules": [
+        "R17"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51500000,
+            "pickupLng": -100000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51510000,
+            "dropoffLng": -90000,
+            "startsAt": "now+37h",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "clock": "+2195m"
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.start",
+          "on": "$b"
+        },
+        {
+          "as": "m",
+          "do": "bookingFlow.cancel",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ON_TRIP"
+            },
+            {
+              "path": "$row.cancelFee",
+              "equals": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C40",
+      "title": "Daniel is assigned a booking starting 25 minutes from now and starts the trip",
+      "rules": [
+        "R20",
+        "R21"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51500000,
+            "pickupLng": -100000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51510000,
+            "dropoffLng": -90000,
+            "startsAt": "now+40h",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "clock": "+2375m"
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.start",
+          "on": "$b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ON_TRIP"
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C41",
+      "title": "Daniel is assigned a booking starting 35 minutes from now and tries to start the trip",
+      "rules": [
+        "R20"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51500000,
+            "pickupLng": -100000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51510000,
+            "dropoffLng": -90000,
+            "startsAt": "now+41h",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "clock": "+2425m"
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.start",
+          "on": "$b",
+          "expect": "refused"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ASSIGNED"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C44",
+      "title": "Daniel completes his booking that is On the trip",
+      "rules": [
+        "R21",
+        "R22",
+        "R23"
+      ],
+      "actors": {
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        },
+        "m": {
+          "register": "customerSignup"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "before"
+        },
+        {
+          "as": "m",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$before.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51500000,
+            "pickupLng": -100000,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51510000,
+            "dropoffLng": -90000,
+            "startsAt": "now+44h",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$before.id"
+          }
+        },
+        {
+          "clock": "+2615m"
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.start",
+          "on": "$b"
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.complete",
+          "on": "$b"
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "m",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "COMPLETED"
+            },
+            {
+              "path": "$row.driverShare",
+              "gt": 0
+            }
+          ]
+        },
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "after",
+          "check": [
+            {
+              "path": "$after.tripsDone",
+              "gt": 0
+            },
+            {
+              "path": "$after.earned",
+              "gt": 0
+            }
+          ]
+        }
+      ],
+      "browser": true
+    },
+    {
+      "id": "C45",
+      "title": "Daniel's booking is On the trip and Aisha tries to complete it",
+      "rules": [
+        "R21"
+      ],
+      "actors": {
+        "c": {
+          "register": true
+        },
+        "admin": {
+          "role": "ADMIN"
+        },
+        "d": {
+          "role": "DRIVER"
+        }
+      },
+      "steps": [
+        {
+          "get": "me/driver",
+          "as": "d",
+          "save": "dr"
+        },
+        {
+          "as": "c",
+          "do": "createBooking",
+          "with": {
+            "vehicleClass": "$dr.vehicleClassId",
+            "pickup": "1 Test Street",
+            "pickupLat": 51530869,
+            "pickupLng": -196419,
+            "dropoff": "9 Test Road",
+            "dropoffLat": 51506117,
+            "dropoffLng": -167705,
+            "startsAt": "now+45d@09:00",
+            "hours": 2
+          },
+          "save": "b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.assign",
+          "on": "$b",
+          "with": {
+            "driver": "$dr.id"
+          }
+        },
+        {
+          "as": "d",
+          "do": "bookingFlow.start",
+          "on": "$b"
+        },
+        {
+          "as": "admin",
+          "do": "bookingFlow.complete",
+          "on": "$b",
+          "expect": 403
+        },
+        {
+          "read": "Booking",
+          "on": "$b",
+          "as": "admin",
+          "save": "row",
+          "check": [
+            {
+              "path": "$row.state",
+              "equals": "ON_TRIP"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

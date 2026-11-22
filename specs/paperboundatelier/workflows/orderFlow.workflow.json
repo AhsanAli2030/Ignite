@@ -1,0 +1,100 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PAID",
+  "states": ["PAID", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"],
+  "final": ["DELIVERED", "CANCELLED", "REFUNDED"],
+  "transitions": [
+    {"action": "pack", "label": "Mark packed", "from": ["PAID"], "to": "PACKED", "roles": "BOOKSELLER|MANAGER"},
+    {
+      "action": "ship",
+      "label": "Mark shipped",
+      "from": ["PACKED"],
+      "to": "SHIPPED",
+      "roles": "BOOKSELLER|MANAGER",
+      "pre": {"requireFields": ["trackingNumber"]},
+      "effects": [
+        {"notify": {
+          "to": "$row.reader.user",
+          "title": "Your order has shipped",
+          "body": "Tracking number: {trackingNumber}",
+          "kind": "orders"
+        }}
+      ],
+      "implements": ["R4"]
+    },
+    {"action": "deliver", "label": "Mark delivered", "from": ["SHIPPED"], "to": "DELIVERED", "roles": "BOOKSELLER|MANAGER"},
+    {
+      "action": "cancel",
+      "label": "Cancel order",
+      "from": ["PAID", "PACKED"],
+      "to": "CANCELLED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Why is the order cancelled?"},
+      "effects": [
+        {"use": "restock"},
+        {"notify": {"to": "$row.reader.user", "title": "Your order was cancelled", "body": "{$note}", "kind": "orders"}}
+      ],
+      "ui": {"confirm": "Cancel this order?", "danger": true}
+    },
+    {"action": "refund", "label": "Refund", "from": ["SHIPPED", "DELIVERED"], "to": "REFUNDED", "roles": "MANAGER", "pre": {"requireNote": "Reason for the refund"}, "effects": [{"notify": {"to": "$row.reader.user", "title": "Your order was refunded", "body": "{$note}", "kind": "orders"}}], "ui": {
+      "danger": true
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "buyBook",
+      "label": "Buy a book",
+      "roles": "READER",
+      "input": {"book": {"type": "ref", "entity": "Book", "required": true, "label": "Book"}, "quantity": {"type": "int", "required": true, "min": 1, "max": 20, "label": "Copies", "default": 1}, "customerName": {"type": "string", "required": true, "label": "Name"}, "email": {"type": "string", "required": true, "label": "Email"}, "shippingAddress": {"type": "text", "required": true, "label": "Shipping address"}, "card": {
+        "type": "card",
+        "label": "Card"
+      }},
+      "steps": [
+        {"find": "Book", "id": "$input.book", "as": "b"},
+        {"assert": {"$b.stock": {"gte": "$input.quantity"}}, "message": "Not enough copies in stock"},
+        {"charge": {
+          "amount": {"add": [{"mul": ["$b.price", "$input.quantity"]}, 400]},
+          "card": "$input.card",
+          "onSuccess": [
+            {"adjust": "Book", "id": "$b.id", "field": "stock", "by": {"neg": "$input.quantity"}, "min": 0, "message": "Sold out while you were paying", "as": "s"},
+            {
+              "create": "Order",
+              "data": {"reader": "$actor.reader.id", "customerName": "$input.customerName", "email": "$input.email", "shippingAddress": "$input.shippingAddress", "placedAt": "$now", "postage": 400, "total": {"add": [{"mul": ["$b.price", "$input.quantity"]}, 400]}},
+              "as": "o"
+            },
+            {"create": "OrderItem", "data": {
+              "order": "$o.id",
+              "book": "$b.id",
+              "quantity": "$input.quantity",
+              "unitPrice": "$b.price"
+            }},
+            {"notify": {
+              "to": "$actor.id",
+              "title": "Order confirmed",
+              "body": "Thank you for your order.",
+              "kind": "orders"
+            }},
+            {"if": {"$s.after": {"lte": 2}}, "then": [
+              {"notify": {
+                "to": {"roles": ["MANAGER"]},
+                "title": "Low stock: {$b.title}",
+                "body": "{$s.after} copies left",
+                "kind": "stock"
+              }}
+            ]}
+          ],
+          "onFailure": []
+        }}
+      ],
+      "returns": {"message": "Payment processed"},
+      "implements": ["R1", "R2", "R3"]
+    }
+  ],
+  "fragments": {"restock": [
+    {"find": "OrderItem", "where": {"order": "$row.id"}, "as": "line"},
+    {"adjust": "Book", "id": "$line.book", "field": "stock", "by": "$line.quantity", "min": 0, "message": "Stock could not be restored"}
+  ]}
+}

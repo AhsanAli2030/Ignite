@@ -1,0 +1,6 @@
+{"$schema": "../../../tools/modctl/schema/app/workflow.v2.schema.json", "kind": "stateMachine", "name": "orderFlow", "label": "Order", "subject": "Order", "initial": "QUOTE", "states": ["QUOTE", "CONFIRMED", "PREPARING", "DELIVERED", "CANCELLED"], "final": ["DELIVERED", "CANCELLED"], "transitions": [
+  {"action": "confirm", "label": "Confirm", "from": "QUOTE", "to": "CONFIRMED", "roles": "@OFFICE"},
+  {"action": "cook", "label": "Start cooking", "from": "CONFIRMED", "to": "PREPARING", "roles": "@CREW"},
+  {"action": "deliver", "label": "Delivered", "from": "PREPARING", "to": "DELIVERED", "roles": "@CREW"},
+  {"action": "cancel", "label": "Cancel", "from": ["QUOTE", "CONFIRMED"], "to": "CANCELLED", "roles": "@OFFICE", "pre": {"requireNote": "Say why it is cancelled"}}
+]}

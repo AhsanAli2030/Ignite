@@ -8,7 +8,12 @@ export interface Diagnostic {
   level: 'error' | 'warning';
   where: string; // "workflows/order-fulfillment.workflow.json#/transitions/3/effects/0"
   message: string;
+  /** A behaviour lint's name (./behaviour-lint.ts): the spec is valid, but the app it describes won't work. */
+  rule?: string;
 }
+
+/** Too many and too routine to stop a build for, even in strict mode: reported, never an error. */
+const ADVISORY_RULES = new Set(['dead-stamp']);
 
 export class Diagnostics {
   readonly items: Diagnostic[] = [];
@@ -19,6 +24,15 @@ export class Diagnostics {
 
   warn(where: string, message: string): void {
     this.items.push({ level: 'warning', where, message });
+  }
+
+  behaviour(where: string, rule: string, message: string): void {
+    this.items.push({ level: 'warning', where, message, rule });
+  }
+
+  /** `--strict-behaviour`: what would otherwise only warn now stops the build, so it can be repaired. */
+  promoteBehaviour(): void {
+    for (const d of this.items) if (d.rule && !ADVISORY_RULES.has(d.rule)) d.level = 'error';
   }
 
   get errors(): Diagnostic[] {
@@ -34,7 +48,7 @@ export class Diagnostics {
   }
 
   format(): string {
-    return this.items.map((d) => `${d.level === 'error' ? '✗' : '!'} ${d.where}: ${d.message}`).join('\n');
+    return this.items.map((d) => `${d.level === 'error' ? '✗' : '!'} ${d.where}: ${d.rule ? `[${d.rule}] ` : ''}${d.message}`).join('\n');
   }
 }
 

@@ -23,7 +23,7 @@ const TEXT_ATTR = /^(aria-label|aria-description|aria-roledescription|aria-value
 const TOAST = /^(toast(\.(success|error|info|warning|message))?|window\.confirm|confirm)$/;
 
 const project = new Project({ skipAddingFilesFromTsConfig: true, compilerOptions: { jsx: 1 } });
-const files = project.addSourceFilesAtPaths([join(WEB, '*.ts'), join(WEB, '*.tsx')]).filter((f) => !/text(-defaults)?\.ts$/.test(f.getBaseName()));
+const files = project.addSourceFilesAtPaths([join(WEB, '*.ts'), join(WEB, '*.tsx'), join(WEB, 'engines', '**', '*.ts'), join(WEB, 'engines', '**', '*.tsx')]).filter((f) => !/^text(-defaults(-[a-z-]+)?)?\.ts$/.test(f.getBaseName()));
 
 interface Hit {
   file: string;
@@ -32,6 +32,7 @@ interface Hit {
 }
 const hits: Hit[] = [];
 const used = new Set<string>();
+const families = new Set<string>();
 const unknown: Hit[] = [];
 
 const ignored = (n: Node) => {
@@ -64,6 +65,11 @@ const textOf = (n: Node): string =>
     : ((n as any).getLiteralText?.() ?? n.getText());
 
 for (const sf of files) {
+  // a key built in a template anywhere (`account.event.${e.kind}`, then passed to t()) names its family
+  for (const te of sf.getDescendantsOfKind(SyntaxKind.TemplateExpression)) {
+    const head = te.getHead().getLiteralText();
+    if (head.endsWith('.') && Object.keys(TEXT_DEFAULTS).some((k) => k.startsWith(head))) families.add(head);
+  }
   sf.forEachDescendant((n) => {
     if (Node.isJsxText(n)) {
       const t = n.getText().trim();
@@ -86,6 +92,13 @@ for (const sf of files) {
       const callee = n.getExpression().getText();
       if (TOAST.test(callee)) for (const l of literalsOf(n.getArguments()[0])) if (hasWords(textOf(l))) hit(l, `${callee}(${textOf(l)})`);
       if (/^(t|tn|tr)$/.test(callee)) {
+        // a key composed from a family (`el.job.status.${run.status}`) uses every key of the family
+        let arg = n.getArguments()[0];
+        while (arg && Node.isAsExpression(arg)) arg = arg.getExpression();
+        if (arg && Node.isTemplateExpression(arg)) {
+          const head = arg.getHead().getLiteralText();
+          if (head.endsWith('.')) families.add(head);
+        }
         // the key may be chosen by ?: — every branch counts
         for (const k of literalsOf(n.getArguments()[0])) {
           if (!Node.isStringLiteral(k)) continue;
@@ -97,7 +110,7 @@ for (const sf of files) {
   });
 }
 
-const unusedKeys = Object.keys(TEXT_DEFAULTS).filter((k) => !used.has(k));
+const unusedKeys = Object.keys(TEXT_DEFAULTS).filter((k) => !used.has(k) && ![...families].some((f) => k.startsWith(f)));
 
 if (LIST) {
   for (const h of hits) console.log(`${h.file}:${h.line}  ${h.text}`);

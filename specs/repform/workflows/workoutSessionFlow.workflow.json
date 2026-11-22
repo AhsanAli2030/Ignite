@@ -1,0 +1,84 @@
+{
+  "kind": "stateMachine",
+  "name": "workoutSessionFlow",
+  "label": "Workout session",
+  "subject": "WorkoutSession",
+  "initial": "IN_PROGRESS",
+  "states": ["IN_PROGRESS", "COMPLETED", "SKIPPED"],
+  "final": ["COMPLETED", "SKIPPED"],
+  "transitions": [
+    {
+      "action": "finish",
+      "label": "Finish workout",
+      "from": "IN_PROGRESS",
+      "to": "COMPLETED",
+      "roles": "CLIENT",
+      "input": {"effort": {"type": "int", "min": 1, "max": 10, "label": "Effort (1-10)"}, "durationMinutes": {"type": "int", "min": 1, "max": 600, "label": "Duration (minutes)"}, "clientNote": {"type": "text", "max": 2000, "label": "Note"}},
+      "pre": {"exists": [
+        {"entity": "SetLog", "where": {"session": "$row.id"}, "message": "Log weight and reps for your sets before finishing."}
+      ]},
+      "effects": [
+        {"set": {
+          "finishedAt": "$now",
+          "effort": "$input.effort",
+          "durationMinutes": "$input.durationMinutes",
+          "clientNote": {"coalesce": ["$input.clientNote", "$row.clientNote"]}
+        }},
+        {"find": "PlanAssignment", "id": "$row.assignment", "as": "pa"},
+        {"find": "ClientProfile", "id": "$pa.client", "as": "cl"},
+        {"notify": {
+          "to": {"roles": ["TRAINER"]},
+          "title": "{$cl.name} finished a workout",
+          "link": "sessionDetail",
+          "kind": "sessions"
+        }}
+      ],
+      "ui": {"successToast": "Workout finished. Nice work!"}
+    },
+    {
+      "action": "skip",
+      "label": "Skip workout",
+      "from": "IN_PROGRESS",
+      "to": "SKIPPED",
+      "roles": "CLIENT",
+      "pre": {"requireNote": "Why are you skipping?"},
+      "effects": [
+        {"set": {"finishedAt": "$now", "clientNote": "$note"}},
+        {"find": "PlanAssignment", "id": "$row.assignment", "as": "pa"},
+        {"find": "ClientProfile", "id": "$pa.client", "as": "cl"},
+        {"notify": {
+          "to": {"roles": ["TRAINER"]},
+          "title": "{$cl.name} skipped a workout",
+          "body": "{$note}",
+          "link": "sessionDetail",
+          "kind": "sessions"
+        }}
+      ],
+      "ui": {"confirm": "Skip this workout?", "danger": true}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "logSet",
+      "label": "Log a set",
+      "subject": "WorkoutSession",
+      "roles": "CLIENT",
+      "when": ["IN_PROGRESS"],
+      "input": {"planExercise": {"type": "ref", "entity": "PlanExercise", "required": true, "label": "Exercise"}, "setNumber": {"type": "int", "required": true, "min": 1, "max": 50, "label": "Set number"}, "weightKg": {"type": "int", "min": 0, "max": 1000, "label": "Weight (kg), blank for bodyweight"}, "reps": {
+        "type": "int",
+        "required": true,
+        "min": 0,
+        "max": 1000,
+        "label": "Reps done"
+      }},
+      "steps": [
+        {
+          "create": "SetLog",
+          "data": {"session": "$row.id", "planExercise": "$input.planExercise", "setNumber": "$input.setNumber", "weightKg": "$input.weightKg", "reps": "$input.reps"},
+          "as": "s"
+        }
+      ],
+      "returns": {"id": "$s.id", "message": "Set logged."}
+    }
+  ]
+}

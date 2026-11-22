@@ -1,0 +1,203 @@
+{
+  "kind": "stateMachine",
+  "name": "ticketFlow",
+  "label": "Ticket",
+  "subject": "Ticket",
+  "initial": "NEW",
+  "states": ["NEW", "OPEN", "WAITING_ON_CUSTOMER", "RESOLVED", "CLOSED"],
+  "final": ["CLOSED"],
+  "transitions": [
+    {"action": "pickUp", "label": "Pick up", "from": ["NEW"], "to": "OPEN", "roles": "AGENT|SUPPORT_LEAD", "effects": [
+      {"if": {"$row.assignedAgent": {"isNull": true}, "$actor.role": "AGENT"}, "then": [
+        {"find": "AgentProfile", "where": {"user": "$actor.id"}, "as": "me", "require": false},
+        {"if": {"$me": {"isNull": false}}, "then": [{"set": {"assignedAgent": "$me.id"}}]}
+      ]}
+    ]},
+    {"action": "askCustomer", "label": "Wait on customer", "from": ["OPEN"], "to": "WAITING_ON_CUSTOMER", "roles": "AGENT|SUPPORT_LEAD"},
+    {"action": "customerReplied", "label": "Customer replied", "from": ["WAITING_ON_CUSTOMER"], "to": "OPEN", "roles": "CUSTOMER|AGENT|SUPPORT_LEAD|system"},
+    {"action": "resolve", "label": "Resolve", "from": ["OPEN", "WAITING_ON_CUSTOMER"], "to": "RESOLVED", "roles": "AGENT|SUPPORT_LEAD", "effects": [
+      {"set": {"resolvedAt": "$now"}},
+      {"notify": {
+        "to": "$row.customer.user",
+        "title": "Your ticket \"{subject}\" was resolved",
+        "link": "ticketDetail"
+      }}
+    ]},
+    {"action": "reopen", "label": "Reopen", "from": ["RESOLVED"], "to": "OPEN", "roles": "CUSTOMER|AGENT|SUPPORT_LEAD", "effects": [
+      {"set": {"resolvedAt": null}},
+      {"if": {"$row.assignedAgent": {"isNull": false}}, "then": [
+        {"notify": {
+          "to": "$row.assignedAgent.user",
+          "title": "Ticket \"{subject}\" was reopened",
+          "link": "ticketDetail"
+        }}
+      ]}
+    ]},
+    {"action": "close", "label": "Close", "from": ["RESOLVED"], "to": "CLOSED", "roles": "SUPPORT_LEAD", "ui": {"confirm": "Close this ticket?"}},
+    {"action": "autoClose", "label": "Auto close", "from": ["RESOLVED"], "to": "CLOSED", "roles": "system", "timeout": {"after": "P7D", "since": "resolvedAt"}},
+    {
+      "action": "flagOverdueNew",
+      "label": "Flag overdue",
+      "from": "NEW",
+      "to": "NEW",
+      "roles": "system",
+      "effects": [
+        {"set": {"overdue": true}},
+        {"notify": {
+          "to": {"roles": ["SUPPORT_LEAD"]},
+          "title": "Ticket \"{subject}\" is overdue for a first response",
+          "link": "ticketDetail",
+          "kind": "overdue"
+        }},
+        {"if": {"$row.assignedAgent": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.assignedAgent.user",
+            "title": "Ticket \"{subject}\" is overdue for a first response",
+            "link": "ticketDetail",
+            "kind": "overdue"
+          }}
+        ]}
+      ],
+      "timeout": {"after": "PT0S", "since": "firstResponseDueAt", "where": {"overdue": false, "firstResponseAt": {"isNull": true}}}
+    },
+    {
+      "action": "flagOverdueOpen",
+      "label": "Flag overdue",
+      "from": "OPEN",
+      "to": "OPEN",
+      "roles": "system",
+      "effects": [
+        {"set": {"overdue": true}},
+        {"notify": {
+          "to": {"roles": ["SUPPORT_LEAD"]},
+          "title": "Ticket \"{subject}\" is overdue for a first response",
+          "link": "ticketDetail",
+          "kind": "overdue"
+        }},
+        {"if": {"$row.assignedAgent": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.assignedAgent.user",
+            "title": "Ticket \"{subject}\" is overdue for a first response",
+            "link": "ticketDetail",
+            "kind": "overdue"
+          }}
+        ]}
+      ],
+      "timeout": {"after": "PT0S", "since": "firstResponseDueAt", "where": {"overdue": false, "firstResponseAt": {"isNull": true}}}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createTicket",
+      "label": "Raise a ticket",
+      "roles": "CUSTOMER",
+      "input": {"subject": {"type": "string", "required": true, "max": 200, "label": "Subject"}, "description": {"type": "text", "required": true, "label": "Description"}, "priority": {"type": "enumOf", "of": "Ticket.priority", "required": true, "label": "Priority"}, "category": {
+        "type": "enumOf",
+        "of": "Ticket.category",
+        "label": "Category"
+      }},
+      "steps": [
+        {
+          "create": "Ticket",
+          "data": {"subject": "$input.subject", "description": "$input.description", "priority": "$input.priority", "category": "$input.category", "customer": "$actor.customerAccount.id", "source": "WEB", "overdue": false, "firstResponseDueAt": {
+            "if": {"$input.priority": "URGENT"},
+            "then": {"shift": ["$now", "PT1H"]},
+            "else": {"if": {"$input.priority": "HIGH"}, "then": {"shift": ["$now", "PT4H"]}, "else": {
+              "if": {"$input.priority": "NORMAL"},
+              "then": {"shift": ["$now", "PT8H"]},
+              "else": {"shift": ["$now", "PT24H"]}
+            }}
+          }},
+          "as": "t"
+        },
+        {"notify": {
+          "to": {"roles": ["SUPPORT_LEAD"]},
+          "title": "New ticket: {$input.subject}",
+          "link": "ticketDetail",
+          "kind": "tickets"
+        }}
+      ],
+      "returns": {"id": "$t.id", "message": "Ticket raised."}
+    },
+    {
+      "name": "reply",
+      "label": "Reply",
+      "subject": "Ticket",
+      "roles": "CUSTOMER|AGENT|SUPPORT_LEAD",
+      "when": ["NEW", "OPEN", "WAITING_ON_CUSTOMER", "RESOLVED"],
+      "input": {"body": {"type": "text", "required": true, "label": "Message"}, "internalNote": {"type": "boolean", "label": "Internal note (staff only)", "default": false}},
+      "pre": {"where": [
+        {
+          "test": {"any": [{"$actor.role": ["AGENT", "SUPPORT_LEAD"]}, {"$input.internalNote": false}]},
+          "message": "Customers cannot post internal notes."
+        }
+      ]},
+      "steps": [
+        {"create": "TicketReply", "data": {
+          "ticket": "$row.id",
+          "body": "$input.body",
+          "internalNote": "$input.internalNote",
+          "sentAt": "$now"
+        }},
+        {
+          "if": {"$actor.role": ["AGENT", "SUPPORT_LEAD"], "$input.internalNote": false},
+          "then": [
+            {"if": {"$row.firstResponseAt": {"isNull": true}}, "then": [{"set": {"firstResponseAt": "$now", "overdue": false}}]},
+            {"notify": {
+              "to": "$row.customer.user",
+              "title": "New reply on \"{subject}\"",
+              "link": "ticketDetail",
+              "kind": "replies"
+            }}
+          ],
+          "else": [
+            {"if": {"$actor.role": "CUSTOMER"}, "then": [
+              {"if": {"$row.state": "WAITING_ON_CUSTOMER"}, "then": [
+                {"transition": {
+                  "workflow": "ticketFlow",
+                  "action": "customerReplied",
+                  "target": "$row.id",
+                  "when": ["WAITING_ON_CUSTOMER"]
+                }}
+              ]},
+              {"if": {"$row.assignedAgent": {"isNull": false}}, "then": [
+                {"notify": {
+                  "to": "$row.assignedAgent.user",
+                  "title": "Customer replied on \"{subject}\"",
+                  "link": "ticketDetail",
+                  "kind": "replies"
+                }}
+              ]}
+            ]}
+          ]
+        }
+      ],
+      "ui": {"successToast": "Sent."}
+    },
+    {
+      "name": "assign",
+      "label": "Assign to agent",
+      "subject": "Ticket",
+      "roles": "SUPPORT_LEAD",
+      "when": ["NEW", "OPEN", "WAITING_ON_CUSTOMER"],
+      "input": {"agent": {
+        "type": "ref",
+        "entity": "AgentProfile",
+        "where": {"active": true},
+        "required": true,
+        "label": "Agent"
+      }},
+      "steps": [
+        {"find": "AgentProfile", "id": "$input.agent", "as": "ag"},
+        {"set": {"assignedAgent": "$input.agent"}},
+        {"notify": {
+          "to": "$ag.user",
+          "title": "Ticket \"{subject}\" was assigned to you",
+          "link": "ticketDetail",
+          "kind": "assignments"
+        }}
+      ],
+      "ui": {"successToast": "Assigned."}
+    }
+  ]
+}

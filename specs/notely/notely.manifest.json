@@ -1,0 +1,801 @@
+{
+  "version": 2,
+  "app": {"name": "notely", "title": "Notely", "description": "A simple personal web app to write, organise, find and manage your notes, and nothing else.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5618, "apiPort": 5619}},
+  "backend": {
+    "roles": [
+      {"name": "OWNER", "label": "Owner", "staff": true, "description": "The one person who writes, organises, searches and deletes their own notes."}
+    ],
+    "entities": [
+      {"model": "Note", "label": ["title"], "fields": {"title": "string", "body": "text?", "pinned": "boolean=false", "editedAt": "datetime=now"}, "system": ["pinned", "editedAt"], "api": {"list": "OWNER", "detail": "OWNER", "create": "OWNER", "update": "OWNER", "delete": "OWNER"}, "hooks": {"afterWrite": [{"set": {"editedAt": "$now"}}]}, "ui": {
+        "list": ["title", "pinned", "editedAt"],
+        "form": ["title", "body"],
+        "search": ["title", "body"],
+        "dateField": "editedAt"
+      }}
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "bold-tech", "font": "work-sans", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Notely", "tagline": "Write it down. Find it fast.", "logoIcon": "NotebookPen"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#0A0A0C", "primary": "#6D28FF", "primaryForeground": "#FFFFFF", "card": "#F6F6F8", "muted": "#EDEDF1", "mutedForeground": "#52525E", "accent": "#6D28FF", "border": "#D6D6DE", "dark": {
+        "background": "#0A0A0C",
+        "foreground": "#F5F5F7",
+        "primary": "#A58BFF",
+        "primaryForeground": "#0A0A0C",
+        "card": "#131316",
+        "muted": "#1E1E24",
+        "mutedForeground": "#B4B4BE",
+        "accent": "#A58BFF",
+        "border": "#2E2E38"
+      }},
+      "typography": {"heading": "bitter", "body": "work-sans", "headingWeight": 700, "headingTracking": "tight"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "deep", "radius": "xl"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"labelPlate": "uppercase tracking-[0.18em] text-xs text-muted-foreground", "tornSheet": "rounded-xl bg-card border border-border border-t-2 border-t-dashed p-6 md:p-8 shadow-xl", "pinnedSheet": "rounded-xl bg-card border-2 border-primary/60 p-6 md:p-8 shadow-2xl", "padHeading": "font-bold tracking-tight text-foreground text-title", "editStamp": "text-xs uppercase tracking-widest text-muted-foreground", "noteRule": "flex items-baseline justify-between gap-6 py-5 border-b border-border/40", "pinChip": "inline-flex items-center gap-1 rounded-full bg-primary text-primary-foreground px-3 py-1 text-xs font-semibold", "quietLink": "text-sm text-muted-foreground hover:text-foreground underline underline-offset-4", "searchSlip": "rounded-full bg-muted border border-border px-6 py-3 text-foreground", "noteExcerpt": "text-sm text-muted-foreground leading-relaxed line-clamp-2", "padGap": "py-16 md:py-24 border-t border-dashed border-border", "writingArea": "rounded-xl bg-card border border-border p-5 leading-relaxed"},
+      "elements": {
+        "pageHeader": {"variant": "standard", "parts": {
+          "title": "text-foreground font-normal tracking-tight",
+          "eyebrow": "uppercase tracking-[0.18em] text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "bg-card border border-border rounded-xl shadow-lg",
+          "title": "text-foreground font-bold tracking-tight"
+        }},
+        "status": {"variant": "text"},
+        "dataTable": {"variant": "cards", "parts": {
+          "row": "border-b border-border/40",
+          "head": "text-muted-foreground uppercase tracking-widest text-xs",
+          "card": "rounded-xl bg-card border border-border shadow-lg"
+        }},
+        "tabs": {"variant": "underline", "parts": {"tab": "uppercase tracking-widest text-xs", "list": "border-b border-border"}},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "rounded-full text-foreground hover:bg-muted",
+          "header": "font-semibold text-foreground",
+          "today": "bg-primary text-primary-foreground"
+        }},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "rounded-md bg-primary text-primary-foreground",
+          "weekday": "uppercase tracking-widest text-xs text-muted-foreground"
+        }},
+        "thread": {"variant": "bubbles", "parts": {"bubble": "rounded-2xl", "time": "text-xs text-muted-foreground"}},
+        "chart": {"variant": "kpi", "parts": {
+          "root": "rounded-xl bg-card border border-border",
+          "total": "font-bold text-foreground"
+        }},
+        "figures": {"variant": "inline"},
+        "brand": {"variant": "inline", "parts": {"wordmark": "text-foreground tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-muted-foreground hover:text-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"variant": "sheet", "parts": {"link": "text-foreground"}},
+        "board": {"variant": "list", "parts": {
+          "column": "rounded-xl bg-card border border-border",
+          "card": "rounded-lg bg-background border border-border",
+          "columnTitle": "uppercase tracking-widest text-xs text-muted-foreground"
+        }},
+        "notificationCenter": {"variant": "split", "parts": {"item": "rounded-lg hover:bg-muted", "header": "font-semibold text-foreground"}},
+        "headerBar": {"variant": "sticky"}
+      },
+      "page": {"wide": "max-w-[1400px] mx-auto px-6 md:px-10 py-16 md:py-24", "narrow": "max-w-2xl mx-auto px-6 py-14 md:py-20"},
+      "density": "spacious",
+      "emphasis": "primary"
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"OWNER": "notes-list"}, "auto": "OWNER"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "class": "bg-background text-foreground",
+        "header": [
+          {"el": "headerBar", "variant": "autoHide", "children": [
+            {"el": "div", "class": "max-w-5xl mx-auto px-6 pt-8 pb-4 grid grid-cols-[1fr_auto_1fr] items-end gap-4", "children": [
+              {"el": "p", "class": "@labelPlate hidden sm:block", "text": "Personal pad"},
+              {"el": "brand", "variant": "stacked", "tagline": true, "class": "justify-self-center text-center"},
+              {"el": "div", "class": "justify-self-end flex items-center gap-3", "children": [
+                {"el": "themeToggle", "variant": "icon"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-5xl mx-auto px-6 py-10 text-center", "children": [
+            {"el": "p", "class": "@editStamp", "text": "Every note stamped with the time of its last edit"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Notely keeps one person's notes, in plain text."}
+          ]}
+        ]
+      }},
+      "notes": {"layout": "account", "access": "OWNER", "basePath": "/notes", "home": "notes-home", "chrome": {
+        "frame": "column",
+        "class": "bg-background text-foreground",
+        "main": "min-h-[70vh]",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "bg-background/95 border-b border-dashed border-border", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-6 pt-5 pb-3 flex flex-col items-center gap-3", "children": [
+              {"el": "div", "class": "w-full flex items-center justify-between", "children": [
+                {"el": "span", "class": "@labelPlate", "text": "Pad"},
+                {"el": "brand", "variant": "name"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]},
+              {"el": "navLinks", "variant": "pill", "phone": "scroll", "label": "Notely sections", "links": [
+                {"label": "Home", "to": "notes-home", "exact": true},
+                {"label": "My notes", "to": "notes-list"},
+                {"label": "Pinned", "to": "pinned-notes"},
+                {"label": "Recent", "to": "recent-notes"},
+                {"label": "Search", "to": "notes-search"},
+                {"label": "Help", "to": "help"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-border mt-16", "children": [
+            {"el": "div", "class": "max-w-2xl mx-auto px-6 py-4 flex items-center justify-between gap-4", "children": [
+              {"el": "smallPrint", "variant": "inline", "note": "Plain text. Every save is stamped with its time.", "class": "@editStamp"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"OWNER": [
+        {"label": "Write a note", "page": "writing-desk", "icon": "PenLine"},
+        {"label": "How Notely works", "page": "help", "icon": "BookOpen"}
+      ]}
+    }},
+    "footer": {"note": "Notely, your notes and nothing else."},
+    "menus": {},
+    "labels": {
+      "entities": {"Note": {"name": "Note", "plural": "Notes", "icon": "StickyNote"}},
+      "states": {"noteFlow": {
+        "ACTIVE": {"text": "Active", "tone": "neutral", "icon": "FileText"},
+        "PINNED": {"text": "Pinned", "tone": "primary", "icon": "Pin"}
+      }},
+      "fields": {"Note.body": "Note", "Note.editedAt": "Last edited"}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "min-h-screen grid md:grid-cols-2 bg-background", "children": [
+          {"el": "aside", "class": "relative hidden md:flex flex-col justify-between bg-muted p-12 border-r border-dashed border-border overflow-hidden", "children": [
+            {"el": "use", "view": "padEdge"},
+            {"el": "div", "class": "grid grid-cols-3 gap-6 max-w-sm", "children": [
+              {"el": "div", "class": "@tornSheet aspect-square flex items-center justify-center -rotate-3", "children": [{"el": "icon", "icon": "NotebookPen", "class": "size-10 text-foreground"}]},
+              {"el": "div", "class": "@pinnedSheet aspect-square flex items-center justify-center rotate-2", "children": [{"el": "use", "view": "pushPin"}]},
+              {"el": "div", "class": "@tornSheet aspect-square flex items-center justify-center rotate-6", "children": [{"el": "icon", "icon": "Search", "class": "size-10 text-muted-foreground"}]},
+              {"el": "div", "class": "@tornSheet aspect-square flex items-center justify-center rotate-1", "children": [{"el": "icon", "icon": "FileText", "class": "size-10 text-muted-foreground"}]},
+              {"el": "div", "class": "@tornSheet aspect-square flex items-center justify-center -rotate-6", "children": [{"el": "icon", "icon": "Clock", "class": "size-10 text-muted-foreground"}]},
+              {"el": "div", "class": "@tornSheet aspect-square flex items-center justify-center rotate-3", "children": [
+                {"el": "icon", "icon": "ListOrdered", "class": "size-10 text-muted-foreground"}
+              ]}
+            ]},
+            {"el": "p", "class": "text-lede text-foreground max-w-sm leading-relaxed", "text": "Meeting notes, shopping lists, book ideas. One pad, kept by you."}
+          ]},
+          {"el": "main", "class": "flex items-center justify-center px-6 py-16", "children": [
+            {"el": "div", "class": "w-full max-w-sm", "children": [
+              {"el": "brand", "variant": "inline"},
+              {"el": "h1", "class": "@padHeading text-display mt-10", "text": "Open your pad"},
+              {"el": "p", "class": "text-muted-foreground mt-3 leading-relaxed", "text": "Notely opens straight to your notes. If this page stays, sign in with your email and password."},
+              {"el": "div", "class": "mt-8", "children": [
+                {"el": "form", "action": {"auth": "signIn"}, "children": [
+                  {"el": "field", "name": "email", "label": "Email"},
+                  {"el": "field", "name": "password", "label": "Password"},
+                  {"el": "error"},
+                  {"el": "button", "action": "submit", "class": "w-full mt-2", "text": "Open my notes", "pendingText": "Opening…"}
+                ]}
+              ]},
+              {"el": "p", "class": "@editStamp mt-10", "text": "Plain text · stamped on every save"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "notes-home", "surface": "notes", "path": "/notes", "title": "Notely", "layout": "narrow", "view": [
+        {"el": "use", "view": "padEdge"},
+        {"el": "section", "class": "pt-6 pb-12", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "{$user.firstName}'s pad"},
+          {"el": "h1", "class": "@padHeading text-display mt-3", "text": "Where shall we start?"},
+          {"el": "p", "class": "text-lede text-muted-foreground mt-4", "children": [
+            "You have ",
+            {"el": "stat", "source": {"entity": "Note"}},
+            " notes on the pad. Pick a section, or write something new."
+          ]},
+          {"el": "div", "class": "mt-8", "children": [
+            {"el": "a", "to": "writing-desk", "class": "inline-flex items-center gap-2 rounded-full bg-primary text-primary-foreground px-6 py-3 font-semibold", "children": [{"el": "icon", "icon": "PenLine"}, "Write a note"]}
+          ]}
+        ]},
+        {"el": "section", "class": "@padGap", "label": "Sections", "children": [
+          {"el": "div", "class": "grid grid-cols-2 gap-x-8", "children": [
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "a", "to": "notes-list", "class": "font-bold text-lg", "text": "My notes"},
+              {"el": "stat", "class": "text-title font-bold", "source": {"entity": "Note"}}
+            ]},
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "a", "to": "pinned-notes", "class": "font-bold text-lg", "text": "Pinned"},
+              {"el": "stat", "class": "text-title font-bold", "source": {"entity": "Note", "filter": {"state": ["PINNED"]}}}
+            ]},
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "a", "to": "recent-notes", "class": "font-bold text-lg", "text": "Recently edited"},
+              {"el": "stat", "class": "text-title font-bold", "source": {"entity": "Note", "period": "7d"}}
+            ]},
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "a", "to": "notes-search", "class": "font-bold text-lg", "text": "Search"},
+              {"el": "icon", "icon": "Search", "class": "text-muted-foreground"}
+            ]},
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "a", "to": "writing-desk", "class": "font-bold text-lg", "text": "Write a note"},
+              {"el": "icon", "icon": "PenLine", "class": "text-muted-foreground"}
+            ]},
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "a", "to": "pin-board", "class": "font-bold text-lg", "text": "Pin board"},
+              {"el": "icon", "icon": "LayoutGrid", "class": "text-muted-foreground"}
+            ]},
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "a", "to": "tidy-up", "class": "font-bold text-lg", "text": "Tidy up"},
+              {"el": "stat", "class": "text-title font-bold", "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}}}
+            ]},
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "a", "to": "help", "class": "font-bold text-lg", "text": "Help"},
+              {"el": "icon", "icon": "BookOpen", "class": "text-muted-foreground"}
+            ]}
+          ]},
+          {"el": "p", "class": "@editStamp mt-4", "text": "Recently edited counts the last seven days. Tidy up counts the notes that aren't pinned."}
+        ]},
+        {"el": "section", "class": "@padGap", "children": [
+          {"el": "h2", "class": "@padHeading mb-6", "text": "Held up on the pad"},
+          {"el": "use", "view": "notesPinnedRow"}
+        ]}
+      ]},
+      {"id": "notes-list", "surface": "notes", "path": "/notes/all", "title": "My notes", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "My notes", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "div", "class": "flex items-center gap-3 mb-6", "children": [
+            {"el": "use", "view": "pushPin"},
+            {"el": "h2", "class": "@padHeading", "text": "Held up first"}
+          ]},
+          {"el": "use", "view": "notesPinnedRow"}
+        ]},
+        {"el": "section", "class": "pt-12", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "Note", "sort": "editedAt:desc"},
+            "as": "n",
+            "caption": "Every note, newest edited first",
+            "search": true,
+            "filters": ["state"],
+            "pageSize": 25,
+            "rowActions": ["moves", "delete"],
+            "to": {"page": "note-detail", "params": {"id": "$n.id"}},
+            "columns": [
+              {"label": "Title", "value": "{$n.title}", "sort": "title"},
+              {"label": "Note", "value": "{$n.body}", "hide": "md"},
+              {"label": "State", "status": "$n.state"},
+              {"label": "Last edited", "value": "{relative:$n.editedAt}", "align": "end", "sort": "editedAt"}
+            ],
+            "empty": "No notes yet. Press New note to write your first one."
+          }
+        ]},
+        {"el": "p", "class": "@editStamp pt-10 mt-10 border-t border-dashed border-border", "children": [
+          "Other ways in: ",
+          {"el": "a", "to": "notes-az", "class": "@quietLink", "text": "A to Z"},
+          " · ",
+          {"el": "a", "to": "oldest-notes", "class": "@quietLink", "text": "not touched in a while"},
+          " · ",
+          {"el": "a", "to": "empty-notes", "class": "@quietLink", "text": "titles only"}
+        ]}
+      ]},
+      {"id": "note-new", "surface": "notes", "path": "/notes/new", "title": "New note", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "notes-list", "label": "My notes"}, "title": "New note"},
+        {"el": "form", "create": "Note", "onDone": {"to": {"page": "note-detail", "params": {"id": "$result.id"}}, "toast": "Saved “{$result.title}”"}, "children": [
+          {"el": "div", "class": "grid md:grid-cols-[11rem_1fr] gap-6 py-8 border-b border-dashed border-border", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "font-bold", "text": "Title"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Every note needs one. It's how you'll find it again."}
+            ]},
+            {"el": "field", "name": "title", "placeholder": "Book ideas, Tuesday's meeting…"}
+          ]},
+          {"el": "div", "class": "grid md:grid-cols-[11rem_1fr] gap-6 py-8", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "font-bold", "text": "The note"},
+              {"el": "p", "class": "text-sm text-muted-foreground mt-1", "text": "Plain text. Leave it empty if a title is enough for now."}
+            ]},
+            {"el": "field", "name": "body", "type": "textarea", "rows": 14, "placeholder": "Write it down…"}
+          ]},
+          {"el": "error"},
+          {"el": "div", "class": "flex flex-col items-end gap-2 pt-4 border-t border-dashed border-border", "children": [
+            {"el": "button", "action": "submit", "class": "rounded-full bg-primary text-primary-foreground px-6 py-3 font-semibold", "text": "Save note", "pendingText": "Saving…"},
+            {"el": "p", "class": "@editStamp", "text": "Saving stamps the note with the time."}
+          ]}
+        ]}
+      ]},
+      {"id": "note-detail", "surface": "notes", "path": "/notes/[id]", "title": "{$page.note.title}", "layout": "narrow", "load": {"note": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "article", "class": "@tornSheet", "classIf": [{"when": {"$page.note.state": "PINNED"}, "class": "@pinnedSheet"}], "children": [
+          {"el": "use", "view": "padEdge"},
+          {"el": "div", "class": "flex items-start justify-between gap-4 mt-4", "children": [
+            {"el": "h1", "class": "@padHeading text-display", "text": "{$page.note.title}"},
+            {"el": "div", "class": "flex items-center gap-2 pt-2", "when": {"$page.note.state": "PINNED"}, "children": [
+              {"el": "use", "view": "pushPin"},
+              {"el": "span", "class": "@pinChip", "text": "Pinned"}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-8", "when": {"$page.note.body": {"isNull": false}}, "children": [{"el": "prose", "value": "{$page.note.body}", "variant": "article"}]},
+          {"el": "div", "class": "mt-8", "when": {"$page.note.body": {"isNull": true}}, "children": [
+            {
+              "el": "emptyState",
+              "icon": "PenLine",
+              "title": "Nothing written yet",
+              "text": "This note has a title and no text. Add a few lines whenever you're ready.",
+              "action": {"label": "Write in it", "to": {"page": "note-edit", "params": {"id": "$page.note.id"}}},
+              "variant": "dashed"
+            }
+          ]},
+          {"el": "div", "class": "mt-10", "children": [
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Last edited"},
+              {"el": "time", "class": "@editStamp", "text": "{datetime:$page.note.editedAt}"}
+            ]},
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "span", "class": "@labelPlate", "text": "Where it sits"},
+              {"el": "div", "children": [{"el": "status", "value": "$page.note.state"}]}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-10 flex flex-wrap items-center gap-3", "children": [
+            {"el": "button", "action": {"transition": "noteFlow.pin", "record": "$page.note"}, "text": "Pin to the top", "pendingText": "Pinning…", "class": "rounded-full bg-primary text-primary-foreground px-5 py-2 text-sm font-semibold"},
+            {"el": "button", "action": {"transition": "noteFlow.unpin", "record": "$page.note"}, "text": "Unpin", "pendingText": "Unpinning…", "class": "rounded-full border border-border px-5 py-2 text-sm font-semibold text-foreground"},
+            {"el": "a", "to": {"page": "note-edit", "params": {"id": "$page.note.id"}}, "class": "rounded-full border border-border px-5 py-2 text-sm font-semibold text-foreground", "children": [{"el": "icon", "icon": "PenLine", "class": "inline size-4 mr-1"}, "Edit"]},
+            {"el": "a", "to": {"page": "note-read", "params": {"id": "$page.note.id"}}, "class": "@quietLink", "text": "Reading view"},
+            {"el": "a", "to": {"page": "note-delete", "params": {"id": "$page.note.id"}}, "class": "@quietLink ml-auto", "text": "Delete this note"}
+          ]}
+        ]},
+        {"el": "p", "class": "mt-8 text-center", "children": [
+          {"el": "a", "to": "notes-list", "class": "@quietLink", "text": "Back to all notes"}
+        ]}
+      ]},
+      {"id": "note-edit", "surface": "notes", "path": "/notes/[id]/edit", "title": "Edit {$page.note.title}", "layout": "narrow", "load": {"note": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "breadcrumbs"},
+        {"el": "use", "view": "padEdge"},
+        {"el": "pageHeader", "title": "Edit note", "lead": "Changing “{$page.note.title}”.", "back": {
+          "to": {"page": "note-detail", "params": {"id": "$page.note.id"}},
+          "label": "Back to the note"
+        }},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-[12rem_1fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "p", "class": "@labelPlate", "text": "The note"},
+            {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "A title is needed; the text is plain, no formatting."}
+          ]},
+          {"el": "form", "edit": "$page.note", "fields": ["title", {"name": "body", "rows": 14}], "submit": "Save changes", "onDone": {
+            "to": {"page": "note-detail", "params": {"id": "$result.id"}},
+            "toast": "Saved"
+          }}
+        ]},
+        {"el": "p", "class": "@editStamp mt-6", "text": "Last edited {datetime:$page.note.editedAt} · saving stamps the new time"}
+      ]},
+      {"id": "note-delete", "surface": "notes", "path": "/notes/[id]/delete", "title": "Delete {$page.note.title}", "layout": "narrow", "load": {"note": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "p", "class": "@labelPlate", "text": "Delete for good"},
+        {"el": "h1", "class": "@padHeading mt-3", "text": "Throw this sheet away?"},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-3", "text": "Deleting removes the note permanently. There is no bin to fetch it back from."},
+        {"el": "article", "class": "@tornSheet mt-10", "children": [
+          {"el": "use", "view": "padEdge"},
+          {"el": "h2", "class": "@padHeading mt-4", "text": "{$page.note.title}"},
+          {"el": "p", "class": "@noteExcerpt mt-3", "when": {"$page.note.body": {"isNull": false}}, "text": "{$page.note.body}"},
+          {"el": "p", "class": "@noteExcerpt mt-3", "when": {"$page.note.body": {"isNull": true}}, "text": "No text, just the title."},
+          {"el": "p", "class": "@editStamp mt-6", "text": "Last edited {relative:$page.note.editedAt}"}
+        ]},
+        {"el": "div", "class": "mt-10 flex flex-wrap items-center gap-6", "children": [
+          {"el": "rowActions", "record": "$page.note", "variant": "inline", "delete": true, "shown": 1},
+          {"el": "a", "to": {"page": "note-detail", "params": {"id": "$page.note.id"}}, "class": "@quietLink", "text": "Cancel, keep it"}
+        ]},
+        {"el": "p", "class": "mt-6 text-sm text-muted-foreground", "text": "Delete asks once more before it goes."}
+      ]},
+      {"id": "note-read", "surface": "notes", "path": "/notes/[id]/read", "title": "{$page.note.title}", "layout": "narrow", "load": {"note": {"entity": "Note", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "p", "class": "@editStamp text-center", "text": "Edited {date:$page.note.editedAt}"},
+        {"el": "h1", "class": "@padHeading text-display text-center mt-6", "text": "{$page.note.title}"},
+        {"el": "div", "class": "flex justify-center mt-4", "when": {"$page.note.state": "PINNED"}, "children": [{"el": "use", "view": "pushPin"}]},
+        {"el": "div", "class": "@padGap", "children": [
+          {"el": "prose", "when": {"$page.note.body": {"isNull": false}}, "value": "{$page.note.body}", "variant": "article", "class": "text-lede leading-loose"},
+          {"el": "p", "when": {"$page.note.body": {"isNull": true}}, "class": "text-lede text-muted-foreground text-center", "text": "Only a title so far. Open it to write the rest."}
+        ]},
+        {"el": "div", "class": "flex flex-wrap justify-center gap-8 border-t border-border/40 pt-8", "children": [
+          {"el": "a", "to": {"page": "note-edit", "params": {"id": "$page.note.id"}}, "class": "@quietLink", "text": "Edit this note"},
+          {"el": "a", "to": {"page": "note-detail", "params": {"id": "$page.note.id"}}, "class": "@quietLink", "text": "Note details"},
+          {"el": "a", "to": "notes-list", "class": "@quietLink", "text": "Back to my notes"}
+        ]}
+      ]},
+      {"id": "pinned-notes", "surface": "notes", "path": "/notes/pinned", "title": "Pinned notes", "layout": "wide", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Pinned notes", "lead": "The notes you hold at the top, newest edited first.", "actions": [
+          {"label": "Pin board", "to": "pin-board", "icon": "LayoutGrid", "variant": "outline"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Note", "filter": {"state": ["PINNED"]}, "sort": "editedAt:desc", "limit": 100},
+          "as": "n",
+          "tag": "div",
+          "class": "grid gap-6 md:grid-cols-2",
+          "empty": [
+            {"el": "emptyState", "icon": "Pin", "title": "Nothing pinned yet", "text": "Open a note and pin it to keep it here.", "action": {"label": "See all notes", "to": "notes-list"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "div", "class": "@pinnedSheet", "children": [
+              {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+                {"el": "a", "to": {"page": "note-detail", "params": {"id": "$n.id"}}, "class": "@padHeading", "text": "{$n.title}"},
+                {"el": "use", "view": "pushPin"}
+              ]},
+              {"el": "p", "class": "@noteExcerpt mt-3", "text": "{$n.body}"},
+              {"el": "div", "class": "mt-5 flex items-center justify-between", "children": [
+                {"el": "span", "class": "@editStamp", "text": "Edited {relative:$n.editedAt}"},
+                {"el": "button", "action": {"transition": "noteFlow.unpin", "record": "$n"}, "text": "Unpin", "pendingText": "Unpinning…"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "active-notes", "surface": "notes", "path": "/notes/unpinned", "title": "Unpinned notes", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Unpinned notes", "lead": "Everything not held up by a pin, newest edited first. Pin the ones you reach for most.", "actions": [{"label": "New note", "to": "note-new", "icon": "Plus"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}, "sort": "editedAt:desc", "limit": 100},
+          "as": "n",
+          "tag": "div",
+          "class": "flex flex-col",
+          "empty": [
+            {"el": "emptyState", "icon": "Pin", "title": "Every note is pinned", "text": "Unpin one from the pin board, or write something new.", "action": {"label": "Write a note", "to": "note-new"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "a", "to": {"page": "note-detail", "params": {"id": "$n.id"}}, "class": "min-w-0 flex-1 block", "children": [
+                {"el": "span", "class": "@padHeading text-xl block", "text": "{$n.title}"},
+                {"el": "span", "class": "@noteExcerpt block", "text": "{$n.body}"},
+                {"el": "time", "class": "@editStamp", "text": "Edited {relative:$n.editedAt}"}
+              ]},
+              {"el": "button", "action": {"transition": "noteFlow.pin", "record": "$n"}, "text": "Pin", "pendingText": "Pinning…", "class": "@quietLink"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "recent-notes", "surface": "notes", "path": "/notes/recent", "title": "Recently edited", "layout": "wide", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Recently edited", "lead": "Every note by its last edit, newest first. Pins don't count here.", "actions": [{"label": "New note", "to": "note-new", "icon": "PenLine"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Note", "sort": "editedAt:desc", "limit": 100},
+          "as": "n",
+          "tag": "div",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "empty": [
+            {"el": "emptyState", "icon": "StickyNote", "title": "No notes yet", "text": "Write your first note and it will show up here.", "action": {"label": "Write a note", "to": "note-new"}}
+          ],
+          "children": [
+            {"el": "card", "title": "{$n.title}", "subtitle": "{$n.body}", "meta": "Edited {relative:$n.editedAt}", "status": "$n.state", "to": {"page": "note-detail", "params": {"id": "$n.id"}}}
+          ]
+        }
+      ]},
+      {"id": "oldest-notes", "surface": "notes", "path": "/notes/dusty", "title": "Not touched in a while", "layout": "wide", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Not touched in a while", "lead": "Your notes, oldest edit first. Read one again, or let it go."},
+        {
+          "el": "each",
+          "source": {"entity": "Note", "sort": "editedAt:asc", "limit": 100},
+          "as": "n",
+          "tag": "div",
+          "empty": [
+            {"el": "emptyState", "icon": "StickyNote", "title": "No notes yet", "text": "Write your first note and it will show here once it has gathered some dust.", "action": {"label": "Write a note", "to": "note-new"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "div", "class": "min-w-0", "children": [
+                {"el": "a", "to": {"page": "note-detail", "params": {"id": "$n.id"}}, "class": "font-bold text-lg text-foreground", "text": "{$n.title}"},
+                {"el": "p", "class": "@noteExcerpt", "text": "{$n.body}"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4 shrink-0", "children": [
+                {"el": "span", "class": "@editStamp", "text": "{date:$n.editedAt}"},
+                {"el": "a", "to": {"page": "note-delete", "params": {"id": "$n.id"}}, "class": "@quietLink", "text": "Delete"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "notes-az", "surface": "notes", "path": "/notes/a-z", "title": "Notes A to Z", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Notes A to Z", "lead": "Every note by its title, for when you remember what you called it."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "sort": "title:asc", "limit": 100},
+          "as": "n",
+          "caption": "Notes by title",
+          "columns": [
+            {"label": "Title", "value": "{$n.title}", "sort": "title"},
+            {"label": "Pinned", "status": "$n.state"},
+            {"label": "Last edited", "value": "{date:$n.editedAt}", "align": "end", "hide": "sm", "sort": "editedAt"}
+          ],
+          "to": {"page": "note-detail", "params": {"id": "$n.id"}},
+          "search": true,
+          "empty": "No notes yet. Write your first one from New note."
+        }
+      ]},
+      {"id": "notes-search", "surface": "notes", "path": "/notes/search", "title": "Search", "layout": "narrow", "query": {"q": "string"}, "view": [
+        {"el": "breadcrumbs"},
+        {"el": "h1", "class": "@padHeading text-display", "text": "Find a note"},
+        {"el": "form", "action": {"query": "notes-search"}, "initial": {"q": "$query.q"}, "class": "mt-8 flex gap-3", "children": [
+          {"el": "input", "name": "q", "placeholder": "Words from a title or the text", "class": "@searchSlip flex-1 text-lg"},
+          {"el": "button", "action": "submit", "text": "Search"}
+        ]},
+        {
+          "el": "each",
+          "when": {"$query.q": {"isNull": false}},
+          "source": {"entity": "Note", "query": {"q": "$query.q"}, "sort": "editedAt:desc", "limit": 50},
+          "as": "n",
+          "tag": "div",
+          "class": "mt-10",
+          "empty": [
+            {"el": "emptyState", "icon": "SearchX", "title": "Nothing matches those words", "text": "Try fewer or shorter words, or browse every note.", "action": {"label": "All notes", "to": "notes-list"}}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "note-detail", "params": {"id": "$n.id"}}, "class": "@noteRule block", "children": [
+              {"el": "span", "class": "block", "children": [
+                {"el": "strong", "class": "block text-lg", "text": "{$n.title}"},
+                {"el": "span", "class": "@noteExcerpt block", "text": "{$n.body}"}
+              ]},
+              {"el": "time", "class": "@editStamp", "text": "{relative:$n.editedAt}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "pin-board", "surface": "notes", "path": "/notes/board", "title": "Pin board", "layout": "wide", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Pin board", "lead": "Every pinned note, held up where you can see it."},
+        {
+          "el": "each",
+          "source": {"entity": "Note", "filter": {"state": ["PINNED"]}, "sort": "editedAt:desc", "limit": 100},
+          "as": "n",
+          "tag": "div",
+          "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+          "empty": [
+            {"el": "emptyState", "icon": "Pin", "title": "The board is empty", "text": "Pin a note from its page and it will hang here.", "action": {"label": "See all notes", "to": "notes-list"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "card", "title": "{$n.title}", "subtitle": "{$n.body}", "meta": "Edited {relative:$n.editedAt}", "to": {"page": "note-detail", "params": {"id": "$n.id"}}, "children": [
+              {"el": "button", "action": {"transition": "noteFlow.unpin", "record": "$n"}, "text": "Unpin", "pendingText": "Unpinning…"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "quick-note", "surface": "notes", "path": "/notes/quick", "title": "Quick note", "layout": "narrow", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Quick note", "lead": "A title, a few lines, and back to your notes."},
+        {"el": "div", "class": "@tornSheet", "children": [
+          {"el": "form", "create": "Note", "fields": ["title", {"name": "body", "rows": 6}], "submit": "Save note", "onDone": {"to": "notes-list", "toast": "Saved {$result.title}"}},
+          {"el": "p", "class": "@editStamp mt-4", "text": "Every save is stamped with the time."}
+        ]}
+      ]},
+      {"id": "writing-desk", "surface": "notes", "path": "/notes/desk", "title": "Writing desk", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Writing desk", "lead": "Room to think. Your latest notes sit beside you."},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[1fr_320px]", "children": [
+          {"el": "div", "class": "@tornSheet", "children": [
+            {"el": "use", "view": "padEdge"},
+            {"el": "form", "create": "Note", "fields": ["title", {"name": "body", "label": "Note", "rows": 18, "hint": "Plain text only."}], "submit": "Save note", "onDone": {
+              "to": {"page": "note-detail", "params": {"id": "$result.id"}},
+              "toast": "Saved {$result.title}"
+            }},
+            {"el": "p", "class": "@editStamp mt-4", "text": "Saving stamps the note with the time."}
+          ]},
+          {"el": "aside", "children": [
+            {"el": "p", "class": "@labelPlate mb-2", "text": "Recently edited"},
+            {"el": "each", "source": {"entity": "Note", "sort": "editedAt:desc", "limit": 8}, "as": "n", "tag": "ul", "empty": [{"el": "p", "class": "@noteExcerpt", "text": "Nothing yet. This will be your first note."}], "children": [
+              {"el": "li", "class": "py-3 border-b border-border/40", "children": [
+                {"el": "a", "to": {"page": "note-detail", "params": {"id": "$n.id"}}, "class": "font-semibold text-foreground", "text": "{$n.title}"},
+                {"el": "p", "class": "@editStamp", "text": "{relative:$n.editedAt}"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "empty-notes", "surface": "notes", "path": "/notes/no-text", "title": "Titles only", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Titles only", "lead": "Notes with a title but no text yet. Fill them in or let them go."},
+        {
+          "el": "each",
+          "source": {"entity": "Note", "sort": "editedAt:desc", "limit": 100},
+          "as": "n",
+          "tag": "div",
+          "class": "flex flex-col",
+          "empty": [
+            {"el": "emptyState", "icon": "FileText", "title": "No notes yet", "text": "Write a note and it will show up here if it has no text.", "action": {"label": "Write a note", "to": "note-new"}}
+          ],
+          "children": [
+            {"el": "div", "when": {"$n.body": {"isNull": true}}, "class": "@noteRule", "children": [
+              {"el": "div", "class": "min-w-0 flex-1", "children": [
+                {"el": "h2", "class": "@padHeading text-xl", "text": "{$n.title}"},
+                {"el": "time", "class": "@editStamp", "text": "Edited {relative:$n.editedAt}"}
+              ]},
+              {"el": "a", "to": {"page": "note-edit", "params": {"id": "$n.id"}}, "class": "@quietLink", "text": "Fill in"},
+              {"el": "a", "to": {"page": "note-delete", "params": {"id": "$n.id"}}, "class": "@quietLink", "text": "Delete"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "tidy-up", "surface": "notes", "path": "/notes/tidy", "title": "Tidy up", "layout": "wide", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Tidy up", "lead": "Unpinned notes, oldest first. Pin what still matters; delete what doesn't. Deleting is permanent and asks first."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Note", "filter": {"state": ["ACTIVE"]}, "sort": "editedAt:asc"},
+          "as": "n",
+          "columns": [
+            {"label": "Title", "value": "{$n.title}", "sort": "title"},
+            {"label": "Last edited", "value": "{date:$n.editedAt}", "sort": "editedAt"},
+            {"label": "State", "status": "$n.state", "hide": "sm"}
+          ],
+          "to": {"page": "note-detail", "params": {"id": "$n.id"}},
+          "select": true,
+          "bulk": [{"label": "Pin", "transition": "pin"}, {"label": "Delete", "delete": true, "tone": "danger"}],
+          "rowActions": ["moves", "delete"],
+          "pageSize": 25,
+          "empty": "Nothing to tidy: every note is pinned or there are none yet.",
+          "caption": "Unpinned notes"
+        }
+      ]},
+      {"id": "edited-today", "surface": "notes", "path": "/notes/today", "title": "Edited today", "layout": "wide", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Edited today", "lead": "Every note you touched since midnight, newest first.", "actions": [{"label": "Write a note", "to": "note-new", "icon": "PenLine"}]},
+        {
+          "el": "each",
+          "source": {"entity": "Note", "range": {"days": 1}, "sort": "editedAt:desc", "limit": 100},
+          "as": "n",
+          "tag": "div",
+          "class": "grid gap-6 md:grid-cols-2 lg:grid-cols-3",
+          "empty": [
+            {"el": "emptyState", "icon": "StickyNote", "title": "Nothing edited today yet", "text": "Open a note and change a line, or start a fresh one.", "action": {"label": "Write a note", "to": "note-new"}}
+          ],
+          "children": [
+            {"el": "card", "title": "{$n.title}", "subtitle": "{$n.body}", "meta": "Edited {time:$n.editedAt}", "status": "$n.state", "to": {"page": "note-detail", "params": {"id": "$n.id"}}}
+          ]
+        },
+        {"el": "p", "class": "mt-12", "children": [
+          {"el": "a", "to": "edited-this-week", "class": "@quietLink", "text": "See the whole week"}
+        ]}
+      ]},
+      {"id": "edited-this-week", "surface": "notes", "path": "/notes/week", "title": "Edited this week", "layout": "narrow", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Edited this week", "lead": "Everything you touched in the last seven days, newest first.", "actions": [{"label": "Write a note", "to": "note-new", "icon": "PenLine"}]},
+        {
+          "el": "each",
+          "as": "n",
+          "tag": "div",
+          "source": {"entity": "Note", "range": {"days": 7, "from": "$now"}, "sort": "editedAt:desc", "limit": 100},
+          "children": [
+            {"el": "a", "to": {"page": "note-detail", "params": {"id": "$n.id"}}, "class": "@noteRule", "children": [
+              {"el": "span", "class": "flex flex-col gap-1", "children": [
+                {"el": "strong", "class": "@padHeading text-lg", "text": "{$n.title}"},
+                {"el": "span", "class": "@noteExcerpt", "text": "{$n.body}"}
+              ]},
+              {"el": "time", "class": "@editStamp shrink-0", "text": "{relative:$n.editedAt}"}
+            ]}
+          ],
+          "empty": [
+            {"el": "emptyState", "icon": "NotebookPen", "title": "Nothing edited this week", "text": "Open an older note to bring it back up, or start a fresh one.", "action": {"label": "Write a note", "to": "note-new"}}
+          ]
+        }
+      ]},
+      {"id": "help", "surface": "notes", "path": "/notes/help", "title": "How Notely works", "layout": "narrow", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "use", "view": "padEdge"},
+        {"el": "h1", "class": "@padHeading text-display mt-6", "text": "How Notely works"},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-4", "text": "One pad, your notes, nothing else."},
+        {"el": "section", "class": "@padGap mt-10", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "Writing"},
+          {"el": "p", "class": "mt-3 leading-relaxed", "text": "Every note needs a title. The text below it is plain — no formatting, just words."}
+        ]},
+        {"el": "section", "class": "@padGap", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "The edit stamp"},
+          {"el": "p", "class": "mt-3 leading-relaxed", "text": "Each time you save, the note is stamped with the time. Lists order notes by that stamp, newest first."}
+        ]},
+        {"el": "section", "class": "@padGap", "children": [
+          {"el": "h2", "class": "@labelPlate", "text": "More help"},
+          {"el": "ul", "class": "mt-3 space-y-2", "children": [
+            {"el": "li", "children": [
+              {"el": "a", "to": "help-finding", "class": "@quietLink", "text": "Finding notes"}
+            ]},
+            {"el": "li", "children": [
+              {"el": "a", "to": "help-pinning", "class": "@quietLink", "text": "Pinning and deleting"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "help-finding", "surface": "notes", "path": "/notes/help/finding", "title": "Finding notes", "layout": "narrow", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "h1", "class": "@padHeading text-display", "text": "Finding notes"},
+        {"el": "p", "class": "text-lede text-muted-foreground mt-4", "text": "Search reads both the title and the text of every note."},
+        {"el": "section", "class": "@padGap", "children": [
+          {"el": "h2", "class": "@padHeading", "text": "Search"},
+          {"el": "p", "class": "mt-3 leading-relaxed", "text": "Type a word, or the start of one, and you get the notes that hold every word you typed, in the title or the body."},
+          {"el": "a", "to": "notes-search", "class": "@quietLink", "text": "Open search"}
+        ]},
+        {"el": "section", "class": "@padGap", "children": [
+          {"el": "h2", "class": "@padHeading", "text": "Lists that order your notes"},
+          {"el": "dl", "class": "mt-4", "children": [
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "dt", "children": [{"el": "a", "to": "recent-notes", "text": "Recently edited"}]},
+              {"el": "dd", "class": "text-sm text-muted-foreground", "text": "Last edited first, pins ignored."}
+            ]},
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "dt", "children": [{"el": "a", "to": "notes-az", "text": "Notes A to Z"}]},
+              {"el": "dd", "class": "text-sm text-muted-foreground", "text": "By title, alphabetically."}
+            ]},
+            {"el": "div", "class": "@noteRule", "children": [
+              {"el": "dt", "children": [{"el": "a", "to": "oldest-notes", "text": "Not touched in a while"}]},
+              {"el": "dd", "class": "text-sm text-muted-foreground", "text": "Oldest edit first, to revisit or delete."}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "help-pinning", "surface": "notes", "path": "/notes/help/pinning", "title": "Pinning and deleting", "layout": "narrow", "view": [
+        {"el": "breadcrumbs"},
+        {"el": "pageHeader", "title": "Pinning and deleting", "lead": "Two small habits that keep the pad in order."},
+        {"el": "section", "class": "py-10", "children": [
+          {"el": "div", "class": "flex items-center gap-3", "children": [
+            {"el": "use", "view": "pushPin"},
+            {"el": "h2", "class": "@padHeading", "text": "Pinned notes come first"}
+          ]},
+          {"el": "p", "class": "text-lede mt-4", "text": "Pin a note from its page and it sits above every other note in My notes and on the Pin board. The rest follow, newest edited first."}
+        ]},
+        {"el": "section", "class": "@padGap", "children": [
+          {"el": "h2", "class": "@padHeading", "text": "Unpin to put it back"},
+          {"el": "p", "class": "mt-4 text-muted-foreground", "text": "Unpinning returns the note to its normal place by last edited time. Nothing else about it changes."}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "children": [
+          {"el": "h2", "class": "@padHeading", "text": "Deleting is for good"},
+          {"el": "p", "class": "mt-4", "text": "Notely asks you to confirm before deleting. Once confirmed, the note is gone and cannot be brought back."}
+        ]},
+        {"el": "div", "class": "flex gap-6 mt-10", "children": [
+          {"el": "a", "to": "pinned-notes", "class": "@quietLink", "text": "See pinned notes"},
+          {"el": "a", "to": "tidy-up", "class": "@quietLink", "text": "Tidy up old notes"}
+        ]}
+      ]}
+    ],
+    "views": {
+      "padEdge": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 12, "y": 14, "width": 72, "height": 72, "rx": 6, "fill": "card", "stroke": "border", "strokeWidth": 2},
+          {"kind": "line", "x1": 12, "y1": 28, "x2": 84, "y2": 28, "stroke": "muted", "strokeWidth": 2, "strokeDasharray": "3 5", "round": true},
+          {"kind": "line", "x1": 24, "y1": 46, "x2": 72, "y2": 46, "stroke": "border", "strokeWidth": 2, "round": true},
+          {"kind": "line", "x1": 24, "y1": 60, "x2": 58, "y2": 60, "stroke": "border", "strokeWidth": 2, "round": true}
+        ]}
+      ],
+      "pushPin": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "circle", "cx": 48, "cy": 32, "r": 16, "fill": "primary", "stroke": "none"},
+          {"kind": "line", "x1": 48, "y1": 48, "x2": 48, "y2": 84, "stroke": "foreground", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 42, "cy": 26, "r": 4, "fill": "primary-foreground", "stroke": "none", "opacity": 0.5}
+        ]}
+      ],
+      "notesPinnedRow": [
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-5 sm:grid-cols-3",
+          "source": {"entity": "Note", "filter": {"state": ["PINNED"]}, "sort": "editedAt:desc", "limit": 3},
+          "as": "n",
+          "empty": [
+            {"el": "emptyState", "icon": "Pin", "title": "Nothing pinned yet", "text": "Open a note and press Pin to hold it up here.", "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "card", "variant": "poster", "title": "{$n.title}", "subtitle": "{$n.body}", "meta": "Edited {relative:$n.editedAt}", "status": "$n.state", "to": {"page": "note-detail", "params": {"id": "$n.id"}}}
+          ]
+        }
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-xl mx-auto px-6 py-24", "children": [
+        {"el": "div", "class": "@tornSheet", "children": [
+          {"el": "use", "view": "padEdge"},
+          {"el": "p", "class": "@labelPlate mt-4", "text": "Page not found"},
+          {"el": "h1", "class": "@padHeading mt-3", "text": "This sheet was torn off the pad"},
+          {"el": "p", "class": "text-muted-foreground mt-4 leading-relaxed", "text": "The address doesn't lead to any note. Your notes are all still on the pad."},
+          {"el": "a", "class": "@quietLink mt-6 inline-block", "to": "notes-list", "text": "Back to My notes"}
+        ]}
+      ]}
+    ]
+  }
+}

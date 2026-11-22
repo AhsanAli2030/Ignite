@@ -1,0 +1,12 @@
+{
+  "gaps": [
+    {"need": "Automatic marking of tests, issuing a certificate and awarding points the moment a student passes", "why": "TestAttempt has no answers field or lifecycle, and I did not build a marking procedure. Certificates and points are therefore not triggered by a pass.", "closest": "The Certify move checks for a passed attempt, then creates the certificate with a unique number and notifies the student. Points, comment caps and the monthly leaderboard are not automated."},
+    {"need": "A demo Enrolment row for priyashah@lessonlyacademy.dev, so the student demo account can complete lessons.", "why": "The finding is about seed data (seed/catalog.json). My tools only define entities, roles and chat, and can't create or edit seed rows. Enrolment already has `student` (a relation to User, default $actor), `course`, `startedOn` and `progressPercent`, so a row for that account can be written without changing the model.", "closest": "The Enrolment entity is unchanged and ready for the row. Whoever writes the seed needs to add an Enrolment with student set to priyashah@lessonlyacademy.dev and a course (a published one with lessons)."}
+  ],
+  "unproven": [
+    {"where": "seed/catalog.json#/Enrolment", "rule": "demo-no-profile", "message": "demo account priyashah@lessonlyacademy.dev (STUDENT) has no Enrolment row, and completeLesson needs one: that account can't do its job in the demo"}
+  ],
+  "at": "2026-11-15T13:41:35.533Z",
+  "tier": "simple",
+  "domain": null
+}

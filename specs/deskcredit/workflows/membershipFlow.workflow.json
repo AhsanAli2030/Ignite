@@ -1,0 +1,85 @@
+{
+  "kind": "stateMachine",
+  "name": "membershipFlow",
+  "label": "Membership",
+  "subject": "Membership",
+  "initial": "ACTIVE",
+  "states": ["ACTIVE", "PAUSED", "CANCELLED"],
+  "final": ["CANCELLED"],
+  "transitions": [
+    {
+      "action": "pause",
+      "label": "Pause",
+      "from": ["ACTIVE"],
+      "to": "PAUSED",
+      "roles": "MANAGER",
+      "effects": [
+        {"find": "Booking", "where": {"membership": "$row.id", "state": "CONFIRMED"}, "as": "kept", "require": false},
+        {"if": {"$kept": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": {"roles": ["MANAGER"]},
+            "title": "Membership paused while the member still has confirmed bookings",
+            "kind": "memberships"
+          }}
+        ]}
+      ],
+      "implements": ["R27"]
+    },
+    {"action": "resume", "label": "Resume", "from": ["PAUSED"], "to": "ACTIVE", "roles": "MANAGER", "pre": {
+      "notExists": [
+        {"entity": "Membership", "where": {"member": "$row.member", "state": "ACTIVE"}, "message": "This member already has an active membership"}
+      ]
+    }},
+    {
+      "action": "cancelMembership",
+      "label": "Cancel membership",
+      "from": ["ACTIVE", "PAUSED"],
+      "to": "CANCELLED",
+      "roles": "MANAGER",
+      "pre": {"requireNote": "Why is this membership being cancelled?"},
+      "effects": [
+        {"set": {"endDate": "$now"}},
+        {"each": "$row.bookings", "as": "b", "do": [
+          {"if": {"$b.startsAt": {"gt": "$now"}}, "then": [
+            {"transition": {
+              "workflow": "bookingFlow",
+              "action": "systemCancel",
+              "target": "$b.id",
+              "when": ["CONFIRMED"]
+            }}
+          ]}
+        ]},
+        {"notify": {
+          "to": {"roles": ["MANAGER"]},
+          "title": "Membership cancelled; future bookings cancelled and refunded",
+          "kind": "memberships"
+        }}
+      ],
+      "ui": {"danger": true},
+      "implements": ["R28"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "createMembership",
+      "label": "Create membership",
+      "roles": "MANAGER",
+      "input": {"member": {"type": "ref", "entity": "MemberProfile", "required": true}, "plan": {"type": "ref", "entity": "Plan", "where": {"active": true}, "required": true}, "startDate": {"type": "date", "required": true}},
+      "pre": {"notExists": [
+        {"entity": "Membership", "where": {"member": "$input.member", "state": ["ACTIVE", "PAUSED"]}, "message": "This member already has a live membership"}
+      ]},
+      "steps": [
+        {"find": "Plan", "id": "$input.plan", "as": "p"},
+        {"assert": {"$p.active": true}, "message": "That plan is no longer sold"},
+        {
+          "create": "Membership",
+          "data": {"member": "$input.member", "plan": "$p.id", "startDate": "$input.startDate", "creditsRemaining": {"coalesce": ["$p.monthlyCredits", 0]}},
+          "as": "ms"
+        }
+      ],
+      "returns": {"id": "$ms.id"},
+      "ui": {"successToast": "Membership created."},
+      "implements": ["R32", "R34"]
+    }
+  ]
+}

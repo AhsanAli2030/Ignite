@@ -1,0 +1,102 @@
+{
+  "kind": "stateMachine",
+  "name": "classSessionFlow",
+  "label": "Class",
+  "subject": "ClassSession",
+  "initial": "SCHEDULED",
+  "states": ["SCHEDULED", "COMPLETED", "CANCELLED"],
+  "final": ["COMPLETED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "complete",
+      "label": "Mark completed",
+      "from": ["SCHEDULED"],
+      "to": "COMPLETED",
+      "roles": "INSTRUCTOR|OWNER",
+      "pre": {"where": [{"test": {"$row.startsAt": {"lte": "$now"}}, "message": "The class has not started yet."}]},
+      "effects": [
+        {"find": "Instructor", "where": {"user": "$actor.id"}, "as": "ins", "require": false},
+        {"assert": {"any": [{"$actor.role": {"ne": "INSTRUCTOR"}}, {"$ins.id": "$row.instructor"}]}, "message": "Only the instructor of this class can complete it.", "status": 403},
+        {"set": {"completedAt": "$now"}},
+        {"transition": {
+          "workflow": "bookingFlow",
+          "action": "dropWaitlist",
+          "targets": "$row.bookings",
+          "when": ["WAITLISTED"]
+        }}
+      ],
+      "implements": ["R21"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel class",
+      "from": ["SCHEDULED"],
+      "to": "CANCELLED",
+      "roles": "OWNER",
+      "pre": {"requireNote": "Why is this class cancelled?", "where": [
+        {"test": {"$row.startsAt": {"gt": "$now"}}, "message": "The class has already started: mark it completed instead."}
+      ]},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "$note", "nearlyFull": false}},
+        {"transition": {
+          "workflow": "bookingFlow",
+          "action": "cancel",
+          "targets": "$row.bookings",
+          "when": ["BOOKED", "WAITLISTED"]
+        }},
+        {"notify": {
+          "to": "$row.instructor.user",
+          "title": "{title} was cancelled",
+          "body": "{$note}",
+          "kind": "classes"
+        }}
+      ],
+      "ui": {"confirm": "Cancel this class? Every booking is cancelled and credits returned.", "danger": true},
+      "implements": ["R20"]
+    }
+  ],
+  "procedures": [
+    {
+      "name": "book",
+      "label": "Book this class",
+      "subject": "ClassSession",
+      "roles": "MEMBER",
+      "when": ["SCHEDULED"],
+      "pre": {"where": [{"test": {"$row.startsAt": {"gt": "$now"}}, "message": "This class has already started."}], "notExists": [
+        {
+          "entity": "Booking",
+          "where": {"classSession": "$row.id", "member": "$actor.member.id", "state": ["BOOKED", "WAITLISTED"]},
+          "message": "You already have a place or waitlist spot in this class."
+        }
+      ]},
+      "steps": [
+        {
+          "find": "Membership",
+          "where": {"member": "$actor.member.id", "all": [
+            {"any": [{"state": "ACTIVE"}, {"state": "PAST_DUE", "graceEndsOn": {"gt": "$now"}}]},
+            {"any": [{"plan.kind": "UNLIMITED"}, {"creditsRemaining": {"gt": 0}}]}
+          ]},
+          "as": "m",
+          "require": true,
+          "message": "You need a current membership with a credit or an Unlimited plan to book."
+        },
+        {"adjust": "ClassSession", "id": "$row.id", "field": "waitlistCount", "by": 1, "min": 0, "message": "Could not join the list.", "as": "w"},
+        {
+          "create": "Booking",
+          "data": {"member": "$actor.member.id", "classSession": "$row.id", "bookedAt": "$now", "waitlistPosition": "$w.after"},
+          "as": "bk"
+        },
+        {"if": {"$row.placesTaken": {"lt": "$row.capacity"}}, "then": [
+          {"transition": {"workflow": "bookingFlow", "action": "promote", "target": "$bk.id", "require": true}}
+        ]},
+        {"find": "Booking", "id": "$bk.id", "as": "placed"}
+      ],
+      "returns": {"bookingId": "$bk.id", "message": {
+        "if": {"$placed.state": "WAITLISTED"},
+        "then": {"fmt": "The class is full: you're #{$placed.waitlistPosition} on the waitlist."},
+        "else": "You're booked. See you there."
+      }},
+      "implements": ["R1", "R2", "R3", "R9", "R14", "R16", "R17"]
+    }
+  ]
+}

@@ -1,0 +1,232 @@
+{
+  "kind": "stateMachine",
+  "name": "orderFlow",
+  "label": "Order",
+  "subject": "Order",
+  "initial": "PLACED",
+  "states": ["PLACED", "PAID", "SHIPPED", "DELIVERED", "CANCELLED"],
+  "final": ["DELIVERED", "CANCELLED"],
+  "transitions": [
+    {
+      "action": "pay",
+      "label": "Pay by card",
+      "from": ["PLACED"],
+      "to": "PAID",
+      "roles": "CUSTOMER",
+      "effects": [
+        {"set": {"paidAt": "$now"}},
+        {"each": "$row.items", "as": "it", "do": [
+          {"find": "SizeStock", "where": {"shoe": "$it.shoe", "size": "$it.size"}, "as": "ss", "message": "A size is no longer in stock"},
+          {"adjust": "SizeStock", "id": "$ss.id", "field": "quantity", "by": {"neg": "$it.quantity"}, "min": 0, "message": "Not enough stock left for one of the sizes; payment refused", "as": "adj"},
+          {"if": {"$adj.after": {"lte": 2}}, "then": [
+            {"notify": {
+              "to": {"roles": ["OWNER"]},
+              "title": "Low stock: a size is down to {$adj.after} pairs",
+              "kind": "stock"
+            }}
+          ]}
+        ]},
+        {"notify": {"to": {"roles": ["OWNER"]}, "title": "New paid order: {money:total}", "kind": "orders"}}
+      ],
+      "ui": {"successToast": "Payment recorded."},
+      "implements": ["R1", "R4", "R25"]
+    },
+    {
+      "action": "ship",
+      "label": "Mark shipped",
+      "from": ["PAID"],
+      "to": "SHIPPED",
+      "roles": "OWNER",
+      "pre": {"requireFields": ["trackingNumber"]},
+      "effects": [
+        {"set": {"shippedAt": "$now"}},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Your order has shipped. Tracking number: {trackingNumber}",
+          "kind": "orders"
+        }}
+      ],
+      "implements": ["R6", "R26"]
+    },
+    {"action": "deliver", "label": "Mark delivered", "from": ["SHIPPED"], "to": "DELIVERED", "roles": "OWNER", "effects": [{"set": {"deliveredAt": "$now"}}], "implements": ["R24"]},
+    {"action": "cancelUnpaid", "label": "Cancel", "from": ["PLACED"], "to": "CANCELLED", "roles": "OWNER|CUSTOMER", "effects": [{"set": {"cancelledAt": "$now"}}], "ui": {"confirm": "Cancel this order?", "danger": true}, "implements": ["R12"]},
+    {
+      "action": "cancelPaid",
+      "label": "Cancel and refund",
+      "from": ["PAID"],
+      "to": "CANCELLED",
+      "roles": "OWNER",
+      "pre": {"requireNote": "Why is this order being cancelled and refunded?"},
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelReason": "$note", "refundedAmount": "$row.total"}},
+        {"use": "restockOrder"},
+        {"notify": {
+          "to": "$row.customer.user",
+          "title": "Your order was cancelled and {money:total} refunded",
+          "body": "{$note}",
+          "kind": "orders"
+        }}
+      ],
+      "ui": {"confirm": "Cancel and refund the whole order?", "danger": true},
+      "implements": ["R5", "R11", "R26"]
+    },
+    {"action": "autoCancelUnpaid", "label": "Auto-cancel unpaid (after 1 hour)", "from": ["PLACED"], "to": "CANCELLED", "roles": "system", "effects": [{"set": {"cancelledAt": "$now"}}], "timeout": {"after": "PT1H", "since": "placedAt"}, "implements": ["R13"]}
+  ],
+  "procedures": [
+    {
+      "name": "placeOrder",
+      "label": "Place order",
+      "roles": "CUSTOMER",
+      "input": {"shoe": {"type": "ref", "entity": "Shoe", "required": true, "label": "Shoe"}, "size": {"type": "enumOf", "of": "OrderItem.size", "required": true, "label": "Size (EU)"}, "quantity": {"type": "int", "required": true, "min": 1, "label": "Quantity"}, "shippingAddress": {
+        "type": "text",
+        "required": true,
+        "label": "Shipping address"
+      }},
+      "steps": [
+        {"find": "Shoe", "id": "$input.shoe", "as": "shoe"},
+        {"assert": {"$shoe.active": true}, "message": "This shoe is not available"},
+        {"find": "SizeStock", "where": {"shoe": "$input.shoe", "size": "$input.size"}, "as": "ss", "message": "That size is sold out"},
+        {"assert": {"$ss.quantity": {"gte": "$input.quantity"}}, "message": "Not enough pairs in stock for that size"},
+        {
+          "create": "Order",
+          "data": {
+            "customer": "$actor.customer.id",
+            "placedAt": "$now",
+            "shippingAddress": "$input.shippingAddress",
+            "itemsSubtotal": {"mul": ["$shoe.price", "$input.quantity"]},
+            "refundedAmount": 0,
+            "shippingFee": {"sub": [
+              500,
+              {"min": [500, {"mul": [500, {"max": [0, {"sub": [{"mul": ["$shoe.price", "$input.quantity"]}, 7500]}]}]}]}
+            ]},
+            "total": {"add": [
+              {"mul": ["$shoe.price", "$input.quantity"]},
+              {"sub": [
+                500,
+                {"min": [
+                  500,
+                  {"mul": [500, {"max": [0, {"sub": [{"mul": ["$shoe.price", "$input.quantity"]}, 7500]}]}]}
+                ]}
+              ]}
+            ]}
+          },
+          "as": "o"
+        },
+        {"create": "OrderItem", "data": {
+          "order": "$o.id",
+          "shoe": "$input.shoe",
+          "size": "$input.size",
+          "quantity": "$input.quantity",
+          "unitPrice": "$shoe.price"
+        }}
+      ],
+      "returns": {"id": "$o.id", "message": "Order placed. Pay within 1 hour."},
+      "implements": ["R2", "R3", "R14", "R15", "R16", "R19", "R21"]
+    },
+    {
+      "name": "addItem",
+      "label": "Add another shoe",
+      "subject": "Order",
+      "roles": "CUSTOMER",
+      "when": ["PLACED"],
+      "input": {"shoe": {"type": "ref", "entity": "Shoe", "required": true, "label": "Shoe"}, "size": {"type": "enumOf", "of": "OrderItem.size", "required": true, "label": "Size (EU)"}, "quantity": {
+        "type": "int",
+        "required": true,
+        "min": 1,
+        "label": "Quantity"
+      }},
+      "steps": [
+        {"find": "Shoe", "id": "$input.shoe", "as": "shoe"},
+        {"assert": {"$shoe.active": true}, "message": "This shoe is not available"},
+        {"find": "SizeStock", "where": {"shoe": "$input.shoe", "size": "$input.size"}, "as": "ss", "message": "That size is sold out"},
+        {"assert": {"$ss.quantity": {"gte": "$input.quantity"}}, "message": "Not enough pairs in stock for that size"},
+        {"create": "OrderItem", "data": {
+          "order": "$row.id",
+          "shoe": "$input.shoe",
+          "size": "$input.size",
+          "quantity": "$input.quantity",
+          "unitPrice": "$shoe.price"
+        }},
+        {"set": {
+          "itemsSubtotal": {"add": [
+            {"sub": ["$row.total", "$row.shippingFee"]},
+            {"mul": ["$shoe.price", "$input.quantity"]}
+          ]},
+          "shippingFee": {"sub": [
+            500,
+            {"min": [
+              500,
+              {"mul": [
+                500,
+                {"max": [
+                  0,
+                  {"sub": [
+                    {"add": [{"sub": ["$row.total", "$row.shippingFee"]}, {"mul": ["$shoe.price", "$input.quantity"]}]},
+                    7500
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]},
+          "total": {"add": [
+            {"add": [{"sub": ["$row.total", "$row.shippingFee"]}, {"mul": ["$shoe.price", "$input.quantity"]}]},
+            {"sub": [
+              500,
+              {"min": [
+                500,
+                {"mul": [
+                  500,
+                  {"max": [
+                    0,
+                    {"sub": [
+                      {"add": [
+                        {"sub": ["$row.total", "$row.shippingFee"]},
+                        {"mul": ["$shoe.price", "$input.quantity"]}
+                      ]},
+                      7500
+                    ]}
+                  ]}
+                ]}
+              ]}
+            ]}
+          ]}
+        }}
+      ],
+      "returns": {"message": "Item added."},
+      "implements": ["R2", "R3", "R14", "R15", "R16", "R19"]
+    },
+    {
+      "name": "requestReturn",
+      "label": "Request a return",
+      "subject": "Order",
+      "roles": "CUSTOMER",
+      "when": ["DELIVERED"],
+      "input": {"reason": {"type": "enumOf", "of": "ReturnRequest.reason", "required": true, "label": "Reason"}, "customerNote": {
+        "type": "text",
+        "label": "Note (shoes must be unworn)"
+      }},
+      "pre": {
+        "notExists": [
+          {"entity": "ReturnRequest", "where": {"order": "$row.id", "state": ["REQUESTED", "APPROVED", "RECEIVED", "REFUNDED"]}, "message": "This order already has a return"}
+        ],
+        "within": [{"since": "$row.deliveredAt", "for": "PT720H", "message": "The 30-day return window has closed"}]
+      },
+      "steps": [
+        {
+          "create": "ReturnRequest",
+          "data": {"order": "$row.id", "reason": "$input.reason", "customerNote": "$input.customerNote", "requestedAt": "$now"},
+          "as": "rr"
+        },
+        {"notify": {"to": {"roles": ["OWNER"]}, "title": "A return was requested", "kind": "returns"}}
+      ],
+      "returns": {"id": "$rr.id", "message": "Return requested."},
+      "implements": ["R7", "R22", "R24", "R25"]
+    }
+  ],
+  "fragments": {"restockOrder": [
+    {"each": "$row.items", "as": "it", "do": [
+      {"find": "SizeStock", "where": {"shoe": "$it.shoe", "size": "$it.size"}, "as": "ss", "message": "Stock row missing"},
+      {"adjust": "SizeStock", "id": "$ss.id", "field": "quantity", "by": "$it.quantity", "min": 0, "message": "Stock cannot be restored"}
+    ]}
+  ]}
+}

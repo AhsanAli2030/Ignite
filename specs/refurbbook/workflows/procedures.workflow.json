@@ -1,0 +1,20 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "buyLaptop",
+    "label": "Buy this laptop",
+    "roles": "BUYER",
+    "input": {"laptop": {"type": "ref", "entity": "Laptop", "required": true, "label": "Laptop"}, "deliveryAddress": {"type": "text", "required": true, "label": "Delivery address"}},
+    "steps": [
+      {"find": "Laptop", "id": "$input.laptop", "as": "l"},
+      {"assert": {"$l.state": "LISTED"}, "message": "Sorry, this laptop is no longer available."},
+      {
+        "create": "Order",
+        "data": {"buyer": "$actor.buyerProfile.id", "price": "$l.price", "laptop": "$l.id", "deliveryAddress": "$input.deliveryAddress"},
+        "as": "made"
+      },
+      {"transition": {"workflow": "laptopFlow", "action": "reserve", "target": "$l.id", "when": ["LISTED"]}},
+      {"notify": {"to": {"roles": ["SHOP_TEAM"]}, "title": "New order placed"}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

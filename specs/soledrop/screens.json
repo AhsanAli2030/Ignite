@@ -1,0 +1,831 @@
+{
+  "pages": [
+    {
+      "id": "catalogue",
+      "surface": "shop",
+      "path": "/",
+      "title": "Catalogue",
+      "kind": "list",
+      "entity": "Sneaker",
+      "about": "Front page, open to everyone: a big-photo grid of published sneakers with name, brand, price and pairs left; search by name or brand, filter by brand; sold-out ones are marked. Opens a sneaker.",
+      "lead": "Limited pairs, straight from the shop",
+      "empty": "No sneakers are on sale right now. Check back soon for the next drop.",
+      "custom": true
+    },
+    {
+      "id": "sneaker",
+      "surface": "shop",
+      "path": "/sneakers/[slug]",
+      "title": "Sneaker",
+      "kind": "record",
+      "entity": "Sneaker",
+      "about": "One shoe with large photo, brand, colourway, description, price and pairs left per size (0 shows sold out). Pick an available size and order: goes to checkout, or to sign-in first.",
+      "lead": "Pick your size and order",
+      "custom": true
+    },
+    {
+      "id": "sign-in",
+      "surface": "shop",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for customers, owner and packers, with a link to create an account."
+    },
+    {
+      "id": "sign-up",
+      "surface": "shop",
+      "path": "/sign-up",
+      "title": "Create account",
+      "kind": "auth",
+      "about": "Customers register with name, email, phone and password to order and track orders."
+    },
+    {
+      "id": "checkout",
+      "surface": "account",
+      "path": "/account/checkout/[slug]",
+      "title": "Checkout",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Shows the chosen sneaker, size and price, takes the shipping address and places the order (placeOrder). Shows a clear 'just sold out' message if the pair went.",
+      "lead": "Your address, then pay",
+      "custom": true
+    },
+    {
+      "id": "my-orders",
+      "surface": "account",
+      "path": "/account/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "The customer's own orders newest first, each with status badge, total and tracking number. On phones the customer area is app-like with bottom tabs (Shop, My orders, Alerts, Details). Shipped or delivered orders show a Return button only within 30 days of being placed, then it disappears.",
+      "lead": "Everything you have ordered",
+      "empty": "You have not ordered anything yet. Browse the catalogue to find your pair.",
+      "custom": true,
+      "components": [
+        "other"
+      ]
+    },
+    {
+      "id": "my-order",
+      "surface": "account",
+      "path": "/account/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One of the customer's orders: lines (sneaker, size, price), address, status and tracking number, and the Return button within 30 days of order.",
+      "lead": "Your order, its pairs and where it is now"
+    },
+    {
+      "id": "return-request",
+      "surface": "account",
+      "path": "/account/orders/[id]/return",
+      "title": "Return a pair",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Customer gives the reason (required note) to request a return on a shipped or delivered order within 30 days.",
+      "lead": "Tell us why you are sending it back"
+    },
+    {
+      "id": "my-profile",
+      "surface": "account",
+      "path": "/account/profile",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "entity": "Customer",
+      "about": "The customer edits their name and phone and sees their email.",
+      "lead": "Your name, email and phone"
+    },
+    {
+      "id": "customer-inbox",
+      "surface": "account",
+      "path": "/account/notifications",
+      "title": "Alerts",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "The customer's notifications about their orders.",
+      "lead": "Order confirmations and shipping news",
+      "empty": "No alerts yet. We tell you here when an order is placed or shipped."
+    },
+    {
+      "id": "packing-queue",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Packing queue",
+      "roles": "ADMIN|OWNER|PACKER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Orders in Paid or Packing, oldest at the top, each with the button to move it on: Start packing, then enter the tracking number and Mark shipped. Shows pairs, sizes and address for picking.",
+      "lead": "Paid orders waiting to go out, oldest first",
+      "empty": "Nothing to pack. New paid orders land here.",
+      "custom": true
+    },
+    {
+      "id": "dashboard",
+      "surface": "desk",
+      "path": "/desk/dashboard",
+      "title": "Dashboard",
+      "roles": "ADMIN|OWNER",
+      "kind": "dashboard",
+      "about": "Today's orders, orders waiting to pack, returns waiting for a decision, and low (1 pair) and sold-out sizes with links to fix them.",
+      "lead": "How the shop is doing today",
+      "custom": true
+    },
+    {
+      "id": "all-orders",
+      "surface": "desk",
+      "path": "/desk/orders",
+      "title": "All orders",
+      "roles": "ADMIN|OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every order, newest first: filter by status, search by number, customer or email, open one, cancel a Paid or Packing order.",
+      "lead": "Every order the shop has taken",
+      "empty": "No orders yet. They appear once a customer pays."
+    },
+    {
+      "id": "order-detail",
+      "surface": "desk",
+      "path": "/desk/orders/[id]",
+      "title": "Order",
+      "roles": "ADMIN|OWNER|PACKER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "The order with its lines, address, payment reference, tracking number, dates and the status buttons for the viewer's role (start packing, mark shipped, delivered, cancel with note, accept or decline return).",
+      "lead": "One order to pack, ship or decide on"
+    },
+    {
+      "id": "returns",
+      "surface": "desk",
+      "path": "/desk/returns",
+      "title": "Returns",
+      "roles": "ADMIN|OWNER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Orders in Return requested with the customer's reason; open one to accept (pair goes back into stock) or decline with a note.",
+      "lead": "Customers asking to send pairs back",
+      "empty": "No returns waiting. Requests appear here."
+    },
+    {
+      "id": "order-lines",
+      "surface": "desk",
+      "path": "/desk/order-lines",
+      "title": "Order lines",
+      "roles": "ADMIN|OWNER|PACKER",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Every pair ordered: sneaker, size, quantity and price, linked to its order; search by sneaker.",
+      "lead": "Every pair ordered",
+      "empty": "No pairs ordered yet."
+    },
+    {
+      "id": "order-line-detail",
+      "surface": "desk",
+      "path": "/desk/order-lines/[id]",
+      "title": "Order line ·",
+      "roles": "ADMIN|OWNER|PACKER",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "The sneaker, size, quantity and unit price of one line, with a link to its order.",
+      "lead": "One pair on one order"
+    },
+    {
+      "id": "manage-sneakers",
+      "surface": "desk",
+      "path": "/desk/sneakers",
+      "title": "Sneakers",
+      "roles": "ADMIN|OWNER",
+      "kind": "list",
+      "entity": "Sneaker",
+      "about": "All sneakers including unpublished, with photo, brand, SKU, price and shown-in-catalogue; search and filter by brand or published; add one.",
+      "lead": "The catalogue you sell",
+      "empty": "No sneakers yet. Add your first pair."
+    },
+    {
+      "id": "sneaker-admin",
+      "surface": "desk",
+      "path": "/desk/sneakers/[id]",
+      "title": "Sneaker",
+      "roles": "ADMIN|OWNER",
+      "kind": "record",
+      "entity": "Sneaker",
+      "about": "The sneaker's details and its sizes with pairs left; edit it or its stock.",
+      "lead": "One shoe and the pairs left in each size"
+    },
+    {
+      "id": "sneaker-new",
+      "surface": "desk",
+      "path": "/desk/sneakers/new",
+      "title": "Add sneaker",
+      "roles": "ADMIN|OWNER",
+      "kind": "form",
+      "entity": "Sneaker",
+      "about": "Create a sneaker: name, brand, colourway, SKU, price, photo, description, release date, shown in catalogue.",
+      "lead": "Add a model to the catalogue"
+    },
+    {
+      "id": "sneaker-edit",
+      "surface": "desk",
+      "path": "/desk/sneakers/[id]/edit",
+      "title": "Edit sneaker",
+      "roles": "ADMIN|OWNER",
+      "kind": "form",
+      "entity": "Sneaker",
+      "about": "Edit a sneaker's details and whether it is shown in the catalogue.",
+      "lead": "Change a model's details or hide it"
+    },
+    {
+      "id": "stock-by-size",
+      "surface": "desk",
+      "path": "/desk/stock",
+      "title": "Size stock",
+      "roles": "ADMIN|OWNER|PACKER",
+      "kind": "list",
+      "entity": "SizeStock",
+      "about": "Pairs left in each size across all sneakers, low (1 pair) and sold-out sizes highlighted; filter by sneaker; owner edits quantity.",
+      "lead": "Pairs left in every size",
+      "empty": "No sizes recorded. Add sizes to a sneaker."
+    },
+    {
+      "id": "stock-new",
+      "surface": "desk",
+      "path": "/desk/stock/new",
+      "title": "Add a size",
+      "roles": "ADMIN|OWNER",
+      "kind": "form",
+      "entity": "SizeStock",
+      "about": "Pick a sneaker, enter the EU size and pairs left.",
+      "lead": "Give a sneaker a new size"
+    },
+    {
+      "id": "stock-edit",
+      "surface": "desk",
+      "path": "/desk/stock/[id]",
+      "title": "Edit size stock",
+      "roles": "ADMIN|OWNER",
+      "kind": "form",
+      "entity": "SizeStock",
+      "about": "Edit the pairs left in a size; 0 shows as sold out.",
+      "lead": "Correct the pairs left"
+    },
+    {
+      "id": "weekly-summary",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Weekly summary",
+      "roles": "ADMIN|OWNER",
+      "kind": "dashboard",
+      "about": "This week's number of orders and revenue, plus best-selling sneakers and best-selling sizes, from order lines.",
+      "lead": "The week in orders and sales",
+      "custom": true
+    },
+    {
+      "id": "customers",
+      "surface": "desk",
+      "path": "/desk/customers",
+      "title": "Customers",
+      "roles": "ADMIN|OWNER",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Registered customers with email and phone; search by name or email.",
+      "lead": "People who have signed up to order",
+      "empty": "No customers yet. They appear when someone creates an account."
+    },
+    {
+      "id": "customer-detail",
+      "surface": "desk",
+      "path": "/desk/customers/[id]",
+      "title": "Customer",
+      "roles": "ADMIN|OWNER",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "The customer's details and their orders.",
+      "lead": "One customer and their orders"
+    },
+    {
+      "id": "desk-inbox",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Alerts",
+      "roles": "ADMIN|OWNER|PACKER",
+      "kind": "inbox",
+      "about": "Notifications: new paid orders, orders to pack, sizes sold out or down to 1 pair, return requests.",
+      "lead": "What needs your attention",
+      "empty": "Nothing new. New orders, sell-outs and returns show up here."
+    },
+    {
+      "id": "desk-profile",
+      "surface": "desk",
+      "path": "/desk/profile",
+      "title": "Your profile",
+      "roles": "ADMIN|OWNER|PACKER",
+      "kind": "settings",
+      "about": "Staff member's own name, email and password.",
+      "lead": "Your name and password"
+    }
+  ],
+  "surfaces": {
+    "shop": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "catalogue"
+    },
+    "account": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/account",
+      "home": "my-orders",
+      "menu": "account"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "ADMIN|OWNER|PACKER",
+      "basePath": "/desk",
+      "home": "packing-queue",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in"
+        },
+        {
+          "label": "Create account",
+          "page": "sign-up"
+        }
+      ],
+      "byRole": {
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Your profile",
+            "page": "desk-profile",
+            "icon": "Contact"
+          }
+        ],
+        "PACKER": [
+          {
+            "label": "Your profile",
+            "page": "desk-profile",
+            "icon": "Contact"
+          }
+        ],
+        "ADMIN": [
+          {
+            "label": "Your profile",
+            "page": "desk-profile",
+            "icon": "Contact"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "© Sole Drop · Limited sneakers, shipped from our shelf",
+    "about": "Limited-edition sneakers, one pair per size."
+  },
+  "menus": {
+    "account": [
+      {
+        "label": "Sole Drop",
+        "items": [
+          {
+            "label": "Shop",
+            "page": "catalogue",
+            "icon": "Footprints"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "Package"
+          },
+          {
+            "label": "Alerts",
+            "page": "customer-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Packing queue",
+            "page": "packing-queue",
+            "icon": "PackageCheck",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PAID"
+              ]
+            }
+          },
+          {
+            "label": "Dashboard",
+            "page": "dashboard",
+            "icon": "Gauge",
+            "roles": "ADMIN|OWNER"
+          },
+          {
+            "label": "Alerts",
+            "page": "desk-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "Orders",
+        "items": [
+          {
+            "label": "All orders",
+            "page": "all-orders",
+            "icon": "ReceiptText",
+            "roles": "ADMIN|OWNER"
+          },
+          {
+            "label": "Returns",
+            "page": "returns",
+            "icon": "Undo2",
+            "roles": "ADMIN|OWNER",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "RETURN_REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Order lines",
+            "page": "order-lines",
+            "icon": "ListOrdered"
+          }
+        ]
+      },
+      {
+        "label": "Shop",
+        "items": [
+          {
+            "label": "Sneakers",
+            "page": "manage-sneakers",
+            "icon": "Footprints",
+            "roles": "ADMIN|OWNER"
+          },
+          {
+            "label": "Size stock",
+            "page": "stock-by-size",
+            "icon": "Ruler"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Users",
+            "roles": "ADMIN|OWNER"
+          },
+          {
+            "label": "Weekly summary",
+            "page": "weekly-summary",
+            "icon": "ChartColumn",
+            "roles": "ADMIN|OWNER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Sneaker": {
+        "name": "Sneaker",
+        "plural": "Sneakers",
+        "icon": "Footprints"
+      },
+      "SizeStock": {
+        "name": "Size stock",
+        "plural": "Size stock",
+        "icon": "Ruler"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "Package"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListOrdered"
+      },
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PAID": {
+          "text": "Paid",
+          "tone": "info",
+          "customerText": "Payment received",
+          "icon": "BadgeCheck"
+        },
+        "PACKING": {
+          "text": "Packing",
+          "tone": "warning",
+          "customerText": "Being packed",
+          "icon": "PackageOpen"
+        },
+        "SHIPPED": {
+          "text": "Shipped",
+          "tone": "primary",
+          "customerText": "On its way",
+          "icon": "Truck"
+        },
+        "DELIVERED": {
+          "text": "Delivered",
+          "tone": "success",
+          "customerText": "Delivered",
+          "icon": "PackageCheck"
+        },
+        "RETURN_REQUESTED": {
+          "text": "Return requested",
+          "tone": "warning",
+          "customerText": "Return requested",
+          "icon": "Undo2"
+        },
+        "RETURNED": {
+          "text": "Returned",
+          "tone": "muted",
+          "customerText": "Returned",
+          "icon": "RotateCcw"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "bands": {
+      "SizeStock.quantity": [
+        {
+          "lt": 1,
+          "text": "Sold out",
+          "tone": "danger"
+        },
+        {
+          "lt": 2,
+          "text": "Last pair",
+          "tone": "warning"
+        },
+        {
+          "text": "In stock",
+          "tone": "success"
+        }
+      ]
+    },
+    "fields": {
+      "SizeStock.quantity": "Pairs left",
+      "SizeStock.size": "Size (EU)",
+      "Sneaker.published": "Shown in catalogue"
+    },
+    "formats": {
+      "Sneaker.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "registerPage": "sign-up",
+    "landing": {
+      "OWNER": "dashboard",
+      "PACKER": "packing-queue",
+      "CUSTOMER": "my-orders",
+      "ADMIN": "dashboard"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "ADMIN|OWNER",
+        "detail": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "phone"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "orderNumber",
+            "total",
+            "placedAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Sneaker": {
+      "api": {
+        "list": "ADMIN|OWNER|PACKER|CUSTOMER",
+        "detail": "ADMIN|OWNER|PACKER|CUSTOMER",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "brand",
+          "colorway",
+          "price",
+          "published"
+        ],
+        "form": [
+          "name",
+          "brand",
+          "colorway",
+          "sku",
+          "price",
+          "photo",
+          "description",
+          "releaseDate",
+          "published"
+        ],
+        "search": [
+          "name",
+          "brand",
+          "sku"
+        ],
+        "public": [
+          "name",
+          "slug",
+          "brand",
+          "colorway",
+          "price",
+          "photo",
+          "description",
+          "releaseDate"
+        ],
+        "publicKey": "slug",
+        "filters": {
+          "brand": {
+            "field": "brand",
+            "op": "eq"
+          },
+          "brandIs": {
+            "field": "brand",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "published": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "sizes": [
+            "size",
+            "quantity"
+          ]
+        }
+      }
+    },
+    "SizeStock": {
+      "api": {
+        "list": "ADMIN|OWNER|PACKER|CUSTOMER",
+        "detail": "ADMIN|OWNER|PACKER|CUSTOMER",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER",
+        "delete": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "sneaker",
+          "size",
+          "quantity"
+        ],
+        "form": [
+          "sneaker",
+          "size",
+          "quantity"
+        ],
+        "search": [
+          "size"
+        ],
+        "public": [
+          "sneaker",
+          "size",
+          "quantity"
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "ADMIN|CUSTOMER|OWNER|PACKER",
+        "detail": "ADMIN|CUSTOMER|OWNER|PACKER",
+        "create": "ADMIN|OWNER",
+        "update": "ADMIN|OWNER|PACKER"
+      },
+      "ui": {
+        "list": [
+          "orderNumber",
+          "customerName",
+          "total",
+          "placedAt",
+          "state",
+          "trackingNumber"
+        ],
+        "form": [
+          "customerName",
+          "email",
+          "shippingAddress",
+          "trackingNumber"
+        ],
+        "search": [
+          "orderNumber",
+          "customerName",
+          "email"
+        ],
+        "dateField": "placedAt"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "sneaker",
+            "size",
+            "quantity",
+            "unitPrice"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "ADMIN|CUSTOMER|OWNER|PACKER",
+        "detail": "ADMIN|CUSTOMER|OWNER|PACKER",
+        "create": "ADMIN|OWNER"
+      },
+      "ui": {
+        "list": [
+          "order",
+          "sneaker",
+          "size",
+          "quantity",
+          "unitPrice"
+        ],
+        "form": [
+          "order",
+          "sneaker",
+          "size",
+          "quantity",
+          "unitPrice"
+        ],
+        "search": [
+          "size"
+        ],
+        "filters": {
+          "size": {
+            "field": "size",
+            "op": "eq"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,375 @@
+{
+  "gaps": [
+    {
+      "need": "Generate an invoice PDF and email it to the customer on invoicing",
+      "why": "No step builds a PDF file; customers have no login, so only an email template can reach them.",
+      "closest": "Invoice is created with all amounts; an email step sends the customer the invoice figures (no PDF) and stamps emailedAt; the office is notified."
+    },
+    {
+      "need": "Test C7: Inactive plumber can't be assigned",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C21: Issued invoice can't be edited",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C26: Notes and photos only on your own jobs",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C27: No parts after invoicing",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C28: Monthly revenue",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C29: Jobs per plumber",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C30: Emergencies first on the board",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C31: My day in time order",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C32: Closed jobs stay closed",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C33: Only the office invites plumbers",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C34: Invoice shown on screen, no PDF",
+      "why": "No test could be written for it",
+      "closest": "Not proven"
+    },
+    {
+      "need": "Test C1: Office books a job from a call",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C2: Job without urgency is refused",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C3: Office assigns Dave a slot",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C4: Assigning without a slot is refused",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C5: Slot ending before it starts is refused",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C6: Plumber can't assign jobs",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C8: Office reassigns a job",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C9: Plumber sees only his own jobs",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C10: Dave marks arrival",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C11: Another plumber can't mark arrival on Dave's job",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    },
+    {
+      "need": "Test C12: Completing without a signature is refused",
+      "why": "jobFlow has no action \"create\"",
+      "closest": "Left out of the proof"
+    }
+  ],
+  "api": {
+    "passed": 8,
+    "failed": 14,
+    "results": [
+      {
+        "id": "G1",
+        "name": "anonymous reads expose only ui.public fields",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G2",
+        "name": "rows outside publicWhere are invisible anonymously",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G3",
+        "name": "list access follows api.list for every role",
+        "ok": true,
+        "ms": 1337
+      },
+      {
+        "id": "G4",
+        "name": "system-only actions have no HTTP route",
+        "ok": false,
+        "ms": 1,
+        "error": "list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G5",
+        "name": "each workflow subject's state equals its last history entry",
+        "ok": false,
+        "ms": 1,
+        "error": "list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+      },
+      {
+        "id": "G6",
+        "name": "a list matches a unique field exactly (what a page loading a record by it relies on)",
+        "ok": true,
+        "ms": 1
+      },
+      {
+        "id": "G7",
+        "name": "two new customers can't see each other's rows or anyone else's",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G8",
+        "name": "a new customer can't open or act on somebody else's record",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G9",
+        "name": "server-owned fields refuse writes from the API",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "G10",
+        "name": "pressing the same action twice at once has at most one winner",
+        "ok": true,
+        "ms": 0
+      },
+      {
+        "id": "C25",
+        "name": "Cancel without reason or too late is refused",
+        "ok": false,
+        "ms": 4,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C13",
+        "name": "Completing with no hours is refused",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C14",
+        "name": "Dave completes the job",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C15",
+        "name": "Part charge adds 20%",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C16",
+        "name": "Part charge rounds to the penny",
+        "ok": false,
+        "ms": 3,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C17",
+        "name": "Part with zero quantity is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C18",
+        "name": "Office invoices a completed job",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C19",
+        "name": "Invoice only for completed jobs, once",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C20",
+        "name": "Plumber can't invoice",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C22",
+        "name": "Office records payment",
+        "ok": false,
+        "ms": 1,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C23",
+        "name": "Payment without a method is refused",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C24",
+        "name": "Office cancels an assigned job",
+        "ok": false,
+        "ms": 2,
+        "error": "bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  },
+  "at": "2026-11-18T11:06:04.018Z",
+  "unproven": [
+    {
+      "where": "workflows/G4",
+      "message": "The test \"system-only actions have no HTTP route\" failed: list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/G5",
+      "message": "The test \"each workflow subject's state equals its last history entry\" failed: list Job: expected 2xx, got 403 {\"message\":\"Not permitted\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "where": "workflows/C25",
+      "message": "The test \"Cancel without reason or too late is refused\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C13",
+      "message": "The test \"Completing with no hours is refused\" failed: bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C14",
+      "message": "The test \"Dave completes the job\" failed: bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C15",
+      "message": "The test \"Part charge adds 20%\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C16",
+      "message": "The test \"Part charge rounds to the penny\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C17",
+      "message": "The test \"Part with zero quantity is refused\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C18",
+      "message": "The test \"Office invoices a completed job\" failed: bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C19",
+      "message": "The test \"Invoice only for completed jobs, once\" failed: bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C20",
+      "message": "The test \"Plumber can't invoice\" failed: bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C22",
+      "message": "The test \"Office records payment\" failed: bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C23",
+      "message": "The test \"Payment without a method is refused\" failed: bad target \"seed-job-4\" (expected $alias or Entity:field=value)"
+    },
+    {
+      "where": "workflows/C24",
+      "message": "The test \"Office cancels an assigned job\" failed: bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+    }
+  ],
+  "tier": "complex",
+  "domain": null,
+  "browser": {
+    "app": "pipelinejobsstudio",
+    "database": "pipelinejobsstudio_proof_mwm0pxmdgn",
+    "passed": 0,
+    "failed": 5,
+    "results": [
+      {
+        "id": "C14",
+        "name": "Dave completes the job",
+        "ok": false,
+        "ms": 269,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C15",
+        "name": "Part charge adds 20%",
+        "ok": false,
+        "ms": 337,
+        "error": "bad target \"seed-job-1\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C18",
+        "name": "Office invoices a completed job",
+        "ok": false,
+        "ms": 6,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C22",
+        "name": "Office records payment",
+        "ok": false,
+        "ms": 10,
+        "error": "bad target \"seed-job-3\" (expected $alias or Entity:field=value)"
+      },
+      {
+        "id": "C24",
+        "name": "Office cancels an assigned job",
+        "ok": false,
+        "ms": 8,
+        "error": "bad target \"seed-job-2\" (expected $alias or Entity:field=value)"
+      }
+    ]
+  }
+}

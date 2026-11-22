@@ -1,0 +1,152 @@
+{
+  "rules": [
+    {"id": "R1", "text": "Booking a place with a class pack uses one credit when the place is confirmed (Booked); an Unlimited membership uses no credits, and a waitlist spot uses no credit until it is promoted.", "kind": "computation", "mechanism": "workflow", "why": "Credits are the class pack's currency; charging only for confirmed places keeps waitlisted members from losing credits for classes they never got into."},
+    {"id": "R2", "text": "A member can only book or join a waitlist if they have a current membership: Active, or Payment failed and still inside the grace period. A class pack must also have at least one credit left. Members with no membership, or with an Exhausted, Expired or Cancelled one, are refused.", "kind": "validation", "mechanism": "workflow", "why": "Only paying members with something left to spend may take places."},
+    {"id": "R3", "text": "When a class has no free places, a new booking goes onto the waitlist as Waitlisted, at the next position (current waitlist length + 1), in the order requests arrive.", "kind": "automation", "mechanism": "workflow", "why": "Full classes fill fairly from a first-come waitlist."},
+    {"id": "R4", "text": "When a Booked place is cancelled, the waitlisted booking at position 1 is automatically promoted to Booked (taking a credit if it is a class pack), and everyone behind moves up one position.", "kind": "automation", "mechanism": "workflow", "why": "Freed places are refilled without the owner having to do anything."},
+    {"id": "R5", "text": "Members can only see and cancel their own bookings and see their own memberships; on the schedule they see only how many places are free, not who booked.", "kind": "permission", "mechanism": "capability", "why": "Members' bookings are private to them."},
+    {"id": "R6", "text": "Instructors only see their own classes and the rosters for those classes.", "kind": "permission", "mechanism": "capability", "why": "Instructors work their own classes and shouldn't see other members' details elsewhere."},
+    {"id": "R7", "text": "A booking cancelled 12 hours or more before the class starts is free: the class pack credit is returned.", "kind": "computation", "mechanism": "workflow", "why": "Early cancellations give the studio time to refill the place."},
+    {"id": "R8", "text": "A booking cancelled less than 12 hours before the class starts, or marked no-show, loses its class pack credit, and nothing is refunded.", "kind": "computation", "mechanism": "workflow", "why": "Late cancellations and no-shows cost the studio a place it can't refill."},
+    {"id": "R9", "text": "A class can never have more Booked places than its capacity; a waitlisted booking can only be promoted when a place is free.", "kind": "validation", "mechanism": "workflow", "why": "Rooms and bikes are physically limited."},
+    {"id": "R10", "text": "Only the instructor of a class, or the owner, can mark a booking in that class as attended or no-show.", "kind": "permission", "mechanism": "workflow", "why": "Attendance must come from the person running the class."},
+    {"id": "R11", "text": "On its end date, an Active Unlimited membership that renews automatically is marked Expired and a new Active Unlimited membership is created starting that day and ending after the plan's valid days; Cancelled or Payment failed memberships are not renewed, and a Payment failed one expires on its end date.", "kind": "automation", "mechanism": "workflow", "why": "Unlimited is a rolling monthly plan; unpaid or cancelled ones must stop."},
+    {"id": "R12", "text": "A class pack never renews; when its credits reach zero it becomes Exhausted automatically and the member must buy a new pack.", "kind": "automation", "mechanism": "workflow", "why": "A pack is a fixed bundle of classes."},
+    {"id": "R13", "text": "A class pack is valid for 90 days from purchase; on its end date it becomes Expired and any credits left can no longer be used.", "kind": "computation", "mechanism": "workflow", "why": "Packs have a use-by date so credits don't pile up forever."},
+    {"id": "R14", "text": "When the owner records that an Unlimited renewal payment failed, the membership becomes Payment failed with a grace end date 3 days later; the member can still book before that date, is refused from that date on, and can book again once the owner records the payment as sorted (membership Active, grace date cleared).", "kind": "validation", "mechanism": "workflow", "why": "Members get a short grace period to fix a failed payment without losing access straight away."},
+    {"id": "R15", "text": "The owner's dashboard lists Unlimited members whose grace period has ended without payment.", "kind": "automation", "mechanism": "workflow", "why": "The owner must chase unpaid memberships."},
+    {"id": "R16", "text": "A member can hold only one live booking (Booked or Waitlisted) in the same class.", "kind": "validation", "mechanism": "workflow", "why": "Stops one person taking two places or two waitlist spots."},
+    {"id": "R17", "text": "A class can only be booked while it is Scheduled and before its start time.", "kind": "validation", "mechanism": "workflow", "why": "Cancelled, completed or already-started classes can't take new bookings."},
+    {"id": "R18", "text": "A booking can only be cancelled before the class starts; after that it can only be marked attended or no-show.", "kind": "validation", "mechanism": "workflow", "why": "Once the class has begun, the outcome is attendance, not a cancellation."},
+    {"id": "R19", "text": "Attendance can only be marked on Booked places and only once the class start time has passed; Attended and No-show are final.", "kind": "validation", "mechanism": "workflow", "why": "You can't mark someone present before the class happens."},
+    {"id": "R20", "text": "When the owner cancels a class (a reason is required), every Booked and Waitlisted booking in it is cancelled and every class pack credit used for it is returned, however close to the start time.", "kind": "automation", "mechanism": "workflow", "why": "Members shouldn't pay for a class the studio called off."},
+    {"id": "R21", "text": "When a class is marked completed, any bookings still on its waitlist are cancelled.", "kind": "automation", "mechanism": "workflow", "why": "A finished class has no waitlist left to promote from."},
+    {"id": "R22", "text": "Cancelling a waitlisted booking changes no credits, and everyone behind it moves up one position.", "kind": "automation", "mechanism": "workflow", "why": "Keeps the waitlist order gap-free."},
+    {"id": "R23", "text": "A class must have a capacity of at least 1 and a duration of at least 1 minute.", "kind": "validation", "mechanism": "capability", "why": "A class with no places or no length makes no sense."},
+    {"id": "R24", "text": "A class pack plan must include at least 1 credit; an Unlimited plan has no credits; every plan's price is 0 or more and it is valid for at least 1 day.", "kind": "validation", "mechanism": "workflow", "why": "Plans must be sellable and consistent with their kind."},
+    {"id": "R25", "text": "The owner records a membership sale only for an Active plan; the membership starts Active, ends the plan's valid days after the start date, takes the plan's credits (none for Unlimited), and renews automatically for Unlimited but not for a class pack.", "kind": "computation", "mechanism": "workflow", "why": "Memberships must be set up the same way every time."},
+    {"id": "R26", "text": "A member can hold only one current membership (Active or Payment failed) at a time.", "kind": "validation", "mechanism": "workflow", "why": "It must always be clear which membership a booking uses."},
+    {"id": "R27", "text": "If the member at waitlist position 1 can no longer book when a place frees up (for example their pack has no credits left or their membership is no longer current), their waitlist booking is cancelled and the next member in line is promoted instead.", "kind": "automation", "mechanism": "workflow", "why": "A freed place must still be refilled by someone who is allowed to take it."},
+    {"id": "R28", "text": "The owner's dashboard flags a class as nearly full once its taken places reach 80% of capacity (rounded up).", "kind": "automation", "mechanism": "workflow", "why": "The owner wants to spot popular classes early."},
+    {"id": "R29", "text": "Reports count taken places as bookings that are Booked, Attended or No-show: bookings per week by the week the class takes place, fill rate as taken places over capacity, and most popular classes ranked by taken places then waitlist length.", "kind": "computation", "mechanism": "capability", "why": "The owner needs consistent numbers across reports."},
+    {"id": "R30", "text": "Only the owner can create and edit classes, plans, instructors and memberships, cancel classes or memberships, and promote from the waitlist by hand.", "kind": "permission", "mechanism": "capability", "why": "The schedule and sales belong to the owner."},
+    {"id": "R31", "text": "Cancelling a membership needs a reason; the membership becomes Cancelled at once, stops renewing, and the member can't make new bookings with it.", "kind": "validation", "mechanism": "workflow", "why": "Cancellations must be explained and must stop renewals."}
+  ],
+  "calculations": [
+    {"id": "K1", "name": "Credits after booking", "formula": "creditsBefore - usesCredit", "examples": [
+      {"given": {"creditsBefore": 10, "usesCredit": 1}, "expect": 9},
+      {"given": {"creditsBefore": 1, "usesCredit": 1}, "expect": 0},
+      {"given": {"creditsBefore": 0, "usesCredit": 0}, "expect": 0}
+    ]},
+    {"id": "K2", "name": "Credits after cancelling a booked place", "formula": "creditsBefore + isPack * max(0, min(1, floor(hoursBeforeStart / 12)))", "examples": [
+      {"given": {"creditsBefore": 3, "isPack": 1, "hoursBeforeStart": 12}, "expect": 4},
+      {"given": {"creditsBefore": 3, "isPack": 1, "hoursBeforeStart": 11.5}, "expect": 3},
+      {"given": {"creditsBefore": 3, "isPack": 1, "hoursBeforeStart": 48}, "expect": 4},
+      {"given": {"creditsBefore": 0, "isPack": 0, "hoursBeforeStart": 48}, "expect": 0}
+    ]},
+    {"id": "K3", "name": "Free places", "formula": "max(0, capacity - placesTaken)", "examples": [
+      {"given": {"capacity": 20, "placesTaken": 16}, "expect": 4},
+      {"given": {"capacity": 20, "placesTaken": 20}, "expect": 0}
+    ]},
+    {"id": "K4", "name": "New waitlist position", "formula": "waitlistedCount + 1", "examples": [
+      {"given": {"waitlistedCount": 0}, "expect": 1},
+      {"given": {"waitlistedCount": 2}, "expect": 3}
+    ]},
+    {"id": "K5", "name": "Fill rate (%)", "formula": "round(placesTaken * 100 / capacity)", "examples": [
+      {"given": {"placesTaken": 16, "capacity": 20}, "expect": 80},
+      {"given": {"placesTaken": 0, "capacity": 20}, "expect": 0},
+      {"given": {"placesTaken": 20, "capacity": 20}, "expect": 100},
+      {"given": {"placesTaken": 7, "capacity": 12}, "expect": 58}
+    ]},
+    {"id": "K6", "name": "Nearly-full threshold (places)", "formula": "ceil(capacity * 80 / 100)", "examples": [
+      {"given": {"capacity": 20}, "expect": 16},
+      {"given": {"capacity": 12}, "expect": 10},
+      {"given": {"capacity": 1}, "expect": 1}
+    ]},
+    {"id": "K7", "name": "Membership end day", "formula": "startDay + validDays", "examples": [
+      {"given": {"startDay": 0, "validDays": 90}, "expect": 90},
+      {"given": {"startDay": 30, "validDays": 30}, "expect": 60}
+    ]},
+    {"id": "K8", "name": "Grace end day", "formula": "failedOnDay + 3", "examples": [
+      {"given": {"failedOnDay": 10}, "expect": 13},
+      {"given": {"failedOnDay": 0}, "expect": 3}
+    ]}
+  ],
+  "journeys": [
+    {
+      "id": "J1",
+      "role": "member",
+      "title": "Book a class or join its waitlist",
+      "steps": ["Open the weekly schedule", "Pick a class and see its free places", "Book it, or join the waitlist if it is full", "See the booking or waitlist position and remaining credits in My bookings"],
+      "cases": ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C16", "C19", "C20", "C27", "C28"]
+    },
+    {
+      "id": "J2",
+      "role": "member",
+      "title": "Cancel a booking",
+      "steps": ["Open My bookings", "Choose an upcoming booking or waitlist spot", "Cancel it and see whether the credit came back"],
+      "cases": ["C9", "C10", "C11", "C12", "C13", "C18"]
+    },
+    {
+      "id": "J3",
+      "role": "instructor",
+      "title": "Take attendance for my class",
+      "steps": ["Open My classes", "Open the class roster", "Mark each booked member attended or no-show", "Mark the class completed"],
+      "cases": ["C14", "C15", "C17", "C21", "C23"]
+    },
+    {
+      "id": "J4",
+      "role": "owner",
+      "title": "Run the schedule",
+      "steps": ["Create a class with discipline, instructor, start time, duration, room and capacity", "Check the dashboard for fill rates, waitlists and nearly-full classes", "Cancel a class with a reason when needed", "Read the reports"],
+      "cases": ["C8", "C22", "C33", "C35", "C36", "C37"]
+    },
+    {
+      "id": "J5",
+      "role": "owner",
+      "title": "Manage memberships",
+      "steps": ["Set up Unlimited and class pack plans", "Record a membership sale for a member", "Record a failed renewal payment, then the payment being sorted", "Cancel a membership with a reason"],
+      "cases": ["C24", "C25", "C26", "C29", "C30", "C31", "C32", "C34", "C38"]
+    }
+  ],
+  "cases": [
+    {"id": "C1", "title": "Unlimited member books a class with free places", "rules": ["R1", "R2", "R17"], "kind": "happy", "expect": "Sam (Unlimited, Active) books a Scheduled yoga class tomorrow with capacity 20 and 5 places taken. The booking is Booked, linked to Sam's Unlimited membership; the class now has 6 places taken and 14 free; Sam's membership has no credits deducted."},
+    {"id": "C2", "title": "Class pack member books a class", "rules": ["R1"], "kind": "happy", "expect": "A member with an Active 10-class pack holding 4 credits books a spin class with free places. The booking is Booked and the pack now has 3 credits."},
+    {"id": "C3", "title": "Booking with the last credit exhausts the pack", "rules": ["R1", "R12"], "kind": "edge", "expect": "A member with 1 credit left books a class with free places. The booking is Booked, the pack has 0 credits and its status is Exhausted."},
+    {"id": "C4", "title": "Pack with zero credits can't book", "rules": ["R2"], "kind": "refusal", "expect": "A member whose only pack is Exhausted with 0 credits tries to book a class. The booking is refused, no booking is created and the class's places taken are unchanged."},
+    {"id": "C5", "title": "Expired or cancelled membership can't book", "rules": ["R2", "R31"], "kind": "refusal", "expect": "A member whose Unlimited membership is Expired tries to book and is refused; a member whose membership is Cancelled tries to book and is refused. No booking or waitlist spot is created for either."},
+    {"id": "C6", "title": "Member with no membership can't book", "rules": ["R2"], "kind": "refusal", "expect": "A member who has never bought a plan tries to book a class with free places. The booking is refused and nothing is created."},
+    {"id": "C7", "title": "Full class puts new booking on the waitlist", "rules": ["R3", "R9", "R1"], "kind": "happy", "expect": "A spin class with capacity 20 has 20 Booked places and 2 Waitlisted. Jordan (pack, 1 credit) books it: the booking is Waitlisted at position 3, the class still has 20 Booked places, and Jordan still has 1 credit."},
+    {"id": "C8", "title": "Can't promote into a full class", "rules": ["R9", "R30"], "kind": "refusal", "expect": "With 20 of 20 places Booked, the owner tries to promote the waitlisted booking at position 1. It is refused; the class still has 20 Booked places and the booking stays Waitlisted at position 1. A member or instructor trying to promote is also refused."},
+    {"id": "C9", "title": "Early cancellation returns the credit and promotes the waitlist", "rules": ["R4", "R7"], "kind": "happy", "expect": "In a full class (20 of 20), a pack member with 2 credits cancels 24 hours before the start: the booking is Cancelled and the pack goes back to 3 credits. The waitlisted member at position 1 (pack, 4 credits) becomes Booked and drops to 3 credits; the member who was at position 2 is now at position 1. The class still has 20 Booked places."},
+    {"id": "C10", "title": "Late cancellation loses the credit but still promotes", "rules": ["R8", "R4"], "kind": "edge", "expect": "A pack member with 2 credits cancels a Booked place 6 hours before the start. The booking is Cancelled, the pack stays at 2 credits (no refund), and the waitlisted member at position 1 is promoted to Booked."},
+    {"id": "C11", "title": "Cancelling exactly 12 hours before is still free", "rules": ["R7"], "kind": "edge", "expect": "A pack member with 3 credits cancels exactly 12 hours before the class starts. The booking is Cancelled and the pack goes back to 4 credits."},
+    {"id": "C12", "title": "Leaving the waitlist moves the queue up", "rules": ["R22"], "kind": "happy", "expect": "A class has 3 waitlisted bookings at positions 1, 2 and 3. The member at position 1 cancels: their booking is Cancelled, their credits are unchanged, and the other two are now at positions 1 and 2. Booked places are unchanged."},
+    {"id": "C13", "title": "Ineligible member at the front of the waitlist is skipped", "rules": ["R27", "R4"], "kind": "edge", "expect": "The member at waitlist position 1 has an Exhausted pack with 0 credits; position 2 has an Unlimited Active membership. A Booked member cancels: the position 1 booking is Cancelled, the position 2 member is promoted to Booked, and the class is back to full."},
+    {"id": "C14", "title": "Instructor marks attendance on her own class", "rules": ["R10", "R8", "R19"], "kind": "happy", "expect": "After her spin class has started, Maya marks Sam Attended and a pack member No-show. Both bookings are final; the no-show member's credit is not returned (their credits stay as they were after booking)."},
+    {"id": "C15", "title": "Another instructor can't mark attendance", "rules": ["R10"], "kind": "refusal", "expect": "An instructor who doesn't teach Maya's class tries to mark one of its bookings Attended. It is refused and the booking stays Booked."},
+    {"id": "C16", "title": "Members only see and cancel their own bookings", "rules": ["R5"], "kind": "refusal", "expect": "Sam's My bookings shows only Sam's bookings. Sam tries to open or cancel Jordan's booking and is refused; Jordan's booking stays as it was. The schedule shows Sam free place counts but no names."},
+    {"id": "C17", "title": "Instructors only see their own classes", "rules": ["R6"], "kind": "refusal", "expect": "Maya's My classes lists only classes she teaches. She tries to open the roster of a yoga class taught by another instructor and is refused."},
+    {"id": "C18", "title": "Can't cancel after the class has started", "rules": ["R18"], "kind": "refusal", "expect": "A member tries to cancel a Booked place 10 minutes after the class started. It is refused; the booking stays Booked and credits are unchanged."},
+    {"id": "C19", "title": "Can't book a started, cancelled or completed class", "rules": ["R17"], "kind": "refusal", "expect": "Sam tries to book a class that started an hour ago, then a Cancelled class, then a Completed class. All three are refused and no bookings are created."},
+    {"id": "C20", "title": "Can't book the same class twice", "rules": ["R16"], "kind": "refusal", "expect": "Sam already has a Booked place in Thursday's HIIT class and tries to book it again; Jordan is already Waitlisted for a spin class and tries to join again. Both are refused and nothing new is created."},
+    {"id": "C21", "title": "Can't mark attendance before the class starts", "rules": ["R19"], "kind": "refusal", "expect": "Maya tries to mark a booking Attended 2 hours before her class starts. It is refused and the booking stays Booked. Marking a Waitlisted or Cancelled booking is also refused."},
+    {"id": "C22", "title": "Owner cancels a class", "rules": ["R20", "R30"], "kind": "happy", "expect": "Two hours before start, the owner cancels a class with 12 Booked places (3 of them class packs) and 2 Waitlisted, giving the reason 'Instructor ill'. The class is Cancelled, all 14 bookings are Cancelled, and each of the 3 pack members gets their credit back (e.g. 5 becomes 6). Cancelling without a reason is refused, and an instructor trying to cancel a class is refused."},
+    {"id": "C23", "title": "Completing a class clears its waitlist", "rules": ["R21"], "kind": "happy", "expect": "Maya marks her finished class Completed while 2 bookings are still Waitlisted. The class is Completed and both waitlisted bookings are Cancelled with no credit change."},
+    {"id": "C24", "title": "Unlimited membership renews on its end date", "rules": ["R11", "R25"], "kind": "happy", "expect": "Sam's Unlimited membership runs 1 Nov to 1 Dec (plan valid 30 days) and renews automatically. On 1 Dec it becomes Expired and a new Active Unlimited membership is created for Sam from 1 Dec to 31 Dec, renewing automatically, with no credits."},
+    {"id": "C25", "title": "Cancelled or unpaid Unlimited doesn't renew", "rules": ["R11"], "kind": "edge", "expect": "A Cancelled Unlimited membership reaches its end date and no new membership is created. A Payment failed Unlimited membership reaches its end date and becomes Expired with no new membership."},
+    {"id": "C26", "title": "Class pack expires after 90 days with credits left", "rules": ["R13", "R12"], "kind": "edge", "expect": "A pack bought 1 Jan ends 1 Apr. On 1 Apr it has 4 credits left and becomes Expired, no renewal is created, and the member's next booking attempt is refused."},
+    {"id": "C27", "title": "Failed payment starts a 3-day grace period", "rules": ["R14"], "kind": "happy", "expect": "On 10 Nov the owner records Priya's Unlimited renewal payment as failed: the membership is Payment failed with grace ending 13 Nov. On 12 Nov Priya books a class with free places and it is Booked."},
+    {"id": "C28", "title": "Grace period over: booking refused and owner alerted", "rules": ["R14", "R15"], "kind": "refusal", "expect": "On 13 Nov, with no payment recorded, Priya tries to book and is refused. The owner's dashboard lists Priya as past her grace period."},
+    {"id": "C29", "title": "Payment sorted restores booking", "rules": ["R14"], "kind": "happy", "expect": "On 14 Nov the owner records Priya's payment as sorted: the membership is Active again with no grace end date, and Priya can book a class with free places."},
+    {"id": "C30", "title": "Owner records a class pack sale", "rules": ["R25"], "kind": "happy", "expect": "The owner sells the Active '10-class pack' plan (price 120.00, 10 credits, valid 90 days) to a member starting 14 Nov 2026. The membership is Active, ends 12 Feb 2027, has 10 credits, and does not renew automatically."},
+    {"id": "C31", "title": "Can't sell an inactive plan", "rules": ["R25"], "kind": "refusal", "expect": "The owner tries to record a sale of a plan marked not Active. It is refused and no membership is created."},
+    {"id": "C32", "title": "Only one current membership per member", "rules": ["R26"], "kind": "refusal", "expect": "Sam already has an Active Unlimited membership; the owner tries to record a class pack for Sam. It is refused and Sam still has one current membership. Once Jordan's pack is Exhausted, a new pack for Jordan is accepted."},
+    {"id": "C33", "title": "Class needs a capacity and duration", "rules": ["R23"], "kind": "refusal", "expect": "The owner tries to save a class with capacity 0, then one with duration 0 minutes. Both are refused and no class is saved."},
+    {"id": "C34", "title": "Class pack plan needs credits", "rules": ["R24"], "kind": "refusal", "expect": "The owner tries to save a class pack plan with no credits, then a plan with a negative price, then one valid for 0 days. All are refused."},
+    {"id": "C35", "title": "Nearly-full classes flagged on the dashboard", "rules": ["R28"], "kind": "edge", "expect": "A class with capacity 20 and 16 places taken is flagged nearly full; one with 15 places taken is not. A class with capacity 12 is flagged at 10 places taken."},
+    {"id": "C36", "title": "Reports count taken places", "rules": ["R29"], "kind": "happy", "expect": "A class with capacity 20 has 14 Booked, 1 Attended, 1 No-show, 3 Cancelled and 2 Waitlisted: its fill rate is 80% and it adds 16 to bookings for its week. A class with 16 taken and a waitlist of 2 ranks above a class with 16 taken and no waitlist in Most popular classes."},
+    {"id": "C37", "title": "Only the owner manages the schedule and plans", "rules": ["R30"], "kind": "refusal", "expect": "A member tries to create a class and an instructor tries to edit a plan's price. Both are refused and nothing changes."},
+    {"id": "C38", "title": "Owner cancels a membership with a reason", "rules": ["R31"], "kind": "happy", "expect": "Cancelling Sam's Unlimited membership with no reason is refused. With the reason 'Moving away' it becomes Cancelled, no longer renews, and Sam's next booking attempt is refused."}
+  ]
+}

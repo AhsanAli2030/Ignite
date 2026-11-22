@@ -1,0 +1,1391 @@
+{
+  "version": 2,
+  "app": {"name": "hiringpipeline", "title": "Hiring Pipeline", "description": "I need a recruiting app: we post jobs, people apply, and our hiring team moves candidates through interview stages.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5478, "apiPort": 5479}},
+  "backend": {
+    "roles": [
+      {"name": "RECRUITER", "label": "Recruiter", "staff": true, "description": "Posts jobs, screens applicants and moves candidates through stages"},
+      {"name": "HIRING_MANAGER", "label": "Hiring manager", "staff": true, "description": "Owns a job, reviews shortlisted candidates and decides offers"},
+      {"name": "INTERVIEWER", "label": "Interviewer", "staff": true, "description": "Sees assigned interviews and submits feedback"}
+    ],
+    "entities": [
+      {
+        "model": "Job",
+        "label": ["code", "title"],
+        "fields": {
+          "code": "string!unique",
+          "title": "string",
+          "department": "string",
+          "location": "string?",
+          "description": "text",
+          "employmentType": {"values": ["FULL_TIME", "PART_TIME", "CONTRACT"], "default": "FULL_TIME"},
+          "closingDate": "date?",
+          "hiringManager": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "ownedJobs"},
+          "publishedAt": "datetime?",
+          "closedAt": "datetime?"
+        },
+        "system": ["code", "publishedAt", "closedAt"],
+        "numbering": {"field": "code", "prefix": "JOB-", "pad": 4, "start": 1},
+        "api": {"list": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER", "detail": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER", "create": "ADMIN|RECRUITER", "update": "ADMIN|RECRUITER", "delete": "ADMIN"},
+        "ui": {"list": ["code", "title", "department", "location", "employmentType", "closingDate", "state"], "form": ["title", "department", "location", "employmentType", "hiringManager", "closingDate", "description"], "search": ["title", "code", "department"], "public": ["code", "title", "department", "location", "description", "employmentType", "closingDate"], "publicKey": "code", "filters": {
+          "department": {"field": "department", "op": "eq"},
+          "location": {"field": "location", "op": "eq"}
+        }},
+        "publicWhere": {"state": ["OPEN"]},
+        "detail": {"include": {"candidates": ["code", "fullName", "appliedOn", "state"]}}
+      },
+      {
+        "model": "Candidate",
+        "label": ["code", "fullName"],
+        "fields": {
+          "code": "string!unique",
+          "fullName": "string",
+          "email": "string",
+          "phone": "string?",
+          "job": {"relation": "Job", "onDelete": "Restrict", "inverse": "candidates"},
+          "resumeUrl": "string",
+          "source": {"values": ["CAREERS_PAGE", "REFERRAL", "JOB_BOARD", "AGENCY"], "optional": true},
+          "appliedOn": "date=now",
+          "coverLetter": "text",
+          "needsReview": "boolean=false",
+          "scorecardCount": "int=0",
+          "rejectReason": "text?",
+          "withdrawReason": "text?",
+          "rejectedAt": "datetime?",
+          "hiredAt": "datetime?"
+        },
+        "system": ["code", "needsReview", "scorecardCount", "rejectedAt", "hiredAt"],
+        "numbering": {"field": "code", "prefix": "CAN-", "pad": 5, "start": 1},
+        "unique": [["job", "email"]],
+        "attachments": true,
+        "api": {"list": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER", "detail": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER", "create": "ADMIN|RECRUITER", "update": "ADMIN|RECRUITER", "delete": "ADMIN"},
+        "ui": {"list": ["code", "fullName", "job", "state", "source", "appliedOn", "needsReview"], "form": ["fullName", "email", "phone", "job", "resumeUrl", "source", "appliedOn", "coverLetter"], "search": [
+          "fullName",
+          "email",
+          "code"
+        ]},
+        "detail": {"include": {
+          "interviews": ["scheduledAt", "round", "interviewerName", "state"],
+          "scorecards": ["interviewer", "recommendation", "skillsRating", "cultureRating", "communicationRating"],
+          "comments": ["author", "body", "postedAt"],
+          "stageEvents": ["fromStage", "toStage", "note", "occurredAt"]
+        }}
+      },
+      {
+        "model": "Interview",
+        "label": ["code"],
+        "fields": {
+          "code": "string!unique",
+          "candidate": {"relation": "Candidate", "onDelete": "Restrict", "inverse": "interviews"},
+          "interviewerName": "string",
+          "interviewer": {"relation": "User", "onDelete": "Restrict", "optional": true, "inverse": "interviewsAssigned"},
+          "scheduledAt": "datetime",
+          "round": {"values": ["PHONE_SCREEN", "TECHNICAL", "TEAM_FIT", "FINAL"]},
+          "location": "string?",
+          "completedAt": "datetime?",
+          "cancelReason": "text?"
+        },
+        "system": ["code", "completedAt"],
+        "numbering": {"field": "code", "prefix": "INT-", "pad": 5, "start": 1},
+        "api": {"list": "ADMIN|RECRUITER|INTERVIEWER", "detail": "ADMIN|RECRUITER|INTERVIEWER", "create": "ADMIN|RECRUITER", "update": "ADMIN|RECRUITER", "delete": "ADMIN"},
+        "ui": {
+          "list": ["code", "candidate", "round", "scheduledAt", "interviewerName", "location", "state"],
+          "form": ["candidate", "interviewer", "interviewerName", "scheduledAt", "round", "location"],
+          "search": ["code", "interviewerName"],
+          "dateField": "scheduledAt"
+        },
+        "detail": {"include": {"scorecards": ["interviewer", "recommendation", "submittedAt"]}}
+      },
+      {
+        "model": "InterviewParticipant",
+        "label": ["interview", "user"],
+        "fields": {"interview": {"relation": "Interview", "onDelete": "Cascade", "inverse": "panel"}, "user": {"relation": "User", "onDelete": "Cascade", "inverse": "interviewPanels"}},
+        "unique": [["interview", "user"]]
+      },
+      {
+        "model": "Scorecard",
+        "label": ["interview", "submittedAt"],
+        "fields": {
+          "interview": {"relation": "Interview", "onDelete": "Restrict", "inverse": "scorecards"},
+          "candidate": {"relation": "Candidate", "onDelete": "Restrict", "inverse": "scorecards"},
+          "interviewer": {"relation": "User", "onDelete": "Restrict", "optional": true, "inverse": "scorecardsWritten"},
+          "skillsRating": "int",
+          "cultureRating": "int",
+          "communicationRating": "int",
+          "recommendation": {"values": ["STRONG_HIRE", "HIRE", "NO_HIRE", "STRONG_NO_HIRE"]},
+          "comments": "text",
+          "submittedAt": "datetime?"
+        },
+        "unique": [["interview", "interviewer"]],
+        "invariants": [
+          {"test": {"$row.skillsRating": {"gte": 1}}, "message": "Skills rating must be 1 to 5"},
+          {"test": {"$row.skillsRating": {"lte": 5}}, "message": "Skills rating must be 1 to 5"},
+          {"test": {"$row.cultureRating": {"gte": 1}}, "message": "Culture rating must be 1 to 5"},
+          {"test": {"$row.cultureRating": {"lte": 5}}, "message": "Culture rating must be 1 to 5"},
+          {"test": {"$row.communicationRating": {"gte": 1}}, "message": "Communication rating must be 1 to 5"},
+          {"test": {"$row.communicationRating": {"lte": 5}}, "message": "Communication rating must be 1 to 5"}
+        ],
+        "api": {"list": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER", "detail": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER", "create": "INTERVIEWER|ADMIN", "update": "ADMIN"},
+        "ui": {
+          "list": ["candidate", "interview", "interviewer", "skillsRating", "cultureRating", "communicationRating", "recommendation", "submittedAt"],
+          "form": ["interview", "candidate", "skillsRating", "cultureRating", "communicationRating", "recommendation", "comments"],
+          "search": ["comments"],
+          "dateField": "submittedAt"
+        }
+      },
+      {
+        "model": "Comment",
+        "label": ["author", "postedAt"],
+        "fields": {
+          "candidate": {"relation": "Candidate", "onDelete": "Restrict", "inverse": "comments"},
+          "author": "string",
+          "authorUser": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "commentsWritten"},
+          "body": "text",
+          "mentions": "string?",
+          "postedAt": "datetime=now"
+        },
+        "api": {"list": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER", "detail": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER", "delete": "ADMIN"},
+        "ui": {"list": ["candidate", "author", "body", "mentions", "postedAt"], "search": ["body", "author"], "dateField": "postedAt"}
+      },
+      {
+        "model": "CommentMention",
+        "label": ["comment", "user"],
+        "fields": {"comment": {"relation": "Comment", "onDelete": "Cascade", "inverse": "mentionedUsers"}, "user": {"relation": "User", "onDelete": "Cascade", "inverse": "mentionsReceived"}},
+        "unique": [["comment", "user"]]
+      },
+      {
+        "model": "StageEvent",
+        "label": ["candidate", "toStage"],
+        "fields": {
+          "candidate": {"relation": "Candidate", "onDelete": "Cascade", "inverse": "stageEvents"},
+          "fromStage": "string?",
+          "toStage": "string",
+          "note": "text?",
+          "actor": {"relation": "User", "onDelete": "SetNull", "optional": true, "inverse": "stageMoves"},
+          "occurredAt": "datetime=now"
+        },
+        "api": {"list": "ADMIN|RECRUITER", "detail": "ADMIN|RECRUITER"},
+        "ui": {"list": ["candidate", "fromStage", "toStage", "note", "actor", "occurredAt"], "search": ["note"], "dateField": "occurredAt"}
+      }
+    ]
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "dm-sans", "mode": "light", "radius": "md"},
+    "brand": {"name": "Hiring Pipeline", "tagline": "Every applicant, stage by stage", "logoIcon": "UsersRound"},
+    "design": {
+      "colors": {"background": "#FFFFFF", "foreground": "#0A0B14", "primary": "#1E3A8A", "primaryForeground": "#FFFFFF", "card": "#FFFFFF", "muted": "#EEF1FB", "mutedForeground": "#4A5068", "accent": "#2634C7", "border": "#D3D8EA", "dark": {
+        "background": "#0A0C14",
+        "foreground": "#F3F5FC",
+        "primary": "#8EA4FF",
+        "primaryForeground": "#0A0C14",
+        "card": "#12151F",
+        "muted": "#1B2030",
+        "mutedForeground": "#A8B0C8",
+        "accent": "#8EA4FF",
+        "border": "#2D3450"
+      }},
+      "typography": {"heading": "outfit", "body": "dm-sans", "headingWeight": 600, "headingTracking": "tight", "labels": "upper"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "crisp", "radius": "md"},
+      "spacing": "airy",
+      "header": {"layout": "classic", "logo": "wordmark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "sidebar", "sidebar": "light"},
+      "account": {"nav": "tabs"},
+      "styles": {"inkButton": "bg-primary text-primary-foreground rounded-lg px-4 py-2.5 font-medium border border-foreground shadow-[2px_2px_0_0_currentColor] hover:opacity-80", "ghostButton": "bg-card text-foreground rounded-lg px-4 py-2.5 font-medium border border-border hover:bg-muted", "pillTag": "rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-semibold", "tightHeadline": "text-display font-semibold tracking-tight leading-[1.1] text-foreground", "centeredLead": "mx-auto max-w-2xl text-center text-lede text-muted-foreground", "insetWell": "bg-muted rounded-lg shadow-[inset_0_1px_2px_rgba(0,0,0,0.16)] p-4", "figureLine": "flex items-baseline justify-between py-4 shadow-[0_1px_0_rgba(34,42,53,0.08)]", "labelPlate": "text-xs font-medium uppercase tracking-wide text-muted-foreground", "sectionGap": "py-20 md:py-24", "mutedLogoRow": "flex flex-wrap items-center justify-center gap-x-10 gap-y-4 text-muted-foreground opacity-80", "stampCard": "bg-card text-foreground rounded-xl border border-foreground shadow-[3px_3px_0_0_currentColor]", "stampCardRaised": "@stampCard p-6 md:p-8", "stageNotch": "inline-flex items-center gap-2 rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-semibold", "applicantRow": "flex items-baseline justify-between gap-4 py-4 border-b border-border"},
+      "elements": {
+        "pageHeader": {"variant": "centered", "parts": {
+          "title": "text-foreground font-semibold tracking-tight",
+          "lead": "text-muted-foreground"
+        }},
+        "card": {"variant": "poster", "parts": {
+          "root": "@stampCard",
+          "title": "text-foreground font-semibold tracking-tight",
+          "meta": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "@pillTag"}},
+        "emptyState": {"variant": "card", "parts": {"root": "@stampCard", "title": "text-foreground font-semibold"}},
+        "dataTable": {"variant": "lined", "parts": {"root": "@stampCard", "head": "text-muted-foreground text-xs font-medium"}},
+        "tabs": {"variant": "segmented", "parts": {"tab": "text-sm font-medium"}},
+        "calendar": {"variant": "split", "parts": {"day": "rounded-md hover:bg-muted", "header": "text-foreground font-semibold"}},
+        "schedule": {"variant": "grid", "parts": {
+          "event": "bg-primary/10 text-primary border border-primary rounded-md",
+          "laneHead": "text-foreground font-semibold"
+        }},
+        "map": {"variant": "stacked", "parts": {"pin": "text-primary", "item": "@stampCard p-3"}},
+        "chart": {"variant": "bare", "parts": {
+          "title": "text-foreground font-semibold",
+          "axis": "text-muted-foreground text-xs"
+        }},
+        "figures": {"variant": "ruled", "parts": {
+          "value": "text-foreground font-semibold tracking-tight",
+          "label": "text-muted-foreground"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "text-foreground font-semibold tracking-tight"}},
+        "navLinks": {"variant": "plain", "parts": {"link": "text-foreground text-sm font-medium hover:text-muted-foreground"}},
+        "accountMenu": {"variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted rounded-xl",
+          "card": "@stampCard p-3",
+          "columnTitle": "text-primary font-semibold"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "groupLabel": "text-muted-foreground text-xs font-semibold",
+          "unreadDot": "bg-primary"
+        }},
+        "filters": {"variant": "bar"},
+        "gantt": {"variant": "roadmap"},
+        "attachments": {"variant": "grid"},
+        "thread": {"variant": "cards"}
+      },
+      "page": {"wide": "mx-auto w-full max-w-[1200px] px-6 py-20 md:py-24", "narrow": "mx-auto w-full max-w-2xl px-6 py-16"},
+      "density": "spacious",
+      "emphasis": "tint"
+    },
+    "auth": {"signInPage": "login", "landing": {
+      "RECRUITER": "recruiter-home",
+      "HIRING_MANAGER": "manager-home",
+      "INTERVIEWER": "my-interviews",
+      "ADMIN": "admin-dashboard",
+      "*": "home"
+    }},
+    "surfaces": {
+      "site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "mx-auto grid w-full max-w-[1200px] grid-cols-[1fr_auto_1fr] items-center gap-4 px-6 py-3", "children": [
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "mobileNav", "side": "left", "variant": "sheet", "theme": true},
+                {"el": "brand", "variant": "inline"}
+              ]},
+              {"el": "navLinks", "variant": "pill", "class": "text-sm", "label": "Careers", "links": [
+                {"label": "Working here", "to": "home", "exact": true},
+                {"label": "Open roles", "to": "careers"}
+              ]},
+              {"el": "div", "class": "flex items-center justify-end gap-2", "children": [
+                {"el": "themeToggle", "variant": "icon", "class": "hidden md:inline-flex"},
+                {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "signedOut": "links"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border", "children": [
+            {"el": "div", "class": "mx-auto grid w-full max-w-[1200px] gap-12 px-6 py-16 md:grid-cols-[7fr_5fr]", "children": [
+              {"el": "footerLinks", "variant": "columns", "columns": [
+                {"title": "Roles", "lines": [
+                  {"label": "Open roles", "to": "careers"},
+                  {"label": "Working here", "to": "home"}
+                ]},
+                {"title": "Applying", "lines": [
+                  {"label": "After you apply", "to": "home"},
+                  {"label": "Read a role first", "to": "careers"}
+                ]},
+                {"title": "Hiring team", "lines": [{"label": "Staff sign-in", "to": "login"}]}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-3 md:items-end md:text-right", "children": [
+                {"el": "brand", "variant": "stacked", "tagline": true},
+                {"el": "p", "class": "max-w-xs text-sm text-muted-foreground", "text": "Every role we hire for is posted here first, and every application is read by a recruiter."}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto flex w-full max-w-[1200px] items-center justify-between gap-4 border-t border-border px-6 py-5 text-xs text-muted-foreground", "children": [
+              {"el": "smallPrint", "variant": "inline"},
+              {"el": "themeToggle", "variant": "text"}
+            ]}
+          ]}
+        ]
+      }},
+      "desk": {"layout": "console", "access": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER", "basePath": "/desk", "home": "recruiter-home", "menu": "desk", "chrome": {
+        "class": "bg-background text-foreground",
+        "main": "min-h-screen",
+        "header": [
+          {"el": "sideBar", "variant": "toggle", "label": "Hiring desk", "class": "border-r border-border bg-card", "children": [
+            {"el": "div", "class": "px-4 pt-5 pb-4 border-b border-border", "children": [{"el": "brand", "variant": "inline", "label": "Desk"}]},
+            {"el": "navLinks", "variant": "list", "menu": "desk", "label": "Desk sections", "class": "flex-1 px-2 py-4"},
+            {"el": "div", "class": "flex items-center justify-between gap-2 px-4 py-4 border-t border-border", "children": [
+              {"el": "accountMenu", "variant": "face", "face": "circle", "panel": "dropdown", "align": "start"},
+              {"el": "div", "class": "flex items-center gap-1", "children": [{"el": "bell"}, {"el": "themeToggle", "variant": "icon"}]}
+            ]}
+          ]},
+          {"el": "div", "class": "md:hidden flex items-center justify-between gap-3 border-b border-border bg-card px-4 py-3", "children": [
+            {"el": "mobileNav", "menu": "desk", "side": "left", "label": "Menu", "theme": true},
+            {"el": "brand", "variant": "name"},
+            {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "bell"}, {"el": "accountMenu", "variant": "face", "face": "circle"}]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-6 py-3 text-xs text-muted-foreground flex items-center justify-between gap-4", "children": [
+            {"el": "span", "text": "Hiring Pipeline · internal desk"},
+            {"el": "span", "text": "Comments and scorecards are never shown to applicants"}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"links": [{"label": "Careers", "page": "careers"}], "notifications": {"roles": "ADMIN|RECRUITER|HIRING_MANAGER|INTERVIEWER", "page": "inbox"}, "account": {
+      "signedOut": [{"label": "Sign in", "page": "login", "icon": "KeyRound"}],
+      "byRole": {
+        "RECRUITER": [
+          {"label": "Hiring overview", "page": "recruiter-home", "icon": "Briefcase"},
+          {"label": "Job board", "page": "job-board", "icon": "Kanban"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "HIRING_MANAGER": [
+          {"label": "My jobs", "page": "manager-home", "icon": "FolderKanban"},
+          {"label": "Job board", "page": "job-board", "icon": "Kanban"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "INTERVIEWER": [
+          {"label": "My interviews", "page": "my-interviews", "icon": "CalendarCheck"},
+          {"label": "Mentions", "page": "comments", "icon": "AtSign"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ],
+        "ADMIN": [
+          {"label": "Company overview", "page": "admin-dashboard", "icon": "Building2"},
+          {"label": "Stage history", "page": "activity", "icon": "History"},
+          {"label": "Settings", "page": "settings", "icon": "Settings"}
+        ]
+      }
+    }},
+    "footer": {"note": "© Hiring Pipeline", "about": "Open roles, honest process, a fair look at every application.", "columns": [
+      {"title": "Careers", "links": [
+        {"label": "Open roles", "page": "careers"},
+        {"label": "Staff sign in", "page": "login"}
+      ]}
+    ]},
+    "menus": {"desk": [
+      {"label": "Hiring", "items": [
+        {"label": "Overview", "page": "recruiter-home", "icon": "LayoutGrid", "roles": "RECRUITER"},
+        {"label": "My jobs", "page": "manager-home", "icon": "FolderKanban", "roles": "HIRING_MANAGER"},
+        {"label": "Interviewing", "page": "interviewer-home", "icon": "Presentation", "roles": "INTERVIEWER"},
+        {"label": "Overview", "page": "admin-dashboard", "icon": "Building2", "roles": "ADMIN"},
+        {"label": "Job board", "page": "job-board", "icon": "Kanban", "roles": "RECRUITER|HIRING_MANAGER|ADMIN"},
+        {"label": "Jobs", "page": "jobs", "icon": "BriefcaseBusiness", "roles": "RECRUITER|HIRING_MANAGER|ADMIN"},
+        {"label": "Candidates", "page": "candidates", "icon": "Users", "roles": "RECRUITER|HIRING_MANAGER|ADMIN", "badge": {"entity": "Candidate", "states": ["APPLIED"]}}
+      ]},
+      {"label": "Interviews", "items": [
+        {"label": "My interviews", "page": "my-interviews", "icon": "CalendarCheck", "roles": "INTERVIEWER", "badge": {"entity": "Interview", "states": ["SCHEDULED"]}},
+        {"label": "Schedule", "page": "interviews", "icon": "CalendarDays", "roles": "RECRUITER|ADMIN"},
+        {"label": "Scorecards", "page": "scorecards", "icon": "ClipboardCheck"},
+        {"label": "Mentions", "page": "comments", "icon": "AtSign"}
+      ]},
+      {"label": "Insight", "items": [
+        {"label": "Hiring funnel", "page": "funnel-report", "icon": "Filter", "roles": "RECRUITER|HIRING_MANAGER|ADMIN"},
+        {"label": "Stage history", "page": "activity", "icon": "History", "roles": "RECRUITER|ADMIN"}
+      ]},
+      {"label": "You", "items": [
+        {"label": "Notifications", "page": "inbox", "icon": "Bell", "badge": "unread"},
+        {"label": "Settings", "page": "settings", "icon": "Settings"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Job": {"name": "Job", "plural": "Jobs", "icon": "BriefcaseBusiness"}, "Candidate": {"name": "Candidate", "plural": "Candidates", "icon": "UserRound"}, "Interview": {"name": "Interview", "plural": "Interviews", "icon": "CalendarCheck"}, "Scorecard": {"name": "Scorecard", "plural": "Scorecards", "icon": "ClipboardCheck"}, "Comment": {"name": "Comment", "plural": "Comments", "icon": "MessageSquareText"}, "StageEvent": {"name": "Stage change", "plural": "Stage history", "icon": "History"}, "InterviewParticipant": {"name": "Panel member", "plural": "Panel", "icon": "Users"}, "CommentMention": {"name": "Mention", "plural": "Mentions", "icon": "AtSign"}},
+      "states": {
+        "candidateFlow": {"APPLIED": {"text": "Applied", "tone": "info", "icon": "Inbox"}, "SCREENING": {"text": "Screening", "tone": "primary", "icon": "ScanSearch"}, "INTERVIEW": {"text": "Interview", "tone": "warning", "icon": "MessagesSquare"}, "OFFER": {"text": "Offer", "tone": "primary", "icon": "HandCoins"}, "HIRED": {"text": "Hired", "tone": "success", "icon": "BadgeCheck"}, "REJECTED": {"text": "Rejected", "tone": "danger", "icon": "XCircle"}, "WITHDRAWN": {"text": "Withdrawn", "tone": "muted", "icon": "LogOut"}},
+        "jobFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "FilePen"}, "OPEN": {"text": "Open", "tone": "success", "icon": "DoorOpen"}, "CLOSED": {"text": "Closed", "tone": "neutral", "icon": "Lock"}},
+        "interviewFlow": {"SCHEDULED": {"text": "Scheduled", "tone": "info", "icon": "CalendarClock"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CheckCircle2"}, "CANCELLED": {"text": "Cancelled", "tone": "muted", "icon": "Ban"}}
+      },
+      "enums": {
+        "Job.employmentType": {"FULL_TIME": {"text": "Full-time"}, "PART_TIME": {"text": "Part-time"}, "CONTRACT": {"text": "Contract"}},
+        "Candidate.source": {"CAREERS_PAGE": {"text": "Careers page"}, "REFERRAL": {"text": "Referral"}, "JOB_BOARD": {"text": "Job board"}, "AGENCY": {"text": "Agency"}},
+        "Interview.round": {"PHONE_SCREEN": {"text": "Phone screen"}, "TECHNICAL": {"text": "Technical"}, "TEAM_FIT": {"text": "Team fit"}, "FINAL": {"text": "Final"}},
+        "Scorecard.recommendation": {"STRONG_HIRE": {"text": "Strong hire", "tone": "success"}, "HIRE": {"text": "Hire", "tone": "success"}, "NO_HIRE": {"text": "No hire", "tone": "warning"}, "STRONG_NO_HIRE": {"text": "Strong no hire", "tone": "danger"}}
+      },
+      "fields": {"Candidate.resumeUrl": "CV (PDF)", "Candidate.needsReview": "Needs recruiter review", "Candidate.scorecardCount": "Scorecards submitted", "Scorecard.skillsRating": "Skills (1-5)", "Scorecard.cultureRating": "Culture (1-5)", "Scorecard.communicationRating": "Communication (1-5)", "Interview.interviewerName": "Interviewers", "Interview.scheduledAt": "Scheduled at"}
+    },
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Join the team", "layout": "full", "view": [
+        {"el": "section", "class": "mx-auto grid w-full max-w-[1200px] items-end gap-12 px-6 pt-20 pb-24 md:grid-cols-[5fr_7fr] md:pt-28 md:pb-32", "children": [
+          {"el": "div", "class": "flex flex-col gap-10", "children": [
+            {"el": "h1", "class": "@tightHeadline", "text": "We hire slowly, carefully, and we tell you where you stand."},
+            {"el": "ol", "class": "flex flex-col", "label": "What happens after you apply", "children": [
+              {"el": "li", "class": "grid grid-cols-[6.5rem_1fr] gap-4 border-t border-foreground py-4", "children": [
+                {"el": "span", "class": "@stageNotch h-fit w-fit", "text": "Applied"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "A cover letter and your CV as a PDF. No account to create."}
+              ]},
+              {"el": "li", "class": "grid grid-cols-[6.5rem_1fr] gap-4 border-t border-border py-4", "children": [
+                {"el": "span", "class": "@stageNotch h-fit w-fit", "text": "Screening"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "A recruiter reads it against the role."}
+              ]},
+              {"el": "li", "class": "grid grid-cols-[6.5rem_1fr] gap-4 border-t border-border py-4", "children": [
+                {"el": "span", "class": "@stageNotch h-fit w-fit", "text": "Interview"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "Phone screen, technical, team fit, final. Each interviewer writes a scorecard."}
+              ]},
+              {"el": "li", "class": "grid grid-cols-[6.5rem_1fr] gap-4 border-y border-border py-4", "children": [
+                {"el": "span", "class": "@stageNotch h-fit w-fit", "text": "Offer"},
+                {"el": "p", "class": "text-sm text-muted-foreground", "text": "The hiring manager decides. If we don't go ahead, we email you to say so."}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "@stampCard p-6 md:p-8", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between pb-2", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Open now"},
+              {"el": "a", "to": "careers", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "All roles"}
+            ]},
+            {
+              "el": "each",
+              "tag": "ul",
+              "as": "j",
+              "source": {"entity": "Job", "public": true, "sort": "closingDate:asc", "limit": 6},
+              "empty": [
+                {"el": "p", "class": "py-6 text-muted-foreground", "text": "Nothing is open this week. New roles are posted here first, so check back soon."}
+              ],
+              "children": [
+                {"el": "li", "children": [
+                  {"el": "a", "to": {"page": "career-job", "params": {"id": "$j.code"}}, "class": "@applicantRow group", "children": [
+                    {"el": "span", "class": "flex flex-col", "children": [
+                      {"el": "strong", "class": "font-semibold group-hover:underline", "text": "{$j.title}"},
+                      {"el": "small", "class": "text-sm text-muted-foreground", "text": "{$j.department} · {$j.location}"}
+                    ]},
+                    {"el": "span", "class": "@stageNotch shrink-0", "text": "{$j.employmentType}"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "a", "to": "careers", "class": "@inkButton mt-6 inline-flex", "text": "See every open role"}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto w-full max-w-3xl px-6 pt-8 pb-32 md:pb-40", "children": [
+          {"el": "p", "class": "text-title font-semibold tracking-tight", "text": "A small team building the tools hiring teams use every day. Every application lands with a named recruiter who sees it through to an answer."}
+        ]}
+      ]},
+      {
+        "id": "careers",
+        "surface": "site",
+        "path": "/careers",
+        "title": "Careers",
+        "layout": "wide",
+        "query": {"q": "string", "department": "string", "location": "string", "employmentType": {"of": "Job.employmentType", "multiple": true}},
+        "view": [
+          {"el": "div", "class": "flex flex-col gap-4", "children": [
+            {"el": "h1", "class": "@tightHeadline", "text": "Open roles"},
+            {"el": "p", "class": "text-lede text-muted-foreground", "text": "Every job we're hiring for today. Open one to read it in full and apply."}
+          ]},
+          {"el": "form", "action": {"query": "careers"}, "initial": {"q": "$query.q", "department": "$query.department", "location": "$query.location"}, "class": "mt-12 grid gap-3 md:grid-cols-[2fr_1fr_1fr_auto] md:items-end", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search roles", "placeholder": "Title or reference"},
+            {"el": "combobox", "name": "department", "source": {"entity": "Job", "public": true, "limit": 100}, "field": "department", "placeholder": "Any department"},
+            {"el": "combobox", "name": "location", "source": {"entity": "Job", "public": true, "limit": 100}, "field": "location", "icon": "MapPin", "placeholder": "Any location"},
+            {"el": "button", "action": "submit", "class": "@inkButton", "text": "Search"}
+          ]},
+          {"el": "div", "class": "mt-4", "children": [
+            {"el": "filters", "page": "careers", "count": {"entity": "Job", "public": true}, "sections": [{"kind": "choice", "title": "Employment type", "param": "employmentType"}]}
+          ]},
+          {"el": "div", "class": "@stampCard mt-8 p-2 md:p-4", "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Job", "public": true, "sort": "closingDate:asc", "limit": 100, "query": {
+                "q": "$query.q",
+                "department": "$query.department",
+                "location": "$query.location",
+                "employmentType": "$query.employmentType"
+              }},
+              "as": "j",
+              "caption": "Open roles",
+              "columns": [
+                {"label": "Role", "value": "{$j.title}"},
+                {"label": "Department", "value": "{$j.department}"},
+                {"label": "Location", "value": "{$j.location}", "hide": "sm"},
+                {"label": "Type", "value": "{$j.employmentType}", "hide": "md"},
+                {"label": "Closes", "value": "{date:$j.closingDate}", "align": "end", "hide": "sm"}
+              ],
+              "to": {"page": "career-job", "params": {"id": "$j.code"}},
+              "empty": "No open roles match that search. Clear a filter, or check back — new jobs are posted here first."
+            }
+          ]}
+        ]
+      },
+      {"id": "career-job", "surface": "site", "path": "/careers/[id]", "title": "{$page.job.title}", "layout": "wide", "load": {"job": {"entity": "Job", "by": {"code": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": "careers", "class": "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All open roles"]},
+        {"el": "div", "class": "mt-10 grid gap-12 md:grid-cols-[8fr_4fr]", "children": [
+          {"el": "article", "class": "flex flex-col gap-8", "children": [
+            {"el": "div", "class": "flex flex-col gap-3", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "{$page.job.department}"},
+              {"el": "h1", "class": "@tightHeadline", "text": "{$page.job.title}"},
+              {"el": "use", "view": "pipelineRail"}
+            ]},
+            {"el": "div", "class": "max-w-prose whitespace-pre-line text-base leading-relaxed text-foreground", "text": "{$page.job.description}"}
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-6 md:sticky md:top-24 md:self-start", "children": [
+            {"el": "div", "class": "@stampCardRaised flex flex-col gap-6", "children": [
+              {"el": "facts", "record": "$page.job", "fields": ["department", "location", "employmentType", "closingDate"]},
+              {"el": "a", "to": {"page": "apply", "params": {"id": "$page.job.code"}}, "class": "@inkButton text-center", "text": "Apply for this role"},
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "You'll need a cover letter and your CV as a PDF. A recruiter reads every application."}
+            ]},
+            {"el": "p", "class": "text-xs text-muted-foreground", "text": "Reference {$page.job.code}"}
+          ]}
+        ]}
+      ]},
+      {"id": "apply", "surface": "site", "path": "/careers/[id]/apply", "title": "Apply for {$page.job.title}", "layout": "narrow", "load": {"job": {"entity": "Job", "by": {"code": "$param.id"}, "source": "public"}}, "view": [
+        {"el": "a", "to": {"page": "career-job", "params": {"id": "$page.job.code"}}, "class": "text-sm text-muted-foreground hover:text-foreground", "children": [{"el": "icon", "icon": "ArrowLeft"}, " Back to the role"]},
+        {"el": "h1", "class": "@tightHeadline mt-6", "text": "{$page.job.title}"},
+        {"el": "p", "class": "mt-3 text-lede text-muted-foreground", "text": "{$page.job.department} · {$page.job.employmentType}"},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-10", "children": [
+          {"el": "div", "class": "@stampCardRaised", "children": [
+            {"el": "p", "class": "text-muted-foreground", "text": "Online applications for this role are being set up. The recruiting team reads every application and will reply by email."},
+            {"el": "a", "to": "careers", "class": "@inkButton mt-6 inline-block", "text": "See all careers"}
+          ]}
+        ]},
+        {"el": "p", "class": "mt-6 text-sm text-muted-foreground", "text": "Your application goes to the recruiter for this role, who will reply by email."}
+      ]},
+      {"id": "login", "surface": "site", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "div", "class": "mx-auto w-full max-w-sm px-6 py-24", "children": [
+          {"el": "brand", "variant": "inline"},
+          {"el": "p", "class": "mt-4 text-muted-foreground", "text": "For the hiring team: jobs, candidates, interviews and scorecards."},
+          {"el": "div", "class": "mt-10", "children": [
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Work email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@inkButton w-full mt-2", "text": "Sign in", "pendingText": "Signing in…"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "recruiter-home", "surface": "desk", "path": "/desk", "title": "Hiring overview", "roles": "RECRUITER", "layout": "wide", "view": [
+        {"el": "pageHeader", "variant": "standard", "eyebrow": "Recruiting desk", "title": "Hiring overview", "lead": "Who is waiting on you, and what is booked next.", "actions": [
+          {"label": "Job board", "to": "job-board", "icon": "Kanban"},
+          {"label": "Schedule interview", "to": "interview-new", "icon": "CalendarPlus", "variant": "outline"}
+        ]},
+        {"el": "use", "view": "pipelineRail"},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Open jobs", "entity": "Job", "state": ["OPEN"], "to": "jobs"},
+          {"label": "Waiting for screening", "entity": "Candidate", "state": ["APPLIED"], "to": "candidates"},
+          {"label": "Flagged for review", "entity": "Candidate", "metric": "by.needsReview.true", "state": ["APPLIED", "SCREENING", "INTERVIEW"]},
+          {"label": "Offers out", "entity": "Candidate", "state": ["OFFER"]}
+        ]},
+        {"el": "div", "class": "mt-14 grid gap-10 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between mb-4", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "New applicants to screen"},
+              {"el": "a", "to": "candidates", "class": "text-sm text-muted-foreground hover:text-foreground", "text": "All candidates"}
+            ]},
+            {"el": "div", "class": "@stampCard p-2", "children": [
+              {
+                "el": "dataTable",
+                "source": {"entity": "Candidate", "filter": {"state": ["APPLIED"]}, "sort": "appliedOn:asc", "limit": 20},
+                "as": "c",
+                "caption": "Applicants waiting for screening",
+                "columns": [
+                  {"label": "Name", "value": "{$c.fullName}"},
+                  {"label": "Job", "value": "{$c.job}"},
+                  {"label": "Source", "value": "{$c.source}", "hide": "md"},
+                  {"label": "Applied", "value": "{date:$c.appliedOn}", "align": "end"},
+                  {"label": "Stage", "status": "$c.state"}
+                ],
+                "to": {"page": "candidate", "params": {"id": "$c.id"}},
+                "empty": "Nobody is waiting for screening. New applications from the careers page land here."
+              }
+            ]}
+          ]},
+          {"el": "aside", "class": "lg:col-span-4 space-y-12", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate mb-2", "text": "Next interviews"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "source": {"entity": "Interview", "filter": {"state": ["SCHEDULED"]}, "sort": "scheduledAt:asc", "limit": 6},
+                "live": 60,
+                "as": "i",
+                "children": [
+                  {"el": "li", "class": "@applicantRow", "children": [
+                    {"el": "a", "to": {"page": "interview", "params": {"id": "$i.id"}}, "class": "min-w-0 hover:underline", "children": [
+                      {"el": "strong", "class": "block truncate", "text": "{$i.candidate}"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$i.round} · {$i.interviewerName}"}
+                    ]},
+                    {"el": "time", "class": "shrink-0 text-sm tabular-nums text-muted-foreground", "text": "{datetime:$i.scheduledAt}"}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "emptyState", "variant": "plain", "icon": "CalendarDays", "title": "Nothing booked", "text": "Schedule a first interview for someone in Screening.", "action": {"label": "Schedule interview", "to": "interview-new"}}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "@labelPlate mb-2", "text": "Flagged for your review"},
+              {"el": "p", "class": "text-sm text-muted-foreground mb-2", "text": "Still in progress when their job closed or someone was hired."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "source": {"entity": "Candidate", "filter": {"where": {"needsReview": true}}, "sort": "appliedOn:desc", "limit": 6},
+                "as": "f",
+                "children": [
+                  {"el": "li", "class": "@applicantRow", "children": [
+                    {"el": "a", "to": {"page": "candidate", "params": {"id": "$f.id"}}, "class": "min-w-0 hover:underline", "children": [
+                      {"el": "strong", "class": "block truncate", "text": "{$f.fullName}"},
+                      {"el": "small", "class": "text-muted-foreground", "text": "{$f.job}"}
+                    ]},
+                    {"el": "div", "class": "shrink-0", "children": [{"el": "status", "value": "$f.state", "size": "sm"}]}
+                  ]}
+                ],
+                "empty": [
+                  {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No one is flagged. Closing a job or making a hire will list the others here."}
+                ]
+              }
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-20", "children": [
+          {"el": "h2", "class": "text-title font-semibold tracking-tight mb-6", "text": "Where every candidate stands"},
+          {"el": "chart", "variant": "bare", "type": "bars", "group": "state", "source": {"entity": "Candidate", "limit": 100}, "field": "count", "title": "Candidates per stage"}
+        ]}
+      ]},
+      {"id": "manager-home", "surface": "desk", "path": "/desk/my-jobs", "title": "My jobs", "roles": "HIRING_MANAGER", "layout": "wide", "view": [
+        {"el": "pageHeader", "variant": "standard", "eyebrow": "Hiring manager", "title": "My jobs", "lead": "Offers waiting on your decision come first, then the people still interviewing."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Offers awaiting your decision", "entity": "Candidate", "state": ["OFFER"]},
+          {"label": "Shortlisted, interviewing", "entity": "Candidate", "state": ["INTERVIEW"]},
+          {"label": "Open jobs", "entity": "Job", "state": ["OPEN"], "to": "jobs"},
+          {"label": "Hired in the last 30 days", "entity": "Candidate", "state": ["HIRED"], "period": "30d"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 md:grid-cols-12", "children": [
+          {"el": "section", "class": "md:col-span-8", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Offers to decide"},
+            {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Hire closes the loop; rejecting asks for a reason and emails the candidate a polite no."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "@stampCard mt-6 px-6",
+              "source": {"entity": "Candidate", "filter": {"state": ["OFFER"]}, "sort": "appliedOn:asc", "limit": 20},
+              "as": "c",
+              "live": 30,
+              "empty": [
+                {"el": "use", "view": "stampedTab"},
+                {"el": "emptyState", "icon": "HandCoins", "title": "No offers waiting on you", "text": "When a recruiter moves someone to Offer they appear here for your decision.", "action": {"label": "Open the job board", "to": "job-board"}}
+              ],
+              "children": [
+                {"el": "div", "class": "@applicantRow flex-wrap", "children": [
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "a", "class": "font-semibold hover:underline", "to": {"page": "candidate", "params": {"id": "$c.id"}}, "text": "{$c.fullName}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$c.job} · applied {date:$c.appliedOn} · {plural:$c.scorecardCount|# scorecard|# scorecards}"}
+                  ]},
+                  {"el": "div", "class": "flex items-center gap-2", "children": [
+                    {"el": "button", "class": "@inkButton", "action": {"transition": "candidateFlow.hire", "record": "$c"}, "text": "Hire", "pendingText": "Hiring…"},
+                    {"el": "button", "class": "@ghostButton", "action": {"transition": "candidateFlow.reject", "record": "$c"}, "text": "Reject"}
+                  ]}
+                ]}
+              ]
+            },
+            {"el": "h2", "class": "mt-14 text-title font-semibold tracking-tight", "text": "Shortlisted and interviewing"},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "Candidate", "filter": {"state": ["INTERVIEW"]}, "sort": "appliedOn:asc", "limit": 30},
+              "as": "c",
+              "caption": "Candidates in interview",
+              "columns": [
+                {"label": "Candidate", "value": "{$c.fullName}"},
+                {"label": "Job", "value": "{$c.job}"},
+                {"label": "Scorecards", "value": "{$c.scorecardCount}", "align": "end"},
+                {"label": "Applied", "value": "{date:$c.appliedOn}", "hide": "sm"},
+                {"label": "Stage", "status": "$c.state"}
+              ],
+              "to": {"page": "candidate", "params": {"id": "$c.id"}},
+              "empty": "Nobody is interviewing right now. Shortlisted candidates show here once a recruiter moves them to Interview."
+            }
+          ]},
+          {"el": "aside", "class": "md:col-span-4", "children": [
+            {"el": "h2", "class": "@labelPlate", "text": "Open jobs"},
+            {
+              "el": "each",
+              "tag": "ul",
+              "class": "mt-3",
+              "source": {"entity": "Job", "filter": {"state": ["OPEN"]}, "sort": "closingDate:asc", "limit": 12},
+              "as": "j",
+              "empty": [
+                {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No jobs are open. A recruiter publishes a draft to start taking applications."}
+              ],
+              "children": [
+                {"el": "li", "class": "border-b border-border py-3", "children": [
+                  {"el": "a", "class": "font-medium hover:underline", "to": {"page": "job", "params": {"id": "$j.id"}}, "text": "{$j.title}"},
+                  {"el": "p", "class": "text-xs text-muted-foreground", "text": "{$j.department} · closes {date:$j.closingDate}"}
+                ]}
+              ]
+            },
+            {"el": "a", "class": "@ghostButton mt-6 inline-flex items-center gap-2", "to": "funnel-report", "children": [{"el": "icon", "icon": "Filter"}, "See the hiring funnel"]}
+          ]}
+        ]}
+      ]},
+      {"id": "interviewer-home", "surface": "desk", "path": "/desk/interviewing", "title": "Interviewing today", "roles": "INTERVIEWER", "layout": "wide", "view": [
+        {"el": "pageHeader", "variant": "standard", "eyebrow": "Your panel work", "title": "Interviewing today", "lead": "The interviews on your calendar, and the ones still waiting for your scorecard.", "actions": [
+          {"label": "All my interviews", "to": "my-interviews", "icon": "CalendarCheck", "variant": "outline"}
+        ]},
+        {"el": "figures", "variant": "ruled", "class": "mt-8", "items": [
+          {"label": "Scheduled with you", "entity": "Interview", "state": ["SCHEDULED"], "to": "my-interviews"},
+          {"label": "Completed, last 30 days", "entity": "Interview", "state": ["COMPLETED"], "period": "30d"},
+          {"label": "Scorecards in, last 30 days", "entity": "Scorecard", "period": "30d", "to": "scorecards"},
+          {"label": "Comments this week", "entity": "Comment", "period": "7d", "to": "comments"}
+        ]},
+        {"el": "div", "class": "mt-14 grid gap-12 md:grid-cols-[7fr_5fr]", "children": [
+          {"el": "section", "children": [
+            {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Next up"},
+            {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Soonest first. Open one for the candidate, the room or link, and the round."},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "mt-4",
+              "live": 60,
+              "source": {"entity": "Interview", "filter": {"state": ["SCHEDULED"]}, "sort": "scheduledAt:asc", "limit": 8},
+              "as": "i",
+              "empty": [
+                {"el": "emptyState", "icon": "CalendarCheck", "title": "Nothing on your calendar", "text": "When a recruiter puts you on a panel, the interview appears here and you get a notification."}
+              ],
+              "children": [
+                {"el": "div", "class": "@applicantRow", "children": [
+                  {"el": "div", "class": "min-w-0", "children": [
+                    {"el": "p", "class": "text-sm font-medium text-primary tabular-nums", "text": "{weekday:$i.scheduledAt} {date:$i.scheduledAt} · {time:$i.scheduledAt}"},
+                    {"el": "a", "class": "mt-1 block text-lg font-semibold hover:underline", "to": {"page": "interview", "params": {"id": "$i.id"}}, "text": "{$i.round} with {$i.candidate}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$i.interviewerName}"},
+                    {"el": "p", "class": "text-sm text-muted-foreground", "when": {"$i.location": {"isNull": false}}, "text": "{$i.location}"}
+                  ]},
+                  {"el": "div", "class": "shrink-0", "children": [{"el": "status", "value": "$i.state", "size": "sm"}]}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "aside", "class": "space-y-12", "children": [
+            {"el": "section", "class": "@stampCardRaised", "children": [
+              {"el": "h2", "class": "text-lg font-semibold", "text": "Waiting on your scorecard"},
+              {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Your completed interviews, latest first. Add your ratings while the conversation is fresh."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-3",
+                "source": {"entity": "Interview", "filter": {"state": ["COMPLETED"]}, "sort": "scheduledAt:desc", "limit": 5},
+                "as": "d",
+                "empty": [
+                  {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No completed interviews yet. Once you mark one completed, it waits here for your scorecard."}
+                ],
+                "children": [
+                  {"el": "li", "class": "@applicantRow", "children": [
+                    {"el": "div", "children": [
+                      {"el": "p", "class": "font-medium", "text": "{$d.candidate} · {$d.round}"},
+                      {"el": "p", "class": "text-xs text-muted-foreground", "text": "{date:$d.scheduledAt}"}
+                    ]},
+                    {"el": "a", "class": "shrink-0 text-sm font-semibold text-primary hover:underline", "to": {"page": "scorecard-new", "params": {"id": "$d.id"}}, "text": "Score it"}
+                  ]}
+                ]
+              }
+            ]},
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between", "children": [
+                {"el": "h2", "class": "@labelPlate", "text": "Recent comments"},
+                {"el": "a", "class": "text-sm text-primary hover:underline", "to": "comments", "text": "All mentions"}
+              ]},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-2",
+                "source": {"entity": "Comment", "sort": "postedAt:desc", "limit": 4},
+                "as": "m",
+                "empty": [
+                  {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No comments you can see yet. Comments on a candidate open to you after you submit your scorecard."}
+                ],
+                "children": [
+                  {"el": "li", "class": "border-b border-border py-3", "children": [
+                    {"el": "a", "class": "block hover:underline", "to": {"page": "comment", "params": {"id": "$m.id"}}, "children": [
+                      {"el": "span", "class": "text-sm font-medium", "text": "{$m.author} on {$m.candidate}"}
+                    ]},
+                    {"el": "p", "class": "mt-1 line-clamp-2 text-sm text-muted-foreground", "text": "{$m.body}"},
+                    {"el": "p", "class": "mt-1 text-xs text-muted-foreground", "text": "{relative:$m.postedAt}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-dashboard", "surface": "desk", "path": "/desk/admin", "title": "Company overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "variant": "standard", "eyebrow": "Admin", "title": "Company overview", "lead": "Every job, every candidate and the moves made this week."},
+        {"el": "figures", "variant": "ruled", "items": [
+          {"label": "Open jobs", "entity": "Job", "state": ["OPEN"], "to": "jobs"},
+          {"label": "Candidates in progress", "entity": "Candidate", "state": ["APPLIED", "SCREENING", "INTERVIEW", "OFFER"], "to": "candidates"},
+          {"label": "New applications, 7 days", "entity": "Candidate", "period": "7d", "compare": true},
+          {"label": "Hired, 30 days", "entity": "Candidate", "state": ["HIRED"], "period": "30d"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-10 md:grid-cols-12", "children": [
+          {"el": "section", "class": "md:col-span-8", "children": [
+            {"el": "chart", "type": "bars", "source": {"entity": "Candidate", "limit": 100}, "group": "state", "field": "count", "title": "Candidates by stage"},
+            {"el": "h2", "class": "mt-14 text-title font-semibold tracking-tight", "text": "Recent stage changes"},
+            {
+              "el": "dataTable",
+              "class": "mt-4",
+              "source": {"entity": "StageEvent", "sort": "occurredAt:desc", "limit": 12},
+              "as": "e",
+              "caption": "Recent stage changes",
+              "columns": [
+                {"label": "Candidate", "value": "{$e.candidate}"},
+                {"label": "From", "value": "{$e.fromStage}", "hide": "sm"},
+                {"label": "To", "value": "{$e.toStage}"},
+                {"label": "When", "value": "{relative:$e.occurredAt}", "align": "end"}
+              ],
+              "to": {"page": "candidate", "params": {"id": "$e.candidate.id"}},
+              "empty": "No stage changes yet. Moves on the job board are recorded here."
+            },
+            {"el": "a", "class": "mt-4 inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline", "to": "activity", "children": ["Full stage history", {"el": "icon", "icon": "ArrowRight"}]}
+          ]},
+          {"el": "aside", "class": "md:col-span-4 space-y-12", "children": [
+            {"el": "chart", "type": "donut", "source": {"entity": "Job", "limit": 100}, "group": "state", "field": "count", "title": "Jobs by state"},
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@labelPlate", "text": "Interviews this week"},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-3",
+                "source": {"entity": "Interview", "filter": {"state": ["SCHEDULED"]}, "range": {"days": 7}, "sort": "scheduledAt:asc", "limit": 20},
+                "as": "i",
+                "live": 60,
+                "empty": [
+                  {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No interviews in the next seven days. Recruiters book them from the schedule."}
+                ],
+                "children": [
+                  {"el": "li", "class": "border-b border-border py-3", "children": [
+                    {"el": "a", "class": "font-medium hover:underline", "to": {"page": "interview", "params": {"id": "$i.id"}}, "text": "{$i.candidate}"},
+                    {"el": "p", "class": "text-xs text-muted-foreground", "text": "{weekday:$i.scheduledAt} {time:$i.scheduledAt} · {$i.round} · {$i.interviewerName}"}
+                  ]}
+                ]
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "job-board", "surface": "desk", "path": "/desk/board", "title": "Job board", "roles": "RECRUITER|HIRING_MANAGER|ADMIN", "layout": "wide", "query": {"job": "string"}, "view": [
+        {"el": "pageHeader", "variant": "standard", "eyebrow": "Pipeline", "title": "Job board", "lead": "Pick a job to see every applicant by stage. Recruiters move a candidate by dragging their card; a rejection asks for the reason first.", "actions": [
+          {"label": "Hiring funnel", "to": "funnel-report", "icon": "Filter", "variant": "outline"}
+        ]},
+        {"el": "nav", "label": "Choose a job", "class": "mt-6", "children": [
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-wrap gap-2",
+            "source": {"entity": "Job", "filter": {"state": ["OPEN"]}, "sort": "title:asc", "limit": 30},
+            "as": "j",
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "No jobs are open. Publish a draft from the Jobs page to start its board."}
+            ],
+            "children": [
+              {
+                "el": "a",
+                "class": "rounded-full border border-border px-3 py-1.5 text-sm hover:bg-muted",
+                "classIf": [
+                  {"when": {"$j.id": {"eq": "$query.job"}}, "class": "border-foreground bg-primary text-primary-foreground hover:bg-primary"}
+                ],
+                "to": {"page": "job-board", "query": {"job": "$j.id"}},
+                "text": "{$j.title} · {$j.department}"
+              }
+            ]
+          }
+        ]},
+        {"el": "div", "class": "mt-10", "when": {"$query.job": {"isNull": false}}, "children": [
+          {"el": "board", "variant": "lanes", "source": {"entity": "Candidate", "filter": {"where": {"job": "$query.job"}}}, "as": "c", "columns": ["APPLIED", "SCREENING", "INTERVIEW", "OFFER", "HIRED", "REJECTED"], "title": "{$c.fullName}", "subtitle": "{$c.code} · applied {date:$c.appliedOn}", "meta": "{$c.source}", "to": {"page": "candidate", "params": {"id": "$c.id"}}, "live": 20}
+        ]},
+        {"el": "div", "class": "mt-12", "when": {"$query.job": {"isNull": true}}, "children": [
+          {"el": "emptyState", "icon": "Kanban", "title": "Choose a job above", "text": "Its applicants line up by stage, from Applied through to Hired or Rejected.", "action": {"label": "See all jobs", "to": "jobs"}}
+        ]}
+      ]},
+      {"id": "funnel-report", "surface": "desk", "path": "/desk/funnel", "title": "Hiring funnel", "roles": "RECRUITER|HIRING_MANAGER|ADMIN", "layout": "wide", "query": {"job": "string"}, "view": [
+        {"el": "pageHeader", "variant": "standard", "eyebrow": "Insight", "title": "Hiring funnel", "lead": "Pick a job to see how its candidates are spread across the stages."},
+        {"el": "nav", "label": "Choose a job", "class": "mt-6 flex flex-wrap gap-2", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Job", "filter": {"state": ["OPEN", "CLOSED"]}, "sort": "title:asc", "limit": 50},
+            "as": "j",
+            "children": [
+              {
+                "el": "a",
+                "to": {"page": "funnel-report", "query": {"job": "$j.id"}},
+                "class": "rounded-full border border-border px-3 py-1.5 text-sm hover:bg-muted",
+                "classIf": [
+                  {"when": {"$j.id": {"eq": "$query.job"}}, "class": "bg-primary text-primary-foreground border-primary hover:bg-primary"}
+                ],
+                "text": "{$j.title}"
+              }
+            ],
+            "empty": [
+              {"el": "p", "class": "text-sm text-muted-foreground", "text": "No published jobs yet. Publish a job to see its funnel."}
+            ]
+          }
+        ]},
+        {"el": "div", "when": {"$query.job": {"isNull": true}}, "class": "mt-16", "children": [
+          {"el": "use", "view": "stampedTab"},
+          {"el": "p", "class": "mt-4 text-lede text-muted-foreground max-w-xl", "text": "Choose a job above. Its funnel shows how many of its applicants sit at each stage, from Applied through to Hired."}
+        ]},
+        {"el": "div", "when": {"$query.job": {"isNull": false}}, "class": "mt-14 grid gap-12 lg:grid-cols-12", "children": [
+          {"el": "section", "class": "lg:col-span-8", "children": [
+            {
+              "el": "chart",
+              "variant": "bare",
+              "type": "funnel",
+              "group": "state",
+              "source": {
+                "entity": "Candidate",
+                "filter": {"state": ["APPLIED", "SCREENING", "INTERVIEW", "OFFER", "HIRED"], "where": {"job": "$query.job"}},
+                "limit": 100
+              },
+              "field": "count",
+              "title": "Candidates by stage"
+            }
+          ]},
+          {"el": "aside", "class": "lg:col-span-4", "children": [
+            {"el": "h2", "class": "@labelPlate mb-2", "text": "Left the funnel"},
+            {"el": "dl", "children": [
+              {"el": "div", "class": "@figureLine", "children": [
+                {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Rejected"},
+                {"el": "dd", "class": "text-title font-semibold tabular-nums", "children": [
+                  {"el": "stat", "source": {
+                    "entity": "Candidate",
+                    "filter": {"state": ["REJECTED"], "where": {"job": "$query.job"}}
+                  }}
+                ]}
+              ]},
+              {"el": "div", "class": "@figureLine", "children": [
+                {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Withdrawn"},
+                {"el": "dd", "class": "text-title font-semibold tabular-nums", "children": [
+                  {"el": "stat", "source": {
+                    "entity": "Candidate",
+                    "filter": {"state": ["WITHDRAWN"], "where": {"job": "$query.job"}}
+                  }}
+                ]}
+              ]},
+              {"el": "div", "class": "@figureLine", "children": [
+                {"el": "dt", "class": "text-sm text-muted-foreground", "text": "Hired"},
+                {"el": "dd", "class": "text-title font-semibold tabular-nums text-primary", "children": [
+                  {"el": "stat", "source": {
+                    "entity": "Candidate",
+                    "filter": {"state": ["HIRED"], "where": {"job": "$query.job"}}
+                  }}
+                ]}
+              ]}
+            ]},
+            {"el": "p", "class": "mt-4 text-sm text-muted-foreground", "text": "Withdrawn candidates chose to leave and are kept out of the rejection count."},
+            {"el": "a", "to": {"page": "job-board"}, "class": "@ghostButton mt-6 inline-flex", "text": "Open the job board"}
+          ]}
+        ]}
+      ]},
+      {"id": "jobs", "surface": "desk", "path": "/desk/jobs", "title": "Jobs", "roles": "RECRUITER|HIRING_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every position we are hiring for or have filled", "actions": [{"label": "New job", "to": "job-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Job",
+          "search": true,
+          "rowLink": {"page": "job"},
+          "empty": "No jobs yet. Create the first one and publish it to the careers page.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Draft", "state": ["DRAFT"]},
+            {"label": "Open", "state": ["OPEN"]},
+            {"label": "Closed", "state": ["CLOSED"]}
+          ],
+          "facets": ["employmentType"]
+        }}
+      ]},
+      {"id": "job", "surface": "desk", "path": "/desk/jobs/[id]", "title": "Job", "roles": "RECRUITER|HIRING_MANAGER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Job", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": "jobs", "label": "Jobs"},
+          "title": "{$page.r.code}",
+          "lead": "The role, its status and everyone who applied",
+          "actions": [
+            {"label": "Edit", "to": {"page": "job-edit", "params": {"id": "$page.r.id"}}, "icon": "Pencil", "variant": "outline"}
+          ],
+          "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]
+        },
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "candidates",
+              "columns": ["code", "fullName", "appliedOn", "state"],
+              "title": "Candidates"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "jobFlow"}},
+            {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "jobFlow", "title": "History"}}
+          ]}
+        ]}
+      ]},
+      {"id": "job-new", "surface": "desk", "path": "/desk/jobs/new", "title": "New job", "roles": "RECRUITER|ADMIN", "layout": "narrow", "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "jobs", "label": "Jobs"}, "lead": "Draft the role, then publish it when ready"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Job",
+            "mode": "create",
+            "fields": ["title", "department", "location", "employmentType", "hiringManager", "closingDate", "description"],
+            "onSuccess": {"page": "jobs"}
+          }}
+        ]}
+      ]},
+      {"id": "job-edit", "surface": "desk", "path": "/desk/jobs/[id]/edit", "title": "Edit job", "roles": "RECRUITER|ADMIN", "layout": "narrow", "load": {"r": {"entity": "Job", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "jobs", "label": "Jobs"}, "lead": "Update the role description or closing date"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Job",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["title", "department", "location", "employmentType", "hiringManager", "closingDate", "description"],
+            "onSuccess": {"page": "jobs"}
+          }}
+        ]}
+      ]},
+      {"id": "candidates", "surface": "desk", "path": "/desk/candidates", "title": "Candidates", "roles": "RECRUITER|HIRING_MANAGER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who has applied, and where they are"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Candidate",
+          "search": true,
+          "rowLink": {"page": "candidate"},
+          "empty": "No applications yet. They appear here as soon as someone applies on the careers page.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Applied", "state": ["APPLIED"]},
+            {"label": "Screening", "state": ["SCREENING"]},
+            {"label": "Interview", "state": ["INTERVIEW"]},
+            {"label": "Offer", "state": ["OFFER"]},
+            {"label": "Hired", "state": ["HIRED"]},
+            {"label": "Rejected", "state": ["REJECTED"]},
+            {"label": "Withdrawn", "state": ["WITHDRAWN"]}
+          ],
+          "facets": ["source"]
+        }}
+      ]},
+      {"id": "candidate", "surface": "desk", "path": "/desk/candidates/[id]", "title": "{$page.c.fullName}", "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER|ADMIN", "layout": "wide", "load": {"c": {"entity": "Candidate", "by": {"id": "$param.id"}, "live": 20}}, "view": [
+        {"el": "a", "class": "inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground", "to": "candidates", "roles": "RECRUITER|HIRING_MANAGER|ADMIN", "children": [{"el": "icon", "icon": "ArrowLeft"}, "All candidates"]},
+        {"el": "header", "class": "mt-6", "children": [
+          {"el": "p", "class": "@labelPlate", "text": "{$page.c.code} · {$page.c.job}"},
+          {"el": "div", "class": "mt-2 flex flex-wrap items-center gap-4", "children": [
+            {"el": "h1", "class": "@tightHeadline", "text": "{$page.c.fullName}"},
+            {"el": "div", "children": [{"el": "status", "value": "$page.c.state", "size": "lg"}]}
+          ]},
+          {"el": "div", "class": "mt-6", "children": [{"el": "use", "view": "pipelineRail"}]}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-12 md:grid-cols-12", "children": [
+          {"el": "div", "class": "md:col-span-8 space-y-14", "children": [
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Cover letter"},
+              {"el": "p", "class": "mt-4 whitespace-pre-line leading-relaxed", "text": "{$page.c.coverLetter}"}
+            ]},
+            {"el": "section", "children": [
+              {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Interviews"},
+                {"el": "a", "class": "text-sm font-medium text-primary hover:underline", "roles": "RECRUITER", "to": "interview-new", "text": "Schedule an interview"}
+              ]},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "c",
+                "include": "interviews",
+                "columns": ["scheduledAt", "round", "interviewerName", "state"],
+                "rowLink": {"page": "interview"},
+                "empty": "No interviews booked yet."
+              }}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Scorecards"},
+              {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "roles": "INTERVIEWER", "text": "Other interviewers' scorecards appear once you have submitted your own."},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "c",
+                "include": "scorecards",
+                "columns": ["interviewer", "recommendation", "skillsRating", "cultureRating", "communicationRating"],
+                "rowLink": {"page": "scorecard"},
+                "empty": "No scorecards submitted yet. Two are needed before an offer."
+              }}
+            ]},
+            {"el": "section", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Internal comments"},
+              {"el": "p", "class": "mt-1 text-sm text-muted-foreground", "text": "Staff only — applicants never see these. Mention a colleague to notify them."},
+              {
+                "el": "each",
+                "tag": "ul",
+                "class": "mt-4",
+                "source": {"entity": "Comment", "filter": {"where": {"candidate": "$page.c"}}, "sort": "postedAt:asc", "limit": 100},
+                "as": "m",
+                "live": 15,
+                "empty": [
+                  {"el": "p", "class": "py-4 text-sm text-muted-foreground", "text": "No comments yet. Start the conversation below."}
+                ],
+                "children": [
+                  {"el": "li", "class": "border-b border-border py-4", "children": [
+                    {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                      {"el": "strong", "class": "text-sm", "text": "{$m.author}"},
+                      {"el": "time", "class": "text-xs text-muted-foreground", "text": "{relative:$m.postedAt}"}
+                    ]},
+                    {"el": "p", "class": "mt-1 whitespace-pre-line", "text": "{$m.body}"},
+                    {"el": "p", "class": "mt-1 text-xs text-primary", "when": {"$m.mentions": {"isNull": false}}, "text": "Mentioned {$m.mentions}"}
+                  ]}
+                ]
+              },
+              {"el": "div", "class": "@insetWell mt-6", "children": [
+                {
+                  "el": "form",
+                  "action": {"procedure": "addComment", "record": "$page.c"},
+                  "fields": [
+                    {"name": "body", "label": "Comment", "rows": 3, "placeholder": "Notes for the hiring team"},
+                    {"name": "mentions", "label": "Mention colleagues", "hint": "Names of staff to notify, e.g. @Daniel Osei"}
+                  ],
+                  "submit": "Post comment"
+                }
+              ]}
+            ]},
+            {"el": "section", "roles": "RECRUITER|HIRING_MANAGER|ADMIN", "children": [
+              {"el": "h2", "class": "text-title font-semibold tracking-tight", "text": "Stage history"},
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "c",
+                "workflow": "candidateFlow",
+                "showNotes": true
+              }}
+            ]}
+          ]},
+          {"el": "aside", "class": "md:col-span-4 space-y-8", "children": [
+            {"el": "div", "class": "@stampCardRaised space-y-4", "children": [
+              {"el": "p", "class": "@labelPlate", "text": "Next move"},
+              {"el": "div", "class": "rounded-lg border border-border bg-muted px-3 py-2 text-sm", "when": {"$page.c.needsReview": true}, "children": [
+                {"el": "strong", "text": "Flagged for review"},
+                " — the job closed or someone was hired while this candidate was in progress."
+              ]},
+              {"el": "block", "block": {"type": "workflowActions", "record": "c", "workflow": "candidateFlow"}},
+              {"el": "a", "class": "@ghostButton inline-flex w-full items-center justify-center gap-2", "roles": "RECRUITER|ADMIN", "to": {"page": "candidate-edit", "params": {"id": "$page.c.id"}}, "children": [{"el": "icon", "icon": "Pencil"}, "Edit details"]}
+            ]},
+            {"el": "facts", "record": "$page.c", "fields": ["job", "source", "appliedOn", "email", "phone", "scorecardCount", "resumeUrl"]}
+          ]}
+        ]}
+      ]},
+      {"id": "candidate-edit", "surface": "desk", "path": "/desk/candidates/[id]/edit", "title": "Edit candidate", "roles": "RECRUITER|ADMIN", "layout": "narrow", "load": {"r": {"entity": "Candidate", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "band", "tone": "surface", "pad": "sm", "width": "narrow", "class": "rounded-xl", "children": [
+          {"el": "pageHeader", "back": {"to": "candidates", "label": "Candidates"}, "lead": "Fix contact details or the application source"},
+          {"el": "block", "block": {
+            "type": "form",
+            "entity": "Candidate",
+            "mode": "edit",
+            "record": "r",
+            "fields": ["fullName", "email", "phone", "job", "resumeUrl", "source", "appliedOn", "coverLetter"],
+            "onSuccess": {"page": "candidates"}
+          }}
+        ]}
+      ]},
+      {"id": "activity", "surface": "desk", "path": "/desk/activity", "title": "Stage history", "roles": "RECRUITER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "A trail of every move through the pipeline"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "StageEvent",
+          "search": true,
+          "sort": "occurredAt:desc",
+          "empty": "No stage changes yet."
+        }}
+      ]},
+      {"id": "my-interviews", "surface": "desk", "path": "/desk/my-interviews", "title": "My interviews", "roles": "INTERVIEWER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Interviews on your plate and feedback still owed", "actions": [{"label": "New interview", "to": "interview-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Interview",
+          "search": true,
+          "sort": "scheduledAt:desc",
+          "rowLink": {"page": "interview"},
+          "empty": "Nothing assigned to you right now.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Scheduled", "state": ["SCHEDULED"]},
+            {"label": "Completed", "state": ["COMPLETED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ],
+          "facets": ["round"]
+        }}
+      ]},
+      {"id": "interviews", "surface": "desk", "path": "/desk/interviews", "title": "Interviews", "roles": "RECRUITER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "variant": "standard", "eyebrow": "Schedule", "title": "Interviews", "lead": "The week's interviews by day. Open one to mark it completed or cancel it.", "actions": [{"label": "Schedule interview", "to": "interview-new", "icon": "CalendarPlus"}]},
+        {"el": "tabs", "class": "mt-6", "param": "view", "tabs": [
+          {"id": "week", "label": "Week", "icon": "CalendarDays", "children": [
+            {"el": "schedule", "variant": "cards", "view": "week", "source": {"entity": "Interview", "filter": {"state": ["SCHEDULED", "COMPLETED"]}}, "start": "scheduledAt", "minutes": 60, "open": 8, "close": 19, "skip": ["CANCELLED"], "as": "i", "title": "{$i.round} · {$i.candidate}", "subtitle": "{$i.interviewerName}", "to": {"page": "interview", "params": {"id": "$i.id"}}, "live": 60}
+          ]},
+          {"id": "list", "label": "List", "icon": "List", "count": {"entity": "Interview", "filter": {"state": ["SCHEDULED"]}}, "children": [
+            {"el": "div", "class": "@stampCard mt-2 p-2 md:p-4", "children": [
+              {
+                "el": "dataTable",
+                "variant": "lined",
+                "caption": "Interviews",
+                "source": {"entity": "Interview", "sort": "scheduledAt:desc", "limit": 100},
+                "as": "i",
+                "columns": [
+                  {"label": "When", "value": "{date:$i.scheduledAt} · {time:$i.scheduledAt}"},
+                  {"label": "Candidate", "value": "{$i.candidate}"},
+                  {"label": "Round", "value": "{$i.round}"},
+                  {"label": "Interviewers", "value": "{$i.interviewerName}", "hide": "md"},
+                  {"label": "Where", "value": "{$i.location}", "hide": "lg"},
+                  {"label": "Status", "status": "$i.state"}
+                ],
+                "to": {"page": "interview", "params": {"id": "$i.id"}},
+                "empty": "No interviews yet. Schedule the first one once a candidate reaches Interview."
+              }
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "interview", "surface": "desk", "path": "/desk/interviews/[id]", "title": "Interview", "roles": "RECRUITER|INTERVIEWER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Interview", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "my-interviews", "label": "My interviews"}, "title": "{$page.r.code}", "lead": "Details and feedback for this interview", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+            {"el": "block", "block": {"type": "record", "record": "r"}},
+            {"el": "block", "block": {
+              "type": "related",
+              "record": "r",
+              "include": "scorecards",
+              "columns": ["interviewer", "recommendation", "submittedAt"],
+              "title": "Scorecards"
+            }}
+          ]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+            {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "interviewFlow"}},
+            {"el": "block", "block": {
+              "type": "timeline",
+              "record": "r",
+              "workflow": "interviewFlow",
+              "title": "History"
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "interview-new", "surface": "desk", "path": "/desk/interviews/new", "title": "Schedule interview", "roles": "RECRUITER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "variant": "standard", "back": {"to": "interviews", "label": "All interviews"}, "title": "Schedule interview", "lead": "Choose the candidate, who interviews them, the round and when."},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-6 rounded-xl", "children": [
+          {"el": "div", "class": "@stampCardRaised", "children": [
+            {"el": "block", "block": {
+              "type": "procedureForm",
+              "procedure": "scheduleInterview",
+              "submitLabel": "Schedule interview",
+              "onSuccess": {"page": "interviews", "toast": "Interview scheduled. The lead interviewer has been notified."}
+            }}
+          ]}
+        ]}
+      ]},
+      {"id": "scorecard-new", "surface": "desk", "path": "/desk/interviews/[id]/scorecard", "title": "Submit scorecard", "roles": "INTERVIEWER", "layout": "narrow", "load": {"iv": {"entity": "Interview", "by": {"id": "$param.id"}}}, "view": [
+        {
+          "el": "pageHeader",
+          "back": {"to": {"page": "interview", "params": {"id": "$page.iv.id"}}, "label": "Back to the interview"},
+          "eyebrow": "{$page.iv.round} · {datetime:$page.iv.scheduledAt}",
+          "title": "Scorecard for {$page.iv.candidate}",
+          "lead": "Score what you saw in this interview. Your colleagues' scorecards and comments on this candidate open to you once yours is in."
+        },
+        {"el": "band", "tone": "surface", "pad": "md", "width": "narrow", "children": [
+          {"el": "div", "class": "@stampCardRaised", "children": [
+            {"el": "form", "action": {"procedure": "submitScorecard", "record": "$page.iv"}, "onDone": {"to": "my-interviews", "toast": "Scorecard submitted"}, "children": [
+              {"el": "p", "class": "@labelPlate mb-4", "text": "Ratings, 1 to 5"},
+              {"el": "div", "class": "grid gap-6 sm:grid-cols-3 mb-8", "children": [
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-medium mb-2", "text": "Skills"},
+                  {"el": "rating", "name": "skillsRating", "labels": ["Well below", "Below", "Meets the bar", "Above", "Exceptional"]}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-medium mb-2", "text": "Culture"},
+                  {"el": "rating", "name": "cultureRating", "labels": ["Well below", "Below", "Meets the bar", "Above", "Exceptional"]}
+                ]},
+                {"el": "div", "children": [
+                  {"el": "p", "class": "font-medium mb-2", "text": "Communication"},
+                  {"el": "rating", "name": "communicationRating", "labels": ["Well below", "Below", "Meets the bar", "Above", "Exceptional"]}
+                ]}
+              ]},
+              {"el": "field", "name": "recommendation", "label": "Overall recommendation", "type": "pills"},
+              {"el": "field", "name": "comments", "label": "Comments", "hint": "What the candidate did well, where they struggled, and any evidence behind your scores.", "rows": 7},
+              {"el": "error"},
+              {"el": "div", "class": "mt-6 flex flex-wrap items-center gap-4", "children": [
+                {"el": "button", "action": "submit", "class": "@inkButton", "text": "Submit scorecard", "pendingText": "Submitting…"},
+                {"el": "small", "class": "text-muted-foreground", "text": "Once submitted, the recruiter and hiring manager can read it straight away."}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "scorecards", "surface": "desk", "path": "/desk/scorecards", "title": "Scorecards", "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Interview feedback on file"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Scorecard",
+          "search": true,
+          "sort": "submittedAt:desc",
+          "rowLink": {"page": "scorecard"},
+          "empty": "No scorecards submitted yet.",
+          "facets": ["recommendation"]
+        }}
+      ]},
+      {"id": "scorecard", "surface": "desk", "path": "/desk/scorecards/[id]", "title": "Scorecard", "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Scorecard", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "scorecards", "label": "Scorecards"}, "title": "{$page.r.interview}", "lead": "One interviewer's verdict"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "comments", "surface": "desk", "path": "/desk/comments", "title": "Comments and mentions", "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER|ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Where colleagues have tagged you"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Comment",
+          "search": true,
+          "sort": "postedAt:desc",
+          "rowLink": {"page": "comment"},
+          "empty": "Nobody has mentioned you yet."
+        }}
+      ]},
+      {"id": "comment", "surface": "desk", "path": "/desk/comments/[id]", "title": "Comment", "roles": "RECRUITER|HIRING_MANAGER|INTERVIEWER|ADMIN", "layout": "wide", "load": {"r": {"entity": "Comment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "comments", "label": "Comments and mentions"}, "title": "{$page.r.author}", "lead": "An internal note, never shown to applicants"},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]", "children": [
+          {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]},
+          {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": []}
+        ]}
+      ]},
+      {"id": "inbox", "surface": "desk", "path": "/desk/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "desk", "path": "/desk/settings", "title": "Settings", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Settings", "lead": "Your account on Hiring Pipeline."},
+        {"el": "section", "class": "mb-12", "children": [
+          {"el": "h2", "class": "@labelPlate mb-2", "text": "Profile"},
+          {"el": "div", "class": "@stampCardRaised flex items-center gap-5", "children": [
+            {"el": "avatar", "name": "{$user.fullName}", "size": "lg"},
+            {"el": "div", "children": [
+              {"el": "p", "class": "text-title font-semibold", "text": "{$user.fullName}"},
+              {"el": "p", "class": "text-muted-foreground", "text": "{$user.email}"}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mb-12", "children": [
+          {"el": "h2", "class": "@labelPlate mb-2", "text": "Appearance"},
+          {"el": "div", "class": "@figureLine", "children": [
+            {"el": "span", "text": "Light or dark screen"},
+            {"el": "themeToggle", "variant": "segmented"}
+          ]}
+        ]},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "@labelPlate mb-2", "text": "Notifications"},
+          {"el": "p", "class": "text-muted-foreground mb-4", "text": "You are told when an interview is scheduled with you, when a colleague @mentions you, and when candidates are flagged for review."},
+          {"el": "a", "to": "inbox", "class": "@ghostButton inline-flex items-center gap-2", "children": [{"el": "icon", "icon": "Bell"}, "Open notifications"]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "pipelineRail": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 10, "y1": 48, "x2": 86, "y2": 48, "stroke": "border", "strokeWidth": 3, "round": true},
+          {"kind": "circle", "cx": 12, "cy": 48, "r": 6, "fill": "card", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "circle", "cx": 36, "cy": 48, "r": 6, "fill": "card", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "circle", "cx": 60, "cy": 48, "r": 9, "fill": "primary", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "circle", "cx": 84, "cy": 48, "r": 6, "fill": "card", "stroke": "border", "strokeWidth": 2}
+        ]}
+      ],
+      "stampedTab": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 22, "y": 22, "width": 56, "height": 48, "rx": 8, "fill": "foreground", "opacity": 0.9},
+          {"kind": "rect", "x": 16, "y": 16, "width": 56, "height": 48, "rx": 8, "fill": "card", "stroke": "foreground", "strokeWidth": 2},
+          {"kind": "line", "x1": 26, "y1": 32, "x2": 60, "y2": 32, "stroke": "primary", "strokeWidth": 4, "round": true},
+          {"kind": "line", "x1": 26, "y1": 46, "x2": 50, "y2": 46, "stroke": "border", "strokeWidth": 3, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto flex w-full max-w-2xl flex-col items-start gap-6 px-6 py-24", "children": [
+        {"el": "use", "view": "stampedTab"},
+        {"el": "h1", "class": "@tightHeadline", "text": "This page isn't on the pipeline"},
+        {"el": "p", "class": "text-lede text-muted-foreground", "text": "The role may have closed, or the link was mistyped. Every job we're hiring for right now is on the open roles page."},
+        {"el": "a", "to": "careers", "class": "@inkButton", "text": "See open roles"}
+      ]}
+    ]
+  }
+}

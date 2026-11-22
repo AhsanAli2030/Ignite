@@ -1,0 +1,189 @@
+{
+  "$schema": "../../tools/modctl/schema/app/manifest.v2.schema.json",
+  "version": 2,
+  "app": {"name": "copperpot", "title": "Copperpot", "description": "A catering company's orders: quotes with their lines, the kitchen's board, printable invoices and payments.", "currency": "GBP", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 4980, "apiPort": 4981}},
+  "backend": {"roles": [{"name": "SALES", "label": "Sales", "staff": true}, {"name": "KITCHEN", "label": "Kitchen", "staff": true}], "groups": {"OFFICE": "ADMIN|SALES", "CREW": "ADMIN|SALES|KITCHEN"}, "auth": {"magicLink": true}, "entities": [
+    {
+      "model": "Client",
+      "label": ["name"],
+      "fields": {"name": "string", "email": "email?", "phone": "phone?", "notes": "text?"},
+      "api": {"list": "@CREW", "detail": "@CREW", "create": "@OFFICE", "update": "@OFFICE", "delete": "ADMIN"},
+      "ui": {"list": ["name", "email", "phone"]},
+      "import": true
+    },
+    {
+      "model": "Order",
+      "label": ["number"],
+      "audit": "log",
+      "version": true,
+      "numbering": {"field": "number", "prefix": "CP-", "pad": 4, "per": "year"},
+      "fields": {"number": "string!unique", "client": {"relation": "Client", "onDelete": "Restrict", "inverse": "orders"}, "eventOn": "date", "guests": "int", "venue": "string", "notes": "text?", "payState": {"values": ["UNPAID", "PAID"], "default": "UNPAID"}, "totalCents": {"sum": "lines.amountCents"}, "lineCount": {"count": "lines"}},
+      "children": ["lines"],
+      "invariants": [{"test": {"$row.guests": {"gt": 0}}, "message": "An order is for at least one guest"}],
+      "api": {"list": "@CREW", "detail": "@CREW", "create": "@OFFICE", "update": "@OFFICE", "delete": "ADMIN"},
+      "ui": {"list": ["number", "client", "eventOn", "guests", "state", "totalCents"], "form": ["client", "eventOn", "guests", "venue", "notes"], "dateField": "eventOn", "rank": true},
+      "comments": true
+    },
+    {
+      "model": "OrderLine",
+      "label": ["item"],
+      "fields": {"order": {"relation": "Order", "onDelete": "Cascade", "inverse": "lines"}, "item": "string", "quantity": "decimal(10,2)", "unitCents": "money", "amountCents": {
+        "computed": {"round": [{"mul": ["$row.quantity", "$row.unitCents"]}]},
+        "type": "money"
+      }},
+      "invariants": [{"test": {"$row.quantity": {"gt": 0}}, "message": "A line needs a quantity above zero"}],
+      "api": {"list": "@CREW", "detail": "@CREW"}
+    }
+  ]},
+  "frontend": {
+    "theme": {"preset": "nature", "font": "fraunces"},
+    "brand": {"name": "Copperpot", "tagline": "Catering for gatherings", "logoIcon": "ChefHat"},
+    "console": {"roles": "@OFFICE"},
+    "auth": {"signInPage": "login", "landing": {"KITCHEN": "kitchen", "*": "orders"}, "demoAccounts": [
+      {"label": "Sales", "email": "sales@copperpot.dev", "password": "sales12345", "icon": "Briefcase", "description": "Quotes, orders, invoices"},
+      {"label": "Kitchen", "email": "kitchen@copperpot.dev", "password": "kitchen12345", "icon": "ChefHat", "description": "The kitchen's board"}
+    ]},
+    "surfaces": {"site": {"layout": "storefront", "access": "public", "basePath": "/", "home": "home"}, "office": {
+      "layout": "console",
+      "access": "@CREW",
+      "basePath": "/office",
+      "home": "orders",
+      "menu": "office"
+    }},
+    "navbar": {"account": {"signedOut": [{"label": "Sign in", "page": "login"}], "byRole": {}}},
+    "menus": {"office": [
+      {"label": "Catering", "items": [
+        {"label": "Orders", "page": "orders", "icon": "ClipboardList", "roles": "@OFFICE", "badge": {"entity": "Order", "states": ["QUOTE"]}},
+        {"label": "Kitchen", "page": "kitchen", "icon": "CookingPot"},
+        {"label": "Clients", "page": "clients", "icon": "Contact", "roles": "@OFFICE"}
+      ]}
+    ]},
+    "design": {"styles": {
+      "panel": "rounded-2xl border border-border bg-card p-5",
+      "act": "inline-flex h-9 items-center rounded-lg border border-border bg-card px-3 text-sm font-medium hover:bg-muted"
+    }},
+    "pages": [
+      {"id": "home", "surface": "site", "path": "/", "title": "Copperpot", "content": [
+        {"type": "hero", "heading": "Food for the days that matter", "cta": {"label": "Staff sign in", "page": "login"}}
+      ]},
+      {"id": "login", "surface": "site", "path": "/login", "title": "Sign in", "content": [{"type": "authForm", "mode": "signIn"}]},
+      {"id": "orders", "surface": "office", "path": "/office", "title": "Orders", "layout": "wide", "roles": "@OFFICE", "view": [
+        {"el": "pageHeader", "title": "Orders", "lead": "Quotes, confirmed events and what they are worth.", "actions": [{"label": "New order", "to": "order-new", "icon": "Plus"}]},
+        {"el": "div", "class": "flex flex-wrap items-center justify-end gap-2", "children": [
+          {"el": "tour", "id": "orders", "variant": "spotlight", "steps": [
+            {"target": "[data-el=\"dataTable\"]", "title": "Every order", "text": "Sort by the event date, filter quotes from confirmed ones, export for the accountant."},
+            {"title": "Open an order", "text": "Its page is the invoice as it prints, with its lines, comments and history beside it."}
+          ]},
+          {"el": "commandPalette"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Order", "sort": "eventOn:asc"},
+          "as": "o",
+          "columns": [
+            {"label": "Order", "value": "{$o.number}", "sort": "number"},
+            {"label": "Client", "value": "{$o.client.name}"},
+            {"label": "Event", "value": "{date:$o.eventOn}", "sort": "eventOn"},
+            {"label": "Guests", "value": "{$o.guests}", "align": "end", "hide": "sm"},
+            {"label": "Total", "value": "{money:$o.totalCents}", "align": "end", "total": "sum:totalCents"},
+            {"label": "Status", "status": "$o.state"}
+          ],
+          "to": {"page": "order", "params": {"id": "$o.id"}},
+          "filters": ["state", "payState"],
+          "search": true,
+          "export": true,
+          "pageSize": 25,
+          "rowActions": ["moves", "edit"],
+          "caption": "Orders"
+        }
+      ]},
+      {"id": "order-new", "surface": "office", "path": "/office/orders/new", "title": "New order", "layout": "narrow", "roles": "@OFFICE", "view": [
+        {"el": "pageHeader", "title": "New order", "back": {"to": "orders", "label": "All orders"}},
+        {"el": "div", "class": "@panel", "children": [
+          {"el": "form", "create": "Order", "fields": ["client", "eventOn", "guests", "venue", "notes", "lines"], "submit": "Save the quote", "onDone": {
+            "to": {"page": "order", "params": {"id": "$result.id"}},
+            "toast": "Quote {$result.number} saved"
+          }}
+        ]}
+      ]},
+      {"id": "order", "surface": "office", "path": "/office/orders/[id]", "title": "{$page.order.number}", "layout": "wide", "load": {"order": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "Order {$page.order.number}", "eyebrow": "{$page.order.client.name}", "back": {"to": "orders", "label": "All orders"}},
+        {"el": "rowActions", "variant": "inline", "record": "$page.order", "shown": 3, "edit": true},
+        {"el": "div", "class": "grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]", "children": [
+          {"el": "document", "variant": "invoice", "title": "Invoice {$page.order.number}", "children": [
+            {"el": "div", "class": "grid grid-cols-2 gap-6", "children": [
+              {"el": "div", "children": [
+                {"el": "p", "text": "Bill to", "class": "text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]"},
+                {"el": "p", "text": "{$page.order.client.name}", "class": "font-semibold"},
+                {"el": "p", "text": "{$page.order.venue}"}
+              ]},
+              {"el": "div", "class": "text-right", "children": [
+                {"el": "p", "text": "Event {date:$page.order.eventOn}", "class": "font-semibold"},
+                {"el": "p", "text": "{$page.order.guests} guests"}
+              ]}
+            ]},
+            {"el": "div", "class": "grid", "children": [
+              {"el": "div", "class": "grid grid-cols-[1fr_5rem_7rem_7rem] gap-3 border-b border-[#d1d5db] pb-2 text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]", "children": [
+                {"el": "span", "text": "Item"},
+                {"el": "span", "text": "Qty", "class": "text-right"},
+                {"el": "span", "text": "Each", "class": "text-right"},
+                {"el": "span", "text": "Amount", "class": "text-right"}
+              ]},
+              {"el": "each", "source": "$page.order.lines", "as": "l", "children": [
+                {"el": "div", "class": "grid grid-cols-[1fr_5rem_7rem_7rem] gap-3 border-b border-[#f3f4f6] py-2", "children": [
+                  {"el": "span", "text": "{$l.item}"},
+                  {"el": "span", "text": "{decimal:$l.quantity}", "class": "text-right tabular-nums"},
+                  {"el": "span", "text": "{money:$l.unitCents}", "class": "text-right tabular-nums"},
+                  {"el": "span", "text": "{money:$l.amountCents}", "class": "text-right tabular-nums"}
+                ]}
+              ]},
+              {"el": "div", "class": "grid grid-cols-[1fr_7rem] gap-3 pt-3 text-[15px] font-semibold", "children": [
+                {"el": "span", "text": "Total", "class": "text-right"},
+                {"el": "span", "text": "{money:$page.order.totalCents}", "class": "text-right tabular-nums"}
+              ]}
+            ]},
+            {"el": "p", "text": "{$page.order.notes}", "class": "text-[#4b5563]", "when": {"$page.order.notes": {"isNull": false}}}
+          ]},
+          {"el": "div", "class": "grid content-start gap-4", "children": [
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "facts", "record": "$page.order", "fields": ["state", "payState", "totalCents", "lineCount"]}
+            ]},
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "h2", "text": "Lines", "class": "mb-3 text-sm font-semibold"},
+              {"el": "form", "edit": "$page.order", "fields": ["eventOn", "guests", "lines"], "submit": "Save the order"}
+            ]},
+            {"el": "div", "class": "@panel", "children": [{"el": "comments", "record": "$page.order", "variant": "flat"}]},
+            {"el": "div", "class": "@panel", "children": [
+              {"el": "activityLog", "record": "$page.order", "variant": "compact", "comments": false}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "kitchen", "surface": "office", "path": "/office/kitchen", "title": "Kitchen", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Kitchen", "lead": "Confirmed events, what is cooking, and what has gone out. Drag a card to move it."},
+        {"el": "board", "source": {"entity": "Order", "filter": {"state": ["CONFIRMED", "PREPARING", "DELIVERED"]}}}
+      ]},
+      {"id": "clients", "surface": "office", "path": "/office/clients", "title": "Clients", "layout": "wide", "roles": "@OFFICE", "view": [
+        {"el": "pageHeader", "title": "Clients", "lead": "Who we cook for."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "Client", "sort": "name:asc"},
+          "as": "c",
+          "columns": [
+            {"label": "Name", "value": "{$c.name}", "sort": "name"},
+            {"label": "Email", "value": "{$c.email}"},
+            {"label": "Phone", "value": "{$c.phone}", "hide": "sm"}
+          ],
+          "search": true,
+          "export": true,
+          "rowActions": ["edit"],
+          "caption": "Clients"
+        }
+      ]}
+    ],
+    "labels": {"states": {
+      "orderFlow": {"QUOTE": {"text": "Quote", "tone": "muted"}, "CONFIRMED": {"text": "Confirmed", "tone": "info"}, "PREPARING": {"text": "Cooking", "tone": "warning"}, "DELIVERED": {"text": "Delivered", "tone": "success"}, "CANCELLED": {"text": "Cancelled", "tone": "danger"}},
+      "paymentFlow": {"UNPAID": {"text": "Unpaid", "tone": "warning"}, "PAID": {"text": "Paid", "tone": "success"}}
+    }}
+  }
+}

@@ -1,0 +1,372 @@
+{"actors": {"admin": {"role": "ADMIN"}}, "cases": [
+  {"id": "C25", "title": "Final appointments cannot be moved", "rules": ["R16"], "actors": {"p": {"register": "patientSignup"}, "rec": {"role": "RECEPTIONIST"}}, "steps": [
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@09:00"},
+      "save": "a1"
+    },
+    {"as": "rec", "do": "appointmentFlow.markNoShow", "on": "$a1"},
+    {"as": "rec", "do": "appointmentFlow.checkIn", "on": "$a1", "expect": "refused"},
+    {"as": "rec", "do": "appointmentFlow.cancel", "on": "$a1", "with": {"note": "Trying to cancel a no-show"}, "expect": "refused"},
+    {"read": "Appointment", "on": "$a1", "as": "rec", "save": "r1", "check": [{"path": "$r1.state", "equals": "NO_SHOW"}]},
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@11:00"},
+      "save": "a2"
+    },
+    {"as": "rec", "do": "appointmentFlow.cancel", "on": "$a2", "with": {"note": "Patient asked to cancel"}},
+    {"as": "rec", "do": "appointmentFlow.checkIn", "on": "$a2", "expect": "refused"},
+    {"read": "Appointment", "on": "$a2", "as": "rec", "save": "r2", "check": [{"path": "$r2.state", "equals": "CANCELLED"}]}
+  ]},
+  {"id": "C29", "title": "A patient cannot change treatments", "rules": ["R20"], "actors": {"p": {"register": "patientSignup"}}, "steps": [
+    {"as": "p", "do": "updateTreatment", "on": "ref:Treatment:name=Composite filling", "with": {"name": "Composite filling", "durationMinutes": 60, "price": 1}, "expect": 403},
+    {"as": "p", "do": "addTreatment", "with": {"name": "Patient treatment {uid}", "durationMinutes": 30, "price": 1000}, "expect": 403}
+  ]},
+  {"id": "C31", "title": "A treatment with no duration is refused", "rules": ["R21"], "actors": {"rec": {"role": "RECEPTIONIST"}}, "steps": [
+    {"as": "rec", "do": "addTreatment", "with": {"name": "Zero {uid}", "durationMinutes": 0, "price": 1000}, "expect": "refused"},
+    {"as": "rec", "do": "addTreatment", "with": {"name": "Negative {uid}", "durationMinutes": 30, "price": -1000}, "expect": "refused"}
+  ]},
+  {"id": "C3", "title": "An overlapping booking is refused", "rules": ["R3"], "actors": {"rec": {"role": "RECEPTIONIST"}, "p": {"register": "patientSignup"}, "q": {"register": "patientSignup"}}, "steps": [
+    {"as": "rec", "do": "addTreatment", "with": {"name": "Filling {uid}", "durationMinutes": 30, "price": 9500}, "save": "t"},
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@10:00"},
+      "save": "a"
+    },
+    {
+      "as": "q",
+      "do": "bookOnline",
+      "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@10:15"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C4", "title": "Two patients try to book the same slot at once", "rules": ["R3"], "actors": {"rec": {"role": "RECEPTIONIST"}, "p": {"register": "patientSignup"}, "q": {"register": "patientSignup"}}, "steps": [
+    {"as": "rec", "do": "addTreatment", "with": {"name": "Filling {uid}", "durationMinutes": 30, "price": 9500}, "save": "t"},
+    {
+      "parallel": [
+        {"as": "p", "do": "bookOnline", "with": {
+          "treatment": "$t.id",
+          "dentist": "ref:DentistProfile:name=Dr Tom Reed",
+          "startsAt": "now+{n}d@11:00"
+        }},
+        {"as": "q", "do": "bookOnline", "with": {
+          "treatment": "$t.id",
+          "dentist": "ref:DentistProfile:name=Dr Tom Reed",
+          "startsAt": "now+{n}d@11:00"
+        }}
+      ],
+      "wins": 1
+    }
+  ]},
+  {
+    "id": "C5",
+    "title": "A cancelled slot can be booked again",
+    "rules": ["R3"],
+    "actors": {"rec": {"role": "RECEPTIONIST"}, "p": {"register": "patientSignup"}, "q": {"register": "patientSignup"}},
+    "steps": [
+      {"as": "rec", "do": "addTreatment", "with": {"name": "Filling {uid}", "durationMinutes": 30, "price": 9500}, "save": "t"},
+      {
+        "as": "p",
+        "do": "bookOnline",
+        "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@10:00"},
+        "save": "a"
+      },
+      {"as": "rec", "do": "appointmentFlow.cancel", "on": "$a", "with": {"note": "Patient asked to cancel"}},
+      {
+        "as": "q",
+        "do": "bookOnline",
+        "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@10:00"},
+        "save": "b"
+      },
+      {"read": "Appointment", "on": "$b", "as": "q", "save": "row", "check": [{"path": "$row.state", "equals": "BOOKED"}]}
+    ],
+    "browser": true
+  },
+  {"id": "C13", "title": "Cancelling without a reason is refused", "rules": ["R6"], "actors": {"p": {"register": "patientSignup"}, "m": {"role": "RECEPTIONIST"}}, "steps": [
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@09:00"},
+      "save": "a"
+    },
+    {"as": "m", "do": "appointmentFlow.cancel", "on": "$a", "with": {"note": ""}, "expect": "refused"},
+    {"read": "Appointment", "on": "$a", "as": "m", "save": "row", "check": [{"path": "$row.state", "equals": "BOOKED"}]}
+  ]},
+  {
+    "id": "C33",
+    "title": "Marta adds a treatment and it becomes bookable",
+    "rules": ["R20", "R21"],
+    "actors": {"p": {"register": "patientSignup"}, "rec": {"role": "RECEPTIONIST"}},
+    "steps": [
+      {
+        "as": "rec",
+        "do": "addTreatment",
+        "with": {"name": "Scale and polish {uid}", "durationMinutes": 40, "price": 7000, "active": true},
+        "save": "t"
+      },
+      {
+        "as": "p",
+        "do": "bookOnline",
+        "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@09:00"},
+        "save": "a"
+      },
+      {"read": "Appointment", "on": "$a", "as": "p", "save": "r", "check": [{"path": "$r.price", "equals": 7000}]}
+    ],
+    "browser": true
+  },
+  {"id": "C7", "title": "A slot ending after the dentist's day is refused", "rules": ["R2"], "actors": {"rec": {"role": "RECEPTIONIST"}, "p": {"register": "patientSignup"}}, "steps": [
+    {"as": "rec", "do": "addTreatment", "with": {"name": "Filling {uid}", "durationMinutes": 30, "price": 9500}, "save": "t"},
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@16:30"},
+      "save": "a"
+    },
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@16:45"},
+      "expect": "refused"
+    }
+  ]},
+  {"id": "C8", "title": "A booking in the past is refused", "rules": ["R18"], "actors": {"rec": {"role": "RECEPTIONIST"}, "p": {"register": "patientSignup"}}, "steps": [
+    {"as": "rec", "do": "addTreatment", "with": {"name": "Filling {uid}", "durationMinutes": 30, "price": 9500}, "save": "t"},
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now-1h"},
+      "expect": "refused"
+    }
+  ]},
+  {
+    "id": "C9",
+    "title": "Priya cancels an appointment days ahead",
+    "rules": ["R5", "R6"],
+    "actors": {"rec": {"role": "RECEPTIONIST"}, "p": {"register": "patientSignup"}},
+    "steps": [
+      {"as": "rec", "do": "addTreatment", "with": {"name": "Filling {uid}", "durationMinutes": 30, "price": 9500}, "save": "t"},
+      {
+        "as": "p",
+        "do": "bookOnline",
+        "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@10:00"},
+        "save": "a"
+      },
+      {"as": "p", "do": "appointmentFlow.cancel", "on": "$a", "with": {"note": "Away that week"}},
+      {"read": "Appointment", "on": "$a", "as": "p", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.cancelReason", "equals": "Away that week"}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C16", "title": "Patients see only their own appointments", "rules": ["R9"], "actors": {"p": {"register": "patientSignup"}, "q": {"register": "patientSignup"}}, "steps": [
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@09:00"},
+      "save": "a1"
+    },
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@11:00"},
+      "save": "a2"
+    },
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@13:00"},
+      "save": "a3"
+    },
+    {
+      "as": "q",
+      "do": "bookOnline",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@15:00"},
+      "save": "b1"
+    },
+    {"list": "Appointment", "query": {"limit": 20}, "as": "p", "save": "rows", "check": [{"path": "$rows.total", "equals": 3}]},
+    {"read": "Appointment", "on": "$b1", "as": "p", "save": "other", "expect": 403}
+  ]},
+  {
+    "id": "C12",
+    "title": "Marta cancels for a patient",
+    "rules": ["R5", "R6"],
+    "actors": {"rec": {"role": "RECEPTIONIST"}, "p": {"register": "patientSignup"}},
+    "steps": [
+      {"as": "rec", "do": "addTreatment", "with": {"name": "Filling {uid}", "durationMinutes": 30, "price": 9500}, "save": "t"},
+      {
+        "as": "p",
+        "do": "bookOnline",
+        "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@10:00"},
+        "save": "a"
+      },
+      {"as": "rec", "do": "appointmentFlow.cancel", "on": "$a", "with": {"note": "Patient phoned, unwell"}},
+      {"read": "Appointment", "on": "$a", "as": "rec", "save": "row", "check": [
+        {"path": "$row.state", "equals": "CANCELLED"},
+        {"path": "$row.cancelReason", "equals": "Patient phoned, unwell"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C17",
+    "title": "A patient signs up before booking",
+    "rules": ["R10"],
+    "actors": {"p": {"register": "patientSignup"}},
+    "steps": [
+      {"get": "me/patient-profile", "as": "p", "save": "pp"},
+      {
+        "as": "p",
+        "do": "bookOnline",
+        "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@09:00"},
+        "save": "a"
+      },
+      {"read": "Appointment", "on": "$a", "as": "p", "save": "row", "check": [
+        {"path": "$row.state", "equals": "BOOKED"},
+        {"path": "$row.patientId", "equals": "$pp.id"}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C19",
+    "title": "Marta books a phone caller as a new patient",
+    "rules": ["R11", "R19"],
+    "actors": {"m": {"role": "RECEPTIONIST"}},
+    "steps": [
+      {
+        "as": "m",
+        "do": "bookForPatient",
+        "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@09:00", "bookedVia": "PHONE", "newName": "James Holt", "newPhone": "+44 7700 900{n}"},
+        "save": "a"
+      },
+      {"read": "Appointment", "on": "$a", "as": "m", "save": "row", "check": [
+        {"path": "$row.state", "equals": "BOOKED"},
+        {"path": "$row.bookedVia", "equals": "PHONE"},
+        {"path": "$row.patientId", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {
+    "id": "C1",
+    "title": "Priya books a filling online and it is confirmed instantly",
+    "rules": ["R1", "R4", "R19"],
+    "actors": {"rec": {"role": "RECEPTIONIST"}, "p": {"register": "patientSignup"}},
+    "steps": [
+      {"as": "rec", "do": "addTreatment", "with": {"name": "Filling {uid}", "durationMinutes": 30, "price": 9500}, "save": "t"},
+      {
+        "as": "p",
+        "do": "bookOnline",
+        "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@10:00"},
+        "save": "a"
+      },
+      {"read": "Appointment", "on": "$a", "as": "p", "save": "row", "check": [
+        {"path": "$row.state", "equals": "BOOKED"},
+        {"path": "$row.price", "equals": 9500},
+        {"path": "$row.bookedVia", "equals": "ONLINE"},
+        {"path": "$row.endsAt", "isNull": false}
+      ]}
+    ],
+    "browser": true
+  },
+  {"id": "C20", "title": "A quick-add patient without a phone is refused", "rules": ["R11"], "actors": {"m": {"role": "RECEPTIONIST"}}, "steps": [
+    {
+      "as": "m",
+      "do": "bookForPatient",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@09:00", "bookedVia": "WALK_IN", "newName": "Walk In {uid}"},
+      "expect": "refused"
+    },
+    {"list": "PatientProfile", "query": {"name": "Walk In {uid}"}, "as": "m", "save": "found", "check": [{"path": "$found.total", "equals": 0}]}
+  ]},
+  {
+    "id": "C6",
+    "title": "Changing a treatment's price does not change existing appointments",
+    "rules": ["R4"],
+    "actors": {"rec": {"role": "RECEPTIONIST"}, "p": {"register": "patientSignup"}},
+    "steps": [
+      {"as": "rec", "do": "addTreatment", "with": {"name": "Filling {uid}", "durationMinutes": 30, "price": 9500}, "save": "t"},
+      {
+        "as": "p",
+        "do": "bookOnline",
+        "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@10:00"},
+        "save": "a"
+      },
+      {"as": "rec", "do": "updateTreatment", "on": "$t", "with": {"name": "Filling {uid}", "durationMinutes": 45, "price": 11000}},
+      {"read": "Appointment", "on": "$a", "as": "p", "save": "row", "check": [{"path": "$row.price", "equals": 9500}]},
+      {
+        "as": "p",
+        "do": "bookOnline",
+        "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@14:00"},
+        "save": "b"
+      },
+      {"read": "Appointment", "on": "$b", "as": "p", "save": "row2", "check": [{"path": "$row2.price", "equals": 11000}]}
+    ],
+    "browser": true
+  },
+  {"id": "C24", "title": "Inactive treatments cannot be booked", "rules": ["R17"], "actors": {"p": {"register": "patientSignup"}, "m": {"role": "RECEPTIONIST"}}, "steps": [
+    {
+      "as": "m",
+      "do": "addTreatment",
+      "with": {"name": "Whitening {uid}", "durationMinutes": 30, "price": 5000, "active": true},
+      "save": "t"
+    },
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@09:00"},
+      "save": "a"
+    },
+    {"as": "m", "do": "updateTreatment", "on": "$t", "with": {
+      "name": "Whitening {uid}",
+      "durationMinutes": 30,
+      "price": 5000,
+      "active": false
+    }},
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "$t.id", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+{n}d@11:00"},
+      "expect": "refused"
+    },
+    {"read": "Appointment", "on": "$a", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "BOOKED"}]}
+  ]},
+  {"id": "C23", "title": "No-show only after the start time", "rules": ["R15"], "actors": {"p": {"register": "patientSignup"}, "m": {"role": "RECEPTIONIST"}}, "steps": [
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+2d@10:00"},
+      "save": "a"
+    },
+    {"as": "m", "do": "appointmentFlow.markNoShow", "on": "$a", "expect": "refused"},
+    {"read": "Appointment", "on": "$a", "as": "m", "save": "r1", "check": [{"path": "$r1.state", "equals": "BOOKED"}]},
+    {"clock": "+4320m"},
+    {"as": "m", "do": "appointmentFlow.markNoShow", "on": "$a"},
+    {"read": "Appointment", "on": "$a", "as": "m", "save": "r2", "check": [{"path": "$r2.state", "equals": "NO_SHOW"}]}
+  ]},
+  {"id": "C10", "title": "Priya cannot cancel less than 24 hours ahead", "rules": ["R5"], "actors": {"p": {"register": "patientSignup"}}, "steps": [
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+2d"},
+      "save": "appt"
+    },
+    {"clock": "+25h"},
+    {"as": "p", "do": "appointmentFlow.cancel", "on": "$appt", "with": {"note": "Cannot attend"}, "expect": "refused"},
+    {"read": "Appointment", "on": "$appt", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "BOOKED"}]}
+  ]},
+  {"id": "C11", "title": "Priya cannot cancel exactly 24 hours ahead", "rules": ["R5"], "actors": {"p": {"register": "patientSignup"}}, "steps": [
+    {
+      "as": "p",
+      "do": "bookOnline",
+      "with": {"treatment": "ref:Treatment:name=Routine check-up and examination", "dentist": "ref:DentistProfile:name=Dr Tom Reed", "startsAt": "now+3d"},
+      "save": "appt"
+    },
+    {"clock": "+48h"},
+    {"as": "p", "do": "appointmentFlow.cancel", "on": "$appt", "with": {"note": "Cannot attend"}, "expect": "refused"},
+    {"read": "Appointment", "on": "$appt", "as": "p", "save": "row", "check": [{"path": "$row.state", "equals": "BOOKED"}]}
+  ]}
+]}

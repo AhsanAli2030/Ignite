@@ -1,0 +1,92 @@
+{
+  "pages": [
+    {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "kind": "auth", "about": "Sign in to your TaskNest list with email and password; link to create an account"},
+    {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Create account", "kind": "auth", "about": "Create your personal TaskNest account with name, email and password"},
+    {"id": "my-tasks", "surface": "app", "path": "/app", "title": "My tasks", "roles": "MEMBER", "kind": "list", "entity": "Task", "about": "Home: summary ring (due today, overdue); quick-add pinned at top (title only = Medium, no date); title search; priority filter All/High/Medium/Low (resets each visit) and list picker on open tasks; due-date order, overdue flagged; tick with Undo toast; Done section, Clear all done; dark toggle.", "lead": "Everything you need to do, soonest first", "empty": "No open tasks. Type a title in the box above and press Add.", "custom": true, "components": ["progressRing", "searchAutocomplete", "other"]},
+    {"id": "task-detail", "surface": "app", "path": "/app/tasks/[id]", "title": "Task", "roles": "MEMBER", "kind": "record", "entity": "Task", "about": "One task: title, notes, due date (dd/mm/yyyy), priority, list, status and completed time. Mark done, reopen, edit (locked while done) and delete with confirmation.", "lead": "One task in full"},
+    {"id": "task-new", "surface": "app", "path": "/app/tasks/new", "title": "New task", "roles": "MEMBER", "kind": "form", "entity": "Task", "about": "Create a task with title, notes, due date, priority and optional list", "lead": "Add a task with all its details"},
+    {"id": "task-edit", "surface": "app", "path": "/app/tasks/[id]/edit", "title": "Edit task", "roles": "MEMBER", "kind": "form", "entity": "Task", "about": "Edit title, notes, due date, priority and list of an open task; a done task must be reopened first", "lead": "Change a task that is still open"},
+    {"id": "today", "surface": "app", "path": "/app/today", "title": "Due today", "roles": "MEMBER", "kind": "list", "entity": "Task", "about": "Open tasks whose due date is today, highest priority first, with tick-off", "lead": "Open tasks due today", "empty": "Nothing due today. Enjoy the quiet."},
+    {"id": "overdue", "surface": "app", "path": "/app/overdue", "title": "Overdue", "roles": "MEMBER", "kind": "list", "entity": "Task", "about": "Open tasks with a past due date, oldest first, flagged as overdue, with tick-off", "lead": "Open tasks whose due date has passed", "empty": "Nothing overdue. You are all caught up."},
+    {"id": "undated", "surface": "app", "path": "/app/someday", "title": "No due date", "roles": "MEMBER", "kind": "list", "entity": "Task", "about": "Open tasks without a due date, ordered High, Medium, Low", "lead": "Open tasks with no due date", "empty": "Every open task has a date."},
+    {"id": "done-tasks", "surface": "app", "path": "/app/done", "title": "Done", "roles": "MEMBER", "kind": "list", "entity": "Task", "about": "Done tasks ordered by completed time, newest first; reopen or delete one, or clear all done after confirmation", "lead": "Tasks you have finished, newest first", "empty": "Nothing finished yet. Tick off a task and it appears here."},
+    {"id": "my-lists", "surface": "app", "path": "/app/lists", "title": "Lists", "roles": "MEMBER", "kind": "list", "entity": "TaskList", "about": "Lists with colour tag and open task count; create, rename and delete lists", "lead": "Group your tasks, such as Home and Work", "empty": "No lists yet. Create one like Home or Work to group your tasks."},
+    {"id": "list-detail", "surface": "app", "path": "/app/lists/[id]", "title": "List", "roles": "MEMBER", "kind": "record", "entity": "TaskList", "about": "One list with name, description, colour and its tasks; edit or delete the list", "lead": "A list and the tasks in it"},
+    {"id": "list-new", "surface": "app", "path": "/app/lists/new", "title": "New list", "roles": "MEMBER", "kind": "form", "entity": "TaskList", "about": "Create a list with a unique name, description and colour", "lead": "Name a new list"},
+    {"id": "list-edit", "surface": "app", "path": "/app/lists/[id]/edit", "title": "Rename list", "roles": "MEMBER", "kind": "form", "entity": "TaskList", "about": "Edit a list's name, description and colour", "lead": "Change a list's name, description or colour"},
+    {"id": "member-profile", "surface": "app", "path": "/app/profile", "title": "Your profile", "roles": "MEMBER", "kind": "settings", "entity": "Member", "about": "Edit your name, email and password", "lead": "Your name and email"},
+    {"id": "member-settings", "surface": "app", "path": "/app/settings", "title": "Appearance", "roles": "MEMBER", "kind": "settings", "about": "Light/dark mode switch (starts light, remembered on this device) and a note that dates are UK style with weeks starting Monday", "lead": "How TaskNest looks on this device"},
+    {"id": "admin-home", "surface": "admin", "path": "/admin", "title": "Overview", "roles": "ADMIN", "kind": "dashboard", "about": "Admin home: numbers of members, lists, open and done tasks, and a feed of the newest accounts", "custom": true},
+    {"id": "admin-members", "surface": "admin", "path": "/admin/members", "title": "Members", "roles": "ADMIN", "kind": "list", "entity": "Member", "about": "All members with name and email; search and open one", "lead": "Everyone with a TaskNest account", "empty": "No members have signed up yet."},
+    {"id": "admin-member", "surface": "admin", "path": "/admin/members/[id]", "title": "Member", "roles": "ADMIN", "kind": "record", "entity": "Member", "about": "A member's details with their lists and tasks", "lead": "One member's account"},
+    {"id": "admin-tasks", "surface": "admin", "path": "/admin/tasks", "title": "All tasks", "roles": "ADMIN", "kind": "list", "entity": "Task", "about": "All tasks with member, status, priority and due date; filter and search by title", "lead": "Every task across accounts, read only", "empty": "No tasks exist yet."},
+    {"id": "admin-task", "surface": "admin", "path": "/admin/tasks/[id]", "title": "Task", "roles": "ADMIN", "kind": "record", "entity": "Task", "about": "A task's details, owner and status", "lead": "One task, read only"},
+    {"id": "admin-lists", "surface": "admin", "path": "/admin/lists", "title": "All lists", "roles": "ADMIN", "kind": "list", "entity": "TaskList", "about": "All lists with member and open task count", "lead": "Every list across accounts", "empty": "No lists exist yet."},
+    {"id": "admin-list", "surface": "admin", "path": "/admin/lists/[id]", "title": "List", "roles": "ADMIN", "kind": "record", "entity": "TaskList", "about": "A list's details and the tasks in it", "lead": "One list, read only"},
+    {"id": "admin-profile", "surface": "admin", "path": "/admin/profile", "title": "Your profile", "roles": "ADMIN", "kind": "settings", "about": "Edit your name, email and password", "lead": "Your admin account"},
+    {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Appearance", "roles": "ADMIN", "kind": "settings", "about": "Light/dark mode switch remembered on this device", "lead": "How TaskNest looks on this device"}
+  ],
+  "surfaces": {"entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in"}, "app": {"layout": "account", "access": "MEMBER", "basePath": "/app", "home": "my-tasks", "menu": "app"}, "admin": {
+    "layout": "console",
+    "access": "ADMIN",
+    "basePath": "/admin",
+    "home": "admin-home",
+    "menu": "admin"
+  }},
+  "navbar": {"account": {
+    "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+    "byRole": {"MEMBER": [{"label": "Appearance", "page": "member-settings", "icon": "SunMoon"}], "ADMIN": [{"label": "Appearance", "page": "admin-settings", "icon": "SunMoon"}]}
+  }},
+  "footer": {"note": "© TaskNest"},
+  "menus": {
+    "app": [
+      {"label": "Tasks", "items": [
+        {"label": "My tasks", "page": "my-tasks", "icon": "ListChecks"},
+        {"label": "Today", "page": "today", "icon": "CalendarCheck"},
+        {"label": "Overdue", "page": "overdue", "icon": "AlarmClock"},
+        {"label": "Done", "page": "done-tasks", "icon": "CheckCheck"},
+        {"label": "Lists", "page": "my-lists", "icon": "Layers"},
+        {"label": "Me", "page": "member-profile", "icon": "CircleUser"}
+      ]}
+    ],
+    "admin": [
+      {"label": "Accounts", "items": [
+        {"label": "Overview", "page": "admin-home", "icon": "Gauge"},
+        {"label": "Members", "page": "admin-members", "icon": "Users"},
+        {"label": "All tasks", "page": "admin-tasks", "icon": "ListTodo"},
+        {"label": "All lists", "page": "admin-lists", "icon": "FolderKanban"},
+        {"label": "Me", "page": "admin-profile", "icon": "IdCard"}
+      ]}
+    ]
+  },
+  "labels": {
+    "entities": {"Task": {"name": "Task", "plural": "Tasks", "icon": "ListChecks"}, "TaskList": {"name": "List", "plural": "Lists", "icon": "Layers"}, "Member": {"name": "Member", "plural": "Members", "icon": "User"}},
+    "states": {"taskFlow": {
+      "OPEN": {"text": "Open", "tone": "info", "icon": "Circle"},
+      "DONE": {"text": "Done", "tone": "success", "icon": "CircleCheck"}
+    }},
+    "enums": {"Task.priority": {
+      "LOW": {"text": "Low", "icon": "ArrowDown"},
+      "MEDIUM": {"text": "Medium", "icon": "Minus"},
+      "HIGH": {"text": "High", "icon": "ArrowUp"}
+    }},
+    "fields": {"Task.dueDate": "Due date", "Task.completedAt": "Completed at", "TaskList.openTaskCount": "Open tasks"}
+  },
+  "auth": {"signInPage": "sign-in", "registerPage": "sign-up", "landing": {"MEMBER": "my-tasks", "ADMIN": "admin-home"}},
+  "entities": {
+    "Member": {"api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "update": "MEMBER|ADMIN"}, "ui": {"list": ["fullName", "email"], "form": ["fullName", "email"], "search": ["fullName", "email"]}, "detail": {
+      "include": {"tasks": ["title", "dueDate", "priority", "state"], "lists": ["name", "color"]}
+    }},
+    "TaskList": {
+      "api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER", "update": "MEMBER", "delete": "MEMBER"},
+      "ui": {"list": ["name", "color", "openTaskCount", "description"], "form": ["name", "description", "color"], "search": ["name"]},
+      "detail": {"include": {"tasks": ["title", "dueDate", "priority", "state"]}}
+    },
+    "Task": {"api": {"list": "MEMBER|ADMIN", "detail": "MEMBER|ADMIN", "create": "MEMBER", "update": "MEMBER", "delete": "MEMBER"}, "ui": {
+      "list": ["title", "dueDate", "priority", "list", "state"],
+      "form": ["title", "notes", "dueDate", "priority", "list"],
+      "search": ["title"],
+      "dateField": "dueDate"
+    }}
+  }
+}

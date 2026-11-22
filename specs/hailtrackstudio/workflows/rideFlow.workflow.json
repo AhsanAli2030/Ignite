@@ -1,0 +1,216 @@
+{
+  "kind": "stateMachine",
+  "name": "rideFlow",
+  "label": "Ride",
+  "subject": "Ride",
+  "initial": "REQUESTED",
+  "states": ["REQUESTED", "ACCEPTED", "ARRIVED", "IN_PROGRESS", "COMPLETED", "CANCELLED", "NO_DRIVERS"],
+  "final": ["COMPLETED", "CANCELLED", "NO_DRIVERS"],
+  "transitions": [
+    {
+      "action": "accept",
+      "label": "Assign driver",
+      "from": "REQUESTED",
+      "to": "ACCEPTED",
+      "roles": "system",
+      "input": {"driver": {"type": "ref", "entity": "DriverProfile", "required": true}},
+      "effects": [
+        {"find": "DriverProfile", "id": "$input.driver", "as": "d", "require": true},
+        {"set": {
+          "driver": "$input.driver",
+          "assignedAt": "$now",
+          "driverName": "$d.name",
+          "driverCar": "$d.car",
+          "driverPlate": "$d.plate"
+        }},
+        {"notify": {
+          "to": "$row.rider.user",
+          "title": "Your driver is on the way",
+          "body": "{$d.name} in a {$d.car}, plate {$d.plate}.",
+          "link": "bookRide"
+        }}
+      ],
+      "implements": ["R15", "R17", "R18"]
+    },
+    {
+      "action": "noDrivers",
+      "label": "No drivers found",
+      "from": "REQUESTED",
+      "to": "NO_DRIVERS",
+      "roles": "system",
+      "effects": [
+        {"notify": {
+          "to": "$row.rider.user",
+          "title": "No drivers are available",
+          "body": "Please try again in a few minutes.",
+          "link": "bookRide"
+        }}
+      ],
+      "implements": ["R24"]
+    },
+    {
+      "action": "arrive",
+      "label": "I've arrived",
+      "from": "ACCEPTED",
+      "to": "ARRIVED",
+      "roles": "DRIVER|system",
+      "effects": [
+        {"set": {"arrivedAt": "$now"}},
+        {"notify": {
+          "to": "$row.rider.user",
+          "title": "Your driver has arrived",
+          "body": "Meet them at {pickup}.",
+          "link": "bookRide"
+        }}
+      ],
+      "implements": ["R20"]
+    },
+    {"action": "start", "label": "Start trip", "from": "ARRIVED", "to": "IN_PROGRESS", "roles": "DRIVER|system", "effects": [{"set": {"startedAt": "$now"}}], "implements": ["R20"]},
+    {
+      "action": "complete",
+      "label": "Complete",
+      "from": "IN_PROGRESS",
+      "to": "COMPLETED",
+      "roles": "DRIVER|system",
+      "effects": [
+        {"set": {
+          "completedAt": "$now",
+          "commissionCents": {"mulDiv": [{"coalesce": ["$row.fare", 0]}, "$row.rideType.commissionPercent", 100], "round": "halfUp"}
+        }},
+        {"set": {"earningCents": {"sub": [{"coalesce": ["$row.fare", 0]}, "$row.commissionCents"]}}},
+        {"adjust": "DriverProfile", "id": "$row.driver.id", "field": "earnedCents", "by": "$row.earningCents"},
+        {"adjust": "DriverProfile", "id": "$row.driver.id", "field": "tripsDone", "by": 1},
+        {"adjust": "Rider", "id": "$row.rider.id", "field": "ridesTaken", "by": 1},
+        {"notify": {
+          "to": "$row.rider.user",
+          "title": "You have arrived",
+          "body": "Your fare was {money:fare}.",
+          "link": "bookRide"
+        }}
+      ],
+      "ui": {"successToast": "Trip complete."},
+      "implements": ["R6", "R7", "R20", "R25"]
+    },
+    {
+      "action": "cancel",
+      "label": "Cancel",
+      "from": ["REQUESTED", "ACCEPTED", "ARRIVED"],
+      "to": "CANCELLED",
+      "roles": "RIDER",
+      "effects": [
+        {"set": {"cancelledAt": "$now", "cancelledBy": "RIDER", "cancelReason": "$note"}},
+        {
+          "if": {"$row.arrivedAt": {"isNull": false}, "$now": {
+            "gt": {"shift": ["$row.arrivedAt", {"minutes": "$row.rideType.cancelGraceMinutes"}]}
+          }},
+          "then": [{"set": {"cancelFeeCents": "$row.rideType.cancellationFee"}}]
+        },
+        {"if": {"$row.driver": {"isNull": false}}, "then": [
+          {"notify": {
+            "to": "$row.driver.user",
+            "title": "The rider cancelled",
+            "body": "Ride {number}.",
+            "link": "driverHome"
+          }}
+        ]}
+      ],
+      "ui": {"confirm": "Cancel this ride?", "successToast": "Ride cancelled.", "danger": true},
+      "implements": ["R21", "R22"]
+    },
+    {
+      "action": "cantMakeIt",
+      "label": "I can't take this ride",
+      "from": ["ACCEPTED", "ARRIVED"],
+      "to": "REQUESTED",
+      "roles": "DRIVER",
+      "pre": {"requireNote": "Why can't you take it?"},
+      "effects": [
+        {"set": {
+          "driver": null,
+          "assignedAt": null,
+          "arrivedAt": null,
+          "driverName": null,
+          "driverCar": null,
+          "driverPlate": null,
+          "searchingSince": "$now"
+        }},
+        {"notify": {
+          "to": "$row.rider.user",
+          "title": "Finding you another driver",
+          "body": "Your driver could not make it.",
+          "link": "bookRide"
+        }}
+      ],
+      "ui": {"successToast": "The ride has gone back to matching.", "danger": true},
+      "implements": ["R23"]
+    },
+    {"action": "adminClose", "label": "Close this ride", "from": ["REQUESTED", "ACCEPTED", "ARRIVED", "IN_PROGRESS"], "to": "CANCELLED", "roles": "ADMIN", "pre": {"requireNote": "Why is this being closed?"}, "effects": [{"set": {"cancelledAt": "$now", "cancelledBy": "ADMIN", "cancelReason": "$note"}}], "ui": {
+      "confirm": "Close this ride? Both people are freed.",
+      "danger": true
+    }}
+  ],
+  "procedures": [
+    {
+      "name": "requestRide",
+      "label": "Book a ride",
+      "roles": "RIDER",
+      "input": {"rideType": {"type": "ref", "entity": "RideType", "required": true, "label": "Ride type"}, "pickup": {"type": "string", "required": true, "label": "Pickup"}, "pickupLat": {"type": "int", "required": true}, "pickupLng": {"type": "int", "required": true}, "dropoff": {"type": "string", "required": true, "label": "Drop-off"}, "dropoffLat": {"type": "int", "required": true}, "dropoffLng": {"type": "int", "required": true}},
+      "steps": [
+        {"find": "RideType", "id": "$input.rideType", "as": "t"},
+        {"assert": {"$t.active": true}, "message": "That ride type is not available."},
+        {
+          "assert": {"any": [
+            {"$input.pickupLat": {"ne": "$input.dropoffLat"}},
+            {"$input.pickupLng": {"ne": "$input.dropoffLng"}}
+          ]},
+          "message": "Drop-off must be different from the pickup.",
+          "status": 400
+        },
+        {
+          "dispatch": {"quote": {
+            "tier": "$input.rideType",
+            "pickupLat": "$input.pickupLat",
+            "pickupLng": "$input.pickupLng",
+            "dropoffLat": "$input.dropoffLat",
+            "dropoffLng": "$input.dropoffLng"
+          }},
+          "as": "q"
+        },
+        {
+          "create": "Ride",
+          "data": {"rider": "$actor.rider.id", "rideType": "$input.rideType", "pickup": "$input.pickup", "pickupLat": "$input.pickupLat", "pickupLng": "$input.pickupLng", "dropoff": "$input.dropoff", "dropoffLat": "$input.dropoffLat", "dropoffLng": "$input.dropoffLng", "distanceM": "$q.distanceM", "durationS": "$q.durationS", "fare": "$q.fareCents"},
+          "as": "r"
+        },
+        {"update": "Rider", "where": {"id": "$actor.rider.id", "currentRide": {"isNull": true}}, "set": {"currentRide": "$r.id"}, "require": true, "message": "You already have a ride in progress."}
+      ],
+      "returns": {"id": "$r.id", "message": "Looking for a driver."},
+      "implements": ["R1", "R2", "R8", "R9"]
+    },
+    {
+      "name": "rateDriver",
+      "label": "Rate your driver",
+      "subject": "Ride",
+      "roles": "RIDER",
+      "when": ["COMPLETED"],
+      "input": {"stars": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Stars"}},
+      "steps": [
+        {"update": "Ride", "where": {"id": "$row.id", "driverStars": {"isNull": true}}, "set": {"driverStars": "$input.stars"}, "require": true, "message": "You have already rated this ride."},
+        {"adjust": "DriverProfile", "id": "$row.driver.id", "field": "ratingSum", "by": "$input.stars"},
+        {"adjust": "DriverProfile", "id": "$row.driver.id", "field": "ratingCount", "by": 1}
+      ],
+      "ui": {"successToast": "Thanks for rating."}
+    },
+    {
+      "name": "rateRider",
+      "label": "Rate your rider",
+      "subject": "Ride",
+      "roles": "DRIVER",
+      "when": ["COMPLETED"],
+      "input": {"stars": {"type": "int", "required": true, "min": 1, "max": 5, "label": "Stars"}},
+      "steps": [
+        {"update": "Ride", "where": {"id": "$row.id", "riderStars": {"isNull": true}}, "set": {"riderStars": "$input.stars"}, "require": true, "message": "You have already rated this ride."}
+      ],
+      "ui": {"successToast": "Thanks for rating."}
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{"kind": "stateMachine", "name": "surveyFlow", "label": "Survey", "subject": "Survey", "initial": "DRAFT", "states": ["DRAFT", "LIVE", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "LIVE", "roles": "OWNER", "pre": {"requireFields": ["title", "slug", "questions"]}, "ui": {"confirm": "Publish? The short link will be locked."}},
+  {"action": "close", "label": "Close", "from": ["LIVE"], "to": "CLOSED", "roles": "OWNER", "ui": {"confirm": "Close this survey to new answers?", "danger": true}},
+  {"action": "autoClose", "label": "Close on date", "from": ["LIVE"], "to": "CLOSED", "roles": "system", "timeout": {"after": "PT0S", "at": "closesOn"}}
+]}
