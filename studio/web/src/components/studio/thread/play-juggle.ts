@@ -25,6 +25,8 @@ type Spark = {
   gl: Glow | null; lv: number;
   /** Batted, it lies on the composer: it has touched it and not yet risen 2 px off it (one hit per contact, whatever the frame rate). */
   down: boolean;
+  /** Skipping, its light has come down to where the hop puts it: from then on it follows the hop down at once (see `lite`). */
+  met: boolean;
 };
 
 const free = (b: Spark) => b.state === 'hold' || b.state === 'air';
@@ -50,8 +52,9 @@ const glow = (on: readonly Element[]): Glow => {
 };
 /**
  * At (x, y), easing z and power toward (z, p) at rates kz and kp (1/s; gather.js:185 `lite`). `down`: z follows a falling target at once and eases
- * only upward, for a skip's hop (the product's answers are 150 to 200 px apart, where the prototype's bars were about 18: eased, a hop's pool lagged
- * at z 35 to 41 when it touched, not spec §4.6's 14 to 18).
+ * only upward, for a skip's hop once its light has eased down to the hop (the product's answers are 150 to 200 px apart, where the prototype's bars
+ * were about 18: eased all the way, a hop's pool lagged at z 35 to 41 when it touched, not spec §4.6's 14 to 18). Until then it eases both ways, so a
+ * skip that starts near an answer does not drop its light in one frame.
  */
 const lite = (g: Glow, x: number, y: number, z: number, p: number, dt: number, kz = 8, kp = 14, down = false) => {
   g.z = down && z < g.z ? z : g.z + (z - g.z) * (1 - Math.exp(-kz * dt)); g.p += (p - g.p) * (1 - Math.exp(-kp * dt)); g.x = x; g.y = y;
@@ -116,14 +119,14 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
       if (list.length >= 3) return;
       const m = MANNER[x.who], h = x.h, e = sparkEl(m.shape, m.size, true);
       side = -side;
-      list.push({ el: e, x: h.x, y: h.y, vx: 0, vy: 0, side, state: 'hold', wait: .05 + .16 * list.length, age: 0, high: false, watch: false, caught: false, p: null, leg: null, path: [], gl: x.who === 'gather' ? glow(x.chips()) : null, lv: 0, down: false });
+      list.push({ el: e, x: h.x, y: h.y, vx: 0, vy: 0, side, state: 'hold', wait: .05 + .16 * list.length, age: 0, high: false, watch: false, caught: false, p: null, leg: null, path: [], gl: x.who === 'gather' ? glow(x.chips()) : null, lv: 0, down: false, met: false });
       e.animate({ opacity: [0, 1] }, { duration: 160 });
     },
     skip(x) {
       const b = list.filter(free).pop(), chips = x.chips().slice().reverse();
       if (!b || !chips.length) return;
       b.state = 'skip'; b.path = chips; b.leg = null; trick = 'skip'; x.c.attend(b.el, 2600);
-      b.gl?.l.on(chips);   // the answers as they are now: one drawn again since it came is lit as well as touched
+      b.gl?.l.on([...chips]);   // the answers as they are now (a copy: the skip uses up its path): one drawn again since it came is lit as well as touched
     },
     high,
     tower() {
@@ -198,7 +201,8 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
             : b.state === 'loose' ? clamp(12 + Math.max(0, floor - b.y) * .5, 12, 78)
             : b.state === 'air' ? 54 + 24 * clamp((h.y - b.y) / 140, 0, 1)
             : 60;
-          lite(b.gl, b.x, b.y, z, lit ? JUG * b.lv : 0, dt, 9, 14, b.state === 'skip');
+          b.met = b.state === 'skip' && (b.met || z >= b.gl.z);
+          lite(b.gl, b.x, b.y, z, lit ? JUG * b.lv : 0, dt, 9, 14, b.met);
         }
       });
     },
