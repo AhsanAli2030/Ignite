@@ -70,7 +70,8 @@ async function open(page: Page, who: Who = 'cinder', path = '/p/harbour') {
 type R = { l: number; t: number; r: number; b: number };
 type Snap = {
   t: number; q: string | null; think: string | null; rows: string[]; hot: string | null; chips: number;
-  sparks: (R & { head: boolean })[]; hit: R | null; comp: R | null; input: R | null; typed: string; ctl: R[];
+  /** What the character has over the page now (`OVER`, and while drawn the rings, the scan's head and glow: see `MADE`). */
+  sparks: (R & { head: boolean })[]; rings: number; hit: R | null; comp: R | null; input: R | null; typed: string; ctl: R[];
   trail: number | null; anim: number; rail: boolean; focus: string;
 };
 /**
@@ -78,6 +79,12 @@ type Snap = {
  * beads, marks and flashes, which linger up to 2.35 s). Every check of what is over the page counts both (map H10); Cinder makes no `.s-land`.
  */
 const OVER = '.s-spark, .s-land';
+/**
+ * Everything a character adds to the page's body, which reduced motion draws none of (`made`): `OVER`, and what Bisque's play adds (thread/play-bisque.ts): its orbit
+ * rings (`svg.s-orbits`, in two layers), the scan's head and the glow it lights an earlier answer with. A ring is drawn as shapes inside its svg, which is 1 px, so
+ * a check of where one is reads those (`.s-orbits > g`, while shown and above .02 opacity), as it reads the scan's head and glow while they are above .02.
+ */
+const MADE = `${OVER}, .s-orbits, .s-scan, .s-scan-glow`;
 const hitOf = (who: Who) => (who === 'cinder' ? '.k-cinder-live__hit' : '.k-creature__hit');
 const overlap = (a: R, b: R) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 
@@ -92,16 +99,19 @@ const atHome = (page: Page, who: Who) => page.evaluate((sel) => {
  * is in the rail and whether an animation runs on it, and where focus is. `made` is how many sparks were ever added to the page (short ones too).
  */
 async function record(page: Page, who: Who, every = 50) {
-  await page.evaluate(([sel, ms, over]) => {
+  await page.evaluate(([sel, ms, over, made]) => {
     const w = window as unknown as { __rec?: { snaps: unknown[]; made: number; stop(): void } };
     w.__rec?.stop();
     const snaps: unknown[] = [], rec = { snaps, made: 0, stop: () => {} };
-    const watch = new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n instanceof Element && n.matches(over)) rec.made++; });
+    const watch = new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n instanceof Element && n.matches(made)) rec.made++; });
     watch.observe(document.body, { childList: true });
     const box = (el: Element | null) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
     // where a piece of the control rests: its box less the few px it rises from while it comes in (a piece that has not begun to show is not where a spark could cover it)
     const rests = (el: Element) => { const r = el.getBoundingClientRect(), m = new DOMMatrixReadOnly(getComputedStyle(el).transform); return { l: r.left - m.m41, t: r.top - m.m42, r: r.right - m.m41, b: r.bottom - m.m42 }; };
     const $ = (s: string) => document.querySelector(s);
+    /** Drawn: above .02 opacity. A ring is a `g` in its svg that is shown (the play sets `display: none` on one it does not draw). */
+    const drawn = (e: Element) => +getComputedStyle(e).opacity > .02;
+    const rings = () => [...document.querySelectorAll('.s-orbits > g')].filter((g) => getComputedStyle(g).display !== 'none' && drawn(g));
     let live = true, timer = 0;
     const note = () => {
       const thread = $('.s-thread'), trail = $('.s-thread .k-trail'), on = document.activeElement;
@@ -112,7 +122,8 @@ async function record(page: Page, who: Who, every = 50) {
         rows: [...document.querySelectorAll('.s-thread .k-made__row')].map((e) => e.textContent ?? ''),
         hot: $('.s-thread .k-trail__chip[data-hot]')?.textContent ?? null,
         chips: document.querySelectorAll('.s-thread .k-trail__chip').length,
-        sparks: [...document.querySelectorAll(over)].map((e) => ({ ...box(e)!, head: e.classList.contains('s-spark--head') })),
+        sparks: [...document.querySelectorAll(over)].map((e) => ({ ...box(e)!, head: e.classList.contains('s-spark--head') })).concat([...document.querySelectorAll('.s-scan, .s-scan-glow')].filter(drawn).map((e) => ({ ...box(e)!, head: false })), rings().map((e) => ({ ...box(e)!, head: false }))),
+        rings: rings().length,
         hit: box($(sel)), comp: box($('.k-composer')), input: box($('.k-composer__input')),
         typed: ($('.k-composer__input') as HTMLTextAreaElement | null)?.value ?? '',
         ctl: [...document.querySelectorAll('.s-thread .k-ask__q, .s-thread .k-ask__lead, .s-thread .k-ask .k-tile, .s-thread .k-ask .k-dial, .s-thread .k-ask .k-starter, .s-thread .k-ask .k-answer-send, .s-thread .k-ask .k-ask__decide')].map(rests),
@@ -126,7 +137,7 @@ async function record(page: Page, who: Who, every = 50) {
     rec.stop = () => { live = false; watch.disconnect(); if (ms) clearTimeout(timer); else cancelAnimationFrame(timer); };
     w.__rec = rec;
     next();
-  }, [hitOf(who), every, OVER] as const);
+  }, [hitOf(who), every, OVER, MADE] as const);
 }
 async function stopped(page: Page) {
   return page.evaluate(() => { const r = (window as unknown as { __rec: { snaps: unknown[]; made: number; stop(): void } }).__rec; r.stop(); return { snaps: r.snaps, made: r.made }; }) as Promise<{ snaps: Snap[]; made: number }>;
@@ -773,6 +784,8 @@ function playing(who: Who) {
     const typing = snaps.filter((s) => s.typed === words && s.input);
     expect(typing.length, 'notes taken while the words were in the composer').toBeGreaterThan(40);
     expect(typing.some((s) => s.sparks.length > 0), 'the sparks were in the air meanwhile').toBe(true);
+    if (who === 'bisque') expect(snaps.some((s) => s.rings > 0), 'its own play ran: an orbit ring was drawn').toBe(true);   // (only Bisque's play draws rings: the shared juggle never does)
+    else expect(snaps.filter((s) => s.rings), 'rings drawn by a character that has none').toEqual([]);
     expect(typing.some((s) => s.hit && s.comp && !home({ ...s, hit: s.hit })), 'the character was away from the composer for a while').toBe(true);
     expect(typing.filter((s) => s.sparks.some((k) => overlap(k, s.input!))).map((s) => s.sparks), 'notes in which a spark was over the words').toEqual([]);
     expect(typing.filter((s) => s.hit && overlap(s.hit, s.input!)).map((s) => s.hit), 'notes in which the character was over the words').toEqual([]);
@@ -920,13 +933,16 @@ function lingering(who: 'gather' | 'bisque') {
     // fading: the opacity only goes down, and it is nearly nothing at the last frame
     expect(samples.filter((s, i) => i && s.o > samples[i - 1].o + .02).map((s) => s.t), 'frames in which it got brighter').toEqual([]);
     expect(samples.at(-1)!.o, 'its last opacity').toBeLessThan(.2);
-    // about .3 s (measured 390 to 430 ms with the slack of a software-drawn page): not a pop (over 100 ms) and nowhere near its own end, which was about 2.3 s off
+    // about .3 s: not a pop (over 100 ms) and nowhere near its own end, which was about 2.3 s off. Kiln's run caps a frame at .05 s, so a fade of .3 s is six frames
+    // at the least, and on a page drawn in software under load (5 to 8 frames a second) it takes about a second: measured 390 to 430 ms on a quiet machine, 960 ms on
+    // a busy one. So the bound is .8 s, or eight of this page's own frames if those are longer
+    const gaps = samples.slice(1).map((s, i) => s.t - samples[i].t).sort((a, b) => a - b), frame = gaps[gaps.length >> 1] ?? 0, limit = Math.max(800, 8 * frame);
     const bead = g.left.find((l) => l.kind === 'bead')!;
     expect(bead.at, 'ms for the bead to be gone').not.toBeNull();
     expect(bead.at!, 'ms for the bead to be gone').toBeGreaterThan(100);
-    expect(bead.at!, 'ms for the bead to be gone').toBeLessThan(800);
+    expect(bead.at!, `ms for the bead to be gone (the limit is .8 s or eight of its frames, ${Math.round(frame)} ms each here)`).toBeLessThan(limit);
     // and everything else that was left on the page goes with it, none of it left hanging over a target that is gone
-    expect(g.left.filter((l) => l.at === null || l.at > 800), 'landings still there .8 s after their target went').toEqual([]);
+    expect(g.left.filter((l) => l.at === null || l.at > limit), `landings still there ${Math.round(limit)} ms after their target went`).toEqual([]);
     expect(await page.locator('.k-toast').count()).toBe(0);
   });
 }
