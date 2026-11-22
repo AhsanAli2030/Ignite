@@ -1,2 +1,42 @@
-/* What a character throws (thread/fling.ts), and the landings that stay a moment (class `s-land`). Nothing yet: today's throws are drawn by play.css
-   (`.s-spark`) and workspace/pointing.css (`.s-ember`). Transform and opacity only, set by the script. */
+/* What a character leaves where its throw lands (thread/fling.ts): the landings that stay a moment, class `s-land`. What is in the air is play.css's
+   `.s-spark` and workspace/pointing.css's `.s-ember`. Each is the page's own, fixed over everything, taking no pointer; the script moves and fades it
+   (transform and opacity only). The interview's checks that count `.s-spark` count `.s-land` too. */
+.s-land { position: fixed; left: 0; top: 0; z-index: 69; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); pointer-events: none; will-change: transform, opacity; }
+/* under the sparks still in the air (69, theirs 70); the ember's go over the app's frame, just under the ember itself */
+.s-land[data-over] { z-index: calc(var(--layer-popover) + 2); }
+.s-land > b { position: absolute; inset: 0; border-radius: inherit; }
+
+/* Gather's bead (contract-gather §4.3): a cold disc of clear blue glass, the window in it, under the hot drop it was; it cools as the hot one fades.
+   --r0 to --r3 (the heat's ramp) and --tint (its spark's blue) are set by the script. */
+.s-land[data-shape="drop"], .s-land[data-shape="ember"], .s-land[data-shape="pip"] { border-radius: 50%; }
+.s-land[data-shape="drop"] > b:first-child { background: radial-gradient(circle at 34% 30%, rgb(255 255 255 / .8) 0 9%, var(--r3) 24%, var(--r2) 62%, var(--r1) 100%); }
+.s-land[data-shape="drop"] > b:last-child { background: radial-gradient(circle at 34% 30%, #fff 0 16%, var(--spark) 42%, var(--tint) 100%); box-shadow: 0 0 0 1.5px var(--ember), 0 0 14px 3px var(--ember); }
+/* its ember's: a dull ember under the hot one (`.s-ember--head` with its glow) */
+.s-land[data-shape="ember"] > b:first-child { background: radial-gradient(circle, var(--r3) 0 22%, var(--r1) 62%, var(--r0) 100%); }
+.s-land[data-shape="ember"] > b:last-child { background: var(--ember); box-shadow: 0 0 10px 2px var(--ember); }
+.s-land[data-shape="ember"] > b:last-child::after, .s-land[data-shape="pip"] > b::after { content: ""; position: absolute; inset: 27%; border-radius: 50%; background: var(--spark); }
+/* the three bits the ember sheds as it lands */
+.s-land[data-kind="bit"] { border-radius: 50%; background: var(--tint); }
+
+/* Bisque's bead (contract-bisque §4.1): the dab it was, white-hot, over the same dab in the colours it cools to (--cs, --ce: its --spark and --ember
+   cooled, set by the script) */
+.s-land[data-shape="dab"] { border-radius: 46% 54% 58% 42% / 56% 44% 56% 44%; }
+.s-land[data-shape="dab"] > b:first-child { background: var(--cs); box-shadow: 0 0 0 2px var(--ce), 0 0 18px 4px var(--ce); }
+.s-land[data-shape="dab"] > b:last-child { background: var(--spark); box-shadow: 0 0 0 2px var(--ember), 0 0 18px 4px var(--ember); }
+/* and its ember's (`.s-ember--head`), cooling the same way */
+.s-land[data-shape="pip"] > b:first-child { background: var(--ce); }
+.s-land[data-shape="pip"] > b:first-child::after { background: var(--cs); }
+.s-land[data-shape="pip"] > b:last-child { background: var(--ember); }
+
+/* the flash at Bisque's hand as a shot leaves (§4.1): a soft spot of its heat (ramp .8), added to what is under it */
+.s-land[data-kind="flash"] { border-radius: 50%; background: radial-gradient(closest-side, rgb(227 165 249) 0, rgb(227 165 249 / .45) 30%, rgb(227 165 249 / 0) 100%); mix-blend-mode: plus-lighter; }
+
+/* Bisque's mark on the spot (§4.2): a lock-on bracket in --spark (--ember on a light page: --spark is near white there) and a ring in the heat's ramp .7.
+   The ring keeps its line width whatever its scale; the corners and the ring turn and scale about the mark's middle. */
+.s-land[data-kind="mark"] { overflow: visible; }
+.s-land[data-kind="mark"] g, .s-land__ring { transform-box: view-box; transform-origin: 0 0; }
+.s-land__br path { fill: none; stroke: var(--spark); stroke-width: 1.6px; }
+[data-theme="light"] .s-land__br path { stroke: var(--ember); }
+/* over the app's frame the surface is the app's own, light or dark, whatever Studio's theme: --ember reads on both */
+.s-land[data-over] .s-land__br path { stroke: var(--ember); }
+.s-land__ring { fill: none; stroke: #caa0fc; vector-effect: non-scaling-stroke; }
