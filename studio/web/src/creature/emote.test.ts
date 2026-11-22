@@ -45,21 +45,17 @@ describe('picker', () => {
     expect(again!.id).not.toBe('wave');
   });
 
-  test('one that needs a perch or a bar is left out where the page has none, and may come where it has one (contract-bisque §9)', () => {
-    const defs: EmoteDef[] = [...SET, { id: 'tidy', weight: 1, dur: 3, needs: 'perch' }, { id: 'nudge', weight: 1, dur: 3, needs: 'bar' }];
+  test('one that needs a perch is left out where the page has none, and may come where it has one or does not say (contract-bisque §9)', () => {
+    const defs: EmoteDef[] = [...SET, { id: 'tidy', weight: 1, dur: 3, needs: 'perch' }];
     const none = picker(defs, seeded(9)), some = picker(defs, seeded(9)), unsaid = picker(defs, seeded(9));
-    const seen = { tidy: 0, nudge: 0 };
+    const seen = { some: 0, unsaid: 0 };
     for (let i = 0; i < 400; i++) {
-      const n = none.next(30, false, { perch: false, bar: false })?.id;
-      expect(n).not.toBe('tidy'); expect(n).not.toBe('nudge');
-      const s = some.next(30, false, { perch: true, bar: false })?.id;   // (Home: a perch and no bar near)
-      expect(s).not.toBe('nudge');
-      if (s === 'tidy') seen.tidy++;
-      const b = unsaid.next(30, false, { bar: true })?.id;   // (a bar near; the perch not said: the page has it)
-      if (b === 'nudge') seen.nudge++;
+      expect(none.next(30, false, { perch: false })?.id).not.toBe('tidy');   // (the line of characters)
+      if (some.next(30, false, { perch: true })?.id === 'tidy') seen.some++;   // (Home)
+      if (unsaid.next(30, false)?.id === 'tidy') seen.unsaid++;   // (the perch not said: the page has it)
     }
-    expect(seen.tidy).toBeGreaterThan(20);
-    expect(seen.nudge).toBeGreaterThan(20);
+    expect(seen.some).toBeGreaterThan(20);
+    expect(seen.unsaid).toBeGreaterThan(20);
   });
 
   test('one that would not end before drowsy is left out', () => {

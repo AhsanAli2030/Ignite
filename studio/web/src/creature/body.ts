@@ -29,10 +29,9 @@ export interface EmoteDef {
   pointer?: boolean;
   /**
    * What it needs on the page, so the picker leaves it out where there is none: 'perch', an edge it stands on to press (Bisque's tidy, contract-bisque
-   * §9: its `knock` hits its perch; the line of characters has none); 'bar', an answer's bar near it to nudge (none yet: its `knock` would hit the bar
-   * under the knock's point, or the perch when no bar is there). None: it plays anywhere.
+   * §9: its `knock` hits its perch; the line of characters has none). None: it plays anywhere.
    */
-  needs?: 'bar' | 'perch';
+  needs?: 'perch';
 }
 /** The emote playing now, and the variant picked for this run of it. */
 export interface EmoteNow {
@@ -239,6 +238,8 @@ export interface CreatureBody {
    * height in front of the page (world units: the stage's owner multiplies by px per unit).
    */
   readonly lights?: readonly { at: Vec3; power: number; color: string }[];
+  /** The frame it was last given to draw (a body in a manner, `withManner`: what its heat and its lift really were, after its ways), or none: the frame handed to `draw` is what it drew. */
+  readonly drawn?: BodyFrame;
   /** As drawn, after the draw in which it happens, and only then: an emote that touches what it stands on (`v` in px/s, y down); the stage's owner hits the perch. */
   readonly knock?: { at: Vec3; v: [number, number]; mass: number } | null;
   /** As drawn, after a draw: small glowing things an emote has in the air outside the body (Gather's spark to itself), drawn on the page by `frost.ts` `placeBits`, not in the body's small canvas. `d`: diameter in px; `a`: opacity. */

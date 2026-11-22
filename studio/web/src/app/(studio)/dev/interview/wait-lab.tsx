@@ -13,7 +13,8 @@ import { Seg, SegItem } from '@/components/kiln/seg';
 import { catchAt, fling } from '@/components/studio/thread/fling';
 import { createPlay, midOf, throwSpark, type Play } from '@/components/studio/thread/play';
 import { cinderNow, useCinder } from '@/hooks/use-cinder';
-import { CHOOSABLE, chooseCharacter, readCharacter, useCharacter, type Choosable } from '@/lib/studio/character';
+import { CHARACTER_KEY, CHOOSABLE, chooseCharacter, readCharacter, useCharacter, type Character } from '@/lib/studio/character';
+import { BODY_KEY } from '@/lib/studio/palette';
 import '@/components/studio/frame/frame.css';
 import '@/components/studio/thread/play.css';
 import '@/components/studio/thread/play-bisque.css';
@@ -42,7 +43,15 @@ const PIECES: { id: PieceId; title: string; sub: string }[] = [
 ];
 const PAST = ['Patients, appointments, clinics, invoices', 'Booked, checked in, seen', 'A physio booked twice', 'Up to 24 hours before', 'Today, by clinic', 'Clinical but warm'];
 const WAITS = [['Quick', .4], ['Real wait', 1], ['Long wait', 3]] as const;
-const NAMES: Record<Choosable, string> = { gather: 'Gather', bisque: 'Bisque' };   // Cinder is not a choice: it shows where the older switch or no 3D says so
+const NAMES: Record<Character, string> = { gather: 'Gather', bisque: 'Bisque', cinder: 'Cinder' };
+/**
+ * Cinder, for the lab only: it is not a choice anywhere else (it shows where the older switch or no 3D says so). The lab sets the older switch, as
+ * another tab would, and tells the page as another tab's change is told (lib/studio/character.ts `onCharacter`), so the page gives way to Cinder at once.
+ */
+const chooseCinder = () => {
+  try { localStorage.removeItem(CHARACTER_KEY); localStorage.setItem(BODY_KEY, 'cinder'); } catch { return; }
+  dispatchEvent(new StorageEvent('storage', { key: BODY_KEY }));
+};
 
 type Chip = { a: string; hot?: boolean; n?: number };
 type Row = Made & { cool: boolean };
@@ -132,7 +141,10 @@ export function WaitLab() {
     <div className="k-root wl">
       <header className="wl-bar">
         <span>Character
-          <Seg label="Character" size="sm">{CHOOSABLE.map((c) => <SegItem key={c} pressed={who === c} onClick={() => chooseCharacter(c)}>{NAMES[c]}</SegItem>)}</Seg>
+          <Seg label="Character" size="sm">
+            {CHOOSABLE.map((c) => <SegItem key={c} pressed={who === c} onClick={() => chooseCharacter(c)}>{NAMES[c]}</SegItem>)}
+            <SegItem pressed={who === 'cinder'} onClick={chooseCinder}>{NAMES.cinder}</SegItem>
+          </Seg>
         </span>
         <span>Studio takes
           <Seg label="Wait" size="sm">{WAITS.map(([name, s]) => <SegItem key={name} pressed={speed === s} onClick={() => setSpeed(s)}>{name}</SegItem>)}</Seg>

@@ -128,8 +128,6 @@ const LOOK_UP = 1.4;
  * Gather's (contract-gather §5.3): mass 2.5, at its x and 4 px under the perch's top, a quarter of its speed across and .175 of the glide's peak speed down.
  */
 const CUSHION = { mass: 2.5, dy: 4, vx: .25, vy: .175, base: 0 };
-/** Where an emote that needs a bar (`EmoteDef.needs`) finds one: an answer's bar in the thread. */
-const BAR = '.k-trail__chip';
 /** A light's power stepping by more than this in one draw (a flash, a blink of the knob) is drawn at the full rate next; a light that only moves is not. */
 const LAMP_STEP = .05;
 const quant = (v: number) => (Math.abs(v) < .33 ? 0 : Math.sign(v));
@@ -181,15 +179,12 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** The page's cues, counted (`cue`), handed to every frame it draws. */
   const cues = newFrame().cue;
   /** The emote playing (the ladder's pick, or `emote`) and the longest it may take; where it is on the ladder, since when (s), and what holds it there (`rest`). */
-  let emoting: EmoteNow | null = null, emoteDur = 0, emoteNeeds: EmoteDef['needs'], restNow: Rest = 'awake', restT = 0, restNew = false, restHeld: Rest | null = null;
+  let emoting: EmoteNow | null = null, emoteDur = 0, restNow: Rest = 'awake', restT = 0, restNew = false, restHeld: Rest | null = null;
   /** What woke it last ('pointer': a pointer move; 'studio': explicit activity), and what the frame says on the one frame `rest` becomes 'waking' (`BodyFrame.woke`). */
   let wokeBy: 'pointer' | 'studio' = 'studio', woke: 'pointer' | 'studio' | null = null;
   /** Left alone (emote.ts): the ladder on its idle clock (real time: `ladAt` is when it last stepped), and its body's picker (a new body brings its own). */
   const lad = ladder(() => api.dozeAfter);
   let pick = picker(stage.body.emotes ?? []), ladAt = performance.now();
-  /** The body has an emote that needs an answer's bar (`barNear` is asked only then: it reads the page). */
-  const barOf = () => !!stage.body.emotes?.some((d) => d.needs === 'bar');
-  let wantsBar = barOf();
   /**
    * A body with emotes has its own ways for drowsy, asleep and waking; one without dozes as today (the driver's `asleep` mood, a startle when woken). The
    * body says no more than that (`CreatureBody` has no member for it): a body that came with emotes but no sleep of its own would not look asleep.
@@ -249,7 +244,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   };
   /**
    * Explicit activity (§11.6: a press, a key, scroll or wheel, typing, a resize, and every Studio call): the ladder's idle clock starts over, and a drowsy
-   * or sleeping character wakes in its own way. `cut`: Studio's own (and a hand on it), which also lets go of an emote playing (its ways ease it out).
+   * or sleeping character wakes in its own way. `cut`: Studio's own, a hand on it, and the person at work (a press, a key, typing), which also lets go of
+   * an emote playing (its ways ease it out): a spin or a dance does not go on beside what they do. A scroll, a wheel or a resize lets it play on.
    */
   function stir(cut = false) {
     if (lad.wake()) wokeBy = 'studio';
@@ -447,21 +443,6 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   // ---- looking
   const aim = (px: number, py: number, fx: number, fy: number, scale = 240): [number, number] => [clamp((px - fx) / scale, -1, 1), clamp((fy - py) / scale, -1, 1)];
   const centre = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-  /**
-   * An answer's bar near enough for an emote that needs one (`EmoteDef.needs`, Bisque's tidy; contract-bisque §9): a `.k-trail__chip` within its hands'
-   * reach of the body's middle at (fx, fy) (2.2 units each way: the box its hands are drawn in), and showing there: its nearest point is hit at that
-   * point, so a chip scrolled out of its scroller, in a folded pane or not drawn at all is not one. Asked only when an emote is due.
-   */
-  const barNear = (fx: number, fy: number) => {
-    const r0 = 2.2 * lay().unit;
-    for (const el of document.querySelectorAll(BAR)) {
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2 || r.right < fx - r0 || r.left > fx + r0 || r.bottom < fy - r0 || r.top > fy + r0) continue;
-      const x = clamp(fx, r.left + 1, r.right - 1), y = clamp(fy, r.top + 1, r.bottom - 1);
-      if (document.elementsFromPoint(x, y).some((e) => e.closest(BAR) === el)) return true;
-    }
-    return false;
-  };
   let measure: CanvasRenderingContext2D | null = null;
   /** Where the text ends in a field: the middle of its last line. */
   function textEnd(el: Element) {
@@ -621,8 +602,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (rs !== restNow) { restNow = rs; restT = 0; restNew = true; woke = rs === 'waking' ? wokeBy : null; }
     if (emoting && !on) emoting = null;
     if (lr.emoteDue && !emoting && on && !restHeld && !reduced()) {
-      const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near, { perch: !!seat, bar: !!seat && wantsBar && barNear(fx, fy) }), def = e && stage.body.emotes?.find((d) => d.id === e.id);
-      if (e && def) { if (near && def.pointer) e.dir = ptr!.x >= fx ? 1 : -1; emoting = e; emoteDur = def.dur; emoteNeeds = def.needs; }   // (the pointer-aware one turns to the pointer's side)
+      const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near, { perch: !!seat }), def = e && stage.body.emotes?.find((d) => d.id === e.id);
+      if (e && def) { if (near && def.pointer) e.dir = ptr!.x >= fx ? 1 : -1; emoting = e; emoteDur = def.dur; }   // (the pointer-aware one turns to the pointer's side)
       lad.played(emoting ? emoteDur : 0);
     }
     // the middle of the body as it is drawn this frame, and px per world unit: its own lights and what it knocks are placed from it
@@ -667,11 +648,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
         handRise[i] = Number.isNaN(handRise[i]) ? r : damp(handRise[i], r, 20, ddt);
       }
       glow(mx, my, b.unit, on && group.style.opacity === '1');
-      const k = stage.body.knock;   // an emote touched what it stands on (only after the draw it happened in): the perch gives, or the bar it nudged
-      if (k && seat && on) {
-        const x = mx + k.at[0] * b.unit, y = my - k.at[1] * b.unit, bar = emoting && emoteNeeds === 'bar' ? document.elementsFromPoint(x, y).find((e) => e.closest(BAR))?.closest(BAR) : null;   // (its own layers may be over the bar)
-        touch.hit(bar ?? seat.el, x, y, k.v[0], k.v[1], k.mass);
-      }
+      const k = stage.body.knock;   // an emote touched what it stands on (only after the draw it happened in): the perch gives
+      if (k && seat && on) touch.hit(seat.el, mx + k.at[0] * b.unit, my - k.at[1] * b.unit, k.v[0], k.v[1], k.mass);
     }
 
     if (document.hidden) return;
@@ -770,14 +748,14 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const relight = () => { stage.setLight(light()); wake(); };
   const listen: [EventTarget, string, EventListener, AddEventListenerOptions?][] = [
     [document, 'pointermove', onMove as EventListener, { passive: true, capture: true }],
-    [document, 'pointerdown', () => stir(), { passive: true, capture: true }],
-    [document, 'keydown', () => stir(), { capture: true }],
+    [document, 'pointerdown', () => stir(true), { passive: true, capture: true }],
+    [document, 'keydown', () => stir(true), { capture: true }],
     [document, 'wheel', () => stir(), { passive: true, capture: true }],
     [document, 'input', ((e: Event) => {   // someone typing: it listens, and a line it is speaking is cut off at once
       const t = e.target as Element | null;
       if (!t?.matches?.(TEXT_FIELD)) return;
       typing = true; typingAt = performance.now(); typingEl = t;
-      endSpeech(false); stir();
+      endSpeech(false); stir(true);
     }) as EventListener, { capture: true }],
     [window, 'scroll', () => { scrollAt = performance.now(); stir(); }, { passive: true, capture: true }],
     [window, 'resize', () => { resizeAt = performance.now(); stir(); }],
@@ -867,7 +845,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     emote(id, o) {
       const def = id === null || reduced() ? undefined : stage.body.emotes?.find((d) => d.id === id);
       emoting = def ? { id: def.id, t: 0, dir: o?.dir ?? (Math.random() < .5 ? -1 : 1), size: o?.size ?? 1, speed: o?.speed ?? 1, kind: o?.kind ?? -1 } : null;   // (no kind asked: -1, the body's ways pick one)
-      emoteDur = def?.dur ?? 0; emoteNeeds = def?.needs; wake();
+      emoteDur = def?.dur ?? 0; wake();
     },
     emotes: () => stage.body.emotes ?? [],
     rest(r) { restHeld = r; wake(); },
@@ -893,7 +871,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       return Promise.resolve().then(() => (typeof which === 'function' ? which() : mod.named(which))).then(
         (body) => {
           if (n !== swap || dead) { body.dispose(); return false; }
-          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; Object.assign(cues, newFrame().cue); pick = picker(stage.body.emotes ?? []); wantsBar = barOf(); undrawn = true; handRise = null; lampPower.length = 0; wake();   // (an emote, the cues counted, the picks, its hands' rise and its lights' powers are its old body's; its palms are not drawn yet)
+          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; Object.assign(cues, newFrame().cue); pick = picker(stage.body.emotes ?? []); undrawn = true; handRise = null; lampPower.length = 0; wake();   // (an emote, the cues counted, the picks, its hands' rise and its lights' powers are its old body's; its palms are not drawn yet)
           return true;
         },
         (e) => { console.error(e); return false; },

@@ -12,7 +12,7 @@
  * The page puts a real button over each place (the keyboard's and the reader's way in) and tells this file what the pointer does.
  */
 import * as THREE from 'three';
-import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type EmoteNow, type Heat, type Rest } from '@/creature/body';
+import { KILN_HEAT, type CreatureBody, type CreatureName, type EmoteNow, type Heat, type Rest } from '@/creature/body';
 import { createDriver, type DriveInput, type DriveMood } from '@/creature/drive';
 import { ladder, picker } from '@/creature/emote';
 import { disc, glowDisc } from '@/creature/floating';
@@ -41,8 +41,8 @@ const CLOCK = { emoteAt: 6 / 30, drowsyAt: 25 / 30, gap: [6 / 30, 13 / 30] as [n
 /** Drowsy or asleep, with no one to look at, it looks down at nothing (contract-gather §7). */
 const SLEEPY: [number, number] = [0, -.25];
 const NO_BITS: NonNullable<CreatureBody['bits']> = [];
-/** What the line of characters has for an emote that needs something on the page: no perch to press and no answers' bars (contract-bisque §9). */
-const PAGE = { perch: false, bar: false };
+/** What the line of characters has for an emote that needs something on the page: no perch to press (contract-bisque §9). */
+const PAGE = { perch: false };
 /** How much larger the one brought forward is drawn, and how much smaller the others are beside it. */
 const FRONT = 1.5, BACK = .92;
 /** A throw: how fast gravity is (px a second squared), how much of its speed it keeps off an edge of the screen, and the fastest it leaves a hand (px a second). */
@@ -83,7 +83,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
   const flat = (tex: THREE.Texture) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; scene.add(m); return m; };
 
   const cast = names.map((name, i) => {
-    const body = bodyOf(name)() as CreatureBody & { drawn?: BodyFrame };
+    const body = bodyOf(name)() as CreatureBody;   // (a named body is made at once: `BodyFactory` may also be a promise)
     const heat = body.heat ?? KILN_HEAT, glow = glowOf(heat);
     const h = body.size.height, k = h / 2.2, mid = h / 2 + GAP * h, fit = TALL / h;
     const holder = new THREE.Group(); body.object.position.y = mid; holder.add(body.object); scene.add(holder);

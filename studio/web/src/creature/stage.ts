@@ -139,7 +139,9 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
   };
   scene.add(body.object); fit(); relight(); tint(heatOf(first)); tintBits(fore.box, heatOf(first));
 
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; on.lost(); });
+  // lost, the canvas is blank: the frost and the bits go with it (final review, minor 3). Restored, the next draw shows them as the body has them
+  // (the backdrop for a frosted body, the front once it has bits)
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; backdrop.hidden = front.hidden = true; on.lost(); });
   canvas.addEventListener('webglcontextrestored', () => { scene.environment = env(heatOf(body)); lost = false; on.restored(); });
 
   return {
@@ -185,7 +187,7 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
       if (dpr() !== ratio) { ratio = dpr(); renderer.setPixelRatio(ratio); renderer.setSize(BOX, BOX, false); }
       body.draw(f);
       // a frosted body: its backdrop blur under it, and what is around it drawn from the frame it drew (its ways add heat, a lift, a glow on the perch)
-      const fr = body.frost, d = fr ? (body as CreatureBody & { drawn?: BodyFrame }).drawn ?? f : f, x = fr ? fr.x : 0;
+      const fr = body.frost, d = fr ? body.drawn ?? f : f, x = fr ? fr.x : 0;
       frosted = !!fr;
       if (fr) {
         outline.x = fr.x; outline.y = fr.y; outline.rx = fr.rx; outline.ry = fr.ry; outline.sx = fr.sx; outline.sy = fr.sy; outline.roll = fr.roll; frostA = fr.a;

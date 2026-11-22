@@ -13,7 +13,7 @@ The design is map §2 ("Minimal interface additions"), with the brief's changes 
 | Line | Signature |
 |---|---|
 | 20 | `export type Rest = 'awake' \| 'drowsy' \| 'asleep' \| 'waking'` |
-| 23 | `export interface EmoteDef { id: string; weight: number; dur: number; pointer?: boolean; needs?: 'bar' \| 'perch' }` (`dur`: seconds, the longest it takes; `needs` (34): added after the lanes started; `'perch'` added back at Task 10's review) |
+| 23 | `export interface EmoteDef { id: string; weight: number; dur: number; pointer?: boolean; needs?: 'perch' }` (`dur`: seconds, the longest it takes; `needs` (34): added after the lanes started; `'perch'` added back at Task 10's review; `'bar'` deleted after the final review, 2026-11-22: no emote needed it) |
 | 37 | `export interface EmoteNow { id: string; t: number; dir: 1 \| -1; size: number; speed: number; kind: number }` (`t`: seconds on its own clock, real time × `speed`) |
 | 58 | `export interface Cues { blink; open; shut; recoil; wind; joy; wide; dip; twitch: number }` (counted since the body was made: a swap starts from 0) |
 | 60 | `export type CueKind = keyof Cues` (every kind: what the `CinderApi`'s `cue` takes) |
@@ -38,7 +38,8 @@ The design is map §2 ("Minimal interface additions"), with the brief's changes 
 | 232 | `CreatureBody.drive?: { look?: number; wob?: { damp: number; snap: boolean }; blink?: boolean }` (read every step) |
 | 234 | `CreatureBody.palms?: readonly [Vec3, Vec3]` (as drawn) |
 | 236 | `CreatureBody.frost?: { x; y; rx; ry; sx; sy; roll; a: number } \| null` (as drawn) |
-| 238 | `CreatureBody.lights?: readonly { at: Vec3; power: number; color: string }[]` (as drawn) |
+| 238 | `CreatureBody.lights?: readonly { at: Vec3; power: number; color: string }[]` (as drawn, less the bob) |
+| 242 | `CreatureBody.drawn?: BodyFrame` (the frame it was last given to draw: `withManner`'s; added after the final review, 2026-11-22, so the stage and the lineup read it without a cast) |
 | 240 | `CreatureBody.knock?: { at: Vec3; v: [number, number]; mass: number } \| null` (as drawn) |
 | 242 | `CreatureBody.bits?: readonly { at: Vec3; d: number; a: number }[]` (as drawn) |
 
@@ -405,7 +406,7 @@ Each lane's code compiles unchanged. This was checked by merging the tip into ev
 | `Cues.twitch` (body.ts:58), `CueKind` (body.ts:60), with `Cue` (body.ts:62) still the first eight (`Cue` is now folded into `CueKind` (Task 11)); kiln.d.ts `cue?` takes `CueKind`; manner.ts:59 copies it | L6 for L2 | L6, through the `CinderApi` | Bisque's ways (L2) |
 | `CreatureBody.drive.blink?: boolean`, and so `Ways.drive.blink` (body.ts:232) | L1 | Gather's ways (L1) | the driver, L7 |
 | `CreatureBody.trip.press?` (body.ts:222), and so `Ways.trip.press` | L7 | L2 (Bisque); L1 may (absent is Gather's) | live.ts `arrive()` (L7) |
-| `EmoteDef.needs?: 'bar' \| 'perch'` (body.ts:35) | L7 | L2 (tidy: `'perch'`) | the picker (L7) |
+| `EmoteDef.needs?: 'perch'` (body.ts:34; `'bar'` deleted after the final review) | L7 | L2 (tidy: `'perch'`) | the picker (L7) |
 | `PlayStyle.light?(): Light \| null` (play-style.ts:68) | L4, L5, L6 | each style (L5's juggle, L6's Bisque) | the shell (L5), then `fling` (L4) |
 
 What each means:
@@ -435,8 +436,8 @@ What each means:
 - **`needs`.** What an emote needs on the page; the picker leaves it out where the caller says the page has none.
   - `'perch'`: an edge it stands on to press. Bisque's tidy has it (Task 10's review ruling: tidy presses its own perch's
     edge, `knock.at[1] = -GROUND`, so it needs a perch, not a bar; the line of characters has none). Its `knock` hits the perch.
-  - `'bar'`: an answer's bar within the body's reach to nudge (live.ts `barNear`: a visible `.k-trail__chip` within 2.2
-    units of its middle). No emote has it now; its `knock` would hit the bar under the knock's point, or the perch.
+  - `'bar'` (an answer's bar near the body to nudge) was deleted after the final review, 2026-11-22: no emote needed it
+    once tidy needed a perch, and live.ts's `barNear` and the knock's bar branch went with it.
   - Nothing else in either contract needs one:
     - Gather's reflection lights the stage's floor glow where there is no perch (§11.6).
     - Gather's spark kind 1 and Bisque's radar kind 2 are variants, which their ways adapt.
@@ -463,8 +464,8 @@ What each means:
   - In the drawn frame, the rest line becomes
     `const woke = rs !== restNow && rs === 'waking' ? wokeBy : null; if (rs !== restNow) { restNow = rs; restT = 0; } else restT += ddt;`.
   - After `f.rest = restNow; f.restT = restT;`, add `f.woke = woke;`.
-- The picker gets what the page has: `pick.next(lr.room, near, { perch: !!seat, bar: !!seat && barNear(fx, fy) })` (Task 10).
-- A `'bar'` emote's `knock` hits `document.elementFromPoint(x, y)?.closest('.k-trail__chip') ?? seat.el`.
+- The picker gets what the page has: `pick.next(lr.room, near, { perch: !!seat })` (Task 10; the bar went after the final review).
+- An emote's `knock` hits `seat.el`.
 
 **L7, emote.ts** (line 24):
 - `next(room, pointerNear, has?: Partial<Record<NonNullable<EmoteDef['needs']>, boolean>>)` keeps `has` in the picker's scope (`page = has`).
@@ -475,7 +476,7 @@ What each means:
 - Honour `drive.blink === false`: no blink of its own (`s.blink` stays 0 and `blinkAt` is held off).
 
 **L7, lineup.ts:**
-- `pick.next(…, { perch: false, bar: false })`.
+- `pick.next(…, { perch: false })`.
 - `f.woke = 'pointer'` on the frame its pointer (within 260 px) wakes one; `'studio'` on a poke or a cheer.
 
 **L7, playground.tsx:** type `CUES` as `[CueKind, number][]` and add `['twitch', 1]`.

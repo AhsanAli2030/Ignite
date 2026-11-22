@@ -12,7 +12,8 @@ const HISTORY = 12;
  * Picks the next emote from `defs`. By weight; never one of the last `floor(n / 2)` picks (so never the one just done); one that would not end in `room`
  * seconds (the time left before drowsy) is left out; the pointer-aware one (`EmoteDef.pointer`) wins when the pointer is near and moving and those rules
  * let it. Each pick has its own side, about ±18 % in size and ±14 % in speed (contract-gather §7). It names no kind (`kind` -1): only the body's ways
- * know how many kinds an emote has, so they pick one, never the one that emote had last time (contract-bisque §9). Null: nothing may be picked now.
+ * know how many kinds an emote has, so they pick one (Bisque's never the kind that emote had last time, contract-bisque §9; Gather's any of its kinds,
+ * each as likely, contract-gather §7). Null: nothing may be picked now.
  *
  * Each emote is drawn by the square of its weight. The no-repeat rule evens the bag out (a frequent one is left out more often), so by plain weight a
  * weight-1 emote came up only 1.5 times as often as a weight-.5 one. Drawn by the square, how often each is seen follows its weight: over 200 000
