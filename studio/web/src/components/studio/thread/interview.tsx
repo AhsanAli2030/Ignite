@@ -590,7 +590,7 @@ export function Interview({ project: p, setView, onShow }: { project: Project | 
           kind="brief" state={approve.isPending || approve.isSuccess ? 'busy' : 'open'} enter={readyAtFirst === false}
           title="The brief is ready to plan"
           facts={<><span className="k-num">{p.coverage}%</span> covered · {left === undefined ? null : left > 0 ? <><span className="k-num">{left}</span> {left === 1 ? 'question' : 'questions'} still open · </> : 'nothing blocking · '}version <span className="k-num">{p.briefVersion}</span></>}
-          onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('plan'), onError: (e) => toast.error(approveFailed(e)) })}
+          onApprove={() => approve.mutate(undefined, { onSuccess: () => setView('build'), onError: (e) => toast.error(approveFailed(e)) })}
           onSecondary={() => document.querySelector<HTMLTextAreaElement>('.k-composer__input')?.focus()}
         />
       )}

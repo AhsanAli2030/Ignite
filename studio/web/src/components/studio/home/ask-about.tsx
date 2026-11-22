@@ -55,9 +55,9 @@ export function lineAbout(p: Project, left?: number | null): string {
   const b = p.lastBuild, n = p.name;
   switch (p.status) {
     case 'DRAFTING': return left ? `${n}: a draft with ${left} question${left === 1 ? '' : 's'} left.` : `${n}: a draft. The interview has covered ${p.coverage}% of it.`;
-    case 'READY': return `${n}: the brief is approved. The plan is next.`;
-    case 'SPECCING': return `${n}: Studio is writing the plan.`;
-    case 'SPEC_READY': return `${n}: the plan is ready to read.`;
+    case 'READY': return `${n}: the brief is approved. The build is starting.`;
+    case 'SPECCING': return `${n}: building. Studio is planning the pages first.`;
+    case 'SPEC_READY': return `${n}: the plan is ready to build.`;
     case 'SPEC_FAILED': return `${n}: the plan didn’t finish.`;
     case 'BUILDING': return b ? `${n}: building. Build ${b.number} is under way.` : `${n}: building.`;
     case 'LIVE': return b ? `${n}: live. Build ${b.number} passed.` : `${n}: live.`;

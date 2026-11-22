@@ -40,13 +40,13 @@ import { useTileHand } from './use-tile-hand';
 export type TileState = 'drafting' | 'planned' | 'building' | 'live' | 'failed' | 'archived';
 const STATE: Record<ProjectStatus, TileState> = {
   EXPLORING: 'building', EXPLORE_FAILED: 'failed',
-  DRAFTING: 'drafting', READY: 'drafting', SPECCING: 'building', SPEC_READY: 'planned', SPEC_FAILED: 'failed',
+  DRAFTING: 'drafting', READY: 'drafting', SPECCING: 'building', SPEC_READY: 'planned', SPEC_FAILED: 'failed',   // READY: approved, and no job yet: nothing is being made
   BUILDING: 'building', LIVE: 'live', STOPPED: 'live', FAILED: 'failed', ARCHIVED: 'archived',
 };
 export const tileState = (p: Project): TileState => STATE[p.status] ?? 'drafting';   // a status this Studio doesn't know sits with the drafts
 
 /** The one thing to do next (a verb and an object); building has none, it says how far it is. */
-const NEXT: Partial<Record<ProjectStatus, string>> = { DRAFTING: 'Continue', READY: 'Continue', SPEC_READY: 'Review the plan', SPEC_FAILED: 'Fix it', FAILED: 'Fix it', EXPLORE_FAILED: 'Fix it' };
+const NEXT: Partial<Record<ProjectStatus, string>> = { DRAFTING: 'Continue', SPEC_READY: 'Review the plan', SPEC_FAILED: 'Fix it', FAILED: 'Fix it', EXPLORE_FAILED: 'Fix it' };
 
 /**
  * How a tile lays its page out. The lead's wide window gets a wider page at the Build map's scale, not bigger type. A one-column

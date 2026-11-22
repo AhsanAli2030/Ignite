@@ -16,7 +16,7 @@ const midBuild = (request: APIRequestContext) => scenario(request, 'BUILDING', {
 const projects = async (request: APIRequestContext): Promise<P[]> => (await request.get(`${MOCK}/projects`)).json();
 
 /** views.ts `defaultView` for a status (an archived project opens on the furthest view it reached). */
-const VIEW: Record<string, string> = { DRAFTING: 'brief', READY: 'plan', SPECCING: 'plan', SPEC_READY: 'plan', SPEC_FAILED: 'plan', BUILDING: 'build', FAILED: 'build', LIVE: 'app', STOPPED: 'app' };
+const VIEW: Record<string, string> = { DRAFTING: 'brief', READY: 'build', SPECCING: 'build', SPEC_READY: 'build', SPEC_FAILED: 'build', BUILDING: 'build', FAILED: 'build', LIVE: 'app', STOPPED: 'app' };   // the plan is made in the build
 const SHELF = ['LIVE', 'STOPPED'];
 
 const input = (page: Page) => page.getByRole('textbox', { name: 'Describe what to build' });

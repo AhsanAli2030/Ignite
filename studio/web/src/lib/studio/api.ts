@@ -15,6 +15,7 @@ import { outboxMessageSchema, siteBriefVersionSchema, siteViewSchema, type SiteB
 import { renewSession, signInHref } from '@/lib/services/session';
 import type { PageCloser } from './closer';
 import { NO_WORDS } from './failure';
+import { shown } from './views';
 import { firstReadAnswerSchema, readInterviewEvent, type FirstRead, type FirstReadAnswer, type FirstReadRequest } from 'studio-shared';
 
 export const MOCK = process.env.NEXT_PUBLIC_STUDIO_MOCK === '1';
@@ -198,7 +199,9 @@ export const useJobQa = (id: string, enabled: boolean, endedAt: string | null) =
     },
   });
 
-export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: async () => (await callList<Project>('/projects')).map(projectChecked), refetchInterval: 5000 });
+/** Each project as the screen shows it (views.ts `shown`: a plan that has just passed is still on its way to its build), read again every 5 seconds. */
+export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: async () => (await callList<Project>('/projects')).map(projectChecked), select: projectsNow, refetchInterval: 5000 });
+const projectsNow = (ps: Project[]) => ps.map((p) => shown(p, Date.now()));
 /** A project with a job running: its spend moves every few seconds (the header's Usage figure follows it). */
 export const isWorking = (p?: Project) => !!p && (p.status === 'EXPLORING' || p.status === 'SPECCING' || p.status === 'BUILDING' || !!p.changing);
 export const useProject = (slug: string) =>

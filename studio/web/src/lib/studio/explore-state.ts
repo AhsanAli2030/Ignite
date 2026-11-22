@@ -1,9 +1,8 @@
 /**
  * An Explore job's events folded into what its page shows: the pages visited, what was found, the brief as it fills
- * in, the agents at work, and the sentence the avatar acts out.
+ * in, and the agents at work.
  */
 import { applySitePatch, emptySiteBrief, type LaneState, type SiteBrief, type StoredJobEvent } from 'studio-shared';
-import type { Activity } from '@/components/studio/avatar/activity';
 
 export type VisitedPage = { path: string; url: string; title: string; state: 'visiting' | 'read' | 'skipped' | 'failed'; shot?: string; note?: string };
 export type FoundItem = { label: string; thumb?: string; value?: string };
@@ -25,8 +24,6 @@ export type ExploreView = {
   done: { ok: boolean; summary: string } | null;
 };
 
-/** A page in a sentence: its title once it has been read, its address until then. */
-const pageWords = (p: { path: string; title: string }) => (p.path === '/' ? 'the home page' : p.title !== p.path ? `the ${p.title} page` : p.path);
 
 export function describeExplore(events: StoredJobEvent[]): ExploreView {
   const v: ExploreView = { phase: null, pages: [], logo: null, images: [], colours: [], fonts: [], forms: [], contact: [], brief: emptySiteBrief(), lanes: [], usage: null, error: null, done: null };
@@ -77,25 +74,3 @@ export function foundSummary(v: ExploreView): string {
   return `Explored ${plural(read, 'page')}${list ? ` and found ${list}` : ''}.`;
 }
 
-/** The avatar's pose and sentence. */
-export function exploreActivity(v: ExploreView, status: string | undefined): Activity {
-  if (status === 'CANCELLED' || v.error === 'Cancelled by you') return { state: 'stuck', text: 'You stopped it before it finished.' };
-  if (v.done && !v.done.ok) return { state: 'stuck', text: v.error ?? v.done.summary };
-  if (status === 'FAILED') return { state: 'stuck', text: v.error ?? 'Exploring stopped before it finished.' };
-  if (status === 'QUEUED') return { state: 'thinking', text: 'Waiting for another run to finish' };
-  if (v.done?.ok) return { state: 'done', text: foundSummary(v) };
-  if (v.phase === 'read') {
-    const eye = v.lanes.find((l) => l.id === 'eye' && l.state === 'working');
-    if (eye) return { state: 'designing', text: 'Studying its colours, type and layouts' };
-    const labels = v.lanes.find((l) => l.id === 'labeller' && l.state === 'working');
-    if (labels) return { state: 'reading', text: 'Describing the images' };
-    const reader = v.lanes.find((l) => l.id === 'reader' && l.state === 'working');
-    if (reader) return { state: 'reading', text: 'Reading what the site says' };
-    return v.lanes.some((l) => l.id === 'request' && l.state === 'working') ? { state: 'reading', text: 'Reading your request' } : { state: 'writing', text: 'Writing the brief' };
-  }
-  if (v.phase === 'collect') return { state: 'collecting', text: v.images.length ? `Collecting images: ${v.images.length} so far` : 'Collecting the logo and images' };
-  const visiting = [...v.pages].reverse().find((p) => p.state === 'visiting');
-  if (visiting) return { state: 'exploring', text: `Looking at ${pageWords(visiting)}` };
-  if (v.phase === 'visit') return { state: 'exploring', text: v.pages.length ? 'Looking through its pages' : 'Finding its pages' };
-  return { state: 'thinking', text: 'Getting ready to visit the site' };
-}

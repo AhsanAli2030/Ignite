@@ -8,7 +8,9 @@
  *
  * Events that were already there when the stream opened (a reload, a reconnect's gap) are applied at once, with no motion;
  * the rest play. The pieces' states live here, not in the map, so a map mounted later (another view, Simple ↔ Technical) shows
- * the run as it stands: `attach()` it. No React here: the host (plan.tsx) re-renders on `subscribe`.
+ * the run as it stands: `attach()` it. On the Build view it shares the map with its build: what the build has (`held`) is not
+ * drawn from here, and the character and the view follow only the run that `leads`. No React here: the host (plan.tsx)
+ * re-renders on `subscribe`.
  */
 import { clause, type DesignTokens, LOOK_REQUEST, lookFromTokens, type MapData, type MapLook, type PieceState, plural, type RawEntity, type ScreensPlan, snake, type StoredJobEvent } from 'studio-shared';
 import type { StepState } from '@/components/kiln/steps';
@@ -96,6 +98,10 @@ export class PlanRun {
   private expect = 0;
   protected map: FlowMapEngine | null = null;
   protected cinder: CinderApi | null = null;
+  /** A piece the build on the same map draws now (build-run.ts `buildHas`): its state, parts and look are not drawn from here. */
+  protected held: (id: string) => boolean = () => false;
+  /** This run has the character and the view (false: the build beside it does). */
+  protected leads = true;
   protected cgen = 0;
   private subs = new Set<() => void>();
   private version = 0;
@@ -120,13 +126,19 @@ export class PlanRun {
   protected emit() { this.version++; this.subs.forEach((f) => f()); }
   protected coarse() { this.emit(); this.onChange?.(); }
 
-  /** The map mirrors the run from now on (null: it went away). Everything is applied at once. */
-  attach(map: FlowMapEngine | null, cinder: CinderApi | null) {
+  /**
+   * The map mirrors the run from now on (null: it went away). Everything is applied at once. `held`: the pieces a build on the same
+   * map draws; `leads`: the run has the character and the view.
+   */
+  attach(map: FlowMapEngine | null, cinder: CinderApi | null, held: (id: string) => boolean = () => false, leads = true) {
     this.map = map;
     this.cinder = cinder;
+    this.held = held;
+    this.leads = leads;
     if (!map) return;
     map.dress(() => {   // a map made just now was built in Kiln's neutrals: the run's pieces and looks are drawn on it, not eased to (one a run has drawn on keeps its transitions)
       for (const id of map.ids()) {
+        if (held(id)) continue;
         const s = this.pieces[id] ?? 'raw';
         if (map.state(id) !== s) map.state(id, s);
         map.fill(id, s === 'raw' ? 0 : this.fills[id] ?? null);
@@ -368,18 +380,18 @@ export class PlanRun {
   protected set(id: string, s: PieceState) {
     if (s === 'firing') this.cur = id;
     this.pieces[id] = s;
-    this.map?.state(id, s);
+    if (!this.held(id)) this.map?.state(id, s);
     this.emit();
   }
-  protected fill(id: string, n: number | null) { this.fills[id] = n; this.map?.fill(id, n); }
-  protected wear(id: string, L: MapLook) { this.worn[id] = L; this.map?.wear(id, L); }
+  protected fill(id: string, n: number | null) { this.fills[id] = n; if (!this.held(id)) this.map?.fill(id, n); }
+  protected wear(id: string, L: MapLook) { this.worn[id] = L; if (!this.held(id)) this.map?.wear(id, L); }
   /** Made, all of it, with no motion. */
-  protected made(id: string) { this.fills[id] = null; this.map?.fill(id, null); if (this.pieces[id] !== 'planned') this.set(id, 'planned'); }
+  protected made(id: string) { this.fill(id, null); if (this.pieces[id] !== 'planned') this.set(id, 'planned'); }
 
   /* ---------------- Cinder works on the piece being made, nods as it lands, goes home when the plan is ready ---------------- */
   protected work(id: string, verb = 'Planning') {
     const c = this.cinder, el = this.map && (id.startsWith('rec:') ? this.map.record(id.slice(4)) : this.map.node(id));
-    if (!el) return;
+    if (!el || !this.leads || this.held(id)) return;   // the build beside it has the character and the view now, or this piece
     ++this.cgen;
     c?.mood('working');   // (the view follows the work with no character too)
     const zoomed = document.querySelector(`.s-pm[data-open][data-page="${CSS.escape(id)}"] .s-pg`);   // a page zoomed into: the piece is its diagram, which is what can be seen of it
@@ -388,10 +400,10 @@ export class PlanRun {
   }
   /** Pieces made: if one was out of view while the view was held still, it is counted on the line until it is seen. */
   protected cooled(...ids: string[]) { for (const id of ids) workDone(this.id, id, id.startsWith('rec:') ? 'record' : 'page', 'planned'); }
-  protected landed() { if (this.cinder && this.map && !matchMedia('(prefers-reduced-motion: reduce)').matches) void this.cinder.react('nod'); }
+  protected landed() { if (this.leads && this.cinder && this.map && !matchMedia('(prefers-reduced-motion: reduce)').matches) void this.cinder.react('nod'); }
   protected async rest(delight: boolean) {
     const c = this.cinder;
-    if (!c) return;
+    if (!c || !this.leads) return;
     const g = ++this.cgen;
     c.mood('idle');
     await c.home();

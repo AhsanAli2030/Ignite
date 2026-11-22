@@ -6,7 +6,7 @@ import { ASSET_PENDING, PRICED_MODELS, applyPatch, briefSchema, coverage, emptyB
 import { ACCENTS, BRIEFS, TRANSCRIPTS, harbourMid } from './fixtures';
 import { held, openStep } from './interview-script';
 import { messagesOf, seededAs, startedAs } from './previews';
-import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, scriptLength, specRun, type Scripted } from './job-scripts';
+import { DOCS, buildRun, changeRun, failingRun, harbourChanges, passingRun, screensAt, scriptLength, specRun, type Scripted } from './job-scripts';
 import { planOf, type Plan } from './spec-model';
 import { specFolder } from './spec';
 import { forgetSite, previewOrigin, siteContainers } from './site/store';
@@ -206,11 +206,19 @@ export const planFor = (slug: string): Plan | null => {
 /** True once a Plan job has passed (or an older build exists): the plan can be read. */
 export const hasPlan = (slug: string) => jobsFor(slug).some((j) => (j.kind === 'SPEC' || j.kind === 'BUILD') && j.status === 'PASSED');
 
-/** Approving the brief starts the plan (the SPEC job). */
+/**
+ * Approving the brief builds the app in one run, as the API does for a Brief with its skeleton: the plan (a SPEC job approved at its
+ * creation) and, beside it, its Build (`ref` = the plan, on the same clock), which hears nothing until the plan's site map has its pages.
+ */
 export function startSpec(slug: string): Job {
   const brief = latestBrief(slug)!;
   const plan = (db().plans[slug] = planOf(slug, brief.data));
-  return jobView(queue(slug, 'SPEC', specRun(plan)));
+  const script = specRun(plan);
+  const spec = queue(slug, 'SPEC', script, { approvedAt: iso(Date.now()) });
+  const row = projectRow(slug);
+  if (row) row.previewAwake = true;
+  queue(slug, 'BUILD', buildRun(plan, brief.data, spec.port, { after: screensAt(script) + 1 }), { ref: spec.id, startedAt: spec.startedAt, port: spec.port });
+  return jobView(spec);
 }
 
 /** A change to the plan in the person's words, or a new look only. Needs a plan to start from. */
@@ -287,6 +295,8 @@ export function continueJob(id: string): Job | string {
 export function cancelJob(id: string) {
   const j = findJob(id);
   if (j && activeJob(jobView(j))) j.cancelledAt = Date.now();
+  // a plan stopped in its one run stops the build beside it (the API's companion goes with its plan)
+  if (j?.kind === 'SPEC') for (const b of db().jobs) if (b.ref === j.id && b.kind === 'BUILD' && activeJob(jobView(b))) b.cancelledAt = Date.now();
   return j ? jobView(j) : null;
 }
 
@@ -419,7 +429,7 @@ export function projectView(p: ProjectRow): Project {
     thumb: null,
     costUsd: jobs.reduce((n, j) => n + j.costUsd, 0) + 0.08 * (db().messages[p.slug]?.length ?? 0),
     changing: jobs.some((j) => j.kind === 'CHANGE' && activeJob(j)),
-    spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt } : null,
+    spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt, endedAt: specs[0].endedAt } : null,
     accent: ACCENTS[p.slug] ?? '#7A2E2E', createdAt: seededAs(p.createdAt, db().seededAt), updatedAt: seededAs(p.updatedAt, db().seededAt),
     briefReady: !!brief?.approvedAt || (!!brief && covered >= 85 && !isBlocked(lint_)), briefApproved: !!brief?.approvedAt,
     specApproved: specs.some((j) => !!j.approvedAt) || builds.length > 0,
@@ -548,8 +558,11 @@ export function setPreviewIdle(slug: string, idle: boolean): Project | string {
  *
  * Harbour's plan has had one edit by the time it is ready (`plan-spec.js`: the first plan, then "Added an emergency contact"), so the spec
  * has two versions to compare; `onePlan` keeps only the first plan, as the plan was before this history existed.
+ *
+ * `oneRun` (BUILDING): the plan and its build in one run, as Approve starts them (`startSpec`): both from the same moment, the build's
+ * pages after the plan's site map; `play`, `from` and `at` as for a build. Without it a build follows a plan approved a day before.
  */
-export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time', onePlan = false): Project | string {
+export function setScenario(slug: string, status: ProjectStatus, play = false, from = 0, changes = false, at?: number, finished = false, limit?: 'cost' | 'time', onePlan = false, oneRun = false): Project | string {
   const s = db();
   const row = projectRow(slug);
   if (slug === 'harbour') resetHarbour(status === 'DRAFTING' && !finished);
@@ -597,7 +610,16 @@ export function setScenario(slug: string, status: ProjectStatus, play = false, f
       add('SPEC', specRun(left, { prev: plan, edit: STOPPED_EDIT, fail: true }), 1, { prompt: STOPPED_EDIT, spec: { brief: brief.data, plan: left } });
       break;
     }
-    case 'BUILDING': { planned(); const b = buildRun(plan, brief.data, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break; }
+    case 'BUILDING': {
+      if (oneRun) {
+        const b = buildRun(plan, brief.data, port, { after: screensAt(spec) + 1 });
+        const when: Partial<JobRow> = play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4);
+        add('SPEC', spec, 0, { ...when, approvedAt: iso(when.startedAt!) });
+        add('BUILD', b, 0, { ...when, ref: s.jobs[s.jobs.length - 1].id });
+        break;
+      }
+      planned(); const b = buildRun(plan, brief.data, port); add('BUILD', b, 0, play ? { startedAt: now - from * 1000 } : at != null ? { hold: at, startedAt: now - at * 1000 } : held(b, 0.4)); break;
+    }
     case 'FAILED': {   // `play`: the build is still going and fails a few seconds from now, while you watch
       planned();
       const stuck = plan.screens.pages[Math.min(3, plan.screens.pages.length - 1)].id;

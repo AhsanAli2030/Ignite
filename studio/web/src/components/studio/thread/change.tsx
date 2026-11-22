@@ -15,7 +15,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import { ChangeCard, type ChangePage } from '@/components/kiln/change-card';
 import { Icon } from '@/components/kiln/icon';
 import type { Think } from '@/components/kiln/msg';
-import { YouMsg } from '@/components/kiln/msg';
+import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { Steps, type StepItem } from '@/components/kiln/steps';
 import { Notice } from '@/components/kiln/notice';
 import { toast } from '@/components/kiln/toast';
@@ -43,15 +43,18 @@ export type Requested = 'sent' | 'gone' | 'failed';
 const youImages = (assets: ChangeAsset[]) => assets.map((a) => ({ name: a.label, href: a.url ? srcUrl(a.url) : undefined }));
 
 const FOLLOW_KEY = 'studio.workspace.follow';
+/** What Studio says when a change that needs new data has gone to the plan. */
+const TO_PLAN = 'I’m changing the plan for that. You can watch it on Build.';
 const NONE: AppPage[] = [];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const openable = (path?: string | null): path is string => !!path && !path.includes('[');
 
 /**
  * `giveBack`: words Studio couldn't take go back to the composer, with what they pointed at and every note they wrote. `giveBackImages`: so do the images of a request made again from the
- * thread (`retry`); `gone`: one of them was reported gone, so the chips of those that no longer exist go.
+ * thread (`retry`); `gone`: one of them was reported gone, so the chips of those that no longer exist go. `editPlan`: a change to the plan in words (the plan host's `edit`),
+ * which a change that needs new data becomes.
  */
-export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target, notes?: Note[]) => void, giveBackImages: (images: ChangeAsset[], gone: boolean) => void, setView: (v: View) => void, cinder: CinderApi | null) {
+export function useChangeHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target, notes?: Note[]) => void, giveBackImages: (images: ChangeAsset[], gone: boolean) => void, setView: (v: View) => void, cinder: CinderApi | null, editPlan: (text: string) => Promise<boolean>) {
   const qc = useQueryClient();
   const site = p?.kind === 'SITE', built = !!p?.preview;
   const jobsRead = useJobs(slug, built);
@@ -98,6 +101,7 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   const [following, setFollowing] = useState(false);
   const [go, setGo] = useState<{ path: string; n: number } | null>(null);
   const [comparing, setComparing] = useState<string | null>(null);
+  const [planned, setPlanned] = useState<ReadonlySet<string>>(() => new Set());   // the changes that needed new data and were sent to the plan, this visit
   useEffect(() => () => setRestoring(null), [slug]);   // a question left open goes with the project
 
   // words sent: each shown at once, until its change is in the thread; back in the composer if Studio couldn't take it
@@ -181,10 +185,15 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
     open: (path: string) => { setView('app'); setGo((g) => ({ path, n: (g?.n ?? 0) + 1 })); },
     comparing,
     compare: (id: string | null) => { if (id) setView('app'); setComparing((c) => (id && c !== id ? id : null)); },
-    /** Needs new data: the Plan, with the ask in the composer. */
-    toPlan: (ask: string) => { setView('plan'); latest.current.giveBack(ask); },
+    /** Needs new data: the ask goes to the plan as a change, now, and Build shows it made; if it could not start, the ask is back in the composer. */
+    toPlan: (job: Job, ask: string) => {
+      setPlanned((x) => new Set(x).add(job.id));
+      setView('build');
+      void editPlan(ask).then((ok) => { if (!ok) { setPlanned((x) => { const y = new Set(x); y.delete(job.id); return y; }); latest.current.giveBack(ask); } });
+    },
+    planned,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` says a run was added
-  }), [slug, site, pages, changes, version, store, running, shown, built, jobs, jobsRead, cinder, request, retry, act, undoChange, wakeOnce, waking, woke, here, setHere, chip, follow, setFollow, following, go, setView, comparing]);
+  }), [slug, site, pages, changes, version, store, running, shown, built, jobs, jobsRead, cinder, request, retry, act, undoChange, wakeOnce, waking, woke, here, setHere, chip, follow, setFollow, following, go, setView, comparing, editPlan, planned]);
 }
 
 export type ChangeHost = ReturnType<typeof useChangeHost>;
@@ -370,10 +379,11 @@ function ChangeTurn({ job }: { job: Job }) {
           onRestore={standing === 'applied' && !latest ? () => ch.askRestore(job) : undefined}
           onCompare={shots ? () => ch.compare(job.id) : undefined}
           onRetry={standing === 'failed' && (job.prompt || job.notes?.length) ? () => ch.retry(job) : undefined}
-          onPlan={standing === 'data' ? () => ch.toPlan(job.needsSpec ?? job.prompt ?? '') : undefined}
+          onPlan={standing === 'data' && !ch.planned.has(job.id) ? () => ch.toPlan(job, job.needsSpec ?? job.prompt ?? '') : undefined}
           onOpenPage={(pg) => { if (openable(pg.path)) ch.open(pg.path); }}
         />
       )}
+      {ch.planned.has(job.id) && <StudioLine text={TO_PLAN} />}
     </div>
   );
 }

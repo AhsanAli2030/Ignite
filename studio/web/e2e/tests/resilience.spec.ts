@@ -434,7 +434,7 @@ test.describe('the session ends', () => {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   };
 
-  for (const [id, path, status] of [['the Brief', '/p/harbour?view=brief', 'DRAFTING'], ['the Plan', '/p/harbour?view=plan', 'SPEC_READY'], ['the App', '/p/harbour?view=app', 'LIVE']] as const) {
+  for (const [id, path, status] of [['the Brief', '/p/harbour?view=brief', 'DRAFTING'], ['the Build', '/p/harbour?view=build', 'SPEC_READY'], ['the App', '/p/harbour?view=app', 'LIVE']] as const) {
     test(`${id}: the session ends while words are being written: Sign in keeps the page, and the words are still in the composer after`, async ({ page, request }) => {
       test.setTimeout(60_000);
       const state = await endable(page);
@@ -1065,7 +1065,7 @@ test.describe('statuses the screen has never heard of', () => {
     await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Brief' })).toHaveAttribute('aria-pressed', 'true');
     expect(errorsApartFromTheFailure(errors)).toEqual([]);
   });
-  for (const [id, path, loaded] of [['Plan', '/p/harbour?view=plan', '.s-plan-map .s-fm-board'], ['App', '/p/harbour?view=app', '.s-live-frame']] as const) {
+  for (const [id, path, loaded] of [['Build', '/p/harbour?view=build', '.s-build-map .s-fm-board'], ['App', '/p/harbour?view=app', '.s-live-frame']] as const) {
     test(`${id}: asked for by address, it still draws for a status that is new, and nothing breaks`, async ({ page, request }) => {
       const errors = consoleErrors(page);
       await scenario(request, 'harbour', 'LIVE');
@@ -1399,14 +1399,14 @@ test.describe('the composer’s words', () => {
 
 /* ---------- notices in the flow: a panel's, the conversation's, one per region ---------- */
 test.describe('a sentence about old data sits in the flow of its own region', () => {
-  test('Plan: the jobs fail to read again: the panel’s slot says so under its head, which stays; the conversation says nothing', async ({ page, request }) => {
+  test('Build, an old plan waiting: the jobs fail to read again: the panel’s slot says so under its head, which stays; the conversation says nothing', async ({ page, request }) => {
     const plan = SCREENS.find((x) => x.id === 'plan')!;
     await openScreen(page, request, plan);
-    const head = page.locator('.s-plan-head');
+    const head = page.locator('.s-build-head');
     const before = await head.boundingBox();
     await failPath(page, /\/projects\/harbour\/jobs$/, '500', ['GET']);
-    const note = page.locator('.s-plan-panel .s-panel-body .s-note .k-notice');
-    await expect(note).toHaveText(/The plan couldn’t be refreshed, so what’s shown may be out of date\./, { timeout: 20_000 });
+    const note = page.locator('.s-build-panel .s-panel-body .s-note .k-notice');
+    await expect(note).toHaveText(/The build couldn’t be refreshed, so what’s shown may be out of date\./, { timeout: 20_000 });
     await expect(notices(page)).toHaveCount(1);
     await page.waitForTimeout(500);   // the slot has unfolded
     expect(await head.boundingBox()).toEqual(before);   // the head is where it was

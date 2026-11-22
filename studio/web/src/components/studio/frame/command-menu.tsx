@@ -13,10 +13,11 @@ import type { Project } from '@/lib/mock/studio/schemas';
 import { useDetail, type Detail } from '@/lib/studio/detail';
 import { useAuthStore } from '@/lib/stores';
 import { homeHref, statusWords, viewLocks, VIEWS, type View } from '@/lib/studio/views';
+import { usePlan } from '@/components/studio/thread/plan';
 import { useWorkspace } from './workspace-frame';
 
-const OPEN: Record<View, string> = { brief: 'Open the brief', plan: 'Open the plan', build: 'Open the build', app: 'Open the app' };
-const ICON: Record<View, string> = { brief: 'file-text', plan: 'flow-arrow', build: 'wrench', app: 'app-window' };
+const OPEN: Record<View, string> = { brief: 'Open the brief', build: 'Open the build', app: 'Open the app' };
+const ICON: Record<View, string> = { brief: 'file-text', build: 'wrench', app: 'app-window' };
 const DOT = { heat: 'k-cmdk__dot k-cmdk__dot--live', ok: 'k-cmdk__dot', danger: 'k-cmdk__dot k-cmdk__dot--draft', muted: 'k-cmdk__dot k-cmdk__dot--draft' } as const;
 
 function Row({ icon, label, end, disabled, onSelect }: { icon: ReactNode; label: string; end?: ReactNode; disabled?: string | null; onSelect: () => void }) {
@@ -128,6 +129,7 @@ function Menu({ onClose }: { onClose: () => void }) {
   const approveBrief = useApproveBrief(slug);
   const approveSpec = useApproveSpec(slug);
   const jobAction = useJobAction(slug);
+  const plan = usePlan();
   const router = useRouter();
   const close = useClose(onClose);
   /** The menu closes (and unmounts) as it runs, and a mutation's per-call callbacks do not run once its component is gone: the follow-ups ride on the promise. */
@@ -137,11 +139,13 @@ function Menu({ onClose }: { onClose: () => void }) {
   const fail = (what: string, gone?: string) => (e: Error) => toast.error(actionFailed(e, what, gone));
   const actions = [
     p?.status === 'DRAFTING' && p.briefReady && (
-      <Row key="ab" icon="check-circle" label="Approve the brief" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveBrief.mutateAsync().then(() => setView('plan'), fail('The brief wasn’t approved.')))} />
+      <Row key="ab" icon="check-circle" label="Approve the brief" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveBrief.mutateAsync().then(() => setView('build'), fail('The brief wasn’t approved.')))} />
     ),
     p?.status === 'SPEC_READY' && (
       <Row key="ap" icon="check-circle" label="Approve the plan and build" end={<Kbds keys={['⌘', '↵']} />} onSelect={run(() => approveSpec.mutateAsync().then(() => setView('build'), fail('The plan wasn’t approved.')))} />
     ),
+    // the plan's other look, which the plan's approval offered: a running app is planned again in it, and built
+    (p?.status === 'LIVE' || p?.status === 'STOPPED') && <Row key="look" icon="palette" label="Try another look" onSelect={run(plan.anotherLook)} />,
     running && <Row key="stop" icon="stop" label="Stop" end={<Kbds keys={['Esc']} />} onSelect={run(() => jobAction.mutateAsync({ id: running.id, action: 'cancel' }).catch(fail('Studio couldn’t stop.', running.kind === 'CHANGE' ? 'This change isn’t here any more.' : 'This run isn’t here any more.')))} />,
     startPointing && <Row key="point" icon="cursor-click" label="Point at something" end={<Kbds keys={['.']} />} onSelect={run(startPointing)} />,
     p?.preview && <Row key="tab" icon="arrow-square-out" label="Open in a new tab" onSelect={run(() => window.open(p.preview!.webUrl, '_blank', 'noopener'))} />,

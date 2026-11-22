@@ -74,8 +74,8 @@ test.describe('"Since you were here"', () => {
     await expect(rows(page)).toHaveCount(2);
     await expect(rows(page).nth(0)).toHaveAttribute('aria-label', 'Northwind Kitchen: Build 6 failed at Route. 2 of 5 pages made. Open the build');
     await expect(rows(page).nth(0)).toHaveAttribute('href', '/p/northwind-kitchen?view=build');
-    await expect(rows(page).nth(1)).toHaveAttribute('aria-label', 'Marrow & Grain: The plan is ready to read. Read the plan');
-    await expect(rows(page).nth(1)).toHaveAttribute('href', '/p/marrowgrain?view=plan');
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-label', 'Marrow & Grain: The plan is ready to build. Open the build');
+    await expect(rows(page).nth(1)).toHaveAttribute('href', '/p/marrowgrain?view=build');
     // not what is under way, and not what finished: only the first two kinds
     await expect(page.locator('.s-since__row[data-kind="busy"], .s-since__row[data-kind="done"]')).toHaveCount(0);
     const map = await keptNow(page);
@@ -113,13 +113,13 @@ test.describe('"Since you were here"', () => {
     await keep(page, kept(out));
     await page.reload();
     const label = (slug: string) => page.locator(`.s-since__row[data-slug="${slug}"]`).getAttribute('aria-label');
-    // a failed plan needs the person, a brief to approve waits for them; a plan being written and a brief that is approved are under way
+    // a failed plan needs the person, a brief to approve waits for them; a plan being written and a brief that is approved are under way, as the build
     await expect(rows(page)).toHaveCount(4);
-    expect(await label('harbour')).toBe('Harbour Clinics: The plan didn’t finish. Open the plan');
+    expect(await label('harbour')).toBe('Harbour Clinics: The plan didn’t finish. Open the build');
     expect(await label('fieldnote')).toBe('Fieldnote: The brief is ready to approve. Read the brief');
-    expect(await label('lumenweddings')).toBe('Lumen Weddings: The plan is being written. Watch the plan');
-    expect(await label('copperleaf-lettings')).toBe('Copperleaf Lettings: The brief is approved. The plan is next. Open the plan');
-    await expect(page.locator('.s-since__row[data-slug="harbour"]')).toHaveAttribute('href', '/p/harbour?view=plan');
+    expect(await label('lumenweddings')).toBe('Lumen Weddings: It is being built. Watch the build');
+    expect(await label('copperleaf-lettings')).toBe('Copperleaf Lettings: It is being built. Watch the build');
+    await expect(page.locator('.s-since__row[data-slug="harbour"]')).toHaveAttribute('href', '/p/harbour?view=build');
     await expect(page.locator('.s-since__row[data-slug="fieldnote"]')).toHaveAttribute('href', '/p/fieldnote?view=brief');
   });
 
@@ -310,7 +310,7 @@ test.describe('the column beside the composer', () => {
     await expect(page.locator('.s-fr-marks mark')).toHaveCount(0);
     // sending is a question about the project: it opens with the words waiting
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/p\/copperleaf-lettings\?view=plan/, { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/p\/copperleaf-lettings\?view=build/, { timeout: 30_000 });
     expect(sent.length).toBe(1);
   });
 });

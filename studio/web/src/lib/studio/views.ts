@@ -6,38 +6,57 @@
  */
 import type { Project, ProjectStatus } from '@/lib/mock/studio/schemas';
 
-/** The panel's four views. A website's fourth is called Site (see `viewLabel`). */
-export type View = 'brief' | 'plan' | 'build' | 'app';
-export const VIEWS: readonly View[] = ['brief', 'plan', 'build', 'app'];
+/** The panel's three views. A website's third is called Site (see `viewLabel`). There is no Plan view: the plan is made in the build. */
+export type View = 'brief' | 'build' | 'app';
+export const VIEWS: readonly View[] = ['brief', 'build', 'app'];
+
+/** The view a link asks for (`?view=`): a link to the Plan view that was opens Build (`viewLocks` sends it to the Brief while the brief waits). */
+export const askedView = (q: string | null): View | null => (q === 'plan' ? 'build' : VIEWS.find((v) => v === q) ?? null);
 
 export const viewLabel = (p: Pick<Project, 'kind'>, v: View) => (v === 'app' && p.kind === 'SITE' ? 'Site' : v[0].toUpperCase() + v.slice(1));
 
 const DEFAULT: Record<Exclude<ProjectStatus, 'ARCHIVED'>, View> = {
   EXPLORING: 'brief', EXPLORE_FAILED: 'brief',   // a website from a URL: the brief is where Studio's reading of the site lands, and where a failed one is mended
-  DRAFTING: 'brief', READY: 'plan', SPECCING: 'plan', SPEC_READY: 'plan', SPEC_FAILED: 'plan',
+  DRAFTING: 'brief', READY: 'build', SPECCING: 'build', SPEC_READY: 'build', SPEC_FAILED: 'build',
   BUILDING: 'build', FAILED: 'build', LIVE: 'app', STOPPED: 'app',
 };
 
 /** The view a project opens on. An archived project opens on the furthest view it reached. */
 export function defaultView(p: Project): View {
   if (p.status !== 'ARCHIVED') return DEFAULT[p.status] ?? 'brief';   // a status this Studio doesn't know (the API is newer): the brief, where nothing can go wrong
-  return p.preview ? 'app' : p.lastBuild ? 'build' : p.briefApproved ? 'plan' : 'brief';
+  return p.preview ? 'app' : p.lastBuild || p.briefApproved ? 'build' : 'brief';
 }
+
+/**
+ * How long a plan that has passed reads as being built (ms after its job ended). A plan with no gate is built by itself, and the API's
+ * project is at SPEC_READY for the moment between the plan's end and its build's row: inside it the project is shown as it will be.
+ */
+export const PLAN_GAP = 5000;
+
+/**
+ * The project as the screen shows it at `now`: SPEC_READY is the plan waiting for "Approve the plan and build" (an old project, or a
+ * build the API refused to start) only once the newest plan has been over for `PLAN_GAP` with no build after it; before that it is a
+ * plan on its way to its build, and reads as SPECCING. `endedAt`: when the newest plan job ended (the project's own, else the jobs').
+ * A plan whose end is not known waits.
+ */
+export function shown(p: Project, now: number, endedAt = p.spec?.endedAt): Project {
+  if (p.status !== 'SPEC_READY' || !endedAt) return p;
+  return now - Date.parse(endedAt) < PLAN_GAP ? { ...p, status: 'SPECCING' } : p;
+}
+
 
 /** Why a view is closed (its tooltip), by view; a view that is open has no entry. The approved screens' wording. */
 export function viewLocks(p: Project): Partial<Record<View, string>> {
   const locks: Partial<Record<View, string>> = {};
-  if (!p.briefApproved) locks.plan = 'Approve the brief first';
-  if (!p.specApproved) locks.build = 'Approve the plan first';
+  if (!p.briefApproved && !p.specApproved) locks.build = 'Approve the brief first';   // an app that was built stays open while its brief is changed
   if (!p.preview) locks.app = 'Nothing built yet';
   return locks;
 }
 
 /** The view that carries the ember dot: where Studio is working right now, if it is. */
 export function liveView(p: Project): View | null {
-  if (p.status === 'SPECCING' || p.status === 'READY') return 'plan';
+  if (p.status === 'SPECCING' || p.status === 'READY' || p.status === 'BUILDING') return 'build';   // the plan is made in the build
   if (p.status === 'EXPLORING') return 'brief';
-  if (p.status === 'BUILDING') return 'build';
   return p.changing ? 'app' : null;
 }
 
@@ -69,10 +88,11 @@ const WORDS: Record<ProjectStatus, StatusWords> = {
   EXPLORING: { label: 'Reading the site', icon: 'ring', tone: 'heat' },
   EXPLORE_FAILED: { label: 'Couldn’t read the site', icon: 'warning', tone: 'danger' },
   DRAFTING: { label: 'Drafting', icon: 'note-pencil', tone: 'muted' },
-  READY: { label: 'Ready to plan', icon: 'circle-half', tone: 'muted' },
-  SPECCING: { label: 'Planning', icon: 'ring', tone: 'heat' },
-  SPEC_READY: { label: 'Plan ready', icon: 'list-checks', tone: 'muted' },
-  SPEC_FAILED: { label: 'Plan needs a fix', icon: 'warning', tone: 'danger' },
+  // the brief approved and the plan being made are the build's first moments; a plan that waits for its approval is an old project's
+  READY: { label: 'Building', icon: 'live', tone: 'heat' },
+  SPECCING: { label: 'Building', icon: 'live', tone: 'heat' },
+  SPEC_READY: { label: 'Ready to build', icon: 'list-checks', tone: 'muted' },
+  SPEC_FAILED: { label: 'Needs a fix', icon: 'warning', tone: 'danger' },
   BUILDING: { label: 'Building', icon: 'live', tone: 'heat' },
   LIVE: { label: 'Live', icon: 'check-circle', tone: 'ok' },
   STOPPED: { label: 'Live', icon: 'check-circle', tone: 'ok' },
@@ -87,13 +107,13 @@ export function statusWordsOf(status: string, detail: 'simple' | 'technical' = '
   return w && status === 'STOPPED' && detail === 'technical' ? { label: 'Stopped', icon: w.icon, tone: 'muted' } : w;
 }
 
-/** Websites and apps share the words: their Plan is the same stage. */
+/** Websites and apps share the words: their plan is the same stage. */
 export const statusWords = (p: Project, detail: 'simple' | 'technical'): StatusWords => statusWordsOf(p.status, detail) ?? UNKNOWN;
 
 /** A status this Studio doesn't know (the API is newer): said plainly, never a crash. */
 const UNKNOWN: StatusWords = { label: 'Status unknown', icon: 'question', tone: 'muted' };
 
-/** A link to a view of a project: `job` opens Build on that job, `ask` opens Plan with the sentence in the composer. */
+/** A link to a view of a project: `job` opens Build on that job, `ask` puts the sentence in the composer. */
 export function viewHref(slug: string, v: View, extra: { job?: string; ask?: string } = {}): string {
   const q = [`view=${v}`, extra.job && `job=${encodeURIComponent(extra.job)}`, extra.ask && `ask=${encodeURIComponent(extra.ask)}`].filter(Boolean);
   return `/p/${slug}?${q.join('&')}`;

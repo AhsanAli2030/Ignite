@@ -57,8 +57,8 @@ export type ProjectView = {
   id: string; slug: string; name: string; oneLiner: string | null; status: string; kind: 'APP' | 'SITE'; coverage: number; briefVersion: number;
   /** The newest build: `id` and `startedAt` let the lead's tile follow its stream and tick its clock without asking for the jobs. */
   lastBuild: { id: string; number: number; status: string; startedAt: string | null; endedAt: string | null } | null;
-  /** The latest Spec job: the Spec page's run and the one the person approves. */
-  spec: { jobId: string; number: number; status: string; approvedAt: string | null; editing: boolean } | null;
+  /** The latest Spec job: the one the Build view draws being planned. `endedAt` tells a plan on its way to its build from one that waits for its approval (web `shown`). */
+  spec: { jobId: string; number: number; status: string; approvedAt: string | null; editing: boolean; endedAt: string | null } | null;
   /** A change from the Preview is being applied to the running app. */
   changing: boolean;
   /** Tab gates: the interview is complete enough to review; the brief as it is now (its latest version) is approved; a spec is approved. */
@@ -183,7 +183,7 @@ export class ProjectsService implements OnModuleInit {
       coverage: this.coverageOf(p.kind, brief), briefVersion: brief?.version ?? 1,
       lastBuild: last ? { id: last.id, number: last.number, status: last.status, startedAt: iso(last.startedAt), endedAt: iso(last.endedAt) } : null,
       changing: jobs.some((j) => j.kind === 'CHANGE' && active(j)),
-      spec: lastSpec ? { jobId: lastSpec.id, number: lastSpec.number, status: lastSpec.status, approvedAt: iso(lastSpec.approvedAt), editing: !!lastSpec.prompt } : null,
+      spec: lastSpec ? { jobId: lastSpec.id, number: lastSpec.number, status: lastSpec.status, approvedAt: iso(lastSpec.approvedAt), editing: !!lastSpec.prompt, endedAt: iso(lastSpec.endedAt) } : null,
       // older projects were built before the Spec stage: their build stands for an approved spec
       briefReady, briefApproved, specApproved: specs.some((j) => j.approvedAt) || builds.length > 0,
       preview: passed ? { webUrl: `http://${previewHost()}:${passed.webPort}`, awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug) } : null,

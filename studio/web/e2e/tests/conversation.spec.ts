@@ -537,7 +537,7 @@ test.describe('Kiln conversation components', () => {
     const data = by('data');
     await expect(data.locator('.k-change__b[data-for="data"]')).toHaveText('Needs new data');
     await expect(data.locator('.k-change__say')).toHaveText("Patients don't keep an insurer yet.");
-    await expect(data.getByRole('button', { name: /Open the plan/ })).toBeVisible();
+    await expect(data.getByRole('button', { name: /Change the plan/ })).toBeVisible();
     await expect(data.locator('.k-change__detail')).toBeHidden();   // Technical's data change
 
     await applied.getByRole('button', { name: 'Undo' }).click();   // the card follows its state

@@ -299,7 +299,7 @@ test.describe('the interview turn', () => {
     await expect(chips(page).last().locator('.k-trail__n')).toHaveText('2');
   });
 
-  test('approving the brief while Studio reads is refused in its own words, the run still lands, and once it is over the brief is approved and planned', async ({ page, request }) => {
+  test('approving the brief while Studio reads is refused in its own words, the run still lands, and once it is over the brief is approved and built in one run', async ({ page, request }) => {
     // the whole interview is answered and the brief is ready (the scripted six hold it back until the last): a run of Studio's is under way when the card is pressed
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, pace: 'real' } })).ok()).toBe(true);
     await page.goto('/p/harbour');
@@ -322,7 +322,7 @@ test.describe('the interview turn', () => {
     // now it is approved: the brief as the run left it, one version, and its plan is made
     await expect(approve).toBeVisible();
     await approve.click();
-    await expect.poll(async () => (p = await (await request.get(`${MOCK}/projects/harbour`)).json()).status).toMatch(/^(SPECCING|SPEC_READY)$/);
+    await expect.poll(async () => (p = await (await request.get(`${MOCK}/projects/harbour`)).json()).status).toMatch(/^(SPECCING|BUILDING)$/);   // the plan and its build, from Approve
     expect([p.briefApproved, p.briefVersion]).toEqual([true, 1]);
   });
 

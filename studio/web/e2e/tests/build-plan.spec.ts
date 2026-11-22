@@ -3,10 +3,11 @@ import { test, expect, shot, consoleErrors, answered } from '../fixtures';
 import { settled } from '../settle-kit';
 
 /**
- * The Plan view (src/components/studio/views/plan-view.tsx, thread/plan.tsx, thread/plan-run.ts) on the workspace page, as
- * planning.html, plan-ready.html and technical-plan.html draw it: Studio plans on the map from the interview, the steps tick in
- * the conversation, and "Approve the plan and build" waits there. Each test puts Harbour in a status with `_scenario` first
- * (`play`: the Plan job starts now and runs to its end, about 25 seconds, instead of holding half way).
+ * The plan on the Build view (src/components/studio/views/build-view.tsx, thread/plan.tsx, thread/plan-run.ts), where the Plan view's
+ * work now lives, as planning.html and technical-plan.html draw it: Studio plans on the map from the interview, the steps tick in the
+ * conversation, and the build follows (one run). "Approve the plan and build" waits only for a plan that truly waits (an old project
+ * at SPEC_READY, 5 seconds after its plan ended: views.ts `shown`). Each test puts Harbour in a status with `_scenario` first (`play`:
+ * the Plan job starts now and runs to its end, about 25 seconds, instead of holding half way; SPECCING is a plan alone, before its build).
  */
 const MOCK = '/api/mock/studio';
 const BRIEF = /\/api\/mock\/studio\/projects\/harbour\/brief$/;
@@ -42,23 +43,26 @@ async function watchPieces(page: Page) {
 
 async function open(page: Page, path = '/p/harbour') {
   await page.goto(path);
-  await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+  await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
+/** Technical's pane shows the spec: its head's Seg. */
+const showSpec = (page: Page) => page.locator('.s-build-side__head').getByRole('button', { name: 'Spec', exact: true }).click();
+const specPane = (page: Page) => page.locator('.s-build-side .s-plan-doc');
 
 test.afterEach(async ({ page }) => {
   await page.goto('about:blank');   // a sentence still being saved goes now, to the stubs, not to the one mock store after them
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
-test.describe('the Plan view', () => {
-  test('a run plays to the plan: the steps tick in order, one piece fires at a time, then the approval waits', async ({ page, request }) => {
+test.describe('the plan on the Build view', () => {
+  test('a plan alone plays to its end: the steps tick in order, one piece fires at a time, it reads as building, then the approval waits once it truly waits', async ({ page, request }) => {
     test.setTimeout(90_000);
     const errors = consoleErrors(page);
     await scenario(request, 'SPECCING', true);
     await open(page);
     const seen = await watchPieces(page);
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'running');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');
     await expect(steps(page)).toHaveCount(4);
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'live', { timeout: 10_000 });
     await expect(steps(page).nth(0).locator('.k-step__label')).toHaveText('Setting up what the app keeps');
@@ -67,9 +71,12 @@ test.describe('the Plan view', () => {
     await expect(steps(page).nth(1).locator('.k-step__label')).toHaveText('Planning the eight pages');
     await expect(steps(page).nth(1).locator('.k-step__sub')).toContainText('of 8', { timeout: 15_000 });
     await expect(steps(page).locator('.k-step__label')).toHaveText(DONE, { timeout: 30_000 });
-    await expect(card(page)).toBeVisible();
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');   // the gap a build that starts by itself comes in
+    await expect(card(page)).toHaveCount(0);
+    await expect(card(page)).toBeVisible({ timeout: 15_000 });
     await expect(card(page)).toContainText('8 pages · 4 kinds of things');
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('.s-build-state__ready')).toHaveText('Ready to build');
     for (const id of ['today', 'my-day', 'appointments', 'patients', 'clinics', 'invoices', 'book', 'sign-in']) await expect(node(page, id)).toHaveAttribute('data-state', 'planned');
     await expect(node(page, 'today')).toHaveAttribute('data-look', '');
     const { most, back } = await seen();
@@ -95,7 +102,7 @@ test.describe('the Plan view', () => {
         if (!el.getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === e.propertyName)) w.__cuts.cut.push(`${el.className} ${e.propertyName} after ${Math.round(e.elapsedTime * 1000)} ms`);
       }, true);
     });
-    await expect(card(page)).toBeVisible({ timeout: 60_000 });
+    await expect(card(page)).toBeVisible({ timeout: 70_000 });
     const { run, cut } = await page.evaluate(() => (window as unknown as { __cuts: { run: number; cut: string[] } }).__cuts);
     expect(run, 'pieces lit and cooled in the run (there was something to cut)').toBeGreaterThan(8);
     expect(cut, 'transitions ended early with nothing in their place').toEqual([]);
@@ -123,7 +130,7 @@ test.describe('the Plan view', () => {
     await expect.poll(() => replays, { timeout: 5000 }).toBe(1);
     await expect(steps(page).locator('.k-step__label')).toHaveText(DONE, { timeout: 40_000 });
     await expect(thread(page).locator('.k-steps')).toHaveCount(1);
-    await expect(card(page)).toHaveCount(1);
+    await expect(card(page)).toHaveCount(1, { timeout: 15_000 });
     const { most, back, fired } = await seen();
     expect(back).toEqual([]);
     expect(most).toBe(1);
@@ -149,14 +156,14 @@ test.describe('the Plan view', () => {
     await open(page, '/p/harbour?view=plan&ask=emergency%20contact');
     const composer = page.getByRole('textbox', { name: 'Message', exact: true });
     await expect(composer).toHaveValue('emergency contact');
-    await expect.poll(() => params(page)).toEqual({ view: 'plan' });
+    await expect.poll(() => params(page)).toEqual({ view: 'plan' });   // an old link to the Plan view: it opens Build, and is left as it was
     expect(await page.evaluate(() => history.length)).toBe(2);   // about:blank, then this page: the URL was replaced, not added to
     await page.reload();
-    await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
     await expect(composer).toHaveValue('emergency contact');   // from the tab's kept words, once, not "emergency contact\nemergency contact"
   });
 
-  test('what the interview left open stays on the map after the approval: its notes are on the Plan map, through the plan, and none is over a page', async ({ page, request }) => {
+  test('what the interview left open stays on the map after the approval: its notes are on the Build map, through the plan, and none is over a page', async ({ page, request }) => {
     test.setTimeout(90_000);
     expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, onePlan: true } })).ok()).toBe(true);
     const questions = [['Who hears about changes?', 'page:appointments'], ['Do leave days count as covered?', 'rec:appointment']];
@@ -166,31 +173,35 @@ test.describe('the Plan view', () => {
     await expect(card.locator('.k-approval__meta')).toContainText('2 questions still open');
     await expect(page.locator('.s-fm [data-note]')).toHaveCount(2);
     await card.getByRole('button', { name: /Approve the brief/ }).click();
-    await expect.poll(() => params(page)).toEqual({ view: 'plan' });
-    const notes = page.locator('.s-plan-map [data-note]');
+    await expect.poll(() => params(page)).toEqual({ view: 'build' });
+    const notes = page.locator('.s-build-map [data-note]');
     await expect(notes).toHaveCount(2);
     await expect(notes).toHaveText(questions.map(([text]) => text));
     // the plan arrives page by page: the notes stay, in cells no page takes
-    await expect(page.locator('.s-plan-map [data-node]:not([data-gate])')).toHaveCount(8, { timeout: 60_000 });
+    await expect(page.locator('.s-build-map [data-node]:not([data-gate])')).toHaveCount(8, { timeout: 60_000 });
     await expect(notes).toHaveCount(2);
     const over = await page.evaluate(() => {
       const box = (e: Element) => e.getBoundingClientRect();
-      const pages = [...document.querySelectorAll('.s-plan-map [data-node]')].map(box);
-      return [...document.querySelectorAll('.s-plan-map [data-note]')].filter((n) => pages.some((q) => Math.min(q.right, box(n).right) - Math.max(q.left, box(n).left) > 1 && Math.min(q.bottom, box(n).bottom) - Math.max(q.top, box(n).top) > 1)).length;
+      const pages = [...document.querySelectorAll('.s-build-map [data-node]')].map(box);
+      return [...document.querySelectorAll('.s-build-map [data-note]')].filter((n) => pages.some((q) => Math.min(q.right, box(n).right) - Math.max(q.left, box(n).left) > 1 && Math.min(q.bottom, box(n).bottom) - Math.max(q.top, box(n).top) > 1)).length;
     });
     expect(over).toBe(0);
   });
 
-  test('approving the plan opens the build', async ({ page, request }) => {
+  test('an old project waiting at Ready to build: its card approves the plan, and the plan is then its one line', async ({ page, request }) => {
     await scenario(request, 'SPEC_READY');
     await open(page);
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('.s-build-counts')).toHaveText('8 pages · 4 kinds of things');
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' })).toHaveAttribute('aria-pressed', 'true');
     await expect(card(page)).toContainText('8 pages · 4 kinds of things');
     await expect(page.locator('.k-composer__hint')).toContainText('to approve');
     await card(page).getByRole('button', { name: /Approve the plan and build/ }).click();
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
-    await page.goto('/p/harbour?view=plan');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running', { timeout: 10_000 });
+    await page.goto('/p/harbour?view=build');
     await expect(thread(page).locator('.k-approval').last()).toHaveAttribute('data-state', 'done');
-    await expect(thread(page).locator('.k-approval__line').last()).toContainText('Plan approved · 8 pages');
+    await expect(thread(page).locator('.k-approval__line').last()).toContainText('Planned · 8 pages');
   });
 
   test('a change in words re-plans what it touches: the record and its page fire, then version 2 waits for approval', async ({ page, request }) => {
@@ -217,7 +228,7 @@ test.describe('the Plan view', () => {
     await expect(thread(page).locator('.k-approval__line').last()).toContainText('Asked for a change · version 1', { timeout: 10_000 });
     await expect(steps(page).locator('.k-step__label')).toHaveText(['Added an emergency contact to patients', 'Checked that it all fits together'], { timeout: 30_000 });
     await expect(thread(page).locator('.k-msg:not(.k-msg--you) .k-msg__text').last()).toHaveText('Patients now keep an emergency contact, and a patient’s page shows it. That’s version 2.');   // the editor's own sentence (plan-run.js)
-    await expect(card(page)).toHaveCount(2);
+    await expect(card(page)).toHaveCount(2, { timeout: 15_000 });
     await expect(card(page).last()).toHaveAttribute('data-state', 'waiting');
     await expect(card(page).last()).toContainText('spec v2');
     // the run's own done said the number, so the closing line and the card's gate line never showed without it (a line that grew would show up here as a second text)
@@ -247,7 +258,7 @@ test.describe('the Plan view', () => {
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'failed');
     await expect(thread(page).locator('.k-step[data-s="live"]')).toHaveCount(0);
     await expect(page.locator('.s-fm-piece[data-state="firing"]')).toHaveCount(0);
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'failed');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'failed');
     expect(errors).toEqual([]);
   });
 
@@ -271,7 +282,7 @@ test.describe('the Plan view', () => {
     expect(back).toEqual([]);
   });
 
-  test('switching views mid-run, Plan to Brief to Plan, keeps one run in the thread: no step and no card twice', async ({ page, request }) => {
+  test('switching views mid-run, Build to Brief to Build, keeps one run in the thread: no step and no card twice', async ({ page, request }) => {
     test.setTimeout(90_000);
     await scenario(request, 'SPECCING', true);
     await open(page);
@@ -280,12 +291,12 @@ test.describe('the Plan view', () => {
     await views.getByRole('button', { name: 'Brief' }).click();
     await expect(page.locator('.s-brief-doc')).toBeVisible();
     await page.waitForTimeout(3000);
-    await views.getByRole('button', { name: 'Plan' }).click();
-    await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+    await views.getByRole('button', { name: 'Build' }).click();
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
     const seen = await watchPieces(page);
     await expect(steps(page).locator('.k-step__label')).toHaveText(DONE, { timeout: 40_000 });
     await expect(thread(page).locator('.k-steps')).toHaveCount(1);
-    await expect(card(page)).toHaveCount(1);
+    await expect(card(page)).toHaveCount(1, { timeout: 15_000 });
     for (const id of ['today', 'patients', 'sign-in']) await expect(node(page, id)).toHaveAttribute('data-state', 'planned');
     const { back, most } = await seen();
     expect(back).toEqual([]);
@@ -305,7 +316,7 @@ test.describe('the Plan view', () => {
     await expect(thread(page).locator('.k-notice')).toContainText('Stopped. Everything made so far is kept.');
     await expect(thread(page).locator('.k-notice').getByRole('button', { name: 'Carry on' })).toBeVisible();
     await expect(thread(page).locator('.k-step[data-s="stopped"]')).toHaveCount(1);
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'stopped');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'stopped');
     await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'planned');
   });
 
@@ -318,7 +329,7 @@ test.describe('the Plan view', () => {
     await expect(err.getByRole('button', { name: 'Fix it for me' })).toBeVisible();
     await expect(node(page, 'today')).toHaveAttribute('data-state', 'planned');
     await expect(thread(page).locator('.k-step[data-s="failed"]')).toHaveCount(1);
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'failed');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'failed');
     expect(errors).toEqual([]);
   });
 
@@ -338,14 +349,20 @@ test.describe('the Plan view', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Technical: the spec beside the map opens on the first page’s module; a page opens its module, a record the data model, the list any file', async ({ page, request }) => {
+  test('Technical: the pane beside the map shows the checks, and its Seg the spec, on the first page’s module; a page opens its module, a record the data model, the list any file', async ({ page, request }) => {
     await scenario(request, 'SPEC_READY');
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
     await open(page);
-    const spec = page.locator('.s-plan-spec');
+    const head = page.locator('.s-build-side__head');
+    await expect(head.getByRole('button', { name: 'Checks and log' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.s-build-side .k-checklist')).toBeVisible();
+    await expect(specPane(page)).toHaveCount(0);   // the spec's reads begin when it is first shown
+    await showSpec(page);
+    await expect(page.locator('.s-build-side .k-checklist')).toBeHidden();
+    const spec = specPane(page);
     await expect(spec.locator('.k-specdoc__path')).toHaveAttribute('data-full', 'specs/harbour/modules/01-today.md');   // plan-spec.js: modules/01-today.md
     await expect(spec.locator('.k-specdoc__h1')).toHaveText('Today');
-    await expect(page.locator('.s-plan-counts')).toContainText('routes');
+    await expect(page.locator('.s-build-counts')).toContainText('routes');
     await node(page, 'patients').click();
     await expect(spec.locator('.k-specdoc__path')).toHaveAttribute('data-full', /modules\/\d+-patients\.md$/);
     await node(page, 'sign-in').click();
@@ -373,8 +390,9 @@ test.describe('the Plan view', () => {
     const held = new Promise<void>((r) => { release = r; });
     await page.route(/\/projects\/harbour\/spec$/, async (route) => { await held; await route.continue(); });   // the file list, held until the page is pressed
     await open(page);
-    const path = page.locator('.s-plan-spec .k-specdoc__path');
-    await node(page, 'patients').click();
+    const path = page.locator('.s-build-side .k-specdoc__path');
+    await node(page, 'patients').click();   // the pane turns to the spec, which has no file list yet
+    await expect(page.locator('.s-build-side__head').getByRole('button', { name: 'Spec', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(path).toHaveCount(0);   // no file yet: the list has not been read
     release();
     await expect(path).toHaveAttribute('data-full', /modules\/\d+-patients\.md$/);
@@ -392,9 +410,10 @@ test.describe('the Plan view', () => {
     const technical = async (page: Page, path?: string) => {
       await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
       await open(page, path);
+      await showSpec(page);
       await expect(specOf(page).locator('.k-specdoc__h1')).toBeVisible();   // its files are there: a piece of the map has a file to open
     };
-    const specOf = (page: Page) => page.locator('.s-plan-spec');
+    const specOf = (page: Page) => specPane(page);
     const versionButton = (page: Page) => specOf(page).locator('.s-plan-versions > button');   // "Version N", or "Where it stopped"
     const versions = (page: Page) => specOf(page).locator('.s-plan-versions .k-specdoc__menu');
     const compareOf = (page: Page, n = 1) => specOf(page).getByRole('button', { name: `Compare with version ${n}` });
@@ -696,7 +715,7 @@ test.describe('the Plan view', () => {
 
     test('at Live the build is a version too, worded as the Versions popover words it, with the cube; Compare says nothing changed', async ({ page, request }) => {
       await history(request, 'LIVE');
-      await technical(page, '/p/harbour?view=plan');
+      await technical(page, '/p/harbour?view=build');
       await expect(versionButton(page)).toHaveText('Version 3');
       await versionButton(page).click();
       const options = versions(page).getByRole('option');
@@ -720,7 +739,7 @@ test.describe('the Plan view', () => {
 
     test('a live app’s changes are versions too, each with the pencil and its own name', async ({ page, request }) => {
       await history(request, 'LIVE', { changes: true });
-      await technical(page, '/p/harbour?view=plan');
+      await technical(page, '/p/harbour?view=build');
       await versionButton(page).click();
       const options = versions(page).getByRole('option');
       expect(await options.count()).toBeGreaterThan(3);
@@ -736,7 +755,7 @@ test.describe('the Plan view', () => {
     });
 
     test('a project from before versions were kept lists them, off, with the reason; its latest is the spec as it is, and Compare cannot read the one before', async ({ page }) => {
-      await technical(page, '/p/tidemark?view=plan');
+      await technical(page, '/p/tidemark?view=build');
       await expect(versionButton(page)).toHaveText('Version 2');
       await versionButton(page).click();
       const options = versions(page).getByRole('option');
@@ -928,7 +947,7 @@ test.describe('the Plan view', () => {
       test.setTimeout(90_000);
       await history(request, 'LIVE');   // the first plan, its edit, the build: versions 1, 2, 3
       expect((await request.post(`${MOCK}/projects/harbour/spec/edit`, { data: { prompt: 'Add an emergency contact for each patient' } })).ok()).toBe(true);
-      await technical(page, '/p/harbour?view=plan');
+      await technical(page, '/p/harbour?view=build');
       // the third plan job passes as version 4, because the build between is version 3: the thread, the card and the picker say 4
       await expect(versionButton(page)).toHaveText('Version 4', { timeout: 60_000 });
       const line = 'Patients now keep an emergency contact, and a patient’s page shows it.';
@@ -960,7 +979,7 @@ test.describe('the Plan view', () => {
     await scenario(request, 'SPEC_READY');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/p/harbour');
-    await page.locator('.s-tabs').getByRole('button', { name: 'Plan' }).click();
+    await page.locator('.s-tabs').getByRole('button', { name: 'Build' }).click();
     await expect(node(page, 'today')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.locator('.s-tabs').getByRole('button', { name: 'Conversation' }).click();
@@ -968,18 +987,20 @@ test.describe('the Plan view', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
-  test('a narrow window opens Technical with the spec folded beside the conversation', async ({ page, request }) => {
+  test('a narrow window opens Technical with its pane folded beside the conversation, and it opens on the spec once the spec was chosen', async ({ page, request }) => {
     await scenario(request, 'SPEC_READY');
     await page.setViewportSize({ width: 1100, height: 760 });
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
     await open(page);
     await expect(page.locator('.s-convo')).toBeVisible();
-    await expect(page.locator('.s-plan-spec')).toBeHidden();
-    const rail = page.locator('.s-plan-body > .k-rail[aria-label="Spec"]');
+    await expect(page.locator('.s-build-side')).toBeHidden();
+    const rail = page.locator('.s-build-body > .k-rail[aria-label="Checks and log"]');
     await expect(rail).toBeVisible();
-    await rail.click();   // no room for both: the map folds as the spec opens
-    await expect(page.locator('.s-plan-spec')).toBeVisible();
-    await expect(page.locator('.s-plan-body > .k-rail[aria-label="Map"]')).toBeVisible();
+    await rail.click();   // no room for both: the map folds as the pane opens
+    await expect(page.locator('.s-build-side')).toBeVisible();
+    await expect(page.locator('.s-build-body > .k-rail[aria-label="Map"]')).toBeVisible();
+    await showSpec(page);
+    await expect(specPane(page).locator('.k-specdoc__h1')).toBeVisible();
   });
 });
 
@@ -1022,7 +1043,7 @@ test.describe('the spec number in the thread', () => {
       } else await route.fulfill({ response: res, json: list });
     });
     await page.goto('/p/harbour');
-    await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
     // every text the plan card's gate line ever has, from the first frame
     await page.evaluate(() => {
       const gate = new Set<string>();
@@ -1043,8 +1064,8 @@ test.describe('the spec number in the thread', () => {
     await page.route((u) => u.pathname === `${MOCK}/projects/harbour/spec`, (r) => { asked++; return r.fallback(); });
     await page.goto('/p/harbour?view=brief');
     await expect(page.locator('.s-brief-doc [data-line="roles"]')).toBeVisible();
-    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Plan' }).click();
-    await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' }).click();
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
     await expect(card(page)).toContainText('spec v1');
     expect(asked).toBe(0);
   });
@@ -1065,10 +1086,105 @@ test.describe('screenshots', () => {
     await scenario(request, 'SPEC_READY');
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
     await open(page);
-    await expect(page.locator('.s-plan-spec .k-specdoc__h1')).toBeVisible();
+    await showSpec(page);
+    await expect(specPane(page).locator('.k-specdoc__h1')).toBeVisible();
     await settled(page);
     await shot(page, 'technical-plan');
     await artifact('technical-plan', { view: 'technical' });
   });
 
+});
+
+/**
+ * One run (the API's Approve of a Brief with its skeleton, as the mock's `startSpec` and `_scenario { oneRun }` make it): the plan, approved at
+ * its creation, and its build (`ref`), from the same moment, on one map and in one turn of the thread. Which run draws a piece is the
+ * build's once it has begun that page, else the plan's (build-run.ts `buildHas`); the approval of the plan never shows.
+ */
+test.describe('one run: the plan and its build together', () => {
+  /** Watches, from now on, the plan's approval card (it must never show) and every node whose slot holds a page being built going back to the plan's state. */
+  async function watchRun(page: Page) {
+    await page.evaluate(() => {
+      const w = window as unknown as { __run: { card: boolean; back: string[] } };
+      w.__run = { card: false, back: [] };
+      new MutationObserver(() => {
+        if (document.querySelector('.s-thread .k-approval[data-kind="plan"][data-state="waiting"]')) w.__run.card = true;
+        document.querySelectorAll<HTMLElement>('.s-build-map .s-fm-node').forEach((n) => {
+          if (n.dataset.built && (n.dataset.state === 'planned' || n.dataset.state === 'raw')) w.__run.back.push(n.dataset.node!);
+          if (n.dataset.state === 'built') n.dataset.built = '1';
+        });
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
+    });
+    return () => page.evaluate(() => (window as unknown as { __run: { card: boolean; back: string[] } }).__run);
+  }
+
+  test('Approve the brief: the plan runs on the Build map, the build takes each page once the site map has it, and no plan approval ever shows', async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const errors = consoleErrors(page);
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'DRAFTING', finished: true, onePlan: true } })).ok()).toBe(true);
+    await page.goto('/p/harbour?view=brief');
+    await page.getByRole('group', { name: 'The brief is ready to plan' }).getByRole('button', { name: /Approve the brief/ }).click();
+    await expect.poll(() => params(page)).toEqual({ view: 'build' });
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    const seen = await watchRun(page);
+    // the jobs as the worker makes them: the plan approved at its creation, its build beside it
+    const jobs = (await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()) as { id: string; kind: string; ref: string | null; approvedAt: string | null }[];
+    const spec = jobs.find((j) => j.kind === 'SPEC')!;
+    expect(spec.approvedAt).not.toBeNull();
+    expect(jobs.find((j) => j.kind === 'BUILD')?.ref).toBe(spec.id);
+    // Building, with one clock, from Approve; the live dot is on Build
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');
+    await expect(page.locator('.s-build-state__run')).toContainText('Building');
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' }).locator('.k-live')).toHaveCount(1);
+    // what the app keeps fires and cools as it is planned, on this map
+    await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'firing', { timeout: 15_000 });
+    await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'planned', { timeout: 10_000 });
+    await expect(steps(page).nth(0).locator('.k-step__label')).toHaveText(/what the app keeps/);
+    // the plan is done: its one line, then the build's steps in the same turn; a page fills as it is written, in the app's own look
+    await expect(thread(page).locator('.k-approval__line').last()).toContainText('Planned · 8 pages', { timeout: 40_000 });
+    await expect(thread(page).locator('.k-steps')).toHaveCount(2, { timeout: 15_000 });
+    await expect(page.locator('.s-build-map .s-fm-node[data-state="firing"] .s-build-page')).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator('.s-build-map .s-fm-node[data-state="built"]').first()).toBeVisible({ timeout: 30_000 });
+    expect(await page.locator('.s-build-counts').textContent()).toMatch(/^[1-8] of 8 pages$/);
+    const { card, back } = await seen();
+    expect(card, 'Approve the plan and build never shows in a run that builds by itself').toBe(false);
+    expect(back, 'a page the build has made is never drawn by the plan again').toEqual([]);
+    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute('placeholder', 'Tell me what to change while I work');
+    expect(errors).toEqual([]);
+  });
+
+  test('a reload mid-run shows the plan as its one line and the build going on; Stop ends both', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'harbour', status: 'BUILDING', oneRun: true, at: 45, onePlan: true } })).ok()).toBe(true);
+    await open(page, '/p/harbour');
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');
+    await expect(thread(page).locator('.k-approval__line').last()).toContainText('Planned · 8 pages');   // replayed, not watched: folded
+    await expect(thread(page).locator('.k-steps')).toHaveCount(1);   // the build's
+    await expect(rec(page, 'patient')).toHaveAttribute('data-state', 'planned');
+    await expect(page.locator('.s-build-map .s-fm-node[data-state="built"]').first()).toBeVisible();
+    await answered(page, /\/jobs\/[^/]+\/cancel$/, () => page.getByRole('button', { name: 'Stop', exact: true }).click());
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'stopped', { timeout: 10_000 });
+    const jobs = (await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()) as { kind: string; status: string }[];
+    expect(jobs.filter((j) => j.status === 'RUNNING' || j.status === 'QUEUED')).toEqual([]);
+  });
+
+  test('a website: Approve builds it in one run too, its plan and its build on the one tree', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const errors = consoleErrors(page);
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'marrowgrain', status: 'DRAFTING', finished: true } })).ok()).toBe(true);
+    expect((await request.post(`${MOCK}/projects/marrowgrain/brief/approve`)).ok()).toBe(true);
+    const jobs = (await (await request.get(`${MOCK}/projects/marrowgrain/jobs`)).json()) as { id: string; kind: string; ref: string | null; approvedAt: string | null }[];
+    const spec = jobs.find((j) => j.kind === 'SPEC')!;
+    expect(spec.approvedAt).not.toBeNull();
+    expect(jobs.find((j) => j.kind === 'BUILD')?.ref).toBe(spec.id);
+    await open(page, '/p/marrowgrain');
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Build' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');
+    await expect(page.locator('.s-build-map .s-fm-board')).toHaveAttribute('data-layout', 'tree');
+    await expect(page.locator('.s-build-map .s-fm-node[data-state="firing"]')).toHaveCount(1, { timeout: 20_000 });
+    await expect(thread(page).locator('.k-approval[data-kind="plan"][data-state="waiting"]')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await page.goto('about:blank');
+    expect((await request.post(`${MOCK}/_scenario`, { data: { slug: 'marrowgrain', status: 'SPEC_READY' } })).ok()).toBe(true);   // as the mock seeds it
+  });
 });

@@ -29,12 +29,12 @@ const app = (page: Page) => page.frameLocator('.s-live-frame iframe');
 export const SCREENS: Screen[] = [
   { id: 'home', path: '/', loaded: (p) => p.locator('.k-plist'), thing: 'Your projects', workspace: false },
   { id: 'brief', path: '/p/harbour?view=brief', project: { slug: 'harbour', status: 'DRAFTING' }, loaded: (p) => p.locator('.s-brief-doc [data-line="roles"]'), thing: 'The brief', workspace: true },
-  { id: 'plan', path: '/p/harbour?view=plan', project: { slug: 'harbour', status: 'SPEC_READY' }, loaded: (p) => p.locator('.s-plan-map .s-fm-board'), thing: 'The plan', workspace: true },
+  { id: 'plan', path: '/p/harbour?view=plan', project: { slug: 'harbour', status: 'SPEC_READY' }, loaded: (p) => p.locator('.s-build-map .s-fm-board'), thing: 'The build', workspace: true },   // an old link to the Plan view: an old plan waiting, on Build
   { id: 'build', path: '/p/harbour?view=build', project: { slug: 'harbour', status: 'BUILDING' }, loaded: (p) => p.locator('.s-build-map .s-fm-board'), thing: 'The build', workspace: true },
   { id: 'app', path: '/p/harbour?view=app', project: { slug: 'harbour', status: 'LIVE' }, loaded: (p) => app(p).getByRole('main'), thing: 'The changes', workspace: true },
   { id: 'settings', path: '/settings', loaded: (p) => p.getByRole('switch', { name: 'Check the look after each build' }), thing: 'Settings', workspace: false },
   { id: 'site-brief', path: '/p/marrowgrain?view=brief', project: { slug: 'marrowgrain', status: 'DRAFTING' }, loaded: (p) => p.locator('.s-brief-doc [data-line]').first(), thing: 'The brief', workspace: true },
-  { id: 'site-plan', path: '/p/marrowgrain?view=plan', project: { slug: 'marrowgrain', status: 'SPEC_READY' }, loaded: (p) => p.locator('.s-plan-map .s-fm-board'), thing: 'The plan', workspace: true },
+  { id: 'site-plan', path: '/p/marrowgrain?view=plan', project: { slug: 'marrowgrain', status: 'SPEC_READY' }, loaded: (p) => p.locator('.s-build-map .s-fm-board'), thing: 'The build', workspace: true },
   { id: 'site-build', path: '/p/lumenweddings?view=build', project: { slug: 'lumenweddings', status: 'BUILDING' }, loaded: (p) => p.locator('.s-build-map .s-fm-board'), thing: 'The build', workspace: true },
   { id: 'site', path: '/p/ateliertejo?view=app', project: { slug: 'ateliertejo', status: 'LIVE' }, loaded: (p) => app(p).getByRole('main'), thing: 'The changes', workspace: true },
 ];

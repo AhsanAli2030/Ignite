@@ -3,8 +3,8 @@
 /**
  * What "Since you were here" says (spec 2026-11-17-studio-home-alive-design.md §6), worked out in the browser from the projects Home already has.
  *
- * Four kinds of line, most important first: what needs the person (a build that stopped, a plan that did not finish), what is ready for them (a plan to
- * read, a brief to approve), what finished while they were away (went live), what is under way. The first, second and last come from the status itself and
+ * Four kinds of line, most important first: what needs the person (a build that stopped, a plan that did not finish), what is ready for them (an old plan
+ * waiting to be built, a brief to approve), what finished while they were away (went live), what is under way. The first, second and last come from the status itself and
  * need nothing kept: they stay until dealt with or done. "Finished" is the one that needs memory: a project that differs from its snapshot (the status, the
  * last build, the plan, as they were when the person last opened it or used its line) and is live now has news. `updatedAt` is not used: it does not move
  * when a build or a plan finishes. At most four lines are drawn; every one is built from the project's own fields and says nothing it does not know.
@@ -82,12 +82,12 @@ function lineOf(p: Project, snap: Snap | undefined): Omit<SinceLine, 'key' | 'p'
       return { kind: 'needs', act: 'Open the build', glyph: { icon: 'warning-octagon', tone: 'danger' },
         text: b ? `Build ${b.number} ${verb}${st?.page ? ` at ${st.page}` : ''}.${st?.total ? ` ${st.ready} of ${st.total} pages made.` : ''}` : 'It needs a fix.' };
     }
-    case 'SPEC_FAILED': return { kind: 'needs', act: 'Open the plan', glyph: { icon: 'warning', tone: 'danger' }, text: 'The plan didn’t finish.' };
-    case 'SPEC_READY': return { kind: 'ready', act: 'Read the plan', glyph: { icon: 'list-checks', tone: 'muted' }, text: 'The plan is ready to read.' };
+    case 'SPEC_FAILED': return { kind: 'needs', act: 'Open the build', glyph: { icon: 'warning', tone: 'danger' }, text: 'The plan didn’t finish.' };
+    case 'SPEC_READY': return { kind: 'ready', act: 'Open the build', glyph: { icon: 'list-checks', tone: 'muted' }, text: 'The plan is ready to build.' };
     case 'DRAFTING': return p.briefReady ? { kind: 'ready', act: 'Read the brief', glyph: { icon: 'note-pencil', tone: 'muted' }, text: 'The brief is ready to approve.' } : null;
     case 'BUILDING': return { kind: 'busy', act: 'Watch the build', glyph: { icon: 'live', tone: 'heat' }, text: b ? `Build ${b.number} is under way.` : 'It is being built.' };
-    case 'SPECCING': return { kind: 'busy', act: 'Watch the plan', glyph: { icon: 'ring', tone: 'heat' }, text: 'The plan is being written.' };
-    case 'READY': return { kind: 'busy', act: 'Open the plan', glyph: { icon: 'circle-half', tone: 'muted' }, text: 'The brief is approved. The plan is next.' };
+    // the plan is the build's first part: it is watched where the build is
+    case 'SPECCING': case 'READY': return { kind: 'busy', act: 'Watch the build', glyph: { icon: 'live', tone: 'heat' }, text: 'It is being built.' };
     case 'LIVE': case 'STOPPED':
       if (snap && differs(snap, snapOf(p))) return { kind: 'done', act: `Open the ${viewLabel(p, 'app').toLowerCase()}`, glyph: { icon: 'check-circle', tone: 'success' }, text: b ? `It is live. Build ${b.number} passed.` : 'It is live.' };
       return p.changing ? { kind: 'busy', act: 'Watch the change', glyph: { icon: 'live', tone: 'heat' }, text: 'A change is being made.' } : null;

@@ -23,10 +23,15 @@ test.describe('workspace frame', () => {
 
     await page.goto('/p/harbour?view=build');   // locked while drafting: the default view instead
     await expect(viewBtn(page, 'Brief')).toHaveAttribute('aria-pressed', 'true');
+    await page.goto('/p/harbour?view=plan');   // an old link to the Plan view: Build, which is locked while drafting, so the Brief
+    await expect(viewBtn(page, 'Brief')).toHaveAttribute('aria-pressed', 'true');
+    // three views: there is no Plan view (the plan is made in the build)
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button')).toHaveText(['Brief', 'Build', 'App']);
 
     await scenario(request, 'LIVE');
-    await page.goto('/p/harbour?view=plan');
-    await expect(viewBtn(page, 'Plan')).toHaveAttribute('aria-pressed', 'true');
+    await page.goto('/p/harbour?view=plan');   // approved: the old link opens Build
+    await expect(viewBtn(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
+    await viewBtn(page, 'App').click();
     await viewBtn(page, 'Build').click();
     await expect(page).toHaveURL(/\/p\/harbour\?view=build$/);
     await expect(viewBtn(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
@@ -50,21 +55,21 @@ test.describe('workspace frame', () => {
     await scenario(request, 'DRAFTING');
     await page.goto('/p/harbour');
     await expect(viewBtn(page, 'Brief')).not.toHaveAttribute('aria-disabled', 'true');
-    for (const [name, why] of [['Plan', 'Approve the brief first'], ['Build', 'Approve the plan first'], ['App', 'Nothing built yet']]) {
+    for (const [name, why] of [['Build', 'Approve the brief first'], ['App', 'Nothing built yet']]) {
       await expect(viewBtn(page, name)).toHaveAttribute('aria-disabled', 'true');
       await expect(viewBtn(page, name)).toHaveAttribute('data-tip', why);
     }
-    await viewBtn(page, 'Plan').click({ force: true });   // force: Playwright will not click what is aria-disabled; a person can
+    await viewBtn(page, 'Build').click({ force: true });   // force: Playwright will not click what is aria-disabled; a person can
     await expect(viewBtn(page, 'Brief')).toHaveAttribute('aria-pressed', 'true');
     expect(params(page).view).toBeUndefined();
     await viewBtn(page, 'Build').hover();
-    await expect(page.locator('#k-tip')).toHaveText('Approve the plan first');
+    await expect(page.locator('#k-tip')).toHaveText('Approve the brief first');
   });
 
   test('old addresses redirect to the view, keeping job and ask', async ({ page, request }) => {
     for (const [from, to] of [
       ['/p/harbour/brief', '/p/harbour?view=brief'],
-      ['/p/harbour/spec', '/p/harbour?view=plan'],
+      ['/p/harbour/spec', '/p/harbour?view=build'],   // the Plan view's page: the plan is on Build
       ['/p/harbour/build', '/p/harbour?view=build'],
       ['/p/harbour/build/job_harbour_2', '/p/harbour?view=build&job=job_harbour_2'],
       ['/p/harbour/preview', '/p/harbour?view=app'],
@@ -78,8 +83,8 @@ test.describe('workspace frame', () => {
     await page.goto('/p/harbour/spec?ask=x');
     await expect(page).toHaveURL(/\/p\/harbour\?/);
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('x');   // the sentence came with the redirect, and is used once: it is out of the URL
-    await expect.poll(() => params(page)).toEqual({ view: 'plan' });
-    await expect(viewBtn(page, 'Plan')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => params(page)).toEqual({ view: 'build' });
+    await expect(viewBtn(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('⇧⌘T flips Simple and Technical, and the choice survives a reload', async ({ page, request }) => {
@@ -168,11 +173,12 @@ test.describe('workspace frame', () => {
     await page.keyboard.press('ControlOrMeta+K');
     const cmdk = page.getByRole('dialog', { name: 'Command menu' });
     await expect(cmdk).toBeVisible();
-    await expect(cmdk.getByRole('option', { name: 'Open the plan' })).toBeVisible();
-    await page.keyboard.type('open the plan');
+    await expect(cmdk.getByRole('option', { name: 'Open the build' })).toBeVisible();
+    await expect(cmdk.getByRole('option', { name: 'Open the plan' })).toHaveCount(0);
+    await page.keyboard.type('open the build');
     await page.keyboard.press('Enter');
     await expect(cmdk).toBeHidden();
-    await expect(viewBtn(page, 'Plan')).toHaveAttribute('aria-pressed', 'true');
+    await expect(viewBtn(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
 
     await page.getByRole('button', { name: 'Search', exact: true }).click();   // the plan's pages have Search sections too
     await expect(cmdk).toBeVisible();
@@ -211,7 +217,7 @@ test.describe('workspace frame', () => {
     await expect(cmdk.getByRole('option', { name: /^Approve/ })).toHaveCount(0);
   });
 
-  test('⌘K: Approve the brief opens the plan, and Approve the plan and build opens the build (the menu is gone by the time Studio answers)', async ({ page, request }) => {
+  test('⌘K: Approve the brief opens the build, and an old plan’s Approve the plan and build starts it (the menu is gone by the time Studio answers)', async ({ page, request }) => {
     const cmdk = page.getByRole('dialog', { name: 'Command menu' });
     await scenario(request, 'DRAFTING');
     await page.goto('/p/harbour');
@@ -219,14 +225,16 @@ test.describe('workspace frame', () => {
     await page.keyboard.press('ControlOrMeta+K');
     await cmdk.getByRole('option', { name: /^Approve the brief/ }).click();
     await expect(cmdk).toBeHidden();
-    await expect(viewBtn(page, 'Plan')).toHaveAttribute('aria-pressed', 'true');
+    await expect(viewBtn(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');   // the plan and its build, from Approve
     await scenario(request, 'SPEC_READY');
-    await page.goto('/p/harbour?view=plan');
-    await expect(viewBtn(page, 'Plan')).toHaveAttribute('aria-pressed', 'true');
+    await page.goto('/p/harbour?view=build');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'ready');
     await page.keyboard.press('ControlOrMeta+K');
     await cmdk.getByRole('option', { name: /^Approve the plan and build/ }).click();
     await expect(cmdk).toBeHidden();
     await expect(viewBtn(page, 'Build')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running', { timeout: 10_000 });
   });
 
   test('the account menu changes the theme and signs out', async ({ page, request }) => {

@@ -495,17 +495,22 @@ test.describe('the App view', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a change that needs new data: the card hands the ask to the Plan', async ({ page, request }) => {
-    test.setTimeout(30_000);
+  test('a change that needs new data goes to the plan at once: Build shows it being made, and the thread says so in one line', async ({ page, request }) => {
+    test.setTimeout(45_000);
     await scenario(request, 'LIVE');
     await open(page);
     await ask(page, 'Show a patient’s emergency contact');
     const card = cards(page).last();
     await expect(card).toHaveAttribute('data-state', 'data', { timeout: 15_000 });
-    await card.getByRole('button', { name: 'Open the plan' }).click();
-    await expect.poll(() => params(page).view).toBe('plan');
-    await expect(input(page)).toHaveValue('Keep each patient’s emergency contact');
-    await expect(input(page)).toHaveAttribute('placeholder', 'Ask for a change to the plan');   // sent from here, it changes the plan
+    const edit = page.waitForRequest((r) => r.method() === 'POST' && /\/projects\/harbour\/spec\/edit$/.test(r.url()));
+    await card.getByRole('button', { name: 'Change the plan' }).click();
+    expect((await edit).postDataJSON()).toEqual({ prompt: 'Keep each patient’s emergency contact' });   // the ask itself: nothing to say again
+    await expect.poll(() => params(page).view).toBe('build');
+    await expect(thread(page).locator('.k-msg__text', { hasText: 'I’m changing the plan for that. You can watch it on Build.' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Change the plan' })).toHaveCount(0);   // sent once
+    await expect(input(page)).toHaveValue('');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running', { timeout: 10_000 });
+    await expect(page.locator('.s-fm [data-rec="patient"]')).toHaveAttribute('data-state', 'firing', { timeout: 20_000 });   // the plan's change, on the map
   });
 
   test('(Review Focus 2) a live app with no changes yet: just the app, and the thread’s one line', async ({ page, request }) => {

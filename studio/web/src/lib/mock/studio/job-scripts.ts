@@ -70,6 +70,8 @@ export function failingRun(app: string): Scripted[] {
 export const DOCS = ['README.md', 'SPEC.md', 'modules/01-front-desk.md', 'modules/02-diary.md', 'modules/03-billing.md', 'data-model.md', 'access.md', 'flows.md', 'design.md', 'elements.md'];
 
 export const scriptLength = (s: Scripted[]) => s[s.length - 1][0];
+/** When a plan's site map lands (its `spec.screens`), in seconds from its start: what the build of a one run waits for. */
+export const screensAt = (s: Scripted[]) => s.find(([, e]) => e.type === 'spec.screens')?.[0] ?? 0;
 
 
 /** In time order, so a replayed event's number never changes as later ones become due (stable for equal times). */
@@ -169,13 +171,14 @@ const LIMIT = {
  * begins with is told first (`build.lead`: the plan's, from `buildLead`), unless that page is already made. `ready`: the
  * pages a stopped build had already made (by id), kept as they are. `fail`: the id of a page the fixer cannot mend; the other
  * pages are still written, then the build stops before the checks, resumable. `limit`: the same, but a limit stops the build
- * on that page (nothing failed: it was being written).
+ * on that page (nothing failed: it was being written). `after`: the build follows its plan in one run (it starts with it, and
+ * hears nothing until the plan's site map has its pages): every event comes that many seconds later.
  */
-export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?: string[]; fail?: string; fix?: string; limit?: { page: string; kind: 'cost' | 'time' } } = {}): Scripted[] {
+export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?: string[]; fail?: string; fix?: string; limit?: { page: string; kind: 'cost' | 'time' }; after?: number } = {}): Scripted[] {
   const pages = plan.screens.pages;
   const kept = new Set(opts.ready ?? []);
   const out: Scripted[] = [];
-  const at = (o: number, e: JobEvent) => out.push([o, e]);
+  const at = (o: number, e: JobEvent) => out.push([o + (opts.after ?? 0), e]);
   const sketchOf = (id: string) => plan.sketches[id] ?? [{ k: 'nav' as const }, { k: 'list' as const, n: 4 }];
   const meta = (p: (typeof pages)[number]) => ({ id: p.id, title: p.title, path: p.path, surface: p.surface, roles: p.roles, kind: 'view' as const });
   const fix = opts.fix ?? (pages.some((p) => p.id === 'patients') ? 'patients' : undefined);

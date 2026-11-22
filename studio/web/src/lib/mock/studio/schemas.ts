@@ -44,8 +44,8 @@ export const projectSchema = z.object({
   costUsd: z.number().optional(),
   /** A change from the Preview is being applied. */
   changing: z.boolean().optional(),
-  /** The latest Spec job. */
-  spec: z.object({ jobId: z.string(), number: z.number(), status: jobStatus, approvedAt: z.string().nullable(), editing: z.boolean() }).nullable().optional(),
+  /** The newest plan job; `endedAt` (when the API says it) tells a plan that waits from one whose build is about to start (views.ts `shown`). */
+  spec: z.object({ jobId: z.string(), number: z.number(), status: jobStatus, approvedAt: z.string().nullable(), editing: z.boolean(), endedAt: z.string().nullable().optional() }).nullable().optional(),
   /** A website started from a URL: the address it came from. Null for one started with the interview. */
   source: z.object({ url: z.string() }).nullable().optional(),
   /** The latest Explore job of a website started from a URL. */

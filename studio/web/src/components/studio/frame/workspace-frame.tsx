@@ -23,11 +23,11 @@ import { useCinder, type CinderApi } from '@/hooks/use-cinder';
 import { useKeptWords } from '@/lib/use-kept-words';
 import { minInside } from '@/hooks/use-split';
 import type { Project, ProjectStatus } from '@/lib/mock/studio/schemas';
-import { isWorking, useProject } from '@/lib/studio/api';
+import { isWorking, useJobs, useProject } from '@/lib/studio/api';
 import { useDetail, useDetailShortcut, type Detail } from '@/lib/studio/detail';
 import { loadFailed, staleFailed, whyFailed } from '@/lib/studio/failure';
 import { NO_READ } from '@/lib/studio/reads';
-import { composerMode, defaultView, viewLabel, viewLocks, VIEWS, type ComposerMode, type View } from '@/lib/studio/views';
+import { askedView, composerMode, defaultView, PLAN_GAP, shown, viewLabel, viewLocks, type ComposerMode, type View } from '@/lib/studio/views';
 import { CommandMenu } from './command-menu';
 import { PhoneTabs, type Tab } from './phone-tabs';
 import { NotePopover } from '../workspace/note-popover';
@@ -40,7 +40,7 @@ import { UsageSheet } from './usage-sheet';
 import { RestoreDialog } from './versions';
 import './frame.css';
 
-/** The page of the plan that is zoomed into (views/plan-page-zoom.tsx; `id`: its node), and the part or step of it that was pressed. */
+/** The page of the plan that is zoomed into on the Build view (views/plan-page-zoom.tsx; `id`: its node), and the part or step of it that was pressed. */
 type About = { id: string; title: string; sec?: string; part?: string };
 /** The page or part the words are about, as the piece it is on the map: what is sent when nothing else was pointed at. */
 const aboutTarget = (a: About): Target => ({
@@ -86,7 +86,6 @@ export function useWorkspace(): Workspace {
 /** Each view's panel, loaded the first time it is shown. */
 const PANELS: Record<View, ComponentType<{ slug: string; view: View }>> = {
   brief: dynamic(() => import('../views/brief-view')),
-  plan: dynamic(() => import('../views/plan-view')),
   build: dynamic(() => import('../views/build-view')),
   app: dynamic(() => import('../views/app-view')),
 };
@@ -124,9 +123,23 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const qc = useQueryClient();
   const online = useOnline();
   const projectRead = useProject(slug);
-  const { data: p, error } = projectRead;
+  const { data: read, error } = projectRead;
+  // a plan that has just passed reads as being built until its gap is over (views.ts `shown`): its end is the project's to say, else the jobs'
+  // (a job the list still has running is the gap itself), and the screen is drawn again when the gap ends
+  const { data: jobsNow } = useJobs(slug, read?.status === 'SPEC_READY');
+  const lastPlan = jobsNow?.filter((j) => j.kind === 'SPEC').sort((a, b) => b.number - a.number)[0];
+  const ended = read?.spec?.endedAt ?? (lastPlan && (lastPlan.endedAt ?? (lastPlan.status === 'RUNNING' ? new Date(projectRead.dataUpdatedAt).toISOString() : undefined)));
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (read?.status !== 'SPEC_READY' || !ended) return;
+    const left = PLAN_GAP - (Date.now() - Date.parse(ended));
+    if (left <= 0) { setNow(Date.now()); return; }
+    const t = window.setTimeout(() => setNow(Date.now()), left + 50);
+    return () => clearTimeout(t);
+  }, [read?.status, ended]);
+  const p = useMemo(() => read && shown(read, now, ended), [read, now, ended]);
   const why = error ? whyFailed(error) : null;
-  useEffect(() => { if (p) seen(p); }, [p]);   // Home's "Since you were here" compares each project with how it was when it was last open: this is the one place that says so
+  useEffect(() => { if (read) seen(read); }, [read]);   // Home's "Since you were here" compares each project with how it was when it was last open: this is the one place that says so
   // no such project (it was never here, or it was deleted while it was open), or a project that has since been closed to the person: a project that was open is no longer one
   const lost = why === 'gone' || (!!p && why === 'forbidden');
   const blocked = (!p && !!error) || lost;   // no project to work on: the frame says so in place of its panes
@@ -171,8 +184,11 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   useEffect(() => { if (asked0.current) { asked0.current = false; replace({ ask: null }); } }, [replace]);
   const setView = useCallback((v: View) => replace({ view: v, job: null }), [replace]);   // a build pinned by `?job=` is for the view it was opened on: another view starts clean
   const setSheet = useCallback((s: string | null) => replace({ sheet: s }), [replace]);
-  const plan = usePlanHost(slug, p, giveBack);
+  const toBuild = useRef<(text: string, target?: Target) => void>(() => {});   // words that waited for a plan that went on to build by itself wait for the app instead
+  const onward = useCallback((text: string, target?: Target) => toBuild.current(text, target), []);
+  const plan = usePlanHost(slug, p, giveBack, onward);
   const build = useBuildHost(slug, p, giveBack, plan.map);
+  useLayoutEffect(() => { toBuild.current = build.queue; });
   const site = p?.kind === 'SITE';
   const attach = useAttachments(slug, p?.kind);   // the images ride with the next message: a website's, and an app's change
   const [held, setHeld] = useState<{ key: number; text: string }[]>([]);   // words waiting for an image that is being added
@@ -183,16 +199,19 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
   }, [held.length]);
-  const change = useChangeHost(slug, p, giveBack, attach.adopt, setView, cinder);
+  const planEdit = useRef(plan.edit);
+  useLayoutEffect(() => { planEdit.current = plan.edit; });
+  const editPlan = useCallback((text: string) => planEdit.current(text), []);
+  const change = useChangeHost(slug, p, giveBack, attach.adopt, setView, cinder, editPlan);
   useDetailShortcut();
 
-  const asked = VIEWS.find((v) => v === search.get('view')) ?? null;
+  const asked = askedView(search.get('view'));
   // the first build ends on Build (the pages light, Open the app): a build that turns live while you watch it keeps its view
   const [kept, setKept] = useState<{ status?: ProjectStatus; build: boolean }>({ status: p?.status, build: false });
   if (p?.status !== kept.status) setKept({ status: p?.status, build: kept.build || (kept.status === 'BUILDING' && p?.status === 'LIVE' && !asked) });
   const view: View = !p ? asked ?? 'brief' : asked && !viewLocks(p)[asked] ? asked : kept.build && p.status === 'LIVE' ? 'build' : defaultView(p);
-  // a live app's Plan view changes the plan: a change that needs new data is made there (spec §5.3, the card's Open the plan)
-  const mode: ComposerMode = !p ? 'none' : view === 'plan' && composerMode(p) === 'change' ? 'edit-plan' : composerMode(p);
+  // a page of the plan zoomed into on Build is what the words change: a live app's plan, about that page (a change to the running app is asked anywhere else)
+  const mode: ComposerMode = !p ? 'none' : view === 'build' && about && composerMode(p) === 'change' ? 'edit-plan' : composerMode(p);
   // the images attached go with a message sent in these modes (a website's with any message; an app's only with a change), wherever it is sent from
   const asking = mode === 'change' || mode === 'wake';
   const takes = asking || (site && mode === 'answer');   // chips are taken only where a message can carry them: they are not drained by words that are queued or sent to the plan
@@ -268,7 +287,8 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const buildThread = useMemo(() => <BuildThread project={p} setView={setView} />, [p, setView]);
   const changeThread = useMemo(() => <ChangeThread project={p} />, [p]);
 
-  // drafting, words go to the interview; with a plan, they change it (while Studio plans, once it is done); while it builds,
+  // drafting, words go to the interview; with a plan, they change it (while Studio plans, once it is done, or, when it goes on to build
+  // by itself, they wait for the app as the build's words do); while it builds,
   // they wait to change the running app (a build that needs help is fixed first); a live app is changed (a sleeping one wakes
   // first); while a change is made, they stay in the composer for the next one. They come back if Studio couldn't take them
   const planning = p?.status === 'SPECCING' || p?.status === 'READY';
@@ -286,7 +306,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
       if (target) { ran = interview.edit(text, target); void ran.then((out) => { if (out === 'unsent') giveBack(text, target); else words.finish(text); }); }   // `failed` and `unsaved` give them back inside the edit   // a change to the piece, never the answer to the question
       else void interview.ask(text).then(back);
     }
-    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(text); void plan.edit(text, target ?? (view === 'plan' && about ? aboutTarget(about) : undefined)).then(back); }
+    else if (mode === 'edit-plan' || (mode === 'fix' && p?.status === 'SPEC_FAILED')) { words.begin(text); void plan.edit(text, target ?? (view === 'build' && about ? aboutTarget(about) : undefined)).then(back); }
     else if (mode === 'fix' && p?.status === 'FAILED') { words.begin(text); build.queue(text, target); words.finish(text); build.fix(); }   // the change waits for the app (kept as queued words); the fix goes now
     else if (mode === 'stop' && planning) { words.begin(text); plan.queue(text, target); words.finish(text); }
     else if (mode === 'stop' && building) { words.begin(text); build.queue(text, target); words.finish(text); }
@@ -312,18 +332,24 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
     });
   };
   useLayoutEffect(() => { sending.current = send; });
-  const stop = () => { if (planning) plan.stop(); else if (building) build.stop(); else if (p?.changing) change.stop(); };
+  // Stop ends the whole turn: the plan and the build that follows it run side by side
+  const stop = () => {
+    const planLive = !!plan.newest?.run.live;
+    if (planLive) plan.stop();
+    if (building) build.stop();
+    else if (!planLive && p?.changing) change.stop();
+  };
   // in the App view the page on screen goes with what is said, as a chip that can be removed
   const here = view === 'app' && (mode === 'change' || mode === 'wake') && change.chip ? change.here : null;
   const pointed = mode !== 'none' ? pointing.target : null;   // what they pointed at takes the place of the page's chip
   const chip = pointed ? { text: pointing.gone ? `${pointed.label} (gone)` : pointed.label, icon: 'cursor-click', tip: 'What you say next is about this', removeLabel: 'Remove the target', wide: true, onRemove: pointing.clear, state: pointing.gone ? 'gone' as const : undefined }
     : here ? { text: here.title, tech: here.path, tip: 'The page you’re on', removeLabel: 'Remove the page', onRemove: () => change.setChip(false) }
-    : view === 'plan' && about && mode !== 'none' ? { text: `About ${about.title}${about.part ? ` › ${about.part}` : ''}`, tip: 'What you say next is about this page', removeLabel: 'Remove the page', onRemove: () => setAbout(null) } : undefined;
-  // an approval waits in the thread: the brief when it is ready (interview-brief.js), the plan when it has passed
+    : view === 'build' && about && mode !== 'none' ? { text: `About ${about.title}${about.part ? ` › ${about.part}` : ''}`, tip: 'What you say next is about this page', removeLabel: 'Remove the page', onRemove: () => setAbout(null) } : undefined;
+  // an approval waits in the thread: the brief when it is ready (interview-brief.js), and an old plan that waits to be built (views.ts `shown`)
   const approving = (p?.status === 'SPEC_READY' && !!plan.newest?.run.outcome?.ok && !plan.newest.job.approvedAt) || (p?.status === 'DRAFTING' && p.briefReady);
   // a website's images are added where the person talks about the site: the Brief's interview, and the Site's changes (live.html,
   // asleep.html); an app's only where they ask for a change to the running app (the App view: live.html, asleep.html); never while Studio
-  // plans or builds, and not on the Plan's changes
+  // plans or builds, and not on the plan's changes
   const offersImages = site ? asking || mode === 'answer' : asking && view === 'app';
   const shownTab: Tab = tab ?? (mode === 'answer' || mode === 'fix' ? 'chat' : 'panel');
   useFollowWork(shownTab, setTab);   // the view follows the work: its status region, and a phone's other tab opened by its line

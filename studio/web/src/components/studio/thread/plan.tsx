@@ -1,13 +1,14 @@
 'use client';
 
 /**
- * The plan in the conversation (planning.html, plan-ready.html, technical-plan.html): after the interview's fold, each Plan
- * (SPEC) job's steps, Stop's note with "Carry on", what a change in words asked for and what Studio did, and "Approve the
- * plan and build" when the newest plan has passed; an ErrorCard when it failed.
+ * The plan in the conversation (planning.html, technical-plan.html): after the interview's fold, each Plan (SPEC) job's steps,
+ * Stop's note with "Carry on", what a change in words asked for and what Studio did, then the plan's one line ("Planned · 8
+ * pages"), which the build's steps follow as one turn of work; an ErrorCard when it failed. "Approve the plan and build" waits
+ * only for a plan that is truly waiting (an old project, or a build the API would not start: views.ts `shown`).
  *
  * `usePlanHost` (the frame, once) follows every Plan job of the project: one subscription each, told by a PlanRun
- * (plan-run.ts). So the run goes on, and stays in the thread, whatever view the panel shows; the Plan view draws the newest
- * run's map and attaches it to that run.
+ * (plan-run.ts). So the run goes on, and stays in the thread, whatever view the panel shows; the Build view draws the newest
+ * run's map and attaches it to that run, beside the build's.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -48,8 +49,11 @@ function planMap(b: Brief, s: SpecState, sample?: Record<string, Record<string, 
   return withOpenQuestions(withDetails(d), b, false);   // what the interview left undecided stays on the map (spec §11.1: the same map, from the Brief on)
 }
 
-/** `giveBack`: words Studio couldn't take go back to the composer, with what they pointed at. */
-export function usePlanHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void) {
+/**
+ * `giveBack`: words Studio couldn't take go back to the composer, with what they pointed at. `onward`: words that waited for a plan
+ * that went on to build by itself (no plan gate) wait for the app instead (the build's queue).
+ */
+export function usePlanHost(slug: string, p: Project | undefined, giveBack: (text: string, target?: Target) => void, onward: (text: string, target?: Target) => void) {
   const qc = useQueryClient();
   const site = p?.kind === 'SITE';
   const planned = !!p && p.briefApproved;   // an app's and a website's plan are the same stage
@@ -133,8 +137,15 @@ export function usePlanHost(slug: string, p: Project | undefined, giveBack: (tex
   }, [ids, ready, slug, qc, store, returnQueued, site]);
   useEffect(() => () => store.close(), [store]);
 
-  // words sent while it planned: shown until their job is in the thread, sent (together) once the plan is ready
+  // words sent while it planned: shown until their job is in the thread, sent (together) once the plan is ready; a plan that is built by
+  // itself hands them to the build, which makes them a change once the app runs
   const sending = useRef(false);
+  const goneOn = !!p && BUILT.has(p.status) && !!newest?.run.outcome?.ok;
+  useEffect(() => {
+    if (!pending || pending.sent || !goneOn) return;
+    setPending(null);
+    onward(pending.texts.join('\n'), pending.target);
+  }, [pending, goneOn, setPending, onward]);
   useEffect(() => {
     if (!pending || pending.sent || p?.status !== 'SPEC_READY' || sending.current) return;
     sending.current = true;
@@ -217,7 +228,8 @@ const countOf = (n: number, one: string, many: string) => <><span className="k-n
 export function PlanThread({ project: p, setView }: { project: Project | undefined; setView: (v: View) => void }) {
   const plan = usePlan();
   if (!p) return null;
-  // once the build has started, the plan is its one line: "Plan approved · 8 pages" (building.html, first-build.html)
+  // once the build has its plan, the plans before the newest are put away, and the newest is its one line, "Planned · 8 pages"
+  // (building.html, first-build.html), unless it is being made, or was made while you watched: then its steps and the build's are one turn
   const folded = p.specApproved && BUILT.has(p.status);
   return (
     <>
@@ -257,11 +269,11 @@ function Turn({ job, run, index, next, newest, folded, project: p, setView }: { 
   const card = (() => {
     if (!ok || said === 'wait') return null;
     if (next) {
-      return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ text: next.kind === 'look' ? 'Asked for another look' : 'Asked for a change', rest: version === undefined ? undefined : <>version <span className="k-num">{version}</span></> }} onApprove={() => {}} onOpen={() => setView('plan')} />;
+      return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ text: next.kind === 'look' ? 'Asked for another look' : 'Asked for a change', rest: version === undefined ? undefined : <>version <span className="k-num">{version}</span></> }} onApprove={() => {}} onOpen={() => setView('build')} />;
     }
     if (!newest) return null;
     if (job.approvedAt || p.specApproved && p.status !== 'SPEC_READY') {
-      return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ rest: detail === 'technical' ? (site ? <>plan v<span className="k-num">{version}</span></> : specTag) : countOf(site ? pieces.pages : size.pages, 'page', 'pages') }} onApprove={() => {}} onOpen={() => setView('build')} />;
+      return <ApprovalCard kind="plan" state="done" title="The plan is ready" facts={null} done={{ text: 'Planned', rest: detail === 'technical' ? (site ? <>plan v<span className="k-num">{version}</span></> : specTag) : countOf(site ? pieces.pages : size.pages, 'page', 'pages') }} onApprove={() => {}} onOpen={() => setView('build')} />;
     }
     if (p.status !== 'SPEC_READY') return null;
     return (
@@ -277,7 +289,7 @@ function Turn({ job, run, index, next, newest, folded, project: p, setView }: { 
     );
   })();
 
-  if (folded) return card;
+  if (folded && !run.live && !run.watched) return card;
   return (
     <>
       {run.kind === 'edit' && job.prompt && <YouMsg text={job.prompt} target={job.target ?? undefined} />}

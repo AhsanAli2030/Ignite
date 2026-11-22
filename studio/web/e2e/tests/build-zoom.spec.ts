@@ -2,9 +2,10 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect, consoleErrors } from '../fixtures';
 
 /**
- * A page of the plan, zoomed into (src/components/studio/views/plan-page-zoom.tsx; docs/superpowers/specs/2026-11-13-plan-page-zoom-design.md):
- * in Simple a press on a page's piece moves the camera into it, and what is there is the page's diagram. Each test puts a project at
- * "plan ready" with `_scenario` first. The closer look is the mock's (a fixture behind a wait): a test that reads it waits for it.
+ * A page of the plan, zoomed into on the Build view (src/components/studio/views/plan-page-zoom.tsx, build-view.tsx;
+ * docs/superpowers/specs/2026-11-13-plan-page-zoom-design.md): in Simple a press on a page's piece moves the camera into it, and what is
+ * there is the page's diagram. Each test puts a project at "Ready to build" (an old plan that waits) with `_scenario` first, which opens
+ * on Build. The closer look is the mock's (a fixture behind a wait): a test that reads it waits for it.
  */
 const MOCK = '/api/mock/studio';
 const scenario = async (request: APIRequestContext, slug = 'harbour') =>
@@ -20,7 +21,7 @@ const composer = (page: Page) => page.locator('.k-composer__input');
 
 async function open(page: Page, slug = 'harbour') {
   await page.goto(`/p/${slug}`);
-  await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+  await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
 /** Zooms into a page with the pointer and waits until it is drawn, its closer look read (the mock's wait). */
@@ -137,7 +138,7 @@ test.describe('a page of the plan, zoomed into', () => {
     await marks(page).first().click();
     await page.getByRole('button', { name: 'Add “Book again”' }).click();
     await page.locator('.s-pg__stub').last().focus();
-    expect(await page.evaluate(() => { const p = document.querySelector('.s-plan-map')!, z = document.querySelector('.s-pm')!.getBoundingClientRect(), q = p.getBoundingClientRect(); return { scroll: [p.scrollLeft, p.scrollTop], dx: Math.round(z.x - q.x), dy: Math.round(z.y - q.y) }; })).toEqual({ scroll: [0, 0], dx: 0, dy: 0 });
+    expect(await page.evaluate(() => { const p = document.querySelector('.s-build-map')!, z = document.querySelector('.s-pm')!.getBoundingClientRect(), q = p.getBoundingClientRect(); return { scroll: [p.scrollLeft, p.scrollTop], dx: Math.round(z.x - q.x), dy: Math.round(z.y - q.y) }; })).toEqual({ scroll: [0, 0], dx: 0, dy: 0 });
   });
 
   test('Today is drawn as the plan has it: its parts as ghosts, the steps out of its list in columns, its records joined to it, the pages beside it', async ({ page, request }) => {
@@ -257,17 +258,17 @@ test.describe('a page of the plan, zoomed into', () => {
     expect(new Set(frames.map((f) => f.piece.join())).size, 'and the map is never moved').toBe(1);
   });
 
-  test('Technical is as it was: a page opens its module beside the map, and nothing is zoomed into; turning to Technical while zoomed gives the map back', async ({ page, request }) => {
+  test('Technical is as it was: a page opens its module in the spec beside the map, and nothing is zoomed into; turning to Technical while zoomed gives the map back', async ({ page, request }) => {
     await scenario(request);
     await open(page);
     await zoom(page, 'today');
     await page.keyboard.press('ControlOrMeta+Shift+T');
     await expect(zoomed(page)).toHaveCount(0);
-    await expect(page.locator('.s-plan-spec')).toBeVisible();
+    await expect(page.locator('.s-build-side')).toBeVisible();
     await expect(page.locator('.s-fm')).toHaveJSProperty('inert', false);
     expect(await page.evaluate(() => getComputedStyle(document.querySelector('.s-fm')!).opacity)).toBe('1');
     await node(page, 'patients').click();
-    await expect(page.locator('.s-plan-spec .k-specdoc__path')).toHaveAttribute('data-full', /modules\/\d+-patients\.md$/);
+    await expect(page.locator('.s-build-side .s-plan-doc .k-specdoc__path')).toHaveAttribute('data-full', /modules\/\d+-patients\.md$/);
     await expect(zoomed(page)).toHaveCount(0);
     await expect(chip(page)).toHaveCount(0);
   });

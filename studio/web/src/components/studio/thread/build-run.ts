@@ -11,7 +11,8 @@
  * a seq seen before is dropped. The pieces' states live here, not in the map, so a map drawn later shows the run as it stands:
  * `attach()` it, with the function that draws a page (the Build view's, so react-dom/server stays in its chunk). A build that
  * continues another (`base`: that build's run) starts from that run's pages as they stand, and follows them while they replay.
- * No React here: the host (build.tsx) re-renders on `subscribe`.
+ * A build made in one run with its plan shares the map with the plan's run (`attach(…, withPlan)`): `buildHas` says which of the
+ * two draws each piece. No React here: the host (build.tsx) re-renders on `subscribe`.
  */
 import { cleanLead, cleanReason, type DesignTokens, type MapData, type MapNode, type PageState, type PieceState, type Sketch, type StopInfo, type StoredJobEvent } from 'studio-shared';
 import { foldBuild } from '@/components/studio/build/build-state';
@@ -122,6 +123,12 @@ export const GATE_WORDS: Record<'check' | 'seed' | 'run', string> = { check: 'Co
 
 const CHECK: BuildStep['words'] = ['Check that every page works', 'Checking that every page works', 'Checked that every page works'];
 
+/**
+ * Who draws a piece when a plan's run and its build's share one map (the Build view, one run): the build, once its page shows
+ * anything (built beats planned beats raw); the plan before that, and always for what the app keeps. The one rule both runs read.
+ */
+export const buildHas = (run: BuildRun | null | undefined, id: string) => (run?.pages.find((p) => p.id === id)?.show ?? 'raw') !== 'raw';
+
 /** The pages in the order the app comes alive: from Sign in and where each journey starts, along its edges. */
 export function journey(d: MapData): string[] {
   const order: string[] = [], into = new Set(d.edges.map((e) => e.b));
@@ -183,6 +190,8 @@ export class BuildRun {
   private gen = 0;
   private broke = false;
   protected map: FlowMapEngine | null = null;
+  /** Its plan's run is on the same map: what the build has not begun is the plan's to draw (`buildHas`). */
+  protected withPlan = false;
   private cinder: CinderApi | null = null;
   private draw: DrawPage | null = null;
   private offBase: (() => void) | undefined;
@@ -259,18 +268,24 @@ export class BuildRun {
     this.update(true);
   }
 
-  /** The map (and the page's Cinder) mirror the run from now on, each page drawn by `draw` (null: it went away). Everything is applied at once. */
-  attach(map: FlowMapEngine | null, cinder: CinderApi | null, draw: DrawPage | null = null) {
+  /**
+   * The map (and the page's Cinder) mirror the run from now on, each page drawn by `draw` (null: it went away). Everything is applied at once.
+   * `withPlan`: the plan's run draws on the same map (one run), and keeps what the build has not begun.
+   */
+  attach(map: FlowMapEngine | null, cinder: CinderApi | null, draw: DrawPage | null = null, withPlan = false) {
     this.map = map;
     this.cinder = cinder;
     this.draw = draw;
+    this.withPlan = withPlan;
     this.gen++;
     this.html = {};
     if (!map) return;
     const ids = new Set(map.ids());
     map.dress(() => {   // a map made just now was built in Kiln's neutrals: the pages are drawn on it as they stand, not eased to (one a run has drawn on keeps its transitions)
-      for (const r of map.data.records) map.state('rec:' + r.id, 'planned');   // what the app keeps was made by the plan
-      for (const id of ids) if (!id.startsWith('rec:') && !this.pages.some((p) => p.id === id)) { map.state(id, 'raw'); map.wear(id, false); }
+      if (!withPlan) {   // what the app keeps was made by the plan; a page the build has not listed is not made yet
+        for (const r of map.data.records) map.state('rec:' + r.id, 'planned');
+        for (const id of ids) if (!id.startsWith('rec:') && !this.pages.some((p) => p.id === id)) { map.state(id, 'raw'); map.wear(id, false); }
+      }
       map.redraw();   // each slot's content() is this run's
       this.paint();
     });
@@ -296,7 +311,7 @@ export class BuildRun {
   /** The node's slot markup (the engine's content() hook): the page, written as far as the build has written it. */
   content(id: string): string | null {
     const node = this.map?.data.nodes.find((n) => n.id === id);
-    if (!node || !this.draw) return null;
+    if (!node || !this.draw || !this.draws(id)) return null;   // a page its plan still draws keeps the plan's sections
     const parts = partsOf(this.pages.find((x) => x.id === id), 1 + node.secs.length), key = parts.join();
     const was = this.html[id];
     if (was?.key === key) return was.html;
@@ -398,13 +413,16 @@ export class BuildRun {
     this.last = { current: this.current, show: Object.fromEntries(this.pages.map((p) => [p.id, p.show])), phase: this.phase, ended: !!this.outcome || this.halted };
   }
 
+  /** This run draws the piece: always alone; beside its plan, once the build has begun the page. */
+  protected draws(id: string) { return !this.withPlan || buildHas(this, id); }
+
   /** Brings the map up to date: each node's state and look, and the page in its slot (in place when only its parts moved on). */
   protected paint() {
     const m = this.map;
     if (!m) return;
     const ids = new Set(m.ids());
     for (const p of this.pages) {
-      if (!ids.has(p.id)) continue;
+      if (!ids.has(p.id) || !this.draws(p.id)) continue;
       if (!this.waving && m.state(p.id) !== p.show) m.state(p.id, p.show);
       m.wear(p.id, p.show !== 'raw');
     }

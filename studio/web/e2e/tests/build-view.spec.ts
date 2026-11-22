@@ -332,7 +332,7 @@ test.describe('the Build view', () => {
   test('a live project opened on Build shows the finished build, without the moment; the plan is its one line', async ({ page, request }) => {
     await scenario(request, 'LIVE');
     await open(page, '/p/harbour?view=build');
-    await expect(thread(page).locator('.k-approval__line').last()).toContainText('Plan approved · 8 pages');
+    await expect(thread(page).locator('.k-approval__line').last()).toContainText('Planned · 8 pages');
     await expect(thread(page).locator('ol.k-steps')).toHaveCount(1);   // the plan's four steps fold into it (building.html)
     await expect(state(page)).toHaveAttribute('data-state', 'done');
     await expect(page.getByRole('button', { name: 'Open the app' })).toBeVisible();

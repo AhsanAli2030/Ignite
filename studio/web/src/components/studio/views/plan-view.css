@@ -1,31 +1,8 @@
-/* The Plan view (plan-view.tsx, thread/plan.tsx, plan-spec-panel.tsx): the layout of studio/design/screens/assets/plan.css,
-   minus the conversation's (the frame's). Layout only: the map is flowmap.css; the spec is Kiln's SpecDoc and CodeBlock. */
+/* The plan's parts on the Build view (build-view.tsx, thread/plan.tsx, plan-spec-panel.tsx, plan-page-zoom.tsx): the layout of
+   studio/design/screens/assets/plan.css that the plan's view had, minus its head and body (the Build view's own). Layout only: the map
+   is flowmap.css; the spec is Kiln's SpecDoc and CodeBlock. */
 .s-plan-notice { margin: 0 4px; }
 
-/* the panel's head: what Studio is doing (one at a time, crossfaded with a 2px blur), then the counts */
-.s-plan-head { gap: 16px; }
-.s-plan-state { flex: none; display: grid; align-items: center; }
-.s-plan-state > * { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; font: 500 13px/18px var(--font-sans); color: var(--ink);
-  transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
-.s-plan-state:not([data-state="running"]) > .s-plan-state__run,
-.s-plan-state:not([data-state="stopped"]) > .s-plan-state__stop,
-.s-plan-state:not([data-state="failed"]) > .s-plan-state__fail,
-.s-plan-state:not([data-state="ready"]) > .s-plan-state__ready { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
-.s-plan-state__live { margin: 0 1px; }
-.s-plan-clock { font-weight: 400; color: var(--text-muted); }
-.s-plan-state__stop { color: var(--text-secondary); }
-.s-plan-state__stop-i { color: var(--text-muted); }
-.s-plan-state__fail-i { color: var(--danger); }
-.s-plan-counts { margin-left: auto; }
-
-/* the body: the map fills it; in Technical the spec sits beside it (the split: widen, narrow or fold either). The lone map's column is for a body that is not a split: a split's columns are
-   its own from 761px (frame.css, `--split-live` while the edge is held), and a rule here that matched it would be read instead of them (phones: the media block below) */
-.s-plan-body { display: grid; min-height: 0; min-width: 0; }
-.s-plan-body:not([data-split]) { grid-template-columns: minmax(0, 1fr); }
-.s-plan-body > * { min-height: 0; min-width: 0; }
-.s-plan-map { display: grid; position: relative; }
-.s-plan-spec { display: grid; min-height: 0; background: var(--surface); }
-.s-plan-spec > * { min-height: 0; min-width: 0; }
 /* the document's wrapper (plan-spec-panel.tsx): blank until the panel has something to show, then it crosses to it over dur-base from the value it is drawn at (a transition, so a
    second change turns round from there). A panel made with its document (the reads were done at the swap) is drawn ready, and rides the pane's own dip. */
 .s-plan-doc { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
@@ -42,14 +19,11 @@
 /* one sentence where a file would be: it is not in this version, or it did not load */
 .s-plan-say { margin: 0; padding: 16px 20px; color: var(--text-muted); font: 400 13px/18px var(--font-sans); }
 
-/* phones: the spec waits for a wider screen */
-@media (max-width: 760px) { .s-plan-body > .s-plan-spec { display: none; } .s-plan-body { grid-template-columns: minmax(0, 1fr); } }
-
 /* A page of the plan, zoomed into (plan-page-zoom.tsx; docs/superpowers/specs/2026-11-13-plan-page-zoom-design.md): a diagram of the page, made of what the app's
    map is made of (flowmap.css): pieces, lines with a verb, dashed marks. The page's diagram lies inside the page's piece: the camera moves in, and both maps ride that one
    move (the component sets the two transforms), so the piece and the node it becomes keep the same corner and width all the way. Transform and opacity only, one easing, 280ms (the cross between the maps: 180ms)
    (DUR in plan-page-zoom.tsx). */
-.s-plan-map--zoom { overflow: clip; }   /* the app's map, moved past the pane's edges, stays in its pane. Clipped, not hidden: a hidden box still scrolls to what is focused or brought into view, and the map drawn large is far wider than the pane */
+.s-build-map--zoom { overflow: clip; }   /* the app's map, moved past the pane's edges, stays in its pane. Clipped, not hidden: a hidden box still scrolls to what is focused or brought into view, and the map drawn large is far wider than the pane */
 .s-pm { position: absolute; inset: 0; z-index: 2; overflow: hidden; outline: none; container-type: inline-size; color: var(--text); font: 400 13px/18px var(--font-sans); opacity: 0; transition: opacity 180ms var(--ease-out); }
 .s-pm[data-open] { opacity: 1; }
 .s-pm__plane { display: flex; flex-direction: column; height: 100%; transform-origin: 0 0; transition: transform 280ms var(--ease-out); }

@@ -85,12 +85,20 @@ test('the Harbour brief is complete enough to approve, and its plan has the eigh
   expect(await (await request.get(`${MOCK}/projects/harbour/spec/model`)).json()).toBeNull();
 });
 
-test('approving the brief starts the plan; approving the plan starts the build', async ({ request }) => {
+test('approving the brief builds in one run: the plan, approved as it is made, and its build beside it; an old plan waiting is still approved into a build', async ({ request }) => {
   await scenario(request, 'DRAFTING');
   const approved = await request.post(`${MOCK}/projects/harbour/brief/approve`);
   expect(approved.status()).toBe(201);
-  expect((await approved.json()).job.kind).toBe('SPEC');
-  expect((await project(request)).status).toBe('SPECCING');
+  const spec = (await approved.json()).job;
+  expect(spec.kind).toBe('SPEC');
+  expect(spec.approvedAt).not.toBeNull();
+  const jobs = (await (await request.get(`${MOCK}/projects/harbour/jobs`)).json()) as { kind: string; ref: string | null; startedAt: string }[];
+  const build = jobs.find((j) => j.kind === 'BUILD')!;
+  expect(build.ref).toBe(spec.id);
+  expect(build.startedAt).toBe(spec.startedAt);   // the same clock
+  const one = await project(request);
+  expect(one.status).toBe('BUILDING');
+  expect(one.specApproved).toBe(true);
 
   await scenario(request, 'SPEC_READY');
   const plan = await request.post(`${MOCK}/projects/harbour/spec/approve`);

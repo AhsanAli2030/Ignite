@@ -227,7 +227,9 @@ const busy = (slug: string) => siteJobsFor(slug).find((j) => j.status === 'RUNNI
 
 export function cancelSiteJob(id: string) {
   const j = siteJob(id);
-  if (j && ['RUNNING', 'QUEUED'].includes(jobView(j).status)) j.cancelledAt = Date.now();
+  const stop = (x: JobRow) => { if (['RUNNING', 'QUEUED'].includes(jobView(x).status)) x.cancelledAt = Date.now(); };
+  if (j) stop(j);
+  if (j?.kind === 'SPEC') for (const b of sdb().jobs) if (b.ref === j.id && b.kind === 'BUILD') stop(b);   // a plan stopped in its one run stops the build beside it
   return j ? jobView(j) : null;
 }
 
@@ -306,7 +308,7 @@ export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
     thumb: passed ? `/api/mock/studio/site-shot/${r.slug}?mode=desktop` : null,
     costUsd: jobs.reduce((n, j) => n + j.costUsd, 0) + 0.08 * (sdb().messages[r.slug]?.length ?? 0),
     changing: jobs.some((j) => j.kind === 'CHANGE' && active(j)),
-    spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt } : null,
+    spec: specs[0] ? { jobId: specs[0].id, number: specs[0].number, status: specs[0].status, approvedAt: specs[0].approvedAt ?? null, editing: !!specs[0].prompt, endedAt: specs[0].endedAt } : null,
     // a site that has been explored opens its Brief even with gaps: that page is where they get filled in
     briefReady: briefApproved || (fromUrl ? explores[0]?.status === 'PASSED' : !!brief && siteReady(brief.data)),   // the API's `siteBriefReady`: the Brief page opens at the interview's hand-over, not at the bar to plan
     source: brief?.data.source ? { url: brief.data.source.url } : null,
@@ -485,8 +487,16 @@ export function approveSiteBrief(slug: string): { brief: SiteBriefVersion; job: 
   stored.approvedAt = cur.approvedAt = iso(Date.now());
   const plan = sdb().plans[slug] ?? draftPlan(cur.data);
   const look = sdb().looks[slug] ?? sdb().sources[slug]?.look ?? draftLook(cur.data);
-  const job = queue(slug, 'SPEC', planRun(plan, look, firstPlan(slug)));
+  const script = planRun(plan, look, firstPlan(slug));
   sdb().plans[slug] = plan; sdb().looks[slug] = look;
+  // a site read from an address keeps its two steps; any other is built in one run, as the API's `siteOneRun`: the plan approved at its
+  // creation and its build beside it (`ref`), which takes the pages once the plan has written them all
+  if (cur.data.source) return { brief: cur, job: queue(slug, 'SPEC', script) };
+  const job = queue(slug, 'SPEC', script, { approvedAt: iso(Date.now()) }), spec = siteJob(job.id)!;
+  const row = siteRow(slug);
+  if (row) row.awake = true;
+  const after = Math.max(0, ...script.filter(([, e]) => e.type === 'site.plan').map(([o]) => o)) + 1;
+  queue(slug, 'BUILD', buildRun(slug, plan, spec.port).map(([o, e]): Scripted => [o + after, e]), { ref: job.id, startedAt: spec.startedAt });
   return { brief: cur, job };
 }
 

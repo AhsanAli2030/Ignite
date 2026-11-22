@@ -1,4 +1,4 @@
-/* The Build view (build-view.tsx, build-tech-panel.tsx, thread/build.tsx, build/mini.tsx): the layout of
+/* The Build view (build-view.tsx, build-tech-panel.tsx, thread/build.tsx, build/mini.tsx; the plan's parts are plan-view.css): the layout of
    studio/design/screens/assets/build.css, minus the conversation's (the frame's). Layout only: the map is flowmap.css, the
    checks and the log are Kiln's CheckList and LogView; the pages drawn small are the person's app (page-sketch.tsx, page-sketch.css), not Kiln. */
 .s-build-notice { margin: 0 4px; }
@@ -9,12 +9,14 @@
 .s-build-state > * { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; font: 500 13px/18px var(--font-sans); color: var(--ink);
   transition: opacity var(--dur-base) ease, filter var(--dur-base) ease, visibility 0s linear 0s; }
 .s-build-state:not([data-state="running"]) > .s-build-state__run,
+.s-build-state:not([data-state="ready"]) > .s-build-state__ready,
 .s-build-state:not([data-state="stopped"]) > .s-build-state__stop,
 .s-build-state:not([data-state="failed"]) > .s-build-state__fail,
 .s-build-state:not([data-state="done"]) > .s-build-state__done { opacity: 0; filter: blur(2px); visibility: hidden; transition-delay: 0s, 0s, var(--dur-base); }
 .s-build-state__live { margin: 0 1px; }
 .s-build-clock { font-weight: 400; color: var(--text-muted); }
 .s-build-state__stop { color: var(--text-secondary); }
+.s-build-state__ready-i { color: var(--text-muted); }
 .s-build-state__stop-i { color: var(--text-muted); }
 .s-build-state__fail-i { color: var(--danger); }
 .s-build-state__done-i { color: var(--success); }
@@ -30,8 +32,15 @@
 .s-build-body:not([data-split]) { grid-template-columns: minmax(0, 1fr); }
 .s-build-body > * { min-height: 0; min-width: 0; }
 .s-build-map { display: grid; position: relative; }
-.s-build-side { display: grid; grid-template-rows: max-content minmax(0, 1fr); min-height: 0; background: var(--surface); }
-@media (max-width: 760px) {   /* phones: no splitter; the checks and the log follow the map */
+.s-build-side { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; background: var(--surface); }
+.s-build-side > * { min-height: 0; min-width: 0; }
+.s-build-checks { display: grid; grid-template-rows: max-content minmax(0, 1fr); }
+/* an app's pane has a head: the checks and the log, or the spec (one at a time; the spec is kept once it has been shown) */
+.s-build-side:has(> .s-build-side__head) { grid-template-rows: max-content minmax(0, 1fr); }
+.s-build-side__head { display: flex; align-items: center; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+@media (min-width: 761px) { .s-build-side--spec > .s-build-checks, .s-build-side:not(.s-build-side--spec) > .s-plan-doc { display: none; } }
+@media (max-width: 760px) {   /* phones: no splitter; the checks and the log follow the map, and the spec waits for a wider screen */
   .s-build-body[data-split] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(360px, 1fr) max-content; overflow: auto; }
-  .s-build-side { grid-template-rows: max-content 320px; }
+  .s-build-checks { grid-template-rows: max-content 320px; }
+  .s-build-side__head, .s-build-side > .s-plan-doc { display: none; }
 }

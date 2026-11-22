@@ -358,7 +358,7 @@ test.describe('the Brief view', () => {
     expect(params(page).view).not.toBe('plan');   // still on the brief
   });
 
-  test('when the brief is ready, "Approve the brief" waits in the thread; approving opens the plan', async ({ page, request }) => {
+  test('when the brief is ready, "Approve the brief" waits in the thread; approving opens the build', async ({ page, request }) => {
     await scenario(request, 'DRAFTING');   // Harbour's brief is complete enough to approve
     await open(page);
     await expect(page.locator('.k-briefpanel__head')).toContainText('Ready to plan');
@@ -367,7 +367,7 @@ test.describe('the Brief view', () => {
     await expect(card).toContainText('nothing blocking');
     await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute('placeholder', 'Tell me what to change');
     await card.getByRole('button', { name: /Approve the brief/ }).click();
-    await expect.poll(() => params(page)).toEqual({ view: 'plan' });
+    await expect.poll(() => params(page)).toEqual({ view: 'build' });
     await page.goto('/p/harbour?view=brief');
     await expect(thread(page).locator('.k-approval')).toHaveAttribute('data-state', 'done');
     await expect(thread(page).locator('.k-approval__line')).toContainText('Brief approved');

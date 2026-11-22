@@ -23,7 +23,7 @@ function Clock({ since }: { since: number }) {
  * Kiln ChangeCard: the record of one change made to a live app: its title (a name for the change, not the person's sentence), the
  * pages it touched (chips that open them; paths in Technical) and what can be done with it. Only the `latest` change has Undo;
  * an older one has Restore. `when` is "2m ago" and `tip` its tooltip ("Change 14 · 38s · $0.31"). `data` is the needs-new-data
- * hand-off (`say` the one sentence, `detail` Technical's data change, `onPlan` opens the Plan with the ask in the composer);
+ * hand-off (`say` the one sentence, `detail` Technical's data change, `onPlan` sends the ask to the plan as a change);
  * `failed` carries `say` ("Nothing changed in the app.") and `onRetry`. `fresh`: it has just landed (the heat flares once).
  */
 export function ChangeCard({ state, thing = 'app', title, pages, when, tip, latest, say, detail, startedAt, fresh, enter, comparing, onUndo, onCompare, onRestore, onRetry, onPlan, onOpenPage }: {
@@ -87,7 +87,7 @@ export function ChangeCard({ state, thing = 'app', title, pages, when, tip, late
             {onUndo && <button type="button" className="k-btn k-btn--ghost k-btn--sm k-change__undo" onClick={onUndo}><span className="k-btn__label"><Icon name="arrow-u-up-left" size="sm" />Undo</span></button>}
             {onRestore && <button type="button" className="k-btn k-btn--ghost k-btn--sm k-change__restore" {...tipAttrs(`Put the ${thing} back as it was before this change. Later changes stay in the history.`)} onClick={onRestore}><span className="k-btn__label"><Icon name="clock-counter-clockwise" size="sm" />Restore</span></button>}
             {onRetry && <button type="button" className="k-btn k-btn--secondary k-btn--sm k-change__retry" onClick={onRetry}><span className="k-btn__label"><Icon name="arrow-clockwise" size="sm" />Try again</span></button>}
-            {onPlan && <button type="button" className="k-btn k-btn--secondary k-btn--sm k-change__plan" {...tipAttrs('Opens the plan with your request ready to send')} onClick={onPlan}><span className="k-btn__label">Open the plan<Icon name="arrow-right" size="sm" /></span></button>}
+            {onPlan && <button type="button" className="k-btn k-btn--secondary k-btn--sm k-change__plan" {...tipAttrs('Sends your request to the plan as a change')} onClick={onPlan}><span className="k-btn__label">Change the plan<Icon name="arrow-right" size="sm" /></span></button>}
             {when && <span className="k-change__meta" tabIndex={tip ? 0 : undefined} {...tipAttrs(tip)}>{when}</span>}
           </div>
         </div>

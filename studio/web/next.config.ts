@@ -49,7 +49,7 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: '/p/:slug/brief', destination: '/p/:slug?view=brief', permanent: true },
-      { source: '/p/:slug/spec', destination: '/p/:slug?view=plan', permanent: true },
+      { source: '/p/:slug/spec', destination: '/p/:slug?view=build', permanent: true },   // the Plan view's old page: the plan is made in the build
       { source: '/p/:slug/build', destination: '/p/:slug?view=build', permanent: true },
       { source: '/p/:slug/build/:job', destination: '/p/:slug?view=build&job=:job', permanent: true },
       { source: '/p/:slug/preview', destination: '/p/:slug?view=app', permanent: true },

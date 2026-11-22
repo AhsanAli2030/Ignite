@@ -121,20 +121,20 @@ test.afterEach(async ({ page }) => {
 test.describe('the four websites open on their views', () => {
   const CASES: [string, string, string, string, string[]][] = [
     // slug, status, the view it opens on, a piece of that view, the views that are locked
-    [NORTH, 'DRAFTING', 'Brief', '.s-brief-panel .s-brief-doc', ['Plan', 'Build', 'Site']],
-    [MARROW, 'SPEC_READY', 'Plan', '.s-plan-map .s-fm-board', ['Build', 'Site']],
+    [NORTH, 'DRAFTING', 'Brief', '.s-brief-panel .s-brief-doc', ['Build', 'Site']],
+    [MARROW, 'SPEC_READY', 'Build', '.s-build-map .s-fm-board', ['Site']],
     [LUMEN, 'BUILDING', 'Build', '.s-build-map .s-fm-board', ['Site']],
     [TEJO, 'LIVE', 'Site', '.s-live-frame .k-deviceframe__bar', []],
   ];
   for (const [slug, status, view, piece, locked] of CASES) {
-    test(`${slug} (${status}) opens on ${view}, with Site as the fourth view`, async ({ page, request }) => {
+    test(`${slug} (${status}) opens on ${view}, with Site as the third view`, async ({ page, request }) => {
       const errors = consoleErrors(page);
       await scenario(request, slug, status);
       await page.goto(`/p/${slug}`);
       await expect(page.locator(piece)).toBeVisible();
-      await expect(page.locator('.k-topbar .k-seg[aria-label="View"] .k-seg__item')).toHaveText(['Brief', 'Plan', 'Build', 'Site']);
+      await expect(page.locator('.k-topbar .k-seg[aria-label="View"] .k-seg__item')).toHaveText(['Brief', 'Build', 'Site']);
       await expect(viewBtn(page, view)).toHaveAttribute('aria-pressed', 'true');
-      for (const name of ['Brief', 'Plan', 'Build', 'Site']) {
+      for (const name of ['Brief', 'Build', 'Site']) {
         if (locked.includes(name)) await expect(viewBtn(page, name)).toHaveAttribute('aria-disabled', 'true');
         else await expect(viewBtn(page, name)).not.toHaveAttribute('aria-disabled', 'true');
       }
@@ -446,7 +446,7 @@ test.describe('the Brief view of a website', () => {
     await expect(page.locator('.k-briefpiece[data-line="page-coffees"] .k-briefpiece__text')).toHaveClass(/is-lit/);
   });
 
-  test('approving the brief starts the plan, and the plan view opens', async ({ page, request }) => {
+  test('approving the brief builds it in one run, and the Build view opens', async ({ page, request }) => {
     await scenario(request, MARROW, 'DRAFTING');
     const sent = posts(page);
     await open(page, MARROW, '', '.s-brief-doc');
@@ -454,8 +454,8 @@ test.describe('the Brief view of a website', () => {
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: /Approve the brief/ }).click();
     await expect.poll(() => sent.some((x) => x.url === `/projects/${MARROW}/brief/approve`)).toBe(true);
-    await expect.poll(() => params(page)).toEqual({ view: 'plan' });
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'running', { timeout: 10_000 });
+    await expect.poll(() => params(page)).toEqual({ view: 'build' });
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running', { timeout: 10_000 });
   });
 
   test('a brief that does not fit a website’s is one sentence, never a crash', async ({ page, request }) => {
@@ -522,8 +522,8 @@ test.describe('the Plan view of a website', () => {
     }
     for (const id of ['home', 'coffees', 'wholesale', 'visit']) await expect(node(page, id)).toHaveAttribute('data-state', 'planned');
     await expect(page.locator('.s-fm-board')).toHaveAttribute('data-layout', 'tree');
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'ready');
-    await expect(page.locator('.s-plan-counts')).toHaveText('4 pages · 12 sections · 2 forms');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('.s-build-counts')).toHaveText('4 pages · 12 sections · 2 forms');
     // the page whose words were written without facts is flagged, and a form lights the sections that hold it
     await expect(node(page, 'wholesale').locator('.s-fm-sec__flag')).toHaveCount(1);
     await rec(page, 'wholesale').hover();
@@ -583,13 +583,13 @@ test.describe('the Plan view of a website', () => {
     await expect(input(page)).toHaveAttribute('placeholder', 'Ask for a change to the plan');
   });
 
-  test('a run plays: the steps tick in order, one piece fires at a time, the pages arrive one after another, then the approval waits', async ({ page, request }) => {
+  test('a plan alone plays: the steps tick in order, one piece fires at a time, the pages arrive one after another, then the approval waits once it truly waits', async ({ page, request }) => {
     test.setTimeout(90_000);
     const errors = consoleErrors(page);
     await scenario(request, MARROW, 'SPECCING', { play: true });
     await open(page, MARROW);
     const seen = await watchPieces(page);
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'running');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'running');
     await expect(steps(page)).toHaveCount(4);
     await expect(steps(page).nth(0)).toHaveAttribute('data-s', 'live', { timeout: 15_000 });
     await expect(labels(page).nth(0)).toHaveText('Writing every page and its words');
@@ -598,8 +598,8 @@ test.describe('the Plan view of a website', () => {
     await expect(node(page, 'visit')).toHaveAttribute('data-state', 'raw');
     await expect(steps(page).nth(0).locator('.k-step__sub')).toContainText('of 4');
     await expect(labels(page)).toHaveText(['Wrote every page and its words', 'Chose a look', 'Laid out each page', 'Checked the plan'], { timeout: 50_000 });
-    await expect(page.getByRole('group', { name: 'The plan is ready' })).toContainText('4 pages · 12 sections · 2 forms');
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'ready');
+    await expect(page.getByRole('group', { name: 'The plan is ready' })).toContainText('4 pages · 12 sections · 2 forms', { timeout: 15_000 });   // after the gap a build that starts by itself comes in
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'ready');
     for (const id of ['home', 'coffees', 'wholesale', 'visit']) { await expect(node(page, id)).toHaveAttribute('data-state', 'planned'); await expect(node(page, id)).toHaveAttribute('data-look', ''); }
     for (const id of ['wholesale', 'newsletter']) await expect(rec(page, id)).toHaveAttribute('data-state', 'planned');
     const { most, back, fired } = await seen();
@@ -632,7 +632,7 @@ test.describe('the Plan view of a website', () => {
     await expect.poll(() => replays, { timeout: 5000 }).toBe(1);
     await expect(labels(page)).toHaveText(['Wrote every page and its words', 'Chose a look', 'Laid out each page', 'Checked the plan'], { timeout: 50_000 });
     await expect(thread(page).locator('.k-steps')).toHaveCount(1);
-    await expect(page.getByRole('group', { name: 'The plan is ready' })).toHaveCount(1);
+    await expect(page.getByRole('group', { name: 'The plan is ready' })).toHaveCount(1, { timeout: 15_000 });
     const { most, back, fired } = await seen();
     expect(back).toEqual([]);
     expect(most).toBe(1);
@@ -682,7 +682,7 @@ test.describe('the Plan view of a website', () => {
     const errors = consoleErrors(page);
     await scenario(request, MARROW, 'SPEC_FAILED');
     await open(page, MARROW);
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'failed');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'failed');
     const card = page.getByRole('group', { name: 'The plan didn’t finish' });
     await expect(card).toContainText('The plan didn’t pass its checks, so it can’t be built yet.');
     await expect(card.getByRole('button', { name: 'Fix it for me' })).toBeVisible();
@@ -697,7 +697,7 @@ test.describe('the Plan view of a website', () => {
     await expect(node(page, 'home')).toHaveAttribute('data-state', /planned|firing/, { timeout: 15_000 });
     await answered(page, /\/jobs\/[^/]+\/cancel$/, () => page.getByRole('button', { name: 'Stop', exact: true }).click());
     await expect.poll(() => sent.some((x) => /\/jobs\/[^/]+\/cancel$/.test(x.url))).toBe(true);
-    await expect(page.locator('.s-plan-state')).toHaveAttribute('data-state', 'stopped');
+    await expect(page.locator('.s-build-state')).toHaveAttribute('data-state', 'stopped');
     await expect(page.getByText('Stopped. Everything made so far is kept.')).toBeVisible();
     await page.getByRole('button', { name: 'Carry on' }).click();
     await expect.poll(() => sent.some((x) => /\/jobs\/[^/]+\/retry$/.test(x.url))).toBe(true);
@@ -709,7 +709,7 @@ test.describe('the Plan view of a website', () => {
     await open(page, MARROW);
     await expect(page.locator('.s-fm-rec')).toHaveCount(0);
     await expect(page.locator('.s-fm-lane--keeps')).toHaveCount(0);
-    await expect(page.locator('.s-plan-counts')).toHaveText(/0 forms$/);
+    await expect(page.locator('.s-build-counts')).toHaveText(/0 forms$/);
     await expect(page.getByRole('group', { name: 'The plan is ready' })).toContainText('0 forms');
     await expect(node(page, 'home')).toHaveAttribute('data-state', 'planned');
     expect(errors).toEqual([]);
@@ -723,8 +723,8 @@ test.describe('the Plan view of a website', () => {
     await expect.poll(() => sent.some((x) => x.url === `/projects/${MARROW}/spec/approve`)).toBe(true);
     await expect.poll(() => params(page)).toEqual({ view: 'build' });
     await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
-    await page.goto(`/p/${MARROW}?view=plan`);
-    await expect(thread(page).locator('.k-approval__line').last()).toContainText('Plan approved · 4 pages');
+    await page.goto(`/p/${MARROW}?view=build`);
+    await expect(thread(page).locator('.k-approval__line').last()).toContainText('Planned · 4 pages');
   });
 
   test('a long page name and a long form name in the plan are cut inside their boxes, and whole in their tooltips', async ({ page, request }) => {
@@ -751,7 +751,7 @@ test.describe('the Plan view of a website', () => {
 
 test.describe('a plan that does not read', () => {
   const SENTENCE = 'The plan didn’t read, so the map shows the brief’s pages.';
-  for (const [slug, status, view, pages] of [[MARROW, 'SPEC_READY', 'Plan', 4], [LUMEN, 'FAILED', 'Build', 4]] as const) {
+  for (const [slug, status, view, pages] of [[MARROW, 'SPEC_READY', 'Build, ready to build', 4], [LUMEN, 'FAILED', 'Build', 4]] as const) {
     test(`${view}: one sentence says so, the map is the brief’s pages, and the console hears of it once`, async ({ page, request }) => {
       const errors = consoleErrors(page);
       await scenario(request, slug, status);
@@ -1227,7 +1227,7 @@ test.describe('"Add images" in the composer', () => {
     // slug, status, what the view shows, what the composer is for, offered
     [NORTH, 'DRAFTING', '.s-brief-doc', 'Brief, answering the interview', true],
     [MARROW, 'DRAFTING', '.s-brief-doc', 'Brief, ready to plan', true],
-    [MARROW, 'SPEC_READY', '.s-plan-map .s-fm-board', 'Plan, changing the plan', false],
+    [MARROW, 'SPEC_READY', '.s-build-map .s-fm-board', 'Plan, changing the plan', false],
     [LUMEN, 'BUILDING', '.s-build-map .s-fm-board', 'Build, words wait for it', false],
     [LUMEN, 'FAILED', '.s-build-map .s-fm-board', 'Build that needs help', false],
     [TEJO, 'LIVE', '.s-live-frame .k-deviceframe__bar', 'Site, asking for a change', true],
@@ -1236,7 +1236,7 @@ test.describe('"Add images" in the composer', () => {
     ['harbour', 'LIVE', '.s-live-frame .k-deviceframe__bar', 'an app’s App view, asking for a change', true],
     ['harbour', 'STOPPED', '.s-live-frame .k-deviceframe__bar', 'an app’s App view, asleep (sending wakes it)', true],
     ['harbour', 'DRAFTING', '.s-brief-doc', 'an app’s Brief', false],
-    ['harbour', 'SPEC_READY', '.s-plan-map .s-fm-board', 'an app’s Plan', false],
+    ['harbour', 'SPEC_READY', '.s-build-map .s-fm-board', 'an app’s Plan', false],
     ['harbour', 'BUILDING', '.s-build-map .s-fm-board', 'an app’s Build', false],
   ];
   for (const [slug, status, ready, what, offered] of WHERE) {
@@ -1542,7 +1542,7 @@ test.describe('on a phone', () => {
 
   test('every view of a website fits, and the tabs switch between the conversation and the panel', async ({ page, request }) => {
     const errors = consoleErrors(page);
-    for (const [slug, status, panel] of [[NORTH, 'DRAFTING', '.s-brief-panel'], [MARROW, 'SPEC_READY', '.s-plan-map .s-fm-board'], [LUMEN, 'FAILED', '.s-build-map .s-fm-board'], [TEJO, 'LIVE', '.s-live-frame']] as const) {
+    for (const [slug, status, panel] of [[NORTH, 'DRAFTING', '.s-brief-panel'], [MARROW, 'SPEC_READY', '.s-build-map .s-fm-board'], [LUMEN, 'FAILED', '.s-build-map .s-fm-board'], [TEJO, 'LIVE', '.s-live-frame']] as const) {
       await scenario(request, slug, status);
       await page.goto(`/p/${slug}`);
       const tabs = page.locator('.s-tabs .k-seg[aria-label="Show"] .k-seg__item');
@@ -1576,7 +1576,7 @@ test.describe('on a phone', () => {
 });
 
 test.describe('keyboard only', () => {
-  test('⌘↵ approves the brief, then the plan, from the composer, and ⌘K opens the views', async ({ page, request }) => {
+  test('⌘↵ approves the brief (it is built in one run), and an old plan that waits, from the composer', async ({ page, request }) => {
     test.setTimeout(30_000);
     await scenario(request, MARROW, 'DRAFTING');
     const sent = posts(page);
@@ -1585,7 +1585,7 @@ test.describe('keyboard only', () => {
     await expect(page.locator('.k-composer__hint')).toContainText('to approve');
     await page.keyboard.press('Control+Enter');
     await expect.poll(() => sent.some((x) => x.url === `/projects/${MARROW}/brief/approve`)).toBe(true);
-    await expect.poll(() => params(page)).toEqual({ view: 'plan' });
+    await expect.poll(() => params(page)).toEqual({ view: 'build' });
     await scenario(request, MARROW, 'SPEC_READY');
     await open(page, MARROW);
     await expect(page.getByRole('group', { name: 'The plan is ready' })).toBeVisible();
@@ -1610,10 +1610,10 @@ test.describe('keyboard only', () => {
   test('the view and the panel are reachable in order: Tab from the top bar to the panel', async ({ page, request }) => {
     await scenario(request, TEJO, 'LIVE');
     await open(page, TEJO, '', '.s-live-frame .k-deviceframe__bar');
-    await viewBtn(page, 'Plan').focus();
+    await viewBtn(page, 'Build').focus();
     await page.keyboard.press('Enter');
-    await expect.poll(() => params(page)).toEqual({ view: 'plan' });
-    await expect(page.locator('.s-plan-map .s-fm-board')).toBeVisible();
+    await expect.poll(() => params(page)).toEqual({ view: 'build' });
+    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('option', { name: 'Open the site' })).toBeVisible();
     await page.keyboard.type('Open the site');
@@ -1734,7 +1734,7 @@ test.describe('Technical', () => {
     await scenario(request, MARROW, 'SPEC_READY');
     await open(page, MARROW);
     await expect(page.locator('html')).toHaveAttribute('data-view', 'technical');
-    await expect(page.locator('.s-plan-counts')).toHaveText('4 routes · 12 sections · 2 forms');
+    await expect(page.locator('.s-build-counts')).toHaveText('4 routes · 12 sections · 2 forms');
     await expect(node(page, 'wholesale').locator('.s-fm-node__name')).toHaveText('/wholesale');
     await expect(rec(page, 'wholesale').locator('.s-fm-rec__name')).toHaveText('wholesale');
     await expect(steps(page).first().locator('.k-step__detail')).toContainText('write_pages');

@@ -31,10 +31,10 @@ export class SiteBuildRun extends BuildRun {
   private pagesOnMap() { return this.map?.data.nodes ?? this.nodes(); }
 
   /** The engine takes the run: told again first, with the pages the engine has now. */
-  attach(map: FlowMapEngine | null, cinder: CinderApi | null, draw: DrawPage | null = null) {
+  attach(map: FlowMapEngine | null, cinder: CinderApi | null, draw: DrawPage | null = null, withPlan = false) {
     this.map = map;
     if (map) this.reread();
-    super.attach(map, cinder, draw);
+    super.attach(map, cinder, draw, withPlan);
   }
 
   protected derive() {
@@ -92,6 +92,6 @@ export class SiteBuildRun extends BuildRun {
     const m = this.map;
     if (!m) return;
     const ids = new Set(m.ids());
-    for (const p of this.pages) if (ids.has(p.id)) m.fill(p.id, p.show === 'built' ? null : p.show === 'raw' ? 0 : p.k);
+    for (const p of this.pages) if (ids.has(p.id) && this.draws(p.id)) m.fill(p.id, p.show === 'built' ? null : p.show === 'raw' ? 0 : p.k);
   }
 }

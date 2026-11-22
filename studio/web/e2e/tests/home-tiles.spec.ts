@@ -334,7 +334,7 @@ test.describe('Home, the tiles in the hand', () => {
     await page.waitForTimeout(150);
     await page.mouse.up();
     // it said a line about the project, built from what the list holds of it
-    await expect(page.locator('.k-cinder-says')).toContainText('Copperleaf Lettings: the brief is approved. The plan is next.');
+    await expect(page.locator('.k-cinder-says')).toContainText('Copperleaf Lettings: the brief is approved. The build is starting.');
     const chip = page.locator('.k-composer .k-chip');
     await expect(chip).toHaveText('Copperleaf Lettings');
     await expect(page.getByRole('textbox', { name: 'Describe what to build' })).toHaveAttribute('placeholder', 'Ask about Copperleaf Lettings…');
@@ -351,7 +351,7 @@ test.describe('Home, the tiles in the hand', () => {
     await expect(chip).toHaveText('Copperleaf Lettings');
     await page.getByRole('textbox', { name: 'Describe what to build' }).fill('Which pages are left to plan?');
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/p\/copperleaf-lettings\?view=plan/, { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/p\/copperleaf-lettings\?view=build/, { timeout: 30_000 });
     await expect(page.getByRole('textbox').last()).toHaveValue('Which pages are left to plan?');   // unsent, in its own composer
     expect(errors).toEqual([]);
   });
