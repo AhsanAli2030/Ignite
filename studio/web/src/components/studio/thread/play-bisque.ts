@@ -15,7 +15,7 @@
  */
 import { HEAT } from '@/lib/studio/heat';
 import { hit, light, type Light } from '@/lib/studio/touch';
-import type { Cue, Vec3 } from '@/creature/body';
+import type { CueKind, Vec3 } from '@/creature/body';
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { MakeStyle, PlayCtx, PlayStyle, Pt } from './play-style';
 import { MANNER, sparkEl } from './sparks';
@@ -97,6 +97,8 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   /** Thoughts that have gone: their light fades out (§6, 22/s) where they were last. */
   const dim: Thought[] = [];
   let X: PlayCtx | null = null, C: CinderApi | null = null, clock = 0, retry = 0;
+  /** The light of the thought `take` just gave up, until the shell asks for it (`light`): the throw's from then on, never moved or put out here. */
+  let given: Light | null = null;
   /** The body this frame: its middle (page px), px per unit, B px in page px, the antenna's tip, the hatch. */
   let mx = 0, my = 0, u = 32.9, f = u * B, tipX = 0, tipY = 0, mouX = 0, mouY = 0, seen = false, placed = false;
   let stackOff = 0, stackV = 0, falling = false;
@@ -107,9 +109,9 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   let layers: SVGSVGElement[] = [], rings: RingEl[] = [], head: HTMLElement | null = null;
   const glows: Glow[] = [], scan = { on: false, chip: null as Element | null, r: null as DOMRect | null, w: 0, a: 0, o: '', lit: false };
 
-  const cue = (k: Cue, v?: number) => C?.cue?.(k, v);
-  /** The stack's servo twitch toward `side` (§3.4: the lid jolts, roll 90 deg/s, yaw 260 deg/s). The cue table has no twitch yet: recoil is the nearest. */
-  const twitch = (side: number) => cue('recoil', side);   // Task 10: cue('twitch', side)
+  const cue = (k: CueKind, v?: number) => C?.cue?.(k, v);
+  /** The stack's servo twitch toward `side` (§3.4: the head snaps back at -side x 260 deg/s, the body rolls back at -side x 90 deg/s, no sideways kick). */
+  const twitch = (side: number) => cue('twitch', side);
   const slotOf = (i: number) => OMEGA * clock + i * TAU / 3;
   /** Where angle th of ring i is: page px into out[0], out[1], and z (units) into out[2]. */
   const ringAt = (i: number, th: number, out: Vec3) => {
@@ -747,9 +749,11 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       if (landing?.has(b)) abortLanding();
       for (let i = fetches.length - 1; i >= 0; i--) if (fetches[i].has(b)) fetches.splice(i, 1)[0].stop();
       const at: Pt = [b.x, b.y];
-      drop(b); list = list.filter((t) => t !== b);
+      given?.off(); given = b.lt;   // its glow goes with it, to the throw (a light kept from a take nobody asked about goes out)
+      b.el?.remove(); b.el = null; b.state = 'gone'; list = list.filter((t) => t !== b);
       return at;
     },
+    light: () => { const lt = given; given = null; return lt; },
     home(x) {
       X = x; C = x.c;
       abortMain(); abortLanding();
@@ -759,6 +763,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     },
     end(x, glad) {
       X = x; C = x.c;
+      given?.off(); given = null;   // a glow given up and never asked for
       if (!M) return false;
       const long = !ending && glad && x.t > 12 && list.some((b) => b.el && !isGone(b));
       abortMain(); abortLanding(); queue.length = 0; retry = 0; waiting.length = 0;
@@ -776,6 +781,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     },
     dispose() {
       endStop?.(); endStop = null;
+      given?.off(); given = null;
       abortMain(); abortLanding(); queue.length = 0; waiting.length = 0;
       for (const a of fetches.splice(0)) a.stop();
       ending?.stop(); ending = null;
