@@ -160,7 +160,12 @@ Between the two runs, two things run 1 showed were fixed:
 The system prompt grew from 19 KB to 35 KB (it is cached from the second turn on). The first whole write of the
 skeleton is the long turn (5,900 output tokens in run 1).
 
-Not measured yet: a real build from such a Brief (the time from Approve to the app answering).
+Both Briefs, compiled into a spec and held to the app generator (`skeleton-check.ts <brief.json> --write <slug>
+--check`, which runs `app:check --scope=data`): 4 entities, registration, 0 errors, 0 warnings, each.
+
+Not measured yet: a real build from such a Brief (the time from Approve to the app answering). It needs a database of
+its own: the generator takes the app's database address from `apps/api/.env` of the checkout it runs in, and without
+one falls back to `root:root@localhost:3306`, which on the development machine is another project's server.
 
 ## 7. As built
 
