@@ -22,6 +22,9 @@
  * (checked here against the brief as it stands, so each is applied as written when the suggestion is picked): {type:'effects', effects: (BriefPatch[] | null)[]}.
  * After a `multi` every answer needs its set and each patch must stand alone (an append, or a removal by its words): sent back once, then {type:'effects', effects: []}.
  * There is nothing to preview after a `number` or a `words` question with no answers: the turn ends with ask. update_brief is closed once ask has been called.
+ * The Brief is written as a skeleton (`skeleton: 1`, prompt/interviewer.md), turn by turn and paced as if it had none (its problems are never a question). A wrap-up
+ * goes only for a brief that is ready to review and has what the build needs (`wrapGaps`); sent back twice with skeleton problems left, the skeleton is switched off
+ * (`skeletonOff`, printed as {type:'brief.patch', path:'skeleton', value:0}) and the wrap-up goes: such a Brief is built in two jobs.
  * Exit 0 when ask was called, 2 when the turn ended without a question, 1 on a crash or bad input.
  *
  * `--mode edit`: the person wrote something into the brief (a sentence of their own, "Take out: …"). The input is
@@ -37,12 +40,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { APPROVE_AT, ASK_KINDS, componentLines, unrecordedComponents, ASK_LIMITS, CONTROL_LIMITS, DEPTH_QUESTIONS, DIMENSIONS, NOTE_MAX, answersKept, choiceFault, applyPatch, briefReady, controlOf, controlSaid, isDecide, heldTwins, briefSchema, coverage, keepDepth, lint, maxAnswers, overLimit, parseControl, previewEffects, questionsLeft, readControl, readFocus, readJsonField, sayable, stageOf, type AskControl, type AskKind, type Brief, type BriefPatch, type DimensionKey, type Resolved } from 'studio-shared';
+import { APPROVE_AT, ASK_KINDS, componentLines, unrecordedComponents, ASK_LIMITS, CONTROL_LIMITS, DEPTH_QUESTIONS, DIMENSIONS, NOTE_MAX, answersKept, choiceFault, applyPatch, briefReady, controlOf, controlSaid, isDecide, heldTwins, briefSchema, coverage, keepDepth, lint, maxAnswers, overLimit, parseControl, previewEffects, isBlocked, questionsLeft, readControl, readFocus, readJsonField, sayable, stageOf, type AskControl, type AskKind, type Brief, type BriefPatch, type DimensionKey, type LintItem, type Resolved } from 'studio-shared';
 import { authProblem } from './auth.ts';
 import { engineFor, engineTool, toolPatch, lineList } from './engine.ts';
 import { modelProblem } from './models.ts';
 import { supportedFonts } from './fonts.ts';
-import { skeletonProblems } from './skeleton-check.ts';
+import { compileBrief, skeletonProblems } from './skeleton-check.ts';
 import { targetBlock } from './target-block.ts';
 import type { Writing } from './writing.ts';
 
@@ -108,6 +111,73 @@ const noteOf = (note: string | undefined) => { const n = sayable(note, NOTE_MAX)
 export const wrapsUp = (question: string, suggestions: readonly string[]) =>
   suggestions.some((s) => s.trim().toLowerCase() === REVIEW_CHIP.toLowerCase()) || /\bready to (review|approve)\b/i.test(question);
 
+/** The Brief as the interview paces it: its skeleton set aside, so what the data model still lacks is never a question for the person (the skeleton costs them nothing). */
+const withoutSkeleton = (b: Brief): Brief => (b.skeleton === 1 ? { ...b, skeleton: 0 } : b);
+
+/** Everything wrong with a skeleton Brief's skeleton (`skeleton: 1`): its own checks, then the generator's schemas (`compileBrief`), whatever else blocks; none for any other Brief. */
+export const skeletonLeft = (b: Brief): string[] => (b.skeleton === 1 ? compileBrief(b).problems.map((p) => `Data model: ${p}`) : []);
+
+/**
+ * The fallback: a skeleton Brief that only its skeleton keeps from review, written with `skeleton: 0` (the data model and the workflows are then
+ * designed after Approve, in two jobs, as before the skeleton); null when that is not the case.
+ */
+export function skeletonOff(b: Brief): Brief | null {
+  if (!skeletonLeft(b).length) return null;
+  const off = applyPatch(b, { path: 'skeleton', value: 0 });
+  return briefReady(off) ? off : null;
+}
+
+// ponytail: word lists (his interviewer's), so a question "who has access…" counts as asked; tighten them if a real run shows a miss
+/** Words that show the person said how people get in. */
+const SAYS_SIGN_IN = /\b(sign[- ]?(in|up|on)|log[- ]?in|login|logs? in|accounts?|password|invite[sd]?|register|no (login|sign[- ]?in)|without (a )?(login|sign[- ]?in))\b/i;
+/** A question about how people get in. */
+const ASKS_SIGN_IN = /\b(sign[- ]?(in|up)|log[- ]?in|login|accounts?|password|access|invite|get in|join)\b/i;
+
+/** Whether sign-in was asked (a question of Studio's about how people get in, its answers included) or said in the person's own words (`answer`: the latest). */
+export const signInSettled = (transcript: Line[], answer: string) =>
+  SAYS_SIGN_IN.test(answer) || transcript.some((m) => (m.role === 'STUDIO' ? ASKS_SIGN_IN.test([...(m.lead ?? []), m.text, ...(m.suggestions ?? [])].join(' ')) : SAYS_SIGN_IN.test(m.text)));
+
+/** Whether `app.oneLiner` is still the person's request as typed (`request`: their first words), or no sentence of Studio's (empty, too long, "I want…"). */
+export function rawOneLiner(b: Brief, request: string) {
+  const one = b.app.oneLiner.trim();
+  return !one || request.trim().startsWith(one.replace(/…$/, '')) || one.split(/\s+/).length > 30 || /^(i|we)\b/i.test(one);
+}
+
+const SIGN_IN_GAP = 'Sign-in: nobody has said how people get in and no question asked it';
+
+/**
+ * What the build needs that keeps a wrap-up at the approval line from going through (besides the lint): the skeleton's problems, a role with no way
+ * in, sign-in never asked or said, a one-liner that is the request as typed. Each a line that says what to put right; none: it goes. `answer`: the latest answer;
+ * the person's request is the transcript's first line of theirs, or the answer on the opening turn.
+ */
+export function wrapGaps(b: Brief, transcript: Line[], answer: string): string[] {
+  const request = transcript.find((m) => m.role !== 'STUDIO')?.text ?? answer;
+  return [
+    ...skeletonLeft(b),
+    // in the lint's own words (it says them once a role has its way in), so a wrap-up told both is told once
+    ...b.roles.filter((r) => !b.access.signUp.some((s) => s.role === r.key)).map((r) => `Sign-in: Say how ${r.label} gets an account`),
+    ...(signInSettled(transcript, answer) ? [] : [SIGN_IN_GAP]),
+    ...(rawOneLiner(b, request) ? ['app.oneLiner is still the request as typed: rewrite it as one plain sentence of at most 25 words saying what the app does'] : []),
+  ];
+}
+
+/** What a refused wrap-up is told: what to put right without asking, or that this turn's question is the sign-in one (whose answer says how each role gets in). */
+function gapsSaid(gaps: string[]) {
+  const signIn = gaps.includes(SIGN_IN_GAP);
+  const fixes = gaps.filter((g) => g !== SIGN_IN_GAP && !(signIn && g.startsWith('Sign-in: Say how')));
+  const fix = fixes.length ? ` Put these right with update_brief, deciding what the person did not say (none of them is a question for the person): ${fixes.join('; ')}.` : '';
+  const next = signIn
+    ? ` ${SIGN_IN_GAP}: instead of the wrap-up, ask the sign-in question now (see "Sign-in and accounts"); the wrap-up comes the turn after.`
+    : ' Then call ask again with the wrap-up.';
+  return `The brief is not ready to wrap up yet.${fix}${next} Until then, do not say it is ready or offer "${REVIEW_CHIP}".`;
+}
+
+/** The lint as the model reads it, with what the generator's schemas refuse in a skeleton Brief (`skeletonProblems`, once the lint has no blocking item). */
+const lintSaid = (b: Brief, items: LintItem[]) => {
+  const lines = [...items.map((i) => `${i.level}: ${i.section} — ${i.message}`), ...skeletonProblems(b, items).map((p) => `blocking: ${p}`)];
+  return lines.length ? lines.join('\n') : 'none';
+};
+
 /** An answer as the model reads it: its words, and the second line of the suggestion it is, when it had one. */
 const said = (text: string, detail?: string | null) => (detail ? `${text} (${detail})` : text);
 
@@ -140,18 +210,20 @@ export function context(brief: Brief, version: number, transcript: Line[], answe
   const recent = asked.slice(-3).map((m) => m.dimension ?? '?').join(', ') || 'none yet';
   const c = brief.context;
   const [lo, hi] = DEPTH_QUESTIONS[c.depth];
-  // every question asked so far has its answer by now: the latest answer is the last one's
-  const left = questionsLeft(brief, asked.length);
+  // every question asked so far has its answer by now: the latest answer is the last one's. Paced with the skeleton set aside: its problems are the model's to fix, never a question
+  const left = questionsLeft(withoutSkeleton(brief), asked.length);
   const togo = left
-    ? `about ${left} more question${left === 1 ? '' : 's'} to go (the person sees this estimate); the brief is NOT ready to review yet (coverage ${cov.total}% of the ${APPROVE_AT}% it needs), so keep asking and do not wrap up, whatever the target is`
-    : 'none left: the brief is ready to review';
+    ? `about ${left} more question${left === 1 ? '' : 's'} to go (the person sees this estimate); the brief is NOT ready to review yet (coverage ${cov.total}% of the ${APPROVE_AT}% it needs), so keep asking and do not wrap up, whatever the target is${cov.total >= APPROVE_AT && isBlocked(items) ? '; the blocking lines in <lint> are yours to put right with update_brief, never a question' : ''}`
+    : skeletonLeft(brief).length
+      ? 'none left: the brief is ready to review once its skeleton checks: first fix every "Data model:" line in <lint> with update_brief (none of them is a question for the person), then wrap up'
+      : 'none left: the brief is ready to review';
   return [
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
     `<profile persona="${c.persona}" depth="${c.depth}" depthChosenByPerson="${c.depthLocked}">industry: ${c.industry || '?'} · scale: ${c.scale || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
     `<stage number="${stage.number}" of="${stage.of}">${stage.label}${stage.focus ? ` — focus: ${stage.focus}` : ''}</stage>`,
     `<progress>${asked.length} question${asked.length === 1 ? '' : 's'} asked so far; ${togo}; target for ${c.depth} depth${c.depthLocked ? ' (chosen by the person — keep it)' : ''} is ${lo}–${hi}. Last asked about: ${recent}.</progress>`,
     `<coverage total="${cov.total}%">${dims}.</coverage>`,
-    `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
+    `<lint>${lintSaid(brief, items)}</lint>`,
     `<transcript>\n${told(transcript)}\n</transcript>`,
     `<latest_answer>\n${said(answer, answerDetail)}\n</latest_answer>`,
     ...(picked ? [pickedTag(picked)] : []),
@@ -169,7 +241,7 @@ function editContext(brief: Brief, version: number, transcript: Line[], change: 
     `<brief version="${version}">\n${JSON.stringify(brief)}\n</brief>`,
     `<profile persona="${c.persona}" depth="${c.depth}">industry: ${c.industry || '?'} · scale: ${c.scale || '?'} · today: ${c.today || '?'} · goals: ${c.goals || '?'}</profile>`,
     `<coverage total="${cov.total}%">${dims}.</coverage>`,
-    `<lint>${items.length ? items.map((i) => `${i.level}: ${i.section} — ${i.message}`).join('\n') : 'none'}</lint>`,
+    `<lint>${lintSaid(brief, items)}</lint>`,
     `<transcript>\n${told(transcript)}\n</transcript>`,
     `<open_question>${open ?? 'none'}</open_question>`,
     `<edit>\n${change}\n</edit>`,
@@ -187,8 +259,9 @@ const standsAlone = (p: BriefPatch) => (p.op === 'remove' ? p.match !== undefine
 /**
  * The three tools of an interview turn over `o.brief`, with the state they share (the turn's brief as patches change it, whether `ask` was called, how many
  * patches were recorded). Exported so a test can call the handlers; `main` hands them to the model. `out` prints an event, `log` a line on stderr.
+ * `answer`: the latest answer (what a wrap-up's sign-in check reads besides the transcript; none in an edit).
  */
-export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: Record<string, unknown>) => void; log: (m: string) => void }) {
+export function interviewTools(o: { brief: Brief; transcript: Line[]; answer?: string; out: (e: Record<string, unknown>) => void; log: (m: string) => void }) {
   const { out, log } = o;
   let brief = o.brief;
   // A depth the person picked is theirs: patches may not change it.
@@ -272,14 +345,28 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
       const lead = (leadIn ?? []).map((l) => l.trim()).filter(Boolean);
       const kind = kindOf(control);
       // The closing line is for a brief that can be approved (coverage and lint, worked out here, never by the model): below that the interview keeps asking.
-      // Sent back twice at most, so a turn always ends; then the question goes without the chip, which the page never shows (and never below the bar).
-      const ready = briefReady(brief);
-      if (!asked && !ready && wrapsUp([...lead, question].join(' '), suggestions.map((s) => s.label)) && wrapsRejected < 2) {
-        wrapsRejected++;
-        const cov = coverage(brief), stage = stageOf(brief, cov);
-        const blocking = lint(brief).filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`);
-        return { content: [{ type: 'text', text: `The brief is not ready to review yet: coverage is ${cov.total}% and it needs ${APPROVE_AT}%${blocking.length ? `, and it has blocking problems (${blocking.slice(0, 3).join('; ')})` : ''}. Do not wrap up, say it is ready, or offer "${REVIEW_CHIP}". ${stage.focus ? `Ask about ${stage.focus} (${stage.label}) instead` : 'Ask about what is still missing instead'}, then call ask again.` }], isError: true };
+      // Ready but for its skeleton, or missing what the build needs (`wrapGaps`), it is sent back saying what to put right, mostly without a question.
+      // Sent back twice at most, so a turn always ends; then a skeleton that still has problems is switched off (`skeletonOff`) and the wrap-up goes, or the
+      // question goes without the chip, which the page never shows (and never below the bar).
+      const wrapping = !asked && wrapsUp([...lead, question].join(' '), suggestions.map((s) => s.label));
+      if (wrapping && wrapsRejected < 2) {
+        const cov = coverage(brief);
+        if (cov.total < APPROVE_AT) {
+          wrapsRejected++;
+          const stage = stageOf(brief, cov);
+          const blocking = lint(brief).filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`);
+          return { content: [{ type: 'text', text: `The brief is not ready to review yet: coverage is ${cov.total}% and it needs ${APPROVE_AT}%${blocking.length ? `, and it has blocking problems (${blocking.slice(0, 3).join('; ')})` : ''}. Do not wrap up, say it is ready, or offer "${REVIEW_CHIP}". ${stage.focus ? `Ask about ${stage.focus} (${stage.label}) instead` : 'Ask about what is still missing instead'}, then call ask again.` }], isError: true };
+        }
+        // at the line, what still blocks is put right, not asked: the lint (its skeleton set aside, which wrapGaps says whole) and what the build needs
+        const blocking = lint(withoutSkeleton(brief)).filter((x) => x.level === 'blocking').map((x) => `${x.section}: ${x.message}`);
+        const gaps = [...new Set([...blocking, ...wrapGaps(brief, o.transcript, o.answer ?? '')])];
+        if (gaps.length) {
+          wrapsRejected++;
+          return { content: [{ type: 'text', text: gapsSaid(gaps) }], isError: true };
+        }
       }
+      const off = wrapping && wrapsRejected >= 2 ? skeletonOff(brief) : null;
+      const ready = !!off || briefReady(brief);
       // A question that mostly repeats an earlier one is sent back (twice at most, so a turn always ends).
       const twin = earlier.find((m) => overlap(whole(lead, question), whole(m.lead, m.text)) >= REPEAT_AT);
       if (!asked && twin && repeatsRejected < 2) {
@@ -312,6 +399,12 @@ export function interviewTools(o: { brief: Brief; transcript: Line[]; out: (e: R
       }
       const took: string[] = [];
       if (!asked && question.trim()) {
+        if (off) {
+          brief = off;
+          recorded++;
+          out({ type: 'brief.patch', path: 'skeleton', value: 0 });
+          log('wrap-up: the skeleton still had problems after two send-backs, so the brief is written with skeleton 0');
+        }
         // The question asked now is the map's open note. The model records what it will ask before it asks (the Brief closes after), so it may
         // hold this one too, in other words: it would be drawn twice and counted twice. What is held under the same label and subject goes, and the model is told.
         for (const held of heldTwins(brief.openQuestions, { label, about })) {
@@ -374,7 +467,7 @@ async function main() {
   const raw = JSON.parse(readFileSync(process.argv[i + 1], 'utf8'));
   const input = edit ? { ...editInputSchema.parse(raw), answer: '', answerDetail: undefined, picked: undefined } : { ...inputSchema.parse(raw), edit: '', open: null, target: undefined };
   const initial = briefSchema.parse(input.brief);
-  const tools = interviewTools({ brief: initial, transcript: input.transcript, out, log });
+  const tools = interviewTools({ brief: initial, transcript: input.transcript, answer: input.answer, out, log });
 
   const abort = new AbortController();
   for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => abort.abort());

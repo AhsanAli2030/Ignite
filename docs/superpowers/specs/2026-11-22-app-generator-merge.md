@@ -144,7 +144,7 @@ skeleton Brief the build without a plan step needs.
 - The docked chat's mark is one past the end of the manifest's footer list. `pattern`, `grain`, `gradientField` and
   `shaderField` take the prop and show no mark (decorative, no pointer events).
 - `studio/builder/src/site/model-source.ts` runs `bunx @gltf-transform/cli@4.5.1`, which fetches from npm at run time.
-- `interview-bench.ts` and `studio-e2e.ts` speak his form protocol and do not run against our interview.
+- `studio-e2e.ts` speaks his form protocol and does not run against our interview. `interview-bench.ts` did too; it runs ours since the brief-to-build work.
 - His `seedExplored` mock project ("larkinreed") is exported and not seeded: Home's specs count the projects.
 
 ## 6. The real server (nothing here was done)

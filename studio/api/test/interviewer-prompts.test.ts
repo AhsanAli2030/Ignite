@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { context as appContext, interviewTools as appTools } from '../../builder/src/interviewer';
+import { context as appContext, interviewTools as appTools, rawOneLiner, signInSettled, skeletonLeft, skeletonOff, wrapGaps } from '../../builder/src/interviewer';
+import { compileBrief } from '../../builder/src/skeleton-check';
+import { harbourSkeleton } from '../../builder/test/skeleton-fixture';
+import { compileSkeleton } from '../../web/src/lib/studio/skeleton';
 import { context as siteContext, interviewTools as siteTools } from '../../builder/src/site/interviewer';
 import { BRIEFS } from '../../web/src/lib/mock/studio/fixtures';
 import { SITES } from '../../web/src/lib/mock/studio/site/fixtures';
 import { askedOf } from '../src/studio/interview-ask';
-import { APPROVE_AT, ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, NOTE_MAX, briefReady, controlFault, coverage, emptyBrief, emptySiteBrief, overLimit, type AskKind } from '../src/studio/shared';
+import { APPROVE_AT, ASK_KINDS, ASK_LIMITS, CONTROL_LIMITS, NOTE_MAX, briefReady, briefSchema, checkSkeleton, compileSchema, compileWorkflows, controlFault, coverage, emptyBrief, emptySiteBrief, lint, overLimit, questionsLeft, type AskKind, type Brief } from '../src/studio/shared';
 
 type ToolsIn = Parameters<typeof appTools>[0];
 
@@ -896,11 +899,13 @@ test('the app prompt says the question asked now is not held', () => {
  */
 describe('the app interviewer’s closing line', () => {
   const below = () => { const b = structuredClone(BRIEFS.tidemark); b.rules = []; return b; };   // coverage 78: the real run's brief, under the line
-  const ready = () => structuredClone(BRIEFS.tidemark);                                          // coverage 88
+  // coverage 88, with what a wrap-up also needs (wrapGaps): every role's way in, and an interview that asked how people get in
+  const ready = () => { const b = structuredClone(BRIEFS.tidemark); b.access = { ...b.access, signUp: [{ role: 'admin', how: 'created' }, { role: 'employee', how: 'invite' }], inviteBy: ['admin'], manageAccountsBy: ['admin'] }; return b; };
+  const signInAsked: ToolsIn['transcript'] = [{ role: 'PERSON', text: 'Time tracking for our product team' }, { role: 'STUDIO', text: 'How do your people get their accounts?', dimension: 'roles' }, { role: 'PERSON', text: 'I invite them' }];
   const wrap = { question: 'Is anything missing, or is it ready to review and approve?', dimension: 'purpose' as const, suggestions: opts('Review the brief', 'Add a photo option') };
   const setup = (brief = below()) => {
     const events: Record<string, unknown>[] = [];
-    return { events, tools: appTools({ brief, transcript: [], out: (e) => { events.push(e); }, log: () => undefined }) as unknown as Tools };
+    return { events, tools: appTools({ brief, transcript: signInAsked, out: (e) => { events.push(e); }, log: () => undefined }) as unknown as Tools };
   };
 
   test('the fixtures stand where they are meant to: 78 is below the line and not ready, 88 is ready', () => {
@@ -1040,5 +1045,198 @@ describe.each([['src/interviewer.ts'], ['src/site/interviewer.ts']])('an edit by
     const text = builder(source);
     expect(text).not.toContain('the open question stays open');
     expect(text).toContain('the question on the screen stays unanswered. A held question for a fact leaves the map by itself when your edit writes its path, so never remove it.');
+  });
+});
+
+/**
+ * The interview writes the skeleton (design 3.1): its prompt says how in our protocol, update_brief reaches every key, a wrap-up is held to what the
+ * build needs (`wrapGaps`), a skeleton still wrong after two send-backs is switched off (`skeletonOff`), and the pacing never asks a question for it.
+ * A Brief written before (no skeleton, or 0) wraps up as it did. Plain functions and the tools' handlers: no model.
+ */
+describe('the app interviewer writes the skeleton', () => {
+  const REQUEST = 'Booking system for our physiotherapy clinic';
+  const signInAsked: ToolsIn['transcript'] = [{ role: 'PERSON', text: REQUEST }, { role: 'STUDIO', text: 'How do patients get their accounts?', dimension: 'roles', suggestions: ['They sign up themselves', 'We set them up'] }, { role: 'PERSON', text: 'They sign up themselves' }];
+  const wrap = { question: 'Is anything missing, or is it ready to review and approve?', dimension: 'purpose' as const, suggestions: opts('Review the brief', 'Add a waiting list'), control: { kind: 'words' } };
+  /** The fixture with a skeleton problem the model can put right without asking: the booking form creates a record there is none of. */
+  const broken = () => { const b = harbourSkeleton(); b.actions[0].creates!.record = 'voucher'; return b; };
+  const setup = (brief: Brief, transcript = signInAsked, answer = 'That is everything') => {
+    const events: Record<string, unknown>[] = [], logs: string[] = [];
+    const tools = appTools({ brief, transcript, answer, out: (e) => { events.push(e); }, log: (m) => { logs.push(m); } });
+    return { events, logs, tools, t: tools as unknown as Tools };
+  };
+
+  test('its prompt carries the skeleton, sign-in, what can be built, the roles and what Studio decides, in our protocol and not his', () => {
+    const text = builder('prompt/interviewer.md');
+    for (const phrase of [
+      '## The skeleton: the data model and the workflows, decided here', 'set `skeleton` to 1 in your first update_brief', 'Write the skeleton as you go, never as a last step',
+      'The skeleton costs the person nothing. Never ask a question only to fill it', 'The person never hears about the skeleton',
+      '## Sign-in and accounts', '**Never assume sign-in.**', 'ask it as soon as you know who uses the app, as one of the interview\'s questions',
+      "## What Studio's apps can and can't do (never offer what can't be built)", '## Roles: only the people this app really has', "## Decide, don't ask",
+      'access {signIn: accounts|none, signUp: [{role, how: self|invite|created}]', 'and the skeleton\'s own: skeleton (1), actions [..], chat {..}',
+      'A wrap-up also needs what the build needs', 'on your first turn rewrite it in your own words',
+    ]) expect(text).toContain(phrase);
+    // his form protocol has no place in ours: one question a turn, ask and preview_answers
+    for (const his of ['ask_batch', 'read-back', 'call finish', 'multiSelect', 'recommended']) expect(text).not.toContain(his);
+    expect(text).not.toMatch(/\brounds\b|\b(this|a|one more) round\b/);   // `"round": "halfUp"` is the generator's, not his rounds
+  });
+
+  test('update_brief reaches every skeleton key: skeleton, access, actions, chat, notNeeded, a record\'s skeleton and its fields\' types, a move\'s', async () => {
+    const { t, tools } = setup(emptyBrief());
+    const j = (v: unknown) => JSON.stringify(v);
+    const patches = [
+      { path: 'skeleton', value_json: '1' },
+      { path: 'app.publicSite', value_json: '"pages"' },
+      { path: 'roles.-', value_json: j({ key: 'patient', label: 'Patient', description: 'Books visits', staff: false }) },
+      { path: 'access', value_json: j({ signIn: 'accounts', signUp: [{ role: 'patient', how: 'self' }], verifyEmail: true }) },
+      { path: 'records.-', value_json: j({ key: 'patientProfile', label: 'Patient', profileOf: 'patient', fields: [{ key: 'name', label: 'Name', type: 'text', required: true }] }) },
+      { path: 'records.-', value_json: j({ key: 'visit', label: 'Visit', ref: { number: 'VIS-' }, fields: [{ key: 'patient', label: 'Patient', type: 'relation', required: true, relation: { to: 'patientProfile', inverse: 'visits' } }, { key: 'startsAt', label: 'Starts', type: 'datetime', required: true }] }) },
+      { path: 'records.1.fields.-', value_json: j({ key: 'length', label: 'Length', type: 'duration', default: 45 }) },
+      { path: 'lifecycles.-', value_json: j({ record: 'visit', states: [{ key: 'BOOKED', label: 'Booked' }, { key: 'DONE', label: 'Done', final: true }], moves: [{ key: 'finish', label: 'Finish', from: ['BOOKED'], to: 'DONE', roles: ['patient'] }] }) },
+      { path: 'lifecycles.0.moves.0.onlyBy', value_json: '"patient"' },
+      { path: 'actions.-', value_json: j({ key: 'book', label: 'Book', roles: ['patient'], input: [{ key: 'startsAt', label: 'When', type: 'datetime', required: true }], creates: { record: 'visit', data: { patient: '$me', startsAt: '$input.startsAt' } } }) },
+      { path: 'chat', value_json: j({ direct: true }) },
+      { path: 'notNeeded', value_json: j(['reports']) },
+      { path: 'demo.names', value_json: j({ visit: { startsAt: ['x'] } }) },
+    ];
+    const r = JSON.parse(say(await call(t.updateBrief, { patches })));
+    expect(r.rejected).toEqual([]);
+    expect(r.applied).toBe(patches.length);
+    const b = tools.brief;
+    expect([b.skeleton, b.app.publicSite, b.access.signUp, b.records[0].profileOf, b.records[1].ref, b.records[1].fields[2].type, b.lifecycles[0].moves[0].onlyBy, b.actions[0].key, b.chat, b.notNeeded])
+      .toEqual([1, 'pages', [{ role: 'patient', how: 'self' }], 'patient', { number: 'VIS-' }, 'duration', 'patient', 'book', { direct: true }, ['reports']]);
+    // what the generators can't take is reported under blocking, in the Brief's own words, for the next update_brief to put right
+    expect(r.blocking).toContain('Data model: demo.names.visit.startsAt: Visit → Starts is datetime: demo names are for text people read');
+  });
+
+  test('a Brief with the skeleton the prompt asks for checks, compiles, and wraps up at once, with the chip', async () => {
+    const b = harbourSkeleton();
+    expect(checkSkeleton(b)).toEqual([]);
+    expect(compileBrief(b).problems).toEqual([]);
+    const schema = compileSchema(b);
+    expect(schema.entities.map((e) => e.model)).toEqual(['Patient', 'Clinic', 'Appointment', 'Invoice']);
+    expect(Object.keys(compileWorkflows(b, schema.entities)).sort()).toEqual(['appointmentFlow', 'invoiceFlow', 'patientSignup', 'procedures']);
+    expect([briefReady(b), skeletonLeft(b), wrapGaps(b, signInAsked, 'That is everything')]).toEqual([true, [], []]);
+    const { t, events } = setup(b);
+    expect((await call(t.ask, wrap)).isError).toBeUndefined();
+    expect(events).toEqual([expect.objectContaining({ type: 'ask', suggestions: ['Review the brief', 'Add a waiting list'] })]);
+  });
+
+  test('a skeleton written a piece at a time never throws where the page and the interviewer read it, whatever is not written yet', () => {
+    const whole = harbourSkeleton();
+    const lists = ['records', 'lifecycles', 'actions', 'screens', 'roles'] as const;
+    let seen = 0;
+    for (const cut of lists) for (let n = 0; n <= whole[cut].length; n++) {
+      const b = briefSchema.parse({ ...structuredClone(whole), [cut]: whole[cut].slice(0, n) });
+      expect(() => { checkSkeleton(b); lint(b); coverage(b); questionsLeft(b, 3); skeletonLeft(b); skeletonOff(b); appContext(b, 1, signInAsked, 'Yes'); }).not.toThrow();
+      const page = compileSkeleton(b);
+      expect(page?.ok === true || (page?.ok === false && page.issues.length > 0)).toBe(true);
+      seen++;
+    }
+    expect(seen).toBeGreaterThan(20);
+    // the first turn's skeleton: the key, and nothing else yet
+    expect(compileSkeleton(briefSchema.parse({ ...emptyBrief(), skeleton: 1 }))?.ok).toBe(true);
+  });
+
+  test('its pacing sets the skeleton aside: at the line, a skeleton problem is fixed this turn with update_brief, never asked', () => {
+    const b = broken();
+    b.context.depth = 'quick';
+    const interview: ToolsIn['transcript'] = [...signInAsked, ...['Which clinics take bookings online?', 'Who checks patients in on arrival?', 'What happens to a missed appointment?'].flatMap((q, i) => [{ role: 'STUDIO', text: q, dimension: 'rules' }, { role: 'PERSON', text: `Answer ${i}` }])];
+    expect(briefReady(b)).toBe(false);   // the Approve gate still holds the skeleton
+    expect(questionsLeft(b, 4)).toBeGreaterThan(0);   // and so does what the person is told is left, until the turn has put it right
+    const said = appContext(b, 1, interview, 'Answer 3');
+    expect(said).toContain('none left: the brief is ready to review once its skeleton checks: first fix every "Data model:" line in <lint> with update_brief (none of them is a question for the person), then wrap up');
+    expect(said).toContain('blocking: Data model — actions.bookAppointment: creates "voucher", which isn\'t a record');
+    expect(appContext(harbourSkeleton(), 1, interview, 'Answer 3')).toContain('none left: the brief is ready to review;');
+  });
+
+  test('a wrap-up with skeleton problems is sent back with each one, to put right without a question; corrected, it goes through', async () => {
+    const { t, events, tools } = setup(broken());
+    const r = await call(t.ask, wrap);
+    expect(r.isError).toBe(true);
+    expect(say(r)).toContain('Data model: actions.bookAppointment: creates "voucher", which isn\'t a record');
+    expect(say(r)).toContain('none of them is a question for the person');
+    expect(say(r)).toContain('Then call ask again with the wrap-up.');
+    expect(events).toEqual([]);
+    await call(t.updateBrief, { patches: [{ path: 'actions.0.creates.record', value_json: '"appointment"' }] });
+    expect(skeletonLeft(tools.brief)).toEqual([]);
+    expect((await call(t.ask, wrap)).isError).toBeUndefined();
+    expect(events.find((e) => e.type === 'ask')?.suggestions).toEqual(['Review the brief', 'Add a waiting list']);
+  });
+
+  test('every role needs its way in: one with none is named, in the lint\'s words, once', async () => {
+    const b = harbourSkeleton();
+    b.access.signUp = [];
+    const gaps = wrapGaps(b, signInAsked, 'x');
+    expect(gaps).toEqual(['Sign-in: Say how Patient gets an account', 'Sign-in: Say how Front desk gets an account', 'Sign-in: Say how Physio gets an account', 'Sign-in: Say how Operations manager gets an account']);
+    const one = harbourSkeleton();
+    one.access.signUp = one.access.signUp.filter((s) => s.role !== 'physio');
+    const { t } = setup(one);
+    const r = say(await call(t.ask, wrap));
+    expect(r.match(/Say how Physio gets an account/g)).toHaveLength(1);   // the lint says it too: told once
+    expect(r).toContain('Put these right with update_brief');
+  });
+
+  test('sign-in never asked nor said: the wrap-up is sent back, this turn asks it, and that question goes through', async () => {
+    const quiet: ToolsIn['transcript'] = [{ role: 'PERSON', text: REQUEST }, { role: 'STUDIO', text: 'Which clinics take bookings online?', dimension: 'rules' }, { role: 'PERSON', text: 'All six' }];
+    expect([signInSettled(quiet, 'All six'), signInSettled(signInAsked, 'x'), signInSettled(quiet, 'patients sign up online'), signInSettled([{ role: 'PERSON', text: 'no login please' }], 'x')]).toEqual([false, true, true, true]);
+    const { t, events } = setup(harbourSkeleton(), quiet, 'All six');
+    const r = say(await call(t.ask, wrap));
+    expect(r).toContain('instead of the wrap-up, ask the sign-in question now');
+    expect(r).not.toContain('Then call ask again with the wrap-up.');
+    const asking = await call(t.ask, { question: 'How do your patients get their accounts?', dimension: 'roles', control: { kind: 'choice' }, suggestions: opts('They sign up themselves', 'The front desk sets them up') });
+    expect(asking.isError).toBeUndefined();
+    expect(events).toEqual([expect.objectContaining({ type: 'ask', question: 'How do your patients get their accounts?' })]);
+  });
+
+  test('the one-liner is Studio\'s sentence: the request as typed, one in the first person or one too long is sent back', async () => {
+    const b = harbourSkeleton();
+    expect([rawOneLiner(b, REQUEST), rawOneLiner({ ...b, app: { ...b.app, oneLiner: REQUEST } }, REQUEST), rawOneLiner({ ...b, app: { ...b.app, oneLiner: 'I want bookings' } }, REQUEST), rawOneLiner({ ...b, app: { ...b.app, oneLiner: 'word '.repeat(31) } }, REQUEST), rawOneLiner({ ...b, app: { ...b.app, oneLiner: '' } }, REQUEST)]).toEqual([false, true, true, true, true]);
+    b.app.oneLiner = REQUEST;
+    const { t } = setup(b);
+    expect(say(await call(t.ask, wrap))).toContain('app.oneLiner is still the request as typed');
+    // the opening turn has no transcript: the request is the answer
+    expect(wrapGaps(b, [], REQUEST)).toContain('app.oneLiner is still the request as typed: rewrite it as one plain sentence of at most 25 words saying what the app does');
+  });
+
+  test('sent back twice with skeleton problems left, the third wrap-up writes skeleton 0 before it goes, with the chip: the brief can be approved', async () => {
+    const { t, tools, events, logs } = setup(broken());
+    expect((await call(t.ask, wrap)).isError).toBe(true);
+    expect((await call(t.ask, wrap)).isError).toBe(true);
+    expect(events).toEqual([]);
+    expect((await call(t.ask, wrap)).isError).toBeUndefined();
+    expect(events.map((e) => e.type)).toEqual(['brief.patch', 'ask']);
+    expect(events[0]).toEqual({ type: 'brief.patch', path: 'skeleton', value: 0 });
+    expect(events[1].suggestions).toEqual(['Review the brief', 'Add a waiting list']);
+    expect([tools.brief.skeleton, briefReady(tools.brief), t.recorded]).toEqual([0, true, 1]);
+    expect(logs).toContain('wrap-up: the skeleton still had problems after two send-backs, so the brief is written with skeleton 0');
+  });
+
+  test('the fallback is only for the skeleton: two send-backs for anything else, or below the line, leave it as it is', async () => {
+    const raw = harbourSkeleton();
+    raw.app.oneLiner = REQUEST;
+    const a = setup(raw);
+    for (let i = 0; i < 2; i++) expect((await call(a.t.ask, wrap)).isError).toBe(true);
+    expect((await call(a.t.ask, wrap)).isError).toBeUndefined();
+    expect(a.events.map((e) => e.type)).toEqual(['ask']);   // no skeleton patch: the skeleton was fine
+    expect(a.tools.brief.skeleton).toBe(1);
+    const low = broken();
+    low.rules = []; low.notifications = []; low.reports = []; low.demo.personas = []; low.design.direction = '';
+    expect(coverage(low).total).toBeLessThan(APPROVE_AT);
+    const c = setup(low);
+    for (let i = 0; i < 2; i++) expect(say(await call(c.t.ask, wrap))).toContain('The brief is not ready to review yet: coverage is');
+    await call(c.t.ask, wrap);
+    expect(c.events.map((e) => e.type)).toEqual(['ask']);   // the question goes without the chip, and the skeleton stays to be put right
+    expect(c.events[0].suggestions).toEqual(['Add a waiting list']);
+    expect([c.tools.brief.skeleton, skeletonOff(low)]).toEqual([1, null]);
+  });
+
+  test('a Brief written before the skeleton (none, or 0) is held to nothing new about it, and is never switched', () => {
+    for (const s of [undefined, 0] as const) {
+      const b = { ...harbourSkeleton(), skeleton: s };
+      b.actions[0].creates!.record = 'voucher';   // what would be a skeleton problem is none of its business
+      expect([skeletonLeft(b), skeletonOff(b), lint(b).some((x) => x.section === 'Data model'), compileSkeleton(b)]).toEqual([[], null, false, null]);
+      expect(wrapGaps(b, signInAsked, 'x')).toEqual([]);
+      expect(appContext(b, 1, signInAsked, 'x')).not.toContain('skeleton checks');
+    }
   });
 });
