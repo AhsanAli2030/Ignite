@@ -307,7 +307,7 @@ function drop(f: Fling): () => void {
     if (step !== lstep) { lstep = step; lt.color(COOL[step]); }
     lz = ease(lz, 14 + 14 * Math.pow(1 - temp, .7), 10, dt); lp = ease(lp, K.lp * (.15 + .85 * temp) * fade, 16, dt); lt.set(bx, by, lz, lp);
     if (age > 2.35) { off(); return false; }
-  }, () => { off(); done(); });
+  }, () => { try { off(); } catch { /* the error that ended it is the one told */ } finally { done(); } });
   return () => { cancel(); off(); };
 }
 
@@ -369,8 +369,11 @@ function cooled(css: string): string {
   }).join('')}`;
 }
 
-/** Px per world unit of the character's body now (`at` does not turn with the body), for what contract-bisque §0 gives in body px (B, / 50 = units). */
-const unitOf = (c: CinderApi | null) => { const a = c?.at?.([0, 0, 0]), b = c?.at?.([1, 0, 0]); return a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 32.9; };
+/**
+ * Px per world unit of the character's body now (`at` does not turn with the body), for what contract-bisque §0 gives in body px (B, / 50 = units). `keep`
+ * when the body cannot say (hidden for a moment, or none): the last reading, else contract-bisque §0's unit at size 1.
+ */
+const unitOf = (c: CinderApi | null, keep = 32.9) => { const a = c?.at?.([0, 0, 0]), b = c?.at?.([1, 0, 0]); return a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : keep; };
 
 /**
  * Bisque's shot (contract-bisque §4, §6, §7). A thought waits its turn at the hand, goes to the hand's tip as the bracket comes in on the spot, a beat, the
@@ -383,7 +386,7 @@ function shot(f: Fling): () => void {
   const M = window.Kiln?.motion, done = once(f.landed), first = f.to();
   if (!M || reduced() || !first) { done(); return () => {}; }
   const isEmber = f.kind === 'ember', g = MANNER.bisque.g, c = cinderNow(), at = follow(f.to, first), over = isEmber, size = MANNER.bisque.size;
-  const me = { end: () => { cancel(); off(); done(); } };
+  const me = { end: () => { cancel(); fail(); } };
   let U = unitOf(c);   // read again at its turn and as the ember comes out: the body's size may change meanwhile
   const lt = light(isEmber ? B_HOT : B_COOL, f.lit ?? (f.target ? [f.target] : []));
   let li = isEmber ? 0 : .22, lz = 62, spk = 0, tick = -1, stall = 0;   // a thought was lit as it orbited (§6): it keeps its glow
@@ -413,7 +416,7 @@ function shot(f: Fling): () => void {
   };
   const turn = () => {   // its turn with the hand: it looks at the spot, the hand points, and the bracket comes in wide and turned and locks tight
     const s = c?.state();
-    side = s && at.x < s.x ? 0 : 1; U = unitOf(c);
+    side = s && at.x < s.x ? 0 : 1; U = unitOf(c, U);
     mark = markEl(over); head?.before(mark.s);   // under the thought (the ember's head comes later, over it)
     br = M.spring({ value: 26, target: 13, response: .2, damping: .6 });
     rot = M.spring({ value: 45, target: 0, response: .22, damping: .7 });
@@ -455,11 +458,14 @@ function shot(f: Fling): () => void {
     done();
   };
 
-  const free = () => {   // the hand is let go (its pose again), and the next shot may have it
-    if (holding) { c?.reach?.(side, null); holding = false; }
+  // The next shot may have the hand, then the hand is let go (its pose again): in that order, so a body that fails to let go holds back no one.
+  const free = () => {
     if (unload(me) === 0) gunAt = Math.min(gunAt, now());
+    if (holding) { holding = false; c?.reach?.(side, null); }
   };
-  const off = () => { free(); head?.remove(); for (const e of els) e?.remove(); bead?.remove(); flash?.remove(); mark?.s.remove(); lt.off(); };
+  const off = () => { head?.remove(); for (const e of els) e?.remove(); bead?.remove(); flash?.remove(); mark?.s.remove(); lt.off(); free(); };
+  /** Ended from outside its own frame (a frame that threw, or the watchdog): whatever fails as it is taken off, it leaves the gun and `landed` runs, once. */
+  const fail = () => { try { off(); } catch { /* the error that ended it is the one told; this one would replace it */ } finally { unload(me); done(); } };
   const cancel = guarded(M, (dt) => {
     at.read(dt);
     if (at.fade <= 0) { off(); done(); return false; }
@@ -475,7 +481,7 @@ function shot(f: Fling): () => void {
     if (phase === 'look' && pt >= .2) { c?.cue?.('open', 1); phase = 'hatch'; pt = 0; }
     if (phase === 'hatch' && pt >= .08) {   // the ember comes out of the mouth in a little arc, toward the hand that will catch it
       const m = c?.mouth?.() ?? f.from;
-      U = unitOf(c); mx = x = m[0]; my = y = m[1]; cx = mx + (side ? 1 : -1) * .6 * U; cy = my - .6 * U;
+      U = unitOf(c, U); mx = x = m[0]; my = y = m[1]; cx = mx + (side ? 1 : -1) * .6 * U; cy = my - .6 * U;
       head = emberEl(11, true); grow.set(0); grow.to(100); phase = 'pop'; pt = 0; holding = true;
     }
     if (phase === 'pop') {
@@ -486,7 +492,7 @@ function shot(f: Fling): () => void {
     } else if (phase === 'hold') {
       palm(dt, catchTo);
       if (hasPalm) { x = palmX + gx; y = palmY + gy; }
-      if (pt >= .12) { c?.reach?.(side, null); holding = false; phase = 'beat'; pt = 0; }
+      if (pt >= .12) { holding = false; c?.reach?.(side, null); phase = 'beat'; pt = 0; }
     } else if (phase === 'take') {   // to the hand's tip, 15 B px out along the line to the spot
       palm(dt, null);
       if (hasPalm) { const dx = at.x - palmX, dy = at.y - palmY, n = Math.hypot(dx, dy) || 1; tp.to(palmX + dx / n * .3 * U, palmY + dy / n * .3 * U); }
@@ -550,6 +556,6 @@ function shot(f: Fling): () => void {
     li = ease(li, I * at.fade, rate, dt); lz = ease(lz, z, rate, dt);
     lt.set(lx, ly, lz, iz(Math.min(1, li + .35 * spk * at.fade), lz));
     if (hitT > 2.3) { off(); return false; }
-  }, () => { off(); done(); });
+  }, fail);
   return () => { cancel(); off(); };
 }
