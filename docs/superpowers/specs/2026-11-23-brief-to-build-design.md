@@ -130,3 +130,34 @@ avatar (`components/studio/avatar/*`) is removed from the tree: the characters a
 - The browser suite whole (`desktop`, `creature`), then the motion gates, on a production build.
 - One real interview and one real build from it (Sonnet 5.5, medium): the questions asked, the tokens a turn, whether
   the Brief carries a skeleton that compiles, the time from Approve to the app answering. Before the real server.
+
+## 6. Measured
+
+Two real interviews on the bench (`studio/builder/src/interview-bench.ts --case=property`: a maintenance portal for
+rental flats; Sonnet 5.5 at medium; every question answered with what Studio proposed), 2026-11-23.
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| Questions, with the wrap-up | 12 | 7 |
+| Cost (API-equivalent) | $0.78 | $0.44 |
+| Time a turn | 10 to 16 s, one of 37 s | 10 to 21 s |
+| `skeleton` | 1 | 1 |
+| `checkSkeleton`, the generators | no problems; both ran | no problems; both ran |
+| Roles, tables, workflows, screens | 3, 4, 2, 6 | 3, 4, 2, 7 |
+| Coverage | 89% (lifecycles 50, components 0) | 100% |
+| Answer previews dropped for their shape | 4 | 0 |
+
+Between the two runs, two things run 1 showed were fixed:
+
+- The previews of the sign-in question's answers were dropped ("`access.inviteBy.-`: value_json is not valid JSON": a
+  bare role key where a JSON string was asked for). `readJsonField` reads a bare word as that text now. An alert's `to`
+  written as a list is still refused, and the prompt shows its shape.
+- Six of the twelve questions were about the work's steps, and the lifecycles stayed at 50%: coverage counted every
+  record with a choice field as one that changes state (a contractor's trade). A Brief with its skeleton keeps a
+  record's state in its lifecycle, so there the records that change state are the ones with a lifecycle or a field
+  named for it. A Brief without a skeleton is scored as before.
+
+The system prompt grew from 19 KB to 35 KB (it is cached from the second turn on). The first whole write of the
+skeleton is the long turn (5,900 output tokens in run 1).
+
+Not measured yet: a real build from such a Brief (the time from Approve to the app answering).
