@@ -1007,7 +1007,7 @@ test.describe('the two characters, played and left alone', () => {
       await frostIsRight(page, name);   // and awake again
       // a pointer that goes on moving is presence: for twice as long as it takes to doze, it never drowses (the clock is held at no more than half)
       const until = Date.now() + 7000;
-      let moves = 0, seen: string[] = [];
+      let moves = 0; const seen: string[] = [];
       while (Date.now() < until) { await page.mouse.move(40 + (moves++ % 2) * 30, 40); seen.push(await rest(page)); await page.waitForTimeout(150); }
       expect(seen.length, 'looks while the pointer moved').toBeGreaterThan(10);
       expect(seen.filter((r) => r !== 'awake'), 'it was awake the whole time').toEqual([]);
