@@ -131,7 +131,10 @@ export const test = base.extend<{
  */
 export function consoleErrors(page: Page): string[] {
   const errors: string[] = [];
-  page.on('console', (m) => m.type() === 'error' && !m.location().url.startsWith(API_ORIGIN) && errors.push(m.text()));
+  // nor is a load the network failed (no name, no route: "net::ERR_…") from a host that is not this machine: a project's own font, asked of the internet. The page is drawn without it,
+  // and the failure is the network's (a file of the page's own that fails, or an outside one that answers 404, is still counted)
+  const outside = (m: { text(): string; location(): { url: string } }) => /net::ERR_/.test(m.text()) && !/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(m.location().url);
+  page.on('console', (m) => m.type() === 'error' && !m.location().url.startsWith(API_ORIGIN) && !outside(m) && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
   return errors;
 }

@@ -89,6 +89,18 @@ test.describe('foundation', () => {
     expect(Array.isArray(await res.json())).toBe(true);
   });
 
+  test('consoleErrors: a font the internet did not give is not the page’s error; a file of the page’s own that is not there is', async ({ page }) => {
+    const errors = consoleErrors(page);
+    let asked = 0;
+    await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => { asked++; return r.abort('namenotresolved'); });
+    await page.goto('/');   // Home: its tiles are drawn in the projects' own type, asked of the internet
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    await page.waitForLoadState('networkidle');
+    expect(errors).toEqual([]);
+    await page.evaluate(() => fetch('/not-a-file-of-the-page.js').catch(() => null));
+    await expect.poll(() => errors.length).toBe(1);
+  });
+
   test('no console errors', async ({ page }) => {
     const errors = consoleErrors(page);
     await page.goto('/');
