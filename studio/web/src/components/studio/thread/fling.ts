@@ -21,7 +21,7 @@
 import { cinderNow, type CinderApi } from '@/hooks/use-cinder';
 import type { Character } from '@/lib/studio/character';
 import { HEAT } from '@/lib/studio/heat';
-import { hit as strike, light } from '@/lib/studio/touch';
+import { hit as strike, light, type Light } from '@/lib/studio/touch';
 import type { Pt } from './play-style';
 import { MANNER, sparkEl } from './sparks';
 
@@ -37,6 +37,8 @@ export interface Fling {
   lit?: readonly Element[];
   /** Runs as it lands (or at once when nothing is thrown). */
   landed: () => void;
+  /** A light already lit for what is thrown (a juggled spark's, a Bisque thought's): the throw adopts it instead of making its own, and turns it off at the end. */
+  light?: Light | null;
 }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -48,6 +50,16 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** One frame of an ease toward `t` at `k` per second. */
 const ease = (v: number, t: number, k: number, dt: number) => v + (t - v) * (1 - Math.exp(-k * dt));
+/**
+ * The light a throw uses: the one it was handed (it moves on from where it was, now lighting `on`, in the throw's colour), else a new one. `off` turns it
+ * off once, whichever path ends the throw: a handed light is the throw's to end, exactly once.
+ */
+function adopt(f: Fling, color: string, on: readonly Element[]): Light {
+  const handed = f.light, lt = handed ?? light(color, on);
+  if (handed) { handed.on(on); handed.color(color); }   // the styles hand it in this colour already (contract-gather §5.2 HOTL, contract-bisque §6 glow[0]): no visible step
+  let out = false;
+  return { set: (x, y, z, p) => { if (!out) lt.set(x, y, z, p); }, on: (els) => lt.on(els), color: (c) => lt.color(c), off: () => { if (!out) { out = true; lt.off(); } } };
+}
 /** Runs `f` once, however often it is called. */
 const once = (f: () => void) => { let done = false; return () => { if (!done) { done = true; f(); } }; };
 
@@ -56,7 +68,7 @@ export const catchAt = (c: CinderApi) => (): Pt => { const s = c.state(); return
 
 /** Throws `f` the way `who` throws. Returns the way to stop it, which takes it off the page. */
 export function fling(who: Character, f: Fling): () => void {
-  if (who === 'cinder' || f.kind === 'catch') return f.kind === 'ember' ? ember(f) : spark(who, f);
+  if (who === 'cinder' || f.kind === 'catch') { f.light?.off(); return f.kind === 'ember' ? ember(f) : spark(who, f); }   // today's throws have no light: one handed to them is out
   return who === 'bisque' ? shot(f) : drop(f);
 }
 
@@ -208,12 +220,13 @@ const WIND = .25 - .07, SNAP = .47 - .07, RELEASE = .53 - .07;
  */
 function drop(f: Fling): () => void {
   const M = window.Kiln?.motion, done = once(f.landed), first = f.to();
-  if (!M || reduced() || !first) { done(); return () => {}; }
+  if (!M || reduced() || !first) { f.light?.off(); done(); return () => {}; }   // nothing is thrown: a light handed to it is out
   const isEmber = f.kind === 'ember', K = isEmber ? EMBER : DROP, g = MANNER.gather.g, c = cinderNow(), at = follow(f.to, first);
   const side = Math.sign(first[0] - f.from[0]) || 1, over = isEmber;
-  const lt = light(COOL[0], f.lit ?? (f.target ? [f.target] : []));
-  // a thrown thought keeps the light its juggled spark had (z 60, power .4): no dip at the hand-over. The ember's is new: far, and ramping in (§5.2)
-  let lz = isEmber ? 78 : 60, lp = isEmber ? 0 : K.lp, lstep = 0;
+  const lt = adopt(f, COOL[0], f.lit ?? (f.target ? [f.target] : []));
+  // A thrown thought goes on from the light its juggled spark had: held at z 60, power .42 (§5.2), handed over (`f.light`) or, with none, lit so at once.
+  // The ember's is new: far, and ramping in.
+  let lz = isEmber ? 78 : 60, lp = isEmber ? 0 : .42, lstep = 0;
   const els: (HTMLElement | null)[] = [], tails: KilnPoint[] = [], merged = [-1, -1, -1];
   let bead: HTMLElement | null = null, hot: HTMLElement | null = null, bits: { el: HTMLElement | null; x: number; y: number; vx: number; vy: number; life: number }[] = [];
   let phase: 'wind' | 'fly' | 'land' = isEmber && c ? 'wind' : 'fly', time = 0, t = 0, age = 0, wound = false, snapped = false;
@@ -384,11 +397,11 @@ const unitOf = (c: CinderApi | null, keep = 32.9) => { const a = c?.at?.([0, 0, 
  */
 function shot(f: Fling): () => void {
   const M = window.Kiln?.motion, done = once(f.landed), first = f.to();
-  if (!M || reduced() || !first) { done(); return () => {}; }
+  if (!M || reduced() || !first) { f.light?.off(); done(); return () => {}; }   // nothing is thrown: a light handed to it is out
   const isEmber = f.kind === 'ember', g = MANNER.bisque.g, c = cinderNow(), at = follow(f.to, first), over = isEmber, size = MANNER.bisque.size;
   const me = { end: () => { cancel(); fail(); } };
   let U = unitOf(c);   // read again at its turn and as the ember comes out: the body's size may change meanwhile
-  const lt = light(isEmber ? B_HOT : B_COOL, f.lit ?? (f.target ? [f.target] : []));
+  const lt = adopt(f, isEmber ? B_HOT : B_COOL, f.lit ?? (f.target ? [f.target] : []));   // a thought's own, handed over as it is taken, goes on from where it was
   let li = isEmber ? 0 : .22, lz = 62, spk = 0, tick = -1, stall = 0;   // a thought was lit as it orbited (§6): it keeps its glow
   gun.push(me);
   const els: (HTMLElement | null)[] = [], tails: KilnPoint[] = [];
