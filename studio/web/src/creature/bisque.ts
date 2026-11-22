@@ -37,10 +37,12 @@ export interface BisqueFrame {
 declare module './body' { interface OwnFrame { bisque?: BisqueFrame } }
 
 const _a = new THREE.Color(), _v = new THREE.Vector3();
+/** Its size box (world units): its ways pose its hands in halves of it, as drive.ts does. */
+export const BISQUE_SIZE = { width: 2.05, height: 2.3, peek: .93 };
 /** Its px per world unit on the page at size 1: a light's height over the page is given in world units by it. */
-const PX = BODY_PX / 2.3;
-/** What it stands on is this far under its middle (world units: stage.ts hovers a body .2 of its height over its edge). */
-const GROUND = 1.61;
+const PX = BODY_PX / BISQUE_SIZE.height;
+/** What it stands on is this far under its middle (world units: stage.ts hovers a body .2 of its height over its edge). Its ways reach down to it. */
+export const GROUND = 1.61;
 /** The host lights by `power * (45 / z)^2`: this is the power for the brightness wanted at z px (contract-bisque §6). */
 const IZ = (z: number) => (z / 45) * (z / 45);
 
@@ -143,9 +145,9 @@ export function bisque(heat: Heat = KILN_HEAT): CreatureBody {
   /** A point of `part` in the object's own frame, into `_v`. */
   const local = (part: THREE.Object3D, x: number, y: number, z: number) => b.object.worldToLocal(part.localToWorld(_v.set(x, y, z)));
 
-  const u = 2.3 / 2;
+  const u = BISQUE_SIZE.height / 2;
   const b = floatingBody({
-    body, face, colours: heat, hands, size: { width: 2.05, height: 2.3, peek: .93 },
+    body, face, colours: heat, hands, size: BISQUE_SIZE,
     // motor hands: an under-damped short spring, about 6% over, snapped dead within .45 px (contract-bisque §2.1)
     motion: { bob: .045, hz: .42, squash: .3, servo: { response: .14, damping: .66, hold: .45 } },
     kick: (f) => f.own.bisque?.kick,

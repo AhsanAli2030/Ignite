@@ -9,15 +9,15 @@
  * contract-bisque §0). The scripts (the emotes, drowsy, standby, the boot) are written step by step as the prototype's are, and `play` runs them a frame
  * at a time.
  */
-import type { BodyFrame, Cue, EmoteDef, EmoteNow, Vec3 } from '@/creature/body';
-import type { BisqueFrame } from '@/creature/bisque';
+import type { BodyFrame, CueKind, EmoteDef, EmoteNow, Vec3 } from '@/creature/body';
+import { BISQUE_SIZE, GROUND, type BisqueFrame } from '@/creature/bisque';
 import { SERVO_PX as B, servo } from '@/creature/floating';
 import { clamp, reduced } from '@/creature/math';
 import type { Ways } from './manner';
 
 const TAU = Math.PI * 2, DEG = Math.PI / 180;
-/** Half its size box (drive.ts poses the hands in these), and its manner's reach (manner.ts `MANNERS.bisque.reach`). */
-const W = 1.025, U = 1.15, REACH = .88;
+/** Half its size box (drive.ts poses the hands in these), and its manner's reach: a change to `MANNERS.bisque.reach` (manner.ts) is made here too. */
+const W = BISQUE_SIZE.width / 2, U = BISQUE_SIZE.height / 2, REACH = .88;
 /** Its own hand poses, in drive.ts's units (contract-bisque §2.1), held still as a motor holds: `ready`, where it thinks; `tucked`, for a trip. */
 type Pose = [Vec3, Vec3];
 const REST: Pose = [[-1.2, -.3, .27], [1.2, -.3, .27]];
@@ -30,12 +30,11 @@ const MID: Pose = [[-1.14, -.2, .12], [1.14, -.2, .12]];
 const SNAP = { response: .1, damping: .62 }, SNAPQ = { response: .08, damping: .7 };
 const OPEN = { response: .18, damping: .5 }, OPEN_T = { response: .2, damping: .5 }, CLOSE = { response: .14, damping: .75 }, CLOSE_T = { response: .15, damping: .75 };
 /**
- * Seconds a hand takes to get where it was sent, on its servo. The prototype waits until it is there (at most .5 s): over the emotes' moves that is .12
- * to .17 s at 60 fps (its servo, run), most of them .12, so the scripts hold this long instead. The servo is the body's, which the ways do not see.
+ * Seconds a hand takes to get where it was sent, on its servo. The prototype waits until it is there (at most .5 s): over the emotes' moves that is .117
+ * to .167 s (its servo, run at 60 fps), so the scripts hold this long instead; at the fastest an emote runs (1.15) it is still .122 s. The servo is the
+ * body's, which the ways do not see.
  */
-const ARRIVE = .12;
-/** What it stands on is this far under its middle (world units: stage.ts). */
-const GROUND = 1.61;
+const ARRIVE = .14;
 
 const STOPS = [[75, -75], [30, 60, 90, 120]], RADAR_A = [58, 48, 62], RADAR_F = [-1, -.33, .33, 1, .33, -.33, -1];
 /** The polish's circle: its middle (x by side, y) and how many turns. */
@@ -51,7 +50,7 @@ const HELD: Step[] = [[[-1.6, .85, .4], [1.6, .85, .4], 0], [[-1.2, .95, .35], [
 /** A dream's blink pattern: on, off, on... (seconds). */
 const DREAMS = [[.12, .14, .12], [.1, .16, .4, .16, .1], [.4, .15, .1, .12, .1]];
 const LOOK_ROUND = [[-50, .45], [44, .5], [0, .22]];
-const CUES: readonly Cue[] = ['blink', 'open', 'shut', 'recoil', 'wind', 'joy', 'wide', 'dip'];
+const CUES: readonly CueKind[] = ['blink', 'open', 'shut', 'recoil', 'wind', 'joy', 'wide', 'dip', 'twitch'];
 type Z = 'eyes' | 'dim' | 'sink' | 'stby' | 'droop' | 'lids';
 const ZK: readonly Z[] = ['eyes', 'dim', 'sink', 'stby', 'droop', 'lids'], STANDBY: readonly Z[] = ['eyes', 'dim', 'sink', 'stby'];
 const MOOD = ['open', 'smile', 'pitch', 'lift', 'mouth'] as const;
@@ -67,7 +66,7 @@ const now = (r: Run) => r.n === r.i;
 /** Holds the script here for `sec` seconds of this step. True: it stops here this frame. */
 const hold = (r: Run, sec: number) => {
   if (r.n++ < r.i) return false;
-  if (r.t >= sec) { r.i++; r.t = 0; r.fresh = true; return false; }
+  if (r.t >= sec) { r.i++; r.t -= sec; r.fresh = true; return false; }   // what is over carries into the next step: the same at any frame rate
   r.fresh = false; r.held = true; return true;
 };
 const restart = (r: Run) => { r.i = r.n = 0; r.t = 0; r.fresh = true; r.held = false; };
@@ -79,12 +78,13 @@ const sgn = () => (Math.random() < .5 ? -1 : 1);
 const ease = (c: number, t: number, rate: number, dt: number) => c + (t - c) * (1 - Math.exp(-rate * dt));   // for fades: they run under reduced motion too
 
 /**
- * What it attends to (x right, y up, -1 to 1), or null when its eyes only glance about: the lid turns to the one and not the other (contract-bisque §2.2).
- * ponytail: the frame does not say which its look is, so only a trip and a point count; a look at the pointer or at its work turns only its eyes (the
- * working mood's own look, with no element, would hold the lid turned all through a wait). A `BodyFrame` field with the driver's aimed look (its
- * `aimed`, before easing) makes this exact: asked of the controller.
+ * What it attends to (x right, y up, -1 to 1), or null when its eyes only glance about: the lid turns to the one and holds through the other
+ * (contract-bisque §2.2). It is `BodyFrame.gaze`, except the working mood's own look down at its work ([.3, -.5], drive.ts `MOOD.working`), which it
+ * gives when it has nothing to look at: Bisque thinks face up (contract-bisque §2.5).
  */
-const attended = (f: BodyFrame) => (f.trip || f.pose === 'point' ? f.look : null);
+const attended = (f: BodyFrame) => { const g = f.gaze; return g && !(g[0] === .3 && g[1] === -.5) ? g : null; };
+/** It is thinking: Studio works and the play has its hands (contract-bisque §2.5, the thinking mood). */
+const thinking = (f: BodyFrame) => f.pose === 'juggle' || f.pose === 'work';
 
 export const bisqueWays = (): Ways => {
   const M = window.Kiln.motion, sp = (response: number, damping: number) => M.spring({ value: 0, response, damping });
@@ -99,7 +99,7 @@ export const bisqueWays = (): Ways => {
   const wrist = [sp(.1, .62), sp(.1, .62)], flex = [sp(.1, .6), sp(.1, .6)];
   let bodyAim = 0, ho = 0, hoOn = false, think = 0, thinkE = 0, antBlink = 0;
   let joyUntil = -1, wideUntil = -1, joyA = 0, wob = 0, wobV = 0, air = 0, airV = 0, dreamP = 0, sweep = -1, glitchT = 0, glintT = -1, glintDir = 1, glintLook = false;
-  let blinkAt = 1.2, blinkT = 0, tripT = 0, tucked = false, tripWas = false, windT = 0, windSide = 1;
+  let blinkAt = 1.2, blinkT = 0, tripT = 0, tucked = false, tripWas = false, windT = 0, windSide = 1, shakeK = 0, thinkM = 0;
   const Zv: Record<Z, number> = { eyes: 0, dim: 0, sink: 0, stby: 0, droop: 0, lids: 0 }, ZT = { ...Zv }, ZR = { eyes: 4, dim: 4, sink: 4, stby: 4, droop: 4, lids: 4 };
   const zTo = (k: Z, t: number, rate: number) => { ZT[k] = t; ZR[k] = rm ? 10 : rate; };
   const zSet = (k: Z, v: number) => { Zv[k] = ZT[k] = v; };
@@ -110,11 +110,13 @@ export const bisqueWays = (): Ways => {
   const em = { smile: 0, pitch: 0, lift: 0, mouth: 0, open: 1 }, emT = { ...em };
   // each hand: where the driver's pose puts it (0), a pose of its own (1), or a point near its middle (2: world units, not turned with it); a nudge (px)
   const hm = [0, 0], hp: Pose[] = [REST, REST], ha: Pose = [[0, 0, 0], [0, 0, 0]], off: Pose = [[0, 0, 0], [0, 0, 0]];
-  // what its eyes are on: nothing of its own (0), a point near its middle (1, `lp`), a hand (2, `lh`, `lho` px over it), what it attends to (3)
+  /** Where each hand was last sent (its frame, world units): the eyes that watch a hand follow it there, home too. */
+  const sent: Pose = [[0, 0, 0], [0, 0, 0]];
+  // what its eyes are on: nothing of its own (0), a point near its middle (1, `lp`), a hand (2, `lh`, `lho` px over it), what it attends to (3: as 0)
   let lm = 0, lh = 0, lho = 0, lw = 0, lx = 0, ly = 0;
   const lp: Vec3 = [0, 0, 0];
   let phase: 'awake' | 'drowsy' | 'asleep' | 'waking' = 'awake', restWas: BodyFrame['rest'] = 'awake', dreamAt = Infinity, slowAt = Infinity;
-  const seen = { blink: 0, open: 0, shut: 0, recoil: 0, wind: 0, joy: 0, wide: 0, dip: 0 };
+  const seen = { blink: 0, open: 0, shut: 0, recoil: 0, wind: 0, joy: 0, wide: 0, dip: 0, twitch: 0 };
   const o: BisqueFrame = { lift: 0, hinge: 0, tilt: 0, hue: .62, dip: 0, wrist: [0, 0], flex: [0, 0], flat: 0, sweep: -1, sink: 0, dream: 0, x: 0, kick: [[0, 0, 0], [0, 0, 0]], press: 0, pressV: [0, 0], glint: -1, glintDir: 1 };
 
   // ---- what the scripts call (contract-bisque §0)
@@ -276,12 +278,17 @@ export const bisqueWays = (): Ways => {
    * Its emotes (contract-bisque §9), in one table: the picker's numbers beside each script, and every one has 3 kinds. `dur` covers the longest kind at the
    * slowest of its own speeds and its ease-out: check, radar, polish and recal run past the contract's 3.4, 3.6, 4.4 and 2.6 s.
    */
-  const TABLE: Record<string, { weight: number; dur: number; pointer?: boolean; run: (r: Run) => void }> = {
+  const TABLE: Record<string, { weight: number; dur: number; pointer?: boolean; needs?: EmoteDef['needs']; run: (r: Run) => void }> = {
     check: { weight: 1, dur: 4.3, run: check }, radar: { weight: .8, dur: 5.6, run: radar }, polish: { weight: .45, dur: 5.7, run: polish },
-    tidy: { weight: .5, dur: 3.4, run: tidy }, dance: { weight: .3, dur: 3.8, run: dance }, wave: { weight: .6, dur: 2.6, pointer: true, run: wave },
+    tidy: { weight: .5, dur: 3.4, needs: 'bar', run: tidy }, dance: { weight: .3, dur: 3.8, run: dance }, wave: { weight: .6, dur: 2.6, pointer: true, run: wave },
     recal: { weight: 1, dur: 2.8, run: recal },
   };
-  const emotes: readonly EmoteDef[] = Object.keys(TABLE).map((id) => { const d = TABLE[id]; return d.pointer ? { id, weight: d.weight, dur: d.dur, pointer: true } : { id, weight: d.weight, dur: d.dur }; });
+  const emotes: readonly EmoteDef[] = Object.keys(TABLE).map((id) => {
+    const d = TABLE[id], def: EmoteDef = { id, weight: d.weight, dur: d.dur };
+    if (d.pointer) def.pointer = true;
+    if (d.needs) def.needs = d.needs;
+    return def;
+  });
 
   // ---- left alone (contract-bisque §10): low battery, standby with a dream now and then, and the boot (or a start, from drowsy)
   let act: ((r: Run) => void) | null = null, actDone: (() => void) | null = null, dreamN = 0, twitch = -1, wakeDir = 1;
@@ -309,7 +316,11 @@ export const bisqueWays = (): Ways => {
   };
   /** Standby: the hands dock, the eyes go to a line, it sinks a little and bows, the lid seats with a click, the antenna becomes a standby LED. */
   const powerDown = (r: Run) => {
-    if (on(r)) { off[0][1] = 0; handPose(0, DOCK); blink(.3); knobDip.push(-18); zTo('eyes', 1, 3.2); zTo('dim', 1, 2.4); stT.heat = 0; stT.smile = 0; } if (hold(r, .35)) return;
+    if (on(r)) {   // (a yawn it cuts short: its glow goes out and the hatch shuts)
+      off[0][1] = 0; handPose(0, DOCK); blink(.3); knobDip.push(-18); zTo('eyes', 1, 3.2); zTo('dim', 1, 2.4); stT.heat = 0; stT.smile = 0;
+      pulse.to(0, { response: .5, damping: 1 }); closeHatch();
+    }
+    if (hold(r, .35)) return;
     if (on(r)) { off[1][1] = 0; handPose(1, DOCK); blink(.3); knobDip.push(-18); } if (hold(r, .3)) return;
     if (on(r)) { zTo('sink', 1, 3); zTo('droop', .3, 2.4); } if (hold(r, .45)) return;
     if (on(r)) { knobDip.push(-34); wobV -= .35; } if (hold(r, .25)) return;   // the lid seats: a click
@@ -345,7 +356,7 @@ export const bisqueWays = (): Ways => {
     if (on(r)) {
       zTo('droop', 0, 26); zTo('eyes', 0, 9); zTo('dim', 0, 5); zTo('lids', 0, 12); wide(.6);
       for (let i = 0; i < 2; i++) { off[i][0] = off[i][1] = off[i][2] = 0; handPose(i, REST); }
-      closeHatch(); hop(2.2); blink(1); headYaw.push(-wakeDir * 220); wobV -= .5; stT.heat = .12; stT.smile = .05;
+      closeHatch(); pulse.to(0, { response: .5, damping: 1 }); hop(2.2); blink(1); headYaw.push(-wakeDir * 220); wobV -= .5; stT.heat = .12; stT.smile = .05;   // (woken in its yawn: the glow goes out)
     }
     if (hold(r, .45)) return;
     if (on(r)) headTo(wakeDir * 34); if (hold(r, .5)) return;   // looks away, a little embarrassed
@@ -374,11 +385,10 @@ export const bisqueWays = (): Ways => {
   };
 
   /** The still stack's servo twitch, against the wobble's side (contract-bisque §3.4): the lid and the roll kick the other way, a blink; no sideways kick. */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Task 10 adds the cue kind `twitch` (v: side) and wires it below
   const servoTwitch = (side: number) => { headYaw.push(-side * 260); rollK.push(-side * 90); blink(.8); };
 
   // ---- the page's cues (body.ts `Cues`; interfaces.md, the cue table)
-  const cue = (k: Cue, v: number) => {
+  const cue = (k: CueKind, v: number) => {
     switch (k) {
       case 'blink': blink(v > 0 ? v : 1); break;
       case 'open': if (v >= .5) openHatch(6, 30); else openHatch(7, 26); break;   // 1: the ember's pop; 0: a thought stowed (contract-bisque §2.2)
@@ -392,14 +402,14 @@ export const bisqueWays = (): Ways => {
       case 'joy': joy(v > 0 ? v : .3); break;
       case 'wide': wide(v > 0 ? v : .35); break;
       case 'dip': knobDip.push(-Math.abs(v || 28)); break;
-      // Task 10: on cue 'twitch': case 'twitch': servoTwitch(v < 0 ? -1 : 1); break;
+      case 'twitch': servoTwitch(v < 0 ? -1 : 1); break;
     }
   };
 
   return {
     emotes,
     // the head turns first (.3 s), then it tucks and unlatches (.14 s), then a crisp move with one small overshoot (contract-bisque §8, spec §11.6)
-    trip: { lead: .44, damping: .72, thrown: .78 },
+    trip: { lead: .44, damping: .72, thrown: .78, press: { mass: 2.5, vx: 0, vy: .22, base: 80, max: 500, dy: 6 } },   // its arrival's soft press (§7, §8)
     // its eyes are quicker than the driver's 9 a second, and its squash stops dead, with no jelly tail (contract-bisque §2.4, §2.5)
     drive: { look: 16, wob: { damp: 11.8, snap: true } },
     shape(out, f, dt) {
@@ -418,7 +428,7 @@ export const bisqueWays = (): Ways => {
 
       // where it is on the ladder: its own act for each change (it plays out, whatever the ladder says next, unless it is sent back to sleep)
       if (f.rest !== restWas) {
-        if (f.rest === 'drowsy' && !rm && (phase === 'awake' || phase === 'waking')) toDrowsy();   // reduced motion: no drowsy, only the still standby
+        if (f.rest === 'drowsy' && !rm && phase === 'awake') toDrowsy();   // a boot plays out (contract-bisque §10); reduced motion: no drowsy, only the standby
         else if (f.rest === 'asleep' && phase !== 'asleep') toAsleep();
         else if ((f.rest === 'awake' || f.rest === 'waking') && (phase === 'drowsy' || phase === 'asleep')) toWake();
         restWas = f.rest;
@@ -439,7 +449,9 @@ export const bisqueWays = (): Ways => {
         let k = given ? Math.min(2, Math.floor(fe.kind)) : Math.floor(Math.random() * 3);
         if (!given && k === lastKind[fe.id]) k = (k + 1 + Math.floor(Math.random() * 2)) % 3;
         settle(); e = fe; eT = 0; ek = lastKind[fe.id] = k; ed = fe.dir; es = given ? fe.size : rnd(.88, 1.08); eq = given ? 1 : rnd(.85, 1.15);
-        eR = Math.random(); eD = sgn(); lastC = 1; aware = !!attended(f); script = TABLE[fe.id]?.run ?? null; restart(er);
+        eR = Math.random(); eD = sgn(); lastC = 1; script = TABLE[fe.id]?.run ?? null; restart(er);
+        const g = attended(f); aware = !!g;
+        if (g && TABLE[fe.id]?.pointer) ed = g[0] < 0 ? -1 : 1;   // the wave goes to the side of what it looks at (the pointer, when it wins)
       }
       if (e && fe !== e) { e = null; script = null; settle(); }
       if (e && script) {
@@ -476,20 +488,23 @@ export const bisqueWays = (): Ways => {
       const ownRest = phase !== 'awake', hopU = air * U * .6;
 
       // the eyes and the head: the lid turns first on its servo, the body after it, a beat late (contract-bisque §2.2)
-      const gaze = attended(f);
-      let tx = 0, ty = 0, raw = 0, mine = true, aimed = true;
+      const gaze = attended(f), thinks = !ownRest && thinking(f);
+      thinkM = damp(thinkM, thinks ? 1 : 0, 8, dt);
+      let tx = 0, ty = 0, raw = 0, ax = 0, ay = 0, mine = true, aimed = true;   // (ax, ay: what the lid leans to)
       if (Zv.eyes > .5) aimed = false;
       else if (lm === 1 || lm === 2 || glintLook) {   // a point near its middle: aimed as the prototype aims, by its px from the face
-        const p = glintLook ? null : lm === 1 ? lp : ha[lh], gt = Math.max(0, glintT);
+        const p = glintLook ? null : lm === 1 ? lp : sent[lh], gt = Math.max(0, glintT);
         const x = p ? p[0] : glintDir * (-.62 + 1.24 * gt), y = p ? p[1] + (lm === 2 ? lho / B : 0) : .36 + .44 * Math.sin(Math.PI * gt);
-        tx = clamp(x * B / 240, -1, 1); ty = clamp((y * B + 4) / 240, -1, 1); raw = x * B / 150;
-      } else if (lm === 3) { mine = false; raw = 1.6 * f.look[0]; }   // what it attends to: a page look is its px over 240, the head's over 150
-      else if (hoOn) { tx = ho / 62 * .9; aimed = false; }
-      else { mine = false; aimed = !!gaze; raw = gaze ? 1.6 * gaze[0] : 0; }
+        tx = ax = clamp(x * B / 240, -1, 1); ty = ay = clamp((y * B + 4) / 240, -1, 1); raw = x * B / 150;
+      } else if (hoOn) { tx = ho / 62 * .9; aimed = false; }
+      else if (thinks && !gaze) aimed = false;   // thinking with nothing to look at: face up, eyes level (contract-bisque §2.5)
+      // what it attends to, or glances: a page look is its px over 240, the head's over 150; a glance leaves the lid where it is
+      else if (gaze) { mine = false; raw = 1.6 * gaze[0]; ax = gaze[0]; ay = gaze[1]; }
+      else { mine = false; aimed = false; }
       if (!mine) { tx = f.look[0]; ty = f.look[1]; }
       lw = damp(lw, mine ? 1 : 0, 16, dt); lx = damp(lx, tx, 16, dt); ly = damp(ly, ty, 16, dt);
       headYaw.to(hoOn ? ho : aimed ? clamp(raw, -1, 1) * 62 : 0);
-      headLean.to(hoOn ? 9 * Math.min(1, Math.abs(ho) / 40) : aimed ? clamp(9 * Math.abs(tx) - 10 * ty, -9, 12) : 0);
+      headLean.to(hoOn ? 9 * Math.min(1, Math.abs(ho) / 40) : aimed ? clamp(9 * Math.abs(ax) - 10 * ay, -9, 12) : 0);
       sv(headYaw, dt, .4); sv(headLean, dt, .3);
       bodyAim = damp(bodyAim, headYaw.value, 6, dt);
       turnS.to(bodyAim * .4); step(turnS, dt);
@@ -515,6 +530,10 @@ export const bisqueWays = (): Ways => {
         out.roll = (rm ? 0 : Math.sin(f.time * .7) * .02 * .45) + .16 * lx;
         out.lift = st.lift * U; out.hop = 0;
       } else {
+        // thinking, its own face: eyes open .9, not the working mood's squint (.72); a small smile (.15); face up, the mood's pitch and its look down gone
+        out.open += (Math.min(.9, out.open * 1.25) - out.open) * thinkM;
+        out.smile += (.15 + .06 - out.smile) * thinkM;
+        out.pitch += (-ly * .2 - out.pitch) * thinkM;
         out.open *= wideK * em.open * shut;
         out.smile = clamp(out.smile + em.smile + joyA * .4, -1, 1); out.arc = Math.max(out.arc, joyA); out.mouth = Math.min(1, out.mouth + em.mouth);
         out.heat *= 1 - .6 * Zv.dim;
@@ -537,11 +556,14 @@ export const bisqueWays = (): Ways => {
         if (mode === 2) { const h = ha[i]; a[0] = h[0] * c - h[2] * s; a[1] = h[1]; a[2] = h[0] * s + h[2] * c; }
         else if (p) { a[0] = p[i][0] * W * REACH; a[1] = p[i][1] * U; a[2] = p[i][2] * W; }
         a[0] += (off[i][0] - back) / B; a[1] += off[i][1] / B; a[2] += off[i][2] / B;
+        sent[i][0] = a[0]; sent[i][1] = a[1]; sent[i][2] = a[2];
       }
 
       // and to its body
       const lift = hatchLift.value, tip = headLean.value + nodS.value * .9 + Zv.droop * 16 + Zv.sink * 5;
-      out.head.turn = headYaw.value * DEG - out.turn; out.head.lean = tip * DEG; out.head.hatch = lift / 6; out.head.light = lvl;
+      // the help mood's worried shake (drive.ts: its turn, sin 3.8 t x .13 rad): Bisque's body turns after its lid, so the lid shakes it
+      shakeK = damp(shakeK, f.pose === 'help' ? 1 : 0, 8, dt);
+      out.head.turn = headYaw.value * DEG - out.turn + Math.sin(f.time * 3.8) * .13 * shakeK; out.head.lean = tip * DEG; out.head.hatch = lift / 6; out.head.light = lvl;
       o.lift = lift / B; o.hinge = hatchTilt.value * DEG; o.tilt = lidTilt.value * DEG;
       o.hue = antBlink > breathing ? .5 + .5 * antBlink : .62 + .2 * pl; o.dip = knobDip.value / B;
       for (let i = 0; i < 2; i++) { o.wrist[i] = wrist[i].value * DEG; o.flex[i] = flex[i].value / 100; }
