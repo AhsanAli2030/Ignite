@@ -130,6 +130,8 @@ const LOOK_UP = 1.4;
 const CUSHION = { mass: 2.5, dy: 4, vx: .25, vy: .175, base: 0 };
 /** Where an emote that needs a bar (`EmoteDef.needs`) finds one: an answer's bar in the thread. */
 const BAR = '.k-trail__chip';
+/** A light's power stepping by more than this in one draw (a flash, a blink of the knob) is drawn at the full rate next; a light that only moves is not. */
+const LAMP_STEP = .05;
 const quant = (v: number) => (Math.abs(v) < .33 ? 0 : Math.sign(v));
 const div = (cls: string) => { const d = document.createElement('div'); d.className = cls; return d; };
 
@@ -195,7 +197,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** A body just put on has not drawn yet: its `palms` are not where its hands are. */
   let undrawn = false;
   /** Its own lights on its perch (`glow`): one `touch` light for each of the body's, their colours, where they were set, the key of that, and the perch they light. */
-  const lamps: touch.Light[] = [], lampColor: string[] = [], lampAt: { x: number; y: number; z: number; power: number }[] = [];
+  const lamps: touch.Light[] = [], lampColor: string[] = [], lampPower: number[] = [], lampAt: { x: number; y: number; z: number; power: number }[] = [];
   let lampN = 0, lampKey = '', lampEl: Element | null = null, lampMoved = false;
   /** What the page asked of each hand (`reach`), and where that is, in world units, this frame. */
   const reachers: [{ to: () => [number, number] | null; z?: number } | null, { to: () => [number, number] | null; z?: number } | null] = [null, null];
@@ -310,18 +312,20 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     lampN = n;
     if (!ls || !n) return;
     const el = seat!.el;
-    let changed = false;
+    let changed = false, stepped = false;
     if (lampEl !== el) { lampEl = el; const on = [el]; for (const l of lamps) l.on(on); changed = true; }
     for (let i = 0; i < n; i++) {
       const l = ls[i], a = (lampAt[i] ??= { x: 0, y: 0, z: 0, power: 0 });
       a.x = mx + l.at[0] * u; a.y = my - l.at[1] * u; a.z = l.at[2] * u; a.power = l.power;
       if (!lamps[i]) { lamps[i] = touch.light(l.color, [el]); lampColor[i] = l.color; changed = true; }
       else if (lampColor[i] !== l.color) { lamps[i].color(l.color); lampColor[i] = l.color; changed = true; }
+      if (Math.abs(l.power - (lampPower[i] ?? 0)) > LAMP_STEP) stepped = true;
+      lampPower[i] = l.power;
     }
     lampAt.length = n;
     const key = touch.paintKey(lampAt);
-    lampMoved = key !== lampKey || changed;
-    if (!lampMoved) return;
+    lampMoved = changed || stepped;   // (a light that only moves, with the bob or a glance, keeps the rate it has: the events that move one have their own)
+    if (key === lampKey && !changed) return;
     lampKey = key;
     for (let i = 0; i < n; i++) lamps[i].set(lampAt[i].x, lampAt[i].y, lampAt[i].z, lampAt[i].power);
   }
@@ -477,7 +481,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /**
    * Drawn at the full rate (else about 30 a second at rest; off screen, a look every 250 ms): while it moves, looks before a trip, is held or speaks; and,
    * only while it is seen (`on`), while it settles, reacts, attends, plays an emote, drowses (not under reduced motion: its drowsy is a still pose),
-   * wakes, or its own lights moved in the last draw (map H8; asleep stays at 30 a second).
+   * wakes, or one of its own lights changed in the last draw: lit, recoloured, moved to another perch, or stepped in power (map H8; asleep stays at 30 a
+   * second; a light that only bobs keeps the idle rate).
    */
   const fullRate = (on: boolean) => mode !== 'rest' || !!looking || pressed || !!speech || (on && (drv.live || !!reaction || performance.now() - doneAt < 3000
     || (!!attendEl && performance.now() < attendUntil) || !!emoting || (restNow === 'drowsy' && !reduced()) || restNow === 'waking' || (lampMoved && restNow !== 'asleep')));
