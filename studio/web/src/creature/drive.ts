@@ -2,7 +2,7 @@
  * From what the creature is doing to one `BodyFrame` a frame: the mood table, the hands, blinks and glances, the
  * hop and the squash spring. It knows the body only by its `BodySize`, and has no three.js in it.
  */
-import { newFrame, type BodyFrame, type BodySize, type HandPose, type Vec3 } from './body';
+import { newFrame, type BodyFrame, type BodySize, type CreatureBody, type HandPose, type Vec3 } from './body';
 import { clamp, damp, reduced } from './math';
 
 export type DriveMood = 'idle' | 'listening' | 'working' | 'speaking' | 'pointing' | 'delight' | 'help' | 'asleep';
@@ -76,6 +76,8 @@ export interface DriveInput {
 /** Gravity of a hop, in half-body heights a second squared. */
 const G = 18;
 const RATE = 8;
+/** The driver's own numbers, for a body that gives none (`CreatureBody.drive`): its eyes follow at 9 a second, its squash spring is damped at 9 and never stops dead. */
+const LOOK = 9, WOB = 9;
 
 export function createDriver() {
   const s = {
@@ -102,8 +104,9 @@ export function createDriver() {
     /** Still settling: the frame is not at rest, so draw at the full rate. */
     get live() { return s.poke > 0 || s.startle > 0 || s.air > 0 || s.airV !== 0 || Math.abs(s.wob) > .003 || Math.abs(s.wobV) > .02 || s.flash > 0; },
 
-    step(dt: number, time: number, inp: DriveInput, size: BodySize): BodyFrame {
-      const rm = reduced(), t = rm ? 0 : time + s.phase;
+    /** One frame. `own`: the body's own numbers (contract-bisque §2.4, §2.5: Bisque's eyes follow at 16, its squash is damped at 11.8 and snaps still). */
+    step(dt: number, time: number, inp: DriveInput, size: BodySize, own?: CreatureBody['drive']): BodyFrame {
+      const rm = reduced(), t = rm ? 0 : time + s.phase, look = own?.look ?? LOOK, wob = own?.wob;
       let m: Mood = MOOD[inp.mood];
       if (s.poke > 0) { m = MOOD.delight; s.poke -= dt; } else if (s.startle > 0) { m = STARTLE; s.startle -= dt; }
       const target = (k: Key): number => {
@@ -131,7 +134,7 @@ export function createDriver() {
       const glance = !!inp.point && !rm && t % 3.2 >= 2.2;
       const aimed = inp.mood === 'asleep' ? m.look : glance ? null : inp.look ?? m.look ?? null;
       const want: [number, number] = aimed ?? (rm ? [0, 0] : s.sac);
-      s.lookX = damp(s.lookX, want[0], 9, dt); s.lookY = damp(s.lookY, want[1], 9, dt);
+      s.lookX = damp(s.lookX, want[0], look, dt); s.lookY = damp(s.lookY, want[1], look, dt);
 
       // body: a hop, and a spring that squashes and stretches it
       const u = size.height / 2;
@@ -141,7 +144,8 @@ export function createDriver() {
         s.airV -= G * dt; s.air += s.airV * dt;
         if (s.air <= 0) { if (s.airV < -1) s.wobV -= clamp(-s.airV * .3, .4, 2); s.air = 0; s.airV = 0; }
       }
-      s.wobV += (-90 * s.wob - 9 * s.wobV) * dt; s.wob += s.wobV * dt; if (rm) s.wob = s.wobV = 0;
+      s.wobV += (-90 * s.wob - (wob?.damp ?? WOB) * s.wobV) * dt; s.wob += s.wobV * dt;
+      if (rm || (wob?.snap && Math.abs(s.wob) < .006 && Math.abs(s.wobV) < .08)) s.wob = s.wobV = 0;   // (a snap: no jelly tail once it is all but still)
       const speed = Math.hypot(inp.vx, inp.vy);
       s.lean = damp(s.lean, clamp(-inp.vx / 1100, -.4, .4), 10, dt);
       s.leanY = damp(s.leanY, clamp(inp.vy / 2600, -.16, .16), 10, dt);

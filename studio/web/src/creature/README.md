@@ -17,7 +17,8 @@ The body has two calls for it, and the page's own code (`components/studio/works
 
 ## Files
 
-- `live.ts`: the behaviour. Where it is, trips between perches, what it looks at, being carried, dozing, speaking. It never looks inside a body.
+- `live.ts`: the behaviour. Where it is, trips between perches, what it looks at, being carried, being left alone, speaking. It never looks inside a body.
+- `emote.ts`: left alone, the same for every character (pure): the ladder and the picker of emotes. `live.ts` and the line of characters (`components/studio/characters/lineup.ts`) run it.
 - `drive.ts`: mood and events turned into the numbers of one `BodyFrame`. `place.ts`: how much room there is above a perch's edge (up to the text or control over it), and where on the edge there is most.
 - `stage.ts`: the three.js scene, camera and canvas. It is a chunk of its own (loaded by `live()`), so none of three.js is in a page's first load.
 - `body.ts`: the contract. `bodies.ts`: Bisque and Gather. `floating.ts`: what the two share (two hands floating beside a painted face).
@@ -29,6 +30,27 @@ Where there is less room above the perch's top edge than its height (up to the n
 The room is `roomAt` in `place.ts` (the same "text or a control" as `covered`); the cut is the layer's `clip-path`, the hit box is the part that shows, and `sink` in `live.ts` is the one spring that sinks and rises it (set, under reduced motion). A hop never lifts it above its room; carried, it is whole.
 `peek` is in `BodySize` (world units from the top of the body down through the bottom of its eyes, wide open; default all of it), and is `layout.peek` in px: how much must show for its eyes to be seen.
 If they would not at full size it is drawn smaller: the largest of 1, .9, .8, .7 and .6 at which they show (`sizeAt`, the room measured for that footprint), else .6. A size it already has is kept until the room passes its threshold by 3 px (a fresh choice needs the exact one). `size` in `live.ts` is a spring (set, under reduced motion) scaling the canvas about the point it stands on, and `lay()` is the one place the page reads the body's layout at that size; in the air it is 1.
+
+## Left alone
+
+Each character plays, drowses, sleeps and wakes in its own way (design `docs/superpowers/specs/2026-11-22-gather-and-bisque-design.md` §4.8, §11.5, §11.6). `live.ts` runs one ladder (`emote.ts`) on an idle clock:
+
+- calm until 20 s; then an emote every 12 to 25 s (start to start), one at a time; drowsy at 90 s (after an emote playing then ends); asleep at 2 min (`dozeAfter`, 120 000 ms). Every time is a fraction of `dozeAfter`, so the playground's "Doze soon" (3 s) and "Alone, 30 s" compress all of it.
+- Two clocks. Explicit activity (a press, a key, scroll or wheel, typing, a resize, and every Studio call: `mood`, `work`, `point`, `home`, `follow`, `react`, `attend`, `say`, `speak`, `juggle`, `reach`, `cue`) starts the clock over and wakes a drowsy or sleeping character; Studio's calls also let go of an emote playing. A pointer move is presence: it wakes a sleeper back to the emote phase (20 s) and otherwise holds the clock at no more than 60 s, so someone moving the pointer never sees it fall asleep.
+- The clock holds while something holds the character (work, speech, a trip, a hand, the play) and while it wakes. Studio's `asleep` mood puts it to sleep until Studio lets go.
+- The picker (one per body): by weight (each drawn by the square of its weight, which the no-repeat rule otherwise evens out), never one of the last `floor(n / 2)` picks, never one that would not end before drowsy, and the pointer-aware one (`EmoteDef.pointer`) when the pointer is within 260 px and moved in the last 1.2 s, turned to the pointer's side. Each pick has its own side, size and speed; it names no kind (`kind` -1), so the body's ways pick one (an explicit `emote(id, o)` may name it).
+- It writes `rest`, `restT` and `emote` into every frame; the body's ways draw them (`components/studio/characters/<name>-ways.ts`). An emote ends at its `EmoteDef.dur`. A body with no emotes dozes as before: the driver's `asleep` mood, a startle when the pointer wakes it.
+- Reduced motion: no emotes; the rest of the ladder runs, and each character's asleep is its own still pose.
+
+The line of characters runs the same picker on its showcase clock: emotes from 6 s (the first between 6 and 10.5 s), 6 to 13 s apart, drowsy at 25 s, asleep at 30 s; a pointer moving within 260 px (or anywhere, for the one brought forward) is presence, and a hand on one or the pointer on its place is activity.
+
+## Trips, the perch and light
+
+- A trip (`glideTo`) reads the body's `trip`: from rest, its head goes first for `lead` seconds (the frame's `trip` is `'look'`, and its eyes go to just over where it is going), then it moves (`'go'`) on the position spring with its `damping` (today's .86, .78 thrown; Bisque's .72, a small overshoot). No `trip`: today's glide.
+- Arriving, it presses its perch softly through `touch.hit` (mass 2.5, 4 px under the perch's top, a quarter of its speed across and .175 of the glide's peak speed down): once per trip, not when it shuffles along an edge.
+- The body's `lights` (as drawn) light its perch through `touch.light`, one light each; a frame where none moved or changed writes nothing (`touch.paintKey`). The body's `knock` hits the perch, once. Perches are measured with `touch.rectOf`, so a hit never moves what it measures. The line of characters has no perches: the lights brighten each one's floor glow, and a knock has nothing to hit.
+- The driver takes the body's own numbers (`drive`): the rate its eyes follow and its squash spring's damping, with a snap still.
+- `reach` sends a hand where it will be drawn on the page point: it undoes the turn and the side step of the body's `object` and the height the body adds to a hand as it draws it (read off a hand that has arrived: its `palms` against where it was sent). `attend` never makes it point while the page holds its hands (`juggle(true)`, or a hand sent by `reach`): only its eyes go.
 
 ## `CreatureBody`
 
@@ -48,7 +70,7 @@ The e2e fixtures set it for every spec except the ones that look at the creature
 
 ## Playground
 
-`/dev/creature` (mock mode only: a 404 elsewhere) is a small workspace with a control strip that makes every call of `live()` and every body, and `window.creature` for the console.
+`/dev/creature` (mock mode only: a 404 elsewhere) is a small workspace with a control strip that makes every call of `live()` and every body: each cue, each emote of the body it wears, a hold on the ladder ("Left alone"), and "Doze soon" (3 s) and "Alone, 30 s" to watch the ladder. `window.creature` is the creature, and `window.dressed(name)` makes a character's body for `creature.creature(...)` from the console.
 
 ## When it cannot run
 
