@@ -6,7 +6,7 @@
  *
  * It reads and writes `BodyFrame` fields by name: if that contract changes, this file is the one to look at (the design's merge notes).
  */
-import { newFrame, type BodyFrame, type CreatureBody, type CreatureName, type Cue, type EmoteDef, type Vec3 } from '@/creature/body';
+import { newFrame, type BodyFrame, type CreatureBody, type CreatureName, type CueKind, type EmoteDef, type Vec3 } from '@/creature/body';
 import { bisqueWays } from './bisque-ways';
 import { gatherWays } from './gather-ways';
 
@@ -56,7 +56,7 @@ export const MANNERS: Record<CreatureName, Manner> = {
   gather: { lag: 0, hop: 1, squash: 1, thud: 0, heat: { gain: 1, floor: 0, cool: 0 }, smile: 0, tilt: 0, sway: { by: 0, hz: 0 }, upright: 1, reach: 1, ways: gatherWays },
   bisque: { lag: .05, hop: .6, squash: .7, thud: 0, heat: { gain: .55, floor: .02, cool: 1 }, smile: .06, tilt: .16, sway: { by: .13, hz: .07 }, upright: .45, reach: .88, ways: bisqueWays },
 };
-const CUES: readonly Cue[] = ['blink', 'open', 'shut', 'recoil', 'wind', 'joy', 'wide', 'dip'];
+const CUES: readonly CueKind[] = ['blink', 'open', 'shut', 'recoil', 'wind', 'joy', 'wide', 'dip', 'twitch'];
 
 const TAU = Math.PI * 2;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -119,7 +119,7 @@ export function withManner(body: CreatureBody, m: Manner): CreatureBody & { read
       }
       g.pose = f.pose; g.carried = f.carried;
       // what the manner does not shape, handed on as it is: the ladder, an emote, a trip, the page's cues, the ways' fields, the character's own
-      g.rest = f.rest; g.restT = f.restT; g.emote = f.emote; g.trip = f.trip;
+      g.gaze = f.gaze; g.rest = f.rest; g.restT = f.restT; g.woke = f.woke; g.emote = f.emote; g.trip = f.trip;
       for (const c of CUES) { g.cue[c] = f.cue[c]; g.cue.v[c] = f.cue.v[c]; }
       g.cue.dir = f.cue.dir;
       g.lid = f.lid; g.dim = f.dim; g.glow = f.glow; g.shiver = f.shiver;
