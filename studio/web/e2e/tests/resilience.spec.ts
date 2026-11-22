@@ -1017,10 +1017,14 @@ test.describe('landmarks and labels (axe)', () => {
       expect(await axeViolations(page)).toEqual([]);
     });
   }
-  test('sign in: no serious or critical violations', async ({ page }) => {
-    await page.goto('/login');
-    await expect(page.getByLabel('Email')).toBeVisible();
-    expect(await axeViolations(page)).toEqual([]);
+  test.describe('signed out', () => {
+    // signed in, the page leaves for Home as soon as it hydrates: the form is there to read only for someone who is not
+    test.use({ signedIn: false });
+    test('sign in: no serious or critical violations', async ({ page }) => {
+      await page.goto('/login');
+      await expect(page.getByLabel('Email')).toBeVisible();
+      expect(await axeViolations(page)).toEqual([]);
+    });
   });
   test('a page that is not there: no serious or critical violations', async ({ page }) => {
     await page.goto('/nowhere-at-all');

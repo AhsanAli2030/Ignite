@@ -107,15 +107,16 @@ in our Build view, then the theater's scenes; the page check with "Fix it" (ours
 of it); typed-fact questions; a website from a URL; the website kit; Brief sections for sign-in, components and the
 data model; `ScreenPage.map.sections` for the plan zoom; websites in one run.
 
-### 4.3 The person's rulings his work asks for
+### 4.3 The person's rulings (2026-11-23)
 
-1. One question a turn (ours), or his form of up to ten. Only one can be the engine.
-2. Plan approval: his one run has none. Ours says "Approving the brief does not approve the plan".
-3. His drawn agent avatar is a third character; ours shows Gather and Bisque only.
-4. The theater's motion (draws of 400 to 900 ms, camera flights, a 45 s show) against our rule that heat is the only
-   slow motion; its agents rail shows model names, which ours does not.
-5. `site-research/` (451 files, 244 MB: two captured sites of other companies) and `gen-projects/ember` (216
-   generated files) are now in this branch's history.
+1. The interview is ours: one question a turn. His form is not wired.
+2. There is no plan step: the brief goes to the build, and what the plan stage put on the map is made while the brief
+   is made (`2026-11-23-brief-to-build-design.md`).
+3. The characters are Gather and Bisque only. His drawn agent avatar is not used.
+4. Our motion rules stay (heat is the only slow motion; no model names), also for the theater when it is redrawn.
+5. The rest is ours to settle without changing how Studio looks and feels: `site-research/` (451 files, 244 MB) and
+   `gen-projects/ember` (216 generated files) stay as his branch has them, so the next merge from it does not
+   conflict; his coverage scoring stays as merged (5.1).
 
 ## 5. Things to know
 
@@ -133,8 +134,8 @@ data model; `ScreenPage.map.sections` for the plan zoom; websites in one run.
 Our mock briefs: tidemark 93 to 88, harbour 91 to 86, northwind-kitchen 97 to 91, fieldnote 37 to 41 (its count of
 questions left: 6 to 5). Our interviewer is told the catalogue now (an addendum in `interviewer.ts`) and its report
 names the unrecorded components, so it can record them. None of this was measured in a real interview. Briefs made
-before the merge score differently on the real server from the first read. The person's ruling: keep his scoring
-(as merged), or keep ours and take only `components` and `notNeeded`.
+before the merge score differently on the real server from the first read. His scoring stays (4.3): it scores the
+skeleton Brief the build without a plan step needs.
 
 ### 5.2 Other
 
@@ -177,12 +178,24 @@ Four of our tests follow his changes on purpose: the closing-line test's scores 
 scoring), the design seed's sentence (his "frame" axis), a fake database completed for his new reads, Fieldnote's
 count of questions left in the browser suite (6 is 5).
 
-**The browser suite is not finished.** The `desktop` project (1,072 checks, mock mode) was stopped by the machine
-running out of memory after 701 checks: 691 passed, 10 failed. One is explained and followed (Fieldnote's count,
-above). `app-view.spec.ts:713` (words sent while an image uploads) is a timing check and failed under a load average
-of 12. Eight are in `resilience.spec.ts` (819, 884, 904, 912, 926 for build, app and site-brief, 936 for site-brief),
-all in the last minutes before the stop; the run ended before it printed why. 371 checks did not run. The `creature`
-project, the motion gates and `next build` were not run. They are owed before this branch goes into the Studio branch.
+**The browser suite.** `next build` passes. The `desktop` project (1,072 checks, mock mode) passes whole, in two runs:
+
+- Run one (`next dev`) was stopped by the machine running out of memory after 701 checks: 691 passed, 10 failed. Eight
+  of the ten were in `resilience.spec.ts` in the last minutes and are the stop itself ("Page crashed", "Target
+  crashed", `ECONNREFUSED`); `app-view.spec.ts:713` ran out of time under a load average of 12; Fieldnote's count is
+  the one that follows his scoring (above).
+- Run two (a production build served by `next start`, which needs a tenth of the memory) ran those ten again and the
+  520 checks of the four files not finished (`resilience`, `settings-signin`, `site`, `sweep`): 521 passed, 1 failed.
+  The one was a check of ours that is wrong on any fast server: "sign in: no serious or critical violations" opened
+  `/login` signed in, and the page leaves for Home as soon as it hydrates. It runs signed out now and passes.
+
+The `creature` project (65 checks) was run against the production build and is **not a valid run**: 54 passed, 11
+failed. Six of them hold the creature's code back by the names `next dev` gives its chunks (`creature-kit.ts`
+`CREATURE_CODE`), which a production build does not have, and say so ("the creature's code was held": 0). Five are
+timing checks (a throw, the drowse ladder, the Follow switch, the hot look) that ran under a load average of 17, with
+other work on the machine. The merge changed no file of the creature, the workspace, the hooks or Kiln. The project
+and the motion gates are owed on `next dev` and a quiet machine, with the work that follows this merge
+(`2026-11-23-brief-to-build-design.md`).
 
 Failing before the merge on his side, not caused by it: `neutrality.ts` (23 hits on his branch; 9 more in our
 `studio-point.ts` because he has specs named `website` and `wanted`); `tsc` over `tools/modctl/src` (71 errors on both
