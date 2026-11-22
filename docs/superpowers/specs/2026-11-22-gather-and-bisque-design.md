@@ -561,6 +561,15 @@ Bisque (`contract-bisque.md` §1 and §14):
 - Item 13 (rings as SVG): the back half of each ring, and a thought on its far side, are drawn at z 29, under the creature layer (z 30). The front half is at
   **z 70**, the sparks' own, and is made before its thoughts, so each thought is drawn over its own ring, as the prototype draws them. *Amended at build,
   2026-11-22: the plan said 71. At 71 the ring would draw over its own thought.*
+- *Amended at build, 2026-11-22: at home, Bisque's play stays within its body, and it goes home at once.* Reason: the interview's rule that nothing of
+  the character covers the person's control. When Studio starts the next question it sends the character home, and that question's control is drawn
+  on the composer beside it a moment later.
+  - Contract-bisque §5 "Low": at home the rings shrink inside the body's own width (the outer ring to the body's half-width less a thought's half; the
+    tilts .3 of theirs, as the contract has them), not to .85 of their radius, which left them a thought's width and more past the body on each side.
+    No thought is thrown up there: the contract's low probe does not run at home.
+  - The head-first trip lead (.44 s, item 1 above) is not used on a trip home: home is where Studio sends it back to, not a place it chooses to look
+    at, and the next question must find it home. With the lead it reached home 1.0 to 1.3 s after the next question was chosen (past 1.5 s under load);
+    without it, 223 to 516 ms.
 
 Both characters, the two clocks (contract-bisque item 10):
 - The ladder's idle clock `t` restarts at 0 on explicit activity: pointer down, a key, scroll or wheel, typing, and
