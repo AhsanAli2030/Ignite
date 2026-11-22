@@ -426,7 +426,7 @@ Each step leaves Studio working.
   `createPlay`.
 - Where Bisque's orbit rings are drawn. They should go in the play's DOM layer with the sparks (for example SVG
   ellipses), not in the body.
-  (Built: SVG in two layers, back at z 29 and front at z 70, see §11.6.)
+  *(Amended at build, 2026-11-22: built as SVG in two layers, back at z 29 and front at z 70, see §11.6.)*
 - How each view tells `touch.ts` which elements can be lit.
 
 ## 11. UI Contract
@@ -480,7 +480,7 @@ Where a contract and this document disagree, the rulings in §11.6 decide.
 | Colour | the light's own colour as `rgb`. Changing it is a call, not per frame. |
 | When nothing is lit | patches are cleared once, then nothing is written until a light is on again |
 
-*Added at build, 2026-11-22: where a patch is cut.* The patch is cut at the padding box of every ancestor of the element that scrolls or clips
+*Amended at build, 2026-11-22: where a patch is cut (the row above said nothing of it).* The patch is cut at the padding box of every ancestor of the element that scrolls or clips
 (`overflow` other than `visible`), as far as the element's containing block lets that ancestor reach it (a fixed element escapes them all). The walk is made again
 every 150 ms, because a page changes what clips (a stage that starts to scroll). An element that is `display: contents` or inline is skipped. What the walk does not
 see: `contain: paint`, an ancestor's `clip-path` or `mask`, a rotated clipper, and a transform, filter or perspective that makes a containing block (the Home stage has
@@ -507,7 +507,7 @@ patch per element"; these are the limits of that choice, found while building it
 
 *Amended at build, 2026-11-22: the limits are soft amplitudes, not peaks.* The "Limit" in the push, press and twist rows, and `limit` in the soft-limit row, set the
 largest starting velocity, `limit * omega`: the speed that would peak at `limit` on a spring with no damping. With the springs' damping (.55 for a card, .5 for a small
-part) the real peak of a very hard hit is about .52 times the limit (a card pushed as hard as it can be moves about 2.6 px, not 5). That is how the prototype behaves
+part) the real peak of a very hard hit is about .52 times the limit for a card (damping .55: it moves about 2.6 px, not 5) and about .55 for a small part (damping .5). That is how the prototype behaves
 (`index.html:170`), it is what was approved, and the product keeps it; the table's numbers are right as amplitudes. Reason: the table read as peaks, and the first reading
 of it (a plain `limit * tanh(v / limit)` on the velocity) is not the prototype's cap.
 

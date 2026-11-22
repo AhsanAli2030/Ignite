@@ -122,7 +122,7 @@ A reaching hand's target replaces its pose's, and it is eased as a pose is (rate
 
 | Line | Signature |
 |---|---|
-| 65 | `cue(kind: Cue, v?: number): void` (L7 widens it to `CueKind`, below) |
+| 65 | `cue(kind: Cue, v?: number): void` (L7 widens it to `CueKind`, below; `Cue` is now folded into `CueKind` (Task 11)) |
 | 67 | `top(): [number, number] \| null` |
 | 69 | `mouth(): [number, number] \| null` |
 | 71 | `at(p: Vec3): [number, number] \| null` (`p` as placed) |
@@ -386,7 +386,7 @@ files (`creature/body.ts`, `creature/index.ts`, `characters/manner.ts`, `thread/
 this file. Every addition is one of:
 - a new optional member;
 - a new field with a default in `newFrame()`;
-- a new cue kind behind the new `CueKind`, with `Cue` kept as it was.
+- a new cue kind behind the new `CueKind`, with `Cue` kept as it was (`Cue` is now folded into `CueKind` (Task 11)).
 
 The third commit narrows two of the first two's own new types, neither yet used by a lane:
 - `needs` loses `'perch'`;
@@ -399,7 +399,7 @@ Each lane's code compiles unchanged. This was checked by merging the tip into ev
 |---|---|---|---|
 | `BodyFrame.gaze: readonly [number, number] \| null` (body.ts:126; `newFrame` `gaze: null`; `withManner` hands it on, manner.ts:122) | L2 | the driver, L7 | Bisque's ways (L2) |
 | `BodyFrame.woke: 'pointer' \| 'studio' \| null` (body.ts:135; `newFrame` `woke: null`; manner.ts:122) | L1, L2 | live.ts and lineup.ts, L7 | the ways (L1, L2) |
-| `Cues.twitch` (body.ts:58), `CueKind` (body.ts:60), with `Cue` (body.ts:62) still the first eight; kiln.d.ts `cue?` takes `CueKind`; manner.ts:59 copies it | L6 for L2 | L6, through the `CinderApi` | Bisque's ways (L2) |
+| `Cues.twitch` (body.ts:58), `CueKind` (body.ts:60), with `Cue` (body.ts:62) still the first eight (`Cue` is now folded into `CueKind` (Task 11)); kiln.d.ts `cue?` takes `CueKind`; manner.ts:59 copies it | L6 for L2 | L6, through the `CinderApi` | Bisque's ways (L2) |
 | `CreatureBody.drive.blink?: boolean`, and so `Ways.drive.blink` (body.ts:232) | L1 | Gather's ways (L1) | the driver, L7 |
 | `CreatureBody.trip.press?` (body.ts:222), and so `Ways.trip.press` | L7 | L2 (Bisque); L1 may (absent is Gather's) | live.ts `arrive()` (L7) |
 | `EmoteDef.needs?: 'bar'` (body.ts:34) | L7 | L2 (tidy) | the picker (L7) |
