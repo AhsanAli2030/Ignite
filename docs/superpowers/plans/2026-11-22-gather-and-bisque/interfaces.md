@@ -13,35 +13,37 @@ The design is map §2 ("Minimal interface additions"), with the brief's changes 
 | Line | Signature |
 |---|---|
 | 20 | `export type Rest = 'awake' \| 'drowsy' \| 'asleep' \| 'waking'` |
-| 23 | `export interface EmoteDef { id: string; weight: number; dur: number; pointer?: boolean }` (`dur`: seconds, the longest it takes) |
-| 32 | `export interface EmoteNow { id: string; t: number; dir: 1 \| -1; size: number; speed: number; kind: number }` (`t`: seconds on its own clock, real time × `speed`) |
-| 52 | `export interface Cues { blink; open; shut; recoil; wind; joy; wide; dip: number }` (counted since the body was made: a swap starts from 0) |
-| 53 | `export type Cue = keyof Cues` |
-| 63 | `export interface OwnFrame {}` (each character adds its own fields; see §3) |
-| 112 | `BodyFrame.aim: [Vec3, Vec3]` |
-| 114-115 | `BodyFrame.rest: Rest; restT: number` |
-| 117 | `BodyFrame.emote: EmoteNow \| null` |
-| 119 | `BodyFrame.trip: 'look' \| 'go' \| null` |
-| 121 | `BodyFrame.cue: Cues & { v: Cues; dir: number }` |
-| 123-126 | `BodyFrame.lid, dim, glow, shiver: number` |
-| 128 | `BodyFrame.head: { turn: number; lean: number; hatch: number; light: number }` |
-| 130 | `BodyFrame.reach: [Vec3 \| null, Vec3 \| null]` |
-| 132 | `BodyFrame.own: OwnFrame` |
-| 136 | `export const newFrame = (): BodyFrame` (every field at rest; the driver and the manners make their frames with it) |
-| 195 | `CreatureBody.emotes?: readonly EmoteDef[]` |
-| 197 | `CreatureBody.trip?: { lead: number; damping: number; thrown: number }` |
-| 199 | `CreatureBody.top?: Vec3` (as placed) |
-| 201 | `CreatureBody.mouth?: Vec3` (as placed) |
-| 203 | `CreatureBody.drive?: { look?: number; wob?: { damp: number; snap: boolean } }` |
-| 205 | `CreatureBody.palms?: readonly [Vec3, Vec3]` (as drawn) |
-| 207 | `CreatureBody.frost?: { x; y; rx; ry; sx; sy; roll; a: number } \| null` (as drawn) |
-| 209 | `CreatureBody.lights?: readonly { at: Vec3; power: number; color: string }[]` (as drawn) |
-| 211 | `CreatureBody.knock?: { at: Vec3; v: [number, number]; mass: number } \| null` (as drawn) |
-| 213 | `CreatureBody.bits?: readonly { at: Vec3; d: number; a: number }[]` (as drawn) |
+| 23 | `export interface EmoteDef { id: string; weight: number; dur: number; pointer?: boolean; needs?: 'bar' \| 'perch' }` (`dur`: seconds, the longest it takes; `needs`: added after the lanes started) |
+| 37 | `export interface EmoteNow { id: string; t: number; dir: 1 \| -1; size: number; speed: number; kind: number }` (`t`: seconds on its own clock, real time × `speed`) |
+| 58 | `export interface Cues { blink; open; shut; recoil; wind; joy; wide; dip; twitch: number }` (counted since the body was made: a swap starts from 0) |
+| 60 | `export type CueKind = keyof Cues` (every kind: what `cue()` takes) |
+| 62 | `export type Cue = Exclude<CueKind, 'twitch'>` (the first eight kinds, kept so the lanes' code compiles; new code uses `CueKind`) |
+| 72 | `export interface OwnFrame {}` (each character adds its own fields; see §3) |
+| 121 | `BodyFrame.aim: [Vec3, Vec3]` |
+| 123 | `BodyFrame.gaze: [number, number] \| null` (added after the lanes started; see the last section) |
+| 125-126 | `BodyFrame.rest: Rest; restT: number` |
+| 128 | `BodyFrame.emote: EmoteNow \| null` |
+| 130 | `BodyFrame.trip: 'look' \| 'go' \| null` |
+| 132 | `BodyFrame.cue: Cues & { v: Cues; dir: number }` |
+| 134-137 | `BodyFrame.lid, dim, glow, shiver: number` |
+| 139 | `BodyFrame.head: { turn: number; lean: number; hatch: number; light: number }` |
+| 141 | `BodyFrame.reach: [Vec3 \| null, Vec3 \| null]` |
+| 143 | `BodyFrame.own: OwnFrame` |
+| 147 | `export const newFrame = (): BodyFrame` (every field at rest; the driver and the manners make their frames with it) |
+| 206 | `CreatureBody.emotes?: readonly EmoteDef[]` |
+| 213 | `CreatureBody.trip?: { lead: number; damping: number; thrown: number; press?: { mass; vx; vy; base: number; max?: number; dy: number } }` (`press`: added after the lanes started) |
+| 215 | `CreatureBody.top?: Vec3` (as placed) |
+| 217 | `CreatureBody.mouth?: Vec3` (as placed) |
+| 222 | `CreatureBody.drive?: { look?: number; wob?: { damp: number; snap: boolean }; blink?: boolean }` |
+| 224 | `CreatureBody.palms?: readonly [Vec3, Vec3]` (as drawn) |
+| 226 | `CreatureBody.frost?: { x; y; rx; ry; sx; sy; roll; a: number } \| null` (as drawn) |
+| 228 | `CreatureBody.lights?: readonly { at: Vec3; power: number; color: string }[]` (as drawn) |
+| 230 | `CreatureBody.knock?: { at: Vec3; v: [number, number]; mass: number } \| null` (as drawn) |
+| 232 | `CreatureBody.bits?: readonly { at: Vec3; d: number; a: number }[]` (as drawn) |
 
-S/creature/index.ts exports the new types: `Cue`, `Cues`, `EmoteDef`, `EmoteNow`, `OwnFrame`, `Rest`.
+S/creature/index.ts exports the new types: `Cue`, `CueKind`, `Cues`, `EmoteDef`, `EmoteNow`, `OwnFrame`, `Rest`.
 
-The two ways to give a point (body.ts:177): every point is in world units from the middle of the body at rest.
+The two ways to give a point (body.ts:188): every point is in world units from the middle of the body at rest.
 - **As placed**: as `BodyFrame.hands` are given. The stage's owner adds the frame's lift when it projects one. `top` and
   `mouth` are as placed.
 - **As drawn**: where the thing really is in the body's object after a draw, with the lift, the bob, the turn and the side
@@ -56,7 +58,7 @@ Meanings:
 - `bits`: `d` is a diameter in page px; `a` is opacity.
 - `drive`, for its driver (contract-bisque §2.4 and §2.5): `look` is the rate its eyes follow (default 9; Bisque 16);
   `wob` is its squash spring's damping (default 9; Bisque 11.8) and whether it stops dead (`|wob| < .006` and
-  `|wobV| < .08`).
+  `|wobV| < .08`); `blink` false means the driver makes no blinks of its own (Gather's sleep: its ways draw them).
   - **L7 does the work**: drive.ts reads it, and live.ts and lineup.ts hand it to their drivers. L2 sets it, in
     `bisqueWays().drive` or on its body.
 
@@ -96,7 +98,7 @@ A reaching hand's target replaces its pose's, and it is eased as a pose is (rate
 
 | Line | Signature |
 |---|---|
-| 17 | `export interface Ways { readonly emotes: readonly EmoteDef[]; readonly trip?: CreatureBody['trip']; readonly drive?: CreatureBody['drive']; shape(out: BodyFrame, f: BodyFrame, dt: number): void }` |
+| 17 | `export interface Ways { readonly emotes: readonly EmoteDef[]; readonly trip?: CreatureBody['trip']; readonly drive?: CreatureBody['drive']; shape(out: BodyFrame, f: BodyFrame, dt: number): void }` (`drive` includes `blink`) |
 | 48 | `Manner.ways?: () => Ways` (made once for each body that wears the manner) |
 | 55 | `export const MANNERS: Record<CreatureName, Manner>` (Gather is an identity manner) |
 | 71 | `withManner(body, m)`: hands on every frame field and forwards every optional member as a getter; calls `ways.shape(out, f, dt)` after its own shaping |
@@ -119,7 +121,7 @@ A reaching hand's target replaces its pose's, and it is eased as a pose is (rate
 
 | Line | Signature |
 |---|---|
-| 65 | `cue(kind: Cue, v?: number): void` |
+| 65 | `cue(kind: Cue, v?: number): void` (L7 widens it to `CueKind`, below) |
 | 67 | `top(): [number, number] \| null` |
 | 69 | `mouth(): [number, number] \| null` |
 | 71 | `at(p: Vec3): [number, number] \| null` (`p` as placed) |
@@ -193,7 +195,7 @@ since the idle clock is set to 20 s and held at 60 s.
 | Line | Signature |
 |---|---|
 | 20 | `state()` gains `rest?: Rest` |
-| 44-54 | optional `cue?`, `top?`, `mouth?`, `at?`, `reach?`, `emote?`, with the same signatures as `CreatureLive` |
+| 44-54 | optional `cue?` (`kind: CueKind`), `top?`, `mouth?`, `at?`, `reach?`, `emote?`, with the same signatures as `CreatureLive` |
 
 ### S/hooks/character.ts (frozen)
 
@@ -251,9 +253,10 @@ rings look heavy") goes through the controller.
 |---|---|
 | 11 | `export type Pt = [number, number]` |
 | 14 | `interface PlayCtx { c; who; t; h; palms; top; homed; roof; fly; rail; railEl; floor; floorEl; chips(); nod() }` |
-| 44 | `interface PlayStyle { add; skip; high; tower; readonly busy; readonly hands; frame(x, dt); bat(x, e); take(x): Pt \| null; home; end(x, glad): boolean; dispose() }` |
-| 57 | `PlayStyle.hands: boolean`: it has something in its hands or coming to them |
-| 71 | `export type MakeStyle = () => PlayStyle` |
+| 45 | `interface PlayStyle { add; skip; high; tower; readonly busy; readonly hands; frame(x, dt); bat(x, e); take(x): Pt \| null; light?(): Light \| null; home; end(x, glad): boolean; dispose() }` |
+| 58 | `PlayStyle.hands: boolean`: it has something in its hands or coming to them |
+| 68 | `PlayStyle.light?(): Light \| null`: the light of what `take` just gave up (added after the lanes started; see the last section) |
+| 77 | `export type MakeStyle = () => PlayStyle` |
 
 - **One rule, in the shell.** Before each `frame`, the shell calls `c.juggle(!fly && style.hands)` and puts the answer
   in `PlayCtx.palms`. A style never calls `juggle`.
@@ -310,6 +313,7 @@ The CSS is imported where the code runs:
 | `rest`, `restT` | live.ts (L7, the ladder; now: doze or the hold); lineup.ts for its own | the ways (L1, L2) |
 | `emote` | live.ts (L7: the picker; now: `emote()`); lineup.ts for its own | the ways |
 | `trip` | live.ts (L7, `glideTo` from `body.trip`) | the ways (Bisque's head first) |
+| `gaze` | the driver (L7): `frame.gaze = aimed ?? null` | the ways (L2: Bisque's lid turns to it, never with the saccades) |
 | `cue` (+ `v`, `dir`) | live.ts, from `CreatureLive.cue` (sent by L4 and L6); zeroed on a body swap | the ways (L2; L1 for `wind` and `recoil` at the ember) |
 | `lid`, `dim`, `glow`, `shiver` | the ways | the bodies (Gather's face key has `lid` and `dim`) |
 | `head` | Bisque's ways | bisque.ts |
@@ -335,6 +339,7 @@ Cue meanings (`CreatureLive.cue(kind, v)`):
 | `joy` | L4, L6 | seconds of happy eyes |
 | `wide` | L6 | seconds of wide eyes (a thought lands on the antenna) |
 | `dip` | L6 | the knob's push, px/s (contract-bisque §2.3) |
+| `twitch` | L6 | side, -1 or 1: Bisque's servo twitch when its still stack tips (contract-bisque §3.4: `headYaw` −side·260 °/s, `rollK` −side·90 °/s, no sideways kick); L2 shapes it |
 
 A character's own channels: declare them in its own file, under its name.
 ```ts
@@ -369,3 +374,99 @@ The ways make the object once (`out.own.gather ??= { … }`) and write it every 
 | `newFrame()` in body.ts | all | One place gives every field its default. The driver, the manner and the lineup make frames the same way. |
 | `EmoteDef.dur` ends a played emote | L7, L1, L2 | live.ts cannot see when the ways have finished. A body's emote must have eased out by `dur`. |
 | `MANNERS.gather.heat.cool` is 0 (no heat held), not .05 | L1 | .05 still holds heat for one frame at dt 0, and drops faster than 20 per second. 0 is a true identity (map H13). |
+
+## Added after the lanes started (2026-11-22)
+
+Two additive commits on the feature branch, which the lanes merge into their own branches. They touch only the frozen
+files (`creature/body.ts`, `creature/index.ts`, `characters/manner.ts`, `thread/play-style.ts`, `kiln/kiln.d.ts`) and
+this file. Every addition is one of:
+- a new optional member;
+- a new field with a default in `newFrame()`;
+- a new cue kind behind the new `CueKind`, with `Cue` kept as it was.
+
+So each lane's code compiles unchanged. This was checked by merging the first commit into all seven lane branches
+(tsc clean in each) and the second into L2 and L7.
+
+| Addition | Asked by | Written by | Read by |
+|---|---|---|---|
+| `BodyFrame.gaze: [number, number] \| null` (body.ts:123; `newFrame` `gaze: null`; `withManner` hands it on, manner.ts:122) | L2 | the driver, L7 | Bisque's ways (L2) |
+| `Cues.twitch` (body.ts:58), `CueKind` (body.ts:60, every kind; `Cue` stays the first eight, body.ts:62, so the lanes' code compiles); its count and `v` in `newFrame`; manner.ts:59 copies it; kiln.d.ts `cue?` takes `CueKind` | L6 for L2 | `cue('twitch', side)` through the `CinderApi`, sent by L6 | Bisque's ways (L2) |
+| `CreatureBody.drive.blink?: boolean`, and so `Ways.drive.blink` (body.ts:222) | L1 | Gather's ways or body (L1) | the driver, L7 |
+| `CreatureBody.trip.press?` (body.ts:213), and so `Ways.trip.press` (second commit) | L7 | L1 (Gather, optional: absent is Gather's), L2 (Bisque) | live.ts `arrive()` (L7) |
+| `EmoteDef.needs?: 'bar' \| 'perch'` (body.ts:34; second commit) | L7 | L2 (tidy: `'bar'`) | the picker (L7) |
+| `PlayStyle.light?(): Light \| null` (play-style.ts:68) | L4, L5, L6 | each style (L5's juggle, L6's Bisque) | the shell (L5), then `fling` (L4) |
+
+- **`gaze`.** The driver's aimed look before easing (as `look`): what it looks at on purpose. It is null while it only
+  glances. `f.look` also carries the saccades and the glances, so Bisque's lid, which must turn to what it attends to and
+  never with a saccade, reads `gaze`.
+- **`twitch`.** Bisque's still-stack servo twitch. `v` is the side the stack tipped to: the head snaps back at −side·260 °/s,
+  the body rolls back at −side·90 °/s, and there is no sideways kick. live.ts's `cue()` counts every kind the same way, so
+  it needs no change.
+- **`drive.blink`.** False means the driver makes no blinks of its own; the ways draw every blink. This is for Gather's
+  sleep, where today's blinks let a dip of about 7 % through.
+
+The contract for a light handed to a throw:
+- **L6 and L5 (each style):** `light()` answers the light of the thing `take()` just gave up (null: none). From then on the
+  style never moves it or turns it off.
+- **L5 (the shell, play.ts):** right after `style.take(x)` answers a point, keep `handed = style.light?.() ?? null`. The
+  next `throwSpark` passes `light: handed` to `fling` and clears it. The frozen call sites call `throwSpark(p.take(), …)`,
+  so the two run back to back. A light still kept at the next `take`, or at `end`, is turned off there.
+- **L4 (fling.ts):** add `light?: Light \| null` to `Fling`. The throw adopts it instead of making its own: it moves it,
+  recolours it and turns it off when the landing is gone.
+
+The exact lines the owners add:
+- **L7, drive.ts `step()`**, right after `const aimed = …`:
+  `frame.gaze = aimed ?? null;   // what it looks at on purpose (not a glance or a saccade): Bisque's lid turns to this`
+- **L7, drive.ts:** honour `drive.blink === false` by making no blink (no `s.blink`, and `blinkAt` held off), the same
+  way the other `drive` numbers are honoured.
+- **L7, playground.tsx:** add `['twitch', 1]` to its `CUES` list.
+- **L7, live.ts:**
+  - `cue()` is generic, and `cues` comes from `newFrame()`, so `twitch` already counts.
+  - To take it on `CreatureLive` too (the playground calls it there), change the member to
+    `cue(kind: CueKind, v?: number): void;` and the import from `Cue` to `CueKind`. The `CinderApi` (kiln.d.ts) already
+    takes `CueKind`, so L6 sends it today.
+- **L7, playground.tsx:** with that, type `CUES` as `[CueKind, number][]`.
+- **L4, fling.ts:** in `interface Fling`,
+  `/** A light already lit for what is thrown (a juggled spark's, a Bisque thought's): the throw adopts it instead of making its own, and turns it off at the end. */ light?: Light | null;`
+- **L5, play.ts:**
+  - `let handed: Light | null = null;`
+  - in `take()`, after the style answers a point: `handed?.off(); handed = style.light?.() ?? null;`
+  - in `throwSpark`: `fling(who, { kind: 'spark', from, to, target, landed, light: handed }); handed = null;`
+- **L6, play-bisque.ts:** `light: () => { const lt = given; given = null; return lt; }`, where `given` is the light of
+  the thought `take()` just gave up, kept by `take`. The style then drops it from its own thought list.
+
+Second commit, the same day:
+- **`trip.press`** (contract-gather §5.3, contract-bisque §7, §8). How a character's arrival presses its perch: a hit of
+  `mass` at `dy` px under the perch's top edge, at the body's x, with velocity
+  (`vx` × the glide's x speed as it lands, min(`max`, `base` + `vy` × the glide's top speed)) px/s, y down.
+  - When it is absent, the press is Gather's: `{ mass: 2.5, vx: .25, vy: .175, base: 0, dy: 4 }`, with no cap.
+  - Bisque's is `{ mass: 2.5, vx: 0, vy: .22, base: 80, max: 500, dy: 6 }`.
+- **`EmoteDef.needs`.** What an emote needs on the page, so the picker leaves it out where there is none:
+  - `'bar'`: an answer's bar near it to nudge. Bisque's tidy needs one (contract-bisque §9: "left out of the bag when
+    the page has none (Home, characters page)").
+  - `'perch'`: an element it stands on. The line of characters has none.
+  - Nothing else in either contract needs one:
+    - Gather's reflection lights the stage's floor glow where there is no perch (§11.6).
+    - Gather's spark kind 1 and Bisque's radar kind 2 are variants, which their ways adapt (contract-bisque §9:
+      `about()`, else a point 200 px to the side).
+  - For a `'bar'` emote, `knock` hits the bar under its point, not the perch.
+
+The exact lines for these:
+- **L7, live.ts `arrive()`:**
+  - Before the hit: `const p = stage.body.trip?.press ?? GATHER_PRESS;`, with the module constant
+    `const GATHER_PRESS = { mass: 2.5, vx: .25, vy: .175, base: 0, dy: 4 };   // contract-gather §5.3: today's press, and any body's without its own`.
+  - The hit itself:
+    `hit(seat.el, x, r.top + p.dy, p.vx * vx, Math.min(p.max ?? Infinity, p.base + p.vy * peak), p.mass);`
+    where `x`, `r`, `vx` and `peak` are the values live.ts already has at arrival.
+- **L7, emote.ts and its callers:** the picker leaves out what the page cannot give. Extend
+  `next(room, pointerNear, has?: { bar: boolean; perch: boolean })` with `defs.filter((d) => !d.needs || has?.[d.needs] !== false)`.
+  - live.ts passes `{ perch: !!seat, bar: !!seat && !!document.querySelector('.k-trail__chip') }`. The bar is the
+    rail's answer chips; narrow it to one near the body if wanted.
+  - lineup.ts passes `{ perch: false, bar: false }`.
+  - When a `'bar'` emote's `knock` comes, hit the chip nearest its point (`document.elementFromPoint`, then
+    `closest('.k-trail__chip')`), else the perch.
+- **L1, Gather:** nothing is needed, because absent is Gather's press. If L1 wants it spelled out, add
+  `press: { mass: 2.5, vx: .25, vy: .175, base: 0, dy: 4 }` to its `trip`.
+- **L2, bisque-ways.ts:**
+  - `trip: { lead: .44, damping: .72, thrown: .78, press: { mass: 2.5, vx: 0, vy: .22, base: 80, max: 500, dy: 6 } },`
+  - add `needs: 'bar'` to the tidy `EmoteDef`.
