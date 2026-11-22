@@ -219,7 +219,7 @@ A small DOM-only module, `studio/web/src/lib/studio/touch.ts`, with no React. It
 - So a light far in front makes a wide, dim wash, and a light about to land makes a small, bright pool.
 - The element's edge catches more light than its face (face peak .6, rim peak 1).
 - Drawing:
-  - One fixed layer over the page (pointer-events none, just under the sparks).
+  - One fixed layer over the page (pointer-events none, just under the sparks). *(Amended at build, 2026-11-22: under the creature instead, at z 28; see §11.3.)*
   - It holds a patch per lit element. Each patch is placed on the element's rect every frame while lit, and copies its
     border radius.
   - Each patch has a face gradient and a rim gradient (a 1.5 px masked ring), blended with `screen` in the dark theme.
@@ -484,9 +484,11 @@ Where a contract and this document disagree, the rulings in §11.6 decide.
 (`overflow` other than `visible`), as far as the element's containing block lets that ancestor reach it (a fixed element escapes them all). The walk is made again
 every 150 ms, because a page changes what clips (a stage that starts to scroll). An element that is `display: contents` or inline is skipped. What the walk does not
 see: `contain: paint`, an ancestor's `clip-path` or `mask`, a rotated clipper, and a transform, filter or perspective that makes a containing block (the Home stage has
-`perspective: 900px`). The Home stage's `mask-image` fade is therefore cut hard, not faded. A patch is a layer at z 69, so it draws over a lower sticky element (the
-page head) that covers part of the lit element: it is cut by what clips the element, not by what merely covers it. Reason: the contract said only "a fixed layer with a
-patch per element"; these are the limits of that choice, found while building it.
+`perspective: 900px`). The Home stage's `mask-image` fade is therefore cut hard, not faded. The layer is at z 28 (`calc(var(--layer-cinder, 30) - 2)`), so it draws over a sticky element with no
+z-index (the page head, `.s-page-head`) that covers part of the lit element: it is cut by what clips the element, not by what merely covers it. *The layer's z moved at
+build, 2026-11-22: the plan had it at 69, "just under the sparks" (§4.6), over everything that glows. At 69 a pool lay over the creature and Bisque's scan, which cast it;
+at 28 it lies under them (the creature and its frost at 30, Bisque's scan at 29), with the ember at 42, the landings at 69 and the sparks at 70 over it.* Reason: the
+contract said only "a fixed layer with a patch per element"; these are the limits of that choice, found while building it.
 
 ### 11.4 Hit (shared, `lib/studio/touch.ts`)
 

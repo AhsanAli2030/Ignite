@@ -47,8 +47,8 @@ test('each character on the lineup glows in its own colours', async ({ page }) =
 });
 
 /**
- * Gather read while it is hot (code-map H7: it reads blue at rest, and a poke makes it glow): its hottest frames lean toward the heat ramp's `#5cc8ff` (hue 198, which
- * the hue families count as aqua; measured up to .35 aqua, the rest blue), so every coloured pixel must stay on the blue side (blue or aqua), and none be orange or violet.
+ * Gather read while it is hot (code-map H7: it reads blue at rest, and a poke makes it glow): its hottest frames lean toward the paler end of the heat ramp (between
+ * `#5cc8ff`, hue 200, which the hue families count as blue, and `#e6f6ff`: pixels such as 127,234,255, hue 190, count as aqua; measured up to .35 aqua, the rest blue), so every coloured pixel must stay on the blue side (blue or aqua), and none be orange or violet.
  * `state().heat` says how hot it is, read before and after each look: it was hot while it was read.
  */
 test('Gather stays blue while a poke has it hot', async ({ page }) => {
