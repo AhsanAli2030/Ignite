@@ -17,7 +17,7 @@ The design is map §2 ("Minimal interface additions"), with the brief's changes 
 | 37 | `export interface EmoteNow { id: string; t: number; dir: 1 \| -1; size: number; speed: number; kind: number }` (`t`: seconds on its own clock, real time × `speed`) |
 | 58 | `export interface Cues { blink; open; shut; recoil; wind; joy; wide; dip; twitch: number }` (counted since the body was made: a swap starts from 0) |
 | 60 | `export type CueKind = keyof Cues` (every kind: what the `CinderApi`'s `cue` takes) |
-| 62 | `export type Cue = Exclude<CueKind, 'twitch'>` (the first eight kinds, kept so the lanes' code compiles; new code uses `CueKind`; Task 11 folds `Cue` into `CueKind`) |
+| 62 | *(removed by Task 11, 2026-11-22: `Cue` was `Exclude<CueKind, 'twitch'>`, kept so the lanes' code compiled. Every user takes `CueKind` now.)* |
 | 72 | `export interface OwnFrame {}` (each character adds its own fields; see §3) |
 | 121 | `BodyFrame.aim: [Vec3, Vec3]` |
 | 126 | `BodyFrame.gaze: readonly [number, number] \| null` (added after the lanes started; read only) |
@@ -42,7 +42,7 @@ The design is map §2 ("Minimal interface additions"), with the brief's changes 
 | 240 | `CreatureBody.knock?: { at: Vec3; v: [number, number]; mass: number } \| null` (as drawn) |
 | 242 | `CreatureBody.bits?: readonly { at: Vec3; d: number; a: number }[]` (as drawn) |
 
-S/creature/index.ts exports the new types: `Cue`, `CueKind`, `Cues`, `EmoteDef`, `EmoteNow`, `OwnFrame`, `Rest`.
+S/creature/index.ts exports the new types: `CueKind`, `Cues`, `EmoteDef`, `EmoteNow`, `OwnFrame`, `Rest`.
 
 The two ways to give a point (body.ts:197): every point is in world units from the middle of the body at rest.
 - **As placed**: as `BodyFrame.hands` are given. The stage's owner adds the frame's lift when it projects one. `top` and
@@ -122,7 +122,7 @@ A reaching hand's target replaces its pose's, and it is eased as a pose is (rate
 
 | Line | Signature |
 |---|---|
-| 65 | `cue(kind: Cue, v?: number): void` (L7 widens it to `CueKind`, below) |
+| 65 | `cue(kind: Cue, v?: number): void` (L7 widens it to `CueKind`, below; `Cue` is now folded into `CueKind` (Task 11)) |
 | 67 | `top(): [number, number] \| null` |
 | 69 | `mouth(): [number, number] \| null` |
 | 71 | `at(p: Vec3): [number, number] \| null` (`p` as placed) |
@@ -144,8 +144,10 @@ What live.ts does with them now:
   under reduced motion.
 - **`rest`** holds `frame.rest`. Without a hold, `rest` is `asleep` while today's doze is on, else `awake`. `restT`
   counts drawn seconds since `rest` changed. While drowsy or waking it draws at the full rate.
-- **`reach`** turns the page point into world units, as placed, each drawn frame and hands it to the driver. It leaves
-  out what the body adds to a hand as it draws it: .6 of its bob and the turn, about a px at Bisque's sway (map M9).
+- **`reach`** turns the page point into world units, as placed, each drawn frame and hands it to the driver. *(Amended at
+  build, 2026-11-22: it first left out what the body adds to a hand as it draws it, about a px at Bisque's sway, map M9.
+  It now undoes the body's turn, its side step and each hand's rise, which is its lift and .6 of its bob, read off the
+  hand every draw; a hand lands within a pixel.)*
 - **`top`, `mouth` and `at`** project points as placed (the lift added). Like `juggle` before, they do not turn the
   point with the body.
 - The projection reuses one object (`middle`): no allocation besides the answer itself.
@@ -384,7 +386,7 @@ files (`creature/body.ts`, `creature/index.ts`, `characters/manner.ts`, `thread/
 this file. Every addition is one of:
 - a new optional member;
 - a new field with a default in `newFrame()`;
-- a new cue kind behind the new `CueKind`, with `Cue` kept as it was.
+- a new cue kind behind the new `CueKind`, with `Cue` kept as it was (`Cue` is now folded into `CueKind` (Task 11)).
 
 The third commit narrows two of the first two's own new types, neither yet used by a lane:
 - `needs` loses `'perch'`;
@@ -397,7 +399,7 @@ Each lane's code compiles unchanged. This was checked by merging the tip into ev
 |---|---|---|---|
 | `BodyFrame.gaze: readonly [number, number] \| null` (body.ts:126; `newFrame` `gaze: null`; `withManner` hands it on, manner.ts:122) | L2 | the driver, L7 | Bisque's ways (L2) |
 | `BodyFrame.woke: 'pointer' \| 'studio' \| null` (body.ts:135; `newFrame` `woke: null`; manner.ts:122) | L1, L2 | live.ts and lineup.ts, L7 | the ways (L1, L2) |
-| `Cues.twitch` (body.ts:58), `CueKind` (body.ts:60), with `Cue` (body.ts:62) still the first eight; kiln.d.ts `cue?` takes `CueKind`; manner.ts:59 copies it | L6 for L2 | L6, through the `CinderApi` | Bisque's ways (L2) |
+| `Cues.twitch` (body.ts:58), `CueKind` (body.ts:60), with `Cue` (body.ts:62) still the first eight (`Cue` is now folded into `CueKind` (Task 11)); kiln.d.ts `cue?` takes `CueKind`; manner.ts:59 copies it | L6 for L2 | L6, through the `CinderApi` | Bisque's ways (L2) |
 | `CreatureBody.drive.blink?: boolean`, and so `Ways.drive.blink` (body.ts:232) | L1 | Gather's ways (L1) | the driver, L7 |
 | `CreatureBody.trip.press?` (body.ts:222), and so `Ways.trip.press` | L7 | L2 (Bisque); L1 may (absent is Gather's) | live.ts `arrive()` (L7) |
 | `EmoteDef.needs?: 'bar' \| 'perch'` (body.ts:35) | L7 | L2 (tidy: `'perch'`) | the picker (L7) |
@@ -418,7 +420,7 @@ What each means:
   - live.ts's `cue()` counts every kind the same way, so twitch counts as soon as it is sent.
   - L6 sends it already: its cue helper takes `CueKind` (7ea63eeb).
   - L2 answers once its `CUES`, `seen` and `cue` take `CueKind` (lines below).
-  - Task 11 then folds `Cue` into `CueKind` and deletes the narrower name.
+  - Task 11 then folded `Cue` into `CueKind` and deleted the narrower name (done, 2026-11-22).
 - **`drive.blink`.** False means the driver makes no blinks of its own. `drive` is read every step, so a ways' getter
   may change it. Gather's ways return `{ blink: false }` always, because they draw its awake blinks as well as its
   sleeping ones (the driver's blinks let a dip of about 7 % through its sleep).

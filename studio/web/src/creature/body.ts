@@ -59,8 +59,6 @@ export interface EmoteNow {
 export interface Cues { blink: number; open: number; shut: number; recoil: number; wind: number; joy: number; wide: number; dip: number; twitch: number }
 /** Every cue kind: what `CreatureLive.cue` takes. */
 export type CueKind = keyof Cues;
-/** The first eight kinds (every kind but `twitch`, which came after the lanes started): kept so their code compiles. New code uses `CueKind`. */
-export type Cue = Exclude<CueKind, 'twitch'>;
 
 /**
  * A character's own channels, from its manner's ways (components/studio/characters/<name>-ways.ts) to its body (<name>.ts), for what no other

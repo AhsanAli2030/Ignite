@@ -93,18 +93,54 @@ test('no cross-fade under reduced motion', async ({ page }) => {
 /** Which character the page stores: nothing is Gather's (the default). */
 const store = (page: Page, character: string | null) => page.evaluate((c) => (c ? localStorage.setItem('studio-character', c) : localStorage.removeItem('studio-character')), character);
 
+/**
+ * The live creature glows in the room's colour from its first frame. Gather is frosted glass over a blur of the page, and it reads blue at rest (code-map H7
+ * feared it would not: measured on Home, about 1300 coloured pixels, .98 blue), so both characters are read at their first frame, and none of Gather is Kiln's
+ * orange. A reading waits for pixels (the creature is still fading in when it is first drawn); Gather needs over 100 of them, Bisque (opaque glaze, a soft
+ * violet, about 50 pixels at this saturation) over 30.
+ */
 test("the live creature glows in the room's colour from its first frame", async ({ page }) => {
   await page.goto('/');
-  for (const [character, hue] of [[null, 'blue'], ['bisque', 'violet']] as const) {
+  for (const [character, hue, pixels] of [[null, 'blue', 100], ['bisque', 'violet', 30]] as const) {
     await store(page, character);
     await page.reload();
     await isShown(page, CREATURE, 30_000);   // the first frame it shows, not after it settles
-    const box = (await bodyBox(page))!;
-    const { n, share } = await hotHues(page, box);
+    let seen: Awaited<ReturnType<typeof hotHues>> | undefined;
+    await expect.poll(async () => (seen = await hotHues(page, (await bodyBox(page))!)).n, { timeout: 10_000, message: 'pixels to read' }).toBeGreaterThan(pixels);
+    const { n, share } = seen!;
     const label = `${character ?? 'gather'}: ${n} pixels, ${JSON.stringify(share)}`;
-    expect(n, label).toBeGreaterThan(30);
     expect(share[hue], label).toBeGreaterThanOrEqual(.7);
     if (!character) expect(share.orange, label).toBeLessThanOrEqual(.05);
+  }
+});
+
+/**
+ * Gather read while it is hot (code-map H7), on the playground, whose creature is the same `live()` and body as Home's and whose `body.drawn.heat` says how hot it
+ * is. A poke makes it glow, and its hottest frames lean toward the heat ramp's `#5cc8ff` (hue 198, which the hue families count as aqua; measured up to .39 aqua,
+ * as little as .61 blue), so every coloured pixel must stay on the blue side (blue or aqua), and none may be orange or violet. The heat is read before and after each
+ * look: it was hot while it was read.
+ */
+test('Gather stays blue while a poke has it hot', async ({ page }) => {
+  await page.goto('/dev/creature');
+  await isShown(page, CREATURE, 30_000);
+  type Hot = { __body: { drawn: { heat: number } } };
+  await page.evaluate(async () => {
+    const w = window as unknown as Hot & { creature: { creature(make: () => Promise<unknown>): Promise<void> }; dressed(n: string): () => Promise<unknown> };
+    const make = w.dressed('gather');
+    await w.creature.creature(async () => (w.__body = (await make()) as Hot['__body']));   // kept, to read how hot it is
+  });
+  await isShown(page, CREATURE, 30_000);
+  const heat = () => page.evaluate(() => (window as unknown as Hot).__body.drawn.heat);
+  for (let i = 0; i < 5; i++) {
+    if ((await heat()) < .5) { const b = (await bodyBox(page))!; await page.mouse.click(b.x + b.width / 2, b.y + b.height * .6); }   // a poke (at most one a second)
+    await expect.poll(heat, { timeout: 5000, message: `hot before look ${i}` }).toBeGreaterThan(.5);
+    let seen: Awaited<ReturnType<typeof hotHues>> | undefined;
+    await expect.poll(async () => (seen = await hotHues(page, (await bodyBox(page))!)).n, { timeout: 10_000, message: 'pixels to read' }).toBeGreaterThan(100);
+    const { n, share } = seen!, note = `hot ${i}: ${n} pixels, ${JSON.stringify(share)}`;
+    expect(await heat(), `hot after look ${i}`).toBeGreaterThan(.3);
+    expect(share.blue + share.aqua, note).toBeGreaterThanOrEqual(.95);
+    expect(share.orange, note).toBeLessThanOrEqual(.05);
+    expect(share.violet, note).toBeLessThanOrEqual(.05);
   }
 });
 

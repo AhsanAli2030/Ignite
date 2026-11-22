@@ -143,7 +143,7 @@ function rgbOf(c: string): string {
   return rgb;
 }
 
-/** A patch's boxes: the face (a wash of the light's colour) and the rim, a ring 1.5 px inside the border box (a mask: the content box excluded from the border box). */
+/** A patch's boxes: the face (a wash of the light's colour) and the rim, a ring 1.5 px inside the padding box, inside the border (a mask: the content box excluded from the padding box; spec §11.3 as amended at build). */
 function makeNodes(): Nodes {
   const root = document.createElement('div'), face = document.createElement('div'), rim = document.createElement('div');
   root.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';

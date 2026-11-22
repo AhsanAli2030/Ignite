@@ -75,7 +75,7 @@ export interface CreatureLive extends KilnCinderLive {
   /**
    * One hand (0 left, 1 right) to a point on the page, asked again every frame it draws (viewport px; null from `to` lets it be for that frame), `z` world units
    * toward the viewer from its middle (default: where that hand is now); `to` null: back to where its pose puts it. The driver eases the hand there as it
-   * would to a pose, and a manner does not scale it; what the body adds as it draws a hand (.6 of its bob, the turn: about a px) is left out. Answers where
+   * would to a pose, and a manner does not scale it. What the body adds as it draws a hand (the turn, the side step, and the rise: its lift and .6 of its bob) is undone, so the hand is drawn on the point. Answers where
    * that hand is drawn now (viewport px; the body's `palms`, else where the driver put it), or null when it has no place to say.
    */
   reach(side: 0 | 1, to: (() => [number, number] | null) | null, z?: number): [number, number] | null;

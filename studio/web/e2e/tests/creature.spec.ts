@@ -874,3 +874,167 @@ test.describe('Cinder stays', () => {
     expect(errors).toEqual([]);
   });
 });
+
+/** The frost element in the stage's backdrop layer, and what is around it. */
+const frostOf = (page: Page) => page.evaluate(() => {
+  const layer = document.querySelector('.k-creature-layer'), back = document.querySelector<HTMLElement>('.k-creature-backdrop');
+  const el = back ? [...back.querySelectorAll<HTMLElement>('*')].find((e) => /blur\(/.test(getComputedStyle(e).backdropFilter)) ?? null : null;
+  // a backdrop root (code-map H6): an ancestor with a clip-path, filter, mask, blend mode or opacity below 1 blinds the blur to the page behind it
+  const roots: string[] = [];
+  for (let a = el?.parentElement; a; a = a.parentElement) {
+    const c = getComputedStyle(a), why = [c.clipPath !== 'none' && 'clip-path', c.filter !== 'none' && 'filter', c.maskImage !== 'none' && 'mask', c.mixBlendMode !== 'normal' && 'blend mode', +c.opacity < 1 && 'opacity'].filter(Boolean);
+    if (why.length) roots.push(`${a.tagName.toLowerCase()}.${a.className}: ${why.join(', ')}`);
+  }
+  return {
+    layer: !!layer, backdrop: !!back, backdropHidden: back?.hidden ?? null, front: !!layer?.nextElementSibling?.classList.contains('k-creature-front'),
+    before: !!back && back.nextElementSibling === layer, frost: !!el, drawn: el ? window.__drawn(el) : 0, filter: el ? getComputedStyle(el).backdropFilter : '', roots,
+    inside: !!layer?.querySelector('[class*="backdrop"]'),
+  };
+});
+
+/**
+ * Gather's frost (design 2026-11-22-gather-and-bisque §4.3, contract-gather §3.4): the glass is drawn in 3D, and the blur behind it is an element of the page, in
+ * the stage's own `backdrop` layer just before the creature's layer, never inside it. Gather has it; Bisque, which is opaque, has none.
+ */
+test.describe('the frost', () => {
+  test('Gather: the frost is a backdrop blur just before the creature’s layer, drawn, and nothing around it blinds it', async ({ page }) => {
+    const errors = consoleErrors(page);
+    await page.goto('/');
+    await isShown(page, CREATURE, 30_000);
+    await expect.poll(async () => (await frostOf(page)).drawn, { timeout: 15_000, message: 'the frost is drawn' }).toBeGreaterThan(.9);
+    const f = await frostOf(page);
+    expect(f.backdropHidden, 'its layer is not hidden').toBe(false);
+    expect(f.before, 'the backdrop layer is the creature layer’s previous sibling (under it)').toBe(true);
+    expect(f.front, 'and the front layer is its next sibling (over it)').toBe(true);
+    expect(f.inside, 'neither is inside the creature’s layer').toBe(false);
+    expect(f.filter, 'a blur and a little more colour').toMatch(/^blur\(\d+(\.\d+)?px\) saturate\(1\.2\)$/);
+    expect(f.roots, 'ancestors that would make it a backdrop root').toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('Bisque: no frost is drawn, and the layer for it stays hidden', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('studio-character', 'bisque'));
+    await page.goto('/');
+    await isShown(page, CREATURE, 30_000);
+    await expect.poll(async () => (await frostOf(page)).backdrop, { timeout: 10_000 }).toBe(true);   // the stage made its layers
+    const f = await frostOf(page);
+    expect(f.backdropHidden, 'its backdrop layer is hidden').toBe(true);
+    expect(f.drawn, 'nothing of the frost is drawn').toBe(0);
+    expect(f.layer && f.before, 'the layer is still just before the creature’s').toBe(true);
+  });
+
+  test('swapped on the playground, the frost goes with Gather and comes back with it', async ({ page }) => {
+    await page.goto('/dev/creature');
+    await isShown(page, CREATURE, 30_000);
+    await expect.poll(async () => (await frostOf(page)).drawn, { timeout: 15_000 }).toBeGreaterThan(.9);
+    const dress = (name: 'gather' | 'bisque') => page.evaluate(async (n) => {
+      const w = window as unknown as { creature: { creature(make: () => Promise<unknown>): Promise<void> }; dressed(n: string): () => Promise<unknown> };
+      await w.creature.creature(w.dressed(n));
+    }, name);
+    await dress('bisque');
+    await expect.poll(async () => (await frostOf(page)).backdropHidden, { timeout: 10_000, message: 'Bisque has no frost' }).toBe(true);
+    expect((await frostOf(page)).drawn).toBe(0);
+    await dress('gather');
+    await expect.poll(async () => (await frostOf(page)).drawn, { timeout: 15_000, message: 'Gather has it again' }).toBeGreaterThan(.9);
+    expect((await frostOf(page)).backdropHidden).toBe(false);
+  });
+});
+
+/**
+ * The two characters played and left alone, on the playground (`/dev/creature`, mock only: `window.creature` is the creature and `window.dressed(name)` makes a
+ * character's body to put on). `emote(id)` plays one of its body's emotes now; "Doze soon" sets the idle time to 3 s, so the ladder (calm, drowsy at .75, asleep
+ * at 1, in creature/emote.ts) runs in a few seconds. What the body drew is read from `body.drawn`, the frame it was last given.
+ */
+test.describe('the two characters, played and left alone', () => {
+  type Probe = {
+    emote(id: string | null, o?: { kind?: number }): void; emotes(): { id: string; dur: number; needs?: string }[];
+    state(): { rest: string }; creature(make: () => Promise<unknown>): Promise<void>;
+  };
+  type Win = { creature: Probe; dressed(n: string): () => Promise<unknown>; __body: { drawn: { emote: { id: string; t: number } | null; rest: string } } };
+  const NAMES = ['gather', 'bisque'] as const;
+
+  /** The playground, with `name`'s body on, and the creature on it. */
+  async function playground(page: Page, name: (typeof NAMES)[number]) {
+    await page.goto('/dev/creature');
+    await isShown(page, CREATURE, 30_000);
+    await page.evaluate(async (n) => {
+      const w = window as unknown as Win;
+      const make = w.dressed(n);
+      await w.creature.creature(async () => ((w.__body = (await make()) as Win['__body'])));   // kept, to read what it draws
+    }, name);
+    await isShown(page, CREATURE, 30_000);
+  }
+  const rest = (page: Page) => page.evaluate(() => (window as unknown as Win).creature.state().rest);
+  const playing = (page: Page) => page.evaluate(() => (window as unknown as Win).__body.drawn.emote);
+  const emotes = (page: Page) => page.evaluate(() => (window as unknown as Win).creature.emotes().map((e) => e.id));
+  const doze = async (page: Page) => { await page.getByRole('button', { name: 'Doze soon' }).click(); };
+  /** Gather's frost is drawn, whatever it is doing; Bisque has none. */
+  const frostIsRight = async (page: Page, name: (typeof NAMES)[number]) => {
+    const f = await frostOf(page);
+    if (name === 'gather') expect(f.drawn, 'Gather’s frost is drawn').toBeGreaterThan(.9);
+    else expect([f.drawn, f.backdropHidden], 'Bisque has none').toEqual([0, true]);
+  };
+
+  for (const name of NAMES) {
+    test(`${name}: every emote of its own can be played, runs on its own clock and is let go`, async ({ page }) => {
+      const errors = consoleErrors(page);
+      await playground(page, name);
+      const ids = await emotes(page);
+      expect(ids.length, `${name}’s emotes`).toBe(7);
+      for (const id of ids) {
+        await page.evaluate((i) => (window as unknown as Win).creature.emote(i), id);
+        await expect.poll(async () => (await playing(page))?.id ?? null, { timeout: 10_000, message: `${id} is drawn` }).toBe(id);
+        const t0 = (await playing(page))!.t;
+        await expect.poll(async () => (await playing(page))?.t ?? 0, { timeout: 10_000, message: `${id}'s clock runs` }).toBeGreaterThan(t0 + .1);
+        await page.evaluate(() => (window as unknown as Win).creature.emote(null));
+        await expect.poll(() => playing(page), { timeout: 10_000, message: `${id} is let go` }).toBeNull();
+      }
+      expect(errors).toEqual([]);
+    });
+
+    test(`${name}: left alone it drowses, then falls asleep; a key wakes it, and a pointer that keeps moving never lets it drowse`, async ({ page }) => {
+      test.setTimeout(120_000);
+      const errors = consoleErrors(page);
+      await playground(page, name);
+      await doze(page);
+      await expect.poll(() => rest(page), { timeout: 15_000, message: 'drowsy' }).toBe('drowsy');
+      await expect.poll(() => rest(page), { timeout: 15_000, message: 'asleep' }).toBe('asleep');
+      await frostIsRight(page, name);   // asleep, the frost is still as it should be
+      // a key wakes it (explicit activity): it wakes in its own way (waking), then it is awake
+      await page.keyboard.press('Shift');
+      await expect.poll(() => rest(page), { timeout: 5000, message: 'waking' }).toBe('waking');
+      await expect.poll(() => rest(page), { timeout: 15_000, message: 'awake again' }).toBe('awake');
+      await frostIsRight(page, name);   // and awake again
+      // a pointer that goes on moving is presence: for twice as long as it takes to doze, it never drowses (the clock is held at no more than half)
+      const until = Date.now() + 7000;
+      let moves = 0, seen: string[] = [];
+      while (Date.now() < until) { await page.mouse.move(40 + (moves++ % 2) * 30, 40); seen.push(await rest(page)); await page.waitForTimeout(150); }
+      expect(seen.length, 'looks while the pointer moved').toBeGreaterThan(10);
+      expect(seen.filter((r) => r !== 'awake'), 'it was awake the whole time').toEqual([]);
+      // and still, it drowses; a pointer move then wakes the sleeper (presence wakes it, a move at a time)
+      await expect.poll(() => rest(page), { timeout: 15_000, message: 'asleep once the pointer is still' }).toBe('asleep');
+      await page.mouse.move(300, 300);
+      await expect.poll(() => rest(page), { timeout: 5000, message: 'woken by the pointer' }).toBe('waking');
+      expect(errors).toEqual([]);
+    });
+
+    test(`${name}: under reduced motion no emote plays, and it still goes to sleep`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await playground(page, name);
+      const id = (await emotes(page))[0];
+      await page.evaluate((i) => (window as unknown as Win).creature.emote(i), id);
+      // thirty frames drawn after the call, and in none of them is an emote
+      const seen = await page.evaluate(() => new Promise<(string | null)[]>((done) => {
+        const w = window as unknown as Win, out: (string | null)[] = [];
+        const tick = () => { out.push(w.__body.drawn.emote?.id ?? null); if (out.length < 30) requestAnimationFrame(tick); else done(out); };
+        requestAnimationFrame(tick);
+      }));
+      expect(seen.filter(Boolean), 'emotes drawn').toEqual([]);
+      await doze(page);
+      await expect.poll(() => rest(page), { timeout: 15_000, message: 'asleep' }).toBe('asleep');
+      // and the body is drawn asleep: the frame it was last given says so (it wears the rest the page holds), with no emote in it
+      await expect.poll(() => page.evaluate(() => (window as unknown as Win).__body.drawn.rest), { timeout: 10_000, message: 'drawn asleep' }).toBe('asleep');
+      expect(await playing(page)).toBeNull();
+    });
+  }
+});

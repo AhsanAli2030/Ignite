@@ -200,7 +200,7 @@ Lands for all of this: `components/studio/thread/play.ts` (+ `play.css`). A thou
 | Drawn | a 160-segment loop, 1 device px, colour ramp[3] `#b09cfe`; per-point alpha `uA x (.2 + .8 x uTail x exp(-d / .8))`, `d = mod(head - angle, TAU)`: a comet tail trails the thought (e-fold .8 rad = 46 deg), base .2; `uTail` 1, 0 under reduced motion | T | `:291-292`, `:695` |
 | Ring alpha | `a0` eases to .5 when its thought is locked, .3 when it is on the ring but not yet locked (rate 6/s), 0 when no thought (rate 4/s); x the thought's alpha; hidden under .01 | T | `:693-694` |
 | Product drawing | SVG ellipses in the play's DOM layer (§10): one `<ellipse>` per ring with the transform above, plus the comet as per-segment opacity (about 32 segments per ring) or a masked gradient. Builder's choice for the tail | | design §10 |
-| Depth split | a point is behind the body when its `z` (above, after the .1 rad tip) is under 0. Draw the back half and any thought with z < 0 in a layer below the creature canvas, the rest above | U | prototype uses depth testing (`:301`, sprites `:273`) |
+| Depth split | a point is behind the body when its `z` (above, after the .1 rad tip) is under 0. Draw the back half and any thought with z < 0 in a layer below the creature canvas (z 29), the rest above (the front half at z 70, before its thoughts: *amended at build, 2026-11-22, the plan said 71, which draws a ring over its own thought*) | U | prototype uses depth testing (`:301`, sprites `:273`) |
 | Reduced motion | no orbit and no tail: the thought is placed on its ring at angle `slot + .6 rad`, fades in (rate 10/s), stays still | T | `:909` |
 
 ### 3.3 The scan (`scanAnswers`, `:773-785`; `stepScan`, `:699-715`)
