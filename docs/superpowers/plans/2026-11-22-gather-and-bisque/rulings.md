@@ -78,6 +78,36 @@ that changed what they say, each marked "amended at build, 2026-11-22".
 41. The idle fix keys the perch's middle finely (so a patch follows layout) and an emote's lights finely (so Gather's
     reflection still shimmers), and restarts on a theme change.
 42. The dead `'bar'` path was deleted once tidy needed a perch.
+43. Task 2 started before the re-review of Task 1's small fixes came back; those fixes were in files Task 2 did not touch.
+44. The fling's ninth small finding (split `fling.ts` into files) was not done: the file reads well as one.
+45. No spark is thrown before any character exists (`play.ts:168`). That window is only the time before the first layout
+    effect.
+46. When the page hides the layer, the frost fades on a fitted `cubic-bezier(.3, .425, .1, 1.125)` so that it matches the
+    body's fade; the two stay within .016 of each other.
+47. The idle check counts a perch lamp as moved only on a step in its colour, its perch or its power (> .05), never on a
+    move of its position.
+48. Bisque's rings and scan (`.s-orbits`, `.s-scan`) are inside the tests' "never cover the words or the new control"
+    checks. A real overlap is reported, never exempted.
+49. The probe and the fetch count a thought as reached at 12 body px; the fetch still snaps it into the hand.
+50. An ember goes next after the shot that holds the hand, not last in the queue. Below about 14 fps, Studio's 2.5 s safety
+    shows the pin before the ember lands, which is what that safety is for.
+
+## Known, and left as it is
+
+Each of these is real, small, and nothing builds on it. Each line says what closes it.
+
+- A perch that changes size while the character does not move keeps its old light patch until the light loop next runs
+  (alpha about .01 at the stale edge). A `ResizeObserver` on the perch closes it.
+- The light's code allocates small objects every frame through the frozen signatures (`rectOf`, `paintKey`,
+  `composeGive`, and the body's `at`, `top`, `mouth`). Change this only if the long-task gate shows it.
+- The light re-reads each patch's clipping ancestors every 150 ms with `getComputedStyle`, and patches made in the same
+  frame re-read together. Seed `walked` with a random offset if the motion gate shows a spike.
+- A lit patch does not copy an element's own stylesheet `rotate` or `scale`. No Studio stylesheet sets them today.
+- `smooth` is written twice (`creature/gather.ts`, `creature/stage.ts`). Move it to `creature/math.ts` when either
+  file is next opened.
+- In `fling.ts`, when `off()` throws inside a failure that is already being reported, that second error is not shown, so
+  the first error stays the one reported.
+- `touch.ts` `place()`: an inner `fading` shadows the outer one. It is correct; rename it for readability.
 
 ## Found, and not this work's to fix
 
@@ -85,4 +115,7 @@ that changed what they say, each marked "amended at build, 2026-11-22".
   should perch beside. It fails the same way on the studio branch before this work (e98cc7f0).
 - The motion gate's "Simple to Technical and back" crossfade has a 33 ms frame against its 20 ms budget; it fails 3 of 4
   runs on the studio branch before this work too.
+- The plan zoom's "with reduced motion the camera does not move" check (`plan-zoom.spec.ts:247`) sees the frame in 2–3
+  places. It fails 5 of 6 runs on the studio branch before this work (e98cc7f0) and 2 of 6 at this branch's tip; this
+  branch changes nothing on the plan page.
 - Checked in Chromium only: the frost's backdrop blur and fling's `transform-box: view-box` (no Safari or Firefox here).
