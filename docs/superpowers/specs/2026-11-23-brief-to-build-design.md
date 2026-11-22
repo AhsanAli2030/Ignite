@@ -161,3 +161,40 @@ The system prompt grew from 19 KB to 35 KB (it is cached from the second turn on
 skeleton is the long turn (5,900 output tokens in run 1).
 
 Not measured yet: a real build from such a Brief (the time from Approve to the app answering).
+
+## 7. As built
+
+### 7.1 The API and the interview (`35025958`, `19d80bdf`, `5b20ab24`)
+
+As sections 3.1 and 3.2 say. The order of statuses a page sees: an app with a skeleton goes `DRAFTING`, `SPECCING`,
+`BUILDING`, then `LIVE` or `FAILED`, and never `SPEC_READY`. A Brief without a skeleton, or a plan changed in words,
+passes through `SPEC_READY` for the moment between the plan's end and its build's row.
+
+### 7.2 Three views (`a579104e`)
+
+As section 3.3 says, with these decisions taken while it was built:
+
+1. **A passed plan reads as being built for five seconds** (`views.ts` `shown`, `PLAN_GAP`). "Ready to build", its
+   card and the plan's composer show only once the newest plan job has been over that long with no build after it: an
+   old project, or a build the API refused to start. The project's `spec` summary carries the job's end (`endedAt`).
+2. **Which plan is on the build's map:** the one the turn's build was started from (its `ref`), or a plan newer than
+   the build. A build made the old way, in two steps, keeps its picture.
+3. **Who draws a piece** (`build-run.ts` `buildHas`): the build, once its page shows anything, else the plan. What the
+   app keeps is always the plan's. A run that fails or stops shows its unwritten pages as the plan left them.
+4. **The plan's steps in the thread** stay above the build's while the plan runs, and for the rest of a visit that
+   watched it. A plan only replayed on load folds to its one line ("Planned · 8 pages").
+5. **A failed plan's head** says "Didn't finish", the build's word. The status says "Needs a fix".
+6. **The spec's reads** begin when the Spec is first shown in the Technical pane, not at the press of Technical.
+7. **"Try another look"** was on the plan's approval card. It is a row of the command menu for a live or sleeping
+   app, and stays on the card of a plan that waits.
+8. **A live app's words on Build** change the plan only while a page is zoomed into. Everywhere else they change the
+   app, and a change that needs new data is sent to the plan by its card ("Change the plan").
+9. The mock does not build a changed plan by itself: its edits wait at `SPEC_READY`, which keeps the old card checked.
+
+Everything the Plan view offered, and where each item is now: only the gate as a step is gone.
+
+### 7.3 Known on a production build, not from this work
+
+Two `desktop` checks pass on `next dev` and fail on a production build: `app-view.spec.ts:475` (the Usage sheet opened
+from its address: focus stays on the page) and `home.spec.ts:430` (it counts a message React prints only in
+development). Both are looked into with the sweep of the remaining specs.
