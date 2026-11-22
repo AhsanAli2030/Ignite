@@ -6,6 +6,7 @@
  */
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Character } from '@/lib/studio/character';
+import type { Light } from '@/lib/studio/touch';
 
 /** A point on the page, viewport px. */
 export type Pt = [number, number];
@@ -60,6 +61,11 @@ export interface PlayStyle {
   bat(x: PlayCtx, e: PointerEvent): void;
   /** One leaves to be thrown at a piece: where it is now, or null when it has none (the shell then throws from its hands). */
   take(x: PlayCtx): Pt | null;
+  /**
+   * The light of what `take` just gave up, or null: asked by the shell right after a `take` that answered a point. It is the throw's now: the style
+   * stops moving it and never turns it off (the throw moves it, recolours it and turns it off).
+   */
+  light?(): Light | null;
   /** The writing is done: what is under way ends, and its sparks come back to it. */
   home(x: PlayCtx): void;
   /** The wait is over: it pockets what it has. `glad`: a long one ends gladly. Says whether it did. */
