@@ -60,6 +60,10 @@ const LOOK = 200 / U;
 const LOOK_PX = 200 * 120 / 76;
 
 type V = { dir: 1 | -1; size: number; speed: number; kind: number };
+/**
+ * One emote: what the picker reads (`w` its weight, small ones the most often; `dur` the end of its longest variant on its own clock, the spark's at its
+ * largest and slowest; `pointer`: it wins while the pointer is near; contract-gather §8.1), how many variants it has, and how it plays.
+ */
 interface Emote { id: string; w: number; kinds: number; dur: number; pointer?: boolean; start(v: V): void; step(dt: number, t: number, v: V): boolean; cancel?(): boolean; end?(): void }
 const KX = ['dx', 'dy', 'xsy', 'yaw', 'pitch', 'roll', 'lift', 'heat', 'mouth', 'smile', 'open', 'arc', 'glassP', 'refl', 'dim'] as const;
 type K = (typeof KX)[number];
@@ -74,17 +78,6 @@ const pose = (H: [Vec3, Vec3], lx: number, ly: number, lz: number, rx: number, r
 const REST_H: [Vec3, Vec3] = [[-1.2, -.3, .27], [1.2, -.3, .27]];
 const SAG: [Vec3, Vec3] = [[-1.12, -.5, .27], [1.12, -.5, .27]], TUCK: [Vec3, Vec3] = [[-.98, -.2, .38], [.98, -.2, .38]];
 const START_H: [Vec3, Vec3] = [[-1.32, .62, .25], [1.32, .62, .25]], MOUTH_H: Vec3 = [.16, -.26, 1.22];
-
-/** The emotes it has, for the picker (contract-gather §8.1): by weight, small ones the most often. `dur`: on its own clock, its longest variant's end. */
-const EMOTES: readonly EmoteDef[] = [
-  { id: 'stretch', weight: 2.2, dur: 3 },
-  { id: 'spark', weight: 1.3, dur: 4.9 },
-  { id: 'peek', weight: 2.5, dur: 2.9, pointer: true },
-  { id: 'shiver', weight: 2.5, dur: 2 },
-  { id: 'spin', weight: 1.1, dur: 3.4 },
-  { id: 'hum', weight: 1.8, dur: 3.6 },
-  { id: 'reflect', weight: 1.6, dur: 3.7 },
-];
 
 export const gatherWays = (): Ways => {
   // ---- the layers, and what the prototype's driver did for them
@@ -109,7 +102,11 @@ export const gatherWays = (): Ways => {
   /** Where it was drawn last frame (as drawn, world units): its middle, the top of its head, its two palms. */
   const geo = { mx: 0, my: 0, top: 1.04, palms: [[-1.2, -.3], [1.2, -.3]] as [number, number][] };
   const pl: Placing = { bob: 0, squash: 0, breath: 0, stretch: 0, lift: 0, x: 0 };
-  /** Places the body as floatingBody will draw it from `out` (floating.ts `draw`, then Gather's own `placeGather`), so a held spark sits in its hand. */
+  /**
+   * Places the body as floatingBody will draw it from `out`, so a held spark sits in its hand. It repeats floating.ts `draw`'s placing (the bob,
+   * squash and breath at floating.ts:128-131, the height at :133, the hands at :141 and the palms at :148, L2's file) and then Gather's own
+   * `placeGather`: a change to either is a change here.
+   */
   function measure(out: BodyFrame) {
     const t = out.time, M = GATHER_MOTION;
     pl.bob = Math.sin(t * M.hz * TAU) * M.bob * HU * (1 - .7 * out.breathe);
@@ -338,6 +335,7 @@ export const gatherWays = (): Ways => {
   })();
 
   const ALL = [STRETCH, SPARK, PEEK, SHIVER, SPIN, HUM, REFLECT];
+  const emotes: readonly EmoteDef[] = ALL.map((e) => ({ id: e.id, weight: e.w, dur: e.dur, pointer: e.pointer }));
   /** The emote playing (its own copy of the page's), its clock and its gain: let go of, the gain falls to nothing and it is over. */
   const EM = { cur: null as Emote | null, t: 0, k: 1, kT: 1, v: { dir: 1, size: 1, speed: 1, kind: 0 } as V };
   let had: EmoteNow | null = null, hadId = '', hadT = 0;
@@ -349,7 +347,10 @@ export const gatherWays = (): Ways => {
       const m = ALL.find((x) => x.id === e.id);
       if (m) {
         if (EM.cur) emoteDone();
-        const v = EM.v; v.dir = e.dir; v.size = e.size; v.speed = e.speed; v.kind = clamp(Math.floor(e.kind), 0, m.kinds - 1);
+        // its variant: the page's when it gave one (the playground, a look check); else one of this emote's own kinds, a side and a size (contract-gather §7)
+        const v = EM.v;
+        v.kind = Number.isInteger(e.kind) && e.kind >= 0 ? Math.min(e.kind, m.kinds - 1) : Math.floor(Math.random() * m.kinds);
+        v.dir = e.dir === 1 || e.dir === -1 ? e.dir : sgn(); v.size = e.size > 0 ? e.size : rnd(.82, 1.18); v.speed = e.speed;
         EM.cur = m; EM.k = EM.kT = 1; m.start(v);
       }
     }
@@ -388,7 +389,7 @@ export const gatherWays = (): Ways => {
   function restFrom(r: Rest) {
     if (r === lastRest) return;
     lastRest = r;
-    if (r === 'drowsy') { if (rm) asleepNow(); else startDrowsy(); }   // reduced motion: no drowsy, the still asleep pose
+    if (r === 'drowsy') { if (!rm) startDrowsy(); }   // reduced motion: no drowsy; the still pose comes at the ladder's asleep (contract-gather D6)
     else if (r === 'asleep') { if (rm || Zs.mode === 'asleep') asleepNow(); else fallAsleep(); }
     else wake();
   }
@@ -544,7 +545,7 @@ export const gatherWays = (): Ways => {
   }
 
   return {
-    emotes: EMOTES,
+    emotes,
     trip: { lead: 0, damping: .86, thrown: .78 },   // today's glide (contract-gather §6, D2, D3)
     shape(out, f, dt) {
       rm = reduced(); clock += dt; drvLook = f.look[0];

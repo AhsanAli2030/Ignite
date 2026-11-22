@@ -27,7 +27,10 @@ export interface GatherOwn {
 }
 declare module './body' { interface OwnFrame { gather?: GatherOwn } }
 
-/** Its own idle life (`FloatingParts.motion`). Its ways place a held spark by it, so the spark sits in the hand as the hand is drawn. */
+/**
+ * Its own idle life (`FloatingParts.motion`). Its ways (gather-ways.ts `measure`) repeat floatingBody's placing with these and `placeGather`, so a held
+ * spark sits in the hand as the hand is drawn: a change here, to `placeGather` or to floating.ts's placing is a change there.
+ */
 export const GATHER_MOTION = { bob: .07, hz: .6, squash: 1.6, stretch: true };
 /**
  * Its say in how it is placed (contract-gather §3.6): asleep the bob and the breathing still; a stretch keeps the volume and the underside stays where

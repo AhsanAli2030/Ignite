@@ -50,8 +50,8 @@ export function tintBits(el: HTMLElement, heat: Heat): void {
   el.style.setProperty('--ember', heat.glow[1]); el.style.setProperty('--spark', heat.ramp[5]);
 }
 
-/** The elements drawn in each layer, and the size each was made at (`d` px). */
-const layers = new WeakMap<HTMLElement, { els: HTMLElement[]; d0: number[]; shown: number }>();
+/** The elements drawn in each layer, the size each was made at (`d` px), and the transform and opacity last written to each. */
+const layers = new WeakMap<HTMLElement, { els: HTMLElement[]; d0: number[]; tf: string[]; op: string[]; shown: number }>();
 const BIT = 'position:absolute;left:0;top:0;border-radius:50%;pointer-events:none;will-change:transform,opacity;opacity:0;'
   + 'background:radial-gradient(circle at 34% 30%,#fff 0 16%,var(--spark) 42%,var(--tint,var(--ember)) 100%);box-shadow:0 0 0 1.5px var(--ember),0 0 14px 3px var(--ember)';
 
@@ -63,19 +63,20 @@ const BIT = 'position:absolute;left:0;top:0;border-radius:50%;pointer-events:non
 export function placeBits(el: HTMLElement, bits: NonNullable<CreatureBody['bits']>, unit: number, cx: number, cy: number): void {
   let s = layers.get(el);
   const n = bits?.length ?? 0;
-  if (!s) { if (!n) return; layers.set(el, s = { els: [], d0: [], shown: 0 }); }
+  if (!s) { if (!n) return; layers.set(el, s = { els: [], d0: [], tf: [], op: [], shown: 0 }); }
   for (let i = 0; i < n; i++) {
     const b = bits[i];
     let e = s.els[i];
     if (!e) {
       e = document.createElement('i'); e.setAttribute('aria-hidden', 'true');
       e.style.cssText = `${BIT};width:${b.d}px;height:${b.d}px;margin:${-b.d / 2}px 0 0 ${-b.d / 2}px`;
-      el.append(e); s.els[i] = e; s.d0[i] = b.d;
+      el.append(e); s.els[i] = e; s.d0[i] = b.d; s.tf[i] = ''; s.op[i] = '0';
     }
-    e.style.transform = `translate3d(${(cx + b.at[0] * unit).toFixed(1)}px,${(cy - b.at[1] * unit).toFixed(1)}px,0) scale(${(b.d / s.d0[i]).toFixed(3)})`;
-    e.style.opacity = b.a.toFixed(3);
+    const tf = `translate3d(${(cx + b.at[0] * unit).toFixed(1)}px,${(cy - b.at[1] * unit).toFixed(1)}px,0) scale(${(b.d / s.d0[i]).toFixed(3)})`, op = b.a.toFixed(3);
+    if (tf !== s.tf[i]) { s.tf[i] = tf; e.style.transform = tf; }
+    if (op !== s.op[i]) { s.op[i] = op; e.style.opacity = op; }
   }
-  for (let i = n; i < s.shown; i++) s.els[i].style.opacity = '0';   // what it drew last time and does not now
+  for (let i = n; i < s.shown; i++) { s.op[i] = '0'; s.els[i].style.opacity = '0'; }   // what it drew last time and does not now
   s.shown = n;
   if (el.hidden && n) el.hidden = false;
 }

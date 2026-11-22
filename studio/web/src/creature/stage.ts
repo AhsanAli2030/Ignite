@@ -8,7 +8,7 @@ import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type H
 import { BODIES } from './bodies';
 import { disc, glowDisc } from './floating';
 import { mixHex, placeBits, placeFrost, tintBits } from './frost';
-import { clamp, hash, reduced } from './math';
+import { TAU, clamp, hash, reduced } from './math';
 import { BODY_PX, BOX } from './place';
 
 /** How far a body hovers over its shadow, in body heights. */
@@ -66,8 +66,9 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
   const sparkPos = new Float32Array(N_SPARK * 3), sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
   const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: heatOf(first).spark, size: .075, transparent: true, depthWrite: false, toneMapped: false })); sparks.frustumCulled = false; scene.add(sparks);
   // a frosted body's sparks (contract-gather §3.5): soft, added light, each fading in as it rises and out before it goes, and as large as the prototype's
-  const softPos = new Float32Array(N_SPARK * 3), softCol = new Float32Array(N_SPARK * 3), softGeo = new THREE.BufferGeometry();
-  softGeo.setAttribute('position', new THREE.BufferAttribute(softPos, 3)); softGeo.setAttribute('color', new THREE.BufferAttribute(softCol, 3));
+  // (their colour has an alpha, the fade: three.js then fades each by it, and nothing that has faded out darkens a light page under it)
+  const softPos = new Float32Array(N_SPARK * 3), softCol = new Float32Array(N_SPARK * 4), softGeo = new THREE.BufferGeometry();
+  softGeo.setAttribute('position', new THREE.BufferAttribute(softPos, 3)); softGeo.setAttribute('color', new THREE.BufferAttribute(softCol, 4));
   const softMat = new THREE.PointsMaterial({ map: SOFT, vertexColors: true, sizeAttenuation: false, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
   const soft = new THREE.Points(softGeo, softMat); soft.frustumCulled = false; soft.renderOrder = 7; soft.visible = false; scene.add(soft);
   const softC = new THREE.Color();
@@ -98,12 +99,21 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
   };
   const back = layerOf('k-creature-backdrop'), fore = layerOf('k-creature-front'), backdrop = back.d, front = fore.d;
   backdrop.style.overflow = 'hidden';
-  fore.box.style.transition = 'opacity 180ms ease';   // the body's box and its layer fade so (Kiln's `.k-creature`, `.k-creature-layer[hidden]`)
   const frostEl = document.createElement('div');
-  frostEl.style.cssText = 'position:absolute;left:0;top:0;opacity:0;transition:opacity 180ms ease';   // its own opacity: one on an ancestor would blind its blur
+  frostEl.style.cssText = 'position:absolute;left:0;top:0;opacity:0';
   back.box.append(frostEl);
-  /** What `follow` last wrote; whether the body is shown, and the frost's own opacity when it is. */
-  let followed = '', clipped: string | null = null, shown = false, frostA = '1';
+  /** What `follow` last wrote. */
+  let followed = '', clipped: string | null = null;
+  /**
+   * How much the stage's layers show (0 to 1): they fade in and out with the body (Kiln fades its box and its layer in 180 ms) on a critically damped
+   * spring, stepped every frame by `follow`. It reaches the frost through its outline's opacity (`placeFrost` is the frost's one writer: an opacity on an
+   * ancestor would blind its blur), and the bits through their box's.
+   */
+  const fade = { v: 0, vel: 0, at: 0, drawn: -1 };
+  /** The frost's outline as drawn, with `a` times the fade; whether the body has one. */
+  const outline: NonNullable<CreatureBody['frost']> = { x: 0, y: 0, rx: 1, ry: 1, sx: 1, sy: 1, roll: 0, a: 0 };
+  let frosted = false, frostA = 1;
+  const placeOutline = () => { outline.a = frostA * fade.v; placeFrost(frostEl, outline, layout.unit, BOX / 2, layout.bodyY); };
 
   /** Fits the camera to the body so it is BODY_PX tall in the box, and works out where everything is in the box. */
   function fit() {
@@ -121,7 +131,7 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
   const relight = () => {
     hemi.intensity = light ? 1.05 : .8; rim.intensity = light ? .9 : 2.4; scene.environmentIntensity = light ? 1.15 : .9;
     const add = light ? THREE.NormalBlending : THREE.AdditiveBlending;
-    floor.material.blending = add; halo.material.blending = add; caustic.material.blending = add; floor.material.needsUpdate = halo.material.needsUpdate = caustic.material.needsUpdate = true;
+    for (const m of [floor.material, halo.material, caustic.material, softMat]) { m.blending = add; m.needsUpdate = true; }
     body.setLight?.(light);
   };
   scene.add(body.object); fit(); relight(); tint(heatOf(first)); tintBits(fore.box, heatOf(first));
@@ -159,8 +169,12 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
         backdrop.style.inset = m ? `${t}px ${m[2]}px ${m[3]}px ${l}px` : '0';
         back.box.style.left = `${-l}px`; back.box.style.top = `${-t}px`;
       }
-      const now = !hidden && opacity !== '0';
-      if (now !== shown) { shown = now; frostEl.style.opacity = now ? frostA : '0'; fore.box.style.opacity = now ? '1' : '0'; }
+      const t = performance.now(), dt = Math.min(.05, Math.max(0, (t - fade.at) / 1000)), w = TAU / .18, to = !hidden && opacity !== '0' ? 1 : 0;
+      fade.at = t;
+      const a = fade.v - to, b = fade.vel + w * a, e = Math.exp(-w * dt);   // Kiln's exact step at damping 1, response .18 s, with no snap at the end
+      fade.v = clamp(to + (a + b * dt) * e, 0, 1); fade.vel = (b - w * (a + b * dt)) * e;
+      if (Math.abs(fade.v - to) < .002 && Math.abs(fade.vel) < .01) { fade.v = to; fade.vel = 0; }
+      if (fade.v !== fade.drawn) { fade.drawn = fade.v; fore.box.style.opacity = fade.v.toFixed(3); if (frosted) placeOutline(); }
     },
     /** `sunk`: it is behind its perch's edge, and the contact shadow is not drawn. */
     draw(f: BodyFrame, sunk = false) {
@@ -169,10 +183,10 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
       body.draw(f);
       // a frosted body: its backdrop blur under it, and what is around it drawn from the frame it drew (its ways add heat, a lift, a glow on the perch)
       const fr = body.frost, d = fr ? (body as CreatureBody & { drawn?: BodyFrame }).drawn ?? f : f, x = fr ? fr.x : 0;
+      frosted = !!fr;
       if (fr) {
-        placeFrost(frostEl, fr, layout.unit, BOX / 2, layout.bodyY);
-        frostA = fr.a >= .999 ? '1' : fr.a.toFixed(3);
-        if (!shown) frostEl.style.opacity = '0';   // drawn while it is not shown (the first draw, which warms the shaders): `follow` shows it
+        outline.x = fr.x; outline.y = fr.y; outline.rx = fr.rx; outline.ry = fr.ry; outline.sx = fr.sx; outline.sy = fr.sy; outline.roll = fr.roll; frostA = fr.a;
+        placeOutline();
       }
       if (backdrop.hidden === !!fr) backdrop.hidden = !fr;
       const bits = body.bits ?? NO_BITS;
@@ -197,7 +211,7 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
         for (let i = 0; i < N_SPARK; i++) {
           const ph = (t * .55 + i / N_SPARK + hash(i) * .4) % 1;
           pos[i * 3] = x + Math.sin(i * 12.9 + t * 1.3) * .4 * (.25 + ph) * k; pos[i * 3 + 1] = h / 2 * .95 + d.lift + ph * 1.5 * k; pos[i * 3 + 2] = Math.cos(i * 7.1) * .3 * k;
-          if (fr) { const a = hot * smooth(0, .15, ph) * (1 - smooth(.6, 1, ph)); softCol[i * 3] = softC.r * a; softCol[i * 3 + 1] = softC.g * a; softCol[i * 3 + 2] = softC.b * a; }
+          if (fr) { softCol[i * 4] = softC.r; softCol[i * 4 + 1] = softC.g; softCol[i * 4 + 2] = softC.b; softCol[i * 4 + 3] = hot * smooth(0, .15, ph) * (1 - smooth(.6, 1, ph)); }
         }
         if (fr) { softGeo.attributes.position.needsUpdate = true; softGeo.attributes.color.needsUpdate = true; } else sparkGeo.attributes.position.needsUpdate = true;
       }
@@ -208,6 +222,7 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
       if (lost) return;   // a lost context took its resources with it: freeing them again only warns
       body.dispose();
       [SHADOW, SOFT, glow].forEach((t) => t.dispose());
+      for (const m of [shadow, floor, caustic]) { m.geometry.dispose(); m.material.dispose(); }
       sparkGeo.dispose(); softGeo.dispose(); softMat.dispose(); pm.dispose(); renderer.dispose(); renderer.forceContextLoss();
     },
   };
