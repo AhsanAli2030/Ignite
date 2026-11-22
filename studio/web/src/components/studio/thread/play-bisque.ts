@@ -29,6 +29,8 @@ const IZ = (z: number) => (z / 45) * (z / 45);
 /** The three orbits (§3.2): radius in world units, tilt about x (a) and about z (b) in degrees; the camera tips them all by VIEW rad about x. */
 const RINGS = [{ R: 1.62, a: 20, b: 13 }, { R: 1.86, a: 27, b: -15 }, { R: 2.08, a: 15, b: 27 }] as const;
 const VIEW = .1;
+/** Half the body's width, in world units (creature/bisque.ts `BISQUE_SIZE.width` / 2, not imported: that module brings three.js). */
+const HALF_W = 1.025;
 /** One turn in 2.6 s; ring i's slot is i thirds of a turn on. */
 const OMEGA = TAU / 2.6;
 /** The prototype drew the body at 50 px a unit: a body px there is this many units (contract-bisque §0, basis B). */
@@ -125,11 +127,15 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     out[0] = rc.x.value + u * (s.ax * c + s.bx * n); out[1] = rc.y.value - u * (s.ay * c + s.by * n); out[2] = s.az * c + s.bz * n;
     return out;
   };
-  /** The rings' shapes, from their radius and tilts: at home the radius is .85 of it and the tilts .3 (§5 "Low"), on a spring. */
+  /**
+   * The rings' shapes, from their radius and tilts, on a spring. At home (§5 "Low") the tilts are .3 of theirs and the rings shrink inside the body's own
+   * width, the outer one to its half-width less a thought's half: the next question's control is drawn beside it, and nothing of its play may be over it
+   * (the interview's rule; the contract's .85 left the rings a thought's width and more beyond the body on each side).
+   */
   const shape = (lk: number) => {
-    const sv = Math.sin(VIEW), cv = Math.cos(VIEW);
+    const sv = Math.sin(VIEW), cv = Math.cos(VIEW), fit = Math.max(.3, HALF_W - (D / 2 + 1) / u) / RINGS[2].R;
     for (let i = 0; i < 3; i++) {
-      const r = RINGS[i], s = shapes[i], R = r.R * (1 - .15 * lk), a = r.a * (1 - .7 * lk) * DEG, b = r.b * (1 - .7 * lk) * DEG;
+      const r = RINGS[i], s = shapes[i], R = r.R * (1 - (1 - fit) * lk), a = r.a * (1 - .7 * lk) * DEG, b = r.b * (1 - .7 * lk) * DEG;
       const sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b);
       // a point R (cos th, 0, -sin th) of the ring, tilted about x by a, then z by b (Euler ZYX), then the camera's tip about x (bisque.js:298-308)
       s.ax = R * cb; s.bx = -R * sa * sb;
@@ -725,7 +731,9 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     },
     high(x) {
       X = x; C = x.c;
-      if (M) start(probeNow);
+      // at home it holds its thoughts low and throws none up: the next question's control is about to be drawn over the composer, beside it (a change to
+      // §5 "Low", where every trick was a low probe)
+      if (M && !x.homed) start(probeNow);
     },
     tower(x) {
       X = x; C = x.c;

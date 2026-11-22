@@ -290,10 +290,12 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /**
    * A trip (§4.7) on the position spring, the further the slower, with the body's own damping (`CreatureBody.trip`: today's .86, and .78 when it was
    * thrown; Bisque's .72, one small overshoot). From rest, a body whose `trip` has a `lead` turns its head first (Bisque's .44 s): it looks for that
-   * long where it stands (`looking`; the frame's `trip` is 'look'), then goes ('go'). `led`: its head has gone first.
+   * long where it stands (`looking`; the frame's `trip` is 'look'), then goes ('go'). `led`: its head has gone first. The way home has no lead: home is
+   * not a place it chooses to go and look at, but where Studio sends it back to, and in the interview the next question's control is drawn by it a moment
+   * later (nothing of the character may be over it then).
    */
   function glideTo(el: Element, res: (ok: boolean) => void, throwAt?: number, led = false) {
-    const tr = stage.body.trip, thrownNow = throwAt !== undefined, lead = thrownNow || led || mode !== 'rest' || !seat ? 0 : tr?.lead ?? 0;
+    const tr = stage.body.trip, thrownNow = throwAt !== undefined, lead = thrownNow || led || mode !== 'rest' || !seat || el === homeEl() ? 0 : tr?.lead ?? 0;
     if (lead > 0) { looking = { el, res, left: lead }; stir(true); return; }   // (a trip that replaces one in the air, or a throw, goes at once)
     const chain = scrollersOf(el), was = seat, s = fit(el, throwAt ?? pos.x.value, chain);
     seat = { el, ...s, chain, sig: scrollSig(chain), key: '' };
