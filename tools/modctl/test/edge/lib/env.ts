@@ -19,7 +19,7 @@ export const OUT = join(EDGE, '.out');
 export const STATE = join(EDGE, '.state');
 /** Per-probe clones live outside the repo (no workspace/git pollution). */
 export const SCRATCH = process.env.EDGE_SCRATCH ?? join(tmpdir(), 'codecraft-edge');
-export const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+export const CHROME = process.env.STUDIO_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';   // the same setting Studio's builder reads (studio/builder/src/shoot.ts): any machine that is not a Mac sets it
 /** playwright-core, installed outside the repo (session scratch). */
 export const PLAYWRIGHT = process.env.EDGE_PLAYWRIGHT ?? join(SCRATCH, '..', 'pw', 'node_modules', 'playwright-core', 'index.mjs');
 

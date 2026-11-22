@@ -1,6 +1,6 @@
 /**
  * Studio's benchmark: one brief through the whole flow against the running Studio (`bun run dev:studio`) — the
- * Spec stage, its approval, the Build, then scripted Preview messages — with each stage's time, each agent's cost
+ * Spec stage, the Build that follows it, then scripted Preview messages — with each stage's time, each agent's cost
  * and tokens (the project's usage ledger), the moments that matter (the first page ready, the lanes finishing; from
  * the jobs' stored events) and what the job logs say about the prompt cache, refused attempts, the checker and the
  * fixes.
@@ -85,6 +85,19 @@ async function until(jobId: string, label: string): Promise<Job> {
     if (!['QUEUED', 'RUNNING'].includes(j.status)) return j;
     await sleep(3000);
   }
+}
+
+/**
+ * The build of a passed plan. A plan is built without an approval: beside it for a Brief with its skeleton, else the moment it
+ * passes. Only a Studio run with STUDIO_THROUGH=off still waits, and there the plan is approved here.
+ */
+async function buildOf(slug: string, specId: string): Promise<string> {
+  for (let i = 0; i < 5; i++) {
+    const b = (await api<(Job & { ref?: string | null })[]>(`/studio/projects/${slug}/jobs`)).find((j) => j.kind === 'BUILD' && j.ref === specId);
+    if (b) return b.id;
+    await sleep(2000);
+  }
+  return (await api<{ job: Job }>(`/studio/projects/${slug}/spec/approve`, { method: 'POST' })).job.id;
 }
 
 /* ---------- what a job did ---------- */
@@ -218,7 +231,7 @@ async function main() {
   const specJob = await until((await api<{ job: Job }>(`/studio/projects/${slug}/brief/approve`, { method: 'POST' })).job.id, 'spec');
   stages.push(await report(specJob, 'Spec'));
   if (specJob.status === 'PASSED' && !argv.includes('--spec-only')) {
-    const buildJob = await until((await api<{ job: Job }>(`/studio/projects/${slug}/spec/approve`, { method: 'POST' })).job.id, 'build');
+    const buildJob = await until(await buildOf(slug, specJob.id), 'build');
     stages.push(await report(buildJob, 'Build'));
     if (buildJob.status === 'PASSED') {
       // the check of every page as every role runs after Ready: waited for, so the changes don't race it

@@ -193,7 +193,7 @@ the Preview shows as its Inbox. Outside Studio a site sends through `SMTP_URL`, 
 
 ## The benchmark (`src/bench.ts`)
 
-One brief through the whole flow against the running Studio: the Spec stage, its approval, the Build, the page
+One brief through the whole flow against the running Studio: the Spec stage, the Build that follows it, the page
 check after Ready, then scripted Preview messages. It prints each stage's time and cost, every agent's tokens and
 cost (the project's usage ledger), the cache writes by TTL, refused attempts, the checker's errors by kind and the
 repairs made in code, and writes the same to `studio-data/bench/<date>-<slug>.json`.

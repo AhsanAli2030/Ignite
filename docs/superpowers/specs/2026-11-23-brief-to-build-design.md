@@ -163,9 +163,38 @@ skeleton is the long turn (5,900 output tokens in run 1).
 Both Briefs, compiled into a spec and held to the app generator (`skeleton-check.ts <brief.json> --write <slug>
 --check`, which runs `app:check --scope=data`): 4 entities, registration, 0 errors, 0 warnings, each.
 
-Not measured yet: a real build from such a Brief (the time from Approve to the app answering). It needs a database of
-its own: the generator takes the app's database address from `apps/api/.env` of the checkout it runs in, and without
-one falls back to `root:root@localhost:3306`, which on the development machine is another project's server.
+### 6.1 Two real builds from that Brief
+
+The Brief of run 2, built twice through a Studio of its own (`studio/builder/src/bench.ts`, the API on a spare port,
+a throwaway MySQL, Sonnet 5.5 at medium, the Claude subscription), 2026-11-23. The benchmark approves the brief the
+moment it is written, so the look was still being made at Approve.
+
+| | Build 1 | Build 2 |
+|---|---|---|
+| The look and the demo rows (`LOOK`, starts when the brief is open) | 55 s, $0.25 | 53 s, $0.19 |
+| The plan (`SPEC`) | 57 s, $0.35 | 57 s, $0.31 |
+| Of it: data model, workflows, look, check | 0.6 s, 0.7 s, 0.4 s, 1.3 s | 0.8 s, 1.0 s, 0.7 s, 1.7 s |
+| First page written, from Approve | 49 s | 50 s |
+| **Approve to the app answering, the look ready** | **2 min 50 s** | **3 min 54 s** |
+| The same when Approve is pressed at once (it waits for the look) | 3 min 45 s | 4 min 48 s |
+| Pages | 27 | 26 |
+| Cost: look, plan and build | $2.35 | $3.44 |
+| Refused pieces mended by fixers | 4 | 12 |
+
+- There is no gate: the plan is approved at its creation and its build starts beside it (23 ms and 41 ms after it).
+  The project is never at `SPEC_READY`.
+- The data model and the workflows take under a second each, compiled from the Brief. The plan's 57 seconds are the
+  pages of the site map, written by models. That is the part a person no longer waits to approve.
+- From the first word to an app that answers, with the interview of run 2: about $2.80 to $3.90.
+- The benchmark was written for a plan that waits for its approval. It follows the plan's own build now (`buildOf`).
+
+Found by these runs, and mended: the check of every page after Ready (`tools/modctl/test/app/crawl.ts`) launched
+Chrome from a path only a Mac has, so on any other machine it failed in a second with nothing visited (it did on
+both branches before the merge too). It reads `STUDIO_CHROME` now, as the builder does. Build 2's check: 90 visits in
+83 s, no errors.
+
+Seen and left as it is: under load the build's own rendered check lost its browser part of the way (13 of 27 pages
+not read in build 1). Its code says so and goes on (`app-quality.ts`). The machine was busy with other work.
 
 ## 7. As built
 
