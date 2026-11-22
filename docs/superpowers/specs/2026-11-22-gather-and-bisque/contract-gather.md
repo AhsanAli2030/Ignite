@@ -188,6 +188,17 @@ Idle body maths gains `sl`: `bob *= (1 - .95 sl)`, breathing amplitude `*= (1 - 
 
 The prototype has no light-theme frost. Keep `RIM`/`MILK`/`SHADE` in both themes, confirm by eye on a white page (the blurred page behind a milky blue veil should read as pale frosted glass); if the rim is too bright there, darken `uRim` for light only (today's hook moved it `#aab4c8` to `#8e97aa`, about 14% darker).
 
+*Amended at build, 2026-11-22:* the frost only adds light (out = lit + (1 − a) · page), so on a light page its blue clips first. Kept as in the dark theme, the body read paper-white and the rim and the hands' rims turned cyan (hue about 202). The light theme therefore sets, from the heat's `glow[0]` (`creature/gather.ts`, light only):
+
+| Uniform | Light-theme value | Gather |
+|---|---|---|
+| `uMilk` | `glow[0]` .4 of the way to white, × .42 | `#3b4f6b` |
+| `uShade` | `glow[0]` | `#3f8fff` |
+| `uRim` (the hands share it) | `glow[0]` × .5 | `#204880` |
+| `uC0..uC3` (the hot ramp) | × .55 | the heat's own ramp, dimmed |
+
+The hot heart keeps the heat's own ramp in both themes, as in the approved prototype. On Home at rest the rim measures at hue about 215 and the shade side at about 215, a clear pale blue. The dark theme is unchanged.
+
 ---
 
 ## 4. Gather's motion (§4.4)

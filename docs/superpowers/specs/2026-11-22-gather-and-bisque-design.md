@@ -544,6 +544,12 @@ Gather (`contract-gather.md` §1 and §11):
 - Light theme: there is no approved light-theme frost. It is the same blue frost, tuned only in `SHADE` and the rim so
   the edge reads on a light surface. It is checked by eye, side by side with the dark theme, before the work is called
   done.
+  - *Amended at build, 2026-11-22:* the frost only adds light, so on a light page its blue clips first: tuned in `SHADE`
+    and the rim alone, the body read paper-white and the rim turned cyan (hue about 202). The light theme therefore also
+    tints `MILK` (the veil and the light through it) and dims the hot ramp. All of it comes from the heat's `glow[0]`
+    (`creature/gather.ts`): milk `glow[0]` .4 of the way to white × .42, shade `glow[0]`, rim `glow[0]` × .5, and the
+    glass ramp × .55. The hot heart keeps the heat's own ramp in both themes, as in the approved prototype. On Home at
+    rest the rim measures at hue about 215, and the shade side reads as a clear pale blue. The dark theme is unchanged.
 - The lineup keeps a showcase clock:
   - emotes from 6 s, 6 to 13 s apart (today's fidget cadence);
   - drowsy at 25 s, asleep at 30 s (today's `DOZE_MS`);
