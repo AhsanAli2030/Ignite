@@ -144,8 +144,10 @@ What live.ts does with them now:
   under reduced motion.
 - **`rest`** holds `frame.rest`. Without a hold, `rest` is `asleep` while today's doze is on, else `awake`. `restT`
   counts drawn seconds since `rest` changed. While drowsy or waking it draws at the full rate.
-- **`reach`** turns the page point into world units, as placed, each drawn frame and hands it to the driver. It leaves
-  out what the body adds to a hand as it draws it: .6 of its bob and the turn, about a px at Bisque's sway (map M9).
+- **`reach`** turns the page point into world units, as placed, each drawn frame and hands it to the driver. *(Amended at
+  build, 2026-11-22: it first left out what the body adds to a hand as it draws it, about a px at Bisque's sway, map M9.
+  It now undoes the body's turn, its side step and each hand's rise, which is its lift and .6 of its bob, read off the
+  hand every draw; a hand lands within a pixel.)*
 - **`top`, `mouth` and `at`** project points as placed (the lift added). Like `juggle` before, they do not turn the
   point with the body.
 - The projection reuses one object (`middle`): no allocation besides the answer itself.

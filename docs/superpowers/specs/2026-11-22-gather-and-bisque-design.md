@@ -426,6 +426,7 @@ Each step leaves Studio working.
   `createPlay`.
 - Where Bisque's orbit rings are drawn. They should go in the play's DOM layer with the sparks (for example SVG
   ellipses), not in the body.
+  (Built: SVG in two layers, back at z 29 and front at z 70, see §11.6.)
 - How each view tells `touch.ts` which elements can be lit.
 
 ## 11. UI Contract
@@ -473,11 +474,19 @@ Where a contract and this document disagree, the rulings in §11.6 decide.
 | Pool radius | `R = 4 z` |
 | Falloff profile (fraction of R : relative alpha) | `0 : 1`, `.125 : .716`, `.25 : .354`, `.375 : .171`, `.5 : .089`, `.75 : .032`, `1 : 0`, which is `(1 + u^2)^-1.5` at `u = d / z` |
 | Face peak alpha | `.6 * I` |
-| Rim | a ring `1.5px` inside the element's border box, same gradient, peak alpha `1 * I` (mask: content-box exclude) |
+| Rim | a ring `1.5px` inside the element's padding box (inside its border), same gradient, peak alpha `1 * I` (mask: content-box exclude). *Amended at build, 2026-11-22: this said "border box". The prototype's rim sits inside the border, and that is the look that was approved; the product matches it.* |
 | Blend | `screen` in the dark theme. In the light theme, `normal` at half the alpha. |
 | A pool that cannot reach the element | skipped: the nearest point of the element is farther than R, or `I < .004` |
 | Colour | the light's own colour as `rgb`. Changing it is a call, not per frame. |
 | When nothing is lit | patches are cleared once, then nothing is written until a light is on again |
+
+*Added at build, 2026-11-22: where a patch is cut.* The patch is cut at the padding box of every ancestor of the element that scrolls or clips
+(`overflow` other than `visible`), as far as the element's containing block lets that ancestor reach it (a fixed element escapes them all). The walk is made again
+every 150 ms, because a page changes what clips (a stage that starts to scroll). An element that is `display: contents` or inline is skipped. What the walk does not
+see: `contain: paint`, an ancestor's `clip-path` or `mask`, a rotated clipper, and a transform, filter or perspective that makes a containing block (the Home stage has
+`perspective: 900px`). The Home stage's `mask-image` fade is therefore cut hard, not faded. A patch is a layer at z 69, so it draws over a lower sticky element (the
+page head) that covers part of the lit element: it is cut by what clips the element, not by what merely covers it. Reason: the contract said only "a fixed layer with a
+patch per element"; these are the limits of that choice, found while building it.
 
 ### 11.4 Hit (shared, `lib/studio/touch.ts`)
 
@@ -495,6 +504,12 @@ Where a contract and this document disagree, the rulings in §11.6 decide.
 | What is a "card" | the element the caller names as the holder of the part. Today: a map piece, a brief section, the thread's rail card. |
 | Written as | the CSS `translate`, `rotate` and `scale` properties, cleared when settled; never `transform` |
 | Reduced motion | no hit motion |
+
+*Amended at build, 2026-11-22: the limits are soft amplitudes, not peaks.* The "Limit" in the push, press and twist rows, and `limit` in the soft-limit row, set the
+largest starting velocity, `limit * omega`: the speed that would peak at `limit` on a spring with no damping. With the springs' damping (.55 for a card, .5 for a small
+part) the real peak of a very hard hit is about .52 times the limit (a card pushed as hard as it can be moves about 2.6 px, not 5). That is how the prototype behaves
+(`index.html:170`), it is what was approved, and the product keeps it; the table's numbers are right as amplitudes. Reason: the table read as peaks, and the first reading
+of it (a plain `limit * tanh(v / limit)` on the velocity) is not the prototype's cap.
 
 ### 11.5 Left alone (shared)
 
@@ -541,6 +556,9 @@ Bisque (`contract-bisque.md` §1 and §14):
 - Item 11: the product spark size (13 px). If the rings look heavy beside the 76 px body, lower `MANNER.bisque.size`
   to 10, checked by eye.
 - Item 14: `light()` also has `color(c)`.
+- Item 13 (rings as SVG): the back half of each ring, and a thought on its far side, are drawn at z 29, under the creature layer (z 30). The front half is at
+  **z 70**, the sparks' own, and is made before its thoughts, so each thought is drawn over its own ring, as the prototype draws them. *Amended at build,
+  2026-11-22: the plan said 71. At 71 the ring would draw over its own thought.*
 
 Both characters, the two clocks (contract-bisque item 10):
 - The ladder's idle clock `t` restarts at 0 on explicit activity: pointer down, a key, scroll or wheel, typing, and
