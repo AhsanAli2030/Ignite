@@ -93,10 +93,16 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
   const spring = (b: Spark, response: number, damping: number) => { b.p = M()!.point({ x: b.x, y: b.y, tx: b.x, ty: b.y, response, damping }); b.p.x.velocity = b.vx || 0; b.p.y.velocity = b.vy || 0; };
   /** Where the rail's words end over its home (the shell's ceiling), from the roof it set a little under it. */
   const ceiling = (x: PlayCtx) => x.roof - MANNER[x.who].size / 2 - 2;
-  /** The hand on `sd` (-1 left, 1 right): the body's own when it has hands, else a place beside the point over its head. */
+  /**
+   * The hand on `sd` (-1 left, 1 right): the body's own when it has hands, else a place beside the point over its head. One pair, written again on each
+   * call (asked every frame): read it at once.
+   */
+  const G: Pt = [0, 0];
   const grip = (sd: number, x: PlayCtx): Pt => {
-    const g: Pt = x.palms ? x.palms[sd < 0 ? 0 : 1] : [x.h.x + sd * x.h.reach, x.h.y];
-    return x.homed && g[1] < x.roof ? [g[0], x.roof] : g;   // at home, with the rail's words close over its head, it holds what it has no higher than they end
+    const p = x.palms ? x.palms[sd < 0 ? 0 : 1] : null;
+    G[0] = p ? p[0] : x.h.x + sd * x.h.reach; G[1] = p ? p[1] : x.h.y;
+    if (x.homed && G[1] < x.roof) G[1] = x.roof;   // at home, with the rail's words close over its head, it holds what it has no higher than they end
+    return G;
   };
 
   function launch(b: Spark, x: PlayCtx) {
@@ -149,10 +155,11 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
           b.p!.to(h.x, h.y + 12); b.p!.step(dt); b.x = b.p!.x.value; b.y = b.p!.y.value;
         }
         else if (b.state === 'trail') { b.state = 'back'; b.caught = false; }
-        else if (b.state === 'hold') { [b.x, b.y] = grip(b.side, x); b.wait -= dt; if (b.wait <= 0) launch(b, x); }
+        else if (b.state === 'hold') { const g = grip(b.side, x); b.x = g[0]; b.y = g[1]; b.wait -= dt; if (b.wait <= 0) launch(b, x); }
         else if (b.state === 'air') {
           b.vy += m.g * dt; b.x += b.vx * dt; b.y += b.vy * dt;
-          if (b.vy > 0 && b.y >= grip(b.side, x)[1]) { [b.x, b.y] = grip(b.side, x); b.state = 'hold'; b.wait = .09 / m.pace; if (b.watch) x.nod(); }   // caught: it is in that hand
+          const g = grip(b.side, x);
+          if (b.vy > 0 && b.y >= g[1]) { b.x = g[0]; b.y = g[1]; b.state = 'hold'; b.wait = .09 / m.pace; if (b.watch) x.nod(); }   // caught: it is in that hand
         } else if (b.state === 'stack') {   // balanced over its head: the higher, the more it sways, and more as it goes on
           const lean = Math.sin(towerT * 2.7 * m.pace) * (1 + towerT * 1.1) * m.sway;
           b.p!.to(h.x + lean * (k + 1), h.y + 4 - k * (m.size + 3)); b.p!.step(dt); b.x = b.p!.x.value; b.y = b.p!.y.value; k++;

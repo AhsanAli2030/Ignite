@@ -105,6 +105,8 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   let given: Light | null = null;
   /** The body this frame: its middle (page px), px per unit, B px in page px, the antenna's tip, the hatch. */
   let mx = 0, my = 0, u = 32.9, f = u * B, tipX = 0, tipY = 0, mouX = 0, mouY = 0, seen = false, placed = false;
+  /** Where the body's middle was last frame: a body on a trip moves its hands' targets (the rings trail it), so a hand's drift then is no taken hand. */
+  let pmx = 0, pmy = 0;
   let stackOff = 0, stackV = 0, falling = false;
   const P: Vec3 = [0, 0, 0], Q: Vec3 = [0, 0, 0], GL: Pt = [0, 0];
   const shapes: Shape[] = RINGS.map(() => ({ ax: 0, bx: 0, ay: 0, by: 0, az: 0, bz: 0, side: [0, 0], phi: 0 }));
@@ -154,6 +156,11 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   const give = (i: 0 | 1, a: Act) => { const h = hands[i]; if (h.owner !== a) return; h.owner = null; h.on = false; C?.reach?.(i, null); };
   /** The hand is where it was sent and has stopped there (§2.1: 1.5 px and 60 px/s, basis B; at least 2 px, since the body draws a hand a px or so off where it reaches). */
   const reached = (h: Hand, eps: number) => { aimOf(h); return Math.hypot(h.at[0] - h.aim[0], h.at[1] - h.aim[1]) < Math.max(2, eps * f) && h.v < 60 * f; };
+  /**
+   * The hand has come up to a moving thought it is sent to (B 12 px): an orbiting or falling thought never holds still for `reached`, and a hand chasing
+   * it trails by 3 or 4 px; a hand a shot has taken is tens of px away.
+   */
+  const closeTo = (h: Hand) => { aimOf(h); return Math.hypot(h.at[0] - h.aim[0], h.at[1] - h.aim[1]) < 12 * f; };
   const hold = (b: Thought, i: 0 | 1) => { b.hand = i; b.grab[0] = b.x - hands[i].at[0]; b.grab[1] = b.y - hands[i].at[1]; b.state = 'held'; };
   /** A moving thought the hand has come for is pulled onto it, at (gx, gy) from it (§4.1's "thought to the hand": {.13, .7}); `taken` once it is there. */
   const pull = (b: Thought, i: 0 | 1, gx: number, gy: number) => { b.hand = i; b.grab[0] = gx; b.grab[1] = gy; free(b, 'hand', .13, .7, 'free'); };
@@ -341,7 +348,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
         }
         if (phase === 0) {   // the hand to the thought on its ring; it is taken onto the tip of the hand, pointing up (B 15 px)
           h.to[0] = b.x; h.to[1] = b.y + 15 * f;
-          if (t > .03 && reached(h, 1.5)) { h.to[0] = h.at[0]; h.to[1] = h.at[1]; pull(b, i, 0, -15 * f); phase = 6; t = 0; }
+          if (t > .03 && closeTo(h)) { h.to[0] = h.at[0]; h.to[1] = h.at[1]; pull(b, i, 0, -15 * f); phase = 6; t = 0; }
           else if (t > .5) { give(i, act); return false; }   // its hand did not come: the thought stays on its ring
         } else if (phase === 6) {
           if (taken(b)) { hold(b, i); side(); reachOn(i, P[2] - 14 * B); phase = 7; t = 0; }
@@ -390,7 +397,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
         if (phase === 0) {
           if (b.state !== 'loose') { give(i, act); return false; }
           h.to[0] = b.x; h.to[1] = b.y;
-          if (t > .03 && reached(h, 1.5)) { h.to[0] = h.at[0]; h.to[1] = h.at[1]; pull(b, i, 0, 0); cue('blink', .9); phase = 2; t = 0; }   // it snaps it up
+          if (t > .03 && closeTo(h)) { h.to[0] = h.at[0]; h.to[1] = h.at[1]; pull(b, i, 0, 0); cue('blink', .9); phase = 2; t = 0; }   // it snaps it up
           else if (t > .5) { give(i, act); release(b); return false; }   // its hand did not come: the thought floats back to its ring by itself
         } else if (phase === 2) {
           if (b.state !== 'free') { give(i, act); return false; }
@@ -649,7 +656,8 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
     rc.to(mx, my); rc.step(dt);
     low.to(x.homed ? 100 : 0); low.step(dt); spin.step(dt); scanX.step(dt);
     shape(low.value / 100);
-    const palms = fresh ? x.palms : null;
+    const palms = fresh ? x.palms : null, still = dt <= 0 || Math.hypot(mx - pmx, my - pmy) < 60 * f * dt;   // (60 B px/s: a trip, not its bob)
+    pmx = mx; pmy = my;
     for (let i = 0; i < 2; i++) {
       const h = hands[i], p = palms ? palms[i] : h.on ? c.reach?.(i as 0 | 1, h.fn, h.z) : null;
       h.last[0] = h.at[0]; h.last[1] = h.at[1];
@@ -659,6 +667,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       if (!h.on || !p || !h.owner) continue;
       aimOf(h);
       const d = Math.hypot(h.at[0] - h.aim[0], h.at[1] - h.aim[1]);
+      if (!still) { h.near = Infinity; continue; }   // on a trip the rings trail the body and a carrying hand chases its point: it is measured again once it stops
       if (d < h.near) h.near = d;
       else if (d > h.near + 10 * f && holding(i)) quit(h.owner);   // a hand taken from the thought it holds: the act lets go, and the thought floats to its ring
     }

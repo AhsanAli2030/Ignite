@@ -187,6 +187,9 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** Left alone (emote.ts): the ladder on its idle clock (real time: `ladAt` is when it last stepped), and its body's picker (a new body brings its own). */
   const lad = ladder(() => api.dozeAfter);
   let pick = picker(stage.body.emotes ?? []), ladAt = performance.now();
+  /** The body has an emote that needs an answer's bar (`barNear` is asked only then: it reads the page). */
+  const barOf = () => !!stage.body.emotes?.some((d) => d.needs === 'bar');
+  let wantsBar = barOf();
   /**
    * A body with emotes has its own ways for drowsy, asleep and waking; one without dozes as today (the driver's `asleep` mood, a startle when woken). The
    * body says no more than that (`CreatureBody` has no member for it): a body that came with emotes but no sleep of its own would not look asleep.
@@ -611,7 +614,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (rs !== restNow) { restNow = rs; restT = 0; restNew = true; woke = rs === 'waking' ? wokeBy : null; }
     if (emoting && !on) emoting = null;
     if (lr.emoteDue && !emoting && on && !restHeld && !reduced()) {
-      const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near, { perch: !!seat, bar: !!seat && barNear(fx, fy) }), def = e && stage.body.emotes?.find((d) => d.id === e.id);
+      const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near, { perch: !!seat, bar: !!seat && wantsBar && barNear(fx, fy) }), def = e && stage.body.emotes?.find((d) => d.id === e.id);
       if (e && def) { if (near && def.pointer) e.dir = ptr!.x >= fx ? 1 : -1; emoting = e; emoteDur = def.dur; emoteNeeds = def.needs; }   // (the pointer-aware one turns to the pointer's side)
       lad.played(emoting ? emoteDur : 0);
     }
@@ -883,7 +886,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       return Promise.resolve().then(() => (typeof which === 'function' ? which() : mod.named(which))).then(
         (body) => {
           if (n !== swap || dead) { body.dispose(); return false; }
-          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; Object.assign(cues, newFrame().cue); pick = picker(stage.body.emotes ?? []); undrawn = true; handRise = null; lampPower.length = 0; wake();   // (an emote, the cues counted, the picks, its hands' rise and its lights' powers are its old body's; its palms are not drawn yet)
+          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; Object.assign(cues, newFrame().cue); pick = picker(stage.body.emotes ?? []); wantsBar = barOf(); undrawn = true; handRise = null; lampPower.length = 0; wake();   // (an emote, the cues counted, the picks, its hands' rise and its lights' powers are its old body's; its palms are not drawn yet)
           return true;
         },
         (e) => { console.error(e); return false; },
