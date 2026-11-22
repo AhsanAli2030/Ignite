@@ -116,8 +116,8 @@ test("the live creature glows in the room's colour from its first frame", async 
 
 /**
  * Gather read while it is hot (code-map H7), on the playground, whose creature is the same `live()` and body as Home's and whose `body.drawn.heat` says how hot it
- * is. A poke makes it glow, and its hottest frames lean toward the heat ramp's `#5cc8ff` (hue 198, which the hue families count as aqua; measured up to .39 aqua,
- * as little as .61 blue), so every coloured pixel must stay on the blue side (blue or aqua), and none may be orange or violet. The heat is read before and after each
+ * is. A poke makes it glow, and its hottest frames lean toward the paler end of the heat ramp (between `#5cc8ff`, hue 200, which the hue families count as blue, and
+ * `#e6f6ff`: pixels such as 127,234,255, hue 190, count as aqua; measured up to .39 aqua, as little as .61 blue), so every coloured pixel must stay on the blue side (blue or aqua), and none may be orange or violet. The heat is read before and after each
  * look: it was hot while it was read.
  */
 test('Gather stays blue while a poke has it hot', async ({ page }) => {

@@ -71,7 +71,7 @@ type R = { l: number; t: number; r: number; b: number };
 type Snap = {
   t: number; q: string | null; think: string | null; rows: string[]; hot: string | null; chips: number;
   /** What the character has over the page now (`OVER`, and while drawn the rings, the scan's head and glow: see `MADE`). */
-  sparks: (R & { head: boolean })[]; rings: number; hit: R | null; comp: R | null; input: R | null; typed: string; ctl: R[];
+  sparks: (R & { head: boolean })[]; /** How many `.s-spark` are in the air (a count of those alone), and how many rings are drawn. */ air: number; rings: number; hit: R | null; comp: R | null; input: R | null; typed: string; ctl: R[];
   trail: number | null; anim: number; rail: boolean; focus: string;
 };
 /**
@@ -123,6 +123,7 @@ async function record(page: Page, who: Who, every = 50) {
         hot: $('.s-thread .k-trail__chip[data-hot]')?.textContent ?? null,
         chips: document.querySelectorAll('.s-thread .k-trail__chip').length,
         sparks: [...document.querySelectorAll(over)].map((e) => ({ ...box(e)!, head: e.classList.contains('s-spark--head') })).concat([...document.querySelectorAll('.s-scan, .s-scan-glow')].filter(drawn).map((e) => ({ ...box(e)!, head: false })), rings().map((e) => ({ ...box(e)!, head: false }))),
+        air: document.querySelectorAll('.s-spark').length,
         rings: rings().length,
         hit: box($(sel)), comp: box($('.k-composer')), input: box($('.k-composer__input')),
         typed: ($('.k-composer__input') as HTMLTextAreaElement | null)?.value ?? '',
@@ -783,7 +784,7 @@ function playing(who: Who) {
     const { snaps } = await stopped(page);
     const typing = snaps.filter((s) => s.typed === words && s.input);
     expect(typing.length, 'notes taken while the words were in the composer').toBeGreaterThan(40);
-    expect(typing.some((s) => s.sparks.length > 0), 'the sparks were in the air meanwhile').toBe(true);
+    expect(typing.some((s) => s.air > 0), 'the sparks were in the air meanwhile').toBe(true);
     if (who === 'bisque') expect(snaps.some((s) => s.rings > 0), 'its own play ran: an orbit ring was drawn').toBe(true);   // (only Bisque's play draws rings: the shared juggle never does)
     else expect(snaps.filter((s) => s.rings), 'rings drawn by a character that has none').toEqual([]);
     expect(typing.some((s) => s.hit && s.comp && !home({ ...s, hit: s.hit })), 'the character was away from the composer for a while').toBe(true);
@@ -857,7 +858,7 @@ type Gone = {
   start: { x: number; y: number }; former: R;
   /** The bead each frame: ms since the piece went, its middle, its opacity. */
   samples: { t: number; x: number; y: number; o: number }[];
-  /** The landings that were in the page when it went, and when each left it (ms; null: still there after 3 s). */
+  /** The landings that were on that piece when it went, and when each left the page (ms; null: still there after 3 s). */
   left: { kind: string | undefined; at: number | null }[];
 };
 const SCROLL_BY = 12;
@@ -888,7 +889,9 @@ const armRemoval = (page: Page, by: number) => page.evaluate((by) => {
           requestAnimationFrame(follow);
         };
         const gone = (followed: Gone['followed']) => {
-          const start = mid(n), former = box(piece.getBoundingClientRect()), present = [...document.querySelectorAll<HTMLElement>('.s-land')];
+          const start = mid(n), former = box(piece.getBoundingClientRect());
+          // the landings on this piece (a bead, its mark): another throw's landing, on another piece, is not affected by this one going
+          const present = [...document.querySelectorAll<HTMLElement>('.s-land')].filter((e) => { const m = mid(e); return m.x >= former.l - 12 && m.x <= former.r + 12 && m.y >= former.t - 12 && m.y <= former.b + 12; });
           const left: Gone['left'] = present.map((e) => ({ kind: e.dataset.kind, at: null })), samples: Gone['samples'] = [], t0 = performance.now();
           piece.remove();
           const tick = () => {
@@ -935,14 +938,14 @@ function lingering(who: 'gather' | 'bisque') {
     expect(samples.at(-1)!.o, 'its last opacity').toBeLessThan(.2);
     // about .3 s: not a pop (over 100 ms) and nowhere near its own end, which was about 2.3 s off. Kiln's run caps a frame at .05 s, so a fade of .3 s is six frames
     // at the least, and on a page drawn in software under load (5 to 8 frames a second) it takes about a second: measured 390 to 430 ms on a quiet machine, 960 ms on
-    // a busy one. So the bound is .8 s, or eight of this page's own frames if those are longer
-    const gaps = samples.slice(1).map((s, i) => s.t - samples[i].t).sort((a, b) => a - b), frame = gaps[gaps.length >> 1] ?? 0, limit = Math.max(800, 8 * frame);
+    // a busy one. So the bound is .8 s, or twelve of this page's own frames if those are longer: the fling spends a frame finding its target gone, then the six of the fade, then the sampler sees it gone, so seven or eight frames, and a slow stretch can skew the median below the mean; a 2.3 s linger is about 46 capped frames, so twelve still tells a fade from it
+    const gaps = samples.slice(1).map((s, i) => s.t - samples[i].t).sort((a, b) => a - b), frame = gaps[gaps.length >> 1] ?? 0, limit = Math.max(800, 12 * frame);
     const bead = g.left.find((l) => l.kind === 'bead')!;
     expect(bead.at, 'ms for the bead to be gone').not.toBeNull();
     expect(bead.at!, 'ms for the bead to be gone').toBeGreaterThan(100);
-    expect(bead.at!, `ms for the bead to be gone (the limit is .8 s or eight of its frames, ${Math.round(frame)} ms each here)`).toBeLessThan(limit);
-    // and everything else that was left on the page goes with it, none of it left hanging over a target that is gone
-    expect(g.left.filter((l) => l.at === null || l.at > limit), `landings still there ${Math.round(limit)} ms after their target went`).toEqual([]);
+    expect(bead.at!, `ms for the bead to be gone (the limit is .8 s or twelve of its frames, ${Math.round(frame)} ms each here)`).toBeLessThan(limit);
+    // and every other landing on that piece (its mark) goes with it, none of it left hanging over a target that is gone
+    expect(g.left.filter((l) => l.at === null || l.at > limit), `landings on the piece still there ${Math.round(limit)} ms after it went`).toEqual([]);
     expect(await page.locator('.k-toast').count()).toBe(0);
   });
 }
