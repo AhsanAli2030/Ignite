@@ -16,7 +16,7 @@ import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type E
 import { createDriver, type DriveInput, type DriveMood } from '@/creature/drive';
 import { ladder, picker } from '@/creature/emote';
 import { disc, glowDisc } from '@/creature/floating';
-import { placeBits, placeFrost } from '@/creature/frost';
+import { mixHex, placeBits, placeFrost, tintBits } from '@/creature/frost';
 import { peak } from '@/lib/studio/touch';
 import { bodyOf } from './body-of';
 
@@ -25,6 +25,11 @@ const GAP = .2, TILT = .098;
 /** Every character is drawn as tall as a body of this height in world units, whatever its own. */
 const TALL = 2.1;
 const N_SPARK = 14;
+/**
+ * A frosted body's caustic on the ground it hovers over (creature/stage.ts, contract-gather §3.5): how deep it lies, world units of the body, and how far
+ * right of its middle (9 of the prototype's px).
+ */
+const CAUSTIC_D = .73, CAUSTIC_X = 9 / (120 / 2.1);
 /** Left alone this long, it is asleep; the pointer moving within this many px wakes it (and, moved in the last `MOVING` s, makes its pointer-aware emote win). */
 const DOZE_MS = 30_000, NEAR = 260, MOVING = 1.2;
 /**
@@ -43,6 +48,7 @@ const FRONT = 1.5, BACK = .92;
 const GRAVITY = 2600, BOUNCE = .55, THROW_MAX = 2600;
 const TAU = Math.PI * 2;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -69,6 +75,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
   };
   scene.environment = room();
   const SHADOW = disc([[0, 'rgba(0,0,0,.9)'], [.55, 'rgba(0,0,0,.35)'], [1, 'rgba(0,0,0,0)']]);
+  const SOFT = disc([[0, 'rgba(255,255,255,1)'], [.4, 'rgba(255,255,255,.35)'], [1, 'rgba(255,255,255,0)']]);
   // one glow for each heat in the line (a character's own: its palette's colours), made when the first body that wears it is
   const GLOWS = new Map<Heat, THREE.CanvasTexture>();
   const glowOf = (heat: Heat) => { let t = GLOWS.get(heat); if (!t) GLOWS.set(heat, t = glowDisc(heat)); return t; };
@@ -80,12 +87,19 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
     const h = body.size.height, k = h / 2.2, mid = h / 2 + GAP * h, fit = TALL / h;
     const holder = new THREE.Group(); body.object.position.y = mid; holder.add(body.object); scene.add(holder);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, transparent: true, depthWrite: false, toneMapped: false }));
-    halo.position.set(0, mid, -1.2 * k); halo.scale.setScalar(5 * k); holder.add(halo);
+    halo.position.set(0, mid, -1.2 * k); halo.scale.setScalar(5 * k); halo.renderOrder = 2; holder.add(halo);   // under a frosted body (contract-gather H6)
     const sparkPos = new Float32Array(N_SPARK * 3), sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
     const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: heat.spark, size: 3, sizeAttenuation: false, transparent: true, depthWrite: false, toneMapped: false })); sparks.frustumCulled = false; holder.add(sparks);
+    // a frosted body's sparks (contract-gather §3.5, as creature/stage.ts draws them): soft, added light, each fading in as it rises and out before it goes
+    const softPos = new Float32Array(N_SPARK * 3), softCol = new Float32Array(N_SPARK * 4), softGeo = new THREE.BufferGeometry();
+    softGeo.setAttribute('position', new THREE.BufferAttribute(softPos, 3)); softGeo.setAttribute('color', new THREE.BufferAttribute(softCol, 4));
+    const softMat = new THREE.PointsMaterial({ map: SOFT, vertexColors: true, sizeAttenuation: false, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+    const soft = new THREE.Points(softGeo, softMat); soft.frustumCulled = false; soft.renderOrder = 7; soft.visible = false; holder.add(soft);
+    const softC = new THREE.Color(mixHex(heat.glow[0], heat.spark, .3));
+    const caustic = flat(SOFT); (caustic.material as THREE.MeshBasicMaterial).color.set(mixHex('#ffffff', heat.glass[1], .5)); caustic.visible = false;
     const inp: DriveInput = { mood: 'idle', look: null, dir: 1, speaking: false, env: 0, point: null, vx: 0, vy: 0, hover: false, pressed: false, carried: false, burst: 0 };
     return {
-      name, body, h, k, mid, fit, holder, halo, sparks, sparkPos, sparkGeo, inp, drv: createDriver(), shadow: flat(SHADOW), floor: flat(glow),
+      name, body, heatOf: heat, h, k, mid, fit, holder, halo, sparks, sparkPos, sparkGeo, soft, softPos, softCol, softGeo, softMat, softC, caustic, inp, drv: createDriver(), shadow: flat(SHADOW), floor: flat(glow),
       /** Where it stands: px from the canvas's left, and the line it stands on, px from the canvas's top; how far it is from there, px (x right, y up); how large it is drawn. */
       slot: 0, line: 0, pos: M.point({ damping: .82, response: .5 }), size: M.spring({ value: 1, response: .32, damping: .8 }),
       hopAt: 0, away: false, spin: 0, burst: 0, heat: 0, mood: 'idle' as DriveMood,
@@ -113,7 +127,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
     hemi.intensity = light ? 1.05 : .8; rim.intensity = light ? .9 : 2.4; scene.environmentIntensity = light ? 1.15 : .9;
     const add = light ? THREE.NormalBlending : THREE.AdditiveBlending;
     for (const c of cast) {
-      for (const m of [c.floor.material as THREE.Material, c.halo.material]) { m.blending = add; m.needsUpdate = true; }
+      for (const m of [c.floor.material as THREE.Material, c.halo.material, c.caustic.material as THREE.Material, c.softMat]) { m.blending = add; m.needsUpdate = true; }
       c.body.setLight?.(light);
     }
   };
@@ -205,7 +219,8 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       if (fr || bits || c.bitsEl) {   // (the bits every draw once it has had some: none clears what was there)
         const at = middle(c);
         if (fr) placeFrost(c.frostEl ??= layerBy(false), fr, zoom * s, at.x, at.y);
-        if (bits || c.bitsEl) placeBits(c.bitsEl ??= layerBy(true), bits ?? NO_BITS, zoom * s, at.x, at.y);
+        if (bits && !c.bitsEl) { c.bitsEl = layerBy(true); tintBits(c.bitsEl, c.heatOf); }   // its spark keeps its own colours whatever room it is in
+        if (c.bitsEl) placeBits(c.bitsEl, bits ?? NO_BITS, zoom * s, at.x, at.y);
       }
       if (!fr && c.frostEl) c.frostEl.hidden = true;
       // its own lights (lights) have no perch here (§11.6): they light the floor glow under it, as brightly as their pools would be. What it knocks
@@ -213,21 +228,32 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       const ls = c.body.lights;
       let lit = 0;
       if (ls) for (const l of ls) lit += peak(l.power, l.at[2] * zoom * s);
-      const d = c.body.drawn ?? f, heat = c.heat = d.heat, air = (d.lift + c.mid) / c.k + c.pos.y.value / zoom / s / c.k;
-      const gx = c.holder.position.x, gz = c.holder.position.z;
+      // what is around it, from the frame it drew (a frosted body's ways add heat, a lift, a glow); a frosted body's are creature/stage.ts's retune (map H21):
+      // a lighter shadow, the caustic, its reflection in the floor glow, soft sparks, and all of them with its step aside (`frost.x`)
+      const d = c.body.drawn ?? f, heat = c.heat = d.heat, air = (d.lift + c.mid) / c.k + c.pos.y.value / zoom / s / c.k, fx = fr ? fr.x : 0, refl = fr ? d.glow : 0;
+      const gx = c.holder.position.x + fx * s, gz = c.holder.position.z;
       c.shadow.position.set(gx, y0, gz); c.shadow.scale.setScalar(Math.max(.4, 2.9 - air * .45) * c.k * s);
-      (c.shadow.material as THREE.MeshBasicMaterial).opacity = (light ? .2 : .6) * clamp(1.5 - air * .45, .12, 1);
+      (c.shadow.material as THREE.MeshBasicMaterial).opacity = (light ? .2 : .6) * clamp(1.5 - air * .45, .12, 1) * (fr ? .8 : 1);
+      c.caustic.visible = !!fr;
+      if (fr) {
+        c.caustic.position.set(gx + CAUSTIC_X * s, y0 + .004, gz); c.caustic.scale.set(1.1 * fr.sx * s, CAUSTIC_D * s, 1);
+        (c.caustic.material as THREE.MeshBasicMaterial).opacity = .2 * clamp(1.5 - air * .45, .3, 1) * (1 - .5 * heat);
+      }
       c.floor.position.set(gx, y0 + .005, gz); c.floor.scale.setScalar((3.4 + heat) * c.k * s);
-      (c.floor.material as THREE.MeshBasicMaterial).opacity = Math.min(1, heat * heat * (light ? .32 : .5) * clamp(1.6 - air * .4, 0, 1) + lit * .6 * (light ? .5 : 1));   // (a pool's face is .6 of its peak; on the light theme, half: §11.3)
-      c.halo.material.opacity = heat * heat * (light ? .16 : .3);
-      const hot = clamp((heat - .6) / .4, 0, 1);
-      c.sparks.visible = hot > 0 && !rm; (c.sparks.material as THREE.PointsMaterial).opacity = hot;
-      if (c.sparks.visible) {
+      (c.floor.material as THREE.MeshBasicMaterial).opacity = Math.min(1, Math.max(heat * heat * (light ? .32 : .5) * clamp(1.6 - air * .4, 0, 1), refl * .5) + lit * .6 * (light ? .5 : 1));   // (a pool's face is .6 of its peak; on the light theme, half: §11.3)
+      c.floor.visible = !fr || heat > .15 || refl > .02 || lit > .004;
+      c.halo.position.x = fx; c.halo.material.opacity = heat * heat * (light ? .16 : .3);
+      const hot = clamp((heat - .6) / .4, 0, 1), rising = hot > 0 && !rm;
+      c.sparks.visible = rising && !fr; c.soft.visible = rising && !!fr; (c.sparks.material as THREE.PointsMaterial).opacity = hot;
+      if (rising) {
+        const pos = fr ? c.softPos : c.sparkPos, col = c.softCol, sc = c.softC;
+        if (fr) c.softMat.size = .075 * 1.5 * zoom * s;   // px: 1.5 times its world size, as the prototype drew them (gather.js:362; creature/stage.ts)
         for (let i = 0; i < N_SPARK; i++) {
           const ph = (time * .55 + i / N_SPARK + hash(i) * .4) % 1;
-          c.sparkPos[i * 3] = Math.sin(i * 12.9 + time * 1.3) * .4 * (.25 + ph) * c.k; c.sparkPos[i * 3 + 1] = c.mid + c.h / 2 * .95 + d.lift + ph * 1.5 * c.k; c.sparkPos[i * 3 + 2] = Math.cos(i * 7.1) * .3 * c.k;
+          pos[i * 3] = fx + Math.sin(i * 12.9 + time * 1.3) * .4 * (.25 + ph) * c.k; pos[i * 3 + 1] = c.mid + c.h / 2 * .95 + d.lift + ph * 1.5 * c.k; pos[i * 3 + 2] = Math.cos(i * 7.1) * .3 * c.k;
+          if (fr) { col[i * 4] = sc.r; col[i * 4 + 1] = sc.g; col[i * 4 + 2] = sc.b; col[i * 4 + 3] = hot * smooth(0, .15, ph) * (1 - smooth(.6, 1, ph)); }
         }
-        c.sparkGeo.attributes.position.needsUpdate = true;
+        if (fr) { c.softGeo.attributes.position.needsUpdate = true; c.softGeo.attributes.color.needsUpdate = true; } else c.sparkGeo.attributes.position.needsUpdate = true;
       }
     }
   }
@@ -311,8 +337,8 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
     dispose() {
       dead = true; stop();
       canvas.removeEventListener('webglcontextlost', onLost);
-      for (const c of cast) { c.frostEl?.remove(); c.bitsEl?.remove(); c.body.dispose(); c.sparkGeo.dispose(); (c.sparks.material as THREE.Material).dispose(); c.halo.material.dispose(); for (const m of [c.shadow, c.floor]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }
-      SHADOW.dispose(); for (const t of GLOWS.values()) t.dispose(); scene.environment?.dispose();
+      for (const c of cast) { c.frostEl?.remove(); c.bitsEl?.remove(); c.body.dispose(); c.sparkGeo.dispose(); (c.sparks.material as THREE.Material).dispose(); c.softGeo.dispose(); c.softMat.dispose(); c.halo.material.dispose(); for (const m of [c.shadow, c.floor, c.caustic]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }
+      SHADOW.dispose(); SOFT.dispose(); for (const t of GLOWS.values()) t.dispose(); scene.environment?.dispose();
       if (!lost) { renderer.dispose(); renderer.forceContextLoss(); }
       canvas.remove();
     },
