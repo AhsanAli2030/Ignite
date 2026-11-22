@@ -70,6 +70,8 @@ const PROFILE: readonly (readonly [number, number])[] = [[0, 1], [0.125, 0.716],
 const FACE = 0.6, RIM = 1;
 /** A light dimmer than this is out; a pool dimmer than this reaches nothing (§11.3). */
 const OUT = 0.003, FAINT = 0.004;
+/** The time constant of a fade (s): the glow of a patch no light reaches any more goes down by e^-1 in this long, so by e^-3 (5%, and gone) in .15 s; a returning one comes back at the same rate. */
+const FADE = 0.05, GONE = 0.05;
 
 /** A light as the layer knows it. `rgb` is the colour as `r,g,b`; `live`: it is in `active`. */
 interface Lamp { x: number; y: number; z: number; power: number; rgb: string; els: readonly Element[]; live: boolean }
@@ -78,13 +80,13 @@ interface Nodes { root: HTMLDivElement; face: HTMLDivElement; rim: HTMLDivElemen
 /**
  * One lit element. `x y w h`: its border box this frame with its give taken out; `bl bt br bb`: its border widths, which the patch stays inside (the prototype lights the
  * padding box); `clips` and `axes`: the ancestors that clip it and the axes each clips (1: across, 2: down), as found at `walked`, and `cl ct cr cb`: the part of the viewport they leave
- * this frame; `n` and `ls`: the lights that reach it this frame;
- * `nodes`: its boxes while it is on the page; the rest is what was last written.
+ * this frame; `n` and `ls`: the lights that reach it this frame; `nodes`: its boxes while it is on the page; `f`: how much of its glow shows (1, less while it fades after the light
+ * that reached it has gone or gone elsewhere); the rest is what was last written.
  */
 interface Patch {
   el: Element; nodes: Nodes | null; clips: Element[]; axes: number[]; walked: number; frame: number; ok: boolean; x: number; y: number; w: number; h: number; bl: number; bt: number; br: number; bb: number;
   cl: number; ct: number; cr: number; cb: number; n: number; ls: Lamp[];
-  key: string; sw: number; sh: number; px: number; py: number; pr: number; ps: number; kl: number; kt: number; kr: number; kb: number;
+  f: number; key: string; sw: number; sh: number; px: number; py: number; pr: number; ps: number; po: number; kl: number; kt: number; kr: number; kb: number;
 }
 
 const active: Lamp[] = [];
@@ -186,7 +188,7 @@ function shownOf(a: Element, frame: number): Shown {
 
 const patchOf = (el: Element): Patch => {
   let p = patches.get(el);
-  if (!p) patches.set(el, (p = { el, nodes: null, clips: [], axes: [], walked: -Infinity, frame: -1, ok: false, x: 0, y: 0, w: 0, h: 0, bl: 0, bt: 0, br: 0, bb: 0, cl: 0, ct: 0, cr: 0, cb: 0, n: 0, ls: [], key: '', sw: -1, sh: -1, px: 0, py: 0, pr: 0, ps: 1, kl: 0, kt: 0, kr: 0, kb: 0 }));
+  if (!p) patches.set(el, (p = { el, nodes: null, clips: [], axes: [], walked: -Infinity, frame: -1, ok: false, x: 0, y: 0, w: 0, h: 0, bl: 0, bt: 0, br: 0, bb: 0, cl: 0, ct: 0, cr: 0, cb: 0, n: 0, ls: [], f: 1, key: '', sw: -1, sh: -1, px: 0, py: 0, pr: 0, ps: 1, po: 1, kl: 0, kt: 0, kr: 0, kb: 0 }));
   return p;
 };
 
@@ -200,7 +202,24 @@ function wash(p: Patch, strength: number): string {
   return g;
 }
 
-/** First half of a frame: measures each element a light may light (before anything is written, so the page is not made to lay out twice) and finds the lights that reach it. */
+/** Measures `p`'s element for this frame: its box with its give taken out, and what shows of it (the viewport less what the scrollers and hidden boxes around it cut off). */
+function measure(p: Patch, frame: number, now: number, vw: number, vh: number) {
+  const r = rectOf(p.el);
+  p.frame = frame; p.n = 0; p.x = r.x; p.y = r.y; p.w = r.width; p.h = r.height;
+  p.cl = 0; p.ct = 0; p.cr = vw; p.cb = vh;
+  if (now - p.walked > REWALK) { clippersOf(p); p.walked = now; }
+  for (let i = 0; i < p.clips.length; i++) {
+    const k = shownOf(p.clips[i], frame), ax = p.axes[i];
+    if (ax & 1) { p.cl = Math.max(p.cl, k.l); p.cr = Math.min(p.cr, k.r); }
+    if (ax & 2) { p.ct = Math.max(p.ct, k.t); p.cb = Math.min(p.cb, k.b); }
+  }
+  p.ok = r.width > 0 && r.height > 0 && Math.max(p.x, p.cl) < Math.min(p.x + p.w, p.cr) && Math.max(p.y, p.ct) < Math.min(p.y + p.h, p.cb);
+}
+
+/**
+ * First half of a frame: measures each element a light may light, and each patch still on the page that no light may light any more (it fades out where it is), before anything is
+ * written, so the page is not made to lay out twice; and finds the lights that reach each element.
+ */
 function gather(frame: number, now: number) {
   for (let i = active.length - 1; i >= 0; i--) if (active[i].power <= OUT) { active[i].live = false; active[i] = active[active.length - 1]; active.pop(); }
   const vw = innerWidth, vh = innerHeight;
@@ -209,46 +228,56 @@ function gather(frame: number, now: number) {
     const R = 4 * L.z;
     for (const el of L.els) {
       const p = patchOf(el);
-      if (p.frame !== frame) {
-        const r = rectOf(el);
-        p.frame = frame; p.n = 0; p.x = r.x; p.y = r.y; p.w = r.width; p.h = r.height;
-        // what shows of it: the viewport less what the scrollers and hidden boxes around it cut off
-        p.cl = 0; p.ct = 0; p.cr = vw; p.cb = vh;
-        if (now - p.walked > REWALK) { clippersOf(p); p.walked = now; }
-        for (let i = 0; i < p.clips.length; i++) {
-          const k = shownOf(p.clips[i], frame), ax = p.axes[i];
-          if (ax & 1) { p.cl = Math.max(p.cl, k.l); p.cr = Math.min(p.cr, k.r); }
-          if (ax & 2) { p.ct = Math.max(p.ct, k.t); p.cb = Math.min(p.cb, k.b); }
-        }
-        p.ok = r.width > 0 && r.height > 0 && Math.max(p.x, p.cl) < Math.min(p.x + p.w, p.cr) && Math.max(p.y, p.ct) < Math.min(p.y + p.h, p.cb);
-      }
+      if (p.frame !== frame) measure(p, frame, now, vw, vh);
       if (!p.ok) continue;
       // the pool reaches it if the nearest point of what shows of the element is within R
       if (Math.hypot(L.x - Math.max(p.x, p.cl, Math.min(p.x + p.w, p.cr, L.x)), L.y - Math.max(p.y, p.ct, Math.min(p.y + p.h, p.cb, L.y))) > R) continue;
       p.ls[p.n++] = L;
     }
   }
+  for (const p of patches.values()) if (p.nodes && p.frame !== frame) measure(p, frame, now, vw, vh);
 }
 
-/** Last half of a frame: each patch on its element's rect, moved as the element is, painted only when a light moved. A patch no light reaches is taken off and cleared. */
-function place(frame: number) {
+/** Takes a patch's boxes off the page, cleared: nothing is written to them until a light reaches the element again. */
+function unmount(p: Patch) {
+  if (!p.nodes) return;
+  p.nodes.root.remove();
+  p.nodes.face.style.background = p.nodes.rim.style.background = '';
+  spare.push(p.nodes);
+  p.nodes = null;
+}
+
+/**
+ * Last half of a frame: each patch on its element's rect, moved as the element is, painted only when a light moved. A patch no light reaches (its element left the light's list,
+ * the light went out or moved off) keeps the glow it had and fades it at a fixed rate, and is taken off when it has faded; one a light reaches again while it fades comes back from
+ * where it is, with no jump. A patch whose element no longer shows (cut off by a scroller, or gone) is taken off at once.
+ */
+function place(frame: number, dt: number) {
   for (const p of patches.values()) {
-    if (p.frame !== frame || !p.n) {
-      if (p.nodes) { p.nodes.root.remove(); p.nodes.face.style.background = p.nodes.rim.style.background = ''; spare.push(p.nodes); p.nodes = null; }
-      if (p.frame !== frame) patches.delete(p.el);   // no light may light it any more
-      continue;
+    const reached = p.frame === frame && p.n > 0;
+    if (!reached) {
+      const fading = p.nodes && p.ok && (p.f *= Math.exp(-dt / FADE)) >= GONE;
+      if (!fading) {
+        unmount(p);
+        p.f = 1;
+        if (p.frame !== frame) patches.delete(p.el);   // no light may light it any more
+        continue;
+      }
+    } else {
+      p.f = p.f < 0.996 ? 1 - (1 - p.f) * Math.exp(-dt / FADE) : 1;
+      p.ls.length = p.n;
+      if (!p.nodes) {
+        p.nodes = spare.pop() ?? makeNodes();
+        const cs = getComputedStyle(p.el);
+        p.nodes.root.style.borderRadius = cs.borderRadius;
+        p.bl = parseFloat(cs.borderLeftWidth) || 0; p.bt = parseFloat(cs.borderTopWidth) || 0; p.br = parseFloat(cs.borderRightWidth) || 0; p.bb = parseFloat(cs.borderBottomWidth) || 0;
+        p.nodes.root.style.rotate = p.nodes.root.style.scale = p.nodes.root.style.opacity = '';
+        p.nodes.root.style.clipPath = '';
+        p.key = ''; p.sw = p.sh = -1; p.pr = 0; p.ps = 1; p.po = 1; p.px = p.py = NaN; p.kl = p.kt = p.kr = p.kb = 0;
+        layerEl().append(p.nodes.root);
+      }
     }
-    p.ls.length = p.n;
-    if (!p.nodes) {
-      p.nodes = spare.pop() ?? makeNodes();
-      const cs = getComputedStyle(p.el);
-      p.nodes.root.style.borderRadius = cs.borderRadius;
-      p.bl = parseFloat(cs.borderLeftWidth) || 0; p.bt = parseFloat(cs.borderTopWidth) || 0; p.br = parseFloat(cs.borderRightWidth) || 0; p.bb = parseFloat(cs.borderBottomWidth) || 0;
-      p.nodes.root.style.rotate = p.nodes.root.style.scale = '';
-      p.nodes.root.style.clipPath = '';
-      p.key = ''; p.sw = p.sh = -1; p.pr = 0; p.ps = 1; p.px = p.py = NaN; p.kl = p.kt = p.kr = p.kb = 0;
-      layerEl().append(p.nodes.root);
-    }
+    if (!p.nodes) continue;
     const { root, face, rim } = p.nodes, g = gives.get(p.el);
     if (Math.abs(p.w - p.sw) > 0.01 || Math.abs(p.h - p.sh) > 0.01) { p.sw = p.w; p.sh = p.h; root.style.width = `${p.w - p.bl - p.br}px`; root.style.height = `${p.h - p.bt - p.bb}px`; }
     // the patch is given what the element is given, about the same middle, so a rim stays on the element's edge
@@ -262,8 +291,11 @@ function place(frame: number) {
       p.kl = kl; p.kt = kt; p.kr = kr; p.kb = kb;
       root.style.clipPath = kl || kt || kr || kb ? `inset(${kt.toFixed(1)}px ${kr.toFixed(1)}px ${kb.toFixed(1)}px ${kl.toFixed(1)}px)` : '';
     }
-    const key = `${epoch}|${Math.round(p.x * 2)},${Math.round(p.y * 2)}|${paintKey(p.ls)}`;
-    if (key !== p.key) { p.key = key; face.style.background = wash(p, FACE); rim.style.background = wash(p, RIM); }
+    if (Math.abs(p.f - p.po) > 0.004 || (p.f === 1 && p.po !== 1)) { p.po = p.f; root.style.opacity = p.f === 1 ? '' : p.f.toFixed(3); }
+    if (reached) {
+      const key = `${epoch}|${Math.round(p.x * 2)},${Math.round(p.y * 2)}|${paintKey(p.ls)}`;
+      if (key !== p.key) { p.key = key; face.style.background = wash(p, FACE); rim.style.background = wash(p, RIM); }
+    }
   }
   if (patches.size) layerEl();   // the blend follows the theme
 }
@@ -377,7 +409,7 @@ function tick(now: number) {
   frameNo++;
   gather(frameNo, now);
   stepGives(dt);
-  place(frameNo);
+  place(frameNo, dt);
   if (active.length || gives.size || patches.size) requestAnimationFrame(tick);
   else running = false;
 }
