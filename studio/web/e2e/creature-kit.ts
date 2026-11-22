@@ -63,15 +63,16 @@ export async function delayChunks(page: Page, ms = 3000) {
 }
 
 /**
- * The colour a clip of the page is drawn in: of its pixels that are coloured (HSL saturation .3 or more, lightness .25 to .92: not the page's greys, its
- * shadow or its white-hot), `n` is how many, and `share` the fraction in each hue family. The shot is decoded on a canvas of a page of its own (as film-kit.ts `luma` does).
+ * The colour a clip of the page is drawn in: of its pixels that are coloured (HSL saturation `minSat` or more, .3 unless a caller asks for less; lightness .25 to .92:
+ * not the page's greys, its shadow or its white-hot), `n` is how many, and `share` the fraction in each hue family (all 0 when `n` is 0: check `n` before
+ * reading a share as proof). A soft colour, such as Bisque's glass, needs a lower `minSat`. The shot is decoded on a canvas of a page of its own (as film-kit.ts `luma` does).
  */
-export async function hotHues(page: Page, clip: { x: number; y: number; width: number; height: number }) {
+export async function hotHues(page: Page, clip: { x: number; y: number; width: number; height: number }, minSat = .3) {
   const shot = await page.screenshot({ clip });
   const scratch = await page.context().newPage();
   try {
     await scratch.setContent('<canvas id="c"></canvas>');
-    return await scratch.evaluate(async (b64) => {
+    return await scratch.evaluate(async ({ b64, floor }) => {
       const img = new Image();
       img.src = 'data:image/png;base64,' + b64;
       await img.decode();
@@ -85,7 +86,7 @@ export async function hotHues(page: Page, clip: { x: number; y: number; width: n
       for (let i = 0; i < px.length; i += 4) {
         const r = px[i] / 255, gr = px[i + 1] / 255, b = px[i + 2] / 255;
         const hi = Math.max(r, gr, b), lo = Math.min(r, gr, b), l = (hi + lo) / 2, d = hi - lo;
-        if (d === 0 || d / (1 - Math.abs(2 * l - 1)) < .3 || l < .25 || l > .92) continue;
+        if (d === 0 || d / (1 - Math.abs(2 * l - 1)) < floor || l < .25 || l > .92) continue;
         n++;
         const h = 60 * (hi === r ? ((gr - b) / d + 6) % 6 : hi === gr ? (b - r) / d + 2 : (r - gr) / d + 4);
         if (h < 60 || h >= 330) count.orange++;
@@ -95,7 +96,7 @@ export async function hotHues(page: Page, clip: { x: number; y: number; width: n
       }
       const share = (k: number) => (n ? k / n : 0);
       return { n, share: { orange: share(count.orange), aqua: share(count.aqua), blue: share(count.blue), violet: share(count.violet) } };
-    }, shot.toString('base64'));
+    }, { b64: shot.toString('base64'), floor: minSat });
   } finally {
     await scratch.close();
   }

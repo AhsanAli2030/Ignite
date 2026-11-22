@@ -1,21 +1,21 @@
 'use client';
 
 /**
- * The characters, to meet and to choose (docs/superpowers/specs/2026-11-18-studio-characters-design.md §1, §2, §4, §5). The three that are
- * drawn in 3D stand on one clear canvas that lies over the page (lineup.ts), Cinder beside them as Kiln draws it. Over each place is a real
+ * The characters, to meet and to choose (docs/superpowers/specs/2026-11-18-studio-characters-design.md §1, §2, §4, §5). The two that are
+ * drawn in 3D stand on one clear canvas that lies over the page (lineup.ts); where 3D cannot be drawn, Cinder stands alone as Kiln draws it. Over each place is a real
  * button: the pointer, a finger, the keyboard and a screen reader all reach a character through it. Moving to one brings it forward and says
  * who it is; a click or Space pokes it; it can be picked up and put down; Enter, or the button under the words, makes it the person's own.
  */
 import { useTheme } from 'next-themes';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { CreatureName } from '@/creature/body';
-import { CHARACTERS, chooseCharacter, useCharacter, type Character } from '@/lib/studio/character';
+import { CHOOSABLE, chooseCharacter, isChoosable, useCharacter, type Character } from '@/lib/studio/character';
 import { toast } from '@/components/kiln/toast';
 import { CAST, METERS, METER_MAX } from './cast';
 import type { Lineup } from './lineup';
 import './characters.css';
 
-const DRAWN: CreatureName[] = ['gather', 'clinker', 'bisque'];
+const DRAWN: CreatureName[] = ['gather', 'bisque'];
 const is3d = (c: Character): c is CreatureName => c !== 'cinder';
 /** How far a press moves before it is a carry, px. */
 const CARRY_AT = 6;
@@ -24,15 +24,18 @@ const mountCinder = (el: HTMLElement | null) => { if (el) window.Kiln?.cinder.mo
 export function CharactersView() {
   const mine = useCharacter();
   const { resolvedTheme } = useTheme();
-  const [moved, setShown] = useState<Character>(mine);   // the one brought forward: the person's own until they move to another
+  // the one brought forward: the person's own until they move to another. Where `mine` is Cinder (the older switch) it is no place on the line: Gather is brought forward and nothing is marked in use
+  const [moved, setShown] = useState<Character>(isChoosable(mine) ? mine : CHOOSABLE[0]);
   const [drawn, setDrawn] = useState<'loading' | 'yes' | 'no'>('loading');   // can the 3D characters be drawn here
   const [cinderMood, setCinderMood] = useState<'idle' | 'listening' | 'done'>('idle');
   const [flat, setFlat] = useState(6);
   const line = useRef<HTMLDivElement>(null), lineup = useRef<Lineup | null>(null);
   const places = useRef(new Map<Character, HTMLButtonElement>());
   const press = useRef<{ name: CreatureName; x: number; y: number; carried: boolean } | null>(null);
-  const cast = drawn === 'no' ? (['cinder'] as Character[]) : [...CHARACTERS];
+  const cast: readonly Character[] = drawn === 'no' ? ['cinder'] : CHOOSABLE;   // Cinder is not offered: it is the one place where no 3D can be drawn
   const shown: Character = drawn === 'no' ? 'cinder' : moved;   // where no 3D can be drawn, Cinder is the one to show
+  /** In use: the person's own, and where no 3D can be drawn Cinder, which is what the page shows then and is not a choice to make. */
+  const inUse = (c: Character) => (drawn === 'no' ? c === 'cinder' : c === mine);
 
   /** The canvas covers the window; each character stands in the middle of its button, on a line a little above its name (told in the window's own px). */
   const layout = useCallback(() => {
@@ -103,9 +106,9 @@ export function CharactersView() {
     else { setCinderMood('done'); setTimeout(() => setCinderMood('idle'), 1400); }
   };
   const use = (c: Character) => {
-    if (c === mine) return;
+    if (inUse(c) || !isChoosable(c)) return;
     if (!chooseCharacter(c)) { toast.error('This browser would not keep the choice.'); return; }
-    if (is3d(c)) lineup.current?.cheer(c); else { setCinderMood('done'); setTimeout(() => setCinderMood('idle'), 1400); }
+    lineup.current?.cheer(c);   // (a choosable one is always a 3D one)
   };
   const onKey = (c: Character) => (e: KeyboardEvent<HTMLButtonElement>) => {
     const i = cast.indexOf(c);
@@ -141,10 +144,10 @@ export function CharactersView() {
             className="s-chars__place"
             data-character={c}
             data-shown={c === shown ? '' : undefined}
-            data-mine={c === mine ? '' : undefined}
+            data-mine={inUse(c) ? '' : undefined}
             tabIndex={c === shown ? 0 : -1}
-            aria-label={`${CAST[c].name}, ${CAST[c].made.toLowerCase()}${c === mine ? ', in use' : ''}`}
-            aria-current={c === mine ? 'true' : undefined}
+            aria-label={`${CAST[c].name}, ${CAST[c].made.toLowerCase()}${inUse(c) ? ', in use' : ''}`}
+            aria-current={inUse(c) ? 'true' : undefined}
             onFocus={() => setShown(c)}
             onPointerEnter={(e) => over(c, e.pointerType)}
             onPointerMove={(e) => over(c, e.pointerType)}
@@ -164,7 +167,7 @@ export function CharactersView() {
         <div className="s-chars__words">
           <h2 className="s-chars__whoname">{who.name}<span className="s-chars__whomade">{who.made}</span></h2>
           <p className="s-chars__wholine">{who.line}</p>
-          {shown === mine
+          {inUse(shown)
             ? <p className="s-chars__inuse">In use</p>
             : <button type="button" className="k-btn k-btn--primary s-chars__use" onClick={() => use(shown)}><span className="k-btn__label">Use {who.name}</span></button>}
         </div>
@@ -178,7 +181,7 @@ export function CharactersView() {
           ))}
         </dl>
       </section>
-      {drawn === 'no' && <p className="s-chars__only" role="status">Gather, Clinker and Bisque are drawn in 3D, which this browser can’t do here. Cinder works everywhere.</p>}
+      {drawn === 'no' && <p className="s-chars__only" role="status">Gather and Bisque are drawn in 3D, which this browser can’t do here. Cinder works everywhere.</p>}
     </div>
   );
 }

@@ -8,8 +8,8 @@
 /* the canvas: the whole window, over the page and under its menus and dialogs. It takes no pointer: the buttons under it do */
 .s-chars__canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: var(--layer-cinder, 30); pointer-events: none; }
 
-/* the line: four places side by side */
-.s-chars__line { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: var(--space-4); }
+/* the line: two places side by side */
+.s-chars__line { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: var(--space-4); }
 .s-chars__line[data-drawn="no"] { grid-template-columns: minmax(0, 260px); justify-content: center; }
 /* the name of the one being shown, very large, behind where they stand (the characters are drawn over it). The one loud thing on the page that is not a character */
 .s-chars__back {
@@ -54,11 +54,10 @@
 @media (prefers-reduced-motion: reduce) { .s-chars__meter i { transition: none; transition-delay: 0ms !important; } }
 .s-chars__only { margin: var(--space-6) 0 0; font: 400 13px/18px var(--font-sans); color: var(--text-muted); text-align: center; }
 
-/* narrow: two to a row, two rows (each row has its own line to stand on); the words, the button and the measures under them */
+/* narrow: both still in one row, on a line to stand on; the words, the button and the measures under them */
 @media (max-width: 760px) {
   .s-chars { padding: var(--space-8) var(--space-4) var(--space-12); }
   .s-chars__title { font-size: 24px; line-height: 30px; letter-spacing: -.015em; }
-  .s-chars__line { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--space-2); }
   .s-chars__place { height: 236px; }
   .s-chars__back { bottom: auto; top: 96px; font-size: clamp(84px, 30vw, 140px); }
   .s-chars__who { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-6); }

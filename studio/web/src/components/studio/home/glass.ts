@@ -82,11 +82,11 @@ export function glass(host: HTMLElement, lost: () => void): Glass | null {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const U = (n: string) => gl.getUniformLocation(prog, n);
   for (const [n, hex] of Object.entries(COLOURS)) gl.uniform3fv(U(n), lin(hex));
-  /** The ramp is the page's palette's (`<html data-palette>`: none is Kiln's); the program is in use before its uniforms are set. */
+  /** The ramp is the page's palette's (`<html data-palette>`: none is Kiln's, and neither is one this build no longer has: a tab left open on the old `clinker`); the program is in use before its uniforms are set. */
   const paint = () => {
     const room = (document.documentElement.dataset.palette ?? 'kiln') as Palette;
     gl.useProgram(prog);
-    HEAT[room].glass.forEach((hex, i) => gl.uniform3fv(U(`uC${i}`), lin(hex)));
+    (HEAT[room] ?? HEAT.kiln).glass.forEach((hex, i) => gl.uniform3fv(U(`uC${i}`), lin(hex)));
   };
   paint();
   const u = { plane: U('uPlane'), half: U('uHalf'), r: U('uR'), bevel: U('uBevel'), heat: U('uHeat'), aa: U('uAA'), d: U('uD'), shade: U('uShade'), spot: U('uSpot[0]'), t: U('uT') };

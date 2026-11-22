@@ -10,11 +10,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Ask, AskThink, Made, Trail } from '@/components/kiln/ask';
 import { Composer } from '@/components/kiln/composer';
 import { Seg, SegItem } from '@/components/kiln/seg';
+import { catchAt, fling } from '@/components/studio/thread/fling';
 import { createPlay, midOf, throwSpark, type Play } from '@/components/studio/thread/play';
 import { cinderNow, useCinder } from '@/hooks/use-cinder';
-import { CHARACTERS, chooseCharacter, readCharacter, useCharacter } from '@/lib/studio/character';
+import { CHARACTER_KEY, CHOOSABLE, chooseCharacter, readCharacter, useCharacter, type Character } from '@/lib/studio/character';
+import { BODY_KEY } from '@/lib/studio/palette';
 import '@/components/studio/frame/frame.css';
 import '@/components/studio/thread/play.css';
+import '@/components/studio/thread/play-bisque.css';
+import '@/components/studio/thread/fling.css';
 import './wait-lab.css';
 
 const HOME = '.wl-composer .k-composer';
@@ -39,7 +43,15 @@ const PIECES: { id: PieceId; title: string; sub: string }[] = [
 ];
 const PAST = ['Patients, appointments, clinics, invoices', 'Booked, checked in, seen', 'A physio booked twice', 'Up to 24 hours before', 'Today, by clinic', 'Clinical but warm'];
 const WAITS = [['Quick', .4], ['Real wait', 1], ['Long wait', 3]] as const;
-const NAMES: Record<string, string> = { gather: 'Gather', clinker: 'Clinker', bisque: 'Bisque', cinder: 'Cinder' };
+const NAMES: Record<Character, string> = { gather: 'Gather', bisque: 'Bisque', cinder: 'Cinder' };
+/**
+ * Cinder, for the lab only: it is not a choice anywhere else (it shows where the older switch or no 3D says so). The lab sets the older switch, as
+ * another tab would, and tells the page as another tab's change is told (lib/studio/character.ts `onCharacter`), so the page gives way to Cinder at once.
+ */
+const chooseCinder = () => {
+  try { localStorage.removeItem(CHARACTER_KEY); localStorage.setItem(BODY_KEY, 'cinder'); } catch { return; }
+  dispatchEvent(new StorageEvent('storage', { key: BODY_KEY }));
+};
 
 type Chip = { a: string; hot?: boolean; n?: number };
 type Row = Made & { cool: boolean };
@@ -81,7 +93,8 @@ export function WaitLab() {
     // the answer goes to the character (a pick by key throws nothing: frequent actions do not animate); it has caught it once its nod is over, and only then leaves
     const caught = new Promise<void>((res) => {
       const give = () => { p.add(); void (cinderNow()?.react('nod') ?? Promise.resolve(true)).then(() => res()); };
-      if (from && cinderNow()) throwSpark(midOf(from), () => { const s = cinderNow()!.state(); return [s.x, s.y - 22]; }, give, readCharacter()); else give();
+      const c = cinderNow();
+      if (from && c) fling(readCharacter(), { kind: 'catch', from: midOf(from), to: catchAt(c), landed: give }); else give();
     });
     cinderNow()?.mood('working');
     await T(560); if (!on()) return;
@@ -99,10 +112,10 @@ export function WaitLab() {
       const el = piece(m.at);
       if (!el) continue;
       cinderNow()?.attend(el, 1500);
-      throwSpark(p.take(), () => midOf(el), () => {   // it throws what it was playing with
+      throwSpark(p.take(), () => (el.isConnected ? midOf(el) : null), () => {   // it throws what it was playing with
         setStates((s) => ({ ...s, [m.at]: 'firing' }));
         setTimeout(() => setStates((s) => ({ ...s, [m.at]: 'fired' })), 1700);
-      }, readCharacter());
+      }, readCharacter(), el);
     }
     await T(1300); if (!on()) return; cinderNow()?.say(out.note);
     await T(900); if (!on()) return; setTask('Choosing the next question'); p.home();
@@ -128,7 +141,10 @@ export function WaitLab() {
     <div className="k-root wl">
       <header className="wl-bar">
         <span>Character
-          <Seg label="Character" size="sm">{CHARACTERS.map((c) => <SegItem key={c} pressed={who === c} onClick={() => chooseCharacter(c)}>{NAMES[c] ?? c}</SegItem>)}</Seg>
+          <Seg label="Character" size="sm">
+            {CHOOSABLE.map((c) => <SegItem key={c} pressed={who === c} onClick={() => chooseCharacter(c)}>{NAMES[c]}</SegItem>)}
+            <SegItem pressed={who === 'cinder'} onClick={chooseCinder}>{NAMES.cinder}</SegItem>
+          </Seg>
         </span>
         <span>Studio takes
           <Seg label="Wait" size="sm">{WAITS.map(([name, s]) => <SegItem key={name} pressed={speed === s} onClick={() => setSpeed(s)}>{name}</SegItem>)}</Seg>

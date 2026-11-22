@@ -17,7 +17,7 @@ interface KilnCinderLive {
   attend(el: Element, ms?: number): void;
   dozeAfter: number;
   /** Where it is drawn (x, y: the middle of its bottom edge), what it is doing, and where its eyes point (-1, 0 or 1 on each axis). */
-  state(): { x: number; y: number; mode: string; mood: CinderMood; pose: string; look: [number, number]; pressed: boolean; perch: Element | null; work: Element | null; shown: boolean; busy: boolean; hover: boolean };
+  state(): { x: number; y: number; mode: string; mood: CinderMood; pose: string; look: [number, number]; pressed: boolean; perch: Element | null; work: Element | null; shown: boolean; busy: boolean; hover: boolean; /** The creature's: where it is on the ladder of being left alone. */ rest?: import('@/creature/body').Rest };
   /**
    * Cinder says a few words, in a small tag beside it, about the screen. `ms`: how long (long enough to read by default). `once`: a hint, said one time ever in this browser
    * under that name, and counted when it is shown. A line that comes while another is said waits (the latest waiting line wins); `asked` (a click on Cinder) is said at once.
@@ -40,6 +40,18 @@ interface KilnCinderLive {
   stands?(el: Element): boolean;
   /** The creature's: `true` raises its two hands to juggle and answers where they are on the page (viewport px, left then right), or null when it cannot say; `false` lets them go. Cinder has no hands. */
   juggle?(on: boolean): [[number, number], [number, number]] | null;
+  /** The creature's: a cue from the page as it plays (creature/body.ts `Cues`), with a number the kind gives a meaning to (a side, a strength, seconds). */
+  cue?(kind: import('@/creature/body').CueKind, v?: number): void;
+  /** The creature's: where the top of its head is on the page now (viewport px), or null. */
+  top?(): [number, number] | null;
+  /** The creature's: where its mouth is on the page now (viewport px), or null. */
+  mouth?(): [number, number] | null;
+  /** The creature's: where a point of its body (world units from its middle) is on the page now (viewport px), or null. */
+  at?(p: import('@/creature/body').Vec3): [number, number] | null;
+  /** The creature's: one hand (0 left, 1 right) to a point on the page, asked every frame (null: back to its pose); answers where that hand is now (viewport px), or null. */
+  reach?(side: 0 | 1, to: (() => [number, number] | null) | null, z?: number): [number, number] | null;
+  /** The creature's: plays one of its emotes now, whatever the ladder says (null: none). For the playground and the specs. */
+  emote?(id: string | null, o?: { dir?: 1 | -1; size?: number; speed?: number; kind?: number }): void;
 }
 
 /** A spring on one axis. Units: px, seconds, px/s. */
