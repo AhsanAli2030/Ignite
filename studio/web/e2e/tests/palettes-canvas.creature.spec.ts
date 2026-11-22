@@ -56,8 +56,12 @@ test.describe('Home’s glass', () => {
     await other.goto('/');
     await other.evaluate(() => localStorage.setItem('studio-character', 'bisque'));
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.palette)).toBe('bisque');
-    // Bisque's glass is a soft violet, too pale for `hotHues` to count (its pixels are under its saturation floor): it is measured by what it is no longer
-    await expect.poll(async () => (await hues()).blue, { timeout: 10_000, message: 'the glass leaves Gather’s blue' }).toBeLessThan(.2);
-    expect((await hues()).orange, 'and it is not Kiln’s').toBeLessThanOrEqual(.05);
+    // Bisque's glass is a soft violet: none of its pixels reach the default saturation floor (.3), so it is read at .15 (measured: Bisque 9.7k pixels, all violet;
+    // Gather 9.4k, all blue). Waited for with `n`, so a glass that draws nothing cannot pass for violet.
+    const soft = async () => hotHues(page, await clipOf(page, '.s-fr-glass > canvas'), .15);
+    await expect.poll(async () => { const { n, share } = await soft(); return n > 1000 ? share.violet : 0; }, { timeout: 10_000, message: 'the glass follows to Bisque’s violet' }).toBeGreaterThanOrEqual(.7);
+    const { share } = await soft();
+    expect(share.blue, 'and it has left Gather’s blue').toBeLessThanOrEqual(.1);
+    expect(share.orange, 'and it is not Kiln’s').toBeLessThanOrEqual(.05);
   });
 });

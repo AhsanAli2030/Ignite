@@ -108,7 +108,7 @@ export function CharactersView() {
   const use = (c: Character) => {
     if (inUse(c) || !isChoosable(c)) return;
     if (!chooseCharacter(c)) { toast.error('This browser would not keep the choice.'); return; }
-    if (is3d(c)) lineup.current?.cheer(c); else { setCinderMood('done'); setTimeout(() => setCinderMood('idle'), 1400); }
+    lineup.current?.cheer(c);   // (a choosable one is always a 3D one)
   };
   const onKey = (c: Character) => (e: KeyboardEvent<HTMLButtonElement>) => {
     const i = cast.indexOf(c);

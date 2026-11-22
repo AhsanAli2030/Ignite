@@ -108,6 +108,51 @@ test("the live creature glows in the room's colour from its first frame", async 
   }
 });
 
+/**
+ * What this browser keeps (`studio-character`, and the older `studio-body`) and who the page is then: the same table as palettes.spec.ts's rows, read through the
+ * live creature (hooks/use-cinder.ts, `readCharacter`) as well as the room (`PALETTE_INIT`), so the two readers cannot drift. A stored choosable value wins; then the
+ * older switch means Cinder; then Gather. Each row is applied before the page's own scripts run, from `sessionStorage` (it survives the reload; the fixture's
+ * script clears `studio-body` on every load, and runs first).
+ */
+const READS: { stored: string | null; body: boolean; who: 'gather' | 'bisque' | 'cinder' }[] = [
+  { stored: null, body: false, who: 'gather' },   // the reference body
+  { stored: 'clinker', body: false, who: 'gather' },
+  { stored: 'clinker', body: true, who: 'cinder' },
+  { stored: 'cinder', body: false, who: 'gather' },
+  { stored: 'cinder', body: true, who: 'cinder' },
+  { stored: 'bisque', body: true, who: 'bisque' },
+  { stored: 'garbage', body: false, who: 'gather' },
+  { stored: 'garbage', body: true, who: 'cinder' },
+];
+test('the stored choices hold for the live creature too: Gather, Bisque or Cinder, as in the room', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() => {
+    const row = JSON.parse(sessionStorage.getItem('reads') ?? 'null') as { stored: string | null; body: boolean } | null;
+    if (!row) return;
+    if (row.stored) localStorage.setItem('studio-character', row.stored); else localStorage.removeItem('studio-character');
+    if (row.body) localStorage.setItem('studio-body', 'cinder');
+  });
+  await page.goto('/');
+  const peek = () => page.locator('.k-creature').getAttribute('data-peek');
+  let gather = '';
+  for (const row of READS) {
+    const label = `stored ${row.stored}${row.body ? ' with studio-body = cinder' : ''}`;
+    await page.evaluate((r) => sessionStorage.setItem('reads', JSON.stringify(r)), row);
+    await page.reload();
+    expect(await palette(page), `${label}: the room`).toBe(row.who === 'gather' ? 'gather' : row.who === 'bisque' ? 'bisque' : null);
+    if (row.who === 'cinder') {
+      await isShown(page, CINDER);
+      expect(await shown(page, CREATURE), `${label}: no creature`).toBe(false);
+      continue;
+    }
+    await isShown(page, CREATURE, 30_000);
+    expect(await shown(page, CINDER), `${label}: not Cinder`).toBe(false);
+    if (!gather) gather = (await peek())!;
+    if (row.who === 'gather') await expect.poll(peek, { timeout: 10_000, message: `${label}: Gather's body` }).toBe(gather);
+    else await expect.poll(peek, { timeout: 10_000, message: `${label}: Bisque's body` }).not.toBe(gather);
+  }
+});
+
 test("in another character's room Cinder never stands in", async ({ page, context }) => {
   await page.addInitScript(() => localStorage.setItem('studio-character', 'bisque'));
   const hold = await delayChunks(page, 3000);

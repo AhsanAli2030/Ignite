@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, consoleErrors } from '../fixtures';
-import { CREATURE, DRAWN, isShown } from '../creature-kit';
+import { CINDER, CREATURE, DRAWN, isShown, shown } from '../creature-kit';
 import { axeViolations } from '../resilience-kit';
 
 /**
@@ -160,6 +160,9 @@ test.describe('the characters', () => {
 
   test('the older switch keeps the creature off every page, and the picker marks neither as in use; choosing one clears it', async ({ page }) => {
     await page.addInitScript(() => { if (!localStorage.getItem('studio-character')) localStorage.setItem('studio-body', 'cinder'); });
+    await page.goto('/');
+    await isShown(page, CINDER);
+    expect(await shown(page, CREATURE), 'the older switch: no creature on the page').toBe(false);
     await open(page);
     await expect(page.locator('.s-chars__place')).toHaveCount(2);   // Cinder is not offered, though it is what the page shows
     await expect(page.locator('.s-chars__place[aria-current]')).toHaveCount(0);
@@ -172,6 +175,9 @@ test.describe('the characters', () => {
     expect(await chosen(page)).toBe('bisque');
     expect(await page.evaluate(() => localStorage.getItem('studio-body'))).toBeNull();
     await expect(place(page, 'bisque')).toHaveAttribute('aria-current', 'true');
+    await page.goto('/');
+    await isShown(page, CREATURE);   // the choice gives the page its creature back
+    expect(await shown(page, CINDER), 'Cinder gives the place up').toBe(false);
   });
 
   test('from the keyboard: arrows move along the line, Space pokes, Enter chooses; every character is a button with its name', async ({ page }) => {
