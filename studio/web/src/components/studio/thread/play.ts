@@ -18,7 +18,7 @@
  *
  * One play, a style per character (docs/superpowers/specs/2026-11-22-gather-and-bisque-design.md §4.4, §4.5; play-style.ts). This is the shell: the API, the
  * schedule of tricks, the slot it stands on and going back to it, home and the roof, and the trip. What the character does with its sparks is its style's:
- * the juggle for Cinder and Gather (play-juggle.ts). Every character plays in its own manner (sparks.ts `MANNER`: how heavy its sparks are, how high and how
+ * the juggle for Cinder and Gather (play-juggle.ts), Bisque's orbits, scan and still stack (play-bisque.ts). Every character plays in its own manner (sparks.ts `MANNER`: how heavy its sparks are, how high and how
  * fast it throws, how much a tower sways, and their shape).
  * The sparks are the page's own, drawn over everything like workspace/ember.ts's: no body's code knows of them. Their colour is the room's heat (the palette).
  * Transform and opacity only. Under reduced motion there is none of this: the character's mood says it.
@@ -27,6 +27,7 @@ import type { CinderApi } from '@/hooks/use-cinder';
 import type { Character } from '@/lib/studio/character';
 import { rectOf, type Light } from '@/lib/studio/touch';
 import { fling } from './fling';
+import { bisqueStyle } from './play-bisque';
 import { juggleStyle } from './play-juggle';
 import type { MakeStyle, PlayCtx, Pt } from './play-style';
 import { MANNER } from './sparks';
@@ -50,8 +51,8 @@ export function throwSpark(from: Pt, to: () => Pt | null, landed: () => void, wh
   handed = null;
 }
 
-/** Each character's style. Bisque juggles until its own (play-bisque.ts `bisqueStyle`) is wired in here (Task 10). */
-const STYLE: Record<Character, MakeStyle> = { cinder: juggleStyle, gather: juggleStyle, bisque: juggleStyle };
+/** Each character's style: Cinder and Gather juggle (play-juggle.ts); Bisque thinks like a little robot (play-bisque.ts). */
+const STYLE: Record<Character, MakeStyle> = { cinder: juggleStyle, gather: juggleStyle, bisque: bisqueStyle };
 type Trick = 'skip' | 'high' | 'tower' | 'trip';
 
 export interface PlayDeps {

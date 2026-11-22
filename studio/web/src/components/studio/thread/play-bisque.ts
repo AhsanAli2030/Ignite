@@ -39,8 +39,6 @@ const FRONT = 130 * B;
 const TAIL = 40, SEG = Math.PI / TAIL;
 /** The glad ring's proud hands (§2.1): [x, y, z] in units, from the pose in half-widths (1.025) and half-heights (1.15), its manner's reach .88 on x. */
 const PROUD_L: Vec3 = [-1.08 * 1.025 * .88, -.42 * 1.15, .4 * 1.025], PROUD_R: Vec3 = [-PROUD_L[0], PROUD_L[1], PROUD_L[2]];
-/** Its hands up at its sides while it thinks (§2.1 pose `ready`), in units, the same way. */
-const READY_L: Vec3 = [-1.16 * 1.025 * .88, .5 * 1.15, .34 * 1.025], READY_R: Vec3 = [-READY_L[0], READY_L[1], READY_L[2]];
 const MID: Vec3 = [0, 0, 0], ONE: Vec3 = [1, 0, 0];
 /** Its thoughts' cool light and its rings' colour, from its room's heat (contract-bisque §0). */
 const COOL = HEAT.bisque.glow[0], RING = HEAT.bisque.ramp[3];
@@ -66,12 +64,8 @@ interface Thought {
 }
 /** Something it does, a frame at a time. `step` says whether it goes on; `stop` ends it at once, putting what it held back on its ring. */
 interface Act { kind: 'arrive' | 'scan' | 'stack' | 'probe' | 'fetch' | 'pocket'; has(b: Thought): boolean; step(dt: number): boolean; stop(): void; /** The pocket: more thoughts were given to it. */ more?(): void }
-/**
- * A hand it reaches with: who has it, where it is sent (`to`, plus a kick spring for a recoil), and where it is drawn now. `ex`, `ey`: how far the drawn
- * hand stays from where it was sent, learned while it holds still and added to where it is sent, so the drawn hand lands on the point (the creature's
- * `reach` leaves out the body's turn as it draws a hand, a few px when it looks aside). Remove `ex`, `ey` when L7's `fromPage` includes the turn.
- */
-interface Hand { owner: Act | null; on: boolean; to: Pt; z: number; at: Pt; last: Pt; v: number; kx: KilnSpring; ky: KilnSpring; ex: number; ey: number; aim: Pt; out: Pt; fn: () => Pt | null }
+/** A hand it reaches with: who has it, where it is sent (`to`, plus a kick spring for a recoil), and where it is drawn now. */
+interface Hand { owner: Act | null; on: boolean; to: Pt; z: number; at: Pt; last: Pt; v: number; kx: KilnSpring; ky: KilnSpring; aim: Pt; fn: () => Pt | null }
 /** A ring's shape this frame: angle th is at middle + unit (ax cos th + bx sin th, -(ay cos th + by sin th)), z = az cos th + bz sin th. */
 interface Shape { ax: number; bx: number; ay: number; by: number; az: number; bz: number; side: [number, number]; phi: number }
 /** A ring's drawing: one group in each layer, each with a clip to its half, and a comet that turns with its thought. */
@@ -136,8 +130,8 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
 
   // ---- the hands
   const makeHand = (): Hand => {
-    const h: Hand = { owner: null, on: false, to: [0, 0], z: 0, at: [0, 0], last: [0, 0], v: 0, kx: M!.spring({ response: .14, damping: .66 }), ky: M!.spring({ response: .14, damping: .66 }), ex: 0, ey: 0, aim: [0, 0], out: [0, 0], fn: () => null };
-    h.fn = () => { if (!h.on) return null; aimOf(h); h.out[0] = h.aim[0] + h.ex; h.out[1] = h.aim[1] + h.ey; return h.out; };   // asked by the creature every frame (arrays reused)
+    const h: Hand = { owner: null, on: false, to: [0, 0], z: 0, at: [0, 0], last: [0, 0], v: 0, kx: M!.spring({ response: .14, damping: .66 }), ky: M!.spring({ response: .14, damping: .66 }), aim: [0, 0], fn: () => null };
+    h.fn = () => (h.on ? aimOf(h) : null);   // asked by the creature every frame (the array reused): the creature's `reach` lands the drawn hand on it
     return h;
   };
   /**
@@ -147,7 +141,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
   const aimOf = (h: Hand) => { h.aim[0] = clamp(h.to[0] + h.kx.value, mx - 2.2 * u, mx + 2.2 * u); h.aim[1] = clamp(h.to[1] + h.ky.value, my - 2.2 * u, my + 2.2 * u); return h.aim; };
   const own = (i: 0 | 1, a: Act) => { const h = hands[i]; if (h.owner && h.owner !== a) return false; h.owner = a; return true; };
   const reachOn = (i: 0 | 1, z: number) => { const h = hands[i]; h.on = true; h.z = z; C?.reach?.(i, h.fn, z); };
-  const give = (i: 0 | 1, a: Act) => { const h = hands[i]; if (h.owner !== a) return; h.owner = null; h.on = false; h.ex = h.ey = 0; C?.reach?.(i, null); };
+  const give = (i: 0 | 1, a: Act) => { const h = hands[i]; if (h.owner !== a) return; h.owner = null; h.on = false; C?.reach?.(i, null); };
   /** The hand is where it was sent and has stopped there (§2.1: 1.5 px and 60 px/s, basis B; at least 2 px, since the body draws a hand a px or so off where it reaches). */
   const reached = (h: Hand, eps: number) => { aimOf(h); return Math.hypot(h.at[0] - h.aim[0], h.at[1] - h.aim[1]) < Math.max(2, eps * f) && h.v < 60 * f; };
   const hold = (b: Thought, i: 0 | 1) => { b.hand = i; b.grab[0] = b.x - hands[i].at[0]; b.grab[1] = b.y - hands[i].at[1]; b.state = 'held'; };
@@ -640,20 +634,6 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       if (p) { h.at[0] = p[0]; h.at[1] = p[1]; } else { h.at[0] = mx + (i ? 1.05 : -1.05) * u; h.at[1] = my - .57 * u; }   // where its raised hands are, roughly, when it cannot say
       h.v = dt > 0 ? Math.hypot(h.at[0] - h.last[0], h.at[1] - h.last[1]) / dt : 0;
       h.kx.step(dt); h.ky.step(dt);
-      if (p && h.on && h.v < 60 * f) {   // held still short of where it was sent: send it that much further (at most 12 px). Remove when L7's `fromPage` includes the turn.
-        const k = Math.min(1, 10 * dt);
-        aimOf(h); h.ex = clamp(h.ex + (h.aim[0] - h.at[0]) * k, -12, 12); h.ey = clamp(h.ey + (h.aim[1] - h.at[1]) * k, -12, 12);
-      }
-    }
-    // While it reads the answers, probes or fetches, it looks far off (`attend`), and a far look points a hand: the hands that are not at work stay up
-    // at its sides instead, as in the prototype. Remove when `attend` stops overriding held hands (live.ts, L7).
-    const steady = main?.kind === 'scan' || main?.kind === 'probe' || fetches.length > 0;
-    for (let i = 0; i < 2; i++) {
-      const h = hands[i];
-      if (h.owner) continue;
-      const p = steady ? c.at?.(i ? READY_R : READY_L) : null;
-      if (p) { h.to[0] = p[0]; h.to[1] = p[1]; if (!h.on) reachOn(i as 0 | 1, READY_L[2]); }
-      else if (h.on) { h.on = false; h.ex = h.ey = 0; c.reach?.(i as 0 | 1, null); }
     }
     if (main && !main.step(dt)) main = null;
     while (!main && queue.length) main = queue.shift()!();
@@ -789,7 +769,7 @@ export const bisqueStyle: MakeStyle = (): PlayStyle => {
       list = [];
       for (const b of dim) b.lt.off();
       dim.length = 0;
-      if (M) { for (let i = 0; i < 2; i++) { const h = hands[i]; h.owner = null; h.on = false; h.ex = h.ey = 0; C?.reach?.(i as 0 | 1, null); } scanLt.off(); }
+      if (M) { for (let i = 0; i < 2; i++) { const h = hands[i]; h.owner = null; h.on = false; C?.reach?.(i as 0 | 1, null); } scanLt.off(); }
       for (const s of layers) s.remove();
       for (const g of glows) g.el.remove();
       head?.remove();
