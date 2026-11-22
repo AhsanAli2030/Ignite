@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Ask, AskThink, Made, Trail } from '@/components/kiln/ask';
 import { Composer } from '@/components/kiln/composer';
 import { Seg, SegItem } from '@/components/kiln/seg';
-import { fling } from '@/components/studio/thread/fling';
+import { catchAt, fling } from '@/components/studio/thread/fling';
 import { createPlay, midOf, throwSpark, type Play } from '@/components/studio/thread/play';
 import { cinderNow, useCinder } from '@/hooks/use-cinder';
 import { CHOOSABLE, chooseCharacter, readCharacter, useCharacter, type Choosable } from '@/lib/studio/character';
@@ -84,7 +84,8 @@ export function WaitLab() {
     // the answer goes to the character (a pick by key throws nothing: frequent actions do not animate); it has caught it once its nod is over, and only then leaves
     const caught = new Promise<void>((res) => {
       const give = () => { p.add(); void (cinderNow()?.react('nod') ?? Promise.resolve(true)).then(() => res()); };
-      if (from && cinderNow()) fling(readCharacter(), { kind: 'catch', from: midOf(from), to: () => { const c = cinderNow()!, s = c.state(); return c.top?.() ?? [s.x, s.y - 22]; }, landed: give }); else give();
+      const c = cinderNow();
+      if (from && c) fling(readCharacter(), { kind: 'catch', from: midOf(from), to: catchAt(c), landed: give }); else give();
     });
     cinderNow()?.mood('working');
     await T(560); if (!on()) return;

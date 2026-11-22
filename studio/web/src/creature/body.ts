@@ -44,7 +44,8 @@ export interface EmoteNow {
 }
 
 /**
- * What the page tells the body as it plays (`CreatureLive.cue`), counted since the body was made: a body sees a new cue as a count that went up.
+ * What the page tells the body as it plays (`CreatureLive.cue`), counted since the body was made (a body put on in another's place starts from 0): a
+ * body sees a new cue as a count that went up.
  * blink: Bisque's antenna blinks. open, shut: its hatch. recoil: a throw leaves the hand (Bisque's shot, Gather's snap). wind: the wind-up just
  * before it (Gather's squat, Bisque's draw back). joy: eyes happy for a moment. wide: eyes wide for a moment. dip: the antenna knob is pushed down.
  */
@@ -172,6 +173,11 @@ export const KILN_HEAT: Heat = {
   glass: ['#5a1606', '#ff5a00', '#ffb020', '#fff3d1'],
 };
 
+/**
+ * The optional members below give points in world units from the middle of the body at rest, in one of two ways. As placed: as `BodyFrame.hands`
+ * are given (the stage's owner adds the frame's lift; `top`, `mouth`). As drawn: where the thing really is in the body's object after a draw, the
+ * lift, the bob, the turn and the side step already in (`palms`, `frost`, `lights`, `knock`, `bits`).
+ */
 export interface CreatureBody {
   /** What goes in the scene: the middle of the body at its origin, +y up, +z toward the viewer. */
   readonly object: Object3D;
@@ -189,15 +195,21 @@ export interface CreatureBody {
   readonly emotes?: readonly EmoteDef[];
   /** Its trip: seconds its head goes first, the glide's damping, and the damping when it is thrown (none: today's glide, damping .86 and .78). */
   readonly trip?: { lead: number; damping: number; thrown: number };
-  /** The top of its head, where something it is given comes to it (world units from its middle, as `BodyFrame.hands`). */
+  /** As placed: the top of its head, where a thought the page gives it comes to it (Bisque: its antenna's tip). */
   readonly top?: Vec3;
-  /** After a draw (world units): the frosted backdrop's ellipse (its middle and radii), the squash and the roll drawn, and its opacity; null when it draws none. */
+  /** As placed: its mouth, where what it keeps goes in and what it fires from inside comes out (Bisque: the hatch's opening). */
+  readonly mouth?: Vec3;
+  /** Its driver's own numbers (the driver's defaults when none): the rate its eyes follow what they look at (per second; 9), and its squash spring's damping and whether it stops dead once still (9, no). */
+  readonly drive?: { look?: number; wob?: { damp: number; snap: boolean } };
+  /** As drawn, after a draw: where its two hands are ([left, right]), whatever moved them (a servo, a manner's reach, an emote). */
+  readonly palms?: readonly [Vec3, Vec3];
+  /** As drawn, after a draw: the frosted backdrop's ellipse (its middle and radii), the squash and the roll drawn, and its opacity; null when it draws none. */
   readonly frost?: { x: number; y: number; rx: number; ry: number; sx: number; sy: number; roll: number; a: number } | null;
-  /** After a draw: its own lights, which light its perch. `at`: world units from its middle; `at[2]` is the light's height in front of the page (world units: the stage's owner multiplies by px per unit). */
+  /** As drawn, after a draw: its own lights, which light its perch. `at[2]` is the light's height in front of the page (world units: the stage's owner multiplies by px per unit). */
   readonly lights?: readonly { at: Vec3; power: number; color: string }[];
-  /** After the draw in which it happens, and only then: an emote that touches what it stands on (`at` in world units, `v` in px/s, y down); the stage's owner hits the perch. */
+  /** As drawn, after the draw in which it happens, and only then: an emote that touches what it stands on (`v` in px/s, y down); the stage's owner hits the perch. */
   readonly knock?: { at: Vec3; v: [number, number]; mass: number } | null;
-  /** After a draw: small glowing things an emote has in the air outside the body (Gather's spark to itself), drawn by the stage's owner on the page, not in the body's small canvas. `at`: world units from its middle; `d`: diameter in px; `a`: opacity. */
+  /** As drawn, after a draw: small glowing things an emote has in the air outside the body (Gather's spark to itself), drawn on the page by `frost.ts` `placeBits`, not in the body's small canvas. `d`: diameter in px; `a`: opacity. */
   readonly bits?: readonly { at: Vec3; d: number; a: number }[];
 }
 

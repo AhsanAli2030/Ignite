@@ -3,7 +3,7 @@
  * on the body. `floatingBody` turns those parts into a `CreatureBody`. A body that is built some other way does not use it.
  */
 import * as THREE from 'three';
-import { KILN_HEAT, type BodyFrame, type BodySize, type CreatureBody, type Heat, type OwnFrame } from './body';
+import { KILN_HEAT, type BodyFrame, type BodySize, type CreatureBody, type Heat, type OwnFrame, type Vec3 } from './body';
 import { TAU, clamp } from './math';
 
 /** A heat's ramp as colours, made once per `Heat` (`heatCol` runs every frame). */
@@ -62,6 +62,8 @@ export function makeFace(draw: FacePainter, extra?: (f: BodyFrame) => string) {
     },
   };
 }
+/** The body's meshes go in `inner`, shifted so the middle of the body's height is the origin it squashes and turns about. */
+export const centred = (dy: number) => { const body = new THREE.Group(), inner = new THREE.Group(); inner.position.y = -dy; body.add(inner); return { body, inner }; };
 export const faceMat = (tex: THREE.Texture) => new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
 /** A piece of a sphere facing +z, with the canvas across it. */
 export const patch = (r: number, w: number, top: number, h: number) => new THREE.SphereGeometry(r, 32, 24, Math.PI / 2 - w / 2, w, top, h);
@@ -108,13 +110,18 @@ export interface Placing {
   x: number;
 }
 
+/**
+ * A body made of `p`. Its `palms` are where the hands were drawn (`CreatureBody.palms`): read off the hands at the end of each draw, after everything
+ * that moves them, and turned with the body.
+ */
 export function floatingBody(p: FloatingParts): CreatureBody {
   const object = new THREE.Group();
   object.add(p.body, p.hands[0], p.hands[1]);
   const u = p.size.height / 2, w = p.size.width / 2;
   const d: Placing = { bob: 0, squash: 0, breath: 0, stretch: 0, lift: 0, x: 0 };
+  const palms: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
   return {
-    object, size: p.size, heat: p.colours,
+    object, size: p.size, heat: p.colours, palms,
     setLight: p.light,
     draw(f) {
       const t = f.time;
@@ -137,6 +144,8 @@ export function floatingBody(p: FloatingParts): CreatureBody {
       }
       p.face.paint(f);
       p.heat(f.heat, t, f);
+      const c = Math.cos(f.turn), s = Math.sin(f.turn);
+      for (let i = 0; i < 2; i++) { const h = p.hands[i].position, at = palms[i]; at[0] = d.x + h.x * c + h.z * s; at[1] = h.y; at[2] = h.z * c - h.x * s; }
     },
     dispose() {
       object.traverse((o) => {

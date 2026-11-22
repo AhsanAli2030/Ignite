@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type Heat } from './body';
 import { BODIES } from './bodies';
 import { disc, glowDisc } from './floating';
+import { placeBits } from './frost';
 import { clamp, hash, reduced } from './math';
 import { BODY_PX, BOX } from './place';
 
@@ -117,6 +118,8 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
       if (lost) return;
       if (dpr() !== ratio) { ratio = dpr(); renderer.setPixelRatio(ratio); renderer.setSize(BOX, BOX, false); }
       body.draw(f);
+      const bits = body.bits;
+      if (bits) placeBits(front, bits, layout.unit, BOX / 2, layout.bodyY);   // in the body's box (`front` follows it): the lineup draws its bits the same way
       shadow.visible = !sunk;
       const h = body.size.height, air = (f.lift - groundY) / k, heat = f.heat;
       shadow.scale.setScalar((2.9 - air * .45) * k); (shadow.material as THREE.MeshBasicMaterial).opacity = (light ? .2 : .6) * clamp(1.5 - air * .45, .3, 1);

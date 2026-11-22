@@ -6,9 +6,10 @@
  * Today's flights, for every character: the spark (and the catch) and the ember are today's two throws, moved here unchanged. Each character's own
  * flight and the landing that stays come later, behind this same call.
  */
+import type { CinderApi } from '@/hooks/use-cinder';
 import type { Character } from '@/lib/studio/character';
-import { MANNER } from './play';
 import type { Pt } from './play-style';
+import { MANNER, sparkEl } from './sparks';
 
 export interface Fling {
   /** What is thrown: a spark at a piece, the answer to the character, or the ember at a note's pin. */
@@ -29,6 +30,9 @@ const put = (e: HTMLElement, x: number, y: number, k: number, o: number) => { e.
 /** `to()`, or where it last was when the target is gone (`fallback` before it was ever anywhere). */
 const lasting = (to: () => Pt | null, fallback: () => Pt) => { let last: Pt | null = null; return (): Pt => (last = to() ?? last ?? fallback()); };
 
+/** Where an answer thrown to the character (`kind: 'catch'`) goes, asked every frame: 22 px over where it stands. */
+export const catchAt = (c: CinderApi) => (): Pt => { const s = c.state(); return [s.x, s.y - 22]; };
+
 /** Throws `f` the way `who` throws. Returns the way to stop it, which takes it off the page. */
 export function fling(who: Character, f: Fling): () => void {
   return f.kind === 'ember' ? ember(f) : spark(who, f);
@@ -43,12 +47,7 @@ function spark(who: Character, f: Fling): () => void {
   const M = window.Kiln?.motion, m = MANNER[who], landed = f.landed;
   if (!M || reduced()) { landed(); return () => {}; }
   const from = f.from, to = lasting(f.to, () => from);
-  const t0 = to(), bits = [m.size + 1, m.size - 2, m.size - 3, m.size - 4].map((d, i) => {
-    const e = document.createElement('i');
-    e.className = i === 0 ? 's-spark s-spark--head' : 's-spark'; e.setAttribute('aria-hidden', 'true'); e.dataset.shape = m.shape; e.style.setProperty('--d', `${d}px`);
-    document.body.append(e);
-    return e;
-  });
+  const t0 = to(), bits = [m.size + 1, m.size - 2, m.size - 3, m.size - 4].map((d, i) => sparkEl(m.shape, d, i === 0));
   const head = M.point({ x: from[0], y: from[1], tx: t0[0], ty: t0[1], damping: 1, response: .42 });
   head.x.push(Math.sign(from[0] - t0[0] || 1) * 120); head.y.push(-760);
   const tails = [.5, .62, .76].map((response) => M.point({ x: from[0], y: from[1], tx: from[0], ty: from[1], damping: 1, response }));

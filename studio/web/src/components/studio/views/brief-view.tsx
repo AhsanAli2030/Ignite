@@ -27,7 +27,7 @@ import { useWorkspace } from '@/components/studio/frame/workspace-frame';
 import { FlowMap } from '@/components/studio/map/flow-map';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
 import { useInterview, type Line, type Made } from '@/components/studio/thread/interview';
-import { fling } from '@/components/studio/thread/fling';
+import { catchAt, fling } from '@/components/studio/thread/fling';
 import { createPlay, midOf, throwSpark, type Play } from '@/components/studio/thread/play';
 import { clipOf, scrollersOf } from '@/creature/place';
 import { LIVE_HIT, cinderNow, type CinderApi } from '@/hooks/use-cinder';
@@ -63,8 +63,6 @@ const spotOf = (el: Element): [number, number] => {
   const [x, y] = midOf(el), c = clipOf(scrollersOf(el));
   return [Math.min(Math.max(x, c.l), c.r), Math.min(Math.max(y, c.t), c.b)];
 };
-/** Where an answer comes to the character when it cannot say where the top of its head is (Cinder; a body with no `top`): 22 px over where it stands. */
-const headOf = (c: CinderApi): [number, number] => { const s = c.state(); return [s.x, s.y - 22]; };
 /** How long a turn usually takes at most: past it Cinder says so. */
 const SLOW_MS = 25_000;
 /** A burst of pieces is thrown at this far apart. */
@@ -390,7 +388,7 @@ export default function BriefView({ slug }: { slug: string; view: View }) {
       // the answer goes to the character (a pick by key throws nothing: frequent actions do not animate); it has it once its nod is over. A run this page did not start has no catch
       caught.current = own || idea ? new Promise<void>((done) => {
         const give = () => { if (runId.current === id) p.add(); void Promise.race([c ? c.react('nod') : Promise.resolve(true), sleep(1500)]).then(() => done()); };
-        if (from && c) fling(who, { kind: 'catch', from, to: () => c.top?.() ?? headOf(c), landed: give }); else give();
+        if (from && c) fling(who, { kind: 'catch', from, to: catchAt(c), landed: give }); else give();
       }) : Promise.resolve();
       void caught.current.then(() => { if (runId.current !== id) return; caughtAll.current = true; requestAnimationFrame(shelve); });
     }

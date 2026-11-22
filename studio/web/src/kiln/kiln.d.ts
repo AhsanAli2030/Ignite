@@ -44,6 +44,8 @@ interface KilnCinderLive {
   cue?(kind: import('@/creature/body').Cue, v?: number): void;
   /** The creature's: where the top of its head is on the page now (viewport px), or null. */
   top?(): [number, number] | null;
+  /** The creature's: where its mouth is on the page now (viewport px), or null. */
+  mouth?(): [number, number] | null;
   /** The creature's: where a point of its body (world units from its middle) is on the page now (viewport px), or null. */
   at?(p: import('@/creature/body').Vec3): [number, number] | null;
   /** The creature's: one hand (0 left, 1 right) to a point on the page, asked every frame (null: back to its pose); answers where that hand is now (viewport px), or null. */

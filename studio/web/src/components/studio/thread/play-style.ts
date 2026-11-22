@@ -19,7 +19,7 @@ export interface PlayCtx {
   t: number;
   /** Just over its head, and how far to each side a body with no hands tosses. */
   h: { x: number; y: number; reach: number };
-  /** Its two hands (left, right) while it juggles, or null: no hands, or it cannot say. */
+  /** Its two hands (left, right; where the body drew them) while they are up, or null: no hands, they are down, or it cannot say. */
   palms: [Pt, Pt] | null;
   /** The top of its head (`CinderApi.top`), or null. */
   top: Pt | null;
@@ -50,6 +50,11 @@ export interface PlayStyle {
   tower(x: PlayCtx): void;
   /** A trick is under way: the schedule waits. */
   readonly busy: boolean;
+  /**
+   * It has something in its hands or coming to them: the shell raises a body's hands while this is true and it is not in the air
+   * (`c.juggle(!fly && style.hands)`, read before `frame`), and hands the style the palms that answers. A style never calls `juggle` itself.
+   */
+  readonly hands: boolean;
   frame(x: PlayCtx, dt: number): void;
   /** The pointer moved: a spark near it is batted. */
   bat(x: PlayCtx, e: PointerEvent): void;

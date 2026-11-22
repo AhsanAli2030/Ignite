@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type Heat } from '@/creature/body';
 import { createDriver, type DriveInput, type DriveMood } from '@/creature/drive';
 import { disc, glowDisc } from '@/creature/floating';
-import { placeFrost } from '@/creature/frost';
+import { placeBits, placeFrost } from '@/creature/frost';
 import { bodyOf } from './body-of';
 
 /** How far a body hovers over its shadow, in body heights; how far the eye is above the line it looks along, in radians (creature/stage.ts). */
@@ -81,8 +81,8 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       fly: null as { vx: number; vy: number } | null,
       /** When it next does something by itself, and whom it is glancing at until when (seconds of this page). */
       fidgetAt: 5 + i * 2.3 + Math.random() * 4, glance: null as { at: CreatureName; until: number } | null, enterAt: -1,
-      /** Its frosted backdrop (creature/frost.ts), made the first time its body draws one. */
-      frostEl: null as HTMLElement | null,
+      /** Its frosted backdrop and its bits' layer (creature/frost.ts), each made the first time its body has one. */
+      frostEl: null as HTMLElement | null, bitsEl: null as HTMLElement | null,
     };
   });
   type One = (typeof cast)[number];
@@ -104,11 +104,14 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
   relight();
   /** The middle of a character on the canvas, px. */
   const middle = (c: One) => ({ x: c.slot + c.pos.x.value, y: c.line - c.pos.y.value - c.mid * c.fit * c.size.value * zoom * Math.cos(TILT) });
-  /** A body's frosted backdrop: a fixed element of its own just under the canvas (in the page before it), never in it (it blurs what is behind the canvas). */
-  const frostLayer = () => {
+  /**
+   * A fixed element of a body's own beside the canvas, never in it: just under it (in the page before it: the frosted backdrop, which blurs what is behind
+   * the canvas) or just over it (after it: the bits).
+   */
+  const layerBy = (over: boolean) => {
     const d = document.createElement('div');
     d.hidden = true; d.setAttribute('aria-hidden', 'true'); d.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:var(--layer-cinder, 30)';
-    if (canvas.isConnected) canvas.before(d); else document.body.append(d);
+    if (!canvas.isConnected) document.body.append(d); else if (over) canvas.after(d); else canvas.before(d);
     return d;
   };
   /** The height of a character's line in the world: the first line is at 0, a lower one (a second row, on a narrow page) below it. */
@@ -172,8 +175,13 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
         const u = 1 - c.spin; f.turn += (rm ? 0 : TAU * (1 - (1 - u) * (1 - u) * (1 - u)));
       }
       c.body.draw(f);
-      const fr = c.body.frost;
-      if (fr) { const at = middle(c); placeFrost(c.frostEl ??= frostLayer(), fr, zoom * s, at.x, at.y); } else if (c.frostEl) c.frostEl.hidden = true;
+      const fr = c.body.frost, bits = c.body.bits;
+      if (fr || bits) {
+        const at = middle(c);
+        if (fr) placeFrost(c.frostEl ??= layerBy(false), fr, zoom * s, at.x, at.y);
+        if (bits) placeBits(c.bitsEl ??= layerBy(true), bits, zoom * s, at.x, at.y);
+      }
+      if (!fr && c.frostEl) c.frostEl.hidden = true;
       const d = c.body.drawn ?? f, heat = c.heat = d.heat, air = (d.lift + c.mid) / c.k + c.pos.y.value / zoom / s / c.k;
       const gx = c.holder.position.x, gz = c.holder.position.z;
       c.shadow.position.set(gx, y0, gz); c.shadow.scale.setScalar(Math.max(.4, 2.9 - air * .45) * c.k * s);
@@ -268,7 +276,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
     dispose() {
       dead = true; stop();
       canvas.removeEventListener('webglcontextlost', onLost);
-      for (const c of cast) { c.frostEl?.remove(); c.body.dispose(); c.sparkGeo.dispose(); (c.sparks.material as THREE.Material).dispose(); c.halo.material.dispose(); for (const m of [c.shadow, c.floor]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }
+      for (const c of cast) { c.frostEl?.remove(); c.bitsEl?.remove(); c.body.dispose(); c.sparkGeo.dispose(); (c.sparks.material as THREE.Material).dispose(); c.halo.material.dispose(); for (const m of [c.shadow, c.floor]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }
       SHADOW.dispose(); for (const t of GLOWS.values()) t.dispose(); scene.environment?.dispose();
       if (!lost) { renderer.dispose(); renderer.forceContextLoss(); }
       canvas.remove();

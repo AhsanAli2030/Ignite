@@ -48,7 +48,7 @@ export interface CreatureLive extends KilnCinderLive {
   stands(el: Element): boolean;
   /**
    * `true`: its two hands go up into the juggling pose (unless it is carried or pointing), and it answers where they are on the page now (viewport px, left hand then
-   * right), so what the page draws between them leaves from a hand and lands in one. `false`: they go back to what its mood does with them. Null when it has no place to
+   * right; where the body drew them, its `palms`, when it says), so what the page draws between them leaves from a hand and lands in one. `false`: they go back to what its mood does with them. Null when it has no place to
    * say (off, hidden, not yet drawn).
    */
   juggle(on: boolean): [[number, number], [number, number]] | null;
@@ -65,12 +65,15 @@ export interface CreatureLive extends KilnCinderLive {
   cue(kind: Cue, v?: number): void;
   /** Where the top of its head is on the page now (viewport px; the body's `top`), or null: its body has none, or it has no place to say. */
   top(): [number, number] | null;
+  /** Where its mouth is on the page now (viewport px; the body's `mouth`), or null: its body has none, or it has no place to say. */
+  mouth(): [number, number] | null;
   /** Where a point of the body is on the page now (viewport px; `p` in world units from its middle, as the hands are placed), or null when it has no place to say (off, hidden, not yet drawn). It does not turn `p` with the body. */
   at(p: Vec3): [number, number] | null;
   /**
    * One hand (0 left, 1 right) to a point on the page, asked again every frame it draws (viewport px; null from `to` lets it be for that frame), `z` world units
    * toward the viewer from its middle (default: where that hand is now); `to` null: back to where its pose puts it. The driver eases the hand there as it
-   * would to a pose, and a manner does not scale it. Answers where that hand is now (viewport px), or null when it has no place to say.
+   * would to a pose, and a manner does not scale it; what the body adds as it draws a hand (.6 of its bob, the turn: about a px) is left out. Answers where
+   * that hand is drawn now (viewport px; the body's `palms`, else where the driver put it), or null when it has no place to say.
    */
   reach(side: 0 | 1, to: (() => [number, number] | null) | null, z?: number): [number, number] | null;
   /** Plays emote `id` of its body now, whatever the ladder says (null, or an id its body does not have: none plays); `o` picks the variant (default: a side at random, size, speed 1, kind 0). Nothing under reduced motion. For the playground and the specs. */
@@ -300,24 +303,30 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const backToWork = () => setTimeout(() => { if (workEl && seat?.el !== workEl && mode === 'rest' && !pressed) startTrip(workEl, noop, true); }, 900);
 
   // ---- where the body is on the page
+  /** The middle of the body on the page now (viewport px), px per world unit, and the lift it was drawn with: `middleNow` fills it in. */
+  const middle = { x: 0, y: 0, u: 1, lift: 0 };
   /**
-   * The middle of the body on the page now (viewport px), px per world unit, and the lift it was drawn with; null when it has no place to say (off,
-   * hidden, not yet drawn). From the hit box, which is the body's own: its top is the body's top at rest, so its middle is half a body under it (the box is cut short when it sits low).
+   * Measures `middle`; false when it has no place to say (off, hidden, not yet drawn). From the hit box, which is the body's own: its top is the body's
+   * top at rest, so its middle is half a body under it (the box is cut short when it sits low).
    */
   const middleNow = () => {
-    if (!lastFrame || !seat || layer.hidden) return null;
+    if (!lastFrame || !seat || layer.hidden) return false;
     const r = hit.getBoundingClientRect();
-    if (r.width < 4) return null;
-    return { x: r.left + r.width / 2, y: r.top + (4 + L.bodyH / 2) * size.value, u: L.unit * size.value, lift: lastFrame.lift };
+    if (r.width < 4) return false;
+    middle.x = r.left + r.width / 2; middle.y = r.top + (4 + L.bodyH / 2) * size.value; middle.u = L.unit * size.value; middle.lift = lastFrame.lift;
+    return true;
   };
-  type Middle = NonNullable<ReturnType<typeof middleNow>>;
-  /** A point of the body (world units from its middle, as the hands are placed: the lift is added) on the page (viewport px). */
-  const onPage = (m: Middle, p: readonly number[]): [number, number] => [m.x + p[0] * m.u, m.y - (p[1] + m.lift) * m.u];
-  /** A point on the page (viewport px) as a point of the body, into `out` (`onPage` the other way round); `z`: toward the viewer (default: where that hand is now). Null when it has no place to say. */
+  /** A point of the body (world units from its middle; body.ts `CreatureBody`) on the page (viewport px), as `middleNow` last measured it: as placed (the lift is added) or as drawn. It does not turn it with the body. */
+  const onPage = (p: readonly number[], drawn = false): [number, number] => [middle.x + p[0] * middle.u, middle.y - (p[1] + (drawn ? 0 : middle.lift)) * middle.u];
+  /** Where hand `side` is on the page: where the body drew it (`palms`), else where the driver put it. */
+  const handOnPage = (side: number) => { const pl = stage.body.palms; return pl ? onPage(pl[side], true) : onPage(lastFrame!.hands[side]); };
+  /**
+   * A point on the page (viewport px) as a point of the body as placed, into `out` (`onPage` the other way round); `z`: toward the viewer (default: where
+   * that hand is now). It leaves out what the body adds to a hand as it draws it (.6 of its bob, the turn): about a px. Null when it has no place to say.
+   */
   const fromPage = (p: [number, number], z: number | undefined, side: number, out: Vec3): Vec3 | null => {
-    const m = middleNow();
-    if (!m) return null;
-    out[0] = (p[0] - m.x) / m.u; out[1] = (m.y - p[1]) / m.u - m.lift; out[2] = z ?? lastFrame!.hands[side][2];
+    if (!middleNow()) return null;
+    out[0] = (p[0] - middle.x) / middle.u; out[1] = (middle.y - p[1]) / middle.u - middle.lift; out[2] = z ?? lastFrame!.hands[side][2];
     return out;
   };
 
@@ -660,20 +669,19 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     attend(el, ms = 2400) { attendEl = el; attendUntil = performance.now() + ms; wake(); },
     juggle(on) {
       if (!!inp.juggle !== on) { inp.juggle = on; wake(); }
-      const m = on ? middleNow() : null;
-      return m ? [onPage(m, lastFrame!.hands[0]), onPage(m, lastFrame!.hands[1])] : null;
+      return on && middleNow() ? [handOnPage(0), handOnPage(1)] : null;
     },
     cue(kind, v) {
       cues[kind]++; cues.v[kind] = v ?? 0;
       if (kind === 'recoil') cues.dir = v ?? 0;
       wake();
     },
-    top() { const t = stage.body.top, m = t && middleNow(); return m ? onPage(m, t) : null; },
-    at(p) { const m = middleNow(); return m ? onPage(m, p) : null; },
+    top() { const t = stage.body.top; return t && middleNow() ? onPage(t) : null; },
+    mouth() { const t = stage.body.mouth; return t && middleNow() ? onPage(t) : null; },
+    at(p) { return middleNow() ? onPage(p) : null; },
     reach(side, to, z) {
       reachers[side] = to ? { to, z } : null; wake();
-      const m = middleNow();
-      return m ? onPage(m, lastFrame!.hands[side]) : null;
+      return middleNow() ? handOnPage(side) : null;
     },
     emote(id, o) {
       const def = id === null || reduced() ? undefined : stage.body.emotes?.find((d) => d.id === id);
@@ -704,7 +712,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       return Promise.resolve().then(() => (typeof which === 'function' ? which() : mod.named(which))).then(
         (body) => {
           if (n !== swap || dead) { body.dispose(); return false; }
-          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; wake();   // (an emote is its old body's)
+          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; Object.assign(cues, newFrame().cue); wake();   // (an emote and the cues counted are its old body's)
           return true;
         },
         (e) => { console.error(e); return false; },

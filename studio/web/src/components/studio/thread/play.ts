@@ -16,32 +16,19 @@
  * words, because the question's answers are about to be drawn just above. When the question arrives it pockets what it still has (each spark goes into it and
  * is gone), so nothing is left over the answers that have just come; a long wait then ends gladly, with a low ring of sparks off the top of its head.
  *
- * Every character plays, each in its own manner (`MANNER`: how heavy its sparks are, how high and how fast it throws, how much a tower sways, and their shape).
+ * Every character plays, each in its own manner (sparks.ts `MANNER`: how heavy its sparks are, how high and how fast it throws, how much a tower sways, and their shape).
  * The sparks are the page's own, drawn over everything like workspace/ember.ts's: no body's code knows of them. Their colour is the room's heat (the palette).
  * Transform and opacity only. Under reduced motion there is none of this: the character's mood says it.
  */
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Character } from '@/lib/studio/character';
 import { fling } from './fling';
+import { MANNER, sparkEl } from './sparks';
 
 type Pt = [number, number];
-type Shape = 'pixel' | 'drop' | 'dab';
-/** `g`: how hard its sparks fall (px/s²). `toss`: how high it throws, of the usual. `pace`: how soon the next trick comes, of the usual. `sway`: how much a tower leans. */
-export const MANNER: Record<Character, { g: number; toss: number; pace: number; sway: number; shape: Shape; size: number }> = {
-  cinder: { g: 1700, toss: 1, pace: 1, sway: 1, shape: 'pixel', size: 8 },        // a coal: quick, square sparks
-  gather: { g: 1450, toss: 1.2, pace: 1, sway: 1.25, shape: 'drop', size: 11 },    // molten glass: round drops, thrown high, a little slow to fall
-  bisque: { g: 1050, toss: 1.05, pace: .72, sway: 1.7, shape: 'dab', size: 12 },   // glazed clay: soft dabs that float, slow, and a tower that sways
-};
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mid = (el: Element): Pt => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-
-function sparkEl(shape: Shape, d: number, head: boolean): HTMLElement {
-  const e = document.createElement('i');
-  e.className = head ? 's-spark s-spark--head' : 's-spark'; e.setAttribute('aria-hidden', 'true'); e.dataset.shape = shape; e.style.setProperty('--d', `${d}px`);
-  document.body.append(e);
-  return e;
-}
 
 /**
  * A spark thrown at a piece Studio writes: from `from` to where `to()` is now (asked every frame: the page may scroll under it; null when the piece has

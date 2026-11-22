@@ -7,8 +7,14 @@ type Follow = Parameters<KilnCinderLive['follow']>;
 /** A body that can be told where to sit: the creature's `sit` takes an x to stay nearest to, Cinder's ignores it. */
 type Body = KilnCinderLive & { sit(el: Element, nearX?: number): void };
 
+/** The calls only the creature has, bound to `b` once (not on every call: the page asks for some of them every frame). */
+const ownOf = (b: KilnCinderLive) => ({
+  point: b.point?.bind(b), stands: b.stands?.bind(b), juggle: b.juggle?.bind(b),
+  cue: b.cue?.bind(b), top: b.top?.bind(b), mouth: b.mouth?.bind(b), at: b.at?.bind(b), reach: b.reach?.bind(b), emote: b.emote?.bind(b),
+});
+
 export function makeCharacter(first: KilnCinderLive) {
-  let cur = first;
+  let cur = first, own = ownOf(first);
   let held = false;   // `first` is the stand-in of a creature that is loading in another character's room: unseen, so it says nothing (Kiln's `say` looks only at its layer, and a line is a tag outside it)
   let dropped: KilnCinderLive['onDrop'];   // what is asked when it is let go: the next body is given it too
   let cleared: [Element, (x: number) => number | undefined] | null = null;   // the room over a part of a framed app, as the page told it: the next body is told too
@@ -30,14 +36,15 @@ export function makeCharacter(first: KilnCinderLive) {
     get homeSelector() { return cur.homeSelector; },
     set homeSelector(v) { cur.homeSelector = v; },
     get el() { return cur.el; },
-    get point() { return cur.point?.bind(cur); },   // only the creature has a hand to point with
-    get stands() { return cur.stands?.bind(cur); },
-    get juggle() { return cur.juggle?.bind(cur); },   // only the creature has hands to juggle with
-    get cue() { return cur.cue?.bind(cur); },   // the creature's alone, as are the four below
-    get top() { return cur.top?.bind(cur); },
-    get at() { return cur.at?.bind(cur); },
-    get reach() { return cur.reach?.bind(cur); },
-    get emote() { return cur.emote?.bind(cur); },
+    get point() { return own.point; },   // only the creature has a hand to point with
+    get stands() { return own.stands; },
+    get juggle() { return own.juggle; },   // only the creature has hands to juggle with
+    get cue() { return own.cue; },   // the creature's alone, as are the five below
+    get top() { return own.top; },
+    get mouth() { return own.mouth; },
+    get at() { return own.at; },
+    get reach() { return own.reach; },
+    get emote() { return own.emote; },
     get onDrop() { return dropped; },
     set onDrop(f) { dropped = f; cur.onDrop = f; },
     clearance: (el, give) => { cleared = give ? [el, give] : null; cur.clearance?.(el, give); },
@@ -56,7 +63,7 @@ export function makeCharacter(first: KilnCinderLive) {
     cur.el.style.transition = 'opacity 180ms ease'; cur.el.style.opacity = '0';
     next.el.style.opacity = '';
     cur.el.hidden = true; next.el.hidden = false;
-    cur = next;
+    cur = next; own = ownOf(next);
   }
   return { api, swap, current: () => cur, hold: (v: boolean) => { held = v; } };
 }

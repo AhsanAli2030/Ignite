@@ -17,6 +17,8 @@ import { gatherWays } from './gather-ways';
 export interface Ways {
   readonly emotes: readonly EmoteDef[];
   readonly trip?: CreatureBody['trip'];
+  /** Its driver's own numbers (`CreatureBody.drive`). */
+  readonly drive?: CreatureBody['drive'];
   /** After the manner's own shaping. It reads `f`, the frame the behaviour made (`rest`, `emote`, `cue`, `trip`, `aim`, `reach`), and may write any field of `out`, the frame the body draws. */
   shape(out: BodyFrame, f: BodyFrame, dt: number): void;
 }
@@ -63,8 +65,8 @@ const toward = (c: number, t: number, sec: number, dt: number) => (sec <= 0 ? t 
 
 /**
  * `body`, drawn in `m`'s manner. It owns `body`: disposing of it disposes of the body. `drawn` is the frame the body was last given (what its heat and
- * its lift really were). Every field of the frame is handed on, and every member a body may have is read from the body as it is now (getters): a field
- * or a member that is not handed on here is lost to every character that wears a manner.
+ * its lift really were). Every field of the frame is handed on, and every member a body may have is read from the body as it is now (getters;
+ * `emotes`, `trip` and `drive` from its ways first): a field or a member that is not handed on here is lost to every character that wears a manner.
  */
 export function withManner(body: CreatureBody, m: Manner): CreatureBody & { readonly drawn: BodyFrame } {
   const g = newFrame(), ways = m.ways?.();
@@ -77,7 +79,10 @@ export function withManner(body: CreatureBody, m: Manner): CreatureBody & { read
     setLight: body.setLight?.bind(body),
     get emotes() { return ways?.emotes ?? body.emotes; },
     get trip() { return ways?.trip ?? body.trip; },
+    get drive() { return ways?.drive ?? body.drive; },
     get top() { return body.top; },
+    get mouth() { return body.mouth; },
+    get palms() { return body.palms; },
     get frost() { return body.frost; },
     get lights() { return body.lights; },
     get knock() { return body.knock; },

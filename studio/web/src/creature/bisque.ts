@@ -4,8 +4,7 @@
  */
 import * as THREE from 'three';
 import { KILN_HEAT, type CreatureBody, type Heat } from './body';
-import { centred } from './bodies';
-import { css, faceMat, floatingBody, heatCol, makeFace, patch, rampOf, type FaceState } from './floating';
+import { centred, css, faceMat, floatingBody, heatCol, makeFace, patch, rampOf, type FaceState } from './floating';
 import { TAU, clamp, hash } from './math';
 
 const _a = new THREE.Color();
