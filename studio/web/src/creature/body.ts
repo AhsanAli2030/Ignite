@@ -27,6 +27,11 @@ export interface EmoteDef {
   dur: number;
   /** It wins while the pointer is near and moving (Gather's peek, Bisque's wave). */
   pointer?: boolean;
+  /**
+   * What it needs on the page, so the picker leaves it out where there is none: 'bar', an answer's bar near it to nudge (Bisque's tidy,
+   * contract-bisque §9); 'perch', an element it stands on (the line of characters has none). None: it plays anywhere.
+   */
+  needs?: 'bar' | 'perch';
 }
 /** The emote playing now, and the variant picked for this run of it. */
 export interface EmoteNow {
@@ -199,8 +204,13 @@ export interface CreatureBody {
 
   /** The emotes it has, for the picker (none: it has no emotes). */
   readonly emotes?: readonly EmoteDef[];
-  /** Its trip: seconds its head goes first, the glide's damping, and the damping when it is thrown (none: today's glide, damping .86 and .78). */
-  readonly trip?: { lead: number; damping: number; thrown: number };
+  /**
+   * Its trip: seconds its head goes first, the glide's damping, and the damping when it is thrown (none: today's glide, damping .86 and .78). `press`: how
+   * its arrival presses the perch (contract-gather §5.3, contract-bisque §7): a hit of `mass` at `dy` px under the perch's top edge, at the body's x, with
+   * velocity (`vx` × the glide's x speed as it lands, min(`max`, `base` + `vy` × the glide's top speed)) px/s, y down; no `max`: no cap. None: Gather's,
+   * `{ mass: 2.5, vx: .25, vy: .175, base: 0, dy: 4 }`.
+   */
+  readonly trip?: { lead: number; damping: number; thrown: number; press?: { mass: number; vx: number; vy: number; base: number; max?: number; dy: number } };
   /** As placed: the top of its head, where a thought the page gives it comes to it (Bisque: its antenna's tip). */
   readonly top?: Vec3;
   /** As placed: its mouth, where what it keeps goes in and what it fires from inside comes out (Bisque: the hatch's opening). */
