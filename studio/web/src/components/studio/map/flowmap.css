@@ -164,7 +164,8 @@
 .s-fm-node[data-look] :is(.s-fm-ticker, .s-fm-band, .s-fm-mapdraw > i) { background: var(--a-accent); }
 .s-fm-node[data-look] :is(.s-fm-ticker > .s-fm-chip, .s-fm-band > .s-fm-bar, .s-fm-band > .s-fm-btn) { background: var(--a-on); }
 .s-fm-node[data-look] .s-fm-mapdraw { background: repeating-linear-gradient(45deg, var(--a-canvas) 0 4px, var(--a-rule) 4px 6px); }
-.s-fm-row1.s-fm-row1--plain { grid-template-columns: minmax(0, 1fr) auto; }
+/* a row's second text never takes more than half of it: a long one (an email) is cut, the name is not pushed out */
+.s-fm-row1.s-fm-row1--plain { grid-template-columns: minmax(0, 1fr) fit-content(50%); }
 
 /* the gate: Sign in, a bar across the staff lanes before their pages (upright), a post beside them (lanes) */
 .s-fm-node--gate { flex-direction: row; align-items: stretch; }
@@ -189,7 +190,7 @@
 .s-fm-board[data-density="lite"] .s-fm-node--gate .s-fm-plan { flex-flow: row nowrap; align-items: center; }
 .s-fm-board[data-density="lite"] .s-fm-node--gate .s-fm-sec { height: 100%; }
 /* narrow nodes give up their decoration before their words: the avatar dots, then icons, counts and details */
-.s-fm-board[data-narrow] .s-fm-row1 { grid-template-columns: minmax(0, 1fr) auto; }
+.s-fm-board[data-narrow] .s-fm-row1 { grid-template-columns: minmax(0, 1fr) fit-content(50%); }
 .s-fm-board[data-layout="tree"] .s-fm-lane--keeps { border-left: 0; border-top: 1px solid var(--line); }   /* a website's band of forms: a hairline above it */
 .s-fm-board[data-narrow] .s-fm-av { display: none; }
 .s-fm-board[data-narrow="2"] .s-fm-node__head { grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; padding: 0 6px; }
