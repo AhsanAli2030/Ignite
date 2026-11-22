@@ -120,7 +120,12 @@ function componentScore(b: Brief): number {
 }
 
 export function coverage(b: Brief): Coverage {
-  const statusRecords = b.records.filter((r) => r.fields.some((f) => f.key === 'status' || f.type === 'enum'));
+  // the records that change state. A Brief with its skeleton keeps a record's state in its lifecycle, not in a field, so the record with a
+  // lifecycle (or a field named for its state) is one, and a choice that is not a state (a contractor's trade) asks for none. A Brief without
+  // one keeps the older rule: any choice field.
+  const statusRecords = b.records.filter((r) => (b.skeleton === 1
+    ? b.lifecycles.some((l) => l.record === r.key) || r.fields.some((f) => /^(status|state)$/i.test(f.key))
+    : r.fields.some((f) => f.key === 'status' || f.type === 'enum')));
   const roleLanding = b.roles.filter((r) => b.screens.some((s) => s.roles.includes(r.key))).length;
   const recordScreens = b.records.filter((r) =>
     b.screens.some((s) => (s.kind === 'list' || s.kind === 'record' || s.kind === 'board') && s.key.toLowerCase().includes(r.key.toLowerCase())),

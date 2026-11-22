@@ -19,8 +19,10 @@ describe('a tool field that holds a value as JSON text', () => {
     expect(readJsonField('"calm"')).toBe('calm');
     expect(readJsonField(7)).toBe(7);
   });
-  test('text that is not JSON throws, as JSON.parse does', () => {
-    expect(() => readJsonField('calm')).toThrow();
+  test('a bare word where a JSON string was asked for is that word; text that starts as JSON and is not, or none, throws', () => {
+    expect(readJsonField('office')).toBe('office');
+    expect(readJsonField(' Front desks and physios ')).toBe('Front desks and physios');
+    for (const broken of ['{calm', '["office"', '"office', '', '  ']) expect(() => readJsonField(broken), broken).toThrow();
   });
 });
 

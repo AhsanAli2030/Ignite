@@ -204,9 +204,19 @@ export type ToolPatch = { path: string; op?: 'set' | 'remove'; value_json?: unkn
 
 /**
  * The value a tool field called `..._json` holds. It is asked for as JSON text, and the model sometimes writes the JSON value itself in its place (the array or the
- * object): text is read as JSON (which throws when it is not), anything else is that value. The same value either way.
+ * object): text is read as JSON, anything else is that value. The same value either way. Text that is not JSON and does not start as JSON does (`{`, `[`, `"`) is a
+ * bare word where a JSON string was asked for (a role key written `office`, not `"office"`): it is that text, trimmed. Text that starts as JSON and is not, or no text, throws.
  */
-export const readJsonField = (raw: unknown): unknown => (typeof raw === 'string' ? JSON.parse(raw) : raw);
+export const readJsonField = (raw: unknown): unknown => {
+  if (typeof raw !== 'string') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    const text = raw.trim();
+    if (!text || /^[[{"]/.test(text)) throw e;
+    return text;
+  }
+};
 
 /** Why a suggestion has no preview: its index, and the reason in a sentence. */
 export type DroppedEffect = { suggestion: number; reason: string };

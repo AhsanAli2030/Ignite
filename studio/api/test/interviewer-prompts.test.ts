@@ -321,7 +321,7 @@ describe.each([
 
   test('an ask after an update_brief that was refused outright is sent back once, with what to do; the next ask goes through', async () => {
     const { tools, events, ask } = setup();
-    const refused = await call(tools.updateBrief, { patches: [{ path: patch.path, value_json: 'not json' }] });
+    const refused = await call(tools.updateBrief, { patches: [{ path: patch.path, value_json: '{not json' }] });
     expect(refused.isError).toBe(true);
     const first = await ask();
     expect(first.isError).toBe(true);
@@ -336,12 +336,12 @@ describe.each([
 
   test('an ask goes through at once when the update_brief was redone, or applied something, or was never made', async () => {
     const redone = setup();
-    await call(redone.tools.updateBrief, { patches: [{ path: patch.path, value_json: 'not json' }] });
+    await call(redone.tools.updateBrief, { patches: [{ path: patch.path, value_json: '{not json' }] });
     expect((await call(redone.tools.updateBrief, { patches: [patch] })).isError).toBe(false);   // corrected
     expect((await redone.ask()).isError).toBeUndefined();
 
     const partly = setup();
-    await call(partly.tools.updateBrief, { patches: [{ path: patch.path, value_json: 'not json' }, patch] });   // one refused, one applied: not refused outright
+    await call(partly.tools.updateBrief, { patches: [{ path: patch.path, value_json: '{not json' }, patch] });   // one refused, one applied: not refused outright
     expect((await partly.ask()).isError).toBeUndefined();
 
     const none = setup();
@@ -1106,6 +1106,23 @@ describe('the app interviewer writes the skeleton', () => {
       .toEqual([1, 'pages', [{ role: 'patient', how: 'self' }], 'patient', { number: 'VIS-' }, 'duration', 'patient', 'book', { direct: true }, ['reports']]);
     // what the generators can't take is reported under blocking, in the Brief's own words, for the next update_brief to put right
     expect(r.blocking).toContain('Data model: demo.names.visit.startsAt: Visit → Starts is datetime: demo names are for text people read');
+  });
+
+  test('a role key written bare is the key, in update_brief and in a preview; a notification\'s `to` is words, which the prompt shows once', async () => {
+    // the real run's sign-in question: both answers' previews appended a role key as `office`, not `"office"`, and were dropped
+    const b = harbourSkeleton();
+    b.access.inviteBy = [];
+    const { t, tools, events } = setup(b);
+    expect(JSON.parse(say(await call(t.updateBrief, { patches: [{ path: 'access.inviteBy.-', value_json: 'manager' }] }))).rejected).toEqual([]);
+    expect(tools.brief.access.inviteBy).toEqual(['manager']);
+    await call(t.ask, { question: 'Who invites the physios?', dimension: 'roles', control: { kind: 'choice' }, suggestions: opts('The manager', 'The front desk') });
+    await call(t.previewAnswers, { effects: [{ suggestion: 0, patches: [{ path: 'access.inviteBy', value_json: '["manager"]' }] }, { suggestion: 1, patches: [{ path: 'access.inviteBy.-', value_json: 'frontDesk' }] }] });
+    expect(events.find((e) => e.type === 'effects')?.effects).toEqual([[{ path: 'access.inviteBy', value: ['manager'] }], [{ path: 'access.inviteBy.-', value: 'frontDesk' }]]);
+    // turn 3's previews wrote a notification's `to` as a list of role keys (a move's `notify`): still refused, and the prompt says the shape where the keys are listed
+    const listed = setup(harbourSkeleton());
+    const r = JSON.parse(say(await call(listed.t.updateBrief, { patches: [{ path: 'notifications.-', value_json: JSON.stringify({ when: 'An emergency is reported', to: ['frontDesk'] }) }] })));
+    expect(r.rejected[0].reason).toContain('expected string, received array');
+    expect(builder('prompt/interviewer.md')).toContain('notifications [{when, to}] (both words, `to` never a list: {"when":"A repair is reported","to":"The lettings team"})');
   });
 
   test('a Brief with the skeleton the prompt asks for checks, compiles, and wraps up at once, with the chip', async () => {

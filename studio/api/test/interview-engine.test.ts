@@ -253,7 +253,7 @@ describe('the Claude API engine', () => {
       expect(sent).toHaveLength(3);
     });
 
-    test('value_json may be text, or the value itself (an object, an array): the same patch is applied, and text that is not JSON is still refused', async () => {
+    test('value_json may be text, or the value itself (an object, an array): the same patch is applied; a bare word is that word, and text that starts as JSON and is not is still refused', async () => {
       const applied = async (path: string, valueJson: unknown) => {
         const events: Record<string, unknown>[] = [];
         const tools = appTools({ brief: emptyBrief(), transcript: [], out: (e) => { events.push(e); }, log: () => undefined });
@@ -268,7 +268,8 @@ describe('the Claude API engine', () => {
       const listText = await applied('rules', J([rule]));
       expect(listText.patches).toEqual([{ type: 'brief.patch', path: 'rules', value: [rule] }]);
       expect(await applied('rules', [rule])).toEqual(listText);   // the array itself
-      expect((await applied('app.name', 'not json')).patches).toEqual([]);   // text is JSON text: this is not
+      expect((await applied('app.name', 'Physio Slot')).patches).toEqual([{ type: 'brief.patch', path: 'app.name', value: 'Physio Slot' }]);   // a bare word where a JSON string is asked for
+      expect((await applied('app.name', '{not json')).patches).toEqual([]);   // starts as JSON and is not: refused
     });
 
     test('a patch that names the field `value` and holds the value itself is applied as written: an object, and a plain string', async () => {
