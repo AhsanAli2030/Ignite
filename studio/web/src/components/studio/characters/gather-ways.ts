@@ -374,24 +374,29 @@ export const gatherWays = (): Ways => {
     mode: 'awake' as Rest, t: 0, slp: fine(.5, .5), slT: 0, slr: 0, slc: 0, dr: 0, ph: 0, full: true, fl: false, lk: false,
     b0: -9, blinkAt: .6, yawns: [6, 18], nodAt: 25, dk: -1, d0: 0, dreamAt: 3, lastDk: -1,
   };
-  let lastRest: Rest = 'awake';
+  /**
+   * What woke it, kept for the whole wake (`BodyFrame.woke` says so on its first frame only; none said: the pointer's wake, as before). A Studio wake
+   * from asleep is the shorter one (contract-gather §8.3: 1.75 s, not 2.5). Its look at the pointer is the driver's: it looks at a pointer that has
+   * just moved, which is what wakes it by the pointer.
+   */
+  let lastRest: Rest = 'awake', wakeBy: 'pointer' | 'studio' = 'pointer';
   const startDrowsy = () => { Zs.mode = 'drowsy'; Zs.t = 0; Zs.b0 = -9; Zs.blinkAt = .6; Zs.yawns[0] = 6 + rnd(-.1, .2); Zs.yawns[1] = 18 + rnd(-.5, .5); Zs.nodAt = 25; Zs.dk = -1; };
   const fallAsleep = () => { Zs.mode = 'asleep'; Zs.t = 0; Zs.slT = 1; Zs.slp.to(1, 1.25, .55); Zs.ph = Math.PI * .45; Zs.dk = -1; Zs.lastDk = -1; Zs.dreamAt = rnd(2.8, 4); };   // a little plop
   const asleepNow = () => { Zs.mode = 'asleep'; Zs.t = 0; Zs.slT = 1; Zs.dk = -1; Zs.dreamAt = rnd(2.8, 4); };
-  /** From asleep: a shudder, a spring back past its shape, two blinks (2.5 s). From drowsy: a small embarrassed start (1.9 s). */
-  function wake() {
+  /** From asleep: a shudder, a spring back past its shape, two blinks (2.5 s; 1.75 s woken by Studio). From drowsy: a small embarrassed start (1.9 s). */
+  function wake(woke: 'pointer' | 'studio' | null) {
     const m = Zs.mode;
     if (m !== 'drowsy' && m !== 'asleep') return;
-    Zs.full = m === 'asleep'; Zs.mode = 'waking'; Zs.t = 0; Zs.fl = Zs.lk = false; Zs.dk = -1; Zs.slT = 0;
+    Zs.full = m === 'asleep'; Zs.mode = 'waking'; Zs.t = 0; Zs.fl = Zs.lk = false; Zs.dk = -1; Zs.slT = 0; wakeBy = woke ?? 'pointer';
     if (Zs.full) Zs.slp.to(0, .5, .4); else Zs.slp.to(0, .4, .8);
   }
   /** What the frame's `rest` asks, when it changes (the page holds the clock; the ways play each state through). */
-  function restFrom(r: Rest) {
+  function restFrom(r: Rest, woke: 'pointer' | 'studio' | null) {
     if (r === lastRest) return;
     lastRest = r;
     if (r === 'drowsy') { if (!rm) startDrowsy(); }   // reduced motion: no drowsy; the still pose comes at the ladder's asleep (contract-gather D6)
     else if (r === 'asleep') { if (rm || Zs.mode === 'asleep') asleepNow(); else fallAsleep(); }
-    else wake();
+    else wake(woke);
   }
   const blinkAt = (t: number, t0: number) => env(t, t0, .08, .03, .12);   // a quick blink: down in .08 s, up in .12 s
   function sleepStep(dt: number) {
@@ -463,7 +468,7 @@ export const gatherWays = (): Ways => {
       S.heat += .3 * env(t, .3, .12, .1, .7);
       S.lid = Math.max(S.lid, 1 - smooth(.5, .82, t), blinkAt(t, 1.05), blinkAt(t, 1.4));
       S.smile += .4 * env(t, 1.6, .4, .5, .5);
-      if (t > 2.5) Zs.mode = 'awake';
+      if (t > (wakeBy === 'studio' ? 1.75 : 2.5)) Zs.mode = 'awake';
     } else {   // a start (a hop, eyes wide, a flash of warmth, hands up), then a sheepish glance away
       if (!Zs.fl) { Zs.fl = true; hop(2.8); wobble(1.1); flashHeat(); }
       S.open += .28 * env(t, 0, .05, .25, .5); S.roll += .06 * Math.exp(-t * 7) * Math.sin(t * TAU * 9);
@@ -554,7 +559,7 @@ export const gatherWays = (): Ways => {
       rm = reduced(); clock += dt; drvLook = f.look[0];
       out.own.gather = o;
       emoteFrom(f.emote);
-      restFrom(f.rest);
+      restFrom(f.rest, f.woke);
       emoteStep(dt);
       sleepStep(dt);
       cues(f, dt);
