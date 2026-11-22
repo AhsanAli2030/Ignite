@@ -1,0 +1,122 @@
+# Brief to Build: no Plan step
+
+Date: 2026-11-23. Branch: `abdulrehman/2026-11-23-brief-to-build`, cut from the merge of the app generator
+(`2026-11-22-app-generator-merge.md`).
+
+## 1. The ruling
+
+The person's words: "we would also want to remove the plan step as we would like to go from the brief to build and
+skip the unnecessary plan step and do the things in the canvas that we do in the plan step during the brief so that
+we get fast things and things done while we are making brief." Also: the interview is ours (one question a turn); the
+characters are Gather and Bisque only; our motion rules stay; "other things take care of yourself without messing the
+UIUX."
+
+What follows from it:
+
+1. A project has three views: **Brief · Build · App**. There is no Plan view and no plan approval.
+2. **Approve the brief starts the build.** Nothing waits for a second approval, for an app or a website.
+3. What the plan stage put on the map is made **while the brief is made**: the data model and the workflows (compiled
+   from the Brief's skeleton in under a second, no model call), the look and the demo rows (the `LOOK` job, as soon
+   as the brief is open for review). The Brief view's map shows them.
+4. What cannot be made before Approve (the pages of the site map, written by models) is made in the build, on the
+   Build view's map, as the first thing the build does.
+
+## 2. What exists already (from the merge)
+
+- `studio/api`: Approve of a Brief with `skeleton: 1` queues a `SPEC` job approved at creation; the worker runs
+  `spec-run --through` and starts the `BUILD` beside it (`startCompanion`, `ref` = the spec's id). A website's Approve
+  does the same for every site not read from an address (`siteOneRun`). `LOOK` jobs: `jobs.prepareLook`, started by
+  `lookAfter` in the controller when the brief is open for review, and again at Approve when the Brief changed.
+- `studio/shared`: `skeleton/*` (`checkSkeleton`, `compileSchema`, `compileWorkflows`), `lookKey`, `demoKey`.
+- `studio/web`: `lib/studio/skeleton.ts` (`compileSkeleton`: the Brief compiled in the browser into a `SpecState`),
+  `lib/studio/brief-prep.ts` (`lookStateOf`, `demoStateOf`), `lib/studio/one-run.ts` (`oneRunOf`, `followsSpec`).
+  None is used by a page yet.
+- The map is one function for every stage (`buildMap`): `mapFromBrief` while there is no plan, `mapFromPlan` once the
+  plan has pages. The Build view already draws `usePlan().map`.
+
+## 3. What is built
+
+### 3.1 The interview writes the skeleton (`studio/builder`, `studio/api`)
+
+Our interviewer keeps its protocol (one question a turn, our tools, our prompts) and gains what makes a Brief
+buildable in one run:
+
+1. Prompt: his section "The skeleton: the data model and the workflows, decided here", with his sections on sign-in
+   and on what Studio's apps can and cannot do, as an addendum to ours (`git show 5daa526c:studio/builder/prompt/interviewer.md`).
+   `update_brief` already reaches the keys (`skeleton`, `actions`, `chat`, `notNeeded`, record fields).
+2. Guards on our wrap-up, as plain functions: `skeletonProblems` is empty, every kind of person has a way to sign up,
+   sign-in was asked, the one-liner is not the raw request. A refused wrap-up tells the model what is missing.
+3. The fallback: after two refused wrap-ups with skeleton problems left, the Brief is written with `skeleton: 0` and
+   the interview ends as it does today. Such a Brief is built in two jobs with no gate (3.2).
+4. The skeleton costs the person nothing: no extra question is asked only to fill it. What the person did not say,
+   Studio decides, as his prompt says.
+
+### 3.2 No gate in the API (`studio/api`)
+
+- A `SPEC` job that passes and is not approved yet is approved by the worker and its `BUILD` queued (the code of
+  `approveSpec`), unless `STUDIO_THROUGH=off`. This covers a Brief without a skeleton and a plan changed in words. The
+  one run (skeleton) is untouched.
+- `POST :slug/spec/approve` stays for projects that were waiting at "Plan ready" before this change.
+- No schema change. The statuses stay; `SPEC_READY` is passed through in an instant, or is an old project's.
+
+### 3.3 The web: three views (`studio/web`)
+
+**Views and status** (`lib/studio/views.ts`, the frame, Home, the command menu):
+
+- `View` is `brief | build | app`. A link with `view=plan` opens Build when the brief is approved, else Brief.
+- `READY`, `SPECCING`, `SPEC_READY`, `SPEC_FAILED` open Build. `READY` and `SPECCING` read "Building"; the live dot is
+  on Build. `SPEC_FAILED` reads "Needs a fix". `SPEC_READY` reads "Ready to build" (an old project waiting).
+- Build is locked with "Approve the brief first" until the brief is approved; App with "Nothing built yet".
+
+**The Build view takes over the Plan view's work.** Same panel, same map, same split:
+
+- The newest Plan run is attached to the map together with the build: what the app keeps fires and cools as it is
+  planned, the pages take their places as the site map lands, and each page then fills as it is written. One
+  character, one owner at a time: the plan's run has it until the first page is being written, then the build's.
+- The head says "Building" from Approve on, with the build's clock; its counts are the build's.
+- Simple: a press on a page zooms into it (`plan-page-zoom.tsx`, as it is). The composer's chip and what the words
+  do there are as they were on the Plan view (a change to the plan, about that page or that part).
+- Technical: the side pane has the checks and the log, and the spec (`plan-spec-panel.tsx`), switched by a Kiln `Seg`
+  in the pane's head. A press on a piece opens its file in the spec, as it did.
+- The thread: the plan's steps and the build's steps are one turn. "Approve the plan and build" shows only for a
+  project that is at `SPEC_READY` (an old one); everywhere else the plan is its one line ("Planned · 8 pages").
+- A change that needs the data model (`thread/change.tsx` `toPlan`) is sent as a change to the plan at once, and the
+  panel goes to Build to show it. The person is not sent to another view to say it again.
+
+**The Brief view shows the plan as it forms.** Nothing about how the Brief view is used changes (the split, the
+lighting both ways, the answer previews, the character's play). Its map is made from more:
+
+- the Brief's records with the compiled data model's details (`compileSkeleton`), and a record whose details are
+  settled drawn as planned;
+- the look, once the `LOOK` job has made it for the brief as it is (`lookStateOf`), and the demo rows as example rows
+  (`demoStateOf`); a look made for an earlier version of the brief is not shown as this one's.
+
+**The approval card** (`thread/interview.tsx`): "The brief is ready to build", "Approve and build". Its facts add what
+will be built, in the person's words: kinds of people, kinds of things, pages, and the look when it is ready (the
+palette as swatches, Kiln's own). Approve opens Build.
+
+**The mock** (`lib/mock/studio`): Approve starts a Plan job approved at creation and its Build (`ref`), their events
+interleaved as the worker's are. The fixtures keep one project at `SPEC_READY` (the old state). A mock Brief carries a
+skeleton, a look and demo rows where the specs need them.
+
+**Not in this piece** (parked as the merge left them, each for its own design): the build theater, typed-fact
+questions, a website from an address, the website kit, the page check with "Fix it", his Brief sheet. His drawn agent
+avatar (`components/studio/avatar/*`) is removed from the tree: the characters are Gather and Bisque.
+
+## 4. Decisions taken here, the person's to overturn
+
+1. The page zoom and the spec live on the **Build** view, not the Brief view. A press on a screen in the Brief view
+   lights its sentences and opens the first one; that stays. The zoom needs the planned pages, which are made in the
+   build.
+2. The site map (the pages, written by models) is not made before Approve. It would cost a model run for every change
+   to the brief. The data model, the workflows, the look and the demo rows are.
+3. His coverage scoring stays as merged: it scores the skeleton Brief this flow needs.
+4. `site-research/` and `gen-projects/ember` stay in the tree as his branch has them: removing them would make the
+   next merge from his branch conflict.
+
+## 5. Checks before this lands
+
+- Unit tests and typecheck of every package; the builder's self-tests.
+- The browser suite whole (`desktop`, `creature`), then the motion gates, on a production build.
+- One real interview and one real build from it (Sonnet 5.5, medium): the questions asked, the tokens a turn, whether
+  the Brief carries a skeleton that compiles, the time from Approve to the app answering. Before the real server.
