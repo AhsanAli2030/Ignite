@@ -9,7 +9,7 @@
  *     tight pool as it skims an answer (contract-gather §5.2);
  *   - an answer the skip touches is lit as today (`data-touch`) and gives a little, as a small part of the rail; a batted spark that lands hard on the
  *     composer knocks it (contract-gather §5.3; spec §11.6 D11);
- *   - its light goes back into it with the spark at the end, and fades where the spark was when it is thrown.
+ *   - its light goes back into it with the spark at the end, and goes with the spark when it is thrown (the throw takes it over: `light()`).
  * Cinder's sparks are none of this: its play is exactly today's.
  */
 import { HEAT } from '@/lib/studio/heat';
@@ -87,6 +87,8 @@ const cardOf = (el: Element, x: PlayCtx) => (x.railEl && x.railEl !== el && x.ra
 
 export const juggleStyle: MakeStyle = (): PlayStyle => {
   let list: Spark[] = [], side = 1, trick: 'skip' | 'tower' | null = null, towerT = 0;
+  /** The light of the spark `take` just gave up, until the shell asks for it (`light`). */
+  let given: Glow | null = null;
   const M = () => window.Kiln?.motion;
   const spring = (b: Spark, response: number, damping: number) => { b.p = M()!.point({ x: b.x, y: b.y, tx: b.x, ty: b.y, response, damping }); b.p.x.velocity = b.vx || 0; b.p.y.velocity = b.vy || 0; };
   /** Where the rail's words end over its home (the shell's ceiling), from the roof it set a little under it. */
@@ -222,11 +224,11 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
       if (!b) return null;
       if (b.state === 'skip' && trick === 'skip') trick = null;
       b.el.remove();
-      // ponytail: the throw (fling.ts) makes a light of its own, so this one fades where the spark was over .2 s; the prototype hands it on to the throw
-      // (gather.js:671), which needs the light passed through `throwSpark` and `Fling`
-      if (b.gl) retire(b.gl, b.x, b.y, 0, .2);
+      given = b.gl;   // its light goes with it to the throw, which moves it, recolours it and puts it out (gather.js:671; contract-gather §5.2)
       return [b.x, b.y];
     },
+    /** The light of the spark `take` just gave up: the throw's from now on, so it never comes back to the pool, and nothing here moves it again. */
+    light() { const g = given; given = null; return g?.l ?? null; },
     home() {
       trick = null;
       for (const b of list) if (b.state === 'stack' || b.state === 'skip') { b.state = 'back'; b.leg = null; b.caught = false; b.vx = b.vy = 0; b.p = null; }   // a tower or a skip under way ends: they come back to its hands

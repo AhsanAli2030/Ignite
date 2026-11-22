@@ -25,7 +25,7 @@
  */
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Character } from '@/lib/studio/character';
-import { rectOf } from '@/lib/studio/touch';
+import { rectOf, type Light } from '@/lib/studio/touch';
 import { fling } from './fling';
 import { juggleStyle } from './play-juggle';
 import type { MakeStyle, PlayCtx, Pt } from './play-style';
@@ -35,11 +35,19 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mid = (el: Element): Pt => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 
 /**
+ * The light of the spark the play's last `take` gave up (Gather's: a juggled spark is a light), for the throw that follows it. The call sites throw what
+ * they take at once (`throwSpark(p.take(), …)`), so the two run back to back; a light still kept at the next `take`, or at `end`, is put out there.
+ */
+let handed: Light | null = null;
+
+/**
  * A spark thrown at a piece Studio writes: from `from` to where `to()` is now (asked every frame: the page may scroll under it; null when the piece has
- * gone), landing on `target`. `landed` runs as it touches; under reduced motion nothing is thrown and it runs at once. The throw is thread/fling.ts's.
+ * gone), landing on `target`. `landed` runs as it touches; under reduced motion nothing is thrown and it runs at once. The throw is thread/fling.ts's,
+ * and it takes over the light of the spark it is (`handed`).
  */
 export function throwSpark(from: Pt, to: () => Pt | null, landed: () => void, who: Character, target?: Element | null): void {
-  fling(who, { kind: 'spark', from, to, target, landed });
+  fling(who, { kind: 'spark', from, to, target, landed, light: handed });
+  handed = null;
 }
 
 /** Each character's style. Bisque juggles until its own (play-bisque.ts `bisqueStyle`) is wired in here (Task 10). */
@@ -175,7 +183,7 @@ export function createPlay(deps: PlayDeps) {
     /** One leaves to be thrown at a piece: where it is now. With none (or under reduced motion), where its hands are. */
     take(): Pt {
       const x = ctx(), at = x && style.take(x);
-      if (at) return at;
+      if (at) { handed?.off(); handed = style.light?.() ?? null; return at; }
       const h = hands();
       return [h.x, h.y + 20];
     },
@@ -189,6 +197,7 @@ export function createPlay(deps: PlayDeps) {
     /** The wait is over: it pockets what it still has. `glad`: a long one then ends gladly. Says whether it did. */
     end(glad: boolean): boolean {
       ++rg; tripping = false;
+      handed?.off(); handed = null;   // (a light taken and never thrown)
       stop?.(); stop = null;
       deps.cinder()?.juggle?.(false);
       const x = ctx();
