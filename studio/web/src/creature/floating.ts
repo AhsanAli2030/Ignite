@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { KILN_HEAT, type BodyFrame, type BodySize, type CreatureBody, type Heat, type OwnFrame, type Vec3 } from './body';
-import { TAU, clamp } from './math';
+import { TAU, clamp, reduced } from './math';
 
 /** A heat's ramp as colours, made once per `Heat` (`heatCol` runs every frame). */
 const ramps = new WeakMap<Heat, THREE.Color[]>();
@@ -82,6 +82,8 @@ export interface FloatingParts {
    * they reach for. `servo`: motor hands, which follow `BodyFrame.aim` on an under-damped spring per axis and stop dead within `hold` (contract-bisque §0).
    */
   motion: { bob: number; hz: number; squash: number; stretch?: boolean; servo?: { response: number; damping: number; hold: number } };
+  /** Motor hands only: speed to give each hand's servo this frame ([left, right], px a second at `SERVO_PX`, y up): a recoil, a catch, a twitch. */
+  kick?(f: BodyFrame): readonly [Vec3, Vec3] | undefined;
   /** Its own say in how it is placed this frame, before anything is placed: a sleep that stills the bob, a stretch that keeps its volume, a step aside. Change `d`; it is reused. */
   place?(d: Placing, f: BodyFrame): void;
   /** The material answers to the heat (and anything that is its own: a lid, pebbles). Called after the body and the hands are placed. */
@@ -111,6 +113,17 @@ export interface Placing {
 }
 
 /**
+ * The servo hands run in px of a body drawn this many px a unit (the prototype's, where their numbers were set: contract-bisque §0), not in world units:
+ * Kiln's spring stops itself within .05 of its target, which is invisible in px and 1.6 px in world units.
+ */
+export const SERVO_PX = 50;
+/** A servo (contract-bisque §0): Kiln's spring, then snapped dead once it is within `hold` and slower than `hold` x 30 a second: the firm stop. */
+export const servo = (s: KilnSpring, dt: number, hold: number) => {
+  s.step(dt);
+  if (Math.abs(s.value - s.target) < hold && Math.abs(s.velocity) < hold * 30) { s.value = s.target; s.velocity = 0; }
+};
+
+/**
  * A body made of `p`. Its `palms` are where the hands were drawn (`CreatureBody.palms`): read off the hands at the end of each draw, after everything
  * that moves them, and turned with the body.
  */
@@ -120,6 +133,8 @@ export function floatingBody(p: FloatingParts): CreatureBody {
   const u = p.size.height / 2, w = p.size.width / 2;
   const d: Placing = { bob: 0, squash: 0, breath: 0, stretch: 0, lift: 0, x: 0 };
   const palms: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
+  // motor hands: a spring on each axis of each hand, made at the first draw (Kiln is on the page by then)
+  const sv = p.motion.servo, springs: KilnSpring[] = [];
   return {
     object, size: p.size, heat: p.colours, palms,
     setLight: p.light,
@@ -136,8 +151,20 @@ export function floatingBody(p: FloatingParts): CreatureBody {
       p.body.rotation.set(f.pitch, 0, f.roll);
       object.rotation.y = f.turn;
       object.position.x = d.x;
+      const kick = sv && p.kick?.(f), rm = reduced();
+      if (sv && !springs.length) for (let k = 0; k < 6; k++) springs.push(window.Kiln.motion.spring({ value: f.aim[k < 3 ? 0 : 1][k % 3] * SERVO_PX, response: sv.response, damping: sv.damping }));
       for (let i = 0; i < 2; i++) {
-        const [x, y, z] = f.hands[i], side = i === 0 ? -1 : 1, hand = p.hands[i];
+        const h = f.hands[i], side = i === 0 ? -1 : 1, hand = p.hands[i];
+        let x = h[0], y = h[1], z = h[2];
+        if (sv) {   // they follow the pose's own targets, not the driver's eased hands: that easing would take away the crisp start (map §4.5)
+          for (let k = 0; k < 3; k++) {
+            const sp = springs[i * 3 + k];
+            sp.to(f.aim[i][k] * SERVO_PX, sv);
+            if (kick) sp.velocity += kick[i][k];
+            if (rm) sp.set(sp.target); else servo(sp, f.dt, sv.hold);   // reduced motion: simply there
+          }
+          x = springs[i * 3].value / SERVO_PX; y = springs[i * 3 + 1].value / SERVO_PX; z = springs[i * 3 + 2].value / SERVO_PX;
+        }
         hand.position.set(x, y + d.lift + bob * .6, z);
         hand.rotation.z = side * Math.atan2(y / u + .1, side * x / w) * .8;
         hand.scale.x = p.motion.stretch ? 1 + Math.max(0, side * x / w - 1.25) * 1.1 : 1;
@@ -150,7 +177,7 @@ export function floatingBody(p: FloatingParts): CreatureBody {
     dispose() {
       object.traverse((o) => {
         const m = o as THREE.Mesh;
-        m.geometry?.dispose();
+        if (!(o as THREE.Sprite).isSprite) m.geometry?.dispose();   // (every sprite shares one geometry: the stage's halo uses it too)
         const mat = m.material;
         if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
       });
