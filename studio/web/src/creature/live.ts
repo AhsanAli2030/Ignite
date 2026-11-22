@@ -199,9 +199,11 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   let looking: { el: Element; res: (ok: boolean) => void; left: number } | null = null;
   /** A body just put on has not drawn yet: its `palms` are not where its hands are. */
   let undrawn = false;
-  /** Its own lights on its perch (`glow`): one `touch` light for each of the body's, their colours, where they were set, the key of that, and the perch they light. */
-  const lamps: touch.Light[] = [], lampColor: string[] = [], lampPower: number[] = [], lampAt: { x: number; y: number; z: number; power: number }[] = [];
-  let lampN = 0, lampKey = '', lampEl: Element | null = null, lampMoved = false;
+  /** Its own lights on its perch (`glow`): one `touch` light for each of the body's, their colours, where they were set, the key of that (`lampQ`), and the perch they light. */
+  const lamps: touch.Light[] = [], lampColor: string[] = [], lampPower: number[] = [], lampAt: { x: number; y: number; z: number; power: number }[] = [], lampQ: number[] = [];
+  let lampN = 0, lampEl: Element | null = null, lampMoved = false;
+  /** `lampQ[j]` becomes `v`: 1 when it was something else, else 0. */
+  const requant = (j: number, v: number) => (lampQ[j] === v ? 0 : ((lampQ[j] = v), 1));
   /** What the page asked of each hand (`reach`; one object a hand, made once and filled again: the page asks every frame), and where that is, in world units, this frame. */
   type Reacher = { to: () => [number, number] | null; z?: number };
   const reachers: [Reacher | null, Reacher | null] = [null, null], reacherOf: [Reacher, Reacher] = [{ to: () => null }, { to: () => null }];
@@ -307,33 +309,36 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   }
   const drawn = () => !layer.hidden && group.style.opacity === '1' && +getComputedStyle(group).opacity > .5;
   /**
-   * Its own lights on its perch (§4.6: Gather's glass by its heat, Bisque's knob and eyes), from the body's `lights` as drawn, its middle at (mx, my) and
-   * `u` px per world unit; `show` false puts them out. A frame where none moved or changed writes nothing (map H12). A light's height is page px (each
-   * contract's section 0), so it is read at the body's size 1 (`L.unit`): a docked body (size under 1) makes no nearer, brighter pools.
+   * Its own lights on its perch (§4.6: Gather's glass by its heat, Bisque's knob and eyes), from the body's `lights` as drawn (less the idle bob: body.ts),
+   * its middle at (mx, my) and `u` px per world unit; `show` false puts them out. A light's height is page px (each contract's section 0), so it is read at
+   * the body's size 1 (`L.unit`): a docked body (size under 1) makes no nearer, brighter pools. A frame where none changed by its key sets nothing, and
+   * the perch is not painted again (map H12; final review, Important 1). The key: its middle to .5 px (the perch moved, and its patch must follow it); and
+   * each light's place from its middle to 4 px, its height to 2 px and its power to .01, which a pool of its size cannot show, so a glance or a breath does
+   * not paint the perch again. While an emote plays, each light is keyed as the touch layer keys a paint (.5 px, .005): an emote's light is a motion the
+   * person approved (Gather's reflection shimmers by 1.9 px).
    */
   function glow(mx: number, my: number, u: number, show: boolean) {
     const ls = show && seat ? stage.body.lights : undefined, n = ls?.length ?? 0;
     lampMoved = false;
     for (let i = n; i < lampN; i++) lamps[i].off();
-    if (n < lampN) { lampKey = ''; lampPower.length = n; }   // (a light that comes back starts from out)
+    if (n < lampN) { lampQ.length = 0; lampPower.length = n; }   // (a light that comes back starts from out)
     lampN = n;
     if (!ls || !n) return;
-    const el = seat!.el;
-    let changed = false, stepped = false;
+    const el = seat!.el, q = emoting ? 2 : .25, qz = emoting ? 2 : .5, qp = emoting ? 200 : 100;
+    let changed = false, stepped = false, moved = requant(0, Math.round(mx * 2)) | requant(1, Math.round(my * 2));
     if (lampEl !== el) { lampEl = el; const on = [el]; for (const l of lamps) l.on(on); changed = true; }
     for (let i = 0; i < n; i++) {
-      const l = ls[i], a = (lampAt[i] ??= { x: 0, y: 0, z: 0, power: 0 });
-      a.x = mx + l.at[0] * u; a.y = my - l.at[1] * u; a.z = l.at[2] * L.unit; a.power = l.power;
+      const l = ls[i], a = (lampAt[i] ??= { x: 0, y: 0, z: 0, power: 0 }), ox = l.at[0] * u, oy = -l.at[1] * u, j = 2 + 4 * i;
+      a.x = mx + ox; a.y = my + oy; a.z = l.at[2] * L.unit; a.power = l.power * qp < .5 ? 0 : l.power;   // (under half a step it is out: one easing down is put out, not left at its last step)
+      moved |= requant(j, Math.round(ox * q)) | requant(j + 1, Math.round(oy * q)) | requant(j + 2, Math.round(a.z * qz)) | requant(j + 3, Math.round(a.power * qp));
       if (!lamps[i]) { lamps[i] = touch.light(l.color, [el]); lampColor[i] = l.color; changed = true; }
       else if (lampColor[i] !== l.color) { lamps[i].color(l.color); lampColor[i] = l.color; changed = true; }
       if (Math.abs(l.power - (lampPower[i] ?? 0)) > LAMP_STEP) stepped = true;
       lampPower[i] = l.power;
     }
     lampAt.length = n;
-    const key = touch.paintKey(lampAt);
-    lampMoved = changed || stepped;   // (a light that only moves, with the bob or a glance, keeps the rate it has: the events that move one have their own)
-    if (key === lampKey && !changed) return;
-    lampKey = key;
+    lampMoved = changed || stepped;   // (a light that only moves, with a glance, keeps the rate it has: the events that move one have their own)
+    if (!moved && !changed) return;
     for (let i = 0; i < n; i++) lamps[i].set(lampAt[i].x, lampAt[i].y, lampAt[i].z, lampAt[i].power);
   }
   /** Under reduced motion it fades out where it is and in at the new place. */

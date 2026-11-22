@@ -195,7 +195,7 @@ export const KILN_HEAT: Heat = {
 /**
  * The optional members below give points in world units from the middle of the body at rest, in one of two ways. As placed: as `BodyFrame.hands`
  * are given (the stage's owner adds the frame's lift; `top`, `mouth`). As drawn: where the thing really is in the body's object after a draw, the
- * lift, the bob, the turn and the side step already in (`palms`, `frost`, `lights`, `knock`, `bits`).
+ * lift, the bob, the turn and the side step already in (`palms`, `frost`, `knock`, `bits`; `lights`, all but the bob).
  */
 export interface CreatureBody {
   /** What goes in the scene: the middle of the body at its origin, +y up, +z toward the viewer. */
@@ -233,7 +233,11 @@ export interface CreatureBody {
   readonly palms?: readonly [Vec3, Vec3];
   /** As drawn, after a draw: the frosted backdrop's ellipse (its middle and radii), the squash and the roll drawn, and its opacity; null when it draws none. */
   readonly frost?: { x: number; y: number; rx: number; ry: number; sx: number; sy: number; roll: number; a: number } | null;
-  /** As drawn, after a draw: its own lights, which light its perch. `at[2]` is the light's height in front of the page (world units: the stage's owner multiplies by px per unit). */
+  /**
+   * As drawn, after a draw, less the idle bob: its own lights, which light its perch. A pool cannot show a bob at its size, and one that bobbed would paint
+   * its perch again all the time (final review, Important 1): each is where it would be with the bob at 0 (the perch-steady point). `at[2]` is the light's
+   * height in front of the page (world units: the stage's owner multiplies by px per unit).
+   */
   readonly lights?: readonly { at: Vec3; power: number; color: string }[];
   /** As drawn, after the draw in which it happens, and only then: an emote that touches what it stands on (`v` in px/s, y down); the stage's owner hits the perch. */
   readonly knock?: { at: Vec3; v: [number, number]; mass: number } | null;

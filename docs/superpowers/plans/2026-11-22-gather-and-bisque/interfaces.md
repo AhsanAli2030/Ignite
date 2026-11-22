@@ -48,7 +48,10 @@ The two ways to give a point (body.ts:197): every point is in world units from t
 - **As placed**: as `BodyFrame.hands` are given. The stage's owner adds the frame's lift when it projects one. `top` and
   `mouth` are as placed.
 - **As drawn**: where the thing really is in the body's object after a draw, with the lift, the bob, the turn and the side
-  step already in. `palms`, `frost`, `lights`, `knock` and `bits` are as drawn.
+  step already in. `palms`, `frost`, `lights`, `knock` and `bits` are as drawn. *Amended after the final review, 2026-11-22:
+  `lights` are as drawn less the idle bob (each where it would be with the bob at 0): a pool cannot show a bob at its size,
+  and one that bobbed painted its perch again about 21 times a second on an idle page. `FloatingParts.heat` gains a fourth
+  argument, the frame's `Placing` (read only), so a body takes `d.bob` out.*
 - One world unit is `stage.layout.unit` px at size 1 (about 36 px).
 
 Meanings:

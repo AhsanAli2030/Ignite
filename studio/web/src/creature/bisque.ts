@@ -156,7 +156,7 @@ export function bisque(heat: Heat = KILN_HEAT): CreatureBody {
       if (!o) return;
       d.lift -= o.sink * .14 * u; d.stretch = (1 + d.stretch) * (1 - .045 * o.sink) - 1; d.bob *= 1 - .85 * o.sink; d.x += o.x;
     },
-    heat(h, t, f) {
+    heat(h, t, f, d) {
       const o = f.own.bisque, hd = f.head;
       heatCol(.06 + h * .86, lineMat.color, ramp);
       // the lid: its own heading over the body, knocked off level about the rim opposite the side that lifts, tipped, opened on its hinge, lifted, popped by
@@ -180,12 +180,12 @@ export function bisque(heat: Heat = KILN_HEAT): CreatureBody {
       heatCol(o?.hue ?? .62, _a, ramp); knobMat.emissive.copy(_a); knobMat.emissiveIntensity = lvl * 2.4;
       local(knob, 0, 0, 0); glow.position.copy(_v); glow.visible = lvl > .004;
       glow.material.color.copy(_a); glow.material.opacity = lvl * .7; glow.scale.setScalar((14 + 30 * lvl) / 50);
-      drawn(knobLt.at); knobLt.at[2] = 46 / PX; knobLt.power = lvl * .9 * IZ(46);
+      drawn(knobLt.at); knobLt.at[1] -= d.bob; knobLt.at[2] = 46 / PX; knobLt.power = lvl * .9 * IZ(46);   // (its lights keep to the perch: the bob is not in them, body.ts `lights`)
       local(knob, 0, .14, 0); drawn(top); top[1] -= f.lift;
       local(shell, 0, .9, 0); drawn(at); at[1] -= f.lift;
       // the eyes light what is near them: faint at rest, up while it thinks, dipped by a blink, a flick in a dream (contract-bisque §2.4)
       const fh = clamp(h + (o?.dream ?? 0) * .35, 0, 1), open = (f.open + (o?.flat ? .12 : 0)) / .9;
-      eyeLt.at[0] = b.object.position.x + f.look[0] * 6 / 50; eyeLt.at[1] = body.position.y + (4 - f.look[1] * 3) / 50;
+      eyeLt.at[0] = b.object.position.x + f.look[0] * 6 / 50; eyeLt.at[1] = body.position.y - d.bob + (4 - f.look[1] * 3) / 50;
       eyeLt.power = ((.1 + .6 * fh) * clamp(open, 0, 1.2) + (o?.dream ?? 0) * .3) * IZ(56);
       // the polish's glint: once across the glaze, a streak that leans with its way (contract-bisque §9.3)
       const gt = o?.glint ?? -1;
@@ -194,7 +194,7 @@ export function bisque(heat: Heat = KILN_HEAT): CreatureBody {
         const a = Math.sin(Math.PI * gt), dir = o.glintDir;
         glint.position.set(dir * (-.62 + 1.24 * gt), body.position.y + .36 + .44 * a, .9);
         glint.material.rotation = -dir * .45; glint.material.opacity = a * .95;
-        _v.copy(glint.position); drawn(glintLt.at); glintLt.at[2] = 70 / PX; glintLt.power = a * .25 * IZ(70);
+        _v.copy(glint.position); drawn(glintLt.at); glintLt.at[1] -= d.bob; glintLt.at[2] = 70 / PX; glintLt.power = a * .25 * IZ(70);
       } else glintLt.power = 0;
       // a hand pressing its perch: the knock, for the draw in which it happens (contract-bisque §7)
       pressed = !!o?.press;

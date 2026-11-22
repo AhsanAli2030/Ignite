@@ -203,7 +203,7 @@ export function gather(heat: Heat = KILN_HEAT): CreatureBody {
     body, face, colours: heat, hands, size: { width: 2, height: 2.1, peek: 1.23 }, motion: GATHER_MOTION,
     light(isLight) { const c = isLight ? light3 : dark3; col.rim.copy(c.rim); col.shade.copy(c.shade); },
     place(d, f) { const o = f.own.gather; if (o) placeGather(d, o); },
-    heat(h, _t, f) {
+    heat(h, _t, f, d) {
       const o = f.own.gather, ct = Math.cos(f.turn), st = Math.sin(f.turn), dt = f.dt;
       mat.uniforms.uHeat.value = h; mat.uniforms.uSpread.value = lerp(.95, 1.9, Math.pow(h, 1.5)); mat.uniforms.uDim.value = f.dim;   // frosted: the heart stays a heart
       for (let i = 0; i < 2; i++) {
@@ -218,11 +218,12 @@ export function gather(heat: Heat = KILN_HEAT): CreatureBody {
       // the outline it was drawn with, which the backdrop blur follows: its middle, its squash and its roll (contract-gather §3.4)
       const cy = body.position.y, sy = body.scale.y, x = fb.object.position.x;
       outline.x = x; outline.y = cy; outline.sx = body.scale.x; outline.sy = sy; outline.roll = body.rotation.z;
-      // its glass's own light, on what it hovers over (contract-gather §5.2): faint at rest, up to .8 hot; the higher it is, the wider and dimmer
-      const bottom = cy - 1.04 * sy, heatP = clamp((h - .12) / .88, 0, 1);
+      // its glass's own light, on what it hovers over (contract-gather §5.2): faint at rest, up to .8 hot; the higher it is, the wider and dimmer. It
+      // keeps to its perch: the bob is not in it (body.ts `lights`; a hop is)
+      const bottom = cy - d.bob - 1.04 * sy, heatP = clamp((h - .12) / .88, 0, 1);
       gz = ease(gz, 20 + Math.max(14.4, 1.579 * Math.max(0, bottom - PERCH_Y) * UNIT_PX), 6, dt);
       gp = ease(gp, (.1 + .7 * Math.pow(heatP, 1.3)) * (1 - .6 * f.dim) + (o?.glassP ?? 0), 12, dt);
-      glassL.at[0] = x; glassL.at[1] = cy - .572 * sy; glassL.at[2] = gz / UNIT_PX; glassL.power = gp;
+      glassL.at[0] = x; glassL.at[1] = cy - d.bob - .572 * sy; glassL.at[2] = gz / UNIT_PX; glassL.power = gp;
       // its reflection on the perch's edge under it (the Reflection emote), shimmering a little
       const refl = o?.refl ?? 0;
       rp = ease(rp, refl, 10, dt);

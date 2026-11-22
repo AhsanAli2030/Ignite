@@ -86,8 +86,11 @@ export interface FloatingParts {
   kick?(f: BodyFrame): readonly [Vec3, Vec3] | undefined;
   /** Its own say in how it is placed this frame, before anything is placed: a sleep that stills the bob, a stretch that keeps its volume, a step aside. Change `d`; it is reused. */
   place?(d: Placing, f: BodyFrame): void;
-  /** The material answers to the heat (and anything that is its own: a lid, pebbles). Called after the body and the hands are placed. */
-  heat(heat: number, time: number, f: BodyFrame): void;
+  /**
+   * The material answers to the heat (and anything that is its own: a lid, pebbles). Called after the body and the hands are placed; `d` is how they were
+   * placed (read only): its `lights` take the bob out with `d.bob` (body.ts `CreatureBody.lights`).
+   */
+  heat(heat: number, time: number, f: BodyFrame, d: Readonly<Placing>): void;
   /** For the light theme. */
   light?(light: boolean): void;
 }
@@ -170,7 +173,7 @@ export function floatingBody(p: FloatingParts): CreatureBody {
         hand.scale.x = p.motion.stretch ? 1 + Math.max(0, side * x / w - 1.25) * 1.1 : 1;
       }
       p.face.paint(f);
-      p.heat(f.heat, t, f);
+      p.heat(f.heat, t, f, d);
       const c = Math.cos(f.turn), s = Math.sin(f.turn);
       for (let i = 0; i < 2; i++) { const h = p.hands[i].position, at = palms[i]; at[0] = d.x + h.x * c + h.z * s; at[1] = h.y; at[2] = h.z * c - h.x * s; }
     },

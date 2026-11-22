@@ -8,13 +8,15 @@
  * layer and its frost at 30, Bisque's scan and the thoughts behind it at 29, the ember at 42, the landings at 69 and the sparks at 70; design §4.6,
  * contract-bisque §6) and never in the way of the pointer. Each lit element gets a
  * patch in it, a box on the element's rect with a face and a rim gradient, so the page's own markup is never touched. The give is written to the element itself
- * as the CSS `translate`, `rotate` and `scale` properties, never `transform`, and the patch follows it. One frame loop serves both and stops when nothing is
- * lit and nothing is giving.
+ * as the CSS `translate`, `rotate` and `scale` properties, never `transform`, and the patch follows it. One frame loop serves both. It stops after a frame in
+ * which nothing changed, once nothing gives and no patch fades: an idle page with a light on costs nothing. A light set to a new place or power, `on`, `color`,
+ * `off`, a hit, a scroll anywhere on the page, a resize and a change of theme start it again, so a patch follows its element when the page moves. Known limit:
+ * an element that moves by layout alone (no scroll, no resize, and its light not set again) keeps its patch where it was until the loop next runs.
  */
 
 /** A glowing thing that lights the elements it is told can be lit: a point light `z` px in front of the page at viewport point (x, y). */
 export interface Light {
-  /** Where it is and how bright (viewport px, px in front of the page, power: 1 is full at z 45). */
+  /** Where it is and how bright (viewport px, px in front of the page, power: 1 is full at z 45). The same values again change nothing and cost nothing. */
   set(x: number, y: number, z: number, power: number): void;
   /** The elements it may light, from now on. */
   on(els: readonly Element[]): void;
@@ -254,7 +256,8 @@ function unmount(p: Patch) {
  * the light went out or moved off) keeps the glow it had and fades it at a fixed rate, and is taken off when it has faded; one a light reaches again while it fades comes back from
  * where it is, with no jump. A patch whose element no longer shows (cut off by a scroller, or gone) is taken off at once.
  */
-function place(frame: number, dt: number) {
+function place(frame: number, dt: number): boolean {
+  let fading = false;
   for (const p of patches.values()) {
     const reached = p.frame === frame && p.n > 0;
     if (!reached) {
@@ -280,6 +283,7 @@ function place(frame: number, dt: number) {
       }
     }
     if (!p.nodes) continue;
+    if (p.f !== 1) fading = true;   // it fades out, or back in
     const { root, face, rim } = p.nodes, g = gives.get(p.el);
     if (Math.abs(p.w - p.sw) > 0.01 || Math.abs(p.h - p.sh) > 0.01) { p.sw = p.w; p.sh = p.h; root.style.width = `${p.w - p.bl - p.br}px`; root.style.height = `${p.h - p.bt - p.bb}px`; }
     // the patch is given what the element is given, about the same middle, so a rim stays on the element's edge
@@ -300,6 +304,7 @@ function place(frame: number, dt: number) {
     }
   }
   if (patches.size) layerEl();   // the blend follows the theme
+  return fading;
 }
 
 // ---- The give (§11.4).
@@ -395,24 +400,33 @@ function strike(el: Element, x: number, y: number, vx: number, vy: number, mass:
 
 // ---- The frame loop.
 
-let running = false, last = 0, frameNo = 0;
+/** `dirty`: something changed since the last frame (a light, a hit, the page scrolled); `hooked`: the page's own changes start the loop (`run`). */
+let running = false, dirty = false, hooked = false, last = 0, frameNo = 0;
 
-/** Starts the loop if it is not going. It stops itself when nothing is lit and nothing is giving. */
+/** Something changed: the loop draws the next frame, and the one after (what changed this frame may change again in the next), then stops itself. */
 function run() {
+  dirty = true;
   if (running) return;
+  if (!hooked) {   // a scroll, a resize or a theme moves what is lit, or changes the layer's blend, while no light is set: the patches follow (passive, once a page)
+    hooked = true;
+    const page = () => { if (active.length || patches.size) run(); };
+    addEventListener('scroll', page, { capture: true, passive: true });
+    addEventListener('resize', page, { passive: true });
+    new MutationObserver(page).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
   running = true;
   last = performance.now();
   requestAnimationFrame(tick);
 }
 
 function tick(now: number) {
-  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
-  last = now;
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)), changed = dirty;
+  last = now; dirty = false;
   frameNo++;
   gather(frameNo, now);
   stepGives(dt);
-  place(frameNo, dt);
-  if (active.length || gives.size || patches.size) requestAnimationFrame(tick);
+  const fading = place(frameNo, dt);
+  if (changed || gives.size || fading) requestAnimationFrame(tick);
   else running = false;
 }
 
@@ -423,12 +437,15 @@ export function light(color: string, on?: readonly Element[]): Light {
   const L: Lamp = { x: 0, y: 0, z: 40, power: 0, rgb: rgbOf(color), els: on ? on.slice() : [], live: false };
   return {
     set(x, y, z, power) {
-      L.x = x; L.y = y; L.z = Math.max(4, z); L.power = Math.max(0, power || 0);
-      if (L.power > OUT && !L.live) { L.live = true; active.push(L); run(); }
+      z = Math.max(4, z); power = Math.max(0, power || 0);
+      if (x === L.x && y === L.y && z === L.z && power === L.power) return;
+      L.x = x; L.y = y; L.z = z; L.power = power;
+      if (L.power > OUT && !L.live) { L.live = true; active.push(L); }
+      if (L.live) run();
     },
-    on(els) { L.els = els.slice(); },
-    color(c) { L.rgb = rgbOf(c); epoch++; },
-    off() { L.power = 0; },   // the next frame lets it go; what it lit fades out over about .15 s, then is taken off the page
+    on(els) { L.els = els.slice(); if (L.live) run(); },
+    color(c) { L.rgb = rgbOf(c); epoch++; if (L.live) run(); },
+    off() { if (L.power) { L.power = 0; if (L.live) run(); } },   // the next frame lets it go; what it lit fades out over about .15 s, then is taken off the page
   };
 }
 
