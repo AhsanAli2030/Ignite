@@ -397,6 +397,16 @@ test.describe('the Plan view', () => {
     const specOf = (page: Page) => page.locator('.s-plan-spec');
     const versionButton = (page: Page) => specOf(page).locator('.s-plan-versions > button');   // "Version N", or "Where it stopped"
     const versions = (page: Page) => specOf(page).locator('.s-plan-versions .k-specdoc__menu');
+    /**
+     * The row's time is a day and a time of day, and the day is the one that time of day says: a time within the last day that is still ahead on the page's clock was
+     * yesterday (the mock makes these an hour before they are read: "Yesterday 23:40" in the first hour after midnight, "Today" in the other twenty-three).
+     */
+    const dayAndTime = async (page: Page, when: Locator) => {
+      await expect(when).toHaveText(/^(Today|Yesterday) \d\d:\d\d$/);
+      const [day, at] = ((await when.textContent()) ?? '').split(' ');
+      const now = await page.evaluate(() => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; });
+      expect(day, `${at}, read at ${now}`).toBe(at <= now ? 'Today' : 'Yesterday');
+    };
     const compareOf = (page: Page, n = 1) => specOf(page).getByRole('button', { name: `Compare with version ${n}` });
     const pickFile = async (page: Page, name: RegExp) => {
       await specOf(page).getByRole('button', { name: 'All files' }).click();
@@ -423,7 +433,7 @@ test.describe('the Plan view', () => {
       await expect(options.nth(1)).toContainText('Version 1');
       await expect(options.nth(1)).toContainText('First plan');
       await expect(options.nth(1)).toHaveAttribute('aria-selected', 'false');
-      await expect(options.nth(0).locator('.k-specdoc__opt-w')).toHaveText(/^Today \d\d:\d\d$/);
+      await dayAndTime(page, options.nth(0).locator('.k-specdoc__opt-w'));
       expect(await options.locator('svg.s-plan-versions__kind').count()).toBe(0);   // plans have no kind icon (SpecDoc draws none)
       expect(await options.locator('.s-plan-versions__gap').count()).toBe(0);       // and a list of plans only keeps no slot for one
     });
@@ -805,7 +815,7 @@ test.describe('the Plan view', () => {
         await expect(options.nth(0)).toContainText('Where it stopped');
         await expect(options.nth(0)).toContainText('Not a version · Keep a room for each appointment');
         await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
-        await expect(options.nth(0).locator('.k-specdoc__opt-w')).toHaveText(/^Today \d\d:\d\d$/);
+        await dayAndTime(page, options.nth(0).locator('.k-specdoc__opt-w'));
         await expect(options.nth(0)).not.toContainText('Version');
         await expect(options.nth(1)).toContainText('Version 2');
         await expect(options.nth(1)).toContainText('Added an emergency contact');
