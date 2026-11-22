@@ -87,6 +87,16 @@ export const test = base.extend<{
   signedIn: [true, { option: true }],
   body: ['cinder', { option: true }],
 
+  // The server closes a connection that has been idle for five seconds, and a request a test sends on it just then fails with ECONNRESET before the server has read it:
+  // a test's request is sent again when that happens (Playwright retries that error and no other). A call that gives its own `maxRetries` keeps it.
+  request: async ({ request }, provide) => {
+    for (const m of ['get', 'post', 'patch', 'delete'] as const) {
+      const send = request[m].bind(request);
+      request[m] = (url, options) => send(url, { maxRetries: 3, ...options });
+    }
+    await provide(request);
+  },
+
   page: async ({ page, signedIn, body }, provide) => {
     if (signedIn) await page.addInitScript((value) => localStorage.setItem('auth-storage', value), SIGNED_IN);
     // hooks/use-cinder.ts BODY_KEY

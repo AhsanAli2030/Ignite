@@ -45,20 +45,23 @@ const WHOLE = 84;   // the hit box of a whole Gather at full size: 76 px, and 4 
 /** The size it is drawn at, and how far down from its top its eyes end at full size (px). */
 const sizeOf = (page: Page) => page.evaluate(() => { const g = document.querySelector('.k-creature') as HTMLElement; return { k: new DOMMatrix(getComputedStyle(g).transform).a, peek: +g.getAttribute('data-peek')! }; });
 
-type Probe = { h: number; top: number; above: number; aboveKey: string | null; x: number; y: number };
+type Probe = { h: number; top: number; above: number; aboveKey: string | null; x: number; y: number; /** The size it is drawn at and its `data-peek` (as `sizeOf`), read in the same frame as the box. */ k: number; peek: number };
 /** The hit box when it stands on a map piece that has another piece above it (not the top of its column): its height, its top, the piece above's bottom and `data-key`. */
 const onLower = (page: Page) => page.evaluate((): Probe | null => {
-  const hit = document.querySelector('.k-creature__hit')!.getBoundingClientRect(), pieces = [...document.querySelectorAll('.s-plan-map [data-cinder-perch]')].map((e) => ({ e, r: e.getBoundingClientRect() }));
+  const g = document.querySelector('.k-creature') as HTMLElement, hit = document.querySelector('.k-creature__hit')!.getBoundingClientRect(), pieces = [...document.querySelectorAll('.s-plan-map [data-cinder-perch]')].map((e) => ({ e, r: e.getBoundingClientRect() }));
   const on = pieces.find((p) => Math.abs(p.r.top - hit.bottom) <= 3 && hit.left + hit.width / 2 >= p.r.left && hit.left + hit.width / 2 <= p.r.right);
   const up = on && pieces.filter((p) => p !== on && p.r.bottom <= on.r.top + 1 && p.r.left < hit.right && p.r.right > hit.left).sort((a, c) => c.r.bottom - a.r.bottom)[0];
-  return up ? { h: hit.height, top: hit.top, above: up.r.bottom, aboveKey: up.e.getAttribute('data-key'), x: hit.left + hit.width / 2, y: hit.top + hit.height / 2 } : null;
+  return up ? { h: hit.height, top: hit.top, above: up.r.bottom, aboveKey: up.e.getAttribute('data-key'), x: hit.left + hit.width / 2, y: hit.top + hit.height / 2, k: new DOMMatrix(getComputedStyle(g).transform).a, peek: +g.getAttribute('data-peek')! } : null;
 });
-/** Waits until it is at rest on such a piece (the same box in two looks 250 ms apart: the page works on one piece at a time, about 1.5 s each). */
+/**
+ * Waits until it is at rest on such a piece (the same box at the same size in two looks 250 ms apart: the page works on one piece at a time, about 1.5 s each).
+ * Its size comes with its box, from one frame: read a moment later it can be the size it is changing to as the page moves on, which is not the size that box was drawn at.
+ */
 async function restOnLower(page: Page) {
   let rest = null as Probe | null;
   await expect.poll(async () => {
     const [a, c] = [await onLower(page), (await page.waitForTimeout(250), await onLower(page))];
-    rest = a && c && a.top === c.top && a.h === c.h ? c : null;
+    rest = a && c && a.top === c.top && a.h === c.h && a.k === c.k ? c : null;
     return !!rest;
   }, { message: 'at rest on a piece below the top of its column', timeout: 60_000, intervals: [50] }).toBe(true);
   return rest!;
@@ -745,9 +748,8 @@ test.describe('Gather peeks', () => {
     await isShown(page, CREATURE, 30_000);
     await page.mouse.move(2, 2);
     const rest = await restOnLower(page);
-    const small = await sizeOf(page);
-    expect(small.k, 'smaller between the pieces (a full-size head would show only its dome)').toBeLessThan(1);
-    expect(eyesShow(rest.h, small.k, small.peek), `its eyes show (hit box ${JSON.stringify(rest)}, size ${small.k}, peek ${small.peek})`).toBe(true);
+    expect(rest.k, 'smaller between the pieces (a full-size head would show only its dome)').toBeLessThan(1);
+    expect(eyesShow(rest.h, rest.k, rest.peek), `its eyes show (hit box, size and peek ${JSON.stringify(rest)})`).toBe(true);
     expect(rest.top, 'nothing of it is over the piece above').toBeGreaterThanOrEqual(rest.above);
     await page.mouse.move(rest.x, rest.y);
     await page.mouse.down();

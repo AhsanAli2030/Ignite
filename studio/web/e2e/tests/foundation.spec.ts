@@ -1,3 +1,5 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test, expect, consoleErrors, answered } from '../fixtures';
 
 test.describe('foundation', () => {
@@ -87,6 +89,21 @@ test.describe('foundation', () => {
     const res = await request.get('/api/mock/studio/projects');
     expect(res.status()).toBe(200);
     expect(Array.isArray(await res.json())).toBe(true);
+  });
+
+  test('a request of a test that meets a connection the server closed is sent again, and answered', async ({ request }) => {
+    let asked = 0;
+    const server = http.createServer((req, res) => { if (++asked === 1) req.socket.destroy(); else res.end('ok'); });   // the first time: closed with nothing read, as an idle connection is
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const res = await request.get(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+      expect(await res.text()).toBe('ok');
+      expect(asked).toBe(2);
+      asked = 0;   // and it is the sending again that answered it: a call that asks for none fails
+      await expect(request.get(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, { maxRetries: 0 })).rejects.toThrow();
+    } finally {
+      server.close();
+    }
   });
 
   test('consoleErrors: a font the internet did not give is not the page’s error; a file of the page’s own that is not there is', async ({ page }) => {
