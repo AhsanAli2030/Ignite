@@ -220,6 +220,7 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
       });
     },
     take() {
+      given?.l.off(); given = null;   // a light given up before and never asked for (the shell asks at once): out, so the touch loop can stop
       const b = list.pop();
       if (!b) return null;
       if (b.state === 'skip' && trick === 'skip') trick = null;
@@ -257,8 +258,9 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
         void x.c.react('delight');
       }
       list = [];
+      given?.l.off(); given = null;
       return long;
     },
-    dispose() { for (const b of list) if (b.gl) out(b.gl); list = []; },
+    dispose() { for (const b of list) if (b.gl) out(b.gl); list = []; given?.l.off(); given = null; },
   };
 };

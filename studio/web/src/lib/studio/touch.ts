@@ -4,7 +4,9 @@
  * (workspace/ember.ts) and the creature's perch (creature/live.ts). Ported from the prototype's shared `stage()`
  * (studio/design/kiln/prototypes/characters/index.html), which lit and moved its own two panels; here any element of the page can be lit or hit.
  *
- * The light is a layer of its own, fixed, under the sparks (z-index 69; play.css's `.s-spark` is 70) and never in the way of the pointer. Each lit element gets a
+ * The light is a layer of its own, fixed, over the page and under everything that glows, so a pool lies under what casts it (z-index 28: under the creature's
+ * layer and its frost at 30, Bisque's scan and the thoughts behind it at 29, the ember at 42, the landings at 69 and the sparks at 70; design §4.6,
+ * contract-bisque §6) and never in the way of the pointer. Each lit element gets a
  * patch in it, a box on the element's rect with a face and a rim gradient, so the page's own markup is never touched. The give is written to the element itself
  * as the CSS `translate`, `rotate` and `scale` properties, never `transform`, and the patch follows it. One frame loop serves both and stops when nothing is
  * lit and nothing is giving.
@@ -18,7 +20,7 @@ export interface Light {
   on(els: readonly Element[]): void;
   /** Its colour, from now on (a call, not a per-frame change). */
   color(c: string): void;
-  /** It is out: what it lit is cleared. */
+  /** It is out: what it lit fades out (by e^-1 every .05 s, gone in about .15 s) and is then taken off the page. */
   off(): void;
 }
 
@@ -100,7 +102,7 @@ function layerEl(): HTMLDivElement {
   if (!layer) {
     layer = document.createElement('div');
     layer.setAttribute('aria-hidden', 'true');
-    layer.style.cssText = 'position:fixed;inset:0;z-index:69;pointer-events:none;overflow:hidden';
+    layer.style.cssText = 'position:fixed;inset:0;z-index:calc(var(--layer-cinder, 30) - 2);pointer-events:none;overflow:hidden';
   }
   if (!layer.isConnected) document.body.append(layer);
   const lightTheme = document.documentElement.dataset.theme === 'light';
@@ -426,7 +428,7 @@ export function light(color: string, on?: readonly Element[]): Light {
     },
     on(els) { L.els = els.slice(); },
     color(c) { L.rgb = rgbOf(c); epoch++; },
-    off() { L.power = 0; },   // the next frame lets it go and takes what it lit off the page, before that frame is drawn
+    off() { L.power = 0; },   // the next frame lets it go; what it lit fades out over about .15 s, then is taken off the page
   };
 }
 

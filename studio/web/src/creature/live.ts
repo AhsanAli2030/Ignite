@@ -302,7 +302,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const drawn = () => !layer.hidden && group.style.opacity === '1' && +getComputedStyle(group).opacity > .5;
   /**
    * Its own lights on its perch (§4.6: Gather's glass by its heat, Bisque's knob and eyes), from the body's `lights` as drawn, its middle at (mx, my) and
-   * `u` px per world unit; `show` false puts them out. A frame where none moved or changed writes nothing (map H12).
+   * `u` px per world unit; `show` false puts them out. A frame where none moved or changed writes nothing (map H12). A light's height is page px (each
+   * contract's section 0), so it is read at the body's size 1 (`L.unit`): a docked body (size under 1) makes no nearer, brighter pools.
    */
   function glow(mx: number, my: number, u: number, show: boolean) {
     const ls = show && seat ? stage.body.lights : undefined, n = ls?.length ?? 0;
@@ -316,7 +317,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (lampEl !== el) { lampEl = el; const on = [el]; for (const l of lamps) l.on(on); changed = true; }
     for (let i = 0; i < n; i++) {
       const l = ls[i], a = (lampAt[i] ??= { x: 0, y: 0, z: 0, power: 0 });
-      a.x = mx + l.at[0] * u; a.y = my - l.at[1] * u; a.z = l.at[2] * u; a.power = l.power;
+      a.x = mx + l.at[0] * u; a.y = my - l.at[1] * u; a.z = l.at[2] * L.unit; a.power = l.power;
       if (!lamps[i]) { lamps[i] = touch.light(l.color, [el]); lampColor[i] = l.color; changed = true; }
       else if (lampColor[i] !== l.color) { lamps[i].color(l.color); lampColor[i] = l.color; changed = true; }
       if (Math.abs(l.power - (lampPower[i] ?? 0)) > LAMP_STEP) stepped = true;

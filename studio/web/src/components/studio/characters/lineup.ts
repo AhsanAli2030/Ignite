@@ -17,6 +17,7 @@ import { createDriver, type DriveInput, type DriveMood } from '@/creature/drive'
 import { ladder, picker } from '@/creature/emote';
 import { disc, glowDisc } from '@/creature/floating';
 import { mixHex, placeBits, placeFrost, tintBits } from '@/creature/frost';
+import { BODY_PX } from '@/creature/place';
 import { peak } from '@/lib/studio/touch';
 import { bodyOf } from './body-of';
 
@@ -223,11 +224,11 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
         if (c.bitsEl) placeBits(c.bitsEl, bits ?? NO_BITS, zoom * s, at.x, at.y);
       }
       if (!fr && c.frostEl) c.frostEl.hidden = true;
-      // its own lights (lights) have no perch here (§11.6): they light the floor glow under it, as brightly as their pools would be. What it knocks
-      // (knock) has nothing to hit here, and is let be.
+      // its own lights (lights) have no perch here (§11.6): they light the floor glow under it, as brightly as their pools would be (a light's height is
+      // page px, as on the product's body at size 1, however large it is drawn here). What it knocks (knock) has nothing to hit here, and is let be.
       const ls = c.body.lights;
       let lit = 0;
-      if (ls) for (const l of ls) lit += peak(l.power, l.at[2] * zoom * s);
+      if (ls) for (const l of ls) lit += peak(l.power, l.at[2] * BODY_PX / c.h);
       // what is around it, from the frame it drew (a frosted body's ways add heat, a lift, a glow); a frosted body's are creature/stage.ts's retune (map H21):
       // a lighter shadow, the caustic, its reflection in the floor glow, soft sparks, and all of them with its step aside (`frost.x`)
       const d = c.body.drawn ?? f, heat = c.heat = d.heat, air = (d.lift + c.mid) / c.k + c.pos.y.value / zoom / s / c.k, fx = fr ? fr.x : 0, refl = fr ? d.glow : 0;
