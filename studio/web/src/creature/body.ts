@@ -28,10 +28,11 @@ export interface EmoteDef {
   /** It wins while the pointer is near and moving (Gather's peek, Bisque's wave). */
   pointer?: boolean;
   /**
-   * What it needs on the page, so the picker leaves it out where there is none: 'bar', an answer's bar near it to nudge (Bisque's tidy, contract-bisque
-   * §9). Its `knock` hits the bar under the knock's point, or the perch when no bar is there. None: it plays anywhere.
+   * What it needs on the page, so the picker leaves it out where there is none: 'perch', an edge it stands on to press (Bisque's tidy, contract-bisque
+   * §9: its `knock` hits its perch; the line of characters has none); 'bar', an answer's bar near it to nudge (none yet: its `knock` would hit the bar
+   * under the knock's point, or the perch when no bar is there). None: it plays anywhere.
    */
-  needs?: 'bar';
+  needs?: 'bar' | 'perch';
 }
 /** The emote playing now, and the variant picked for this run of it. */
 export interface EmoteNow {

@@ -41,8 +41,8 @@ const CLOCK = { emoteAt: 6 / 30, drowsyAt: 25 / 30, gap: [6 / 30, 13 / 30] as [n
 /** Drowsy or asleep, with no one to look at, it looks down at nothing (contract-gather §7). */
 const SLEEPY: [number, number] = [0, -.25];
 const NO_BITS: NonNullable<CreatureBody['bits']> = [];
-/** What the line of characters has for an emote that needs something on the page: no answers' bars (contract-bisque §9). */
-const PAGE = { bar: false };
+/** What the line of characters has for an emote that needs something on the page: no perch to press and no answers' bars (contract-bisque §9). */
+const PAGE = { perch: false, bar: false };
 /** How much larger the one brought forward is drawn, and how much smaller the others are beside it. */
 const FRONT = 1.5, BACK = .92;
 /** A throw: how fast gravity is (px a second squared), how much of its speed it keeps off an edge of the screen, and the fastest it leaves a hand (px a second). */

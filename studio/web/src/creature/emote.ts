@@ -22,7 +22,7 @@ export function picker(defs: readonly EmoteDef[], rnd: () => number = Math.rando
   const hist: string[] = [], keep = defs.length > 1 ? Math.max(1, defs.length >> 1) : 0;
   const recent = (id: string) => { for (let i = Math.max(0, hist.length - keep); i < hist.length; i++) if (hist[i] === id) return true; return false; };
   /** What the page has, for an emote that needs something there (`EmoteDef.needs`): the last `next` said. */
-  let page: { bar: boolean } | undefined;
+  let page: Partial<Record<NonNullable<EmoteDef['needs']>, boolean>> | undefined;
   const allowed = (d: EmoteDef, room: number) => d.weight > 0 && d.dur <= room && !recent(d.id) && (!d.needs || page?.[d.needs] !== false);
   const start = (d: EmoteDef): EmoteNow => {
     hist.push(d.id); if (hist.length > HISTORY) hist.shift();
@@ -33,7 +33,7 @@ export function picker(defs: readonly EmoteDef[], rnd: () => number = Math.rando
      * The next emote (its clock at 0), or null. `room`: seconds it may take; `pointerNear`: the pointer is near and moving; `has`: what the page has (an
      * emote that needs what it has not is left out, contract-bisque §9; not said: all of it).
      */
-    next(room: number, pointerNear: boolean, has?: { bar: boolean }): EmoteNow | null {
+    next(room: number, pointerNear: boolean, has?: Partial<Record<NonNullable<EmoteDef['needs']>, boolean>>): EmoteNow | null {
       page = has;
       if (pointerNear) for (const d of defs) if (d.pointer && allowed(d, room)) return start(d);
       let sum = 0;

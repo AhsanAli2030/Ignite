@@ -279,7 +279,7 @@ export const bisqueWays = (): Ways => {
    */
   const TABLE: Record<string, { weight: number; dur: number; pointer?: boolean; needs?: EmoteDef['needs']; run: (r: Run) => void }> = {
     check: { weight: 1, dur: 4.3, run: check }, radar: { weight: .8, dur: 5.6, run: radar }, polish: { weight: .45, dur: 5.7, run: polish },
-    tidy: { weight: .5, dur: 3.4, needs: 'bar', run: tidy }, dance: { weight: .3, dur: 3.8, run: dance }, wave: { weight: .6, dur: 2.6, pointer: true, run: wave },
+    tidy: { weight: .5, dur: 3.4, needs: 'perch', run: tidy }, dance: { weight: .3, dur: 3.8, run: dance }, wave: { weight: .6, dur: 2.6, pointer: true, run: wave },
     recal: { weight: 1, dur: 2.8, run: recal },
   };
   const emotes: readonly EmoteDef[] = Object.keys(TABLE).map((id) => {

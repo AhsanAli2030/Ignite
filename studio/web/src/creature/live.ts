@@ -611,7 +611,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (rs !== restNow) { restNow = rs; restT = 0; restNew = true; woke = rs === 'waking' ? wokeBy : null; }
     if (emoting && !on) emoting = null;
     if (lr.emoteDue && !emoting && on && !restHeld && !reduced()) {
-      const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near, { bar: !!seat && barNear(fx, fy) }), def = e && stage.body.emotes?.find((d) => d.id === e.id);
+      const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near, { perch: !!seat, bar: !!seat && barNear(fx, fy) }), def = e && stage.body.emotes?.find((d) => d.id === e.id);
       if (e && def) { if (near && def.pointer) e.dir = ptr!.x >= fx ? 1 : -1; emoting = e; emoteDur = def.dur; emoteNeeds = def.needs; }   // (the pointer-aware one turns to the pointer's side)
       lad.played(emoting ? emoteDur : 0);
     }

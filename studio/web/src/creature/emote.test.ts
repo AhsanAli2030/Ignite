@@ -45,16 +45,21 @@ describe('picker', () => {
     expect(again!.id).not.toBe('wave');
   });
 
-  test('one that needs a bar is left out where the page has none, and may come where it has one (contract-bisque §9)', () => {
-    const defs: EmoteDef[] = [...SET, { id: 'tidy', weight: 1, dur: 3, needs: 'bar' }];
+  test('one that needs a perch or a bar is left out where the page has none, and may come where it has one (contract-bisque §9)', () => {
+    const defs: EmoteDef[] = [...SET, { id: 'tidy', weight: 1, dur: 3, needs: 'perch' }, { id: 'nudge', weight: 1, dur: 3, needs: 'bar' }];
     const none = picker(defs, seeded(9)), some = picker(defs, seeded(9)), unsaid = picker(defs, seeded(9));
-    let seen = 0;
+    const seen = { tidy: 0, nudge: 0 };
     for (let i = 0; i < 400; i++) {
-      expect(none.next(30, false, { bar: false })?.id).not.toBe('tidy');
-      if (some.next(30, false, { bar: true })?.id === 'tidy') seen++;
+      const n = none.next(30, false, { perch: false, bar: false })?.id;
+      expect(n).not.toBe('tidy'); expect(n).not.toBe('nudge');
+      const s = some.next(30, false, { perch: true, bar: false })?.id;   // (Home: a perch and no bar near)
+      expect(s).not.toBe('nudge');
+      if (s === 'tidy') seen.tidy++;
+      const b = unsaid.next(30, false, { bar: true })?.id;   // (a bar near; the perch not said: the page has it)
+      if (b === 'nudge') seen.nudge++;
     }
-    expect(seen).toBeGreaterThan(20);
-    expect(Array.from({ length: 400 }, () => unsaid.next(30, false)?.id)).toContain('tidy');   // (not said: the page has it)
+    expect(seen.tidy).toBeGreaterThan(20);
+    expect(seen.nudge).toBeGreaterThan(20);
   });
 
   test('one that would not end before drowsy is left out', () => {
