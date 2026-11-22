@@ -16,7 +16,7 @@ import { ErrorCard } from '@/components/kiln/error-card';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { useCinder } from '@/hooks/use-cinder';
-import { live, type CreatureLive, type CreatureName, type CreatureUnavailable } from '@/creature';
+import { live, type CreatureLive, type CreatureName, type CreatureUnavailable, type Cue, type EmoteDef, type Rest } from '@/creature';
 import { plainBody } from './plain-body';
 import '@/components/studio/frame/frame.css';
 import './playground.css';
@@ -26,6 +26,11 @@ const ASK = 'When a patient misses an appointment, what should happen?';
 const BODIES: (CreatureName | 'plain')[] = ['gather', 'bisque', 'plain'];
 const MOODS: CinderMood[] = ['idle', 'listening', 'working', 'done', 'help', 'asleep'];
 const REACTS = ['nod', 'delight', 'startle', 'done'] as const;
+/** The page's cues (creature/body.ts `Cues`), each with the number it is sent with here: a side, a strength, seconds. */
+const CUES: [Cue, number][] = [['blink', 1], ['open', 0], ['shut', 0], ['wind', 1], ['recoil', 1], ['joy', .6], ['wide', .35], ['dip', 30]];
+const RESTS: Rest[] = ['awake', 'drowsy', 'asleep', 'waking'];
+/** A character's body as the page's creature wears it: in its own heat and manner (components/studio/characters/body-of.ts, which brings three.js with it, so it is loaded when asked for). */
+const dressed = (name: CreatureName) => async () => (await import('@/components/studio/characters/body-of')).bodyOf(name)();
 const TARGETS = [
   { id: 'piece-1', name: 'Piece 1', sel: '[data-lab="piece-1"]' },
   { id: 'piece-2', name: 'Piece 2', sel: '[data-lab="piece-2"]' },
@@ -80,17 +85,19 @@ export function Playground() {
   const [readout, setReadout] = useState('');
   const [spoke, setSpoke] = useState('');
   const [states, setStates] = useState(['raw', 'raw', 'raw']);
+  const [emotes, setEmotes] = useState<readonly EmoteDef[]>([]);
+  const [held, setHeld] = useState<Rest | null>(null);
   const { resolvedTheme, setTheme } = useTheme();
   const plan = useRef(0);
 
   useEffect(() => {
     clearTimeout(pendingDestroy);
     let off = false;
-    const p = live({ home: HOME });
+    const p = live({ home: HOME, creature: dressed('gather') });
     p.then((c) => {
       if (off) return;
       c.onUnavailable = (e) => { setApi(null); setFail(e); };   // lost twice: it has left the page, and Cinder comes
-      setApi(c); (window as unknown as { creature: CreatureLive }).creature = c;
+      setApi(c); setEmotes(c.emotes()); (window as unknown as { creature: CreatureLive }).creature = c;
     }, (e: Error) => { if (!off) setFail(e); });
     return () => {   // a real leave frees it; React's dev double-run of this effect does not
       off = true;
@@ -102,7 +109,7 @@ export function Playground() {
     if (!api) return;
     const id = setInterval(() => {
       const s = api.state();
-      setReadout(`${s.mode} · ${s.mood} · ${s.pose} · look ${s.look.join(',')} · ${s.shown ? 'shown' : 'hidden'}${s.busy ? ' · busy' : ''}`);
+      setReadout(`${s.mode} · ${s.mood} · ${s.pose} · look ${s.look.join(',')} · ${s.rest} · ${s.shown ? 'shown' : 'hidden'}${s.busy ? ' · busy' : ''}`);
     }, 120);
     return () => clearInterval(id);
   }, [api]);
@@ -130,10 +137,17 @@ export function Playground() {
       {fail && <CinderFallback />}
       <header className="lab-bar" aria-label="Creature controls">
         <div className="lab-bar__group"><span className="lab-bar__label">Body</span>
-          <Seg label="Body" size="sm">{BODIES.map((b) => <SegItem key={b} pressed={body === b} onClick={() => { setBody(b); void api?.creature(b === 'plain' ? plainBody : b); }}>{b[0].toUpperCase() + b.slice(1)}</SegItem>)}</Seg>
+          <Seg label="Body" size="sm">{BODIES.map((b) => <SegItem key={b} pressed={body === b} onClick={() => { setBody(b); void api?.creature(b === 'plain' ? plainBody : dressed(b)).then(() => setEmotes(api.emotes())); }}>{b[0].toUpperCase() + b.slice(1)}</SegItem>)}</Seg>
         </div>
         <div className="lab-bar__group"><span className="lab-bar__label">Mood</span>{MOODS.map((m) => <Btn key={m} label={m} on={ready} run={() => api?.mood(m)} />)}</div>
         <div className="lab-bar__group"><span className="lab-bar__label">React</span>{REACTS.map((r) => <Btn key={r} label={r} on={ready} run={() => void api?.react(r)} />)}</div>
+        <div className="lab-bar__group"><span className="lab-bar__label">Cue</span>{CUES.map(([k, v]) => <Btn key={k} label={k} on={ready} run={() => api?.cue(k, v)} />)}</div>
+        <div className="lab-bar__group"><span className="lab-bar__label">Emote</span>
+          {emotes.length ? emotes.map((e) => <Btn key={e.id} label={e.id} on={ready} run={() => api?.emote(e.id)} />) : <span className="lab-bar__label">none yet</span>}
+        </div>
+        <div className="lab-bar__group"><span className="lab-bar__label">Left alone</span>
+          <Seg label="Hold it" size="sm">{RESTS.map((r) => <SegItem key={r} pressed={held === r} onClick={() => { const next = held === r ? null : r; setHeld(next); api?.rest(next); }}>{r}</SegItem>)}</Seg>
+        </div>
         <div className="lab-bar__group"><span className="lab-bar__label">Work on</span>
           <Seg label="Piece" size="sm">{TARGETS.map((t) => <SegItem key={t.id} pressed={target === t.id} onClick={() => setTarget(t.id)}>{t.name}</SegItem>)}</Seg>
           <Btn label="Work" on={ready} run={() => { const el = pick(); if (el) void api?.work(el); }} />

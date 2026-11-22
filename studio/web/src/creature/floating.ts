@@ -3,7 +3,7 @@
  * on the body. `floatingBody` turns those parts into a `CreatureBody`. A body that is built some other way does not use it.
  */
 import * as THREE from 'three';
-import { KILN_HEAT, type BodyFrame, type BodySize, type CreatureBody, type Heat } from './body';
+import { KILN_HEAT, type BodyFrame, type BodySize, type CreatureBody, type Heat, type OwnFrame } from './body';
 import { TAU, clamp } from './math';
 
 /** A heat's ramp as colours, made once per `Heat` (`heatCol` runs every frame). */
@@ -21,8 +21,8 @@ export const heatCol = (h: number, out: THREE.Color, ramp: THREE.Color[] = KILN_
 };
 export const css = (c: THREE.Color) => '#' + c.getHexString();
 
-/** The face as the painters read it: the face part of a `BodyFrame`. */
-export interface FaceState { open: number; look: [number, number]; arc: number; droop: number; mouth: number; wide: number; smile: number; heat: number }
+/** The face as the painters read it: the face part of a `BodyFrame`, and the character's own channels (`own`: read only what the face's key has in it). */
+export interface FaceState { open: number; look: [number, number]; arc: number; droop: number; mouth: number; wide: number; smile: number; heat: number; lid: number; dim: number; own: OwnFrame }
 export type FacePainter = (g: CanvasRenderingContext2D, f: FaceState, W: number, H: number) => void;
 
 export const disc = (stops: [number, string][]) => {
@@ -39,21 +39,25 @@ export const glowDisc = (heat: Heat) => {
 };
 
 const FW = 256, FH = 176;
-/** A small canvas drawn again when the face changes and worn on the body. */
-export function makeFace(draw: FacePainter) {
+/**
+ * A small canvas drawn again when the face changes and worn on the body. `extra`: what more of the frame the painter reads (its own channels, a
+ * state it keeps), as a short string for the key, so a change to it repaints the face.
+ */
+export function makeFace(draw: FacePainter, extra?: (f: BodyFrame) => string) {
   const cv = document.createElement('canvas'); cv.width = FW; cv.height = FH;
   const g = cv.getContext('2d')!, tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   let key = '';
-  const state: FaceState = { open: 0, look: [0, 0], arc: 0, droop: 0, mouth: 0, wide: 0, smile: 0, heat: 0 };
+  const state: FaceState = { open: 0, look: [0, 0], arc: 0, droop: 0, mouth: 0, wide: 0, smile: 0, heat: 0, lid: 0, dim: 0, own: {} };
   return {
     tex,
     /** Repaints only when something on the face moved (a held face costs no upload). */
     paint(f: BodyFrame) {
-      const k = [f.open, f.look[0], f.look[1], f.arc, f.droop, f.mouth, f.mouthWide, f.smile, f.heat].map((v) => Math.round(v * 400)).join();
+      const k = [f.open, f.look[0], f.look[1], f.arc, f.droop, f.mouth, f.mouthWide, f.smile, f.heat, f.lid, f.dim].map((v) => Math.round(v * 400)).join() + (extra ? `|${extra(f)}` : '');
       if (k === key) return;
       key = k;
       state.open = f.open; state.look = f.look; state.arc = f.arc; state.droop = f.droop; state.mouth = f.mouth; state.wide = f.mouthWide; state.smile = f.smile; state.heat = f.heat;
+      state.lid = f.lid; state.dim = f.dim; state.own = f.own;
       g.clearRect(0, 0, FW, FH); g.save(); draw(g, state, FW, FH); g.restore(); tex.needsUpdate = true;
     },
   };
@@ -71,31 +75,63 @@ export interface FloatingParts {
   size: BodySize;
   /** The colours it was made in, handed on as the body's `heat` so the stage draws the glow in them. (Not `heat`: that is the method below.) */
   colours?: Heat;
-  /** Its own idle life: how far (in half-heights) and how fast (Hz) it bobs, how much of the squash shows, and whether the hands stretch toward what they reach for. */
-  motion: { bob: number; hz: number; squash: number; stretch?: boolean };
-  /** The material answers to the heat (and anything that is its own: a lid, pebbles). */
+  /**
+   * Its own idle life: how far (in half-heights) and how fast (Hz) it bobs, how much of the squash shows, and whether the hands stretch toward what
+   * they reach for. `servo`: motor hands, which follow `BodyFrame.aim` on an under-damped spring per axis and stop dead within `hold` (contract-bisque §0).
+   */
+  motion: { bob: number; hz: number; squash: number; stretch?: boolean; servo?: { response: number; damping: number; hold: number } };
+  /** Its own say in how it is placed this frame, before anything is placed: a sleep that stills the bob, a stretch that keeps its volume, a step aside. Change `d`; it is reused. */
+  place?(d: Placing, f: BodyFrame): void;
+  /** The material answers to the heat (and anything that is its own: a lid, pebbles). Called after the body and the hands are placed. */
   heat(heat: number, time: number, f: BodyFrame): void;
   /** For the light theme. */
   light?(light: boolean): void;
+}
+
+/**
+ * How the body is placed this frame, worked out from the frame and its `motion` before anything is placed (world units). Its height is scaled by
+ * `(1 + squash + breath) * (1 + stretch)` and its width keeps the volume; the body is at `lift + bob` and the hands at `lift + .6 bob` over where
+ * they are; all of it is `x` to the side.
+ */
+export interface Placing {
+  /** The idle bob. */
+  bob: number;
+  /** The squash and stretch the frame asks for, as a fraction of the height. */
+  squash: number;
+  /** The breathing sway, as a fraction of the height. */
+  breath: number;
+  /** More height on top of those, as a fraction (0: none). */
+  stretch: number;
+  /** Up from where it hovers (`BodyFrame.lift`). */
+  lift: number;
+  /** To the viewer's right, body and hands together (0: none). */
+  x: number;
 }
 
 export function floatingBody(p: FloatingParts): CreatureBody {
   const object = new THREE.Group();
   object.add(p.body, p.hands[0], p.hands[1]);
   const u = p.size.height / 2, w = p.size.width / 2;
+  const d: Placing = { bob: 0, squash: 0, breath: 0, stretch: 0, lift: 0, x: 0 };
   return {
     object, size: p.size, heat: p.colours,
     setLight: p.light,
     draw(f) {
-      const t = f.time, bob = Math.sin(t * p.motion.hz * TAU) * p.motion.bob * u * (1 - .7 * f.breathe);
-      const sy = 1 + clamp(f.squash, -.5, .8) * .14 * (.35 + p.motion.squash) + Math.sin(t * (f.breathe > .5 ? 1.5 : 2.4)) * (.01 + .024 * f.breathe), sx = 1 / Math.sqrt(sy);
+      const t = f.time;
+      d.bob = Math.sin(t * p.motion.hz * TAU) * p.motion.bob * u * (1 - .7 * f.breathe);
+      d.squash = clamp(f.squash, -.5, .8) * .14 * (.35 + p.motion.squash);
+      d.breath = Math.sin(t * (f.breathe > .5 ? 1.5 : 2.4)) * (.01 + .024 * f.breathe);
+      d.stretch = 0; d.lift = f.lift; d.x = 0;
+      p.place?.(d, f);
+      const sy = (1 + d.squash + d.breath) * (1 + d.stretch), sx = 1 / Math.sqrt(sy), bob = d.bob;
       p.body.scale.set(sx, sy, sx);
-      p.body.position.y = f.lift + bob;
+      p.body.position.y = d.lift + bob;
       p.body.rotation.set(f.pitch, 0, f.roll);
       object.rotation.y = f.turn;
+      object.position.x = d.x;
       for (let i = 0; i < 2; i++) {
         const [x, y, z] = f.hands[i], side = i === 0 ? -1 : 1, hand = p.hands[i];
-        hand.position.set(x, y + f.lift + bob * .6, z);
+        hand.position.set(x, y + d.lift + bob * .6, z);
         hand.rotation.z = side * Math.atan2(y / u + .1, side * x / w) * .8;
         hand.scale.x = p.motion.stretch ? 1 + Math.max(0, side * x / w - 1.25) * 1.1 : 1;
       }

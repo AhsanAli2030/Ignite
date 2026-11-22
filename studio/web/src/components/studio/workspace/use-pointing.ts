@@ -24,12 +24,14 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { NOTES_MAX, NOTE_TEXT_CAP, TARGET_TEXT_CAP, type Note as RequestNote, type Target } from 'studio-shared';
 import { LIVE_HIT, type CinderApi } from '@/hooks/use-cinder';
+import { readCharacter } from '@/lib/studio/character';
 import type { Tab } from '../frame/phone-tabs';
 import { ANSWER_MS, type FromAppMsg, type Hit, type Rect } from './bridge';
 import { throwEmber } from './ember';
 import { holdWork } from './follow-work';
 import { makeLine, setLine, type Edge } from './work-line';
 import { clip, crumbsOf, targetOf, toFrame, toStudio, wordsFor, type AppSurface, type Crumb, type ShownPage } from './point-app';
+import '@/components/studio/thread/fling.css';
 import './pointing.css';
 
 /** The pieces with an identity: map pieces and the failed run's card (`data-key`), brief sentences, mentions. */
@@ -511,14 +513,14 @@ function makePointer(ui: Ui) {
     if (!h || h.flying) return;
     if (!c) { release(); return; }
     h.flying = true;
-    const to = (): [number, number] => {
+    const to = (): [number, number] | null => {   // null: the frame, or where the pin goes, is not known (any more)
       const b = frameBox(), at = h.at ?? h.est;
-      if (!b || !at) return [innerWidth / 2, innerHeight / 2];
+      if (!b || !at) return null;
       const v = visible(b.f), [x, y] = toStudio(b.r, b.k, [at[0], at[1], 0, 0]);
       return [between(x, v.l + 8, v.r - 8), between(y, v.t + 8, v.b - 8)];
     };
-    const st = c.state(), [tx] = to();
-    s.ember = throwEmber([st.x + (tx >= st.x ? 14 : -14), st.y - 22], to, () => { s.ember = null; release(); c.say('Noted', { ms: 1800 }); });
+    const st = c.state(), tx = to()?.[0] ?? innerWidth / 2, app = frameBox()?.f;
+    s.ember = throwEmber([st.x + (tx >= st.x ? 14 : -14), st.y - 22], to, () => { s.ember = null; release(); c.say('Noted', { ms: 1800 }); }, readCharacter(), app ? [app] : undefined);
   };
   const removeNote = (id: number) => {
     s.notes = s.notes.filter((n) => n.id !== id || n.sent);

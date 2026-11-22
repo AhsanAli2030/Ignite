@@ -2,7 +2,7 @@
  * From what the creature is doing to one `BodyFrame` a frame: the mood table, the hands, blinks and glances, the
  * hop and the squash spring. It knows the body only by its `BodySize`, and has no three.js in it.
  */
-import type { BodyFrame, BodySize, HandPose, Vec3 } from './body';
+import { newFrame, type BodyFrame, type BodySize, type HandPose, type Vec3 } from './body';
 import { clamp, damp, reduced } from './math';
 
 export type DriveMood = 'idle' | 'listening' | 'working' | 'speaking' | 'pointing' | 'delight' | 'help' | 'asleep';
@@ -69,6 +69,8 @@ export interface DriveInput {
   burst: number;
   /** Its hands are up, tossing what the page draws between them. Carried, or pointing, comes first. */
   juggle?: boolean;
+  /** Where the page asks each hand to be ([left, right], world units from the middle of the body), or null: where the pose puts it. It wins over the pose, and is eased to as a pose is. */
+  reach?: [Vec3 | null, Vec3 | null];
 }
 
 /** Gravity of a hop, in half-body heights a second squared. */
@@ -81,7 +83,7 @@ export function createDriver() {
     poke: 0, startle: 0, flash: 0, sacAt: 0, sac: [0, 0] as [number, number], phase: Math.random() * 20, lean: 0, leanY: 0, mouth: 0,
     hl: [-1.2, -.3, .27] as Vec3, hr: [1.2, -.3, .27] as Vec3,
   };
-  const frame: BodyFrame = { dt: 0, time: 0, open: .9, look: [0, 0], smile: .2, droop: 0, arc: 0, mouth: 0, mouthWide: .5, heat: .1, breathe: 0, turn: 0, pitch: 0, roll: 0, lift: 0, hop: 0, squash: 0, hands: [[0, 0, 0], [0, 0, 0]], pose: 'rest', carried: false };
+  const frame = newFrame();
   return {
     /** A glad hop in place and a moment of cheer. */
     poke(sec = 1.15) { s.poke = sec; s.wobV -= 3; },
@@ -157,13 +159,18 @@ export function createDriver() {
       frame.squash = clamp(s.wob, -.5, .5) + Math.min(.8, speed / 1800) * .8 + .3 * s.carry - .3 * s.press;
       frame.carried = inp.carried;
 
-      // hands: they float where the pose puts them, a beat after the body
+      // hands: they float where the pose puts them (or where the page asks), a beat after the body
       const pose: HandPose = inp.carried ? 'dangle' : inp.point ? 'point' : inp.juggle ? 'juggle' : m.hands === 'rest' && inp.speaking ? 'talk' : m.hands;
       const [pl, pr] = inp.point && !inp.carried ? pointAt(t, inp.point[0], inp.point[1]) : HANDS[pose](t, inp.env);
+      const w = size.width / 2, rl = inp.reach?.[0] ?? null, rr = inp.reach?.[1] ?? null;
+      if (rl) { pl[0] = rl[0] / w; pl[1] = rl[1] / u; pl[2] = rl[2] / w; }   // (the pose's arrays are made fresh each frame: changing them changes nothing else)
+      if (rr) { pr[0] = rr[0] / w; pr[1] = rr[1] / u; pr[2] = rr[2] / w; }
       for (let i = 0; i < 3; i++) { s.hl[i] = damp(s.hl[i], pl[i], 11, dt); s.hr[i] = damp(s.hr[i], pr[i], 11, dt); }
-      const w = size.width / 2;
       frame.hands[0][0] = s.hl[0] * w; frame.hands[0][1] = s.hl[1] * u; frame.hands[0][2] = s.hl[2] * w;
       frame.hands[1][0] = s.hr[0] * w; frame.hands[1][1] = s.hr[1] * u; frame.hands[1][2] = s.hr[2] * w;
+      frame.aim[0][0] = pl[0] * w; frame.aim[0][1] = pl[1] * u; frame.aim[0][2] = pl[2] * w;
+      frame.aim[1][0] = pr[0] * w; frame.aim[1][1] = pr[1] * u; frame.aim[1][2] = pr[2] * w;
+      frame.reach[0] = rl; frame.reach[1] = rr;
       frame.pose = pose;
       return frame;
     },

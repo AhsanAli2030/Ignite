@@ -4,7 +4,7 @@
  * and being picked up; what it is drawn as is a `CreatureBody` it never looks inside. three.js is in its own chunk (`./stage`),
  * loaded by the dynamic import below, so none of it is in the first load.
  */
-import type { BodyFactory, BodyFrame, CreatureName } from './body';
+import { newFrame, type BodyFactory, type BodyFrame, type CreatureName, type Cue, type EmoteDef, type EmoteNow, type Rest, type Vec3 } from './body';
 import { createDriver, type DriveInput, type DriveMood } from './drive';
 import { clamp, reduced } from './math';
 import { BOX, CONTROL, TEXT_FIELD, clipOf, roomAt, scrollersOf, seatFor, seen, setClearance, type Box, type Foot } from './place';
@@ -58,6 +58,27 @@ export interface CreatureLive extends KilnCinderLive {
   sit(el: Element, nearX?: number): void;
   /** Swaps its body in place (same position, mood and attention). Resolves false if a newer swap replaced this one. */
   creature(which: CreatureName | BodyFactory): Promise<boolean>;
+  /**
+   * A cue from the page as it plays (`Cues` in body.ts says what each is): counted into every frame it draws, with `v`, a number the kind gives a meaning
+   * to (a recoil's or a wind-up's side, -1 or 1; a blink's strength; seconds of joy or of wide eyes; 0 when none). A body that has no answer to it shows nothing.
+   */
+  cue(kind: Cue, v?: number): void;
+  /** Where the top of its head is on the page now (viewport px; the body's `top`), or null: its body has none, or it has no place to say. */
+  top(): [number, number] | null;
+  /** Where a point of the body is on the page now (viewport px; `p` in world units from its middle, as the hands are placed), or null when it has no place to say (off, hidden, not yet drawn). It does not turn `p` with the body. */
+  at(p: Vec3): [number, number] | null;
+  /**
+   * One hand (0 left, 1 right) to a point on the page, asked again every frame it draws (viewport px; null from `to` lets it be for that frame), `z` world units
+   * toward the viewer from its middle (default: where that hand is now); `to` null: back to where its pose puts it. The driver eases the hand there as it
+   * would to a pose, and a manner does not scale it. Answers where that hand is now (viewport px), or null when it has no place to say.
+   */
+  reach(side: 0 | 1, to: (() => [number, number] | null) | null, z?: number): [number, number] | null;
+  /** Plays emote `id` of its body now, whatever the ladder says (null, or an id its body does not have: none plays); `o` picks the variant (default: a side at random, size, speed 1, kind 0). Nothing under reduced motion. For the playground and the specs. */
+  emote(id: string | null, o?: { dir?: 1 | -1; size?: number; speed?: number; kind?: number }): void;
+  /** The emotes its body has (none: it has no emotes). */
+  emotes(): readonly EmoteDef[];
+  /** Holds it at `r` on the ladder, whatever the time says (null: lets go). For the playground and the specs. */
+  rest(r: Rest | null): void;
   /** Called once if the context is lost a second time: it has taken itself off the page, and the caller falls back to Cinder. Set it on the creature, any time. */
   onUnavailable?: (why: CreatureUnavailable) => void;
   /** Takes it off the page. */
@@ -99,6 +120,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   layer.setAttribute('aria-hidden', 'true'); hit.setAttribute('data-own-cursor', '');
   group.style.width = group.style.height = `${BOX}px`;
   group.append(stage.canvas, hit); layer.append(mark, group); document.body.appendChild(layer);
+  layer.before(stage.backdrop); layer.after(stage.front);   // the stage's own layers, under the creature's and over it (the stage takes them off the page)
   const says = createSays({
     audience: () => !layer.hidden && !document.hidden,
     typing: () => { const a = document.activeElement as HTMLInputElement | null; return !!a?.matches?.(TEXT_FIELD) && !!a.value; },
@@ -132,9 +154,16 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   let raf = 0, timer: ReturnType<typeof setTimeout> | undefined, last = performance.now(), lastDraw = 0, beatAt = 0, fadeTimer: ReturnType<typeof setTimeout> | undefined;
   let lookOut: [number, number] = [0, 0], poseOut = 'rest', clip = '', carryVel: [number, number] = [0, 0];
   const tracker = M.tracker(100), hang = M.spring({ value: 0, response: .25 }), sink = M.spring({ value: 0, response: .3 });   // sink: how far it sits lower than its perch's edge, behind it
-  const inp: DriveInput = { mood: 'idle', look: null, dir: 1, speaking: false, env: 0, point: null, vx: 0, vy: 0, hover: false, pressed: false, carried: false, burst: 0 };
+  const inp: DriveInput = { mood: 'idle', look: null, dir: 1, speaking: false, env: 0, point: null, vx: 0, vy: 0, hover: false, pressed: false, carried: false, burst: 0, reach: [null, null] };
   /** The frame it was last drawn from: where its hands are (`juggle`). */
   let lastFrame: BodyFrame | null = null;
+  /** The page's cues, counted (`cue`), handed to every frame it draws. */
+  const cues = newFrame().cue;
+  /** The emote playing (`emote`) and the longest it may take; where it is on the ladder, since when (s), and what holds it there (`rest`). */
+  let emoting: EmoteNow | null = null, emoteDur = 0, restNow: Rest = 'awake', restT = 0, restHeld: Rest | null = null;
+  /** What the page asked of each hand (`reach`), and where that is, in world units, this frame. */
+  const reachers: [{ to: () => [number, number] | null; z?: number } | null, { to: () => [number, number] | null; z?: number } | null] = [null, null];
+  const reachAt: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
 
   /** The first home that can be seen, else the first (as Kiln's Cinder does): a folded pane's composer is still in the page, laid out to nothing, and the rail's foot is home then. */
   const homeEl = () => { const all = [...document.querySelectorAll(api.homeSelector)]; return all.find((e) => seen(e)) ?? all[0] ?? null; };
@@ -270,6 +299,28 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** A moment after it was put down away from its work, it goes back. */
   const backToWork = () => setTimeout(() => { if (workEl && seat?.el !== workEl && mode === 'rest' && !pressed) startTrip(workEl, noop, true); }, 900);
 
+  // ---- where the body is on the page
+  /**
+   * The middle of the body on the page now (viewport px), px per world unit, and the lift it was drawn with; null when it has no place to say (off,
+   * hidden, not yet drawn). From the hit box, which is the body's own: its top is the body's top at rest, so its middle is half a body under it (the box is cut short when it sits low).
+   */
+  const middleNow = () => {
+    if (!lastFrame || !seat || layer.hidden) return null;
+    const r = hit.getBoundingClientRect();
+    if (r.width < 4) return null;
+    return { x: r.left + r.width / 2, y: r.top + (4 + L.bodyH / 2) * size.value, u: L.unit * size.value, lift: lastFrame.lift };
+  };
+  type Middle = NonNullable<ReturnType<typeof middleNow>>;
+  /** A point of the body (world units from its middle, as the hands are placed: the lift is added) on the page (viewport px). */
+  const onPage = (m: Middle, p: readonly number[]): [number, number] => [m.x + p[0] * m.u, m.y - (p[1] + m.lift) * m.u];
+  /** A point on the page (viewport px) as a point of the body, into `out` (`onPage` the other way round); `z`: toward the viewer (default: where that hand is now). Null when it has no place to say. */
+  const fromPage = (p: [number, number], z: number | undefined, side: number, out: Vec3): Vec3 | null => {
+    const m = middleNow();
+    if (!m) return null;
+    out[0] = (p[0] - m.x) / m.u; out[1] = (m.y - p[1]) / m.u - m.lift; out[2] = z ?? lastFrame!.hands[side][2];
+    return out;
+  };
+
   // ---- looking
   const aim = (px: number, py: number, fx: number, fy: number, scale = 240): [number, number] => [clamp((px - fx) / scale, -1, 1), clamp((fy - py) / scale, -1, 1)];
   const centre = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
@@ -322,7 +373,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   }
 
   // ---- the loop
-  const fullRate = () => mode !== 'rest' || pressed || !!speech || drv.live || !!reaction || performance.now() - doneAt < 3000 || (!!attendEl && performance.now() < attendUntil);
+  const fullRate = () => mode !== 'rest' || pressed || !!speech || drv.live || !!reaction || performance.now() - doneAt < 3000 || (!!attendEl && performance.now() < attendUntil) || !!emoting || restNow === 'drowsy' || restNow === 'waking';
   const rendering = () => !!seat && !layer.hidden && !document.hidden && !stage.lost && onScreen();
   function wake() {
     if (dead || document.hidden || raf) return;
@@ -400,6 +451,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     const chained = mode === 'rest' && !!seat?.chain.length, c = chained || sink.value > 0 ? clipOf(chained ? seat!.chain : []) : null;
     const cp = c ? `inset(${c.t}px ${innerWidth - c.r}px ${innerHeight - Math.min(c.b, sink.value > 0 ? px(pos.y.value) : c.b)}px ${c.l}px)` : '';
     if (cp !== clip) { clip = cp; layer.style.clipPath = cp; }
+    stage.follow(group.style.transform, group.style.opacity, clip, layer.hidden);   // the stage's own layers (the frost under it) go where the body is drawn
     const pane = seat?.el.closest('[data-pane]') ?? seat?.chain[0];
     says.place({ x: fx, y: Math.min(fy, pos.y.value - (b.stand - sink.value) / 2), half: b.w / 2 + 16, lim: pane ? pane.getBoundingClientRect().right : innerWidth, out: out || !seat || !onScreen() });
 
@@ -421,8 +473,16 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       inp.hover = hover && mode !== 'drag'; inp.pressed = pressed && mode !== 'drag'; inp.carried = mode === 'drag';
       const since = now - doneAt;
       inp.burst = since < 3000 ? clamp(1 - (since - 900) / 1700, 0, 1) : 0;
+      for (let i = 0; i < 2; i++) { const r = reachers[i], p = r?.to(); inp.reach![i] = p ? fromPage(p, r!.z, i, reachAt[i]) : null; }
       const f = drv.step(ddt, now / 1000, inp, stage.body.size);
       lastFrame = f;
+      // what the page and the ladder ask, beside what the driver made
+      f.cue = cues;
+      if (emoting) { emoting.t += ddt * emoting.speed; if (emoting.t > emoteDur) emoting = null; }
+      f.emote = emoting;
+      const rs = restHeld ?? (dozing ? 'asleep' : 'awake');
+      if (rs !== restNow) { restNow = rs; restT = 0; } else restT += ddt;
+      f.rest = restNow; f.restT = restT;
       f.lift = Math.min(f.lift, Math.max(0, room) / b.unit);   // a hop never lifts it above its room
       f.pitch -= Math.max(0, f.pitch) * clamp(sink.value / 12, 0, 1);   // sunk, the face does not tip down behind the edge (eased in over the first px of sinking)
       lookOut = [quant(f.look[0]), quant(-f.look[1])]; poseOut = f.pose;
@@ -600,20 +660,33 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     attend(el, ms = 2400) { attendEl = el; attendUntil = performance.now() + ms; wake(); },
     juggle(on) {
       if (!!inp.juggle !== on) { inp.juggle = on; wake(); }
-      const f = lastFrame;
-      if (!on || !f || !seat || layer.hidden) return null;
-      // the hit box is the body's own, in the page: its top is the body's top at rest, so its middle is half a body under it (the box is cut short when it sits low)
-      const r = hit.getBoundingClientRect(), u = L.unit * size.value;
-      if (r.width < 4) return null;
-      const cx = r.left + r.width / 2, cy = r.top + (4 + L.bodyH / 2) * size.value;
-      const at = (h: readonly number[]): [number, number] => [cx + h[0] * u, cy - (h[1] + f.lift) * u];
-      return [at(f.hands[0]), at(f.hands[1])];
+      const m = on ? middleNow() : null;
+      return m ? [onPage(m, lastFrame!.hands[0]), onPage(m, lastFrame!.hands[1])] : null;
     },
+    cue(kind, v) {
+      cues[kind]++; cues.v[kind] = v ?? 0;
+      if (kind === 'recoil') cues.dir = v ?? 0;
+      wake();
+    },
+    top() { const t = stage.body.top, m = t && middleNow(); return m ? onPage(m, t) : null; },
+    at(p) { const m = middleNow(); return m ? onPage(m, p) : null; },
+    reach(side, to, z) {
+      reachers[side] = to ? { to, z } : null; wake();
+      const m = middleNow();
+      return m ? onPage(m, lastFrame!.hands[side]) : null;
+    },
+    emote(id, o) {
+      const def = id === null || reduced() ? undefined : stage.body.emotes?.find((d) => d.id === id);
+      emoting = def ? { id: def.id, t: 0, dir: o?.dir ?? (Math.random() < .5 ? -1 : 1), size: o?.size ?? 1, speed: o?.speed ?? 1, kind: o?.kind ?? 0 } : null;
+      emoteDur = def?.dur ?? 0; wake();
+    },
+    emotes: () => stage.body.emotes ?? [],
+    rest(r) { restHeld = r; wake(); },
     say: (text, opts) => { says.say(text, opts); wake(); },
     hush() { endSpeech(false); says.hush(); },
     state: () => ({
       x: Math.round(pos.x.value), y: Math.round(pos.y.value), mode: mode === 'fade' ? 'rest' : mode, mood, pose: pressed && poseOut === 'rest' ? 'crouch' : poseOut, look: [...lookOut],
-      pressed, perch: seat?.el ?? null, work: workEl, shown: !!seat && !layer.hidden && onScreen(), busy: !!trip || !!reaction || !!speech || mode !== 'rest', hover,
+      pressed, perch: seat?.el ?? null, work: workEl, shown: !!seat && !layer.hidden && onScreen(), busy: !!trip || !!reaction || !!speech || mode !== 'rest', hover, rest: restNow,
     }),
     speak(text) {
       endSpeech(false);
@@ -631,7 +704,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       return Promise.resolve().then(() => (typeof which === 'function' ? which() : mod.named(which))).then(
         (body) => {
           if (n !== swap || dead) { body.dispose(); return false; }
-          stage.setBody(body); fitBody(); drv.wobble(.8); wake();
+          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; wake();   // (an emote is its old body's)
           return true;
         },
         (e) => { console.error(e); return false; },

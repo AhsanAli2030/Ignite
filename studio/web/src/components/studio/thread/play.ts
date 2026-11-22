@@ -22,6 +22,7 @@
  */
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Character } from '@/lib/studio/character';
+import { fling } from './fling';
 
 type Pt = [number, number];
 type Shape = 'pixel' | 'drop' | 'dab';
@@ -43,30 +44,11 @@ function sparkEl(shape: Shape, d: number, head: boolean): HTMLElement {
 }
 
 /**
- * A spark from `from` to where `to()` is now (asked every frame: the page may scroll under it). It leaves up and away and is pulled in by a spring, so it arcs;
- * three fainter ones trail it. `landed` runs as it touches. Under reduced motion, or with no motion library, nothing is thrown and `landed` runs at once.
+ * A spark thrown at a piece Studio writes: from `from` to where `to()` is now (asked every frame: the page may scroll under it; null when the piece has
+ * gone), landing on `target`. `landed` runs as it touches; under reduced motion nothing is thrown and it runs at once. The throw is thread/fling.ts's.
  */
-export function throwSpark(from: Pt, to: () => Pt, landed: () => void, who: Character): void {
-  const M = window.Kiln?.motion, m = MANNER[who];
-  if (!M || reduced()) { landed(); return; }
-  const t0 = to(), bits = [m.size + 1, m.size - 2, m.size - 3, m.size - 4].map((d, i) => sparkEl(m.shape, d, i === 0));
-  const head = M.point({ x: from[0], y: from[1], tx: t0[0], ty: t0[1], damping: 1, response: .42 });
-  head.x.push(Math.sign(from[0] - t0[0] || 1) * 120); head.y.push(-760);
-  const tails = [.5, .62, .76].map((response) => M.point({ x: from[0], y: from[1], tx: from[0], ty: from[1], damping: 1, response }));
-  const burst = M.spring({ value: 0, target: 0, response: .22, damping: 1 });
-  const put = (e: HTMLElement, x: number, y: number, k: number, o: number) => { e.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${k.toFixed(3)})`; e.style.opacity = String(o); };
-  const off = () => bits.forEach((e) => e.remove());
-  let t = 0, hit = false;
-  M.run((dt) => {
-    t += dt;
-    if (!hit) { const p = to(); head.to(p[0], p[1]); head.step(dt); if (t > .12 && Math.hypot(p[0] - head.x.value, p[1] - head.y.value) < 7) { hit = true; burst.to(1); landed(); } }
-    else burst.step(dt);
-    const b = burst.value, hx = head.x.value, hy = head.y.value;
-    tails.forEach((p, i) => { p.to(hx, hy); p.step(dt); put(bits[i + 1], p.x.value, p.y.value, 1 - .25 * b, (.55 - .17 * i) * (1 - b)); });
-    put(bits[0], hx, hy, 1 + 1.8 * b, 1 - b);
-    if (hit && burst.settled()) { off(); return false; }
-    if (t > 1.8) { if (!hit) landed(); off(); return false; }
-  });
+export function throwSpark(from: Pt, to: () => Pt | null, landed: () => void, who: Character, target?: Element | null): void {
+  fling(who, { kind: 'spark', from, to, target, landed });
 }
 
 type Spark = {

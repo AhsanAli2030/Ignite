@@ -78,11 +78,19 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
   };
   scene.add(body.object); fit(); relight();
 
+  /**
+   * The stage's own layers on the page, beside the creature's (`live.ts` puts them in the page, one just before its layer and one just after): `backdrop`
+   * under the body (Gather's frost blurs what is behind it there), `front` over it. They are not inside the creature's layer, which a clip or a fade would
+   * make a backdrop root (blind to the page). Empty and hidden until a body has something to draw in them; `follow` keeps them where the body is drawn.
+   */
+  const layerOf = (cls: string) => { const d = document.createElement('div'); d.className = cls; d.hidden = true; d.setAttribute('aria-hidden', 'true'); return d; };
+  const backdrop = layerOf('k-creature-backdrop'), front = layerOf('k-creature-front');
+
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; on.lost(); });
   canvas.addEventListener('webglcontextrestored', () => { scene.environment = env(heatOf(body)); lost = false; on.restored(); });
 
   return {
-    canvas, layout,
+    canvas, layout, backdrop, front,
     get body() { return body; },
     get lost() { return lost; },
     /** Swaps the body in place: the same frame is drawn with the new body next. The old one is freed. */
@@ -98,6 +106,12 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
       fit(); relight();
     },
     setLight(isLight: boolean) { if (isLight !== light) { light = isLight; relight(); } },
+    /**
+     * Where the body is drawn this frame, as `live.ts` has just placed it: the body's box (`BOX` px square, `.k-creature`) has this `transform` and
+     * `opacity`, the creature's layer this clip (`clip-path`, '' for none) and is `hidden` or not. Each frame, drawn or not. The stage's own layers follow it.
+     */
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- nothing follows yet: the frost (Gather's) does
+    follow(transform: string, opacity: string, clip: string, hidden: boolean) {},
     /** `sunk`: it is behind its perch's edge, and the contact shadow is not drawn. */
     draw(f: BodyFrame, sunk = false) {
       if (lost) return;
@@ -120,6 +134,7 @@ export function createStage(first: CreatureBody, on: { lost(): void; restored():
       renderer.render(scene, camera);
     },
     dispose() {
+      backdrop.remove(); front.remove();
       if (lost) return;   // a lost context took its resources with it: freeing them again only warns
       body.dispose();
       [SHADOW, glow].forEach((t) => t.dispose());

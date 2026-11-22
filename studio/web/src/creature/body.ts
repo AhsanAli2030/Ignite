@@ -16,6 +16,51 @@ export type Vec3 = [number, number, number];
 /** What the hands are doing, by name: for a body that plays a clip rather than moving two hands to `BodyFrame.hands`. */
 export type HandPose = 'rest' | 'listen' | 'work' | 'talk' | 'point' | 'cheer' | 'help' | 'tuck' | 'dangle' | 'juggle';
 
+/** Where it is on the ladder of being left alone: awake (calm, then emotes), drowsy, asleep, and waking up from either. */
+export type Rest = 'awake' | 'drowsy' | 'asleep' | 'waking';
+
+/** One emote a character has, for the picker: how often it is picked (by weight) and the longest it takes. */
+export interface EmoteDef {
+  id: string;
+  weight: number;
+  /** Seconds: the longest it takes. The behaviour ends it then, whatever the body still shows (its ways ease it out). */
+  dur: number;
+  /** It wins while the pointer is near and moving (Gather's peek, Bisque's wave). */
+  pointer?: boolean;
+}
+/** The emote playing now, and the variant picked for this run of it. */
+export interface EmoteNow {
+  id: string;
+  /** Seconds on its own clock: real time times `speed`. */
+  t: number;
+  /** Its side or direction this run. */
+  dir: 1 | -1;
+  /** About .82 to 1.18: how big it is this run. */
+  size: number;
+  /** About .86 to 1.14: how fast its clock runs this run. */
+  speed: number;
+  /** Which of its variants: 0, 1 or 2. */
+  kind: number;
+}
+
+/**
+ * What the page tells the body as it plays (`CreatureLive.cue`), counted since the body was made: a body sees a new cue as a count that went up.
+ * blink: Bisque's antenna blinks. open, shut: its hatch. recoil: a throw leaves the hand (Bisque's shot, Gather's snap). wind: the wind-up just
+ * before it (Gather's squat, Bisque's draw back). joy: eyes happy for a moment. wide: eyes wide for a moment. dip: the antenna knob is pushed down.
+ */
+export interface Cues { blink: number; open: number; shut: number; recoil: number; wind: number; joy: number; wide: number; dip: number }
+export type Cue = keyof Cues;
+
+/**
+ * A character's own channels, from its manner's ways (components/studio/characters/<name>-ways.ts) to its body (<name>.ts), for what no other
+ * code reads (Gather's sleep level and stretch, Bisque's knob and wrists). Empty here on purpose: each character adds its own fields in its own
+ * files, under its own name, by declaration merging:
+ *   declare module '@/creature/body' { interface OwnFrame { gather?: { sl: number; xsy: number } } }
+ * so no shared file changes when a character needs one more. A body reads what is not there as nothing asked.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- filled by each character's files (declaration merging)
+export interface OwnFrame {}
+
 /** One frame of what the behaviour wants from the body. The same object is reused: read it in `draw`, do not keep it. */
 export interface BodyFrame {
   /** Seconds since the last frame, at most 0.05. */
@@ -61,7 +106,39 @@ export interface BodyFrame {
   pose: HandPose;
   /** In a hand, held off the ground. */
   carried: boolean;
+
+  /** Where the pose puts the hands before the driver eases them there ([left, right], world units, as `hands`): motor hands follow these. */
+  aim: [Vec3, Vec3];
+  /** Where it is on the ladder of being left alone, and seconds since it got there. */
+  rest: Rest;
+  restT: number;
+  /** The emote playing, or none. */
+  emote: EmoteNow | null;
+  /** A trip: the head goes first ('look'), then the move ('go'); null when it is not on one. */
+  trip: 'look' | 'go' | null;
+  /** The page's cues, counted (`Cues`); `v`: the number each kind's last cue came with (0 when none); `dir`: the last recoil's side. */
+  cue: Cues & { v: Cues; dir: number };
+  /** Written by a manner's ways and read by bodies; 0 when nothing asks. `lid`: eyelids, 0 open to 1 shut. `dim`: dull, 0 to 1. `glow`: extra glow, 0 to 1. `shiver`: a ripple's strength, 0 to 1. */
+  lid: number;
+  dim: number;
+  glow: number;
+  shiver: number;
+  /** Bisque's lid over its body (radians), its hatch (0 shut to 1 open) and its antenna (0 to 1). Other bodies ignore it. */
+  head: { turn: number; lean: number; hatch: number; light: number };
+  /** Where the page asks each hand to be ([left, right], world units from the middle of the body, as `hands`; not scaled by a manner's reach), or null: where its pose puts it. The driver already eases `hands` and `aim` toward it. */
+  reach: [Vec3 | null, Vec3 | null];
+  /** The character's own channels (`OwnFrame`). */
+  own: OwnFrame;
 }
+
+/** A frame with every field at rest and nothing asked: the driver and the manners each make theirs with this, then write it every frame. */
+export const newFrame = (): BodyFrame => ({
+  dt: 0, time: 0, open: .9, look: [0, 0], smile: 0, droop: 0, arc: 0, mouth: 0, mouthWide: .5, heat: 0, breathe: 0, turn: 0, pitch: 0, roll: 0, lift: 0, hop: 0, squash: 0,
+  hands: [[0, 0, 0], [0, 0, 0]], pose: 'rest', carried: false,
+  aim: [[0, 0, 0], [0, 0, 0]], rest: 'awake', restT: 0, emote: null, trip: null,
+  cue: { blink: 0, open: 0, shut: 0, recoil: 0, wind: 0, joy: 0, wide: 0, dip: 0, dir: 0, v: { blink: 0, open: 0, shut: 0, recoil: 0, wind: 0, joy: 0, wide: 0, dip: 0 } },
+  lid: 0, dim: 0, glow: 0, shiver: 0, head: { turn: 0, lean: 0, hatch: 0, light: 0 }, reach: [null, null], own: {},
+});
 
 /** The body's box in world units, middle at the origin. The camera is fitted to its height and the hit box and the clear-spot check come from it. */
 export interface BodySize {
@@ -107,6 +184,21 @@ export interface CreatureBody {
   setLight?(light: boolean): void;
   /** Free everything it made (geometry, materials, textures). */
   dispose(): void;
+
+  /** The emotes it has, for the picker (none: it has no emotes). */
+  readonly emotes?: readonly EmoteDef[];
+  /** Its trip: seconds its head goes first, the glide's damping, and the damping when it is thrown (none: today's glide, damping .86 and .78). */
+  readonly trip?: { lead: number; damping: number; thrown: number };
+  /** The top of its head, where something it is given comes to it (world units from its middle, as `BodyFrame.hands`). */
+  readonly top?: Vec3;
+  /** After a draw (world units): the frosted backdrop's ellipse (its middle and radii), the squash and the roll drawn, and its opacity; null when it draws none. */
+  readonly frost?: { x: number; y: number; rx: number; ry: number; sx: number; sy: number; roll: number; a: number } | null;
+  /** After a draw: its own lights, which light its perch. `at`: world units from its middle; `at[2]` is the light's height in front of the page (world units: the stage's owner multiplies by px per unit). */
+  readonly lights?: readonly { at: Vec3; power: number; color: string }[];
+  /** After the draw in which it happens, and only then: an emote that touches what it stands on (`at` in world units, `v` in px/s, y down); the stage's owner hits the perch. */
+  readonly knock?: { at: Vec3; v: [number, number]; mass: number } | null;
+  /** After a draw: small glowing things an emote has in the air outside the body (Gather's spark to itself), drawn by the stage's owner on the page, not in the body's small canvas. `at`: world units from its middle; `d`: diameter in px; `a`: opacity. */
+  readonly bits?: readonly { at: Vec3; d: number; a: number }[];
 }
 
 /** A registered body, or a function that makes one (it may load a model first). */

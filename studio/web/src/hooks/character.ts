@@ -1,7 +1,7 @@
 /**
  * The page's one character: a single `KilnCinderLive` for the life of the page whose calls go to whichever body is current (Cinder
  * first, then the creature once it is ready). `swap` moves what the person has seen over to the next body without a trip: same
- * home, doze time, mood, place and follow.
+ * home, mood, place and follow, and the doze time a page set (each body keeps its own otherwise).
  */
 type Follow = Parameters<KilnCinderLive['follow']>;
 /** A body that can be told where to sit: the creature's `sit` takes an x to stay nearest to, Cinder's ignores it. */
@@ -13,6 +13,7 @@ export function makeCharacter(first: KilnCinderLive) {
   let dropped: KilnCinderLive['onDrop'];   // what is asked when it is let go: the next body is given it too
   let cleared: [Element, (x: number) => number | undefined] | null = null;   // the room over a part of a framed app, as the page told it: the next body is told too
   let followed: Follow | null = null;   // the last follow the page gave it: the next body keeps it up
+  let dozed: number | undefined;   // the doze time a page set, if one did: the next body is given it too (else each body keeps its own: Kiln's Cinder's is not the creature's)
   const api: KilnCinderLive = {
     work: (el, o) => { followed = null; return cur.work(el, o); },
     home: () => { followed = null; return cur.home(); },
@@ -25,13 +26,18 @@ export function makeCharacter(first: KilnCinderLive) {
     hush: () => cur.hush(),
     state: () => cur.state(),
     get dozeAfter() { return cur.dozeAfter; },
-    set dozeAfter(v) { cur.dozeAfter = v; },
+    set dozeAfter(v) { dozed = v; cur.dozeAfter = v; },
     get homeSelector() { return cur.homeSelector; },
     set homeSelector(v) { cur.homeSelector = v; },
     get el() { return cur.el; },
     get point() { return cur.point?.bind(cur); },   // only the creature has a hand to point with
     get stands() { return cur.stands?.bind(cur); },
     get juggle() { return cur.juggle?.bind(cur); },   // only the creature has hands to juggle with
+    get cue() { return cur.cue?.bind(cur); },   // the creature's alone, as are the four below
+    get top() { return cur.top?.bind(cur); },
+    get at() { return cur.at?.bind(cur); },
+    get reach() { return cur.reach?.bind(cur); },
+    get emote() { return cur.emote?.bind(cur); },
     get onDrop() { return dropped; },
     set onDrop(f) { dropped = f; cur.onDrop = f; },
     clearance: (el, give) => { cleared = give ? [el, give] : null; cur.clearance?.(el, give); },
@@ -40,7 +46,7 @@ export function makeCharacter(first: KilnCinderLive) {
     if (next === cur) return;
     const s = cur.state();
     cur.hush(); cur.follow(null);
-    next.homeSelector = cur.homeSelector; next.dozeAfter = cur.dozeAfter; next.onDrop = dropped; if (cleared) next.clearance?.(...cleared); next.mood(s.mood);
+    next.homeSelector = cur.homeSelector; if (dozed !== undefined) next.dozeAfter = dozed; next.onDrop = dropped; if (cleared) next.clearance?.(...cleared); next.mood(s.mood);
     const at = s.work ?? s.perch;
     if (at?.isConnected) next.sit(at, s.x);   // on the clear spot nearest where it was
     if (s.work) void next.work(s.work, { mood: s.mood });

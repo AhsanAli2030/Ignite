@@ -10,11 +10,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Ask, AskThink, Made, Trail } from '@/components/kiln/ask';
 import { Composer } from '@/components/kiln/composer';
 import { Seg, SegItem } from '@/components/kiln/seg';
+import { fling } from '@/components/studio/thread/fling';
 import { createPlay, midOf, throwSpark, type Play } from '@/components/studio/thread/play';
 import { cinderNow, useCinder } from '@/hooks/use-cinder';
 import { CHOOSABLE, chooseCharacter, readCharacter, useCharacter, type Choosable } from '@/lib/studio/character';
 import '@/components/studio/frame/frame.css';
 import '@/components/studio/thread/play.css';
+import '@/components/studio/thread/play-bisque.css';
+import '@/components/studio/thread/fling.css';
 import './wait-lab.css';
 
 const HOME = '.wl-composer .k-composer';
@@ -81,7 +84,7 @@ export function WaitLab() {
     // the answer goes to the character (a pick by key throws nothing: frequent actions do not animate); it has caught it once its nod is over, and only then leaves
     const caught = new Promise<void>((res) => {
       const give = () => { p.add(); void (cinderNow()?.react('nod') ?? Promise.resolve(true)).then(() => res()); };
-      if (from && cinderNow()) throwSpark(midOf(from), () => { const s = cinderNow()!.state(); return [s.x, s.y - 22]; }, give, readCharacter()); else give();
+      if (from && cinderNow()) fling(readCharacter(), { kind: 'catch', from: midOf(from), to: () => { const c = cinderNow()!, s = c.state(); return c.top?.() ?? [s.x, s.y - 22]; }, landed: give }); else give();
     });
     cinderNow()?.mood('working');
     await T(560); if (!on()) return;
@@ -99,10 +102,10 @@ export function WaitLab() {
       const el = piece(m.at);
       if (!el) continue;
       cinderNow()?.attend(el, 1500);
-      throwSpark(p.take(), () => midOf(el), () => {   // it throws what it was playing with
+      throwSpark(p.take(), () => (el.isConnected ? midOf(el) : null), () => {   // it throws what it was playing with
         setStates((s) => ({ ...s, [m.at]: 'firing' }));
         setTimeout(() => setStates((s) => ({ ...s, [m.at]: 'fired' })), 1700);
-      }, readCharacter());
+      }, readCharacter(), el);
     }
     await T(1300); if (!on()) return; cinderNow()?.say(out.note);
     await T(900); if (!on()) return; setTask('Choosing the next question'); p.home();
