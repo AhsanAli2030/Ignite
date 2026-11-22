@@ -33,7 +33,10 @@ export const peak = (power: number, z: number): number => Math.min(1, power * (Z
 export const falloff = (d: number, z: number): number => (1 + (d / z) ** 2) ** -1.5;
 /** An element's mass from its layout box (px): `max(.6, sqrt(w * h) / 40)`. */
 export const massOf = (w: number, h: number): number => Math.max(0.6, Math.sqrt(w * h) / 40);
-/** A soft limit on a starting velocity, so the give it starts peaks at `amp`: `m * tanh(v / m)`, `m = amp * 2 pi / response`. */
+/**
+ * A soft limit on a starting velocity, so the give it starts never goes past `amp`: `m * tanh(v / m)`, `m = amp * 2 pi / response`. `m` is the velocity that would peak at
+ * `amp` with no damping; with the springs' damping (.5 to .55) the real peak of a very hard hit is about half of `amp`, as in the prototype.
+ */
 export const cap = (v: number, amp: number, response: number): number => {
   const m = (amp * 2 * Math.PI) / response;
   return m * Math.tanh(v / m);
@@ -74,11 +77,13 @@ interface Lamp { x: number; y: number; z: number; power: number; rgb: string; el
 interface Nodes { root: HTMLDivElement; face: HTMLDivElement; rim: HTMLDivElement }
 /**
  * One lit element. `x y w h`: its border box this frame with its give taken out; `bl bt br bb`: its border widths, which the patch stays inside (the prototype lights the
- * padding box); `n` and `ls`: the lights that reach it this frame; `nodes`: its boxes while it is on the page; the rest is what was last written.
+ * padding box); `clips`: the ancestors that clip it, and `cl ct cr cb`: the part of the viewport they leave this frame; `n` and `ls`: the lights that reach it this frame;
+ * `nodes`: its boxes while it is on the page; the rest is what was last written.
  */
 interface Patch {
-  el: Element; nodes: Nodes | null; frame: number; ok: boolean; x: number; y: number; w: number; h: number; bl: number; bt: number; br: number; bb: number; n: number; ls: Lamp[];
-  key: string; sw: number; sh: number; px: number; py: number; pr: number; ps: number;
+  el: Element; nodes: Nodes | null; clips: Element[] | null; frame: number; ok: boolean; x: number; y: number; w: number; h: number; bl: number; bt: number; br: number; bb: number;
+  cl: number; ct: number; cr: number; cb: number; n: number; ls: Lamp[];
+  key: string; sw: number; sh: number; px: number; py: number; pr: number; ps: number; kl: number; kt: number; kr: number; kb: number;
 }
 
 const active: Lamp[] = [];
@@ -100,14 +105,35 @@ function layerEl(): HTMLDivElement {
   return layer;
 }
 
-/** A colour as `r,g,b`: a hex colour is read as it is, any other CSS colour through the browser. */
+let swatch: CanvasRenderingContext2D | null = null;
+/** The `r,g,b` of each colour string already resolved. */
+const known = new Map<string, string>();
+
+/**
+ * A colour as `r,g,b`. A hex colour is read as it is. Any other CSS colour is resolved by the page (a `var()`, a keyword, `color-mix()`) and read back as sRGB through a 1 x 1
+ * canvas, which takes `oklch()` and `color()` too. The answer for a string is kept, except for one with a `var()`: a theme changes what it means. A colour the browser
+ * cannot read is white.
+ */
 function rgbOf(c: string): string {
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
   if (hex) { const n = parseInt(hex[1].length === 3 ? hex[1].replace(/./g, '$&$&') : hex[1], 16); return `${n >> 16},${(n >> 8) & 255},${n & 255}`; }
+  const kept = known.get(c);
+  if (kept) return kept;
   const probe = layerEl();
-  probe.style.color = c;
-  const m = /^rgba?\((\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)/.exec(getComputedStyle(probe).color);
-  return m ? `${Math.round(+m[1])},${Math.round(+m[2])},${Math.round(+m[3])}` : '255,255,255';
+  probe.style.color = '';
+  probe.style.color = c;   // left empty when the browser does not take it
+  swatch ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  let rgb = '255,255,255';
+  if (probe.style.color && swatch) {
+    swatch.clearRect(0, 0, 1, 1);
+    swatch.fillStyle = '#000';
+    swatch.fillStyle = getComputedStyle(probe).color;
+    swatch.fillRect(0, 0, 1, 1);
+    const [r, g, b] = swatch.getImageData(0, 0, 1, 1).data;
+    rgb = `${r},${g},${b}`;
+  }
+  if (!c.includes('var(')) known.set(c, rgb);
+  return rgb;
 }
 
 /** A patch's boxes: the face (a wash of the light's colour) and the rim, a ring 1.5 px inside the border box (a mask: the content box excluded from the border box). */
@@ -120,9 +146,39 @@ function makeNodes(): Nodes {
   return { root, face, rim };
 }
 
+/**
+ * The ancestors that clip `el`: those whose overflow is not visible, up to the body, as far as the element's containing block lets them (a fixed element escapes them all; an
+ * absolute one, those between it and its containing block). A transform that makes a containing block is not looked for.
+ */
+function clippersOf(el: Element): Element[] {
+  const out: Element[] = [];
+  let pos = getComputedStyle(el).position;
+  for (let a = el.parentElement; a && a !== document.body && pos !== 'fixed'; a = a.parentElement) {
+    const cs = getComputedStyle(a);
+    if (pos === 'absolute' && cs.position === 'static') continue;
+    if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') out.push(a);
+    pos = cs.position;
+  }
+  return out;
+}
+
+/** What a clipper shows this frame (viewport px): its padding box, inside the border and the scrollbars. */
+interface Shown { frame: number; l: number; t: number; r: number; b: number }
+const shown = new WeakMap<Element, Shown>();
+/** `a`'s shown box, read once a frame however many patches it clips. */
+function shownOf(a: Element, frame: number): Shown {
+  let k = shown.get(a);
+  if (!k) shown.set(a, (k = { frame: -1, l: 0, t: 0, r: 0, b: 0 }));
+  if (k.frame !== frame) {
+    const r = a.getBoundingClientRect();
+    k.frame = frame; k.l = r.x + a.clientLeft; k.t = r.y + a.clientTop; k.r = k.l + a.clientWidth; k.b = k.t + a.clientHeight;
+  }
+  return k;
+}
+
 const patchOf = (el: Element): Patch => {
   let p = patches.get(el);
-  if (!p) patches.set(el, (p = { el, nodes: null, frame: -1, ok: false, x: 0, y: 0, w: 0, h: 0, bl: 0, bt: 0, br: 0, bb: 0, n: 0, ls: [], key: '', sw: -1, sh: -1, px: 0, py: 0, pr: 0, ps: 1 }));
+  if (!p) patches.set(el, (p = { el, nodes: null, clips: null, frame: -1, ok: false, x: 0, y: 0, w: 0, h: 0, bl: 0, bt: 0, br: 0, bb: 0, cl: 0, ct: 0, cr: 0, cb: 0, n: 0, ls: [], key: '', sw: -1, sh: -1, px: 0, py: 0, pr: 0, ps: 1, kl: 0, kt: 0, kr: 0, kb: 0 }));
   return p;
 };
 
@@ -148,11 +204,14 @@ function gather(frame: number) {
       if (p.frame !== frame) {
         const r = rectOf(el);
         p.frame = frame; p.n = 0; p.x = r.x; p.y = r.y; p.w = r.width; p.h = r.height;
-        p.ok = r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.x < vw && r.y < vh;
+        // what shows of it: the viewport less what the scrollers and hidden boxes around it cut off
+        p.cl = 0; p.ct = 0; p.cr = vw; p.cb = vh;
+        for (const a of (p.clips ??= clippersOf(el))) { const k = shownOf(a, frame); p.cl = Math.max(p.cl, k.l); p.ct = Math.max(p.ct, k.t); p.cr = Math.min(p.cr, k.r); p.cb = Math.min(p.cb, k.b); }
+        p.ok = r.width > 0 && r.height > 0 && Math.max(p.x, p.cl) < Math.min(p.x + p.w, p.cr) && Math.max(p.y, p.ct) < Math.min(p.y + p.h, p.cb);
       }
       if (!p.ok) continue;
-      // the pool reaches it if the nearest point of the element is within R
-      if (Math.hypot(L.x - Math.max(p.x, Math.min(p.x + p.w, L.x)), L.y - Math.max(p.y, Math.min(p.y + p.h, L.y))) > R) continue;
+      // the pool reaches it if the nearest point of what shows of the element is within R
+      if (Math.hypot(L.x - Math.max(p.x, p.cl, Math.min(p.x + p.w, p.cr, L.x)), L.y - Math.max(p.y, p.ct, Math.min(p.y + p.h, p.cb, L.y))) > R) continue;
       p.ls[p.n++] = L;
     }
   }
@@ -173,7 +232,8 @@ function place(frame: number) {
       p.nodes.root.style.borderRadius = cs.borderRadius;
       p.bl = parseFloat(cs.borderLeftWidth) || 0; p.bt = parseFloat(cs.borderTopWidth) || 0; p.br = parseFloat(cs.borderRightWidth) || 0; p.bb = parseFloat(cs.borderBottomWidth) || 0;
       p.nodes.root.style.rotate = p.nodes.root.style.scale = '';
-      p.key = ''; p.sw = p.sh = -1; p.pr = 0; p.ps = 1; p.px = p.py = NaN;
+      p.nodes.root.style.clipPath = '';
+      p.key = ''; p.sw = p.sh = -1; p.pr = 0; p.ps = 1; p.px = p.py = NaN; p.kl = p.kt = p.kr = p.kb = 0;
       layerEl().append(p.nodes.root);
     }
     const { root, face, rim } = p.nodes, g = gives.get(p.el);
@@ -183,6 +243,12 @@ function place(frame: number) {
     if (!(Math.abs(x - p.px) < 0.01 && Math.abs(y - p.py) < 0.01)) { p.px = x; p.py = y; root.style.translate = `${x.toFixed(2)}px ${y.toFixed(2)}px`; }
     if (Math.abs(r - p.pr) > 0.001) { p.pr = r; root.style.rotate = `${r.toFixed(3)}deg`; }
     if (Math.abs(s - p.ps) > 0.00005) { p.ps = s; root.style.scale = s.toFixed(4); }
+    // a scroller's edge or a hidden box cuts the patch as it cuts the element (the clip in the patch's own px, so it stays where the edge is while the patch is given)
+    const kl = Math.max(0, p.cl - x), kt = Math.max(0, p.ct - y), kr = Math.max(0, x + p.w - p.bl - p.br - p.cr), kb = Math.max(0, y + p.h - p.bt - p.bb - p.cb);
+    if (Math.abs(kl - p.kl) > 0.25 || Math.abs(kt - p.kt) > 0.25 || Math.abs(kr - p.kr) > 0.25 || Math.abs(kb - p.kb) > 0.25) {
+      p.kl = kl; p.kt = kt; p.kr = kr; p.kb = kb;
+      root.style.clipPath = kl || kt || kr || kb ? `inset(${kt.toFixed(1)}px ${kr.toFixed(1)}px ${kb.toFixed(1)}px ${kl.toFixed(1)}px)` : '';
+    }
     const key = `${epoch}|${Math.round(p.x * 2)},${Math.round(p.y * 2)}|${paintKey(p.ls)}`;
     if (key !== p.key) { p.key = key; face.style.background = wash(p, FACE); rim.style.background = wash(p, RIM); }
   }
@@ -199,13 +265,19 @@ interface Give { el: HTMLElement; small: boolean; base: Base; inline: [string, s
 const gives = new Map<Element, Give>();
 const scratch = { tx: 0, ty: 0, rz: 0, p: 0 };
 
-/** A computed length as px: a percentage is of `of`. */
-const lengthPx = (t: string | undefined, of: number): number => (!t ? 0 : t.endsWith('%') ? (parseFloat(t) * of) / 100 : parseFloat(t) || 0);
+/** A computed length as px: `5px`, `40%` (of `of`), or `calc(60% + 6px)`, which is the sum of its percentages and lengths. */
+const lengthPx = (t: string | undefined, of: number): number => {
+  let px = 0;
+  for (const [, sign, n, unit] of (t ?? '').matchAll(/([+-]?)\s*(\d*\.?\d+(?:e[+-]?\d+)?)(%|px)/g)) px += (sign === '-' ? -1 : 1) * +n * (unit === '%' ? of / 100 : 1);
+  return px;
+};
+/** A computed value's parts: split at the spaces outside any brackets (`calc(60% + 6px) 0px` is two). */
+const partsOf = (v: string): string[] => v.match(/(?:[^\s(]|\([^)]*\))+/g) ?? [];
 
 // Known limit: it reads the first scale value and a rotation about z, so an element that scales unevenly or turns about another axis gets the give added to those alone.
 /** What the stylesheet (or the element's inline style) says now, from the computed values: `none`, or `10px 5%`, `3deg` and `1.1`. */
 function baseOf(el: HTMLElement, cs: CSSStyleDeclaration): Base {
-  const t = cs.translate === 'none' ? [] : cs.translate.split(' '), r = cs.rotate === 'none' ? '' : (cs.rotate.split(' ').pop() ?? ''), s = cs.scale === 'none' ? '' : cs.scale.split(' ')[0];
+  const t = partsOf(cs.translate), r = cs.rotate === 'none' ? '' : (partsOf(cs.rotate).pop() ?? ''), s = cs.scale === 'none' ? '' : partsOf(cs.scale)[0];
   return { translate: [lengthPx(t[0], el.offsetWidth), lengthPx(t[1], el.offsetHeight)], rotate: parseFloat(r) || 0, scale: parseFloat(s) || 1 };
 }
 
@@ -270,7 +342,7 @@ function strike(el: Element, x: number, y: number, vx: number, vy: number, mass:
   const ox = clamp1((x - r.x - r.width / 2) / (r.width / 2 || 1)), oy = clamp1((y - r.y - r.height / 2) / (r.height / 2 || 1));
   g.tx.push(cap(vx * k * 0.3, g.small ? 3 : 5, g.tx.response));
   g.ty.push(cap(vy * k * 0.3, g.small ? 3 : 5, g.ty.response));
-  g.p.push(cap(speed * k * 1.3, g.small ? 18 : 7, g.p.response));   // up to 3.6% smaller for a small part, 1.4% for a card
+  g.p.push(cap(speed * k * 1.3, g.small ? 18 : 7, g.p.response));   // limit 18 (3.6%) for a small part, 7 (1.4%) for a card; the damping keeps the real peak at about half of it
   g.rz.push(cap((ox * vy - oy * vx) * k * 0.35, g.small ? 4 : 1.2, g.rz.response));
 }
 

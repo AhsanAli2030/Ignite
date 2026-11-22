@@ -45,7 +45,7 @@ describe('hit', () => {
     expect(massOf(10, 10)).toBe(0.6);
   });
 
-  test('cap: soft limit on a starting velocity, so the give peaks at amp', () => {
+  test('cap: soft limit on a starting velocity, so a hard hit gives more and never past amp', () => {
     near(cap(1e6, 5, 0.42), (5 * 2 * Math.PI) / 0.42, 0.01);
     near(cap(-1e6, 5, 0.42), -(5 * 2 * Math.PI) / 0.42, 0.01);
     expect(cap(-1e6, 5, 0.42)).toBeLessThan(0);
