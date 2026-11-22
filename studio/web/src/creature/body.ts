@@ -28,10 +28,10 @@ export interface EmoteDef {
   /** It wins while the pointer is near and moving (Gather's peek, Bisque's wave). */
   pointer?: boolean;
   /**
-   * What it needs on the page, so the picker leaves it out where there is none: 'bar', an answer's bar near it to nudge (Bisque's tidy,
-   * contract-bisque §9); 'perch', an element it stands on (the line of characters has none). None: it plays anywhere.
+   * What it needs on the page, so the picker leaves it out where there is none: 'bar', an answer's bar near it to nudge (Bisque's tidy, contract-bisque
+   * §9). Its `knock` hits the bar under the knock's point, or the perch when no bar is there. None: it plays anywhere.
    */
-  needs?: 'bar' | 'perch';
+  needs?: 'bar';
 }
 /** The emote playing now, and the variant picked for this run of it. */
 export interface EmoteNow {
@@ -119,11 +119,20 @@ export interface BodyFrame {
 
   /** Where the pose puts the hands before the driver eases them there ([left, right], world units, as `hands`): motor hands follow these. */
   aim: [Vec3, Vec3];
-  /** The driver's aimed look before easing (as `look`), null while it only glances: what it looks at on purpose, without the saccades and the glances that `look` also carries. Bisque's lid turns to this. */
-  gaze: [number, number] | null;
+  /**
+   * The driver's aimed look before easing (as `look`), null while it only glances: what it looks at on purpose, without the saccades and the glances that
+   * `look` also carries. Bisque's lid turns to this. Read only: it may be the mood table's own array.
+   */
+  gaze: readonly [number, number] | null;
   /** Where it is on the ladder of being left alone, and seconds since it got there. */
   rest: Rest;
   restT: number;
+  /**
+   * On the frame on which `rest` becomes 'waking' only, what woke it: 'pointer', a pointer move (presence); 'studio', explicit activity (every Studio call,
+   * and a press, a key, scroll or typing). Null on every other frame: the ways keep it for the wake (contract-gather §8.3: a Studio wake is the shorter one,
+   * and only a pointer wake ends on a look at the pointer).
+   */
+  woke: 'pointer' | 'studio' | null;
   /** The emote playing, or none. */
   emote: EmoteNow | null;
   /** A trip: the head goes first ('look'), then the move ('go'); null when it is not on one. */
@@ -147,7 +156,7 @@ export interface BodyFrame {
 export const newFrame = (): BodyFrame => ({
   dt: 0, time: 0, open: .9, look: [0, 0], smile: 0, droop: 0, arc: 0, mouth: 0, mouthWide: .5, heat: 0, breathe: 0, turn: 0, pitch: 0, roll: 0, lift: 0, hop: 0, squash: 0,
   hands: [[0, 0, 0], [0, 0, 0]], pose: 'rest', carried: false,
-  aim: [[0, 0, 0], [0, 0, 0]], gaze: null, rest: 'awake', restT: 0, emote: null, trip: null,
+  aim: [[0, 0, 0], [0, 0, 0]], gaze: null, rest: 'awake', restT: 0, woke: null, emote: null, trip: null,
   cue: { blink: 0, open: 0, shut: 0, recoil: 0, wind: 0, joy: 0, wide: 0, dip: 0, twitch: 0, dir: 0, v: { blink: 0, open: 0, shut: 0, recoil: 0, wind: 0, joy: 0, wide: 0, dip: 0, twitch: 0 } },
   lid: 0, dim: 0, glow: 0, shiver: 0, head: { turn: 0, lean: 0, hatch: 0, light: 0 }, reach: [null, null], own: {},
 });
@@ -216,8 +225,9 @@ export interface CreatureBody {
   /** As placed: its mouth, where what it keeps goes in and what it fires from inside comes out (Bisque: the hatch's opening). */
   readonly mouth?: Vec3;
   /**
-   * Its driver's own numbers (the driver's defaults when none): the rate its eyes follow what they look at (per second; 9), its squash spring's damping
-   * and whether it stops dead once still (9, no), and whether the driver blinks its eyes (true; false: its ways draw every blink, as Gather's sleep does).
+   * Its driver's own numbers (the driver's defaults when none), read every step (a ways' getter may change them): the rate its eyes follow what they look
+   * at (per second; 9), its squash spring's damping and whether it stops dead once still (9, no), and whether the driver blinks its eyes (true; false:
+   * its ways draw every blink: Gather's are `{ blink: false }` always, as they draw its awake blinks too).
    */
   readonly drive?: { look?: number; wob?: { damp: number; snap: boolean }; blink?: boolean };
   /** As drawn, after a draw: where its two hands are ([left, right]), whatever moved them (a servo, a manner's reach, an emote). */

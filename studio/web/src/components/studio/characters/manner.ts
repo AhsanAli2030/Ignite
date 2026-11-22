@@ -119,7 +119,7 @@ export function withManner(body: CreatureBody, m: Manner): CreatureBody & { read
       }
       g.pose = f.pose; g.carried = f.carried;
       // what the manner does not shape, handed on as it is: the ladder, an emote, a trip, the page's cues, the ways' fields, the character's own
-      g.gaze = f.gaze; g.rest = f.rest; g.restT = f.restT; g.emote = f.emote; g.trip = f.trip;
+      g.gaze = f.gaze; g.rest = f.rest; g.restT = f.restT; g.woke = f.woke; g.emote = f.emote; g.trip = f.trip;
       for (const c of CUES) { g.cue[c] = f.cue[c]; g.cue.v[c] = f.cue.v[c]; }
       g.cue.dir = f.cue.dir;
       g.lid = f.lid; g.dim = f.dim; g.glow = f.glow; g.shiver = f.shiver;
