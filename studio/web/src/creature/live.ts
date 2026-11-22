@@ -8,7 +8,7 @@ import { newFrame, type BodyFactory, type BodyFrame, type CreatureName, type Cue
 import * as touch from '@/lib/studio/touch';
 import { createDriver, type DriveInput, type DriveMood } from './drive';
 import { ladder, picker } from './emote';
-import { clamp, reduced } from './math';
+import { clamp, damp, reduced } from './math';
 import { BOX, CONTROL, TEXT_FIELD, clipOf, roomAt, scrollersOf, seatFor, seen, setClearance, type Box, type Foot } from './place';
 import { createSays } from './says';
 import type { Stage } from './stage';
@@ -177,11 +177,14 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** The page's cues, counted (`cue`), handed to every frame it draws. */
   const cues = newFrame().cue;
   /** The emote playing (the ladder's pick, or `emote`) and the longest it may take; where it is on the ladder, since when (s), and what holds it there (`rest`). */
-  let emoting: EmoteNow | null = null, emoteDur = 0, restNow: Rest = 'awake', restT = 0, restHeld: Rest | null = null;
+  let emoting: EmoteNow | null = null, emoteDur = 0, restNow: Rest = 'awake', restT = 0, restNew = false, restHeld: Rest | null = null;
   /** Left alone (emote.ts): the ladder on its idle clock (real time: `ladAt` is when it last stepped), and its body's picker (a new body brings its own). */
   const lad = ladder(() => api.dozeAfter);
   let pick = picker(stage.body.emotes ?? []), ladAt = performance.now();
-  /** A body with emotes has its own ways for drowsy, asleep and waking; one without dozes as today (the driver's `asleep` mood, a startle when woken). */
+  /**
+   * A body with emotes has its own ways for drowsy, asleep and waking; one without dozes as today (the driver's `asleep` mood, a startle when woken). The
+   * body says no more than that (`CreatureBody` has no member for it): a body that came with emotes but no sleep of its own would not look asleep.
+   */
   const ownRest = () => !!stage.body.emotes?.length;
   /** A trip whose head goes first (`CreatureBody.trip.lead`): where it is going and the seconds of looking left, while it still stands where it was. */
   let looking: { el: Element; res: (ok: boolean) => void; left: number } | null = null;
@@ -189,7 +192,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   let undrawn = false;
   /** Its own lights on its perch (`glow`): one `touch` light for each of the body's, their colours, where they were set, the key of that, and the perch they light. */
   const lamps: touch.Light[] = [], lampColor: string[] = [], lampAt: { x: number; y: number; z: number; power: number }[] = [];
-  let lampN = 0, lampKey = '', lampEl: Element | null = null;
+  let lampN = 0, lampKey = '', lampEl: Element | null = null, lampMoved = false;
   /** What the page asked of each hand (`reach`), and where that is, in world units, this frame. */
   const reachers: [{ to: () => [number, number] | null; z?: number } | null, { to: () => [number, number] | null; z?: number } | null] = [null, null];
   const reachAt: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
@@ -296,6 +299,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
    */
   function glow(mx: number, my: number, u: number, show: boolean) {
     const ls = show && seat ? stage.body.lights : undefined, n = ls?.length ?? 0;
+    lampMoved = false;
     for (let i = n; i < lampN; i++) lamps[i].off();
     if (n < lampN) lampKey = '';
     lampN = n;
@@ -311,7 +315,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     }
     lampAt.length = n;
     const key = touch.paintKey(lampAt);
-    if (key === lampKey && !changed) return;
+    lampMoved = key !== lampKey || changed;
+    if (!lampMoved) return;
     lampKey = key;
     for (let i = 0; i < n; i++) lamps[i].set(lampAt[i].x, lampAt[i].y, lampAt[i].z, lampAt[i].power);
   }
@@ -340,7 +345,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     const shows = (room: number, s: number) => Math.min(lay(s).stand, room - 6), was = shows(seat.room, seat.size);
     Object.assign(seat, sizeAt(seat.el, seat.px, seat.chain, seat.size));
     if (reduced() && Math.abs(shows(seat.room, seat.size) - was) > JUMP && drawn()) { fadeTo(seat.el, noop); return; }   // a long change while it is drawn is a fade out, a put and a fade in
-    const box = seat.el.getBoundingClientRect(), key = [box.left, box.top, box.width, box.height, seat.room].map(Math.round).join() + `,${seat.size}`;
+    const box = touch.rectOf(seat.el), key = [box.left, box.top, box.width, box.height, seat.room].map(Math.round).join() + `,${seat.size}`;
     if (key === seat.key) return;   // nothing it stands on has changed since the last look: the search below would find what it found
     seat.key = key;
     const whole = (room: number, s: number) => room >= foot(s).hh;
@@ -390,19 +395,19 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** Where hand `side` is on the page: where the body drew it (`palms`), else where the driver put it. */
   const handOnPage = (side: number) => { const pl = undrawn ? undefined : stage.body.palms; return pl ? onPage(pl[side], true) : onPage(lastFrame!.hands[side]); };
   /**
-   * What the body adds to a hand's height as it draws it (world units: its lift as drawn and .6 of its bob, floating.ts), read after each draw off a hand
-   * that was sent to a point and has got there: its drawn palm against where it was sent. Null while no hand is sent anywhere.
+   * What the body adds to each hand's height as it draws it (world units: its lift as drawn and .6 of its bob, floating.ts): its drawn palm against the
+   * hand the driver gave it, after each draw, eased a little (a servo's lag is not the body's). Null until the body has drawn.
    */
-  let handRise: number | null = null;
+  let handRise: [number, number] | null = null;
   /**
    * A point on the page (viewport px) as the point of the body, as placed, where hand `side` must be sent to be drawn on it, into `out`; `z`: toward the
    * viewer (default: where that hand is now). It undoes what the body does to a hand as it draws it (contract-bisque §2.1): the turn and the side step of
-   * its object, and its lift and bob (`handRise`; the frame's lift until a hand has arrived). Null when it has no place to say.
+   * its object, and its lift and bob (`handRise`; the frame's lift before the body has drawn). Null when it has no place to say.
    */
   const fromPage = (p: [number, number], z: number | undefined, side: number, out: Vec3): Vec3 | null => {
     if (!middleNow()) return null;
     const o = stage.body.object, s = Math.sin(o.rotation.y), c = Math.max(.2, Math.cos(o.rotation.y)), hz = z ?? lastFrame!.hands[side][2];
-    out[0] = ((p[0] - middle.x) / middle.u - o.position.x - hz * s) / c; out[1] = (middle.y - p[1]) / middle.u - (handRise ?? middle.lift); out[2] = hz;
+    out[0] = ((p[0] - middle.x) / middle.u - o.position.x - hz * s) / c; out[1] = (middle.y - p[1]) / middle.u - (handRise?.[side] ?? middle.lift); out[2] = hz;
     return out;
   };
 
@@ -461,7 +466,13 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   }
 
   // ---- the loop
-  const fullRate = () => mode !== 'rest' || !!looking || pressed || !!speech || drv.live || !!reaction || performance.now() - doneAt < 3000 || (!!attendEl && performance.now() < attendUntil) || !!emoting || restNow === 'drowsy' || restNow === 'waking';
+  /**
+   * Drawn at the full rate (else about 30 a second at rest; off screen, a look every 250 ms): while it moves, looks before a trip, is held or speaks; and,
+   * only while it is seen (`on`), while it settles, reacts, attends, plays an emote, drowses (not under reduced motion: its drowsy is a still pose),
+   * wakes, or its own lights moved in the last draw (map H8; asleep stays at 30 a second).
+   */
+  const fullRate = (on: boolean) => mode !== 'rest' || !!looking || pressed || !!speech || (on && (drv.live || !!reaction || performance.now() - doneAt < 3000
+    || (!!attendEl && performance.now() < attendUntil) || !!emoting || (restNow === 'drowsy' && !reduced()) || restNow === 'waking' || (lampMoved && restNow !== 'asleep')));
   const rendering = () => !!seat && !layer.hidden && !document.hidden && !stage.lost && onScreen();
   /** Nothing holds it, so the ladder's clock runs (today's doze rule): idle, and no work, follow, speech, reaction, hand, trip, play, reach or pointing. */
   const free = (now: number) => mood === 'idle' && !workEl && !follow && !speech && !reaction && !pressed && mode === 'rest' && !looking && !(attendEl && now < attendUntil) && !inp.juggle && !reachers[0] && !reachers[1] && !pointing();
@@ -553,7 +564,12 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (speech) speech.voice?.progress(clamp((now - speech.t0) / speech.dur, 0, 1));
     // left alone (§11.5): the ladder's clock is real time, drawn or not (a page in a hidden tab counts as left alone); an emote due is picked while it is seen
     const lr = lad.step((now - ladAt) / 1000, free(now), !!emoting, mood === 'asleep'); ladAt = now;
-    if (lr.emoteDue && !emoting && on && !reduced()) {
+    // what it is seen doing: where it is on the ladder (a hold first), and an emote, which is let go when it is not seen (it would end unseen, and hold
+    // the ladder back from drowsy)
+    const rs = restHeld ?? lr.rest;
+    if (rs !== restNow) { restNow = rs; restT = 0; restNew = true; }
+    if (emoting && !on) emoting = null;
+    if (lr.emoteDue && !emoting && on && !restHeld && !reduced()) {
       const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near), def = e && stage.body.emotes?.find((d) => d.id === e.id);
       if (e && def) { if (near && def.pointer) e.dir = ptr!.x >= fx ? 1 : -1; emoting = e; emoteDur = def.dur; }   // (the pointer-aware one turns to the pointer's side)
       lad.played(emoting ? emoteDur : 0);
@@ -562,10 +578,9 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     const mx = px(fx - BOX / 2) + BOX / 2, my = ty + L.ground - b.rise;
     if (!on && lampN) glow(mx, my, b.unit, false);
     // drawn at the full rate while it moves, speaks, is carried or reacts, and about 30 a second at rest
-    if ((on || !warmed) && (fullRate() || now - lastDraw >= 30)) {   // the first frame is drawn while the layer is still hidden: that draw compiles the shaders, and a stall there would eat the fade-in
+    if ((on || !warmed) && (fullRate(on) || now - lastDraw >= 30)) {   // the first frame is drawn while the layer is still hidden: that draw compiles the shaders, and a stall there would eat the fade-in
       const ddt = clamp((now - lastDraw) / 1000, 0, .05); lastDraw = now;
-      const rs = restHeld ?? lr.rest;
-      if (rs !== restNow) { restNow = rs; restT = 0; } else restT += ddt;
+      if (restNew) restNew = false; else restT += ddt;
       attention(now, fx, fy);
       inp.mood = driveMood();
       inp.speaking = !!speech;
@@ -589,18 +604,16 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       lookOut = [quant(f.look[0]), quant(-f.look[1])]; poseOut = f.pose;
       stage.draw(f, sink.value > 0); warmed = true; undrawn = false;
       const pl = stage.body.palms;
-      handRise = null;
-      if (pl) for (let i = 0; i < 2; i++) {
-        const h = f.hands[i], a = f.aim[i];
-        if (f.reach[i] && Math.abs(h[0] - a[0]) + Math.abs(h[1] - a[1]) + Math.abs(h[2] - a[2]) < .01) handRise = pl[i][1] - a[1];   // (a hand sent somewhere that has arrived: the rest of its height is the body's)
-      }
+      if (!pl) handRise = null;
+      else if (!handRise) handRise = [pl[0][1] - f.hands[0][1], pl[1][1] - f.hands[1][1]];
+      else for (let i = 0; i < 2; i++) handRise[i] = damp(handRise[i], pl[i][1] - f.hands[i][1], 20, ddt);
       glow(mx, my, b.unit, on && group.style.opacity === '1');
       const k = stage.body.knock;   // an emote touched what it stands on (only after the draw it happened in): the perch gives
       if (k && seat && on) touch.hit(seat.el, mx + k.at[0] * b.unit, my - k.at[1] * b.unit, k.v[0], k.v[1], k.mass);
     }
 
     if (document.hidden) return;
-    if (!on && !fullRate()) timer = setTimeout(wake, 250);   // nothing is drawn off screen: a slow look at where the perch is
+    if (!on && !fullRate(on)) timer = setTimeout(wake, 250);   // nothing is drawn off screen: a slow look at where the perch is
     else raf = requestAnimationFrame(frame);
   }
 
@@ -815,7 +828,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       return Promise.resolve().then(() => (typeof which === 'function' ? which() : mod.named(which))).then(
         (body) => {
           if (n !== swap || dead) { body.dispose(); return false; }
-          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; Object.assign(cues, newFrame().cue); pick = picker(stage.body.emotes ?? []); undrawn = true; wake();   // (an emote, the cues counted and the picks are its old body's; its palms are not drawn yet)
+          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; Object.assign(cues, newFrame().cue); pick = picker(stage.body.emotes ?? []); undrawn = true; handRise = null; wake();   // (an emote, the cues counted, the picks and its hands' rise are its old body's; its palms are not drawn yet)
           return true;
         },
         (e) => { console.error(e); return false; },
