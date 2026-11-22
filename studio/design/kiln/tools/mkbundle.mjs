@@ -94,7 +94,9 @@ const js = `/* Kiln v3 runtime: the Phosphor Light icon sprite, tooltips, Cinder
     });
     document.addEventListener('focusout', hide);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
-    window.addEventListener('scroll', hide, true);
+    // a scroll takes a tooltip (open, or waiting to open) away when it moves its trigger: the page's own scroll, or one of something the trigger is in. Another part of the
+    // page scrolling by itself (the conversation following what Studio writes, beside the plan) leaves it
+    window.addEventListener('scroll', function (e) { var el = openFor || pendingFor, at = e.target; if (el && (!at.contains || at.contains(el))) hide(); }, true);
   }
 
   /* Specimens: write the dark pane once; spec() adds the same pane in light. */

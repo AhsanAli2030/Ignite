@@ -755,6 +755,25 @@ test.describe('the Plan view of a website', () => {
     await expect(node(page, 'wholesale').locator('.s-fm-node__name')).toContainText('accounts, trade pricing and delivery terms');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
   });
+
+  test('a tooltip on the plan stays while the conversation scrolls beside it, waiting or open, and goes when the plan itself scrolls', async ({ page, request }) => {
+    await scenario(request, MARROW, 'SPEC_READY', { longNames: true });
+    await open(page, MARROW);
+    await expect(page.locator('.s-fm-node[data-look]')).toHaveCount(4);
+    const text = node(page, 'wholesale').locator('.s-fm-node__name'), tip = page.locator('#k-tip');
+    /** A scroll of `sel`, as the page hears one: Kiln's tooltips listen to every scroll of the page. */
+    const scrolls = (sel: string) => page.evaluate((s) => { document.querySelector(s)!.dispatchEvent(new Event('scroll')); }, sel);
+    await expect.poll(() => text.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    await text.hover();
+    await scrolls('.s-thread');   // in the half second it waits (the conversation follows what Studio writes): it still opens
+    await expect(tip).toHaveAttribute('data-open', '');
+    await expect(tip).toHaveText(((await text.textContent()) ?? '').trim());
+    await scrolls('.s-thread');
+    await page.waitForTimeout(100);
+    await expect(tip, 'open through a scroll of the conversation').toHaveAttribute('data-open', '');
+    await scrolls('.s-fm');   // what the name is in: it moved from under the tooltip
+    await expect(tip).not.toHaveAttribute('data-open');
+  });
 });
 
 test.describe('a plan that does not read', () => {
