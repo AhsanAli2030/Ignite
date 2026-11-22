@@ -62,7 +62,10 @@ export function createPlay(deps: PlayDeps) {
   let about: () => Element | null = () => null, shelf: Element | null = null, steps: [number, Trick][] = [], step = 0;
   /** Studio has started the next question: it is at home, or going there, and does not leave again this wait. */
   let homed = false;
-  /** It is on a trip: the schedule waits, as it does for a trick of the style's (`busy`). */
+  /**
+   * It is on a trip: the schedule waits, as it does for a trick of the style's (`busy`). Before the styles, one `trick` held both, so a bat on a skipping
+   * spark could also end a trip under way, and a trip's end a trick begun meanwhile; now each ends only its own.
+   */
   let tripping = false;
   /** How long it has stood somewhere that is not the slot (the person put it down there), in seconds. */
   let strayed = 0;
@@ -88,20 +91,20 @@ export function createPlay(deps: PlayDeps) {
     }
     return low;
   };
-  /** At home: the highest a held spark's middle may be, so all of it is under where the rail's words end. */
+  /** At home: the highest a held spark's middle may be, so all of it is under where the rail's words end. (play-juggle.ts `ceiling` reads the ceiling back from it: change both.) */
   const roof = () => (homed ? ceiling() + MANNER[deps.who()].size / 2 + 2 : -Infinity);
   const nod = () => { if (t - nodAt > .9) { nodAt = t; void deps.cinder()?.react('nod'); } };
 
   /** What the style is told, one object for the play's life: made with the first character, brought up to date before each call (all of it each frame). */
-  let x: PlayCtx | null = null;
+  let made: PlayCtx | null = null;
   const ctx = (): PlayCtx | null => {
     const c = deps.cinder();
-    if (c) x ??= {
+    if (c) made ??= {
       c, who: deps.who(), t, h: hands(), palms: null, get top() { return this.c.top?.() ?? null; }, homed, roof: -Infinity, fly: false,
       rail: undefined, railEl: null, floor: innerHeight - 5, floorEl: null, chips: () => deps.chips(), nod,
     };
-    if (x) { if (c) x.c = c; x.who = deps.who(); x.t = t; x.homed = homed; }
-    return x;
+    if (made) { if (c) made.c = c; made.who = deps.who(); made.t = t; made.homed = homed; }
+    return made;
   };
 
   const trip = () => {
@@ -166,7 +169,7 @@ export function createPlay(deps: PlayDeps) {
       if (!stop) return;
       const x = ctx();
       if (!x) return;
-      x.h = hands(); x.floorEl = deps.floor();
+      x.h = hands();
       style.add(x);
     },
     /** One leaves to be thrown at a piece: where it is now. With none (or under reduced motion), where its hands are. */

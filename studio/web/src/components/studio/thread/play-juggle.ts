@@ -5,8 +5,8 @@
  * bounces off the rail's edges and the composer and is pulled back, and at the end each goes into it (a long wait ends with a low ring off its head).
  *
  * Gather's glass adds what the approved prototype added (studio/design/kiln/prototypes/characters/gather.js, its think scene; contract-gather §4.4, §5):
- *   - each spark is a small light (lib/studio/touch.ts) on the answers it plays over and the composer it falls to: far and dim in the air, a tight pool
- *     as it skims an answer or lands on the composer (contract-gather §5.2);
+ *   - each spark is a small light (lib/studio/touch.ts) on the earlier answers, the only things it lights (spec §4.6): far and dim in the air, a
+ *     tight pool as it skims an answer (contract-gather §5.2);
  *   - an answer the skip touches is lit as today (`data-touch`) and gives a little, as a small part of the rail; a batted spark that lands hard on the
  *     composer knocks it (contract-gather §5.3; spec §11.6 D11);
  *   - its light goes back into it with the spark at the end, and fades where the spark was when it is thrown.
@@ -23,6 +23,8 @@ type Spark = {
   p: KilnPoint | null; path: Element[]; leg: { x0: number; y0: number; x1: number; y1: number; u: number; dur: number; h: number; chip: Element } | null;
   /** Gather's: its light, and how far it has come in (0 to 1 over the spark's own 160 ms fade). */
   gl: Glow | null; lv: number;
+  /** Batted, it lies on the composer: it has touched it and not yet risen 2 px off it (one hit per contact, whatever the frame rate). */
+  down: boolean;
 };
 
 const free = (b: Spark) => b.state === 'hold' || b.state === 'air';
@@ -46,12 +48,16 @@ const glow = (on: readonly Element[]): Glow => {
   g.l.on(on); g.z = 60; g.p = 0;
   return g;
 };
-/** At (x, y), easing z and power toward (z, p) at rates kz and kp (1/s; gather.js:185 `lite`). */
-const lite = (g: Glow, x: number, y: number, z: number, p: number, dt: number, kz = 8, kp = 14) => {
-  g.z += (z - g.z) * (1 - Math.exp(-kz * dt)); g.p += (p - g.p) * (1 - Math.exp(-kp * dt)); g.x = x; g.y = y;
+/**
+ * At (x, y), easing z and power toward (z, p) at rates kz and kp (1/s; gather.js:185 `lite`). `down`: z follows a falling target at once and eases
+ * only upward, for a skip's hop (the product's answers are 150 to 200 px apart, where the prototype's bars were about 18: eased, a hop's pool lagged
+ * at z 35 to 41 when it touched, not spec §4.6's 14 to 18).
+ */
+const lite = (g: Glow, x: number, y: number, z: number, p: number, dt: number, kz = 8, kp = 14, down = false) => {
+  g.z = down && z < g.z ? z : g.z + (z - g.z) * (1 - Math.exp(-kz * dt)); g.p += (p - g.p) * (1 - Math.exp(-kp * dt)); g.x = x; g.y = y;
   g.l.set(x, y, g.z, g.p);
 };
-const out = (g: Glow) => { g.l.off(); g.p = 0; pool.push(g); };
+const out = (g: Glow) => { g.l.off(); g.l.on([]); g.p = 0; pool.push(g); };   // (a pooled light holds on to no element of a page that may be gone)
 /** Lights whose spark has left: each goes from where it was to (x1, y1) (eased in, `u²`) and dims to nothing over `dur` s after `delay` s, then back to the pool (gather.js:191 `retire`). */
 type Fade = { g: Glow; x0: number; y0: number; x1: number; y1: number; delay: number; dur: number; p0: number; t: number };
 const fading: Fade[] = [];
@@ -110,13 +116,14 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
       if (list.length >= 3) return;
       const m = MANNER[x.who], h = x.h, e = sparkEl(m.shape, m.size, true);
       side = -side;
-      list.push({ el: e, x: h.x, y: h.y, vx: 0, vy: 0, side, state: 'hold', wait: .05 + .16 * list.length, age: 0, high: false, watch: false, caught: false, p: null, leg: null, path: [], gl: x.who === 'gather' ? glow(x.floorEl ? [...x.chips(), x.floorEl] : x.chips()) : null, lv: 0 });
+      list.push({ el: e, x: h.x, y: h.y, vx: 0, vy: 0, side, state: 'hold', wait: .05 + .16 * list.length, age: 0, high: false, watch: false, caught: false, p: null, leg: null, path: [], gl: x.who === 'gather' ? glow(x.chips()) : null, lv: 0, down: false });
       e.animate({ opacity: [0, 1] }, { duration: 160 });
     },
     skip(x) {
       const b = list.filter(free).pop(), chips = x.chips().slice().reverse();
       if (!b || !chips.length) return;
       b.state = 'skip'; b.path = chips; b.leg = null; trick = 'skip'; x.c.attend(b.el, 2600);
+      b.gl?.l.on(chips);   // the answers as they are now: one drawn again since it came is lit as well as touched
     },
     high,
     tower() {
@@ -171,10 +178,11 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
           if (b.y > floor) {
             const vx = b.vx, vy = b.vy;
             b.y = floor; b.vy = -Math.abs(b.vy) * .55; b.vx *= .8;
-            // Gather's glass lands on the composer: it takes the velocity just before the bounce, 3 px in from its top edge (contract-gather §5.3, mass .7).
-            // A settling micro-bounce (60 px/s in the prototype's units) does not count.
-            if (lit && x.floorEl && vy * Z > 60) hit(x.floorEl, b.x, floor + 5 + 3, vx * Z, vy * Z, .7, cardOf(x.floorEl, x));
-          }
+            // Gather's glass lands on the composer: it takes the velocity just before the bounce, 3 px in from its top edge (contract-gather §5.3, mass .7),
+            // once as it comes down on it. A settling micro-bounce (60 px/s in the prototype's units) does not count.
+            if (lit && x.floorEl && !b.down && vy * Z > 60) hit(x.floorEl, b.x, floor + 5 + 3, vx * Z, vy * Z, .7, cardOf(x.floorEl, x));
+            b.down = true;
+          } else if (b.y < floor - 2) b.down = false;
           if (b.age > .95) { b.state = 'back'; spring(b, .36, .8); b.caught = true; c.attend(b.el, 700); }
         }
         if (b.state === 'back') {   // pulled back to its hands
@@ -184,13 +192,13 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
           if (Math.hypot(b.x - g[0], b.y - g[1]) < 5) { b.state = 'hold'; b.wait = .12; if (trick === 'skip') trick = null; if (b.caught) { b.caught = false; x.nod(); } }
         }
         b.el.style.transform = `translate3d(${b.x.toFixed(1)}px,${b.y.toFixed(1)}px,0)`;
-        if (b.gl) {   // its light: far and dim in the air, a tight pool as it skims an answer or falls to the composer (contract-gather §5.2; gather.js:602-613)
+        if (b.gl) {   // its light: far and dim in the air, a tight pool as it skims an answer (contract-gather §5.2; gather.js:602-613)
           b.lv = Math.min(1, b.lv + dt / .16);
           const L = b.leg, z = b.state === 'skip' ? (L ? clamp(12 + Math.hypot(L.x1 - b.x, L.y1 - b.y) * .5, 12, 70) : 16)
             : b.state === 'loose' ? clamp(12 + Math.max(0, floor - b.y) * .5, 12, 78)
             : b.state === 'air' ? 54 + 24 * clamp((h.y - b.y) / 140, 0, 1)
             : 60;
-          lite(b.gl, b.x, b.y, z, lit ? JUG * b.lv : 0, dt, 9);
+          lite(b.gl, b.x, b.y, z, lit ? JUG * b.lv : 0, dt, 9, 14, b.state === 'skip');
         }
       });
     },
