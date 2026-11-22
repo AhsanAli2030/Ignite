@@ -17,7 +17,7 @@ The design is map §2 ("Minimal interface additions"), with the brief's changes 
 | 37 | `export interface EmoteNow { id: string; t: number; dir: 1 \| -1; size: number; speed: number; kind: number }` (`t`: seconds on its own clock, real time × `speed`) |
 | 58 | `export interface Cues { blink; open; shut; recoil; wind; joy; wide; dip; twitch: number }` (counted since the body was made: a swap starts from 0) |
 | 60 | `export type CueKind = keyof Cues` (every kind: what the `CinderApi`'s `cue` takes) |
-| 62 | `export type Cue = Exclude<CueKind, 'twitch'>` (the first eight kinds, kept so the lanes' code compiles; new code uses `CueKind`; Task 11 folds `Cue` into `CueKind`) |
+| 62 | *(removed by Task 11, 2026-11-22: `Cue` was `Exclude<CueKind, 'twitch'>`, kept so the lanes' code compiled. Every user takes `CueKind` now.)* |
 | 72 | `export interface OwnFrame {}` (each character adds its own fields; see §3) |
 | 121 | `BodyFrame.aim: [Vec3, Vec3]` |
 | 126 | `BodyFrame.gaze: readonly [number, number] \| null` (added after the lanes started; read only) |
@@ -42,7 +42,7 @@ The design is map §2 ("Minimal interface additions"), with the brief's changes 
 | 240 | `CreatureBody.knock?: { at: Vec3; v: [number, number]; mass: number } \| null` (as drawn) |
 | 242 | `CreatureBody.bits?: readonly { at: Vec3; d: number; a: number }[]` (as drawn) |
 
-S/creature/index.ts exports the new types: `Cue`, `CueKind`, `Cues`, `EmoteDef`, `EmoteNow`, `OwnFrame`, `Rest`.
+S/creature/index.ts exports the new types: `CueKind`, `Cues`, `EmoteDef`, `EmoteNow`, `OwnFrame`, `Rest`.
 
 The two ways to give a point (body.ts:197): every point is in world units from the middle of the body at rest.
 - **As placed**: as `BodyFrame.hands` are given. The stage's owner adds the frame's lift when it projects one. `top` and
@@ -420,7 +420,7 @@ What each means:
   - live.ts's `cue()` counts every kind the same way, so twitch counts as soon as it is sent.
   - L6 sends it already: its cue helper takes `CueKind` (7ea63eeb).
   - L2 answers once its `CUES`, `seen` and `cue` take `CueKind` (lines below).
-  - Task 11 then folds `Cue` into `CueKind` and deletes the narrower name.
+  - Task 11 then folded `Cue` into `CueKind` and deleted the narrower name (done, 2026-11-22).
 - **`drive.blink`.** False means the driver makes no blinks of its own. `drive` is read every step, so a ways' getter
   may change it. Gather's ways return `{ blink: false }` always, because they draw its awake blinks as well as its
   sleeping ones (the driver's blinks let a dip of about 7 % through its sleep).
