@@ -4,7 +4,7 @@
  * The live creature's playground (mock mode only; page.tsx): a small Harbour Clinics workspace made of real Kiln parts (a conversation
  * with the real composer, a panel of map pieces, a card and an error card, long enough to scroll, with a region that folds and a
  * conversation whose width moves) and a control strip that drives every call of the creature. `window.creature` is the creature, for poking
- * at it from the console. Studio's own pages get the creature through `useCinder`; this page calls `live()` itself, to drive it.
+ * at it from the console, and `window.dressed(name)` makes a character's body as the page wears it (`creature.creature(dressed('bisque'))`). Studio's own pages get the creature through `useCinder`; this page calls `live()` itself, to drive it.
  *
  * This page does not use Cinder, except as what the creature falls back to: when it cannot be drawn (no WebGL, its code did not load, its
  * context lost twice) the page says so and Cinder takes its place (`only: 'cinder'` keeps the creature off, as a product page's option would).
@@ -16,7 +16,7 @@ import { ErrorCard } from '@/components/kiln/error-card';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { useCinder } from '@/hooks/use-cinder';
-import { live, type CreatureLive, type CreatureName, type CreatureUnavailable, type Cue, type EmoteDef, type Rest } from '@/creature';
+import { live, type CreatureLive, type CreatureName, type CreatureUnavailable, type CueKind, type EmoteDef, type Rest } from '@/creature';
 import { plainBody } from './plain-body';
 import '@/components/studio/frame/frame.css';
 import './playground.css';
@@ -27,7 +27,7 @@ const BODIES: (CreatureName | 'plain')[] = ['gather', 'bisque', 'plain'];
 const MOODS: CinderMood[] = ['idle', 'listening', 'working', 'done', 'help', 'asleep'];
 const REACTS = ['nod', 'delight', 'startle', 'done'] as const;
 /** The page's cues (creature/body.ts `Cues`), each with the number it is sent with here: a side, a strength, seconds. */
-const CUES: [Cue, number][] = [['blink', 1], ['open', 0], ['shut', 0], ['wind', 1], ['recoil', 1], ['joy', .6], ['wide', .35], ['dip', 30]];
+const CUES: [CueKind, number][] = [['blink', 1], ['open', 0], ['shut', 0], ['wind', 1], ['recoil', 1], ['joy', .6], ['wide', .35], ['dip', 30], ['twitch', 1]];
 const RESTS: Rest[] = ['awake', 'drowsy', 'asleep', 'waking'];
 /** A character's body as the page's creature wears it: in its own heat and manner (components/studio/characters/body-of.ts, which brings three.js with it, so it is loaded when asked for). */
 const dressed = (name: CreatureName) => async () => (await import('@/components/studio/characters/body-of')).bodyOf(name)();
@@ -67,8 +67,12 @@ function CinderFallback() {
 const Btn = ({ label, run, on = true }: { label: string; run: () => void; on?: boolean }) => (
   <button type="button" className="k-btn k-btn--secondary k-btn--sm" aria-disabled={!on || undefined} onClick={() => on && run()}><span className="k-btn__label">{label}</span></button>
 );
-/** Doze after 3 s instead of 25, so it can be watched. */
-const dozeSoon = (c: CreatureLive) => { c.dozeAfter = 3000; c.mood('idle'); void c.home(); };
+/**
+ * Left alone sooner, so the ladder can be watched (creature/emote.ts: its times are fractions of `dozeAfter`): 3 s ("Doze soon": drowsy at 2.25 s, asleep
+ * at 3 s, no room for an emote), or 30 s (about the prototype's "Left alone" tour: emotes from 5 s, 3 to 6 s apart, drowsy at 22.5 s, asleep at 30 s).
+ * The idle clock starts at home; a pointer move holds it at half of `dozeAfter`, so keep the pointer still to see it fall asleep.
+ */
+const leftAlone = (c: CreatureLive, ms: number) => { c.dozeAfter = ms; c.mood('idle'); void c.home(); };
 
 let pendingDestroy: ReturnType<typeof setTimeout> | undefined;
 
@@ -97,7 +101,7 @@ export function Playground() {
     p.then((c) => {
       if (off) return;
       c.onUnavailable = (e) => { setApi(null); setFail(e); };   // lost twice: it has left the page, and Cinder comes
-      setApi(c); setEmotes(c.emotes()); (window as unknown as { creature: CreatureLive }).creature = c;
+      setApi(c); setEmotes(c.emotes()); Object.assign(window, { creature: c, dressed });
     }, (e: Error) => { if (!off) setFail(e); });
     return () => {   // a real leave frees it; React's dev double-run of this effect does not
       off = true;
@@ -167,7 +171,8 @@ export function Playground() {
           <Btn label={folded ? 'Unfold notes' : 'Fold notes'} run={() => setFolded((f) => !f)} />
           <label className="lab-bar__group">Width<input type="range" min={300} max={640} value={width} onChange={(e) => setWidth(+e.target.value)} aria-label="Conversation width" /></label>
           <Btn label={resolvedTheme === 'light' ? 'Dark' : 'Light'} run={() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light')} />
-          <Btn label="Doze soon" on={ready} run={() => api && dozeSoon(api)} />
+          <Btn label="Doze soon" on={ready} run={() => api && leftAlone(api, 3000)} />
+          <Btn label="Alone, 30 s" on={ready} run={() => api && leftAlone(api, 30_000)} />
           <Btn label="Lose 3D" on={ready} run={() => {
             const cv = api?.el.querySelector('canvas'), gl = cv?.getContext('webgl2') ?? cv?.getContext('webgl'), ext = gl?.getExtension('WEBGL_lose_context');
             ext?.loseContext(); setTimeout(() => ext?.restoreContext(), 700);   // the driver gives it back; lost a second time, the page falls back to Cinder

@@ -12,10 +12,12 @@
  * The page puts a real button over each place (the keyboard's and the reader's way in) and tells this file what the pointer does.
  */
 import * as THREE from 'three';
-import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type Heat } from '@/creature/body';
+import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type EmoteNow, type Heat, type Rest } from '@/creature/body';
 import { createDriver, type DriveInput, type DriveMood } from '@/creature/drive';
+import { ladder, picker } from '@/creature/emote';
 import { disc, glowDisc } from '@/creature/floating';
 import { placeBits, placeFrost } from '@/creature/frost';
+import { peak } from '@/lib/studio/touch';
 import { bodyOf } from './body-of';
 
 /** How far a body hovers over its shadow, in body heights; how far the eye is above the line it looks along, in radians (creature/stage.ts). */
@@ -23,8 +25,18 @@ const GAP = .2, TILT = .098;
 /** Every character is drawn as tall as a body of this height in world units, whatever its own. */
 const TALL = 2.1;
 const N_SPARK = 14;
-/** Left alone this long, it dozes; the pointer within this many px wakes it. */
-const DOZE_MS = 30_000, NEAR = 260;
+/** Left alone this long, it is asleep; the pointer moving within this many px wakes it (and, moved in the last `MOVING` s, makes its pointer-aware emote win). */
+const DOZE_MS = 30_000, NEAR = 260, MOVING = 1.2;
+/**
+ * Its showcase clock (§11.6), as fractions of `DOZE_MS` (emote.ts `ladder`): emotes from 6 s, 6 to 13 s apart (today's fidgets), drowsy at 25 s, asleep
+ * at 30 s. The first comes between 6 and 10.5 s (today's first fidget came at 5 to 11 s), so the two do not start together.
+ */
+const CLOCK = { emoteAt: 6 / 30, drowsyAt: 25 / 30, gap: [6 / 30, 13 / 30] as [number, number], first: [6 / 30, 10.5 / 30] as [number, number] };
+/** Drowsy or asleep, with no one to look at, it looks down at nothing (contract-gather §7). */
+const SLEEPY: [number, number] = [0, -.25];
+const NO_BITS: NonNullable<CreatureBody['bits']> = [];
+/** What the line of characters has for an emote that needs something on the page: no answers' bars (contract-bisque §9). */
+const PAGE = { bar: false };
 /** How much larger the one brought forward is drawn, and how much smaller the others are beside it. */
 const FRONT = 1.5, BACK = .92;
 /** A throw: how fast gravity is (px a second squared), how much of its speed it keeps off an edge of the screen, and the fastest it leaves a hand (px a second). */
@@ -34,7 +46,7 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export interface LineupState { /** Its middle, px from the canvas's top-left. */ x: number; y: number; /** How tall it is drawn, px. */ h: number; mood: DriveMood; carried: boolean; heat: number; front: boolean }
+export interface LineupState { /** Its middle, px from the canvas's top-left. */ x: number; y: number; /** How tall it is drawn, px. */ h: number; mood: DriveMood; carried: boolean; heat: number; front: boolean; /** Where it is on the ladder, and the emote it is playing. */ rest: Rest; emote: string | null }
 export type Lineup = ReturnType<typeof createLineup>;
 
 /** Throws where WebGL is not to be had: the page then offers Cinder alone. */
@@ -76,11 +88,15 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       name, body, h, k, mid, fit, holder, halo, sparks, sparkPos, sparkGeo, inp, drv: createDriver(), shadow: flat(SHADOW), floor: flat(glow),
       /** Where it stands: px from the canvas's left, and the line it stands on, px from the canvas's top; how far it is from there, px (x right, y up); how large it is drawn. */
       slot: 0, line: 0, pos: M.point({ damping: .82, response: .5 }), size: M.spring({ value: 1, response: .32, damping: .8 }),
-      seen: performance.now() + i * 900, hopAt: 0, away: false, spin: 0, burst: 0, heat: 0, mood: 'idle' as DriveMood,
+      hopAt: 0, away: false, spin: 0, burst: 0, heat: 0, mood: 'idle' as DriveMood,
+      /** Left alone (emote.ts): its ladder (the second's clock .9 s longer, so the two do not doze in step), its picker, where it is on it, and the emote playing. */
+      lad: ladder(() => DOZE_MS + i * 900, CLOCK), pick: picker(body.emotes ?? []), rest: 'awake' as Rest, emote: null as EmoteNow | null, emoteDur: 0,
+      /** What woke it last: a pointer moving near it, or a hand on it (`BodyFrame.woke`). */
+      wokeBy: 'studio' as 'pointer' | 'studio',
       /** In the air after a throw, a drop or its entrance: its speed, px a second (y up). null: on its feet. */
       fly: null as { vx: number; vy: number } | null,
-      /** When it next does something by itself, and whom it is glancing at until when (seconds of this page). */
-      fidgetAt: 5 + i * 2.3 + Math.random() * 4, glance: null as { at: CreatureName; until: number } | null, enterAt: -1,
+      /** Whom it is glancing at until when (seconds of this page). */
+      glance: null as { at: CreatureName; until: number } | null, enterAt: -1,
       /** Its frosted backdrop and its bits' layer (creature/frost.ts), each made the first time its body has one. */
       frostEl: null as HTMLElement | null, bitsEl: null as HTMLElement | null,
     };
@@ -88,8 +104,8 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
   type One = (typeof cast)[number];
   const by = (name: CreatureName) => cast.find((c) => c.name === name);
 
-  let W = 0, H = 0, top = 0, zoom = 60, light = false, lost = false, dead = false, time = 0, entered = false;
-  let ptr: { x: number; y: number } | null = null, front: CreatureName | null = null, hovered: CreatureName | null = null;
+  let W = 0, H = 0, top = 0, zoom = 60, light = false, lost = false, dead = false, time = 0, entered = false, wallAt = performance.now();
+  let ptr: { x: number; y: number } | null = null, ptrAt = -1e9, front: CreatureName | null = null, hovered: CreatureName | null = null;
   let held: { c: One; dx: number; dy: number } | null = null;
   const tracker = M.tracker(80);
 
@@ -119,17 +135,32 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
 
   function step(dt: number) {
     time += dt;
-    const now = performance.now(), rm = reduced();
+    const rm = reduced(), now = performance.now(), wall = (now - wallAt) / 1000;   // the ladders run on the wall clock (a slow frame's `dt` is cut to .05 s)
+    wallAt = now;
     for (const c of cast) {
       const at = middle(c), carried = held?.c === c;
       // who it looks at: the one in a hand, else the pointer, else nothing in particular
       if (c.glance && time > c.glance.until) c.glance = null;
       const other = c.glance && by(c.glance.at);
       const eye = held && !carried ? middle(held.c) : other ? middle(other) : ptr;
-      c.inp.look = eye ? [clamp((eye.x - at.x) / 280, -1, 1), clamp((at.y - eye.y) / 220, -1, 1)] : null;
-      const near = !!ptr && Math.hypot(ptr.x - at.x, ptr.y - at.y) < NEAR;
-      if (near || carried || hovered === c.name || front === c.name && !!ptr) c.seen = now;
-      c.mood = now - c.seen > DOZE_MS ? 'asleep' : hovered === c.name && !carried ? 'listening' : 'idle';
+      c.inp.look = c.rest === 'drowsy' || c.rest === 'asleep' ? SLEEPY : eye ? [clamp((eye.x - at.x) / 280, -1, 1), clamp((at.y - eye.y) / 220, -1, 1)] : null;
+      // left alone (the ladder): in a hand, or under the pointer on its place, someone is with it; a pointer moving near it is presence (`pointer`)
+      if ((carried || hovered === c.name) && c.lad.wake()) c.wokeBy = 'studio';
+      const free = !carried && !c.fly && c.enterAt < 0 && hovered !== c.name, lr = c.lad.step(wall, free, !!c.emote), own = !!c.body.emotes?.length;
+      const woke = lr.rest === 'waking' && c.rest !== 'waking' ? c.wokeBy : null;
+      c.rest = lr.rest;
+      if (lr.emoteDue && !c.emote && !rm) {
+        if (own) {   // its own emote, by the same picker as the live creature's
+          const near = !!ptr && time - ptrAt < MOVING && Math.hypot(ptr.x - at.x, ptr.y - at.y) < NEAR, e = c.pick.next(lr.room, near, PAGE), def = e && c.body.emotes?.find((d) => d.id === e.id);
+          if (e && def) { if (near && def.pointer) e.dir = ptr!.x >= at.x ? 1 : -1; c.emote = e; c.emoteDur = def.dur; }
+        } else {   // a body with none does today's two fidgets: a small hop, or a look at one of the others
+          const others = cast.filter((o) => o !== c);
+          if (Math.random() < .45) c.drv.hop(1.3 + Math.random()); else c.glance = { at: others[Math.floor(Math.random() * others.length)].name, until: time + 1.3 };
+        }
+        c.lad.played(c.emote ? c.emoteDur : 0);
+      }
+      if (c.emote) { c.emote.t += dt * c.emote.speed; if (c.emote.t > c.emoteDur) c.emote = null; }
+      c.mood = hovered === c.name && !carried ? 'listening' : c.rest === 'asleep' && !own ? 'asleep' : 'idle';   // (a body with its own sleep sleeps in its own way, from the frame's `rest`)
       c.inp.mood = c.mood;
       c.inp.hover = hovered === c.name; c.inp.carried = carried;
       c.burst = Math.max(0, c.burst - dt * 1.4); c.inp.burst = c.burst;
@@ -156,12 +187,6 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
           if (c.away && !moving) { c.away = false; c.drv.land(260); }
         }
       }
-      // left to itself it does something now and then: a small hop, or a look at one of the others
-      if (!rm && !carried && !c.fly && c.enterAt < 0 && c.mood === 'idle' && hovered !== c.name && time > c.fidgetAt) {
-        c.fidgetAt = time + 6 + Math.random() * 7;
-        const others = cast.filter((o) => o !== c);
-        if (Math.random() < .45) c.drv.hop(1.3 + Math.random()); else c.glance = { at: others[Math.floor(Math.random() * others.length)].name, until: time + 1.3 };
-      }
       const big = carried ? Math.max(1, c.size.value) : front === c.name ? FRONT : front ? BACK : 1;
       if (rm) c.size.set(big); else { c.size.to(big); c.size.step(dt); }   // (reduced motion: it is that size at once)
       const s = c.fit * c.size.value;
@@ -169,25 +194,31 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       const y0 = base(c);
       c.holder.position.set((c.slot + c.pos.x.value - W / 2) / zoom, y0 + c.pos.y.value / zoom / Math.cos(TILT), carried ? 2.4 : front === c.name ? .8 : 0);
 
-      const f = c.drv.step(dt, time, c.inp, c.body.size);
+      const f = c.drv.step(dt, time, c.inp, c.body.size, c.body.drive);
+      f.rest = c.rest; f.restT = lr.restT; f.emote = c.emote; f.woke = woke;
       if (c.spin > 0) {   // a proud turn, all the way round, slowing as it comes back to face the person
         c.spin = Math.max(0, c.spin - dt / 1.5);
         const u = 1 - c.spin; f.turn += (rm ? 0 : TAU * (1 - (1 - u) * (1 - u) * (1 - u)));
       }
       c.body.draw(f);
       const fr = c.body.frost, bits = c.body.bits;
-      if (fr || bits) {
+      if (fr || bits || c.bitsEl) {   // (the bits every draw once it has had some: none clears what was there)
         const at = middle(c);
         if (fr) placeFrost(c.frostEl ??= layerBy(false), fr, zoom * s, at.x, at.y);
-        if (bits) placeBits(c.bitsEl ??= layerBy(true), bits, zoom * s, at.x, at.y);
+        if (bits || c.bitsEl) placeBits(c.bitsEl ??= layerBy(true), bits ?? NO_BITS, zoom * s, at.x, at.y);
       }
       if (!fr && c.frostEl) c.frostEl.hidden = true;
+      // its own lights (lights) have no perch here (§11.6): they light the floor glow under it, as brightly as their pools would be. What it knocks
+      // (knock) has nothing to hit here, and is let be.
+      const ls = c.body.lights;
+      let lit = 0;
+      if (ls) for (const l of ls) lit += peak(l.power, l.at[2] * zoom * s);
       const d = c.body.drawn ?? f, heat = c.heat = d.heat, air = (d.lift + c.mid) / c.k + c.pos.y.value / zoom / s / c.k;
       const gx = c.holder.position.x, gz = c.holder.position.z;
       c.shadow.position.set(gx, y0, gz); c.shadow.scale.setScalar(Math.max(.4, 2.9 - air * .45) * c.k * s);
       (c.shadow.material as THREE.MeshBasicMaterial).opacity = (light ? .2 : .6) * clamp(1.5 - air * .45, .12, 1);
       c.floor.position.set(gx, y0 + .005, gz); c.floor.scale.setScalar((3.4 + heat) * c.k * s);
-      (c.floor.material as THREE.MeshBasicMaterial).opacity = heat * heat * (light ? .32 : .5) * clamp(1.6 - air * .4, 0, 1);
+      (c.floor.material as THREE.MeshBasicMaterial).opacity = Math.min(1, heat * heat * (light ? .32 : .5) * clamp(1.6 - air * .4, 0, 1) + lit * .6 * (light ? .5 : 1));   // (a pool's face is .6 of its peak; on the light theme, half: §11.3)
       c.halo.material.opacity = heat * heat * (light ? .16 : .3);
       const hot = clamp((heat - .6) / .4, 0, 1);
       c.sparks.visible = hot > 0 && !rm; (c.sparks.material as THREE.PointsMaterial).opacity = hot;
@@ -225,6 +256,10 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
     /** Where the pointer is on the canvas, px; null when it has left the page. */
     pointer(at: { x: number; y: number } | null) {
       ptr = at;
+      if (at) {   // a pointer move is presence: the one brought forward, and any it is near, wake and keep from dozing (§11.6)
+        ptrAt = time;
+        for (const c of cast) { const m = middle(c); if ((front === c.name || Math.hypot(at.x - m.x, at.y - m.y) < NEAR) && c.lad.pointer()) c.wokeBy = 'pointer'; }
+      }
       if (held && at) {
         const c = held.c;
         // anywhere in the window: nothing holds it to its line while it is in a hand
@@ -240,19 +275,19 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
     poke(name: CreatureName) {
       const c = by(name);
       if (!c || held?.c === c) return;
-      c.seen = performance.now();
-      for (const o of cast) if (o !== c && o.mood !== 'asleep') o.glance = { at: name, until: time + 1 };   // the others look round
+      if (c.lad.wake()) c.wokeBy = 'studio';
+      for (const o of cast) if (o !== c && o.rest === 'awake') o.glance = { at: name, until: time + 1 };   // the others look round
       if (name === 'bisque') { c.spin = 1; c.drv.hop(1.6); if (reduced()) c.drv.flashHeat(); }   // a slow proud turn
       else { c.drv.poke(); if (reduced()) c.drv.flashHeat(); }   // a delighted hop and a glow
     },
     /** It was chosen: a moment of cheer, whoever it is. */
-    cheer(name: CreatureName) { const c = by(name); if (c) { c.seen = performance.now(); c.drv.poke(1.4); c.burst = Math.max(c.burst, .9); } },
+    cheer(name: CreatureName) { const c = by(name); if (c) { if (c.lad.wake()) c.wokeBy = 'studio'; c.drv.poke(1.4); c.burst = Math.max(c.burst, .9); } },
     /** Picked up at (x, y) on the canvas. */
     grab(name: CreatureName, x: number, y: number) {
       const c = by(name);
       if (!c) return;
       held = { c, dx: x - (c.slot + c.pos.x.value), dy: y - (c.line - c.pos.y.value) };
-      tracker.reset(); c.drv.brace(); c.seen = performance.now(); c.fly = null; c.enterAt = -1;
+      tracker.reset(); c.drv.brace(); if (c.lad.wake()) c.wokeBy = 'studio'; c.fly = null; c.enterAt = -1;
     },
     /** Put down: it goes back to its place. */
     drop() {
@@ -271,7 +306,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       const c = by(name);
       if (!c) return null;
       const at = middle(c);
-      return { x: at.x, y: at.y, h: c.h * c.fit * c.size.value * zoom, mood: c.mood, carried: held?.c === c, heat: c.heat, front: front === c.name };
+      return { x: at.x, y: at.y, h: c.h * c.fit * c.size.value * zoom, mood: c.mood, carried: held?.c === c, heat: c.heat, front: front === c.name, rest: c.rest, emote: c.emote?.id ?? null };
     },
     dispose() {
       dead = true; stop();
