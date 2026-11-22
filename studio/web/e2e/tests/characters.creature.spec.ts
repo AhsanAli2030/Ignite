@@ -13,7 +13,7 @@ test.use({ body: 'gather' });
 test.describe.configure({ timeout: 60_000 });
 test.beforeEach(async ({ page }) => { await page.addInitScript(DRAWN); });
 
-type State = { x: number; y: number; h: number; mood: string; carried: boolean; heat: number; front: boolean };
+type State = { x: number; y: number; h: number; mood: string; carried: boolean; heat: number; front: boolean; rest: string; emote: string | null };
 const place = (page: Page, name: string) => page.locator(`.s-chars__place[data-character="${name}"]`);
 const state = (page: Page, name: string) => page.evaluate((n) => (document.querySelector('.s-chars__canvas') as unknown as { lineup: { state(n: string): State } }).lineup.state(n), name);
 /** The line is drawn and every character stands still on it. */
@@ -244,6 +244,60 @@ test.describe('the characters', () => {
     await expect(page.locator('.s-chars__only')).toHaveText('Gather and Bisque are drawn in 3D, which this browser can’t do here. Cinder works everywhere.');
     await expect(page.locator('.s-chars__whoname')).toContainText('Cinder');
     await expect(page.locator('.s-chars__inuse')).toHaveText('In use');   // Cinder is what this browser shows, and not a choice to make
+  });
+
+  /**
+   * Left alone (design 2026-11-22-gather-and-bisque §4.8, §11.6; creature/emote.ts): on the line, on its showcase clock, each character plays emotes of its own
+   * from about 6 s (6 to 13 s apart, never the same twice running), is drowsy at 25 s and asleep at 30 s (the second one's clock is .9 s slower). A pointer that
+   * comes near wakes the one it is near and not the other; a press (Space on a focused place) wakes the one it is on. The clock is the real one, so this takes
+   * about half a minute: the pointer and keyboard stay still until then (a pointer move would hold it). `state(name).rest` and `.emote` are what the canvas says.
+   */
+  test('left alone, each plays emotes of its own, then drowses and sleeps; the pointer wakes the one it is near, a key the one it is on', async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page);
+    await page.evaluate(() => {   // each character's rest and emote, noted where they change, from now on
+      const w = window as unknown as { __ladder: Record<string, { t: number; rest: string; emote: string | null }[]> };
+      const lineup = (document.querySelector('.s-chars__canvas') as unknown as { lineup: { state(n: string): { rest: string; emote: string | null } } }).lineup, t0 = performance.now();
+      w.__ladder = { gather: [], bisque: [] };
+      setInterval(() => {
+        for (const n of ['gather', 'bisque']) {
+          const s = lineup.state(n), log = w.__ladder[n], last = log.at(-1);
+          if (!last || last.rest !== s.rest || last.emote !== s.emote) log.push({ t: performance.now() - t0, rest: s.rest, emote: s.emote });
+        }
+      }, 50);
+    });
+    const said = () => page.evaluate(() => (window as unknown as { __ladder: Record<string, { t: number; rest: string; emote: string | null }[]> }).__ladder);
+    const rest = async (n: string) => (await state(page, n)).rest;
+    await expect.poll(() => rest('gather'), { timeout: 60_000, message: 'Gather asleep' }).toBe('asleep');
+    await expect.poll(() => rest('bisque'), { timeout: 30_000, message: 'Bisque asleep' }).toBe('asleep');
+    const log = await said();
+    const own = { gather: ['stretch', 'spark', 'peek', 'shiver', 'spin', 'hum', 'reflect'], bisque: ['check', 'radar', 'polish', 'dance', 'wave', 'recal'] };   // (Bisque's tidy needs a bar of answers: the line has none)
+    for (const n of ['gather', 'bisque'] as const) {
+      const ids = log[n].filter((l) => l.emote).map((l) => l.emote!), rests = log[n].map((l) => l.rest).filter((r, i, all) => r !== all[i - 1]);
+      expect(ids.length, `${n}: emotes it played while it was left alone`).toBeGreaterThanOrEqual(1);
+      expect(ids.filter((id) => !own[n].includes(id)), `${n}: emotes that are not its own`).toEqual([]);
+      expect(ids.filter((id, i) => id === ids[i - 1]), `${n}: the same emote twice running`).toEqual([]);
+      expect(rests, `${n}: where it was on the ladder`).toEqual(['awake', 'drowsy', 'asleep']);
+      const first = log[n].find((l) => l.emote)!.t, drowsy = log[n].find((l) => l.rest === 'drowsy')!.t;
+      // (the clock started a little before this page noted its first look, when the entrance was over: the bounds have a second or two of slack)
+      expect(first, `${n}: ms to its first emote (6 to 10.5 s on the showcase clock)`).toBeGreaterThan(4000);
+      expect(first, `${n}: ms to its first emote (6 to 10.5 s on the showcase clock)`).toBeLessThan(14_000);
+      expect(drowsy, `${n}: ms to drowsy (25 s on the showcase clock)`).toBeGreaterThan(22_000);
+      expect(drowsy, `${n}: ms to drowsy (25 s on the showcase clock)`).toBeLessThan(32_000);
+      expect(log[n].filter((l) => l.emote && l.t > drowsy), `${n}: an emote after it was drowsy`).toEqual([]);
+    }
+    // the pointer comes to Gather, far from Bisque: Gather wakes, Bisque sleeps on
+    const g = await middle(page, 'gather'), far = Math.hypot((await state(page, 'bisque')).x - (await state(page, 'gather')).x, (await state(page, 'bisque')).y - (await state(page, 'gather')).y);
+    expect(far, 'px between them (more than the 260 px a pointer wakes)').toBeGreaterThan(260);
+    await page.mouse.move(g.x, g.y, { steps: 4 });
+    await expect.poll(() => rest('gather'), { timeout: 5000, message: 'Gather wakes for the pointer' }).toBe('waking');
+    await expect.poll(() => rest('gather'), { timeout: 15_000, message: 'and is awake' }).toBe('awake');
+    expect(await rest('bisque'), 'Bisque, which the pointer is not near, sleeps on').toBe('asleep');
+    // a press on Bisque's place, from the keyboard, wakes it
+    await place(page, 'bisque').focus();
+    await page.keyboard.press('Space');
+    await expect.poll(() => rest('bisque'), { timeout: 5000, message: 'Bisque wakes for the key' }).toBe('waking');
+    await expect.poll(() => rest('bisque'), { timeout: 15_000, message: 'and is awake' }).toBe('awake');
   });
 
   test('400px wide: both on one row, each on its own line, nothing wider than the screen', async ({ page }) => {

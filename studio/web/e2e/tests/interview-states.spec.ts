@@ -21,7 +21,7 @@ const Q = {
 };
 /** What answers the first five questions (the words of each control's own answer), so a page can be put at the next one without a click. */
 const SAID = ['Ask them to rebook', '45 minutes', 'The patient, The physio', 'Yes', 'Notes'];
-type Who = 'cinder' | 'gather';
+type Who = 'cinder' | 'gather' | 'bisque';
 /** What a body needs to be drawn in software (the `creature` project's launch args, playwright.config.ts). */
 const SOFTWARE_GL = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
@@ -61,7 +61,7 @@ async function open(page: Page, who: Who = 'cinder', path = '/p/harbour') {
   await page.goto(path);
   await expect(title(page)).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
-  if (who === 'gather') await isShown(page, CREATURE, 30_000);
+  if (who !== 'cinder') await isShown(page, CREATURE, 30_000);
   await expect.poll(() => atHome(page, who), { timeout: 10_000 }).toBe(true);
 }
 
@@ -73,7 +73,12 @@ type Snap = {
   sparks: (R & { head: boolean })[]; hit: R | null; comp: R | null; input: R | null; typed: string; ctl: R[];
   trail: number | null; anim: number; rail: boolean; focus: string;
 };
-const hitOf = (who: Who) => (who === 'gather' ? '.k-creature__hit' : '.k-cinder-live__hit');
+/**
+ * What a character has over the page while it plays: what is in the air (`.s-spark`) and what it leaves where a throw lands (`.s-land`: Gather's and Bisque's
+ * beads, marks and flashes, which linger up to 2.35 s). Every check of what is over the page counts both (map H10); Cinder makes no `.s-land`.
+ */
+const OVER = '.s-spark, .s-land';
+const hitOf = (who: Who) => (who === 'cinder' ? '.k-cinder-live__hit' : '.k-creature__hit');
 const overlap = (a: R, b: R) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 
 /** The character stands on the composer: its feet are at the composer's top (a nod or a hop lifts it a few px) and it is over the composer's width. */
@@ -87,11 +92,11 @@ const atHome = (page: Page, who: Who) => page.evaluate((sel) => {
  * is in the rail and whether an animation runs on it, and where focus is. `made` is how many sparks were ever added to the page (short ones too).
  */
 async function record(page: Page, who: Who, every = 50) {
-  await page.evaluate(([sel, ms]) => {
+  await page.evaluate(([sel, ms, over]) => {
     const w = window as unknown as { __rec?: { snaps: unknown[]; made: number; stop(): void } };
     w.__rec?.stop();
     const snaps: unknown[] = [], rec = { snaps, made: 0, stop: () => {} };
-    const watch = new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n instanceof Element && n.classList.contains('s-spark')) rec.made++; });
+    const watch = new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n instanceof Element && n.matches(over)) rec.made++; });
     watch.observe(document.body, { childList: true });
     const box = (el: Element | null) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
     // where a piece of the control rests: its box less the few px it rises from while it comes in (a piece that has not begun to show is not where a spark could cover it)
@@ -107,7 +112,7 @@ async function record(page: Page, who: Who, every = 50) {
         rows: [...document.querySelectorAll('.s-thread .k-made__row')].map((e) => e.textContent ?? ''),
         hot: $('.s-thread .k-trail__chip[data-hot]')?.textContent ?? null,
         chips: document.querySelectorAll('.s-thread .k-trail__chip').length,
-        sparks: [...document.querySelectorAll('.s-spark')].map((e) => ({ ...box(e)!, head: e.classList.contains('s-spark--head') })),
+        sparks: [...document.querySelectorAll(over)].map((e) => ({ ...box(e)!, head: e.classList.contains('s-spark--head') })),
         hit: box($(sel)), comp: box($('.k-composer')), input: box($('.k-composer__input')),
         typed: ($('.k-composer__input') as HTMLTextAreaElement | null)?.value ?? '',
         ctl: [...document.querySelectorAll('.s-thread .k-ask__q, .s-thread .k-ask__lead, .s-thread .k-ask .k-tile, .s-thread .k-ask .k-dial, .s-thread .k-ask .k-starter, .s-thread .k-ask .k-answer-send, .s-thread .k-ask .k-ask__decide')].map(rests),
@@ -121,7 +126,7 @@ async function record(page: Page, who: Who, every = 50) {
     rec.stop = () => { live = false; watch.disconnect(); if (ms) clearTimeout(timer); else cancelAnimationFrame(timer); };
     w.__rec = rec;
     next();
-  }, [hitOf(who), every] as const);
+  }, [hitOf(who), every, OVER] as const);
 }
 async function stopped(page: Page) {
   return page.evaluate(() => { const r = (window as unknown as { __rec: { snaps: unknown[]; made: number; stop(): void } }).__rec; r.stop(); return { snaps: r.snaps, made: r.made }; }) as Promise<{ snaps: Snap[]; made: number }>;
@@ -130,12 +135,12 @@ async function stopped(page: Page) {
 const noted = (page: Page) => page.evaluate(() => (window as unknown as { __rec: { snaps: unknown[] } }).__rec.snaps) as Promise<Snap[]>;
 
 /** The first spark each page makes, where it was first drawn: `window.__first` (an init script, so it is there from the first frame of a page loaded later). */
-const watchSparks = (page: Page) => page.addInitScript(() => {
+const watchSparks = (page: Page) => page.addInitScript((over) => {
   const w = window as unknown as { __first: { x: number; y: number; head: boolean; near: number }[] };
   w.__first = [];
   const seen = new WeakSet<Element>();
   const tick = () => {
-    for (const e of document.querySelectorAll<HTMLElement>('.s-spark')) {
+    for (const e of document.querySelectorAll<HTMLElement>(over)) {
       if (seen.has(e) || !e.style.transform) continue;
       seen.add(e);
       const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -146,7 +151,7 @@ const watchSparks = (page: Page) => page.addInitScript(() => {
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-});
+}, OVER);
 const firstSparks = (page: Page) => page.evaluate(() => (window as unknown as { __first: { x: number; y: number; head: boolean; near: number }[] }).__first);
 
 test.beforeEach(async ({ page }) => { await page.addInitScript(DRAWN); });
@@ -824,6 +829,81 @@ function playing(who: Who) {
   });
 }
 
+/**
+ * What a landing does when what it landed on goes (design §4.4, contract-gather D8: the landing follows its target while the target is in the page, and a
+ * target that goes fades it out over .3 s where it last was; it never jumps to the window's middle). The wait-lab (`/dev/interview`) throws each spark
+ * at a map piece and asks `to()` for it with `el.isConnected ? midOf(el) : null`, as the brief does for a section. The page here takes the piece away
+ * in the frame after the first bead appears (a bead stays up to 2.35 s, so it is far from its natural end), and notes the bead and every other landing
+ * then in the page, once a frame, until they are gone.
+ */
+type Gone = {
+  error?: string;
+  /** Where the bead was when its piece went, and the piece's box. */
+  start: { x: number; y: number }; former: R;
+  /** The bead each frame: ms since the piece went, its middle, its opacity. */
+  samples: { t: number; x: number; y: number; o: number }[];
+  /** The landings that were in the page when it went, and when each left it (ms; null: still there after 3 s). */
+  left: { kind: string | undefined; at: number | null }[];
+};
+const armRemoval = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as { __gone: Gone | 'armed' | null };
+  w.__gone = 'armed';
+  const mo = new MutationObserver((list) => {
+    for (const m of list) for (const n of m.addedNodes) {
+      if (!(n instanceof HTMLElement) || !n.matches('.s-land[data-kind="bead"]')) continue;
+      mo.disconnect();
+      requestAnimationFrame(() => {   // after its first frame has placed it
+        const box = (r: DOMRect) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+        const mid = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+        const start = mid(n), piece = document.elementsFromPoint(start.x, start.y).map((e) => e.closest('[data-lab]')).find(Boolean);
+        if (!piece) { w.__gone = { error: `no map piece under the bead at ${start.x.toFixed(0)}, ${start.y.toFixed(0)}`, start, former: { l: 0, t: 0, r: 0, b: 0 }, samples: [], left: [] }; return; }
+        const former = box(piece.getBoundingClientRect()), present = [...document.querySelectorAll<HTMLElement>('.s-land')];
+        const left: Gone['left'] = present.map((e) => ({ kind: e.dataset.kind, at: null })), samples: Gone['samples'] = [], t0 = performance.now();
+        piece.remove();
+        const tick = () => {
+          const t = performance.now() - t0;
+          present.forEach((e, i) => { if (!e.isConnected && left[i].at === null) left[i].at = t; });
+          if (n.isConnected) samples.push({ t, ...mid(n), o: +getComputedStyle(n).opacity });
+          if (left.every((l) => l.at !== null) || t > 3000) { w.__gone = { start, former, samples, left }; return; }
+          requestAnimationFrame(tick);
+        };
+        tick();
+      });
+      return;
+    }
+  });
+  mo.observe(document.body, { childList: true });
+});
+function lingering(who: 'gather' | 'bisque') {
+  test('a landing whose target goes is faded out where it was, in about .3 s, and does not jump', async ({ page }) => {
+    await open(page, who, '/dev/interview');
+    await armRemoval(page);
+    await page.keyboard.press('1');
+    await page.waitForFunction(() => { const g = (window as unknown as { __gone: unknown }).__gone; return !!g && g !== 'armed'; }, undefined, { timeout: 45_000 });
+    const g = (await page.evaluate(() => (window as unknown as { __gone: Gone }).__gone)) as Gone;
+    expect(g.error).toBeUndefined();
+    const { former, start, samples } = g;
+    // the check means something: the piece is not where a jump to the window's middle would land
+    const view = page.viewportSize()!, [mx, my] = [view.width / 2, view.height / 2];
+    expect(former.l < mx && former.r > mx && former.t < my && former.b > my, 'the piece is at the window’s middle').toBe(false);
+    expect(samples.length, 'frames noted while it faded').toBeGreaterThan(2);
+    // where it was: inside the box its piece had, the whole way (a settling bead moves a few px; a jump to the middle or to 0, 0 is far more)
+    const off = samples.map((s) => ({ t: Math.round(s.t), x: Math.round(s.x), y: Math.round(s.y) })).filter((s) => s.x < former.l - 12 || s.x > former.r + 12 || s.y < former.t - 12 || s.y > former.b + 12);
+    expect(off, `frames in which the bead was away from where its piece was (${JSON.stringify(former)})`).toEqual([]);
+    expect(Math.max(...samples.map((s) => Math.hypot(s.x - start.x, s.y - start.y))), 'px it moved while it faded').toBeLessThan(16);
+    // fading: the opacity only goes down, and it is nearly nothing at the last frame
+    expect(samples.filter((s, i) => i && s.o > samples[i - 1].o + .02).map((s) => s.t), 'frames in which it got brighter').toEqual([]);
+    expect(samples.at(-1)!.o, 'its last opacity').toBeLessThan(.2);
+    // gone well before its own end (it had about 2.3 s to go); about .3 s, here with the slack of a software-drawn page
+    const bead = g.left.find((l) => l.kind === 'bead')!;
+    expect(bead.at, 'ms for the bead to be gone').not.toBeNull();
+    expect(bead.at!, 'ms for the bead to be gone').toBeLessThan(1500);
+    // and everything else that was left on the page goes with it, none of it left hanging over a target that is gone
+    expect(g.left.filter((l) => l.at === null || l.at > 1500), 'landings still there 1.5 s after their target went').toEqual([]);
+    expect(await page.locator('.k-toast').count()).toBe(0);
+  });
+}
+
 /* ---------------------------------------------------------------- Gather: the same, with a 3D body */
 
 test.describe('with Cinder on the page, what it plays', () => {
@@ -836,4 +916,15 @@ test.describe('with Gather on the page, what it plays', () => {
   test.describe.configure({ timeout: 90_000 });
   test.beforeEach(async ({ page }) => { await character(page, 'gather'); });
   playing('gather');
+  lingering('gather');
+});
+
+/* ---------------------------------------------------------------- Bisque: the same, with its own play */
+
+test.describe('with Bisque on the page, what it plays', () => {
+  test.use({ body: 'gather' });
+  test.describe.configure({ timeout: 90_000 });
+  test.beforeEach(async ({ page }) => { await character(page, 'bisque'); });
+  playing('bisque');
+  lingering('bisque');
 });
