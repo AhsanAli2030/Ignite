@@ -199,8 +199,9 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** Its own lights on its perch (`glow`): one `touch` light for each of the body's, their colours, where they were set, the key of that, and the perch they light. */
   const lamps: touch.Light[] = [], lampColor: string[] = [], lampPower: number[] = [], lampAt: { x: number; y: number; z: number; power: number }[] = [];
   let lampN = 0, lampKey = '', lampEl: Element | null = null, lampMoved = false;
-  /** What the page asked of each hand (`reach`), and where that is, in world units, this frame. */
-  const reachers: [{ to: () => [number, number] | null; z?: number } | null, { to: () => [number, number] | null; z?: number } | null] = [null, null];
+  /** What the page asked of each hand (`reach`; one object a hand, made once and filled again: the page asks every frame), and where that is, in world units, this frame. */
+  type Reacher = { to: () => [number, number] | null; z?: number };
+  const reachers: [Reacher | null, Reacher | null] = [null, null], reacherOf: [Reacher, Reacher] = [{ to: () => null }, { to: () => null }];
   const reachAt: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
 
   /** The first home that can be seen, else the first (as Kiln's Cinder does): a folded pane's composer is still in the page, laid out to nothing, and the rail's foot is home then. */
@@ -405,8 +406,16 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   };
   /** A point of the body (world units from its middle; body.ts `CreatureBody`) on the page (viewport px), as `middleNow` last measured it: as placed (the lift is added) or as drawn. It does not turn it with the body. */
   const onPage = (p: readonly number[], drawn = false): [number, number] => [middle.x + p[0] * middle.u, middle.y - (p[1] + (drawn ? 0 : middle.lift)) * middle.u];
-  /** Where hand `side` is on the page: where the body drew it (`palms`), else where the driver put it. */
-  const handOnPage = (side: number) => { const pl = undrawn ? undefined : stage.body.palms; return pl ? onPage(pl[side], true) : onPage(lastFrame!.hands[side]); };
+  /**
+   * Where hand `side` is on the page: where the body drew it (`palms`), else where the driver put it. One pair a hand, filled again on each call (`juggle`
+   * and `reach` are asked every frame; their callers read it at once and keep nothing).
+   */
+  const handOut: [[number, number], [number, number]] = [[0, 0], [0, 0]], palmsOut: [[number, number], [number, number]] = [handOut[0], handOut[1]];
+  const handOnPage = (side: number) => {
+    const pl = undrawn ? undefined : stage.body.palms, p = pl ? pl[side] : lastFrame!.hands[side], o = handOut[side];
+    o[0] = middle.x + p[0] * middle.u; o[1] = middle.y - (p[1] + (pl ? 0 : middle.lift)) * middle.u;   // (`onPage`, as drawn or as placed)
+    return o;
+  };
   /**
    * What the body adds to each hand's height as it draws it (world units: its lift as drawn and .6 of its bob, floating.ts): its drawn palm against the
    * hand the driver gave it, after each draw in which that hand has arrived where it was sent, eased a little. Null until the body has drawn; NaN for a
@@ -828,7 +837,9 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     attend(el, ms = 2400) { attendEl = el; attendUntil = performance.now() + ms; stir(true); },
     juggle(on) {   // (asked every frame while the play runs: a wait is never idle)
       inp.juggle = on; stir(true);
-      return on && middleNow() ? [handOnPage(0), handOnPage(1)] : null;
+      if (!on || !middleNow()) return null;
+      handOnPage(0); handOnPage(1);
+      return palmsOut;
     },
     cue(kind, v) {
       cues[kind]++; cues.v[kind] = v ?? 0;
@@ -839,7 +850,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     mouth() { const t = stage.body.mouth; return t && middleNow() ? onPage(t) : null; },
     at(p) { return middleNow() ? onPage(p) : null; },
     reach(side, to, z) {
-      reachers[side] = to ? { to, z } : null; stir(true);
+      if (to) { const r = reacherOf[side]; r.to = to; r.z = z; reachers[side] = r; } else reachers[side] = null;
+      stir(true);
       return middleNow() ? handOnPage(side) : null;
     },
     emote(id, o) {
