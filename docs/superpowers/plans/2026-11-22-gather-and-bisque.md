@@ -1,5 +1,8 @@
 # Gather and Bisque, enhanced: Implementation Plan
 
+**Status:** built, reviewed and merged into the studio branch at b99b2397 on 2026-11-22. Every decision made while
+building is in `2026-11-22-gather-and-bisque/rulings.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the approved Gather and Bisque work into Studio:

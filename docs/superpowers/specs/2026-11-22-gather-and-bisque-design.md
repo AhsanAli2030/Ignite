@@ -3,6 +3,17 @@
 Status: approved, 2026-11-22. The person, on prototype v4 and this document: "i love these continue and make sure that
 we have parallelize the work as much as possible and we do not cut corners or be lazy we must do the most perfect work
 for this".
+
+Built and merged, 2026-11-22:
+- Built on branch `abdulrehman/2026-11-22-gather-bisque` and merged into the studio branch
+  (`abdulrehman/2026-11-05-studio-redesign`) at b99b2397. The real Studio runs it from the same day.
+- Every decision made while building, with what each costs if wrong: `docs/superpowers/plans/2026-11-22-gather-and-bisque/rulings.md`.
+  The parts of this document changed at build are marked "amended at build, 2026-11-22".
+- Runs on the final code:
+  - creature: 65 of 65, two of them on a rerun;
+  - desktop: 1069 of 1072. Two passed when run alone. The third (plan zoom, reduced motion) fails the same way before this work;
+  - motion: 197 of 198. The one miss (the Simple/Technical crossfade) fails the same way before this work.
+
 Prototype (the motion reference for every number below): `studio/design/kiln/prototypes/characters/`.
 The UI Contract (§11) is the approved prototype's values. The prototype is the contract wherever §11 is silent.
 
