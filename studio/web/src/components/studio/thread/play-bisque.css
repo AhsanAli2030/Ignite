@@ -1,1 +1,18 @@
-/* Bisque's play (thread/play-bisque.ts): its orbit rings, the scan, its marks. Nothing yet. Transform and opacity only, set by the script. */
+/* Bisque's play (thread/play-bisque.ts): its orbit rings, the scan of the earlier answers, and a thought behind its body. Transform and opacity only, set by
+   the script. The creature's layer is at 30 (`--layer-creature`): what is behind the body, or on the page, goes just under it; what is in front of the body
+   goes over it, with the sparks (map H11). */
+
+/* the rings, in two layers: the half of each ring behind the body, and the half in front of it. The front layer is at the sparks' 70 and made before its
+   thoughts, so each thought is drawn over its own ring, as the prototype draws them. */
+.s-orbits { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; z-index: 70; pointer-events: none; }
+.s-orbits--back { z-index: 29; }
+/* a thought on the far side of its ring: behind the body */
+.s-spark.s-spark--back { z-index: 29; }
+
+/* the scan (contract-bisque §3.3): a small head that runs along each earlier answer, and a copy of the answer's box that lights behind it */
+.s-scan { position: fixed; left: 0; top: 0; z-index: 29; width: 3px; height: 12px; margin: -6px 0 0 -1.5px; border-radius: 2px; background: var(--spark); box-shadow: 0 0 8px 2px var(--ember); opacity: 0; pointer-events: none; will-change: transform, opacity; }
+[data-theme="light"] .s-scan { background: var(--ember); }   /* --spark is near white on the light theme (contract-bisque §0, recommended) */
+/* the answers carry words (the prototype's bars had none): the light adds to the answer, and its words stay readable */
+.s-scan-glow { position: fixed; left: 0; top: 0; z-index: 29; overflow: hidden; opacity: 0; pointer-events: none; mix-blend-mode: screen; will-change: transform, opacity; }
+[data-theme="light"] .s-scan-glow { mix-blend-mode: multiply; }
+.s-scan-glow > i { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--ember), var(--amber)); will-change: transform; }
