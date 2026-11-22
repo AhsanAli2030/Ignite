@@ -1,8 +1,9 @@
-import type { APIRequestContext, Locator, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { AFTER_FRAME, type AfterFrames } from '../after-frame';
 import { quiet, record as recordCinder, stopRecording as stopCinder, type Frame as CinderFrame } from '../cinder-kit';
 import { film, luma } from '../film-kit';
+import { drawProblem, drawsWithGpu, GPU_DRAW } from '../power';
 import { animated, changesAt, easesOut, filmed, frameOf, longWhileMoving, midway, record, series, steps, stopRecording, stopWatching, times, tracks, watch, type Recording } from '../motion-kit';
 
 /**
@@ -2328,8 +2329,20 @@ test.describe('the map and the crossfade, as the browser draws them', () => {
   const HOLD = 50, FRAME = 20;   // ms: the most a region holds at the trough, and the longest frame in its rise
   const middle = (ns: number[]) => [...ns].sort((a, b) => a - b)[Math.floor(ns.length / 2)];
 
-  test('Simple to Technical and back, on Plan and on Build: the thread holds at the trough for under 50 ms, and no frame of its rise is over 20 ms', async ({ page, request }) => {
+  // The frames this gate holds to 20 ms are frames of a fade with a blur. A browser that draws in software pays for the blur on the processor: the display compositor took
+  // 20 to 33 ms a frame for the Build view (traced, 2026-11-22), and that is the measure's time, not the product's: no person's browser draws that way. So this one gate has a
+  // browser of its own that draws as theirs does, on the graphics processor, where the machine has one (power.ts; MOTION_DRAW=software is the way it was). The other gates
+  // stay in software: their frames carry no blur, and Cinder's re-target check lost frames more often when everything was drawn this way.
+  const drawn = drawsWithGpu()
+    ? test.extend<object, { browser: Browser }>({ browser: [async ({ playwright }, use) => { const b = await playwright.chromium.launch({ channel: GPU_DRAW.channel, args: GPU_DRAW.launchOptions.args }); await use(b); await b.close(); }, { scope: 'worker' }] })
+    : test;
+
+  drawn('Simple to Technical and back, on Plan and on Build: the thread holds at the trough for under 50 ms, and no frame of its rise is over 20 ms', async ({ page, request }) => {
     test.setTimeout(240_000);
+    if (drawsWithGpu()) {   // (a browser that fell back to software would be measured at the software renderer's time, and nothing would say so)
+      const why = drawProblem(await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl'), info = gl?.getExtension('WEBGL_debug_renderer_info'); return gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''; }));
+      if (why) throw new Error(`This gate did not measure: ${why}`);
+    }
     for (const view of ['plan', 'build'] as const) {
       await open(page, request, view, 'simple');
       const got: Record<string, { hold: number; worst: number; frames: string }[]> = { 'Simple to Technical': [], 'Technical to Simple': [] };

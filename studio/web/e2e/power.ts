@@ -36,3 +36,23 @@ export function powerProblem({ profile, ac }: Power): string | null {
   if (profile !== 'performance') return `the platform profile is "${profile}", not "performance": frame times are slower than the product's bars allow. Run \`powerprofilesctl set performance\`.`;
   return null;
 }
+
+/**
+ * How the timing gates' browser draws. A person's browser composites the page on the machine's graphics processor. Playwright's default headless browser draws in
+ * software, and there every frame of a fade pays for its blur on the processor: 20 to 33 ms a frame for the Build view, read off a trace of the display compositor
+ * (2026-11-22), which fails "no frame of the rise over 20 ms" for the measure's own time and not the product's. So where the machine has a graphics processor, the
+ * gate that holds the frames of a fade draws with it (motion.spec.ts, 'drawn on the graphics processor'). `MOTION_DRAW=software` is the way it was.
+ */
+export function drawsWithGpu(env: Record<string, string | undefined> = process.env, dri = '/dev/dri'): boolean {
+  if (env.MOTION_DRAW === 'software') return false;
+  try { return readdirSync(dri).some((n) => n.startsWith('renderD')); } catch { return false; }   // (a render node: a card the browser can draw with, without a display)
+}
+
+/** What a browser is launched with to draw on the graphics processor: the full Chromium in its headless mode (Playwright's headless shell has no such path), through ANGLE on the machine's own GL. */
+export const GPU_DRAW = { channel: 'chromium', launchOptions: { args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=gl-egl'] } };
+
+/** Why a browser that was asked to draw on the graphics processor is not doing so, from the renderer it reports (WebGL's unmasked renderer); null when it is. */
+export function drawProblem(renderer: string): string | null {
+  if (renderer && !/swiftshader|llvmpipe|softpipe|software/i.test(renderer)) return null;
+  return `the browser draws in software (${renderer ? `"${renderer}"` : 'it reports no renderer'}) though the machine has a graphics processor: the frames of a fade would be measured at the software renderer's time. Run with MOTION_DRAW=software to measure that way knowingly.`;
+}
