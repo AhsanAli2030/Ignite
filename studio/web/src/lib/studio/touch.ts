@@ -77,11 +77,12 @@ interface Lamp { x: number; y: number; z: number; power: number; rgb: string; el
 interface Nodes { root: HTMLDivElement; face: HTMLDivElement; rim: HTMLDivElement }
 /**
  * One lit element. `x y w h`: its border box this frame with its give taken out; `bl bt br bb`: its border widths, which the patch stays inside (the prototype lights the
- * padding box); `clips`: the ancestors that clip it, and `cl ct cr cb`: the part of the viewport they leave this frame; `n` and `ls`: the lights that reach it this frame;
+ * padding box); `clips` and `axes`: the ancestors that clip it and the axes each clips (1: across, 2: down), as found at `walked`, and `cl ct cr cb`: the part of the viewport they leave
+ * this frame; `n` and `ls`: the lights that reach it this frame;
  * `nodes`: its boxes while it is on the page; the rest is what was last written.
  */
 interface Patch {
-  el: Element; nodes: Nodes | null; clips: Element[] | null; frame: number; ok: boolean; x: number; y: number; w: number; h: number; bl: number; bt: number; br: number; bb: number;
+  el: Element; nodes: Nodes | null; clips: Element[]; axes: number[]; walked: number; frame: number; ok: boolean; x: number; y: number; w: number; h: number; bl: number; bt: number; br: number; bb: number;
   cl: number; ct: number; cr: number; cb: number; n: number; ls: Lamp[];
   key: string; sw: number; sh: number; px: number; py: number; pr: number; ps: number; kl: number; kt: number; kr: number; kb: number;
 }
@@ -112,7 +113,7 @@ const known = new Map<string, string>();
 /**
  * A colour as `r,g,b`. A hex colour is read as it is. Any other CSS colour is resolved by the page (a `var()`, a keyword, `color-mix()`) and read back as sRGB through a 1 x 1
  * canvas, which takes `oklch()` and `color()` too. The answer for a string is kept, except for one with a `var()`: a theme changes what it means. A colour the browser
- * cannot read is white.
+ * cannot read, here or in the canvas, is white.
  */
 function rgbOf(c: string): string {
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
@@ -126,13 +127,15 @@ function rgbOf(c: string): string {
   let rgb = '255,255,255';
   if (probe.style.color && swatch) {
     swatch.clearRect(0, 0, 1, 1);
-    swatch.fillStyle = '#000';
+    swatch.fillStyle = '#010203';   // a colour the canvas does not take leaves this as it was
     swatch.fillStyle = getComputedStyle(probe).color;
-    swatch.fillRect(0, 0, 1, 1);
-    const [r, g, b] = swatch.getImageData(0, 0, 1, 1).data;
-    rgb = `${r},${g},${b}`;
+    if (swatch.fillStyle !== '#010203') {
+      swatch.fillRect(0, 0, 1, 1);
+      const [r, g, b] = swatch.getImageData(0, 0, 1, 1).data;
+      rgb = `${r},${g},${b}`;
+    }
   }
-  if (!c.includes('var(')) known.set(c, rgb);
+  if (!c.includes('var(')) { if (known.size > 64) known.clear(); known.set(c, rgb); }
   return rgb;
 }
 
@@ -146,23 +149,28 @@ function makeNodes(): Nodes {
   return { root, face, rim };
 }
 
+/** How often the walk for a patch's clippers is made again (ms): a page changes what clips (a stage that begins to scroll), and a patch can live as long as the page does. */
+const REWALK = 150;
+
 /**
- * The ancestors that clip `el`: those whose overflow is not visible, up to the body, as far as the element's containing block lets them (a fixed element escapes them all; an
- * absolute one, those between it and its containing block). A transform that makes a containing block is not looked for.
+ * Finds the ancestors that clip `p.el` into `p.clips`, and the axes each clips into `p.axes` (1 across, 2 down; `overflow-x: clip` alone clips across only): those whose overflow is
+ * not visible, up to the body, as far as the element's containing block lets them (a fixed element escapes them all; an absolute one, those between it and its containing
+ * block). An inline box has no overflow and a `display: contents` one has no box. Not looked for: `contain: paint`, `clip-path` on an ancestor, a transform that makes a containing block.
  */
-function clippersOf(el: Element): Element[] {
-  const out: Element[] = [];
-  let pos = getComputedStyle(el).position;
-  for (let a = el.parentElement; a && a !== document.body && pos !== 'fixed'; a = a.parentElement) {
+function clippersOf(p: Patch) {
+  p.clips.length = p.axes.length = 0;
+  let pos = getComputedStyle(p.el).position;
+  for (let a = p.el.parentElement; a && a !== document.body && pos !== 'fixed'; a = a.parentElement) {
     const cs = getComputedStyle(a);
+    if (cs.display === 'contents') continue;
     if (pos === 'absolute' && cs.position === 'static') continue;
-    if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') out.push(a);
+    const axes = (cs.overflowX !== 'visible' ? 1 : 0) | (cs.overflowY !== 'visible' ? 2 : 0);
+    if (axes && cs.display !== 'inline') { p.clips.push(a); p.axes.push(axes); }
     pos = cs.position;
   }
-  return out;
 }
 
-/** What a clipper shows this frame (viewport px): its padding box, inside the border and the scrollbars. */
+/** What a clipper shows this frame (viewport px): its padding box, inside the border and the scrollbars, as drawn (a scaled clipper shows a scaled box). */
 interface Shown { frame: number; l: number; t: number; r: number; b: number }
 const shown = new WeakMap<Element, Shown>();
 /** `a`'s shown box, read once a frame however many patches it clips. */
@@ -170,15 +178,15 @@ function shownOf(a: Element, frame: number): Shown {
   let k = shown.get(a);
   if (!k) shown.set(a, (k = { frame: -1, l: 0, t: 0, r: 0, b: 0 }));
   if (k.frame !== frame) {
-    const r = a.getBoundingClientRect();
-    k.frame = frame; k.l = r.x + a.clientLeft; k.t = r.y + a.clientTop; k.r = k.l + a.clientWidth; k.b = k.t + a.clientHeight;
+    const r = a.getBoundingClientRect(), sx = a instanceof HTMLElement && a.offsetWidth ? r.width / a.offsetWidth : 1, sy = a instanceof HTMLElement && a.offsetHeight ? r.height / a.offsetHeight : 1;
+    k.frame = frame; k.l = r.x + a.clientLeft * sx; k.t = r.y + a.clientTop * sy; k.r = k.l + a.clientWidth * sx; k.b = k.t + a.clientHeight * sy;
   }
   return k;
 }
 
 const patchOf = (el: Element): Patch => {
   let p = patches.get(el);
-  if (!p) patches.set(el, (p = { el, nodes: null, clips: null, frame: -1, ok: false, x: 0, y: 0, w: 0, h: 0, bl: 0, bt: 0, br: 0, bb: 0, cl: 0, ct: 0, cr: 0, cb: 0, n: 0, ls: [], key: '', sw: -1, sh: -1, px: 0, py: 0, pr: 0, ps: 1, kl: 0, kt: 0, kr: 0, kb: 0 }));
+  if (!p) patches.set(el, (p = { el, nodes: null, clips: [], axes: [], walked: -Infinity, frame: -1, ok: false, x: 0, y: 0, w: 0, h: 0, bl: 0, bt: 0, br: 0, bb: 0, cl: 0, ct: 0, cr: 0, cb: 0, n: 0, ls: [], key: '', sw: -1, sh: -1, px: 0, py: 0, pr: 0, ps: 1, kl: 0, kt: 0, kr: 0, kb: 0 }));
   return p;
 };
 
@@ -193,7 +201,7 @@ function wash(p: Patch, strength: number): string {
 }
 
 /** First half of a frame: measures each element a light may light (before anything is written, so the page is not made to lay out twice) and finds the lights that reach it. */
-function gather(frame: number) {
+function gather(frame: number, now: number) {
   for (let i = active.length - 1; i >= 0; i--) if (active[i].power <= OUT) { active[i].live = false; active[i] = active[active.length - 1]; active.pop(); }
   const vw = innerWidth, vh = innerHeight;
   for (const L of active) {
@@ -206,7 +214,12 @@ function gather(frame: number) {
         p.frame = frame; p.n = 0; p.x = r.x; p.y = r.y; p.w = r.width; p.h = r.height;
         // what shows of it: the viewport less what the scrollers and hidden boxes around it cut off
         p.cl = 0; p.ct = 0; p.cr = vw; p.cb = vh;
-        for (const a of (p.clips ??= clippersOf(el))) { const k = shownOf(a, frame); p.cl = Math.max(p.cl, k.l); p.ct = Math.max(p.ct, k.t); p.cr = Math.min(p.cr, k.r); p.cb = Math.min(p.cb, k.b); }
+        if (now - p.walked > REWALK) { clippersOf(p); p.walked = now; }
+        for (let i = 0; i < p.clips.length; i++) {
+          const k = shownOf(p.clips[i], frame), ax = p.axes[i];
+          if (ax & 1) { p.cl = Math.max(p.cl, k.l); p.cr = Math.min(p.cr, k.r); }
+          if (ax & 2) { p.ct = Math.max(p.ct, k.t); p.cb = Math.min(p.cb, k.b); }
+        }
         p.ok = r.width > 0 && r.height > 0 && Math.max(p.x, p.cl) < Math.min(p.x + p.w, p.cr) && Math.max(p.y, p.ct) < Math.min(p.y + p.h, p.cb);
       }
       if (!p.ok) continue;
@@ -362,7 +375,7 @@ function tick(now: number) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   frameNo++;
-  gather(frameNo);
+  gather(frameNo, now);
   stepGives(dt);
   place(frameNo);
   if (active.length || gives.size || patches.size) requestAnimationFrame(tick);
