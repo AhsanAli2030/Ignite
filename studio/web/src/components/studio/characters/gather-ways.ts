@@ -104,7 +104,7 @@ export const gatherWays = (): Ways => {
   const pl: Placing = { bob: 0, squash: 0, breath: 0, stretch: 0, lift: 0, x: 0 };
   /**
    * Places the body as floatingBody will draw it from `out`, so a held spark sits in its hand. It repeats floating.ts `draw`'s placing (the bob,
-   * squash and breath at floating.ts:128-131, the height at :133, the hands at :141 and the palms at :148, L2's file) and then Gather's own
+   * squash and breath at floating.ts:143-145, the height at :148, the hands at :168 and the palms at :175) and then Gather's own
    * `placeGather`: a change to either is a change here.
    */
   function measure(out: BodyFrame) {
@@ -376,8 +376,8 @@ export const gatherWays = (): Ways => {
   };
   /**
    * What woke it, kept for the whole wake (`BodyFrame.woke` says so on its first frame only; none said: the pointer's wake, as before). A Studio wake
-   * from asleep is the shorter one (contract-gather §8.3: 1.75 s, not 2.5). Its look at the pointer is the driver's: it looks at a pointer that has
-   * just moved, which is what wakes it by the pointer.
+   * from asleep is the shorter one (contract-gather §8.3: 1.75 s, not 2.5). Its look at the pointer is the driver's: while it wakes, live.ts looks at
+   * the pointer only when the pointer woke it, and the ways hold its eyes down until the contract's moment (1.5 s from asleep, .2 s from drowsy).
    */
   let lastRest: Rest = 'awake', wakeBy: 'pointer' | 'studio' = 'pointer';
   const startDrowsy = () => { Zs.mode = 'drowsy'; Zs.t = 0; Zs.b0 = -9; Zs.blinkAt = .6; Zs.yawns[0] = 6 + rnd(-.1, .2); Zs.yawns[1] = 18 + rnd(-.5, .5); Zs.nodAt = 25; Zs.dk = -1; };
@@ -519,7 +519,8 @@ export const gatherWays = (): Ways => {
   /** Its eyes, where the ways look (the driver's way: its head turns a little after them); drowsy or asleep with nothing to look at, down at nothing. */
   function look(out: BodyFrame, dt: number) {
     let on = clock < lookUntil, tx = lookX, ty = lookY;
-    if (!on && (Zs.mode === 'drowsy' || Zs.mode === 'asleep')) { on = true; tx = 0; ty = -.25; }
+    const groggy = Zs.mode === 'waking' && wakeBy === 'pointer' && Zs.t < (Zs.full ? 1.5 : .2);   // woken by the pointer: it looks at it only from then (§8.3)
+    if (!on && (Zs.mode === 'drowsy' || Zs.mode === 'asleep' || groggy)) { on = true; tx = 0; ty = -.25; }
     const lx = out.look[0], ly = out.look[1];
     lw = damp(lw, on ? 1 : 0, 9, dt); ax = damp(ax, on ? tx : lx, 9, dt); ay = damp(ay, on ? ty : ly, 9, dt);
     if (lw < .001) return;

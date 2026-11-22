@@ -17,7 +17,7 @@ export type Shape = 'pixel' | 'drop' | 'dab';
 export const MANNER: Record<Character, { g: number; toss: number; pace: number; sway: number; shape: Shape; size: number }> = {
   cinder: { g: 1700, toss: 1, pace: 1, sway: 1, shape: 'pixel', size: 8 },        // a coal: quick, square sparks
   gather: { g: 1450, toss: 1.2, pace: 1, sway: 1.25, shape: 'drop', size: 11 },    // molten glass: round drops, thrown high, a little slow to fall
-  bisque: { g: 1050, toss: 1.05, pace: .72, sway: 1.7, shape: 'dab', size: 12 },   // glazed clay: soft dabs that float, slow, and a tower that sways
+  bisque: { g: 1050, toss: 1.05, pace: .72, sway: 1.7, shape: 'dab', size: 10 },   // glazed clay: soft dabs that float, slow, and a tower that sways (size 10, not 12: beside the 76 px body its rings read heavy at 12; spec §11.6)
 };
 
 /**

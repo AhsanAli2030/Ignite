@@ -302,13 +302,14 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const drawn = () => !layer.hidden && group.style.opacity === '1' && +getComputedStyle(group).opacity > .5;
   /**
    * Its own lights on its perch (§4.6: Gather's glass by its heat, Bisque's knob and eyes), from the body's `lights` as drawn, its middle at (mx, my) and
-   * `u` px per world unit; `show` false puts them out. A frame where none moved or changed writes nothing (map H12).
+   * `u` px per world unit; `show` false puts them out. A frame where none moved or changed writes nothing (map H12). A light's height is page px (each
+   * contract's section 0), so it is read at the body's size 1 (`L.unit`): a docked body (size under 1) makes no nearer, brighter pools.
    */
   function glow(mx: number, my: number, u: number, show: boolean) {
     const ls = show && seat ? stage.body.lights : undefined, n = ls?.length ?? 0;
     lampMoved = false;
     for (let i = n; i < lampN; i++) lamps[i].off();
-    if (n < lampN) lampKey = '';
+    if (n < lampN) { lampKey = ''; lampPower.length = n; }   // (a light that comes back starts from out)
     lampN = n;
     if (!ls || !n) return;
     const el = seat!.el;
@@ -316,7 +317,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (lampEl !== el) { lampEl = el; const on = [el]; for (const l of lamps) l.on(on); changed = true; }
     for (let i = 0; i < n; i++) {
       const l = ls[i], a = (lampAt[i] ??= { x: 0, y: 0, z: 0, power: 0 });
-      a.x = mx + l.at[0] * u; a.y = my - l.at[1] * u; a.z = l.at[2] * u; a.power = l.power;
+      a.x = mx + l.at[0] * u; a.y = my - l.at[1] * u; a.z = l.at[2] * L.unit; a.power = l.power;
       if (!lamps[i]) { lamps[i] = touch.light(l.color, [el]); lampColor[i] = l.color; changed = true; }
       else if (lampColor[i] !== l.color) { lamps[i].color(l.color); lampColor[i] = l.color; changed = true; }
       if (Math.abs(l.power - (lampPower[i] ?? 0)) > LAMP_STEP) stepped = true;
@@ -408,7 +409,8 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const handOnPage = (side: number) => { const pl = undrawn ? undefined : stage.body.palms; return pl ? onPage(pl[side], true) : onPage(lastFrame!.hands[side]); };
   /**
    * What the body adds to each hand's height as it draws it (world units: its lift as drawn and .6 of its bob, floating.ts): its drawn palm against the
-   * hand the driver gave it, after each draw, eased a little (a servo's lag is not the body's). Null until the body has drawn.
+   * hand the driver gave it, after each draw in which that hand has arrived where it was sent, eased a little. Null until the body has drawn; NaN for a
+   * hand not yet sent anywhere (the frame's lift stands in).
    */
   let handRise: [number, number] | null = null;
   /**
@@ -419,13 +421,28 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const fromPage = (p: [number, number], z: number | undefined, side: number, out: Vec3): Vec3 | null => {
     if (!middleNow()) return null;
     const o = stage.body.object, s = Math.sin(o.rotation.y), c = Math.max(.2, Math.cos(o.rotation.y)), hz = z ?? lastFrame!.hands[side][2];
-    out[0] = ((p[0] - middle.x) / middle.u - o.position.x - hz * s) / c; out[1] = (middle.y - p[1]) / middle.u - (handRise?.[side] ?? middle.lift); out[2] = hz;
+    out[0] = ((p[0] - middle.x) / middle.u - o.position.x - hz * s) / c; out[1] = (middle.y - p[1]) / middle.u - (handRise && !Number.isNaN(handRise[side]) ? handRise[side] : middle.lift); out[2] = hz;
     return out;
   };
 
   // ---- looking
   const aim = (px: number, py: number, fx: number, fy: number, scale = 240): [number, number] => [clamp((px - fx) / scale, -1, 1), clamp((fy - py) / scale, -1, 1)];
   const centre = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  /**
+   * An answer's bar near enough for an emote that needs one (`EmoteDef.needs`, Bisque's tidy; contract-bisque §9): a `.k-trail__chip` within its hands'
+   * reach of the body's middle at (fx, fy) (2.2 units each way: the box its hands are drawn in), and showing there: its nearest point is hit at that
+   * point, so a chip scrolled out of its scroller, in a folded pane or not drawn at all is not one. Asked only when an emote is due.
+   */
+  const barNear = (fx: number, fy: number) => {
+    const r0 = 2.2 * lay().unit;
+    for (const el of document.querySelectorAll(BAR)) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || r.right < fx - r0 || r.left > fx + r0 || r.bottom < fy - r0 || r.top > fy + r0) continue;
+      const x = clamp(fx, r.left + 1, r.right - 1), y = clamp(fy, r.top + 1, r.bottom - 1);
+      if (document.elementsFromPoint(x, y).some((e) => e.closest(BAR) === el)) return true;
+    }
+    return false;
+  };
   let measure: CanvasRenderingContext2D | null = null;
   /** Where the text ends in a field: the middle of its last line. */
   function textEnd(el: Element) {
@@ -440,7 +457,9 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** The attention order: carried or hovered, `attend`, someone typing, a hovered control nearby, its work, the pointer, idle life. */
   function attention(now: number, fx: number, fy: number) {
     inp.look = null; inp.point = null; inp.dir = 1;
-    const seenPtr = ptr && now - ptr.t < 5000 ? ptr : null;
+    // a pointer that moved a moment ago is looked at; but while it wakes, only when the pointer woke it, and its ways say when in the wake (contract-gather
+    // §8.3, contract-bisque §10.4): woken by Studio, it does not look at the pointer until it is awake
+    const seenPtr = ptr && now - ptr.t < 5000 && (restNow !== 'waking' || wokeBy === 'pointer') ? ptr : null;
     if (workEl?.isConnected) inp.dir = centre(workEl).x >= fx ? 1 : -1;
     const to = looking?.el.isConnected ? touch.rectOf(looking.el) : null;
     if (mode === 'drag') inp.look = [0, -.9];
@@ -583,7 +602,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     if (rs !== restNow) { restNow = rs; restT = 0; restNew = true; woke = rs === 'waking' ? wokeBy : null; }
     if (emoting && !on) emoting = null;
     if (lr.emoteDue && !emoting && on && !restHeld && !reduced()) {
-      const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near, { bar: !!seat && !!document.querySelector(BAR) }), def = e && stage.body.emotes?.find((d) => d.id === e.id);
+      const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near, { bar: !!seat && barNear(fx, fy) }), def = e && stage.body.emotes?.find((d) => d.id === e.id);
       if (e && def) { if (near && def.pointer) e.dir = ptr!.x >= fx ? 1 : -1; emoting = e; emoteDur = def.dur; emoteNeeds = def.needs; }   // (the pointer-aware one turns to the pointer's side)
       lad.played(emoting ? emoteDur : 0);
     }
@@ -619,8 +638,15 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       stage.draw(f, sink.value > 0); warmed = true; undrawn = false;
       const pl = stage.body.palms;
       if (!pl) handRise = null;
-      else if (!handRise) handRise = [pl[0][1] - f.hands[0][1], pl[1][1] - f.hands[1][1]];
-      else for (let i = 0; i < 2; i++) handRise[i] = damp(handRise[i], pl[i][1] - f.hands[i][1], 20, ddt);
+      else for (let i = 0; i < 2; i++) {
+        // only off a hand it sends somewhere (a posed hand is the body's own: its ways may pose it elsewhere), once the driver's hand is there (on the way
+        // a servo's hand goes straight to its target while the driver's eases after it, and that gap is not the body's)
+        const h = f.hands[i], a = f.aim[i];
+        if (!f.reach[i] || Math.abs(h[0] - a[0]) + Math.abs(h[1] - a[1]) + Math.abs(h[2] - a[2]) >= .02) continue;
+        handRise ??= [NaN, NaN];
+        const r = pl[i][1] - h[1];
+        handRise[i] = Number.isNaN(handRise[i]) ? r : damp(handRise[i], r, 20, ddt);
+      }
       glow(mx, my, b.unit, on && group.style.opacity === '1');
       const k = stage.body.knock;   // an emote touched what it stands on (only after the draw it happened in): the perch gives, or the bar it nudged
       if (k && seat && on) {
@@ -845,7 +871,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       return Promise.resolve().then(() => (typeof which === 'function' ? which() : mod.named(which))).then(
         (body) => {
           if (n !== swap || dead) { body.dispose(); return false; }
-          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; Object.assign(cues, newFrame().cue); pick = picker(stage.body.emotes ?? []); undrawn = true; handRise = null; wake();   // (an emote, the cues counted, the picks and its hands' rise are its old body's; its palms are not drawn yet)
+          stage.setBody(body); fitBody(); drv.wobble(.8); emoting = null; Object.assign(cues, newFrame().cue); pick = picker(stage.body.emotes ?? []); undrawn = true; handRise = null; lampPower.length = 0; wake();   // (an emote, the cues counted, the picks, its hands' rise and its lights' powers are its old body's; its palms are not drawn yet)
           return true;
         },
         (e) => { console.error(e); return false; },
