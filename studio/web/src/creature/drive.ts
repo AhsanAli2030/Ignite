@@ -104,7 +104,7 @@ export function createDriver() {
     /** Still settling: the frame is not at rest, so draw at the full rate. */
     get live() { return s.poke > 0 || s.startle > 0 || s.air > 0 || s.airV !== 0 || Math.abs(s.wob) > .003 || Math.abs(s.wobV) > .02 || s.flash > 0; },
 
-    /** One frame. `own`: the body's own numbers (contract-bisque §2.4, §2.5: Bisque's eyes follow at 16, its squash is damped at 11.8 and snaps still). */
+    /** One frame. `own`: the body's own numbers (contract-bisque §2.4, §2.5: Bisque's eyes follow at 16, its squash is damped at 11.8 and snaps still; `blink` false: no blinks of the driver's own). */
     step(dt: number, time: number, inp: DriveInput, size: BodySize, own?: CreatureBody['drive']): BodyFrame {
       const rm = reduced(), t = rm ? 0 : time + s.phase, look = own?.look ?? LOOK, wob = own?.wob;
       let m: Mood = MOOD[inp.mood];
@@ -128,11 +128,16 @@ export function createDriver() {
       s.wide = damp(s.wide, .5 + .5 * Math.sin(t * 6.3), 12, dt);
 
       // eyes: a blink now and then; they go where they are told, or wander. While it points it glances back at you.
-      if (time > s.blinkAt) { s.blink = .16; s.blinkAt = time + 2.2 + Math.random() * 4; }
+      if (own?.blink === false) { s.blink = 0; s.blinkAt = time + 1; }   // the body blinks by itself (Gather's ways draw every blink, asleep or awake)
+      else if (time > s.blinkAt) { s.blink = .16; s.blinkAt = time + 2.2 + Math.random() * 4; }
       s.blink = Math.max(0, s.blink - dt);
       if (time > s.sacAt) { s.sac = Math.random() < .35 ? [0, 0] : [(Math.random() - .5) * 1.3, (Math.random() - .5) * .6]; s.sacAt = time + 1.4 + Math.random() * 3; }
       const glance = !!inp.point && !rm && t % 3.2 >= 2.2;
       const aimed = inp.mood === 'asleep' ? m.look : glance ? null : inp.look ?? m.look ?? null;
+      // what it looks at on purpose, before easing: an explicit target only (`inp.look`: what it attends to, points at, or the pointer it follows), else
+      // null. Never the mood's stand-in look (working's [.3, -.5]) nor its own glances: Bisque's lid turns to the gaze, and its glance away from a point
+      // every 3.2 s would swing the lid up to 62 degrees and back
+      frame.gaze = inp.look ?? null;
       const want: [number, number] = aimed ?? (rm ? [0, 0] : s.sac);
       s.lookX = damp(s.lookX, want[0], look, dt); s.lookY = damp(s.lookY, want[1], look, dt);
 

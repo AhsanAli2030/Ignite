@@ -21,14 +21,20 @@ const HISTORY = 12;
 export function picker(defs: readonly EmoteDef[], rnd: () => number = Math.random) {
   const hist: string[] = [], keep = defs.length > 1 ? Math.max(1, defs.length >> 1) : 0;
   const recent = (id: string) => { for (let i = Math.max(0, hist.length - keep); i < hist.length; i++) if (hist[i] === id) return true; return false; };
-  const allowed = (d: EmoteDef, room: number) => d.weight > 0 && d.dur <= room && !recent(d.id);
+  /** What the page has, for an emote that needs something there (`EmoteDef.needs`): the last `next` said. */
+  let page: { bar: boolean } | undefined;
+  const allowed = (d: EmoteDef, room: number) => d.weight > 0 && d.dur <= room && !recent(d.id) && (!d.needs || page?.[d.needs] !== false);
   const start = (d: EmoteDef): EmoteNow => {
     hist.push(d.id); if (hist.length > HISTORY) hist.shift();
     return { id: d.id, t: 0, dir: rnd() < .5 ? -1 : 1, size: .82 + .36 * rnd(), speed: .86 + .28 * rnd(), kind: -1 };
   };
   return {
-    /** The next emote (its clock at 0), or null. `room`: seconds it may take; `pointerNear`: the pointer is near and moving. */
-    next(room: number, pointerNear: boolean): EmoteNow | null {
+    /**
+     * The next emote (its clock at 0), or null. `room`: seconds it may take; `pointerNear`: the pointer is near and moving; `has`: what the page has (an
+     * emote that needs what it has not is left out, contract-bisque §9; not said: all of it).
+     */
+    next(room: number, pointerNear: boolean, has?: { bar: boolean }): EmoteNow | null {
+      page = has;
       if (pointerNear) for (const d of defs) if (d.pointer && allowed(d, room)) return start(d);
       let sum = 0;
       for (const d of defs) if (allowed(d, room)) sum += d.weight * d.weight;
@@ -92,10 +98,12 @@ export function ladder(dozeAfter: () => number, o: { emoteAt?: number; drowsyAt?
       out.room = drowsyAt * d - t - .3;
       return out;
     },
-    /** Explicit activity: the clock starts over, and a drowsy or sleeping character wakes in its own way (a wake already under way plays out). */
+    /** Explicit activity: the clock starts over, and a drowsy or sleeping character wakes in its own way (a wake already under way plays out). True when it woke one. */
     wake() {
       t = 0; nextAt = between(first);
+      const was = rest;
       if (!held) rouse();
+      return rest !== was;
     },
     /** A pointer move. True when it woke a drowsy or sleeping character. */
     pointer() {

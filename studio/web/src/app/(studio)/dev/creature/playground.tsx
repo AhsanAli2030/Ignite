@@ -16,7 +16,7 @@ import { ErrorCard } from '@/components/kiln/error-card';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { StudioLine, YouMsg } from '@/components/kiln/msg';
 import { useCinder } from '@/hooks/use-cinder';
-import { live, type CreatureLive, type CreatureName, type CreatureUnavailable, type Cue, type EmoteDef, type Rest } from '@/creature';
+import { live, type CreatureLive, type CreatureName, type CreatureUnavailable, type CueKind, type EmoteDef, type Rest } from '@/creature';
 import { plainBody } from './plain-body';
 import '@/components/studio/frame/frame.css';
 import './playground.css';
@@ -27,7 +27,7 @@ const BODIES: (CreatureName | 'plain')[] = ['gather', 'bisque', 'plain'];
 const MOODS: CinderMood[] = ['idle', 'listening', 'working', 'done', 'help', 'asleep'];
 const REACTS = ['nod', 'delight', 'startle', 'done'] as const;
 /** The page's cues (creature/body.ts `Cues`), each with the number it is sent with here: a side, a strength, seconds. */
-const CUES: [Cue, number][] = [['blink', 1], ['open', 0], ['shut', 0], ['wind', 1], ['recoil', 1], ['joy', .6], ['wide', .35], ['dip', 30]];
+const CUES: [CueKind, number][] = [['blink', 1], ['open', 0], ['shut', 0], ['wind', 1], ['recoil', 1], ['joy', .6], ['wide', .35], ['dip', 30], ['twitch', 1]];
 const RESTS: Rest[] = ['awake', 'drowsy', 'asleep', 'waking'];
 /** A character's body as the page's creature wears it: in its own heat and manner (components/studio/characters/body-of.ts, which brings three.js with it, so it is loaded when asked for). */
 const dressed = (name: CreatureName) => async () => (await import('@/components/studio/characters/body-of')).bodyOf(name)();

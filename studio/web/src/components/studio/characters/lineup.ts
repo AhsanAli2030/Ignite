@@ -35,6 +35,8 @@ const CLOCK = { emoteAt: 6 / 30, drowsyAt: 25 / 30, gap: [6 / 30, 13 / 30] as [n
 /** Drowsy or asleep, with no one to look at, it looks down at nothing (contract-gather §7). */
 const SLEEPY: [number, number] = [0, -.25];
 const NO_BITS: NonNullable<CreatureBody['bits']> = [];
+/** What the line of characters has for an emote that needs something on the page: no answers' bars (contract-bisque §9). */
+const PAGE = { bar: false };
 /** How much larger the one brought forward is drawn, and how much smaller the others are beside it. */
 const FRONT = 1.5, BACK = .92;
 /** A throw: how fast gravity is (px a second squared), how much of its speed it keeps off an edge of the screen, and the fastest it leaves a hand (px a second). */
@@ -89,6 +91,8 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       hopAt: 0, away: false, spin: 0, burst: 0, heat: 0, mood: 'idle' as DriveMood,
       /** Left alone (emote.ts): its ladder (the second's clock .9 s longer, so the two do not doze in step), its picker, where it is on it, and the emote playing. */
       lad: ladder(() => DOZE_MS + i * 900, CLOCK), pick: picker(body.emotes ?? []), rest: 'awake' as Rest, emote: null as EmoteNow | null, emoteDur: 0,
+      /** What woke it last: a pointer moving near it, or a hand on it (`BodyFrame.woke`). */
+      wokeBy: 'studio' as 'pointer' | 'studio',
       /** In the air after a throw, a drop or its entrance: its speed, px a second (y up). null: on its feet. */
       fly: null as { vx: number; vy: number } | null,
       /** Whom it is glancing at until when (seconds of this page). */
@@ -141,12 +145,13 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       const eye = held && !carried ? middle(held.c) : other ? middle(other) : ptr;
       c.inp.look = c.rest === 'drowsy' || c.rest === 'asleep' ? SLEEPY : eye ? [clamp((eye.x - at.x) / 280, -1, 1), clamp((at.y - eye.y) / 220, -1, 1)] : null;
       // left alone (the ladder): in a hand, or under the pointer on its place, someone is with it; a pointer moving near it is presence (`pointer`)
-      if (carried || hovered === c.name) c.lad.wake();
+      if ((carried || hovered === c.name) && c.lad.wake()) c.wokeBy = 'studio';
       const free = !carried && !c.fly && c.enterAt < 0 && hovered !== c.name, lr = c.lad.step(wall, free, !!c.emote), own = !!c.body.emotes?.length;
+      const woke = lr.rest === 'waking' && c.rest !== 'waking' ? c.wokeBy : null;
       c.rest = lr.rest;
       if (lr.emoteDue && !c.emote && !rm) {
         if (own) {   // its own emote, by the same picker as the live creature's
-          const near = !!ptr && time - ptrAt < MOVING && Math.hypot(ptr.x - at.x, ptr.y - at.y) < NEAR, e = c.pick.next(lr.room, near), def = e && c.body.emotes?.find((d) => d.id === e.id);
+          const near = !!ptr && time - ptrAt < MOVING && Math.hypot(ptr.x - at.x, ptr.y - at.y) < NEAR, e = c.pick.next(lr.room, near, PAGE), def = e && c.body.emotes?.find((d) => d.id === e.id);
           if (e && def) { if (near && def.pointer) e.dir = ptr!.x >= at.x ? 1 : -1; c.emote = e; c.emoteDur = def.dur; }
         } else {   // a body with none does today's two fidgets: a small hop, or a look at one of the others
           const others = cast.filter((o) => o !== c);
@@ -190,7 +195,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       c.holder.position.set((c.slot + c.pos.x.value - W / 2) / zoom, y0 + c.pos.y.value / zoom / Math.cos(TILT), carried ? 2.4 : front === c.name ? .8 : 0);
 
       const f = c.drv.step(dt, time, c.inp, c.body.size, c.body.drive);
-      f.rest = c.rest; f.restT = lr.restT; f.emote = c.emote;
+      f.rest = c.rest; f.restT = lr.restT; f.emote = c.emote; f.woke = woke;
       if (c.spin > 0) {   // a proud turn, all the way round, slowing as it comes back to face the person
         c.spin = Math.max(0, c.spin - dt / 1.5);
         const u = 1 - c.spin; f.turn += (rm ? 0 : TAU * (1 - (1 - u) * (1 - u) * (1 - u)));
@@ -253,7 +258,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       ptr = at;
       if (at) {   // a pointer move is presence: the one brought forward, and any it is near, wake and keep from dozing (§11.6)
         ptrAt = time;
-        for (const c of cast) { const m = middle(c); if (front === c.name || Math.hypot(at.x - m.x, at.y - m.y) < NEAR) c.lad.pointer(); }
+        for (const c of cast) { const m = middle(c); if ((front === c.name || Math.hypot(at.x - m.x, at.y - m.y) < NEAR) && c.lad.pointer()) c.wokeBy = 'pointer'; }
       }
       if (held && at) {
         const c = held.c;
@@ -270,19 +275,19 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
     poke(name: CreatureName) {
       const c = by(name);
       if (!c || held?.c === c) return;
-      c.lad.wake();
+      if (c.lad.wake()) c.wokeBy = 'studio';
       for (const o of cast) if (o !== c && o.rest === 'awake') o.glance = { at: name, until: time + 1 };   // the others look round
       if (name === 'bisque') { c.spin = 1; c.drv.hop(1.6); if (reduced()) c.drv.flashHeat(); }   // a slow proud turn
       else { c.drv.poke(); if (reduced()) c.drv.flashHeat(); }   // a delighted hop and a glow
     },
     /** It was chosen: a moment of cheer, whoever it is. */
-    cheer(name: CreatureName) { const c = by(name); if (c) { c.lad.wake(); c.drv.poke(1.4); c.burst = Math.max(c.burst, .9); } },
+    cheer(name: CreatureName) { const c = by(name); if (c) { if (c.lad.wake()) c.wokeBy = 'studio'; c.drv.poke(1.4); c.burst = Math.max(c.burst, .9); } },
     /** Picked up at (x, y) on the canvas. */
     grab(name: CreatureName, x: number, y: number) {
       const c = by(name);
       if (!c) return;
       held = { c, dx: x - (c.slot + c.pos.x.value), dy: y - (c.line - c.pos.y.value) };
-      tracker.reset(); c.drv.brace(); c.lad.wake(); c.fly = null; c.enterAt = -1;
+      tracker.reset(); c.drv.brace(); if (c.lad.wake()) c.wokeBy = 'studio'; c.fly = null; c.enterAt = -1;
     },
     /** Put down: it goes back to its place. */
     drop() {

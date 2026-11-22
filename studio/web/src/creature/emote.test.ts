@@ -45,6 +45,18 @@ describe('picker', () => {
     expect(again!.id).not.toBe('wave');
   });
 
+  test('one that needs a bar is left out where the page has none, and may come where it has one (contract-bisque §9)', () => {
+    const defs: EmoteDef[] = [...SET, { id: 'tidy', weight: 1, dur: 3, needs: 'bar' }];
+    const none = picker(defs, seeded(9)), some = picker(defs, seeded(9)), unsaid = picker(defs, seeded(9));
+    let seen = 0;
+    for (let i = 0; i < 400; i++) {
+      expect(none.next(30, false, { bar: false })?.id).not.toBe('tidy');
+      if (some.next(30, false, { bar: true })?.id === 'tidy') seen++;
+    }
+    expect(seen).toBeGreaterThan(20);
+    expect(Array.from({ length: 400 }, () => unsaid.next(30, false)?.id)).toContain('tidy');   // (not said: the page has it)
+  });
+
   test('one that would not end before drowsy is left out', () => {
     const p = picker(SET, seeded(5));
     expect(p.next(2.5, false)).toBeNull();
@@ -100,9 +112,10 @@ describe('ladder at dozeAfter = 120000', () => {
   test('wake() from asleep: waking, then awake', () => {
     const l = at120();
     expect(l.step(120).rest).toBe('asleep');
-    l.wake();
+    expect(l.wake()).toBe(true);   // (it says it woke one)
     expect(l.t).toBe(0);
     expect(l.step(1 / 60).rest).toBe('waking');
+    expect(l.wake()).toBe(false);   // a wake under way plays out
     expect(l.step(5).rest).toBe('awake');
   });
 

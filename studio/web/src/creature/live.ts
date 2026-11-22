@@ -4,7 +4,7 @@
  * and being picked up; what it is drawn as is a `CreatureBody` it never looks inside. three.js is in its own chunk (`./stage`),
  * loaded by the dynamic import below, so none of it is in the first load.
  */
-import { newFrame, type BodyFactory, type BodyFrame, type CreatureName, type Cue, type EmoteDef, type EmoteNow, type Rest, type Vec3 } from './body';
+import { newFrame, type BodyFactory, type BodyFrame, type CreatureBody, type CreatureName, type CueKind, type EmoteDef, type EmoteNow, type Rest, type Vec3 } from './body';
 import * as touch from '@/lib/studio/touch';
 import { createDriver, type DriveInput, type DriveMood } from './drive';
 import { ladder, picker } from './emote';
@@ -65,7 +65,7 @@ export interface CreatureLive extends KilnCinderLive {
    * A cue from the page as it plays (`Cues` in body.ts says what each is): counted into every frame it draws, with `v`, a number the kind gives a meaning
    * to (a recoil's or a wind-up's side, -1 or 1; a blink's strength; seconds of joy or of wide eyes; 0 when none). A body that has no answer to it shows nothing.
    */
-  cue(kind: Cue, v?: number): void;
+  cue(kind: CueKind, v?: number): void;
   /** Where the top of its head is on the page now (viewport px; the body's `top`), or null: its body has none, or it has no place to say. */
   top(): [number, number] | null;
   /** Where its mouth is on the page now (viewport px; the body's `mouth`), or null: its body has none, or it has no place to say. */
@@ -124,10 +124,12 @@ const SLEEPY: [number, number] = [0, -.25];
 /** A trip's head goes first toward a point this many world units over the spot it goes to (contract-bisque §8: 70 px at 50 px a unit). */
 const LOOK_UP = 1.4;
 /**
- * Arriving after a trip, it presses its perch softly, the cushion of its hover (§4.6, §4.7; contract-gather §5.3): mass 2.5, at its x and 4 px under the
- * perch's top, with a quarter of its speed across and .175 of the glide's peak speed down (px/s).
+ * Arriving after a trip, it presses its perch softly, the cushion of its hover (§4.6, §4.7): a body's own `trip.press` (Bisque's, contract-bisque §7), else
+ * Gather's (contract-gather §5.3): mass 2.5, at its x and 4 px under the perch's top, a quarter of its speed across and .175 of the glide's peak speed down.
  */
-const CUSHION = { mass: 2.5, dy: 4, vx: .25, vy: .175 };
+const CUSHION = { mass: 2.5, dy: 4, vx: .25, vy: .175, base: 0 };
+/** Where an emote that needs a bar (`EmoteDef.needs`) finds one: an answer's bar in the thread. */
+const BAR = '.k-trail__chip';
 const quant = (v: number) => (Math.abs(v) < .33 ? 0 : Math.sign(v));
 const div = (cls: string) => { const d = document.createElement('div'); d.className = cls; return d; };
 
@@ -177,7 +179,9 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   /** The page's cues, counted (`cue`), handed to every frame it draws. */
   const cues = newFrame().cue;
   /** The emote playing (the ladder's pick, or `emote`) and the longest it may take; where it is on the ladder, since when (s), and what holds it there (`rest`). */
-  let emoting: EmoteNow | null = null, emoteDur = 0, restNow: Rest = 'awake', restT = 0, restNew = false, restHeld: Rest | null = null;
+  let emoting: EmoteNow | null = null, emoteDur = 0, emoteNeeds: EmoteDef['needs'], restNow: Rest = 'awake', restT = 0, restNew = false, restHeld: Rest | null = null;
+  /** What woke it last ('pointer': a pointer move; 'studio': explicit activity), and what the frame says on the one frame `rest` becomes 'waking' (`BodyFrame.woke`). */
+  let wokeBy: 'pointer' | 'studio' = 'studio', woke: 'pointer' | 'studio' | null = null;
   /** Left alone (emote.ts): the ladder on its idle clock (real time: `ladAt` is when it last stepped), and its body's picker (a new body brings its own). */
   const lad = ladder(() => api.dozeAfter);
   let pick = picker(stage.body.emotes ?? []), ladAt = performance.now();
@@ -230,6 +234,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
   const sizeNow = () => (seat && (slack() !== Infinity || (mode === 'glide' && seat.el.hasAttribute('data-cinder-small'))) ? seat.size : 1);   // in the air it is whole, unless it is on its way to a spot the page marks small: it shrinks on the way, not after it lands
   const setMood = (m: CinderMood) => {
     if (m !== mood) drv.wobble();
+    if (mood === 'asleep' && m !== 'asleep') wokeBy = 'studio';   // (Studio let go of its sleep: the ladder wakes it on its next step)
     mood = m; clearTimeout(doneTimer);
     if (m === 'done') { doneAt = performance.now(); drv.poke(1.2); drv.hop(4); doneTimer = setTimeout(() => { if (mood === 'done') mood = 'idle'; }, 3000); }
     stir(true);
@@ -239,7 +244,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
    * or sleeping character wakes in its own way. `cut`: Studio's own (and a hand on it), which also lets go of an emote playing (its ways ease it out).
    */
   function stir(cut = false) {
-    lad.wake();
+    if (lad.wake()) wokeBy = 'studio';
     if (cut) emoting = null;
     wake();
   }
@@ -368,7 +373,10 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     const t = at(), vx = pos.x.velocity; if (t) pos.set(t.x, t.y);
     drv.land(peak);
     const r = trip; trip = null;
-    if (r && t && seat) touch.hit(seat.el, t.x, t.y + CUSHION.dy, vx * CUSHION.vx, peak * CUSHION.vy, CUSHION.mass);   // the end of a trip, not of a shuffle along its edge
+    if (r && t && seat) {   // the end of a trip, not of a shuffle along its edge
+      const p: NonNullable<NonNullable<CreatureBody['trip']>['press']> = stage.body.trip?.press ?? CUSHION;
+      touch.hit(seat.el, t.x, t.y + p.dy, vx * p.vx, Math.min(p.max ?? Infinity, p.base + p.vy * peak), p.mass);
+    }
     r?.res(true);
     settle();
     if (thrown) { thrown = false; backToWork(); }
@@ -567,11 +575,11 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     // what it is seen doing: where it is on the ladder (a hold first), and an emote, which is let go when it is not seen (it would end unseen, and hold
     // the ladder back from drowsy)
     const rs = restHeld ?? lr.rest;
-    if (rs !== restNow) { restNow = rs; restT = 0; restNew = true; }
+    if (rs !== restNow) { restNow = rs; restT = 0; restNew = true; woke = rs === 'waking' ? wokeBy : null; }
     if (emoting && !on) emoting = null;
     if (lr.emoteDue && !emoting && on && !restHeld && !reduced()) {
-      const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near), def = e && stage.body.emotes?.find((d) => d.id === e.id);
-      if (e && def) { if (near && def.pointer) e.dir = ptr!.x >= fx ? 1 : -1; emoting = e; emoteDur = def.dur; }   // (the pointer-aware one turns to the pointer's side)
+      const near = !!ptr && now - ptr.t < MOVING && Math.hypot(ptr.x - fx, ptr.y - fy) < NEAR, e = pick.next(lr.room, near, { bar: !!seat && !!document.querySelector(BAR) }), def = e && stage.body.emotes?.find((d) => d.id === e.id);
+      if (e && def) { if (near && def.pointer) e.dir = ptr!.x >= fx ? 1 : -1; emoting = e; emoteDur = def.dur; emoteNeeds = def.needs; }   // (the pointer-aware one turns to the pointer's side)
       lad.played(emoting ? emoteDur : 0);
     }
     // the middle of the body as it is drawn this frame, and px per world unit: its own lights and what it knocks are placed from it
@@ -580,6 +588,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     // drawn at the full rate while it moves, speaks, is carried or reacts, and about 30 a second at rest
     if ((on || !warmed) && (fullRate(on) || now - lastDraw >= 30)) {   // the first frame is drawn while the layer is still hidden: that draw compiles the shaders, and a stall there would eat the fade-in
       const ddt = clamp((now - lastDraw) / 1000, 0, .05); lastDraw = now;
+      const fresh = restNew;
       if (restNew) restNew = false; else restT += ddt;
       attention(now, fx, fy);
       inp.mood = driveMood();
@@ -597,7 +606,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       f.cue = cues;
       if (emoting) { emoting.t += ddt * emoting.speed; if (emoting.t > emoteDur) emoting = null; }
       f.emote = emoting;
-      f.rest = restNow; f.restT = restT;
+      f.rest = restNow; f.restT = restT; f.woke = fresh ? woke : null;
       f.trip = looking ? 'look' : mode === 'glide' && trip ? 'go' : null;
       f.lift = Math.min(f.lift, Math.max(0, room) / b.unit);   // a hop never lifts it above its room
       f.pitch -= Math.max(0, f.pitch) * clamp(sink.value / 12, 0, 1);   // sunk, the face does not tip down behind the edge (eased in over the first px of sinking)
@@ -608,8 +617,11 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
       else if (!handRise) handRise = [pl[0][1] - f.hands[0][1], pl[1][1] - f.hands[1][1]];
       else for (let i = 0; i < 2; i++) handRise[i] = damp(handRise[i], pl[i][1] - f.hands[i][1], 20, ddt);
       glow(mx, my, b.unit, on && group.style.opacity === '1');
-      const k = stage.body.knock;   // an emote touched what it stands on (only after the draw it happened in): the perch gives
-      if (k && seat && on) touch.hit(seat.el, mx + k.at[0] * b.unit, my - k.at[1] * b.unit, k.v[0], k.v[1], k.mass);
+      const k = stage.body.knock;   // an emote touched what it stands on (only after the draw it happened in): the perch gives, or the bar it nudged
+      if (k && seat && on) {
+        const x = mx + k.at[0] * b.unit, y = my - k.at[1] * b.unit, bar = emoting && emoteNeeds === 'bar' ? document.elementsFromPoint(x, y).find((e) => e.closest(BAR))?.closest(BAR) : null;   // (its own layers may be over the bar)
+        touch.hit(bar ?? seat.el, x, y, k.v[0], k.v[1], k.mass);
+      }
     }
 
     if (document.hidden) return;
@@ -671,7 +683,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     const now = performance.now();
     ptr = { x: e.clientX, y: e.clientY, t: now };
     ctl = (e.target as Element | null)?.closest?.(CONTROL) ?? null;
-    if (lad.pointer() && !ownRest() && !reduced()) drv.startle(.45);   // a pointer move is presence (§11.6): it wakes a sleeper (one with no wake-up of its own, with a little shake) and keeps it from dozing
+    if (lad.pointer()) { wokeBy = 'pointer'; if (!ownRest() && !reduced()) drv.startle(.45); }   // a pointer move is presence (§11.6): it wakes a sleeper (one with no wake-up of its own, with a little shake) and keeps it from dozing
     if (down && mode !== 'drag' && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 4) {
       cancelTrips(); clearTimeout(fadeTimer); mode = 'drag'; tracker.reset(); hang.set(0); hang.to(6); thrown = false;
     }
@@ -802,7 +814,7 @@ function build(o: LiveOptions, mod: typeof import('./stage'), stage: Stage, hook
     emote(id, o) {
       const def = id === null || reduced() ? undefined : stage.body.emotes?.find((d) => d.id === id);
       emoting = def ? { id: def.id, t: 0, dir: o?.dir ?? (Math.random() < .5 ? -1 : 1), size: o?.size ?? 1, speed: o?.speed ?? 1, kind: o?.kind ?? -1 } : null;   // (no kind asked: -1, the body's ways pick one)
-      emoteDur = def?.dur ?? 0; wake();
+      emoteDur = def?.dur ?? 0; emoteNeeds = def?.needs; wake();
     },
     emotes: () => stage.body.emotes ?? [],
     rest(r) { restHeld = r; wake(); },
