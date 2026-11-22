@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BuildJob, Project as ProjectRow } from '../../prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { JobsService } from '../jobs/jobs.service';
+import { JobsService, throughOn } from '../jobs/jobs.service';
 import { gaveUpWords, readStop, stopInfo, type Stop } from '../jobs/stop-reason';
 import { REPO, SITE_BUILD_ENTRY, SITE_CHANGE_ENTRY, SITE_EXPLORE_ENTRY, SITE_PLAN_ENTRY, claudeChildEnv, claudeProblem, designLibraryEnv, jobDir } from '../paths';
 import { PreviewService } from '../preview.service';
@@ -153,6 +153,8 @@ export class SiteWorker {
       if (run.kind === 'EXPLORE') await this.jobs.finish(run.id, 'PASSED');
       await this.emit(run, { type: 'done', ok: true, summary: r.summary, ...(r.webPort ? { webPort: r.webPort } : {}), gaps: r.gaps ?? [] });
       if (run.kind !== 'EXPLORE') await this.jobs.finish(run.id, 'PASSED');
+      // no plan gate: a plan that was not approved with its Brief (read from an address, or changed in words) is built now
+      if (run.kind === 'SPEC') await this.jobs.buildAfterPlan(run.id);
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
       const message = run.cancelled ? run.reason : e instanceof SiteStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
@@ -412,7 +414,7 @@ export class SiteWorker {
         if (!ok && companion) this.stop(companion, `The plan stopped${run.reason ? `: ${run.reason}` : ''}, so the build stops too.`, 'unresolved');
       }
     }
-    return { summary: through ? 'Every page is planned; the build follows it.' : run.prompt ? 'The change is in the plan, and it passes its checks.' : 'The pages, their words and the look are ready. Review them, then approve the plan to build the site.' };
+    return { summary: through ? 'Every page is planned; the build follows it.' : run.prompt ? 'The change is in the plan, and it passes its checks.' : throughOn('SITE') ? 'The pages, their words and the look are ready. The site is built from them next.' : 'The pages, their words and the look are ready. Review them, then approve the plan to build the site.' };
   }
 
   /* ---------- the Build: the site runs from its first seconds, and the runner writes and checks it ---------- */

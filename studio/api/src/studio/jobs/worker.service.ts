@@ -18,7 +18,7 @@ import {
 import { SiteRun, SiteWorker } from '../site/site-worker';
 import { pointedLabel, storedNotes, targetArgs, withSources } from '../target';
 import { UsageService } from '../usage.service';
-import { JobsService } from './jobs.service';
+import { JobsService, throughOn } from './jobs.service';
 import { fromExit, readStop, resumeInfo, stopInfo, stopReason, stopSummary, type Stop } from './stop-reason';
 
 /**
@@ -391,9 +391,12 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
         type: 'done', ok: true, gaps: [], ...(version ? { version } : {}),
         summary: run.prompt ? run.say || 'The change is in the spec, checked and seeded.'
           : oneRun ? 'The data model, workflows, look, demo data and site map are ready and checked; the pages are being built from them.'
+          : throughOn('APP') ? 'The data model and workflows are written, checked and seeded. The pages are built from them next.'
           : 'The data model and workflows are written, checked and seeded. Review them, then approve the spec to build the app.',
       });
       await this.jobs.finish(run.id, 'PASSED');
+      // no plan gate: a spec that was not approved with its Brief (no skeleton, or a change in words) is built now
+      await this.jobs.buildAfterPlan(run.id);
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
       const message = run.cancelled ? run.reason : e instanceof BuildStop ? e.message : `Studio hit an unexpected error: ${(e as Error).message}`;
@@ -412,7 +415,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   /**
    * The Build of a one-run Spec: created running (on the Spec's ports and Brief, `ref` = the Spec) and started at once,
    * outside the queue, following the Spec's folder — its pages are written as their maps land, and the app is
-   * generated after the Spec ends. A Build that can't be made leaves the Spec as it is (it can still be approved).
+   * generated after the Spec ends. A Build that can't be made leaves the Spec as it is: it is built when it passes (jobs.buildAfterPlan).
    */
   private async startCompanion(spec: Run, brief: Brief, dir: string): Promise<void> {
     try {

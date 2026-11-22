@@ -83,13 +83,23 @@ buildable in one run:
 - A change that needs the data model (`thread/change.tsx` `toPlan`) is sent as a change to the plan at once, and the
   panel goes to Build to show it. The person is not sent to another view to say it again.
 
-**The Brief view shows the plan as it forms.** Nothing about how the Brief view is used changes (the split, the
-lighting both ways, the answer previews, the character's play). Its map is made from more:
+**The Brief view's map is the plan's canvas, and it is planned while the person answers.** Today the Brief view draws
+the map at the engine's `brief` stage: a strip per screen and the journey, no records. The Plan view drew the same map
+at the `plan` stage: each page as a cell with its parts, the Sign in gate, and "What it keeps" (every record with its
+details), each piece firing as it was planned and cooling when settled. That is what the Brief view's map does now,
+during the interview:
 
-- the Brief's records with the compiled data model's details (`compileSkeleton`), and a record whose details are
-  settled drawn as planned;
-- the look, once the `LOOK` job has made it for the brief as it is (`lookStateOf`), and the demo rows as example rows
-  (`demoStateOf`); a look made for an earlier version of the brief is not shown as this one's.
+- It is drawn at the `plan` stage, from the Brief as it is at this turn: the pages with their parts (from each
+  screen's kind), the gate, and the records with their details from the compiled data model (`compileSkeleton`; the
+  Brief's own fields while the skeleton does not compile yet).
+- A piece is `raw` until the Brief says enough about it, fires when Studio writes it (the character's spark lands on
+  it, as now), and is `planned` once settled. Nothing is shown planned that the Brief does not hold.
+- Once the `LOOK` job has made the look for the Brief as it is (`lookStateOf`), the map takes it, and the records show
+  the demo rows as example rows (`demoStateOf`). A look made for an earlier version of the Brief is not shown as this
+  one's.
+- How the Brief view is used does not change: the split and its folds, the lighting both ways between sentences and
+  screens, a press on a screen opening its sentence, the answer previews (ghosts), the open questions' notes, the
+  character's play. The plan stage fits the pane it has (it does at 655 px on the Plan view today).
 
 **The approval card** (`thread/interview.tsx`): "The brief is ready to build", "Approve and build". Its facts add what
 will be built, in the person's words: kinds of people, kinds of things, pages, and the look when it is ready (the

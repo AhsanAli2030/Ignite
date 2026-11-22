@@ -38,10 +38,15 @@ export function doneFromRow(j: Pick<BuildJob, 'status' | 'error' | 'webPort' | '
 }
 
 /**
- * A Brief built in one run from Approve: its skeleton compiles the data model at once, so the spec needs no review of its
- * own and the Build follows it page by page. STUDIO_THROUGH=off brings back Approve spec for every app.
+ * STUDIO_THROUGH (apps) and STUDIO_SITE_THROUGH (websites): "off" brings back Approve spec, for a Brief built in one run and for a plan
+ * that passes (`buildAfterPlan`) alike.
  */
-const oneRun = (b: Brief) => b.skeleton === 1 && (process.env.STUDIO_THROUGH ?? 'on').toLowerCase() !== 'off';
+export const throughOn = (kind: 'APP' | 'SITE') => (process.env[kind === 'SITE' ? 'STUDIO_SITE_THROUGH' : 'STUDIO_THROUGH'] ?? 'on').toLowerCase() !== 'off';
+/**
+ * A Brief built in one run from Approve: its skeleton compiles the data model at once, so the spec needs no review of its
+ * own and the Build follows it page by page.
+ */
+const oneRun = (b: Brief) => b.skeleton === 1 && throughOn('APP');
 /**
  * The ports previews are given. Each Studio has its own run, moved by as much as its API's port is: a replica on
  * :23201 hands out 25100 and up, so two Studios on one machine never promise a site the same port.
@@ -341,7 +346,7 @@ export class JobsService {
     // itself. Approve isn't held up by it: the data model, workflows and site map start at once; only the look waits
     await this.prepareLook(p).catch(() => null);
     // An approved brief goes to the Spec stage. A Brief with its skeleton is one run to a working app: the spec is
-    // approved with it, and the Build follows the Spec page by page (worker.service). An older one waits for Approve spec.
+    // approved with it, and the Build follows the Spec page by page (worker.service). One without is built when its spec passes (buildAfterPlan).
     const job = await this.queue(p.id, brief.version, 'SPEC', null, null, null, [], null, [], oneRun(data));
     await this.projects.touch(p.id);
     return { brief: this.projects.briefVersionView(brief), job: this.view(job, p.slug) };
@@ -360,7 +365,7 @@ export class JobsService {
     // planned again with it but not built yet: the new plan is the way
     const newer = await this.prisma.brief.findFirst({ where: { projectId: p.id, approvedAt: { not: null }, version: { gt: briefVersion } }, orderBy: { version: 'desc' } });
     if (newer && late.missing.every((x) => this.sites.briefData(newer, p.slug).experience.includes(x))) {
-      throw new BadRequestException(`The new plan has ${partsSentence(late.missing)}: approve it on the Plan page, and Studio builds the site with it.`);
+      throw new BadRequestException(`The new plan has ${partsSentence(late.missing)}, and Studio builds the site with it. Ask again once it is built.`);
     }
     throw new BadRequestException(late.message);
   }
@@ -475,20 +480,56 @@ export class JobsService {
     return this.editSpec(user, slug, LOOK_REQUEST);
   }
 
-  /** Approves the latest spec (it must have passed its checks) and queues the Build from it. */
+  /** Approves the latest spec (it must have passed its checks) and queues the Build from it: the route of a project that waits at "Plan ready". */
   async approveSpec(user: AuthUser, slug: string) {
-    const p = await this.projects.find(user, slug);
+    return this.buildFromSpec(await this.projects.find(user, slug));
+  }
+
+  /**
+   * No plan gate: a plan (a SPEC job) that has just passed and was not approved with its Brief is approved by the worker and its Build
+   * queued, as Approve spec would (`buildFromSpec`). A Brief with its skeleton does not come here: its Build follows its plan already.
+   * STUDIO_THROUGH=off (an app) and STUDIO_SITE_THROUGH=off (a website) keep the wait. Never throws and never leaves a job half done:
+   * a refusal is logged with its reason, and the plan waits at "Plan ready", where Approve spec still works.
+   */
+  async buildAfterPlan(specId: string) {
+    let name = specId;
+    try {
+      const spec = await this.prisma.buildJob.findUnique({ where: { id: specId }, include: { project: true } });
+      if (!spec || spec.kind !== 'SPEC' || spec.status !== 'PASSED' || !throughOn(spec.project.kind)) return;
+      name = spec.project.slug;
+      // the one run's Build is made beside its plan (startCompanion), and follows it: a second one would build the app twice
+      if (await this.prisma.buildJob.count({ where: { ref: spec.id, kind: 'BUILD' } })) return;
+      await this.buildFromSpec(spec.project, spec.id);
+    } catch (e) {
+      this.log.warn(`${name}: no build was started after the plan, so it waits for Approve: ${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * The Build of the latest passed spec. `after`: the spec the worker has just seen pass: refused unless it is still the newest and the
+   * Brief it was made from is still the project's latest (a Brief changed since is approved again, and planned again).
+   */
+  private async buildFromSpec(p: ProjectRow, after?: string) {
     assertWritable(p);
     await this.assertIdle(p.id);
     const spec = await this.latestSpec(p.id);
     if (!spec) throw new BadRequestException(`There is no ${p.kind === 'SITE' ? 'plan' : 'spec'} yet: approve the brief first`);
     if (spec.status !== 'PASSED') throw new BadRequestException(`The ${p.kind === 'SITE' ? 'plan' : 'spec'} has to pass its checks before it can be approved`);
+    if (after && spec.id !== after) throw new BadRequestException('A newer plan came after this one');
+    if (after && (await this.projects.latestBrief(p.id))?.version !== spec.briefVersion) throw new BadRequestException('The brief changed after this plan was made');
     // a one run's Plan was approved with its Brief and has its Build already
     if (await this.prisma.buildJob.count({ where: { ref: spec.id, kind: 'BUILD' } })) throw new BadRequestException(`This ${p.kind === 'SITE' ? 'plan' : 'spec'} is already built: build again from the Build tab`);
+    // approved first: the Build is frozen to an approved spec when the worker picks it up
     const approved = spec.approvedAt ? spec : await this.prisma.buildJob.update({ where: { id: spec.id }, data: { approvedAt: new Date() } });
-    const job = await this.queue(p.id, approved.briefVersion, 'BUILD');
-    await this.projects.touch(p.id);
-    return { spec: this.view(approved, p.slug), job: this.view(job, p.slug) };
+    try {
+      const job = await this.queue(p.id, approved.briefVersion, 'BUILD');
+      await this.projects.touch(p.id);
+      return { spec: this.view(approved, p.slug), job: this.view(job, p.slug) };
+    } catch (e) {
+      // no build was made (no free ports, say): the plan is as it was, waiting at "Plan ready"
+      if (!spec.approvedAt) await this.prisma.buildJob.update({ where: { id: spec.id }, data: { approvedAt: null } }).catch(() => undefined);
+      throw e;
+    }
   }
 
   /* ---------- changes from the Preview ---------- */
