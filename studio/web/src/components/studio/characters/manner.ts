@@ -1,5 +1,5 @@
 /**
- * A character's manner (docs/superpowers/specs/2026-11-18-studio-characters-design.md §3): what makes Clinker slow and heavy and Bisque calm and
+ * A character's manner (docs/superpowers/specs/2026-11-18-studio-characters-design.md §3): what makes Bisque calm and
  * upright when the same behaviour drives them all. The behaviour hands every body the same kind of frame (creature/body.ts `BodyFrame`); a
  * manner shapes that frame before the body draws it. `withManner` wraps a body and is itself a `CreatureBody`, so it goes wherever a body goes:
  * the page's creature (hooks/use-cinder.ts) and the line of characters (lineup.ts). Nothing in the creature's own code knows of it.
@@ -32,8 +32,7 @@ export interface Manner {
 }
 
 /** Gather is the measure the behaviour was written to: it has no manner but its own. */
-export const MANNERS: { clinker: Manner; bisque: Manner } = {
-  clinker: { lag: .22, hop: .35, squash: .5, thud: 1, heat: { gain: 1, floor: .05, cool: 2.8 }, smile: -.18, tilt: 0, sway: { by: 0, hz: 0 }, upright: .7, reach: 1.04 },
+export const MANNERS: { bisque: Manner } = {
   bisque: { lag: .05, hop: .6, squash: .7, thud: 0, heat: { gain: .55, floor: .02, cool: 1 }, smile: .06, tilt: .16, sway: { by: .13, hz: .07 }, upright: .45, reach: .88 },
 };
 

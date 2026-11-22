@@ -3,15 +3,15 @@ import { test, expect } from '../fixtures';
 
 /**
  * Which room the page is in (docs/superpowers/specs/2026-11-18-character-palettes-design.md §2, §6): the character chosen in this browser is the palette on
- * <html data-palette> before first paint, and its tokens are the UI Contract's. Cinder is Kiln: no attribute. Nothing stored is Gather's.
+ * <html data-palette> before first paint, and its tokens are the UI Contract's. Cinder is Kiln: no attribute. Nothing stored is Gather's. Cinder is not
+ * a choice any more (docs/superpowers/specs/2026-11-22-gather-and-bisque-design.md §4.1): it is only the older switch, `studio-body = cinder`.
  * The values below are the UI Contract's (dark, light); `focusEdge` is the same in every room.
  */
 test.use({ body: 'gather' });   // the fixture's `studio-body = cinder` is the older switch: only the test about it keeps it
 
 const ROOMS = {
   cinder:  { palette: null,      ember: ['#ff5a00', '#ff5a00'] },   // Kiln's own tokens
-  clinker: { palette: 'clinker', ember: ['#2b7fff', '#1f6fff'], focus: ['#e1e4e9', '#1b1d21'], canvasLight: '#f1f3f5', onFocus: ['#0b0c0f', '#ffffff'] },
-  gather:  { palette: 'gather',  ember: ['#08bcbc', '#05a7a7'], focus: ['#dfe5e5', '#191e1e'], canvasLight: '#f0f4f3', onFocus: ['#090d0d', '#ffffff'] },
+  gather:  { palette: 'gather',  ember: ['#2b7fff', '#1f6fff'], focus: ['#e1e4e9', '#1b1d21'], canvasLight: '#f1f3f5', onFocus: ['#0b0c0f', '#ffffff'] },   // blue (docs/superpowers/specs/2026-11-22-gather-and-bisque-design.md §4.2)
   bisque:  { palette: 'bisque',  ember: ['#9c80f8', '#8b6ee3'], focus: ['#e4e3e9', '#1d1c21'], canvasLight: '#f3f2f5', onFocus: ['#0c0c0f', '#ffffff'] },
 } as const;
 type Name = keyof typeof ROOMS;
@@ -22,9 +22,17 @@ const MOCK = '/api/mock/studio';
 
 const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; };
 
-/** This browser's character and theme, set before the page's own scripts run. */
+/** This browser's character and theme, set before the page's own scripts run. Cinder is the older switch: a stored `studio-character = cinder` alone reads as Gather. */
 const stored = (page: import('@playwright/test').Page, character: Name, theme: (typeof THEMES)[number]) =>
-  page.addInitScript(([c, t]) => { localStorage.setItem('studio-character', c); localStorage.setItem('theme', t); }, [character, theme]);
+  page.addInitScript(([c, t]) => { localStorage.setItem(c === 'cinder' ? 'studio-body' : 'studio-character', c); localStorage.setItem('theme', t); }, [character, theme]);
+
+/** Records `<html data-palette>` at DOMContentLoaded (`__palette`) and what it was each time it changed (`__was`): a room that flashed another palette first leaves a non-null there. */
+const watchPalette = (page: import('@playwright/test').Page) => page.addInitScript(() => {
+  const w = window as unknown as { __palette?: string | null; __was: (string | null)[] };
+  w.__was = [];
+  new MutationObserver((ms) => ms.forEach((m) => w.__was.push(m.oldValue))).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-palette'], attributeOldValue: true });
+  document.addEventListener('DOMContentLoaded', () => { w.__palette = document.documentElement.dataset.palette ?? null; });
+});
 
 /** A token's value as the stylesheet wrote it, as six-digit lower-case hex (Kiln writes `#fff`). */
 const hex6 = (v: string) => { v = v.trim().toLowerCase(); return /^#[0-9a-f]{3}$/.test(v) ? `#${[...v.slice(1)].map((c) => c + c).join('')}` : v; };
@@ -79,13 +87,7 @@ test.describe('the room', () => {
   for (const theme of THEMES) for (const name of NAMES) {
     test(`each character's room is on <html> before first paint: ${name}, ${theme}`, async ({ page }) => {
       await stored(page, name, theme);
-      await page.addInitScript(() => {
-        const w = window as unknown as { __palette?: string | null; __was: (string | null)[] };
-        w.__was = [];
-        // what the attribute was each time it changed: a room that flashed another palette first leaves it here
-        new MutationObserver((ms) => ms.forEach((m) => w.__was.push(m.oldValue))).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-palette'], attributeOldValue: true });
-        document.addEventListener('DOMContentLoaded', () => { w.__palette = document.documentElement.dataset.palette ?? null; });
-      });
+      await watchPalette(page);
       await page.goto('/');
       await expect(page.getByRole('textbox', { name: 'Describe what to build' })).toBeVisible();
       const room = ROOMS[name];
@@ -101,6 +103,39 @@ test.describe('the room', () => {
       await page.goto('/');
       await expect(page.locator('html')).toHaveAttribute('data-palette', 'gather');
     });
+    // what is stored and what room the first paint is in: a stored choosable value wins, then `studio-body = cinder` is Kiln's, then Gather's (hazard H1)
+    const READS: { stored: string | null; body: boolean; palette: string | null; note: string }[] = [
+      { stored: 'clinker', body: false, palette: 'gather', note: 'Clinker is gone: a stored clinker reads as Gather' },
+      { stored: 'clinker', body: true, palette: null, note: 'a stored clinker with the older switch is Cinder' },
+      { stored: 'cinder', body: false, palette: 'gather', note: 'a stored cinder alone is no choice: Gather' },
+      { stored: 'cinder', body: true, palette: null, note: 'a stored cinder with the older switch is Cinder (Kiln)' },
+      { stored: 'bisque', body: true, palette: 'bisque', note: 'a stored choosable value wins over the older switch' },
+      { stored: 'garbage', body: false, palette: 'gather', note: 'garbage is Gather' },
+      { stored: 'garbage', body: true, palette: null, note: 'garbage with the older switch is Cinder' },
+    ];
+    for (const r of READS) {
+      test(`stored ${r.stored}${r.body ? ' with studio-body = cinder' : ''}: ${r.note}`, async ({ page }) => {
+        await page.addInitScript(([c, b]) => { localStorage.setItem('studio-character', c as string); if (b) localStorage.setItem('studio-body', 'cinder'); }, [r.stored, r.body]);
+        await watchPalette(page);
+        await page.goto('/');
+        await expect(page.getByRole('textbox', { name: 'Describe what to build' })).toBeVisible();
+        expect(await page.evaluate(() => (window as unknown as { __palette?: string | null }).__palette)).toBe(r.palette);
+        expect((await page.evaluate(() => (window as unknown as { __was: (string | null)[] }).__was)).filter((v) => v !== null)).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.dataset.palette ?? null)).toBe(r.palette);
+      });
+    }
+    test('storage that cannot be read is Gather’s room, from the first paint', async ({ page }) => {
+      await page.addInitScript(() => {
+        const get = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (k: string) { if (k === 'studio-character') throw new Error('blocked'); return get.call(this, k); };
+      });
+      await watchPalette(page);
+      await page.goto('/');
+      await expect(page.getByRole('textbox', { name: 'Describe what to build' })).toBeVisible();
+      expect(await page.evaluate(() => (window as unknown as { __palette?: string | null }).__palette)).toBe('gather');
+      expect((await page.evaluate(() => (window as unknown as { __was: (string | null)[] }).__was)).filter((v) => v !== null)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.dataset.palette ?? null)).toBe('gather');
+    });
     test.describe('with studio-body = cinder', () => {
       test.use({ body: 'cinder' });
       test('is Kiln’s: no attribute', async ({ page }) => {
@@ -111,7 +146,7 @@ test.describe('the room', () => {
     });
   });
 
-  for (const name of ['clinker', 'gather', 'bisque'] as const) {
+  for (const name of ['gather', 'bisque'] as const) {
     test(`a light page in ${name} has light tokens`, async ({ page }) => {
       await stored(page, name, 'light');
       await page.goto('/');
@@ -125,7 +160,7 @@ test.describe('the room', () => {
 
   test('the build in progress glows in the room’s colour', async ({ page, request }) => {
     await building(request);
-    await stored(page, 'clinker', 'dark');
+    await stored(page, 'gather', 'dark');
     await page.goto('/p/lumenweddings?view=build');
     await expect(page.locator('.s-build-state[data-state="running"]')).toBeVisible();
     const live = page.locator('.k-live').first();
@@ -152,7 +187,7 @@ test.describe('the room', () => {
 
   test('an inner dark log keeps the room’s heat', async ({ page, request }) => {
     await building(request);
-    await stored(page, 'clinker', 'light');
+    await stored(page, 'gather', 'light');
     await page.addInitScript(() => localStorage.setItem('studio.view', 'technical'));
     await page.goto('/p/lumenweddings?view=build');
     const log = page.locator('.s-build-side [data-theme="dark"]').first();

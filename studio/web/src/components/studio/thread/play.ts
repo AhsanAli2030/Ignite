@@ -24,12 +24,11 @@ import type { CinderApi } from '@/hooks/use-cinder';
 import type { Character } from '@/lib/studio/character';
 
 type Pt = [number, number];
-type Shape = 'pixel' | 'drop' | 'shard' | 'dab';
+type Shape = 'pixel' | 'drop' | 'dab';
 /** `g`: how hard its sparks fall (px/s²). `toss`: how high it throws, of the usual. `pace`: how soon the next trick comes, of the usual. `sway`: how much a tower leans. */
 export const MANNER: Record<Character, { g: number; toss: number; pace: number; sway: number; shape: Shape; size: number }> = {
   cinder: { g: 1700, toss: 1, pace: 1, sway: 1, shape: 'pixel', size: 8 },        // a coal: quick, square sparks
   gather: { g: 1450, toss: 1.2, pace: 1, sway: 1.25, shape: 'drop', size: 11 },    // molten glass: round drops, thrown high, a little slow to fall
-  clinker: { g: 2400, toss: .78, pace: .82, sway: .55, shape: 'shard', size: 11 }, // cleaved coal: heavy shards, low and unhurried, a steady tower
   bisque: { g: 1050, toss: 1.05, pace: .72, sway: 1.7, shape: 'dab', size: 12 },   // glazed clay: soft dabs that float, slow, and a tower that sways
 };
 

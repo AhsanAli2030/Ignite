@@ -5,7 +5,7 @@
  * without knowing what the body is. Each frame the behaviour hands the body one `BodyFrame` of driving values, and the
  * body draws itself from it. Nothing outside this file's types ever reaches into a body.
  *
- * Bodies that float two hands beside a drawn face (Bisque, Clinker, Gather) share `floating.ts` to implement this. A body
+ * Bodies that float two hands beside a drawn face (Bisque, Gather) share `floating.ts` to implement this. A body
  * that is not that (a loaded model with a jaw morph and a head bone, say) implements `CreatureBody` directly.
  */
 import type { Object3D } from 'three';
@@ -111,4 +111,4 @@ export interface CreatureBody {
 
 /** A registered body, or a function that makes one (it may load a model first). */
 export type BodyFactory = () => CreatureBody | Promise<CreatureBody>;
-export type CreatureName = 'bisque' | 'clinker' | 'gather';
+export type CreatureName = 'bisque' | 'gather';

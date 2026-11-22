@@ -6,18 +6,21 @@
  * people expect it to follow them to another device.
  */
 import { useSyncExternalStore } from 'react';
-import { applyPalette, BODY_KEY, CHARACTER_KEY, CHARACTERS, DEFAULT_CHARACTER, PALETTE_OF, type Character } from './palette';
+import { applyPalette, BODY_KEY, CHARACTER_KEY, CHARACTERS, CHOOSABLE, DEFAULT_CHARACTER, PALETTE_OF, type Character, type Choosable } from './palette';
 
 // the list, the keys and the default are palette.ts's (the page's head script reads them too); importers of this module keep these names
-export { CHARACTERS, CHARACTER_KEY, type Character };
+export { CHARACTERS, CHARACTER_KEY, CHOOSABLE, type Character, type Choosable };
 
-const isCharacter = (v: unknown): v is Character => (CHARACTERS as readonly unknown[]).includes(v);
+export const isChoosable = (v: unknown): v is Choosable => (CHOOSABLE as readonly unknown[]).includes(v);
 
-/** The person's character: the one chosen, else Cinder where the older switch says so, else Gather. Storage that cannot be read: Gather. */
+/**
+ * The person's character: the one chosen (only Gather and Bisque can be: a stored `clinker` or `cinder` is not a choice), else Cinder where the older
+ * switch says so, else Gather. Storage that cannot be read: Gather. The same rule, in the same order, as `PALETTE_INIT` (palette.ts).
+ */
 export function readCharacter(): Character {
   try {
     const v = localStorage.getItem(CHARACTER_KEY);
-    if (isCharacter(v)) return v;
+    if (isChoosable(v)) return v;
     return localStorage.getItem(BODY_KEY) === 'cinder' ? 'cinder' : DEFAULT_CHARACTER;
   } catch { return DEFAULT_CHARACTER; }
 }
@@ -32,7 +35,7 @@ export function onCharacter(f: () => void): () => void {
 }
 
 /** Makes `name` the person's character, everywhere this browser has Studio open. False when the browser would not keep it. */
-export function chooseCharacter(name: Character): boolean {
+export function chooseCharacter(name: Choosable): boolean {
   try {
     localStorage.setItem(CHARACTER_KEY, name);
     localStorage.removeItem(BODY_KEY);   // the choice is the one place it is said now

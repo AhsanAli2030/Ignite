@@ -5,7 +5,7 @@
  * creature's own behaviour (creature/drive.ts `createDriver`) in its own manner (manner.ts): what a character does here is what it does in
  * the product. This file only gives them a place to stand, a light, a shadow, and a person to notice.
  *
- * It draws the bodies itself because `live()` gives a page one creature, not four. Nothing in the creature's folder is changed: the light and
+ * It draws the bodies itself because `live()` gives a page one creature, not a line of them. Nothing in the creature's folder is changed: the light and
  * the room the glass and the glaze reflect are set up here the way creature/stage.ts sets them up (if that look changes there, it is to be
  * brought here too: the design's merge notes).
  *
@@ -222,8 +222,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       if (!c || held?.c === c) return;
       c.seen = performance.now();
       for (const o of cast) if (o !== c && o.mood !== 'asleep') o.glance = { at: name, until: time + 1 };   // the others look round
-      if (name === 'clinker') { c.drv.startle(.6); c.burst = 1; if (reduced()) c.drv.flashHeat(); }   // a shake and sparks
-      else if (name === 'bisque') { c.spin = 1; c.drv.hop(1.6); if (reduced()) c.drv.flashHeat(); }   // a slow proud turn
+      if (name === 'bisque') { c.spin = 1; c.drv.hop(1.6); if (reduced()) c.drv.flashHeat(); }   // a slow proud turn
       else { c.drv.poke(); if (reduced()) c.drv.flashHeat(); }   // a delighted hop and a glow
     },
     /** It was chosen: a moment of cheer, whoever it is. */

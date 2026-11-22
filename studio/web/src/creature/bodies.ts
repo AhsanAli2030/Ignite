@@ -1,12 +1,12 @@
 /**
- * The three bodies drawn in code, ported from design/kiln/prototypes/creature.html: Bisque (fired clay, dipped in glaze), Clinker
- * (coal, split open on one side) and Gather (molten glass). Each is a `CreatureBody` made with `floatingBody`.
- * Each `size.peek` is its top down through the bottom of its eyes, wide open, as the face is drawn (of its 76 px: Gather 44, Bisque 31, Clinker 41).
+ * The two bodies drawn in code, ported from design/kiln/prototypes/creature.html: Bisque (fired clay, dipped in glaze) and Gather
+ * (molten glass). Each is a `CreatureBody` made with `floatingBody`.
+ * Each `size.peek` is its top down through the bottom of its eyes, wide open, as the face is drawn (of its 76 px: Gather 44, Bisque 31).
  */
 import * as THREE from 'three';
 import { KILN_HEAT, type BodyFrame, type CreatureBody, type CreatureName, type Heat } from './body';
 import { css, faceMat, floatingBody, heatCol, makeFace, patch, rampOf, type FaceState } from './floating';
-import { TAU, clamp, damp, hash, lerp } from './math';
+import { TAU, clamp, hash, lerp } from './math';
 
 const _a = new THREE.Color(), _b = new THREE.Color();
 
@@ -61,65 +61,6 @@ function bisque(heat: Heat = KILN_HEAT): CreatureBody {
       const hot = clamp((h - .7) / .3, 0, 1);
       lid.position.y = .035 * f.breathe * (.5 + .5 * Math.sin(t * 1.5)) + Math.abs(Math.sin(t * 23)) * .02 * hot + f.hop * .2;   // it breathes in its sleep, rattles at work, and pops with a hop
       lid.rotation.z = Math.sin(t * 31) * .022 * hot;
-    },
-  });
-}
-
-/* ================= Clinker: coal, split open on one side ================= */
-function drawClinker(g: CanvasRenderingContext2D, f: FaceState, W: number, H: number, ramp: THREE.Color[]) {
-  const col = css(heatCol(.3 + f.heat * .7, _a, ramp));
-  g.fillStyle = g.strokeStyle = col; g.shadowColor = col; g.shadowBlur = 6 + f.heat * 16; g.lineJoin = 'miter';
-  const cx = W / 2 + f.look[0] * W * .045, cy = H * .4 - f.look[1] * H * .06, ew = W * .17, eh = H * .2 * clamp(f.open, 0, 1.25);
-  for (const s of [-1, 1]) {
-    g.save(); g.translate(cx + s * W * .2, cy); g.scale(s, 1);   // drawn as the right eye, mirrored for the left: +x is the outer end
-    if (f.arc > .5) { g.lineWidth = H * .07; g.beginPath(); g.moveTo(-ew / 2, H * .05); g.lineTo(0, -H * .07); g.lineTo(ew / 2, H * .05); g.stroke(); }
-    else if (f.arc < -.5 || eh < H * .03) { g.lineWidth = H * .035; g.beginPath(); g.moveTo(-ew / 2, 0); g.lineTo(ew / 2, H * .02); g.stroke(); }
-    else { const d = f.droop * H * .09, c = ew * .16; g.beginPath(); g.moveTo(-ew / 2, -eh * .3); g.lineTo(-ew / 2 + c, -eh / 2); g.lineTo(ew / 2, -eh / 2 + d); g.lineTo(ew / 2, eh * .3 + d); g.lineTo(ew / 2 - c, eh / 2 + d); g.lineTo(-ew / 2, eh / 2); g.closePath(); g.fill(); }
-    g.restore();
-  }
-  // the mouth is a crack: a zigzag that splits open
-  const my = H * .74, mw = W * (.13 + .03 * f.wide), a = H * .04, open = H * .27 * f.mouth, xs = [-1, -.5, 0, .5, 1], ys = [0, -a, a * .6, -a * .8, 0];
-  const top = xs.map((x, i) => [cx + x * mw, my + ys[i] - Math.abs(x) * f.smile * H * .06] as const);
-  if (f.mouth < .06) { g.lineWidth = H * .032; g.beginPath(); top.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); }
-  else { g.beginPath(); top.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); for (let i = xs.length - 1; i >= 0; i--) g.lineTo(top[i][0], top[i][1] + open * (1 - Math.pow(Math.abs(xs[i]), 1.5)) + (i % 2 ? a : 0)); g.closePath(); g.fill(); }
-}
-function clinker(heat: Heat = KILN_HEAT): CreatureBody {
-  const ramp = rampOf(heat), { body, inner } = centred(0), v = new THREE.Vector3(), w = new THREE.Vector3();
-  const PAL = [0x86868e, 0x6c6c74, 0x58585f, 0x4a4a51, 0x414147].map((c) => new THREE.Color(c)), CLEFT = new THREE.Color(0x17171a);
-  const lump = (r: number, detail: number, cleave: number, sx: number, sy: number) => {
-    const geo = new THREE.IcosahedronGeometry(r, detail), p = geo.attributes.position, col = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) {   // the same corner, wherever it is repeated, moves the same way
-      v.fromBufferAttribute(p, i); const h = hash(Math.round(v.x / r * 50) * 7.1 + Math.round(v.y / r * 50) * 13.7 + Math.round(v.z / r * 50) * 29.3);
-      v.multiplyScalar(.88 + h * .3); v.x *= sx; v.y *= sy; if (cleave && v.z > cleave) v.z = cleave; p.setXYZ(i, v.x, v.y, v.z);
-    }
-    for (let f = 0; f < p.count; f += 3) {
-      let front = !!cleave, y = 0; for (let j = 0; j < 3; j++) { if (p.getZ(f + j) < cleave - .001) front = false; y += p.getY(f + j) / 3; }
-      const c = front ? CLEFT : PAL[clamp(Math.floor((1 - (y / r + 1) / 2) * 3.4 + hash(f) * 1.6), 0, 4)];   // lighter on top, like Cinder's own shading
-      for (let j = 0; j < 3; j++) col.set([c.r, c.g, c.b], (f + j) * 3);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals(); return geo;
-  };
-  const rock = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .74, metalness: .18 });
-  const geo = lump(1, 1, .6, 1.06, .94); inner.add(new THREE.Mesh(geo, rock));
-  // the seams that glow: some of the edges between facets, never on the face
-  const eg = new THREE.EdgesGeometry(geo, 8).attributes.position, seams: [THREE.Vector3, THREE.Vector3][] = [];
-  for (let i = 0; i < eg.count; i += 2) { v.fromBufferAttribute(eg, i); w.fromBufferAttribute(eg, i + 1); if ((v.z > .5 && w.z > .5) || hash(i * 3.3 + 1) > .3) continue; seams.push([v.clone(), w.clone()]); }
-  const seamMat = new THREE.MeshBasicMaterial({ color: ramp[0], toneMapped: false }), im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .046, .046), seamMat, seams.length);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
-  seams.forEach(([a, b], i) => { const d = b.clone().sub(a), len = d.length(); q.setFromUnitVectors(X, d.normalize()); m4.compose(a.clone().add(b).multiplyScalar(.5 * 1.004), q, new THREE.Vector3(len * .94, 1, 1)); im.setMatrixAt(i, m4); });
-  inner.add(im);
-  const face = makeFace((g, f, W, H) => drawClinker(g, f, W, H, ramp)), fm = new THREE.Mesh(new THREE.PlaneGeometry(1.2, .825), faceMat(face.tex)); fm.position.z = .607; inner.add(fm);
-  const hand = (flip: number) => { const g = new THREE.Group(), m = new THREE.Mesh(lump(.2, 0, 0, 1, 1), rock); m.scale.set(flip * 1.35, .76, .8); g.add(m); return g; };
-  const pebbles = [0, 1, 2].map((i) => { const m = new THREE.Mesh(lump(.075 + i * .02, 0, 0, 1, 1), rock); m.userData.at = new THREE.Vector3(); inner.add(m); return m; });
-  return floatingBody({
-    body, face, colours: heat, hands: [hand(-1), hand(1)], size: { width: 2.1, height: 1.95, peek: 1.06 }, motion: { bob: .03, hz: .3, squash: .12 },
-    heat(h, t, f) {
-      heatCol(.04 + h * .9, seamMat.color, ramp);
-      pebbles.forEach((m, i) => {   // a few pebbles circle it: faster when it is hot, and they settle on the ground when it sleeps
-        const a = t * (.45 + h * 1.5) + i * 2.1, at = m.userData.at as THREE.Vector3;
-        if (f.breathe > .5) w.set((i - 1) * .55, -1.02, .75 - Math.abs(i - 1) * .2); else w.set(Math.cos(a) * 1.5, .62 + .22 * Math.sin(a * 1.7 + i), Math.sin(a) * 1.5 - .1);
-        at.set(damp(at.x, w.x, 5, f.dt), damp(at.y, w.y, 5, f.dt), damp(at.z, w.z, 5, f.dt)); m.position.copy(at); m.rotation.set(t * .4 + i, t * .3, 0);
-      });
     },
   });
 }
@@ -184,5 +125,5 @@ function gather(heat: Heat = KILN_HEAT): CreatureBody {
   });
 }
 
-export const BODIES: Record<CreatureName, (heat?: Heat) => CreatureBody> = { bisque, clinker, gather };
+export const BODIES: Record<CreatureName, (heat?: Heat) => CreatureBody> = { bisque, gather };
 export type { BodyFrame };

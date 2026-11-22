@@ -204,7 +204,7 @@ test.describe('the creature takes over', () => {
     await expect(page.locator(CINDER)).toHaveCSS('opacity', '0');   // Gather's room: the stand-in is not drawn
     const other = await context.newPage();
     await other.goto('/robots.txt');   // the same origin, so the same storage
-    await other.evaluate(() => localStorage.setItem('studio-character', 'cinder'));
+    await other.evaluate(() => localStorage.setItem('studio-body', 'cinder'));   // Cinder is the older switch now: a stored `studio-character = cinder` reads as Gather
     await expect(page.locator(CINDER)).toHaveCSS('opacity', '1');
     await isShown(page, CINDER);
     const hit = (await bodyBox(page, CINDER_HIT))!;

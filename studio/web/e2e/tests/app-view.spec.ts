@@ -154,10 +154,10 @@ test.describe('the App view', () => {
   });
 
   test.describe('the person’s marks inside the preview', () => {
-    test.use({ body: 'gather' });   // nothing stored is Gather's room; Cinder's is stored
+    test.use({ body: 'gather' });   // nothing stored is Gather's room; Cinder's is the older switch, `studio-body`
     // what the app draws for the aimed part: its outline's border and its shadows, as the app (inside the frame) computes them
     const marks = (page: Page, character: 'gather' | 'cinder') => test.step(character, async () => {
-      await page.addInitScript((c) => { localStorage.setItem('theme', 'dark'); if (c === 'cinder') localStorage.setItem('studio-character', c); }, character);
+      await page.addInitScript((c) => { localStorage.setItem('theme', 'dark'); if (c === 'cinder') localStorage.setItem('studio-body', c); }, character);
       await open(page);
       await page.getByRole('button', { name: 'Point at something' }).click();
       const title = (await app(page).locator('.head .title b').boundingBox())!;
@@ -170,7 +170,7 @@ test.describe('the App view', () => {
     test('in Gather’s room the app draws the pointing outline in the room’s ink, with its hairline', async ({ page, request }) => {
       await scenario(request, 'LIVE');
       const ring = await marks(page, 'gather');
-      expect(ring.border).toBe('rgb(223, 229, 229)');
+      expect(ring.border).toBe('rgb(225, 228, 233)');   // #e1e4e9: Gather's room is blue (spec §4.2)
       expect(ring.shadow).toContain('rgba(11, 12, 15, 0.85)');
     });
 

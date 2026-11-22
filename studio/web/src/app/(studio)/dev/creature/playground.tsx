@@ -23,7 +23,7 @@ import './playground.css';
 
 const HOME = '.lab-composer .k-composer';
 const ASK = 'When a patient misses an appointment, what should happen?';
-const BODIES: (CreatureName | 'plain')[] = ['gather', 'clinker', 'bisque', 'plain'];
+const BODIES: (CreatureName | 'plain')[] = ['gather', 'bisque', 'plain'];
 const MOODS: CinderMood[] = ['idle', 'listening', 'working', 'done', 'help', 'asleep'];
 const REACTS = ['nod', 'delight', 'startle', 'done'] as const;
 const TARGETS = [

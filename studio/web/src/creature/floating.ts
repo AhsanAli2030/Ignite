@@ -1,5 +1,5 @@
 /**
- * What Bisque, Clinker and Gather share: a body, two floating hands and a face that is painted again every frame and worn
+ * What Bisque and Gather share: a body, two floating hands and a face that is painted again every frame and worn
  * on the body. `floatingBody` turns those parts into a `CreatureBody`. A body that is built some other way does not use it.
  */
 import * as THREE from 'three';

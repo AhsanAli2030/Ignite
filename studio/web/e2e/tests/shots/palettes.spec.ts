@@ -4,7 +4,7 @@ import { CINDER, CREATURE, DRAWN, isShown } from '../../creature-kit';
 import { settled } from '../../settle-kit';
 
 /**
- * The four rooms by eye (docs/superpowers/specs/2026-11-18-character-palettes-design.md): Home, the Build view mid-build and the characters page, each in every
+ * The three rooms by eye (docs/superpowers/specs/2026-11-18-character-palettes-design.md): Home, the Build view mid-build and the characters page, each in every
  * character's room and both themes, out/<page>-<character>-<theme>.png (`bun run shots`). They check nothing; the checks are in ../palettes*.spec.ts.
  * The 3D bodies are drawn in software (as the `creature` project does), so a shot is the same on every machine.
  */
@@ -12,7 +12,7 @@ test.use({ body: 'gather', launchOptions: { args: ['--use-angle=swiftshader', '-
 test.describe.configure({ timeout: 90_000 });
 
 const MOCK = '/api/mock/studio';
-const CHARACTERS = ['cinder', 'clinker', 'gather', 'bisque'] as const;
+const CHARACTERS = ['cinder', 'gather', 'bisque'] as const;
 const THEMES = ['dark', 'light'] as const;
 
 /** One project's build held part way, the others as the seed has them. Home's lead is Harbour, 6.5 s into its run (a page made, one in the kiln, the rest to write); the Build view is Lumen Weddings', held where the mock holds a website's build (2 of 4 pages). */
@@ -28,7 +28,8 @@ for (const character of CHARACTERS) for (const theme of THEMES) {
   test.describe(`${character}, ${theme}`, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript(DRAWN);
-      await page.addInitScript(([c, t]) => { localStorage.setItem('studio-character', c); localStorage.setItem('theme', t); }, [character, theme]);
+      // Cinder is the older switch (`studio-body`), not a stored choice: a stored `studio-character = cinder` reads as Gather
+      await page.addInitScript(([c, t]) => { localStorage.setItem(c === 'cinder' ? 'studio-body' : 'studio-character', c); localStorage.setItem('theme', t); }, [character, theme]);
     });
 
     test('home', async ({ page, request }) => {
@@ -60,7 +61,7 @@ for (const character of CHARACTERS) for (const theme of THEMES) {
       // they come down onto their lines one after another: wait until nothing moves
       const feet = () => page.evaluate(() => {
         const { lineup } = document.querySelector('.s-chars__canvas') as unknown as { lineup: { state(n: string): { y: number; h: number } } };
-        return ['gather', 'clinker', 'bisque'].map((n) => { const { y, h } = lineup.state(n); return `${y.toFixed(1)}/${h.toFixed(1)}`; }).join(' ');
+        return ['gather', 'bisque'].map((n) => { const { y, h } = lineup.state(n); return `${y.toFixed(1)}/${h.toFixed(1)}`; }).join(' ');
       });
       let last = '';
       await expect.poll(async () => { const now = await feet(); const still = now === last; last = now; return still; }, { timeout: 20_000, intervals: [400] }).toBe(true);

@@ -12,7 +12,7 @@ import { Composer } from '@/components/kiln/composer';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { createPlay, midOf, throwSpark, type Play } from '@/components/studio/thread/play';
 import { cinderNow, useCinder } from '@/hooks/use-cinder';
-import { CHARACTERS, chooseCharacter, readCharacter, useCharacter } from '@/lib/studio/character';
+import { CHOOSABLE, chooseCharacter, readCharacter, useCharacter, type Choosable } from '@/lib/studio/character';
 import '@/components/studio/frame/frame.css';
 import '@/components/studio/thread/play.css';
 import './wait-lab.css';
@@ -39,7 +39,7 @@ const PIECES: { id: PieceId; title: string; sub: string }[] = [
 ];
 const PAST = ['Patients, appointments, clinics, invoices', 'Booked, checked in, seen', 'A physio booked twice', 'Up to 24 hours before', 'Today, by clinic', 'Clinical but warm'];
 const WAITS = [['Quick', .4], ['Real wait', 1], ['Long wait', 3]] as const;
-const NAMES: Record<string, string> = { gather: 'Gather', clinker: 'Clinker', bisque: 'Bisque', cinder: 'Cinder' };
+const NAMES: Record<Choosable, string> = { gather: 'Gather', bisque: 'Bisque' };   // Cinder is not a choice: it shows where the older switch or no 3D says so
 
 type Chip = { a: string; hot?: boolean; n?: number };
 type Row = Made & { cool: boolean };
@@ -128,7 +128,7 @@ export function WaitLab() {
     <div className="k-root wl">
       <header className="wl-bar">
         <span>Character
-          <Seg label="Character" size="sm">{CHARACTERS.map((c) => <SegItem key={c} pressed={who === c} onClick={() => chooseCharacter(c)}>{NAMES[c] ?? c}</SegItem>)}</Seg>
+          <Seg label="Character" size="sm">{CHOOSABLE.map((c) => <SegItem key={c} pressed={who === c} onClick={() => chooseCharacter(c)}>{NAMES[c]}</SegItem>)}</Seg>
         </span>
         <span>Studio takes
           <Seg label="Wait" size="sm">{WAITS.map(([name, s]) => <SegItem key={name} pressed={speed === s} onClick={() => setSpeed(s)}>{name}</SegItem>)}</Seg>
