@@ -48,9 +48,13 @@ export interface EmoteNow {
  * body sees a new cue as a count that went up.
  * blink: Bisque's antenna blinks. open, shut: its hatch. recoil: a throw leaves the hand (Bisque's shot, Gather's snap). wind: the wind-up just
  * before it (Gather's squat, Bisque's draw back). joy: eyes happy for a moment. wide: eyes wide for a moment. dip: the antenna knob is pushed down.
+ * twitch: Bisque's servo twitch when its still stack tips (contract-bisque §3.4: the head and the body snap back against the tip, `v` its side).
  */
-export interface Cues { blink: number; open: number; shut: number; recoil: number; wind: number; joy: number; wide: number; dip: number }
-export type Cue = keyof Cues;
+export interface Cues { blink: number; open: number; shut: number; recoil: number; wind: number; joy: number; wide: number; dip: number; twitch: number }
+/** Every cue kind: what `CreatureLive.cue` takes. */
+export type CueKind = keyof Cues;
+/** The first eight kinds (every kind but `twitch`, which came after the lanes started): kept so their code compiles. New code uses `CueKind`. */
+export type Cue = Exclude<CueKind, 'twitch'>;
 
 /**
  * A character's own channels, from its manner's ways (components/studio/characters/<name>-ways.ts) to its body (<name>.ts), for what no other
@@ -110,6 +114,8 @@ export interface BodyFrame {
 
   /** Where the pose puts the hands before the driver eases them there ([left, right], world units, as `hands`): motor hands follow these. */
   aim: [Vec3, Vec3];
+  /** The driver's aimed look before easing (as `look`), null while it only glances: what it looks at on purpose, without the saccades and the glances that `look` also carries. Bisque's lid turns to this. */
+  gaze: [number, number] | null;
   /** Where it is on the ladder of being left alone, and seconds since it got there. */
   rest: Rest;
   restT: number;
@@ -136,8 +142,8 @@ export interface BodyFrame {
 export const newFrame = (): BodyFrame => ({
   dt: 0, time: 0, open: .9, look: [0, 0], smile: 0, droop: 0, arc: 0, mouth: 0, mouthWide: .5, heat: 0, breathe: 0, turn: 0, pitch: 0, roll: 0, lift: 0, hop: 0, squash: 0,
   hands: [[0, 0, 0], [0, 0, 0]], pose: 'rest', carried: false,
-  aim: [[0, 0, 0], [0, 0, 0]], rest: 'awake', restT: 0, emote: null, trip: null,
-  cue: { blink: 0, open: 0, shut: 0, recoil: 0, wind: 0, joy: 0, wide: 0, dip: 0, dir: 0, v: { blink: 0, open: 0, shut: 0, recoil: 0, wind: 0, joy: 0, wide: 0, dip: 0 } },
+  aim: [[0, 0, 0], [0, 0, 0]], gaze: null, rest: 'awake', restT: 0, emote: null, trip: null,
+  cue: { blink: 0, open: 0, shut: 0, recoil: 0, wind: 0, joy: 0, wide: 0, dip: 0, twitch: 0, dir: 0, v: { blink: 0, open: 0, shut: 0, recoil: 0, wind: 0, joy: 0, wide: 0, dip: 0, twitch: 0 } },
   lid: 0, dim: 0, glow: 0, shiver: 0, head: { turn: 0, lean: 0, hatch: 0, light: 0 }, reach: [null, null], own: {},
 });
 
@@ -199,8 +205,11 @@ export interface CreatureBody {
   readonly top?: Vec3;
   /** As placed: its mouth, where what it keeps goes in and what it fires from inside comes out (Bisque: the hatch's opening). */
   readonly mouth?: Vec3;
-  /** Its driver's own numbers (the driver's defaults when none): the rate its eyes follow what they look at (per second; 9), and its squash spring's damping and whether it stops dead once still (9, no). */
-  readonly drive?: { look?: number; wob?: { damp: number; snap: boolean } };
+  /**
+   * Its driver's own numbers (the driver's defaults when none): the rate its eyes follow what they look at (per second; 9), its squash spring's damping
+   * and whether it stops dead once still (9, no), and whether the driver blinks its eyes (true; false: its ways draw every blink, as Gather's sleep does).
+   */
+  readonly drive?: { look?: number; wob?: { damp: number; snap: boolean }; blink?: boolean };
   /** As drawn, after a draw: where its two hands are ([left, right]), whatever moved them (a servo, a manner's reach, an emote). */
   readonly palms?: readonly [Vec3, Vec3];
   /** As drawn, after a draw: the frosted backdrop's ellipse (its middle and radii), the squash and the roll drawn, and its opacity; null when it draws none. */

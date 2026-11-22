@@ -41,7 +41,7 @@ interface KilnCinderLive {
   /** The creature's: `true` raises its two hands to juggle and answers where they are on the page (viewport px, left then right), or null when it cannot say; `false` lets them go. Cinder has no hands. */
   juggle?(on: boolean): [[number, number], [number, number]] | null;
   /** The creature's: a cue from the page as it plays (creature/body.ts `Cues`), with a number the kind gives a meaning to (a side, a strength, seconds). */
-  cue?(kind: import('@/creature/body').Cue, v?: number): void;
+  cue?(kind: import('@/creature/body').CueKind, v?: number): void;
   /** The creature's: where the top of its head is on the page now (viewport px), or null. */
   top?(): [number, number] | null;
   /** The creature's: where its mouth is on the page now (viewport px), or null. */
