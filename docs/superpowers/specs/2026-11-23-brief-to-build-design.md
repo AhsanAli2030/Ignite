@@ -215,6 +215,7 @@ As section 3.3 says, with these decisions taken while it was built:
    the build. A build made the old way, in two steps, keeps its picture.
 3. **Who draws a piece** (`build-run.ts` `buildHas`): the build, once its page shows anything, else the plan. What the
    app keeps is always the plan's. A run that fails or stops shows its unwritten pages as the plan left them.
+   (Changed in 7.7: a build made the old way draws the pages it has not begun as planned, never raw.)
 4. **The plan's steps in the thread** stay above the build's while the plan runs, and for the rest of a visit that
    watched it. A plan only replayed on load folds to its one line ("Planned · 8 pages").
 5. **A failed plan's head** says "Didn't finish", the build's word. The status says "Needs a fix".
@@ -317,3 +318,30 @@ Seen and left, for the person or for a later piece:
   site kit's), so an aim in that first moment is drawn in the app's text colour. Not from this work.
 - `creature`, `cinder`, `motion`, `sweep`, `site` and the shots specs hold the same behaviour on the Build view.
   Removed: the sweep scene of a live app's Plan view (the old link opens Build, which is swept).
+
+### 7.7 The Build view starts as the Brief's canvas (`8df492e2`)
+
+Found by the journey's rehearsal: at Approve the Build view drew the map again from nothing (every piece raw, every
+record at 0, no look), a second after the Brief view had shown it all planned and in the look. Behind a look still
+being designed that picture stood for up to a minute. It contradicted the ruling: what is done during the brief is
+done.
+
+1. **One function draws the canvas for both views** (`lib/studio/brief/canvas.ts` `useCanvas`): the compiled data
+   model, the example rows, each piece's state (`settledOf`), the look. Until the plan has pages of its own, the Build
+   map is that canvas.
+2. **The plan's run changes only what changes.** A table that is the one the Brief compiled does not fire (compared
+   field by field, names and kinds). A look that is the one worn does not ripple. When the site map lands, a page that
+   was a Brief screen keeps its place and state, a page new to the plan arrives and fires, a screen the plan has no
+   page for leaves. Then the build fills each page as before.
+3. **The thread's steps for a one run**, in the order they now happen: "Set up what the app keeps" and "Chose a look"
+   done from the start, then "Plan the N pages", then "Check that it all fits together". A look still being made at
+   Approve is the live step ("Choosing a look"): it is what the plan waits for. A Brief without a skeleton keeps the
+   plan made by agents and its steps.
+4. **A build made the old way in two steps** draws the pages it has not begun as planned (it drew them raw).
+5. **The mock's one run is timed as a real one** (6.1): tables, workflows and look within the first second, the site
+   map at about 16 s, the first page at about 19 s. It waits behind a look still being made, as the worker does.
+
+Checked by a trace across the press (`build-plan.spec.ts`): the Build map's first frame equals the Brief map, and no
+piece that was planned is ever raw, on Approve, on a reload in the middle of a run, on a second visit, for the old
+waiting plan, a failed plan, and both kinds of two-step build.
+
