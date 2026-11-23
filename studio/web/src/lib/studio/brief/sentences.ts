@@ -7,7 +7,7 @@
  * composed from several fields ("The front desk starts on Today: …") and have no `bind`: an edit goes to Studio in the
  * person's words.
  */
-import { type Brief, type BriefRole, iconOf, kebab, plural, snake } from 'studio-shared';
+import { type Brief, type BriefRole, iconOf, kebab, plural, snake, tablePlural } from 'studio-shared';
 import type { Detail } from '@/lib/studio/detail';
 
 export type Group = 'people' | 'how' | 'screens' | 'messages' | 'look';
@@ -104,7 +104,7 @@ export const refsOf = (marked: string): string[] => [...marked.matchAll(/\[\[[^|
 /* ---------------- the sentences ---------------- */
 const KIND_WORD: Record<string, string> = { public: 'public page', record: 'record page' };
 const startsWith = (text: string, word: string) => new RegExp(`^${escRe(word)}(?![\\p{L}])`, 'iu').test(text.trim());
-const fieldRow = (f: Brief['records'][number]['fields'][number]) => (f.type === 'relation' ? `${snake(f.key)}_id → ${plural(snake(f.relation?.to ?? ''))}` : snake(f.key));
+const fieldRow = (f: Brief['records'][number]['fields'][number]) => (f.type === 'relation' ? `${snake(f.key)}_id → ${tablePlural(snake(f.relation?.to ?? ''))}` : snake(f.key));
 
 /**
  * Every sentence of the document, in order: the one line, then each section's. `detail`: Technical adds each sentence's rows
@@ -138,7 +138,7 @@ export function briefSentences(b: Brief, detail: Detail = 'simple'): BriefSenten
   if (b.records.length) {
     add({
       group: 'people', id: 'keeps', text: `It keeps ${list(b.records.map((r) => mark(lc(plural(r.label)), `rec:${r.key}`)))}.`,
-      tech: b.records.map((r) => [plural(snake(r.key)), r.fields.map(fieldRow).join(', ')]),
+      tech: b.records.map((r) => [tablePlural(snake(r.key)), r.fields.map(fieldRow).join(', ')]),
     });
   }
 

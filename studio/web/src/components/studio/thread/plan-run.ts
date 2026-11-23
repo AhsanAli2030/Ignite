@@ -18,7 +18,7 @@
  * drawn from here, and the character and the view follow only the run that `leads`. No React here: the host (plan.tsx)
  * re-renders on `subscribe`.
  */
-import { clause, type DesignTokens, fieldInfo, LOOK_REQUEST, lookFromTokens, type MapData, type MapLook, type PieceState, plural, type RawEntity, type ScreensPlan, snake, type StoredJobEvent } from 'studio-shared';
+import { clause, type DesignTokens, fieldInfo, LOOK_REQUEST, lookFromTokens, type MapData, type MapLook, type PieceState, plural, tablePlural, type RawEntity, type ScreensPlan, snake, type StoredJobEvent } from 'studio-shared';
 import type { StepState } from '@/components/kiln/steps';
 import { toast } from '@/components/kiln/toast';
 import type { FlowMapEngine } from '@/components/studio/map/flowmap';
@@ -59,7 +59,7 @@ const EDIT: RunStep['words'] = ['Change the plan', 'Changing the plan', 'Changed
 
 /** What an edit did to one table, in words and as its tool: one column added is named, anything else is a change. */
 export function editStep(before: RawEntity | undefined, after: RawEntity, thing: string): Pick<RunStep, 'words' | 'tool'> {
-  const table = plural(snake(after.model)), was = before?.fields ?? {};
+  const table = tablePlural(snake(after.model)), was = before?.fields ?? {};
   if (!before) return { words: [`Add ${thing}`, `Adding ${thing}`, `Added ${thing}`], tool: `add_table ${table}` };
   const added = Object.keys(after.fields).filter((k) => !(k in was)), removed = Object.keys(was).filter((k) => !(k in after.fields));
   if (added.length === 1 && !removed.length) {

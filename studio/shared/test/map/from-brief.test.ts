@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { briefSchema, emptyBrief, type Brief, type MapData } from '../../src';
 import { BRIEFS } from '../../../web/src/lib/mock/studio/fixtures';
 import { HARBOUR } from '../../../web/src/app/(studio)/dev/kiln/harbour-map';
-import { areasOf, mapFromBrief } from '../../src/map/from-brief';
+import { areasOf, mapFromBrief, plural, tablePlural } from '../../src/map/from-brief';
 import { problems } from '../../src/map/check';
 
 const harbour = BRIEFS.harbour;
@@ -219,5 +219,12 @@ describe('mapFromBrief with what is made from the Brief before a plan', () => {
     expect(clinic.n).toBe(6);
     expect(clinic.rows.map((r) => r[1])).toEqual(['Harbour Quay']);
     expect(mapFromBrief(harbour).records.find((r) => r.id === 'invoice')!.cols.map((c) => c[0])).not.toContain('reference');
+  });
+});
+
+describe('a label\'s plural, as a person reads it', () => {
+  test('leaves a label that already reads as one, and keeps the generator\'s rule for a table', () => {
+    expect(['Dog', 'Booking', 'Opening hours', 'Notes', 'Class', 'Status', 'Category'].map(plural)).toEqual(['Dogs', 'Bookings', 'Opening hours', 'Notes', 'Classes', 'Statuses', 'Categories']);
+    expect(tablePlural('opening_hours')).toBe('opening_hourses');   // the table's real name: the app generator pluralises every key the same way
   });
 });

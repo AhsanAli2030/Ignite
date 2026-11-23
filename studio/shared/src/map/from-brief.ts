@@ -15,9 +15,12 @@ export const snake = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toL
 export const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 export const pascal = (s: string) => s.replace(/(^|[^A-Za-z0-9]+)(.)/g, (_, __, c: string) => c.toUpperCase()).replace(/[^A-Za-z0-9]/g, '');
 // ponytail: English plurals by suffix (no irregulars: person, child); a record the rule gets wrong shows a plain table name
-export const plural = (s: string) => (/[^aeiou]y$/i.test(s) ? s.slice(0, -1) + 'ies' : /(s|x|z|ch|sh)$/i.test(s) ? s + 'es' : s + 's');
+/** A table's name from its key: the app generator's own rule (skeleton/schema.ts `pluralize`), whatever the word. */
+export const tablePlural = (s: string) => (/[^aeiou]y$/i.test(s) ? s.slice(0, -1) + 'ies' : /(s|x|z|ch|sh)$/i.test(s) ? s + 'es' : s + 's');
+/** A label's plural, for a person to read. A label that already reads as one ("Opening hours", "Notes") is left as it is: only "ss" and "us" end a singular ("Class", "Status"). */
+export const plural = (s: string) => (/s$/i.test(s) && !/(ss|us)$/i.test(s) ? s : tablePlural(s));
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const tableOf = (key: string) => plural(snake(key));
+const tableOf = (key: string) => tablePlural(snake(key));
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
 export const clause = (s: string) => s.split(/[:;]|\s[—–]\s/)[0].trim();
 
