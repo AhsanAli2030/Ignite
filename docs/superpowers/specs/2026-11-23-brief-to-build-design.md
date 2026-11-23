@@ -265,4 +265,48 @@ Brief's own key. A run that fails leaves the look that was there.
    `_scenario` has `look: 'again'` (one under way) and `look: 'fails'` (the next one comes to nothing).
 
 Checked in `studio/api/test/look-after.test.ts`, `design-seed.test.ts`, `web/src/lib/studio/brief-prep.test.ts` and
-`web/e2e/tests/brief-look-again.spec.ts`. A real run (what a good one looks like, the call to make) is the lead's, on a test Studio.
+`web/e2e/tests/brief-look-again.spec.ts`. The real run, on the test Studio (2026-11-23, the Brief of run 2): the first look took 70 s and $0.24 (orange, a
+tinted canvas, editorial). "Try another look" answered 200 with a `LOOK` job, a second ask was refused ("A look is
+already being made: wait for it, then ask for another"), Approve was refused ("Another look is being made: approve
+when it is ready"), and the job passed in 61 s for $0.22 with a look that differs in every facet (red, one accent on a
+plain canvas, luxury, other colours), the same key, and the demo rows untouched.
+
+### 7.5 The new web against two real runs
+
+The web was checked against the mock only until the two real builds of 6.1 existed. Opened against them (the test
+API, the web not in mock mode, read only), it was wrong in ways the mock hid, because the mock's data was tidier than
+a real run's. Each is mended at its cause, the mock now carries the real shape, and a check fails without the fix.
+
+1. **Every page was drawn in the first role's lane.** A real plan's page says its area (`surface`), and the area says
+   who it is for (`surfaces[...].access`); only the mock's pages named their roles. `mapFromPlan` reads the area
+   now. The lanes of one real app went from 25, 0, 2 pages to 6, 4, 17. A page's sketch shows its own lane's menu.
+2. **In Technical, a press on a piece opened no file**, and the pane showed `seed/catalog.json`. A real spec folder
+   has nine files and no documents. A page opens `screens.json` at that page, a record or the Sign in gate the
+   manifest at it; the manifest is shown first; every real file has a plain label; the pane turns to Spec only when
+   the press found a file.
+3. **The page zoom said "Then tells the [object Object]"** when a step named a person of the record, roles or a list.
+4. **A sleeping app was asked whether it answers** on every open (a refused request in the console). And the thread
+   said "It's running" of it: it says "It's built and asleep. Wake it to try it, then tell me what to change."
+5. **The Technical head's cost left out the plan.** It is the turn's: the build and the plan it was started from.
+   The look is not in it: it is made before Approve and every build of that brief uses it. The Usage sheet has all.
+6. **At 390 wide the Build head's counts were cut** ("2."). The Follow switch's label gives way there.
+7. **A record's row lost its name** on the Brief view's narrower map when its second text was long (an email).
+
+Seen and left, for the person or for a later piece:
+
+- A real plan has 26 to 27 pages, 16 or 17 of them one role's. The map is then taller than its pane and scrolls: the
+  engine does not draw below 0.85 of its size (`flowmap.ts`). Wrapping a long lane into two columns, or a lower
+  floor, is a design decision.
+- The Usage sheet names models (in Simple too), prints the API's own labels for a call ("Spec run #2 · mapper 3"),
+  and counts the look's calls under "Plan". As it was before this work.
+- A sketch's menu is the lane's pages, not the plan's own menu (`plan.menus`), so it lists record pages too.
+- Home's picture of a finished app is the API's screenshot: one was taken before the page had painted.
+- Events the web does not show: the plan's and the build's `note`s in Simple ("Polished: 2 of 3 fixed"), the
+  build's live `activity` line ("Writing 4 pages at once"). Nothing breaks. They belong to the build theater.
+
+### 7.6 Found by the sweep of the remaining checks
+
+- **On a production build the whole frame was hidden for about 0.3 s while a view's code loaded**, and a dialog
+  opened from its address lost the focus (Esc did nothing). `next dev` hides it: the code is there before the focus.
+- `creature`, `cinder`, `motion`, `sweep`, `site` and the shots specs hold the same behaviour on the Build view.
+  Removed: the sweep scene of a live app's Plan view (the old link opens Build, which is swept).
