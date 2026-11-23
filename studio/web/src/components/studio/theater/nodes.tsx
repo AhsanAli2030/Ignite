@@ -15,7 +15,7 @@ import { Icon } from '@/components/kiln/icon';
 import { useGoogleFonts } from '@/components/studio/build/page-sketch';
 import { HEAD, ROW, columnWords, shownColumns } from '@/components/studio/spec/erd-model';
 import { COLOR, DASH, WIDTH, arrowHead, rounded } from '@/components/studio/spec/workflow-model';
-import { apiUrl } from '@/lib/studio/api';
+import { srcUrl } from '@/lib/studio/api';
 import { roleVars, toneOf } from '@/lib/studio/theater/roles';
 import type {
   AreaData, CountsData, FlowsListData, LookData, MachineData, MoveEdgeData, PageNodeData, PersonData, RegionData, RelationEdgeData, SeedTableData, StateNodeData, TableData,
@@ -241,7 +241,7 @@ export const StateNode = memo(function StateNode({ data }: NodeProps<Node<StateN
             current && 'world-token border-[color:var(--theater-accent)]',
           )}
         >
-          {data.initial && <span className="size-2.5 shrink-0 rounded-full bg-foreground" aria-label="Starts here" />}
+          {data.initial && <span role="img" className="size-2.5 shrink-0 rounded-full bg-foreground" aria-label="Starts here" />}
           <span className={cn('truncate font-medium', ph === 'change' && 'world-type')}>{data.label}</span>
           {data.loops.length > 0 && (
             <span className="absolute -bottom-6 left-1/2 flex -translate-x-1/2 gap-1 whitespace-nowrap">
@@ -260,11 +260,11 @@ const EFFECT_ICON: Record<string, string> = { notify: 'bell', set: 'pencil-simpl
 export function MoveLabelFace({ t }: { t: MachineTransition }) {
   return (
     <>
-      {t.system && <span className="text-[var(--warning)]" aria-label="Happens by itself"><Icon name="gear-six" size="sm" /></span>}
+      {t.system && <span role="img" className="text-[var(--warning)]" aria-label="Happens by itself"><Icon name="gear-six" size="sm" /></span>}
       <span className="whitespace-nowrap text-foreground">{t.label}</span>
-      {t.guarded && <span className="text-[var(--info)]" aria-label="Checks a rule first"><Icon name="shield-check" size="sm" /></span>}
-      {[...new Set(t.effects)].slice(0, 3).map((k) => (EFFECT_ICON[k] ? <span key={k} className="text-muted-foreground" aria-label={k}><Icon name={EFFECT_ICON[k]} size="sm" /></span> : null))}
-      {t.timeout && <span className="text-[var(--warning)]" aria-label={t.timeout}><Icon name="hourglass" size="sm" /></span>}
+      {t.guarded && <span role="img" className="text-[var(--info)]" aria-label="Checks a rule first"><Icon name="shield-check" size="sm" /></span>}
+      {[...new Set(t.effects)].slice(0, 3).map((k) => (EFFECT_ICON[k] ? <span key={k} role="img" className="text-muted-foreground" aria-label={k}><Icon name={EFFECT_ICON[k]} size="sm" /></span> : null))}
+      {t.timeout && <span role="img" className="text-[var(--warning)]" aria-label={t.timeout}><Icon name="hourglass" size="sm" /></span>}
       {t.roles.map((r) => <RoleChip key={r} role={r} />)}
     </>
   );
@@ -575,11 +575,11 @@ export const AreaNode = memo(function AreaNode({ data }: NodeProps<Node<AreaData
       <header className="flex h-[104px] items-center justify-between gap-6 border-b px-6" data-cinder-perch style={{ background: v ? `color-mix(in oklab, ${v.chip} 60%, transparent)` : 'var(--surface-sunken)', borderColor: v ? `color-mix(in oklab, ${v.line} 35%, transparent)` : 'var(--line)' }}>
         <div className="min-w-0">
           <h3 className="m-0 truncate text-[28px] font-bold leading-[34px] tracking-[-0.01em]" style={{ color: v?.ink ?? 'var(--foreground)' }}>{data.title}</h3>
-          <p className="m-0 mt-1 truncate text-[15px] leading-5 text-muted-foreground"><span className="font-mono">{data.basePath || '/'}</span> · {data.access}</p>
+          <p className="m-0 mt-1 truncate text-[15px] leading-5 text-muted-foreground" style={v ? { color: v.ink } : undefined}><span className="font-mono">{data.basePath || '/'}</span> · {data.access}</p>
         </div>
         <div className="flex min-w-0 items-center gap-5 rounded-lg border border-border bg-card px-4 py-2.5">
           <div className="flex min-w-0 gap-4 text-[14px] text-foreground">{data.menu.map((m, i) => <span key={`${m}-${i}`} className="truncate">{m}</span>)}</div>
-          <span className="shrink-0 rounded-md px-3 py-1 text-[13px] font-medium" style={{ background: design?.colors.primary ?? v?.line ?? 'var(--primary)', color: design?.colors.primaryForeground ?? (v ? 'var(--card)' : 'var(--primary-foreground)') }}>
+          <span className="shrink-0 rounded-md px-3 py-1 text-[13px] font-medium" style={{ background: design?.colors.primary ?? v?.line ?? 'var(--primary)', color: design ? design.colors.primaryForeground ?? design.colors['primary-foreground'] ?? '#ffffff' : v ? 'var(--card)' : 'var(--primary-foreground)' }}>
             {data.access === 'Everyone' ? 'Sign in' : 'Account'}
           </span>
         </div>
@@ -593,7 +593,7 @@ export function Shot({ src, alt, className, children }: { src: string; alt: stri
   const [failed, setFailed] = useState<string | null>(null);
   if (failed === src) return <>{children}</>;
   // eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API
-  return <img src={apiUrl(src)} alt={alt} className={className} onError={() => setFailed(src)} />;
+  return <img src={srcUrl(src)} alt={alt} className={className} onError={() => setFailed(src)} />;
 }
 
 /** The badge of the agent on a page: its mapper on the site map, its writer on the wall of pages (a Kiln icon, never a figure). */
@@ -632,7 +632,12 @@ export const PageNode = memo(function PageNode({ data, width = 320 }: NodeProps<
   const sections = p.map?.sections ?? [];
   const edge = state.tone === 'work' ? 'var(--theater-accent)' : state.tone === 'ok' ? 'color-mix(in oklab, var(--success) 45%, transparent)' : line ? `color-mix(in oklab, ${line} 55%, transparent)` : 'var(--line)';
   return (
-    <div data-key={data.key} data-cinder-perch className={cn('relative h-full w-full', phaseClass(ph, 'world-pop'))}>
+    // a page is a button a keyboard reaches (Enter presses it as a click does: the view opens it); `data-state` says where it is
+    <div
+      data-key={data.key} data-cinder-perch data-state={writing ? 'writing' : b?.state ?? 'planned'} className={cn('relative h-full w-full', phaseClass(ph, 'world-pop'))}
+      role="button" tabIndex={0} aria-label={`${plainTitle(p)}, ${state.label}`}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }}
+    >
       {!grown ? (
         <article className="flex h-full flex-col overflow-hidden rounded-xl border-[1.5px] bg-card shadow-[var(--shadow-sm)] transition-colors duration-500" style={{ borderColor: edge }}>
           <header className="border-b border-border px-3.5 pt-2.5 pb-2">

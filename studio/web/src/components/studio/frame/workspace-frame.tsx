@@ -183,7 +183,7 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   // `?ask=` is used once, by the first mount: it is out of the URL then, so a reload or a sign-in return does not bring the sentence a second time (replace: no history entry)
   const asked0 = useRef(search.has('ask'));
   useEffect(() => { if (asked0.current) { asked0.current = false; replace({ ask: null }); } }, [replace]);
-  const setView = useCallback((v: View) => replace({ view: v, job: null }), [replace]);   // a build pinned by `?job=` is for the view it was opened on: another view starts clean
+  const setView = useCallback((v: View) => replace({ view: v, job: null, watch: null, speed: null, from: null }), [replace]);   // a build pinned by `?job=`, or a build being watched again (`?watch=`), is for the view it was opened on: another view starts clean
   const setSheet = useCallback((s: string | null) => replace({ sheet: s }), [replace]);
   const toBuild = useRef<(text: string, target?: Target) => void>(() => {});   // words that waited for a plan that went on to build by itself wait for the app instead
   const onward = useCallback((text: string, target?: Target) => toBuild.current(text, target), []);

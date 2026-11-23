@@ -24,7 +24,10 @@ export function milestonesOf(run: RunEvents): Milestones {
   const mapped = new Set<string>();
   for (const e of run.spec.events) {
     switch (e.type) {
-      case 'spec.plan': case 'spec.snapshot': first('plan', e); break;
+      case 'spec.plan': first('plan', e); break;
+      // a change starts from the plan as it was: its look and its demo rows are there from the start (it tells a look only when it is a new
+      // one, and makes the demo rows again never)
+      case 'spec.snapshot': first('plan', e); first('seedMade', e); if ((e as Ev<'spec.snapshot'>).look) first('look', e); break;
       case 'spec.look': first('look', e); break;
       case 'spec.screens': {
         first('frame', e);

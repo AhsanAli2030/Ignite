@@ -1263,8 +1263,8 @@ test.describe('"Add images" in the composer', () => {
     ['harbour', 'LIVE', '.s-live-frame .k-deviceframe__bar', 'an app’s App view, asking for a change', true],
     ['harbour', 'STOPPED', '.s-live-frame .k-deviceframe__bar', 'an app’s App view, asleep (sending wakes it)', true],
     ['harbour', 'DRAFTING', '.s-brief-doc', 'an app’s Brief', false],
-    ['harbour', 'SPEC_READY', '.s-build-map .s-fm-board', 'an app’s Plan', false],
-    ['harbour', 'BUILDING', '.s-build-map .s-fm-board', 'an app’s Build', false],
+    ['harbour', 'SPEC_READY', '.s-build-map .s-bc .react-flow__viewport', 'an app’s Plan', false],   // an app's Build view is its canvas
+    ['harbour', 'BUILDING', '.s-build-map .s-bc .react-flow__viewport', 'an app’s Build', false],
   ];
   for (const [slug, status, ready, what, offered] of WHERE) {
     test(`${what}: “Add images” is ${offered ? 'there' : 'not there'}`, async ({ page, request }) => {

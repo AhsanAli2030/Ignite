@@ -3,10 +3,14 @@
  * has an offset in seconds from the job's start; the mock replays them against the wall clock, so
  * a reload picks the stream up where it was. The pacing is a compressed version of a real run.
  */
-import { baseTables, buildLead, type Brief, type JobEvent, type RawWorkflow } from 'studio-shared';
+import { baseTables, buildLead, type Brief, type JobEvent, type LiveJobEvent, type RawWorkflow, type ScreenPage, type Sketch } from 'studio-shared';
 import type { Plan } from './spec-model';
 
-export type Scripted = [offset: number, event: JobEvent];
+/** An event at its offset: a stored one, or a live one (`spec.draft`, `build.draft`, `spec.thinking`: never stored, sent only as it happens). */
+export type Scripted = [offset: number, event: JobEvent | LiveJobEvent];
+/** The events a job sends only as they happen, as the worker's drafts: a stream opened later never hears them. */
+export const LIVE_TYPES = new Set(['spec.draft', 'build.draft', 'spec.thinking']);
+export const isLive = (e: Scripted[1]): e is LiveJobEvent => LIVE_TYPES.has(e.type);
 
 
 /** `real`: the app exists and runs on `webPort` (Tidemark). Otherwise the run is a rehearsal: same
@@ -84,6 +88,40 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  */
 const EDITS: [RegExp, { title: string; say: string }][] = [[/emergency contact/i, { title: 'Added an emergency contact', say: 'Patients now keep an emergency contact, and a patient’s page shows it.' }]];
 
+/** A page as the planner first writes it: what it is and where, before a mapper has mapped its sections. */
+const unmapped = (p: ScreenPage): ScreenPage => ({ ...p, map: undefined });
+/** A part of a page drawn by the build, as a mapper names the section that holds it. */
+const SECTION: Partial<Record<Sketch['k'], [string, string]>> = {
+  hero: ['Top of the page', 'Says what the page is for, with its main action'], kpis: ['Counts', 'The few numbers the day turns on'], stats: ['Counts', 'The few numbers the day turns on'],
+  list: ['List', 'The records in hand, newest first'], table: ['Table', 'Every record, to sort and filter'], facts: ['Details', 'Everything kept about this record'],
+  form: ['Form', 'What a person fills in, checked as they type'], calendar: ['Calendar', 'The week, slot by slot'], board: ['Board', 'Each record in the column of its state'],
+};
+/** A page's sections as its mapper writes them, from what the build will draw of it. */
+const sectionsOf = (p: ScreenPage, sketch: Sketch[]) => sketch.flatMap((x, i) => {
+  const w = SECTION[x.k];
+  return w ? [{ id: `${p.id}-${i}`, title: x.k === 'hero' ? p.title : w[0], intent: w[1], ...(p.entity && x.k !== 'hero' ? { shows: { entity: p.entity, fields: [] } } : {}) }] : [];
+});
+/**
+ * The site map mapped once its frame has landed (at `frame`), as the worker's mappers do it: a mapper for every two pages, several at once, each page's sections told
+ * as it is mapped (`spec.screens` again, with them), and how many are mapped on the screens lane. Returns when the last mapper is done.
+ */
+function mapping(at: (o: number, e: Scripted[1]) => void, lane: (o: number, l: 'screens', state: 'working' | 'done', text?: string) => void, plan: Plan, frame: number): number {
+  const pages = plan.screens.pages, n = pages.length, mappers = Math.min(4, Math.ceil(n / 2));
+  const mine = (m: number) => pages.filter((_, i) => i % mappers === m);
+  lane(frame + 0.3, 'screens', 'working', `Mapping ${n} pages, several at once`);
+  for (let m = 0; m < mappers; m++) at(frame + 0.3, { type: 'build.agent', id: `map-${m + 1}`, label: `Site map ${m + 1}`, model: 'claude-sonnet-5-5', state: 'working', text: `Mapping ${mine(m).map((p) => p.title).join(', ')}` });
+  const when = (i: number) => frame + 1 + i * 0.45;
+  pages.forEach((_, i) => {
+    at(when(i), { type: 'spec.screens', plan: { ...plan.screens, pages: pages.map((p, j) => (j <= i ? { ...p, map: { sections: sectionsOf(p, plan.sketches[p.id] ?? []) } } : unmapped(p))) } });
+    lane(when(i), 'screens', 'working', `Mapping pages — ${i + 1} of ${n} mapped`);
+  });
+  for (let m = 0; m < mappers; m++) {
+    const last = Math.max(...mine(m).map((p) => pages.indexOf(p)));
+    at(when(last) + 0.1, { type: 'build.agent', id: `map-${m + 1}`, label: `Site map ${m + 1}`, model: 'claude-sonnet-5-5', state: 'done', text: `${mine(m).length} page${mine(m).length === 1 ? '' : 's'} mapped` });
+  }
+  return when(n - 1) + 0.3;
+}
+
 /**
  * The Plan job of an app (a SPEC job): the data model, workflows, screens and look written side by side, the demo
  * data, then the checker. With `prev` it is an edit: it starts from that plan and writes only what differs
@@ -98,7 +136,7 @@ export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly
   let k = 0;
   // `soon(o)`: when it is told, `o` seconds in, or at once (a twentieth of a second after the one before) for a compiled plan
   const soon = (o: number) => (opts.compiled && !prev ? 0.1 + 0.05 * k++ : o);
-  const at = (o: number, e: JobEvent) => out.push([o, e]);
+  const at = (o: number, e: Scripted[1]) => out.push([o, e]);
   const lane = (o: number, l: 'schema' | 'workflows' | 'screens' | 'look' | 'seed' | 'check', state: 'waiting' | 'working' | 'done' | 'failed', text?: string) => at(o, { type: 'lane', lane: l, state, text });
   const wfKey = (w: RawWorkflow) => w.name ?? w.kind;
   const changedEntities = model.entities.filter((e) => !same(e, prev?.model.entities.find((x) => x.model === e.model)));
@@ -116,25 +154,31 @@ export function specRun(plan: Plan, opts: { prev?: Plan; edit?: string; lookOnly
   }
   at(opts.compiled && !prev ? 0 : 2, { type: 'phase', phase: 'design', label: 'Designing the data and workflows' });
   let t = 3;
+  // a compiled plan's lanes say what the worker's say: made from the brief, with no agent (the Build view's agents say "no AI" of them)
+  const fromBrief = opts.compiled && !prev;
   if (writeData) {
-    lane(soon(2), 'schema', 'working', 'Writing the tables');
-    if (model.workflows.length) lane(soon(2), 'workflows', 'working', 'Writing the workflows');
+    lane(soon(2), 'schema', 'working', fromBrief ? 'Preparing your schema from the brief' : 'Writing the tables');
+    if (model.workflows.length) lane(soon(2), 'workflows', 'working', fromBrief ? 'Preparing your workflows from the brief' : 'Writing the workflows');
     if (!prev) at(soon(3), { type: 'spec.roles', roles: model.roles });
     for (const e of changedEntities) at(soon((t += 2)), { type: 'spec.entity', op: 'put', model: e.model, entity: e, by: prev ? 'editor' : 'schema' });
-    lane(soon(t + 1), 'schema', 'done', `${model.entities.length} tables`);
+    lane(soon(t + 1), 'schema', 'done', `${model.entities.length} tables${fromBrief ? ' · ready from your brief' : ''}`);
     for (const w of changedFlows) at(soon((t += 2)), { type: 'spec.workflow', op: 'put', key: wfKey(w), workflow: w, by: prev ? 'editor' : 'workflows' });
-    if (model.workflows.length) lane(soon(t + 1), 'workflows', 'done', `${model.workflows.length} workflow${model.workflows.length === 1 ? '' : 's'}`);
+    if (model.workflows.length) lane(soon(t + 1), 'workflows', 'done', `${model.workflows.length} workflow${model.workflows.length === 1 ? '' : 's'}${fromBrief ? ' · ready from your brief' : ''}`);
   }
   if (!prev || lookOnly) {
     if (!opts.compiled) lane(2, 'look', 'working', 'Choosing colours and type');   // (the Brief's look is put in place, not chosen)
     at(soon(4), { type: 'spec.direction', ...plan.direction });
     at(soon(Math.max(8, t - 2)), { type: 'spec.look', design: plan.look, direction: plan.direction.summary });
-    lane(soon(Math.max(8, t - 2) + 1), 'look', 'done', [plan.look.fonts.headingFamily, plan.look.fonts.bodyFamily].filter(Boolean).join(' & '));
+    lane(soon(Math.max(8, t - 2) + 1), 'look', 'done', fromBrief ? 'From your brief' : [plan.look.fonts.headingFamily, plan.look.fonts.bodyFamily].filter(Boolean).join(' & '));
   }
   if (!prev) {
-    lane(opts.compiled ? 1 : t + 1, 'screens', 'working', 'Planning the pages');   // a compiled plan's site map is begun at once, and takes as long
-    at((t += 3), { type: 'spec.screens', plan: plan.screens });
-    lane(t + 1, 'screens', 'done', `${plan.screens.pages.length} pages · ${Object.keys(plan.screens.surfaces).length} areas`);
+    lane(opts.compiled ? 1 : t + 1, 'screens', 'working', 'Planning every page and the way around them');   // a compiled plan's site map is begun at once, and takes as long
+    const frame = (t += 3), pages = plan.screens.pages;
+    // the planner's draft, live, as it writes (never stored: a page opened later sees the site map when it lands)
+    pages.forEach((_, i) => at(Math.max(1.2, frame - 8) + ((Math.min(8, frame - 1.2)) * (i + 1)) / (pages.length + 1), { type: 'spec.draft', kind: 'screens', key: 'screens', value: pages.slice(0, i + 1).map(unmapped) }));
+    at(frame, { type: 'spec.screens', plan: { ...plan.screens, pages: pages.map(unmapped) } });
+    t = mapping(at, lane, plan, frame);
+    lane(t, 'screens', 'done', `${pages.length} pages · ${Object.keys(plan.screens.surfaces).length} areas`);
     lane(t + 1, 'seed', 'working', 'Making the demo people');
     at((t += 2), { type: 'spec.seed', ...plan.seed, skipped: {}, final: true });
     lane(t + 1, 'seed', 'done', `${plan.seed.rows} rows · ${plan.seed.users} people`);
@@ -177,75 +221,99 @@ const LIMIT = {
  * pages a stopped build had already made (by id), kept as they are. `fail`: the id of a page the fixer cannot mend; the other
  * pages are still written, then the build stops before the checks, resumable. `limit`: the same, but a limit stops the build
  * on that page (nothing failed: it was being written). `after`: the build follows its plan in one run (it starts with it, and
- * hears nothing until the plan's site map has its pages): every event comes that many seconds later.
+ * hears nothing until the plan's site map has its pages): every event comes that many seconds later. As the worker's: each page
+ * has its writer (`w1` …), which sends what it has written live too (`build.draft`), the checker counts the pages ready, the
+ * fixer says what it mends, the app's address comes as it starts (`build.app`), and with `shots` (where the prototype draws a
+ * page) each page is photographed once it is ready (`build.shot`).
  */
-export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?: string[]; fail?: string; fix?: string; limit?: { page: string; kind: 'cost' | 'time' }; after?: number } = {}): Scripted[] {
+export function buildRun(plan: Plan, brief: Brief, port: number, opts: { ready?: string[]; fail?: string; fix?: string; limit?: { page: string; kind: 'cost' | 'time' }; after?: number; shots?: string } = {}): Scripted[] {
   const pages = plan.screens.pages;
   const kept = new Set(opts.ready ?? []);
   const out: Scripted[] = [];
-  const at = (o: number, e: JobEvent) => out.push([o + (opts.after ?? 0), e]);
+  const at = (o: number, e: Scripted[1]) => out.push([o + (opts.after ?? 0), e]);
   const sketchOf = (id: string) => plan.sketches[id] ?? [{ k: 'nav' as const }, { k: 'list' as const, n: 4 }];
   const meta = (p: (typeof pages)[number]) => ({ id: p.id, title: p.title, path: p.path, surface: p.surface, roles: p.roles, kind: 'view' as const });
   const fix = opts.fix ?? (pages.some((p) => p.id === 'patients') ? 'patients' : undefined);
-  const writers = (state: 'working' | 'done' | 'failed', text: string) => at(t, { type: 'build.agent', id: 'writers', label: 'Page writers', model: 'claude-sonnet-5-5', state, text });
+  // each page has its writer, as the worker's (`w1` …, named by its page); the checker reads every page as it is written, and says how many are ready
+  const writer = (p: (typeof pages)[number]) => `w${pages.indexOf(p) + 1}`;
+  const agent = (o: number, id: string, label: string, state: 'waiting' | 'working' | 'done' | 'failed', text: string) => at(o, { type: 'build.agent', id, label, model: id === 'checker' ? 'generator' : 'claude-sonnet-5-5', state, text });
+  let ready = 0;
+  const checker = (o: number, state: 'working' | 'done' | 'failed' = 'working') => agent(o, 'checker', 'Checker', state, `${ready} of ${pages.length} pages ready`);
 
   at(0, { type: 'phase', phase: 'manifest', label: 'Designing the screens' });
   at(0, { type: 'build.plan', tables: plan.model.entities.length, workflows: plan.model.workflows.length, people: plan.seed.users, screens: pages.map((p) => ({ title: p.title, roles: p.roles })) });
   at(0.3, { type: 'build.design', design: plan.look });
-  at(0.4, { type: 'build.agent', id: 'writers', label: 'Page writers', model: 'claude-sonnet-5-5', state: 'working', text: 'Writing the pages' });
+  checker(0.4);
   for (const p of pages) at(0.5, { type: 'build.page', op: 'put', ...meta(p), state: 'planned' });
+  for (const p of pages) if (!kept.has(p.id)) agent(0.5, writer(p), p.title, 'waiting', '1 page');
   const lead = buildLead(brief, plan.screens);
   if (lead && !kept.has(lead.page)) at(0.55, { type: 'build.lead', page: lead.page, ...(lead.because ? { because: lead.because } : {}) });
   let t = 2;
   for (const p of pages) {
-    const sk = sketchOf(p.id);
-    if (kept.has(p.id)) { at(0.6, { type: 'build.page', op: 'put', ...meta(p), sketch: sk, state: 'ready' }); continue; }
+    const sk = sketchOf(p.id), w = writer(p);
+    if (kept.has(p.id)) { at(0.6, { type: 'build.page', op: 'put', ...meta(p), sketch: sk, state: 'ready' }); ready++; continue; }
     const len = 3 + 1.5 * sk.length;
-    at(t, { type: 'build.page', op: 'put', id: p.id, state: 'writing', by: 'writers' });
+    at(t, { type: 'build.page', op: 'put', id: p.id, state: 'writing', by: w });
+    agent(t, w, p.title, 'working', `Writing ${p.title}`);
+    at(t, { type: 'activity', text: `Writing the ${p.title} page` });
+    // what is written so far: stored as the page's sketch, and sent live as its writer's draft
+    const part = (k: number, o: number) => {
+      at(o, { type: 'build.page', op: 'put', id: p.id, sketch: sk.slice(0, k + 1), state: 'writing', by: w });
+      at(o, { type: 'build.draft', page: p.id, title: p.title, writer: w, sketch: sk.slice(0, k + 1) });
+    };
     if (p.id === opts.fail || p.id === opts.limit?.page) {   // needs-help.html: its first parts are written, the next one can't be
       const k = Math.max(1, sk.length - 1);
-      for (let i = 0; i < k; i++) at(t + ((i + 1) / (sk.length + 1)) * len, { type: 'build.page', op: 'put', id: p.id, sketch: sk.slice(0, i + 1), state: 'writing', by: 'writers' });
+      for (let i = 0; i < k; i++) part(i, t + ((i + 1) / (sk.length + 1)) * len);
       // a page that fails says why when its fixer knew; a limit stops it where it was
-      if (p.id === opts.fail) at(t + len, { type: 'build.page', op: 'put', id: p.id, state: 'failed', errors: 1, ...(WHY[p.id] ? { reason: WHY[p.id] } : {}) });
+      if (p.id === opts.fail) { at(t + len, { type: 'build.page', op: 'put', id: p.id, state: 'failed', errors: 1, ...(WHY[p.id] ? { reason: WHY[p.id] } : {}) }); agent(t + len, w, p.title, 'failed', `Couldn’t finish ${p.title}`); }
       t += len + 0.5;
       continue;
     }
-    sk.forEach((_, k) => at(t + ((k + 1) / (sk.length + 1)) * len, { type: 'build.page', op: 'put', id: p.id, sketch: sk.slice(0, k + 1), state: 'writing', by: 'writers' }));
+    sk.forEach((_, k) => part(k, t + ((k + 1) / (sk.length + 1)) * len));
     const written = t + len;
     at(written, { type: 'build.page', op: 'put', id: p.id, sketch: sk, state: 'checking' });
-    let ready = written + 2;
+    let done = written + 2;
     if (p.id === fix) {
-      at(ready, { type: 'build.page', op: 'put', id: p.id, state: 'fixing', errors: 2, by: 'fixer' });
-      at(ready + 4, { type: 'build.page', op: 'put', id: p.id, state: 'checking' });
-      ready += 6;
+      at(done, { type: 'build.page', op: 'put', id: p.id, state: 'fixing', errors: 2, by: 'fixer' });
+      agent(done, 'fixer', 'Fixer', 'working', `Fixing 2 problems on ${p.title}`);
+      at(done + 4, { type: 'build.page', op: 'put', id: p.id, state: 'checking' });
+      agent(done + 4, 'fixer', 'Fixer', 'done', `Fixed ${p.title}`);
+      done += 6;
     }
-    at(ready, { type: 'build.page', op: 'put', id: p.id, state: 'ready' });
-    t = ready + 0.5;
+    at(done, { type: 'build.page', op: 'put', id: p.id, state: 'ready' });
+    agent(done, w, p.title, 'done', `Put ${p.title}`);
+    ready++;
+    checker(done);
+    if (opts.shots) at(done + 1.5, { type: 'build.shot', page: p.id, title: p.title, path: p.path, url: `${opts.shots}${p.path}` });
+    t = done + 0.5;
   }
   if (opts.fail) {
     const p = pages.find((x) => x.id === opts.fail)!;
     at(t, { type: 'error', message: `The ${p.title} page still has 1 type error after 3 fix rounds`, phase: 'check' });
-    writers('failed', `Stopped on ${p.title}`);
+    checker(t, 'failed');
     at(t + 0.5, { type: 'done', ok: false, summary: `Stopped: the ${p.title} page didn’t pass its checks.`, gaps: [], stop: { kind: 'unresolved', resumable: true, ready: pages.length - 1, total: pages.length, detail: `${p.title}: 1 type error`, page: p.id, ...(WHY[p.id] ? { reason: WHY[p.id] } : {}) } });
     return byTime(out);
   }
   if (opts.limit) {
     const p = pages.find((x) => x.id === opts.limit!.page)!, why = LIMIT[opts.limit.kind];
     at(t, { type: 'error', message: why.detail, phase: 'manifest' });
-    writers('failed', `Stopped on ${p.title}`);
+    agent(t, writer(p), p.title, 'failed', `Stopped on ${p.title}`);
+    checker(t, 'failed');
     at(t + 0.5, { type: 'done', ok: false, summary: `The build reached its ${opts.limit.kind === 'cost' ? '$12 cost' : '45-minute'} limit — ${pages.length - 1} of ${pages.length} pages are written and kept.`, gaps: [], stop: { kind: opts.limit.kind, resumable: true, ready: pages.length - 1, total: pages.length, detail: why.detail, reason: why.reason } });
     return byTime(out);
   }
   const end = t + 1.5;
   const done = end + 20;
   t = end;
-  writers('done', `${pages.length} pages written`);
   [0.2, 0.45, 0.7, 1].forEach((f, i) => at(f * end, { type: 'usage', turns: Math.round(9 + 4 * f * pages.length), costUsd: Math.round(1.84 * (i < 3 ? f * 0.6 : 0.62) * 100) / 100 }));
   at(end, { type: 'phase', phase: 'check', label: 'Reviewing every page' });
+  at(end, { type: 'activity', text: 'Checking every page against the data' });
   at(end + 4, { type: 'gate', gate: 'check', ok: true, errors: 0, warnings: 3 });
+  checker(end + 4, 'done');
   at(end + 5, { type: 'phase', phase: 'seed', label: 'Assembling the app' });
   at(end + 11, { type: 'gate', gate: 'seed', ok: true, errors: 0, warnings: 0, detail: `3 scenarios · ${plan.seed.rows} rows replayed` });
   at(end + 12, { type: 'phase', phase: 'start', label: 'Starting the app' });
+  at(end + 13, { type: 'build.app', webUrl: `http://localhost:${port}` });
   at(end + 14, { type: 'note', text: `Web on :${port} · API on :${port + 1}` });
   at(done - 2, { type: 'gate', gate: 'run', ok: true, errors: 0, warnings: 0, detail: `${pages.length * 3} page visits` });
   at(done - 1, { type: 'usage', turns: 12 + 4 * pages.length, costUsd: 1.84 });

@@ -5,6 +5,11 @@
  * as they stood then, the milestones, the schedule, the frame (scene, camera, captions, rail), every agent's track and
  * the cost. Live by default; `watch` replays a finished run (idle stretches shortened, 1×/2×/4×); `sim` replays one
  * with nothing shortened, to see the live path again.
+ * `run`: the run's jobs as the caller has them (the Build view's turn: its plan and its builds, made in one run or in two
+ * steps); else the newest Spec and the Builds that follow it (`runJobsOf`). `fromBrief`: the world the run starts from (the
+ * Brief's, from-brief.ts `briefSpec`; live only): what the Brief made (the workflows, the data model, and the look and the demo
+ * rows when it has them) was made before Approve, so it is not performed again, and the plan's picture is drawn over it
+ * (`overBrief`): the stage goes straight to what is new.
  */
 import { useCallback, useMemo, useState } from 'react';
 import type { Brief } from 'studio-shared';
@@ -12,6 +17,7 @@ import type { BuildState } from '@/components/studio/build/build-state';
 import { buildsSeen, foldBuilds } from './fold';
 import { useBrief, useJobs, useProject, useSpecModel } from '@/lib/studio/api';
 import { foldSpec, type SpecState } from '@/lib/studio/spec-state';
+import { overBrief } from './from-brief';
 import { agentTracks, type Track } from './agents';
 import { direct, sizesOf } from './director';
 import { asOf, milestonesOf, runEnd } from './milestones';
@@ -52,13 +58,14 @@ const readSkip = (id: string): number | null => {
   try { const v = window.sessionStorage.getItem(skipKey(id)); return v ? Number(v) : null; } catch { return null; }
 };
 
-export function useTheater({ slug, watch, sim, from, speed }: { slug: string; watch?: string | null; sim?: boolean; from?: number; speed?: number }): Theater | null {
+export function useTheater({ slug, watch, sim, from, speed, run: given, fromBrief }: { slug: string; watch?: string | null; sim?: boolean; from?: number; speed?: number; run?: RunJobs | null; fromBrief?: SpecState | null }): Theater | null {
   const { data: jobs } = useJobs(slug);
   const { data: project } = useProject(slug);
-  const run = useMemo(() => runJobsOf(jobs, watch), [jobs, watch]);
+  const listed = useMemo(() => (given === undefined ? runJobsOf(jobs, watch) : null), [given, jobs, watch]);
+  const run = given === undefined ? listed : given;
   const ev = useRunEvents(run);
-  const { data: briefView } = useBrief(slug, run?.spec.briefVersion);
-  const brief = (briefView?.data ?? null) as Brief | null;
+  const { data: briefView } = useBrief(slug, run?.spec.briefVersion, !!run);
+  const brief = (run && briefView?.data) ? briefView.data as Brief : null;   // (read only for a run: a website's brief under the same key is not an app's)
   const reduced = useReducedMotion();
   const mode: ClockMode = sim ? 'sim' : watch ? 'replay' : 'live';
 
@@ -91,7 +98,8 @@ export function useTheater({ slug, watch, sim, from, speed }: { slug: string; wa
   const buildCount = ev ? buildsSeen(ev.builds, cut) : 0;
   const specEvents = ev?.spec.events;
   const builds = ev?.builds;
-  const spec = useMemo(() => foldSpec((specEvents ?? []).slice(0, specCount)), [specEvents, specCount]);
+  const folded = useMemo(() => foldSpec((specEvents ?? []).slice(0, specCount)), [specEvents, specCount]);
+  const spec = useMemo(() => (fromBrief && mode === 'live' ? overBrief(folded, fromBrief) : folded), [folded, fromBrief, mode]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `buildCount` is what changes the picture, not `cut`
   const build = useMemo(() => (builds ? foldBuilds(builds, cut) : null), [builds, buildCount]);
 
@@ -122,15 +130,18 @@ export function useTheater({ slug, watch, sim, from, speed }: { slug: string; wa
 
   const result = useMemo(() => {
     if (!run || !ev || !full) return null;
-    const m = asOf(full, t);
+    const seen = asOf(full, t);
+    // from the Brief's world: what the Brief made was there at Approve, and nothing of it is performed
+    const made = fromBrief && mode === 'live';
+    const m: Milestones = made ? { ...seen, plan: seen.plan ?? 0, workflowsDone: seen.workflowsDone ?? 0, schemaDone: seen.schemaDone ?? 0, look: seen.look ?? (fromBrief.look ? 0 : null), seedMade: seen.seedMade ?? (fromBrief.seed ? 0 : null) } : seen;
     const end = runEnd(m);
     const sizes = sizesOf(spec, brief, sample);
     // a stop ends the performance where it is, as a Skip would: what was made is shown, nothing waits for the rest
-    const cutAt = end.kind === 'stopped' && end.at !== null ? Math.min(skipAt ?? Number.POSITIVE_INFINITY, end.at) : skipAt;
+    const cutAt = made ? 0 : end.kind === 'stopped' && end.at !== null ? Math.min(skipAt ?? Number.POSITIVE_INFINITY, end.at) : skipAt;
     const sc = schedule(sizes, m, { skipAt: cutAt, reduced });
     const frame = direct({ t, spec, build, drafts: drafts ?? ev.drafts, m, name: project?.name ?? 'Your app', end }, sc);
     return { m, end, sizes, sc, frame };
-  }, [run, ev, full, t, spec, build, brief, sample, skipAt, reduced, project?.name, drafts]);
+  }, [run, ev, full, t, spec, build, brief, sample, skipAt, reduced, project?.name, drafts, fromBrief, mode]);
 
   const stopped = result?.end.kind === 'stopped';
   const tracks = useMemo(() => (ev && full ? agentTracks(ev, cut, full.lookMode, stopped) : []), [ev, full, cut, stopped]);

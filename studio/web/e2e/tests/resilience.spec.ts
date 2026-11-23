@@ -554,7 +554,7 @@ test.describe('offline, then online', () => {
 
 /* ---------- the stream drops, errs, or the server restarts ---------- */
 test.describe('a stream that fails', () => {
-  const node = (page: Page, id: string) => page.locator(`.s-fm [data-node="${id}"]`);
+  const node = (page: Page, id: string) => page.locator(`.s-bc [data-key="page:${id}"]`);   // a page's card on the Build canvas: `ready` is what the map called `built`
   const lists = (page: Page) => page.locator('.s-thread ol[aria-label="Build steps"]');
 
   test('the server restarts: the stream is refused a few times and the build goes on from where it was, whatever time that takes', async ({ page, request }) => {
@@ -566,7 +566,7 @@ test.describe('a stream that fails', () => {
     });
     await scenario(request, 'harbour', 'BUILDING', { play: true });
     await page.goto('/p/harbour?view=build');
-    await expect(node(page, 'today')).toHaveAttribute('data-state', 'built', { timeout: 30_000 });
+    await expect(node(page, 'today')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
     let refused = 0;
     const asked: string[] = [];
     await page.route(/\/jobs\/[^/]+\/events/, (r) => {
@@ -579,7 +579,7 @@ test.describe('a stream that fails', () => {
       es.close();
       es.dispatchEvent(new Event('error'));
     });
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'built', { timeout: 60_000 });
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 });
     expect(refused).toBeGreaterThanOrEqual(4);   // three refusals, then the stream that held
     expect(asked.every((q) => /^\?after=\d+$/.test(q))).toBe(true);   // always from the last event it had
     await expect(lists(page)).toHaveCount(1);
@@ -595,7 +595,7 @@ test.describe('a stream that fails', () => {
     await page.clock.install();
     await scenario(request, 'harbour', 'BUILDING', { play: true });
     await page.goto('/p/harbour?view=build');
-    await expect(node(page, 'today')).toHaveAttribute('data-state', 'built', { timeout: 30_000 });
+    await expect(node(page, 'today')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
     let down = true, asks = 0;
     await page.route(/\/jobs\/[^/]+\/events/, (r) => { asks++; return down ? r.fulfill({ status: 503, json: { message: 'Restarting' } }) : r.fallback(); });
     await page.evaluate(() => {
@@ -612,7 +612,7 @@ test.describe('a stream that fails', () => {
     const before = asks;
     await page.evaluate(() => window.dispatchEvent(new Event('online')));   // no waiting for the next back-off
     await expect.poll(() => asks).toBeGreaterThan(before);
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'built', { timeout: 30_000 });
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
   });
 
   test('a frame that is not an event is dropped; the stream and the page go on', async ({ page, request }) => {
@@ -625,13 +625,13 @@ test.describe('a stream that fails', () => {
     });
     await scenario(request, 'harbour', 'BUILDING', { play: true });
     await page.goto('/p/harbour?view=build');
-    await expect(node(page, 'today')).toHaveAttribute('data-state', 'built', { timeout: 30_000 });
+    await expect(node(page, 'today')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
     await page.evaluate(() => {
       const es = (window as unknown as { __es: EventSource[] }).__es.filter((e) => e.url.includes('/events') && e.readyState !== EventSource.CLOSED).at(-1)!;
       es.onmessage?.(new MessageEvent('message', { data: '{"type":"phase",' }));
       es.onmessage?.(new MessageEvent('message', { data: 'not json at all' }));
     });
-    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'built', { timeout: 30_000 });
+    await expect(node(page, 'my-day')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 });
     expect(errorsApartFromTheFailure(errors)).toEqual([]);
   });
 });
@@ -1066,7 +1066,7 @@ test.describe('statuses the screen has never heard of', () => {
     await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Brief' })).toHaveAttribute('aria-pressed', 'true');
     expect(errorsApartFromTheFailure(errors)).toEqual([]);
   });
-  for (const [id, path, loaded] of [['Build', '/p/harbour?view=build', '.s-build-map .s-fm-board'], ['App', '/p/harbour?view=app', '.s-live-frame']] as const) {
+  for (const [id, path, loaded] of [['Build', '/p/harbour?view=build', '.s-bc .react-flow__viewport'], ['App', '/p/harbour?view=app', '.s-live-frame']] as const) {
     test(`${id}: asked for by address, it still draws for a status that is new, and nothing breaks`, async ({ page, request }) => {
       const errors = consoleErrors(page);
       await scenario(request, 'harbour', 'LIVE');
@@ -1082,7 +1082,7 @@ test.describe('statuses the screen has never heard of', () => {
     await scenario(request, 'harbour', 'BUILDING');
     await rewrite(page, /\/projects\/harbour\/jobs$/, (jobs) => (jobs as { status: string }[]).map((j) => ({ ...j, status: 'PAUSED' })));
     await page.goto('/p/harbour?view=build');
-    await expect(page.locator('.s-build-map .s-fm-board')).toBeVisible();
+    await expect(page.locator('.s-bc .react-flow__viewport')).toBeVisible();
     expect(errorsApartFromTheFailure(errors)).toEqual([]);
   });
 });

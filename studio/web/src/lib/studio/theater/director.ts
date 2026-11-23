@@ -57,9 +57,10 @@ export type DirectorInput = {
   end: RunEnd;
 };
 
+/** The scenes in the order they play: the workflows first, as the interview decided them first (one-canvas design §3.10). */
 const RAIL: { scene: SceneKey; label: string }[] = [
-  { scene: 'data', label: 'Data model' },
   { scene: 'workflows', label: 'Workflows' },
+  { scene: 'data', label: 'Data model' },
   { scene: 'look', label: 'Look' },
   { scene: 'demo', label: 'Demo data' },
   { scene: 'sitemap', label: 'Site map' },
@@ -128,7 +129,7 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
   const reveal = sc.reveal;
   let camera: Frame['camera'];
   switch (scene) {
-    case 'intro': camera = { region: 'data', zoom: 'region' }; break;
+    case 'intro': camera = { region: 'workflows', zoom: 'region' }; break;
     case 'data': {
       const shown = reveal.data.tables.filter((x) => x.at <= t);
       const last = shown[shown.length - 1];
@@ -162,7 +163,7 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
   const waiting = beat?.mode === 'live';
   const caption = ((): Frame['caption'] => {
     switch (scene) {
-      case 'intro': return { title: `Building ${name}`, line: t > 8000 ? 'Starting…' : 'Approved. The data model first, from your brief.' };
+      case 'intro': return { title: `Building ${name}`, line: t > 8000 ? 'Starting…' : 'Approved. The workflows first, from your brief.' };
       case 'data': return { title: 'The data model', line: waiting ? 'Compiling the tables from your brief…' : `${plural(tables, 'table')} and ${plural(links, 'link')}, compiled from your brief` };
       case 'workflows': return { title: 'The workflows', line: waiting ? 'Writing how each record moves…' : machines.length ? `${plural(machines.length, 'workflow')}: how ${listed(subjects.slice(0, 3).map((x) => `the ${x}`))} move${subjects.length > 1 ? '' : 's'}` : 'How people sign up and act' };
       case 'look': return { title: 'The look', line: waiting ? 'Studio is finishing the look from your brief' : spec.direction?.source?.kind === 'reused' ? `${name}'s colours and type: a saved design, made its own` : `${name}'s colours and type, designed for your brief` };
@@ -187,7 +188,7 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
 
   // the rail
   const sceneOrder: SceneKey[] = RAIL.map((r) => r.scene);
-  const at = sceneOrder.indexOf(scene === 'intro' ? 'data' : scene);
+  const at = sceneOrder.indexOf(scene === 'intro' ? 'workflows' : scene);
   const doneBy: Record<SceneKey, boolean> = {
     intro: true,
     data: m.schemaDone !== null && !!sc.beats.find((b) => b.scene === 'data' && b.mode !== 'live' && b.end <= t),
@@ -212,7 +213,7 @@ export function direct(i: DirectorInput, sc: Schedule): Frame {
     let status: RailStatus;
     if (doneBy[k]) status = 'done';
     else if (end.kind === 'stopped' && end.at !== null && t >= end.at) status = idx <= at ? 'failed' : 'upcoming';
-    else if (k === scene || (scene === 'intro' && k === 'data')) status = k === 'sitemap' || k === 'pages' || k === 'launch' ? 'live' : waiting ? 'waiting' : 'playing';
+    else if (k === scene || (scene === 'intro' && k === 'workflows')) status = k === 'sitemap' || k === 'pages' || k === 'launch' ? 'live' : waiting ? 'waiting' : 'playing';
     else if (idx < at) status = 'waiting';
     else status = 'upcoming';
     return { scene: k, label, status, text: text[k] };

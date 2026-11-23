@@ -842,6 +842,10 @@ test.describe('Cinder: every workspace view and Home', () => {
     test(`${v.name}: one Cinder, its mood true, on a perch, never over a word or a control, and it can be carried and put down`, async ({ page, request }) => {
       const errors = consoleErrors(page);
       await app(page, request, v.status, v.url);
+      if (v.mood === 'working') {   // the canvas is laid out a moment after the page opens, and the character goes to the page being written when it is
+        await expect.poll(() => page.evaluate(() => !!window.Kiln.cinder.live().state().work), { timeout: 15_000 }).toBe(true);
+        await still(page, 15_000);
+      }
       await expect(layers(page)).toHaveCount(1);
       await expect(page.locator('.k-cinder'), 'no static mark while the live one shows').toHaveCount(0);
       expect((await state(page)).mood).toBe(v.mood);
@@ -873,11 +877,11 @@ test.describe('Cinder: every workspace view and Home', () => {
 });
 
 test.describe('Cinder in the app: hops, and where its perch moves', () => {
-  test('a hop to a node of the Build map (a plan that waits): no long task, only transform and opacity, apex above both ends', async ({ page, request }) => {
+  test('a hop to a page of the Build canvas (a plan that waits): no long task, only transform and opacity, apex above both ends', async ({ page, request }) => {
     await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
     await record(page);
-    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('[data-node="patients"]')!, { mood: 'idle' }); });
-    await expect.poll(() => perchOf(page).then(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.node ?? '')), { timeout: 10_000 }).toBe('patients');
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('.s-bc [data-key="page:patients"]')!, { mood: 'idle' }); });
+    await expect.poll(() => perchOf(page).then(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.key ?? '')), { timeout: 10_000 }).toBe('page:patients');
     await still(page);
     await sleep(300);
     const { frames: fs, layout, long } = await stopRecording(page);
@@ -894,11 +898,11 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
     expect(await covered(page)).toEqual([]);
   });
 
-  test('a hop to a node of the Build map (a plan that waits) is a push, not a throw: from its seat and again from the stone it lands on', async ({ page, request }) => {
+  test('a hop to a page of the Build canvas (a plan that waits) is a push, not a throw: from its seat and again from the stone it lands on', async ({ page, request }) => {
     await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
     await record(page);
-    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('[data-node="patients"]')!, { mood: 'idle' }); });
-    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.node ?? ''), { timeout: 10_000 }).toBe('patients');
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('.s-bc [data-key="page:patients"]')!, { mood: 'idle' }); });
+    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.key ?? ''), { timeout: 10_000 }).toBe('page:patients');
     await still(page);
     await sleep(300);
     const { frames: fs } = await stopRecording(page);
@@ -908,26 +912,28 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
     expect(pushOff(fs.slice(land)), 'from the stone').toEqual([]);
     // the push does not move where it lands: every flight ends on its perch's edge, and the last one where it sits (no step after the squash)
     const ends = landings(fs), seat = await state(page), last = fs[ends[ends.length - 1]];
-    expect(ends.length, 'a stone and the node').toBe(2);
+    expect(ends.length, 'a stone and the page card').toBe(2);
     for (const i of ends) expect(onItsPerch(fs[i]), `landing at frame ${i} (${fs[i].x}, ${fs[i].y}) is on the edge of its perch (${fs[i].pl}..${fs[i].pl! + fs[i].pw!} at ${fs[i].pt})`).toBe(true);
     expect([Math.abs(last.x - seat.x) < 3, Math.abs(last.y - seat.y) < 3], `the last landing (${last.x}, ${last.y}) is where it sits (${seat.x}, ${seat.y})`).toEqual([true, true]);
   });
 
-  test('scrolling the map: Cinder on a node rides it 1:1 and fades when the node leaves the map; it is back when it returns', async ({ page, request }) => {
+  test('panning the canvas: Cinder on a page card rides it 1:1, and is back on it when the camera comes back', async ({ page, request }) => {
     await page.setViewportSize({ width: 1440, height: 560 });
     await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
-    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('[data-node="patients"]')!, { mood: 'idle' }); });
-    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.node ?? ''), { timeout: 10_000 }).toBe('patients');
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('.s-bc [data-key="page:patients"]')!, { mood: 'idle' }); });
+    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.key ?? ''), { timeout: 10_000 }).toBe('page:patients');
     await still(page);
     await sleep(300);
-    const map = (await page.locator('.s-fm').boundingBox())!;
-    await page.mouse.move(map.x + 40, map.y + 60);
+    const map = (await page.locator('.s-bc .s-bc__canvas').boundingBox())!, x = map.x + 40, y = map.y + 60;
+    await page.mouse.move(x, y);
+    await page.mouse.down();   // the person's hand on the canvas: a drag moves the camera, and the card with it
     await record(page);
-    for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, 20); await sleep(26); }
+    for (let i = 1; i <= 10; i++) { await page.mouse.move(x, y - i * 20); await sleep(26); }
     await sleep(600);
-    for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, -20); await sleep(26); }
+    for (let i = 9; i >= 0; i--) { await page.mouse.move(x, y - i * 20); await sleep(26); }
     await sleep(900);
     const { frames: fs, layout } = await stopRecording(page);
+    await page.mouse.up();
     const scrolled = fs.filter((f) => f.pt != null && f.o > 0.9);
     expect(scrolled.length).toBeGreaterThan(20);
     for (const f of scrolled) expect(Math.abs(f.y - f.pt!), `glued at ${Math.round(f.t - fs[0].t)} ms`).toBeLessThanOrEqual(1);
@@ -936,15 +942,19 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
     expect((await seated(page)).ok).toBe(true);
   });
 
-  test('window resize: the map lays out again and the perches move; Cinder rides its node, never jumps, and ends on it', async ({ page, request }) => {
+  test('window resize: the canvas fits again and its pieces stay in the pane; Cinder rides its page card, never jumps, and ends on it', async ({ page, request }) => {
+    /** The camera: the transform of React Flow's viewport. */
+    const camera = () => page.locator('.s-bc .react-flow__viewport').evaluate((el) => (el as HTMLElement).style.transform);
     await app(page, request, 'SPEC_READY', '/p/harbour?view=build');
-    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('[data-node="today"]')!, { mood: 'idle' }); });
-    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.node ?? ''), { timeout: 10_000 }).toBe('today');
+    await page.evaluate(() => { void window.Kiln.cinder.live().work(document.querySelector('.s-bc [data-key="page:today"]')!, { mood: 'idle' }); });
+    await expect.poll(() => page.evaluate(() => (window.Kiln.cinder.live().state().perch as HTMLElement).dataset.key ?? ''), { timeout: 10_000 }).toBe('page:today');
     await still(page);
     await sleep(500);
+    const fitted = await camera();
     await record(page);
     await page.setViewportSize({ width: 1100, height: 800 });
     await sleep(1400);
+    expect(await camera(), 'the canvas fitted itself to the narrower pane').not.toBe(fitted);
     await page.setViewportSize({ width: 1440, height: 900 });
     await sleep(1400);
     const { frames: fs } = await stopRecording(page);
@@ -953,6 +963,10 @@ test.describe('Cinder in the app: hops, and where its perch moves', () => {
     const at = await seated(page);
     expect(at.ok, at.why).toBe(true);
     expect(await covered(page)).toEqual([]);
+    expect(await page.evaluate(() => {
+      const m = document.querySelector('.s-bc')!.getBoundingClientRect(), r = document.querySelector('.s-bc [data-key="page:today"]')!.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      return cx >= m.left && cx <= m.right && cy >= m.top && cy <= m.bottom;
+    }), 'the page card is in the pane').toBe(true);
   });
 
   test('dragging the pane edge narrows the composer under it: Cinder stays on the composer’s edge, glued, all the way', async ({ page, request }) => {
@@ -1041,6 +1055,8 @@ test.describe('Cinder in the app: theme, Simple and Technical, routes, StrictMod
   test('the theme and Simple/Technical change under it: it is the same Cinder, still shown, on a perch, covering nothing, with no jump', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await app(page, request, 'BUILDING', '/p/harbour?view=build');
+    await expect.poll(() => page.evaluate(() => !!window.Kiln.cinder.live().state().work), { timeout: 15_000 }).toBe(true);   // the canvas is laid out and the character is at work on the page being written
+    await still(page, 15_000);
     const before = await page.evaluate(() => document.querySelector('.k-cinder-layer') === window.Kiln.cinder.live().el);
     expect(before).toBe(true);
     await record(page);
@@ -2252,7 +2268,7 @@ test.describe('Cinder on a phone (390 × 844, touch)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Build: on the phone Cinder works where the panel shows it, a finger can carry it onto another node, and it goes home when the conversation shows; no word or control is covered', async ({ page, request }) => {
+  test('Build: on the phone Cinder works where the panel shows it, a finger can carry it onto another piece, and it goes home when the conversation shows; no word or control is covered', async ({ page, request }) => {
     const errors = consoleErrors(page);
     await scenario(request, 'BUILDING');
     await page.goto('/p/harbour?view=build');
@@ -2263,7 +2279,7 @@ test.describe('Cinder on a phone (390 × 844, touch)', () => {
     expect((await state(page)).mood).toBe('working');
     const at = await seated(page);
     expect(at.ok, at.why).toBe(true);
-    expect(at.perch, 'on a node of the panel').toMatch(/s-fm-piece/);
+    expect(await page.evaluate(() => { const p = window.Kiln.cinder.live().state().perch as HTMLElement | null; return p?.closest('.s-bc') ? p.dataset.key ?? '' : ''; }), 'on the page being written, on the canvas in the panel').toMatch(/^page:/);
     for (let i = 0; i < 8; i++) { expect(await covered(page), `sample ${i}`).toEqual([]); await sleep(150); }
     const hb = await hitBox(page), f = await finger(page), from: [number, number] = [hb.cx, hb.cy];
     await f.down(from[0], from[1]);
@@ -2289,7 +2305,7 @@ test.describe('Cinder on a phone (390 × 844, touch)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Build: a hop from node to node on the phone is a push, not a throw', async ({ page, request }) => {
+  test('Build: a hop from piece to piece on the phone is a push, not a throw', async ({ page, request }) => {
     await scenario(request, 'BUILDING', { at: 70 });
     await page.goto('/p/harbour?view=build');
     await expect(page.locator('.s-panel')).toBeVisible();
@@ -2299,7 +2315,7 @@ test.describe('Cinder on a phone (390 × 844, touch)', () => {
     await record(page);
     await page.evaluate(() => {
       const K = window.Kiln.cinder.live(), cur = K.state().perch as HTMLElement | null, c = cur!.getBoundingClientRect();
-      const pieces = [...document.querySelectorAll<HTMLElement>('.s-fm-piece')].filter((e) => { const r = e.getBoundingClientRect(); return e !== cur && r.width > 0 && r.top > 60 && r.bottom < innerHeight - 60; });
+      const pieces = [...document.querySelectorAll<HTMLElement>('.s-bc [data-cinder-perch]')].filter((e) => { const r = e.getBoundingClientRect(); return e !== cur && r.width > 0 && r.top > 60 && r.bottom < innerHeight - 60; });
       const d = (e: HTMLElement) => { const r = e.getBoundingClientRect(); return Math.hypot(r.left - c.left, r.top - c.top); };
       pieces.sort((a, b) => d(a) - d(b));
       void K.work(pieces[Math.min(1, pieces.length - 1)], { mood: 'working' });
@@ -2313,7 +2329,7 @@ test.describe('Cinder on a phone (390 × 844, touch)', () => {
     const ends = landings(fs), seat = await state(page), last = fs[ends[ends.length - 1]];
     expect(ends.length, 'it landed').toBeGreaterThanOrEqual(1);
     for (const i of ends) expect(onItsPerch(fs[i]), `landing at frame ${i} is on the edge of its perch`).toBe(true);
-    expect(onItsPerch(last), `it landed on the edge of the node (${last.x}, ${last.y}; the edge ${last.pl}..${last.pl! + last.pw!} at ${last.pt})`).toBe(true);
+    expect(onItsPerch(last), `it landed on the edge of the piece (${last.x}, ${last.y}; the edge ${last.pl}..${last.pl! + last.pw!} at ${last.pt})`).toBe(true);
     expect([Math.abs(last.x - seat.x) < 3, Math.abs(last.y - seat.y) < 3], `where it landed (${last.x}, ${last.y}) is where it sits (${seat.x}, ${seat.y})`).toEqual([true, true]);
   });
 

@@ -24,6 +24,8 @@ export type SpecPick = { pick: (key: string) => void };
 /** Where a press on the map opens: a file, and (a JSON one) the line its piece starts at, found in the file's lines once it is read (-1: not there). */
 type Open = { path: string; find?: (lines: string[]) => number };
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** A canvas id as the map's (a Brief's screen is its node by its key in kebab, a workflow its file). */
+const kebabOf = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 
 /** What each well-known file holds, beside its name in the list (plan-spec.js HOLDS). */
 const HOLDS: Record<string, string> = {
@@ -93,17 +95,29 @@ export function PlanSpecPanel({ slug, data, ref, onOpen }: { slug: string; data:
   const scroll = useRef<HTMLDivElement>(null);
   const root = `specs/${slug}/`;
 
-  // a piece of the map → its file (plan-spec.js `pick`): a page its module (by its id, else its name), Sign in the access file, a
-  // record the data model. A folder with no such documents (a real build writes the plan, the manifest, the look and the demo data)
-  // opens the plan's screens.json at the page, and the manifest at the record's model or at its sign-in settings.
+  // a piece of the map or of the canvas → its file (plan-spec.js `pick`): a page its module (by its id, else its name), Sign in (and the sign-in tables)
+  // the access file, a record or a table the data model, a workflow (a state, a move of it) its lifecycle, the look its file, the demo rows and people theirs.
+  // A folder with no such documents (a real build writes the plan, the manifest, the look and the demo data) opens the plan's screens.json at the page or
+  // the area, and the manifest at the table's model, the workflow or its sign-in settings.
   const fileOf = useCallback((key: string): Open | undefined => {
     const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
-    const node = data.nodes.find((n) => n.id === id), name = node?.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const node = data.nodes.find((n) => n.id === id) ?? data.nodes.find((n) => n.id === kebabOf(id)), name = node?.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const manifest = files.find((f) => f.endsWith('.manifest.json'));
     const line = (is: (l: string) => boolean): Open['find'] => (ls) => ls.findIndex(is) - 1;   // the line before the piece's own: the `{` it opens with
-    if (kind === 'rec') return files.includes('data-model.md') ? { path: 'data-model.md' } : manifest ? { path: manifest, find: line((l) => norm(/^\s*"model": "([^"]+)"/.exec(l)?.[1] ?? '-') === norm(id)) } : undefined;
-    if (kind !== 'node') return undefined;
-    if (node?.gate) return files.includes('access.md') ? { path: 'access.md' } : manifest ? { path: manifest, find: line((l) => l.trim().startsWith('"signInPage"')) } : undefined;
+    const first = (...paths: string[]) => paths.find((p) => files.includes(p));
+    const gate = (): Open | undefined => (files.includes('access.md') ? { path: 'access.md' } : manifest ? { path: manifest, find: line((l) => l.trim().startsWith('"signInPage"')) } : undefined);
+    if (kind === 'rec' || kind === 'table') return files.includes('data-model.md') ? { path: 'data-model.md' } : manifest ? { path: manifest, find: line((l) => norm(/^\s*"model": "([^"]+)"/.exec(l)?.[1] ?? '-') === norm(id)) } : undefined;
+    if (key === 'base') return gate();
+    if (kind === 'flow' || kind === 'state' || kind === 'move') {
+      const wf = id.split(':')[0], file = files.find((f) => f.endsWith('.workflow.json') && [wf, kebabOf(wf)].some((x) => f.endsWith(`/${x}.workflow.json`)));
+      return file ? { path: file } : manifest ? { path: manifest, find: line((l) => l.trim().replace(/,$/, '') === `"name": "${wf}"`) } : undefined;
+    }
+    if (kind === 'look' || key === 'look') { const p = first('look.json', 'design.md'); return p ? { path: p } : undefined; }
+    if (kind === 'demo' || key === 'counts') { const p = first('seed/catalog.json'); return p ? { path: p } : undefined; }
+    if (kind === 'person') { const p = first('seed/users.json', 'seed/catalog.json'); return p ? { path: p } : undefined; }
+    if (kind === 'area') return files.includes('screens.json') ? { path: 'screens.json', find: line((l) => l.trim().startsWith(`"${id}": {`)) } : undefined;
+    if (kind !== 'node' && kind !== 'page') return undefined;
+    if (node?.gate) return gate();
     const mod = files.find((f) => f.startsWith('modules/') && [id, name].some((x) => x && new RegExp(`(^|[-/])${x}\\.md$`).test(f)));
     return mod ? { path: mod } : files.includes('screens.json') ? { path: 'screens.json', find: line((l) => l.trim().replace(/,$/, '') === `"id": "${id}"`) } : undefined;
   }, [files, data]);

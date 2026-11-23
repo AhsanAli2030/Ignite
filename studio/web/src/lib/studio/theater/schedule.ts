@@ -37,13 +37,14 @@ export function schedule(s: Sizes, m: Milestones, o: ScheduleOptions): Schedule 
   const pace = clamp(46000 / Math.max(1, sum), 0.85, 1.15) * (o.reduced ? 0.25 : 1);
   const dur = (k: Performed) => (o.reduced ? Math.max(1500, nat[k] * pace) : nat[k] * pace);
   const readyAt: Record<Performed, number | null> = {
+    // the workflows lead (one-canvas design §3.10): they play once they are written; the tables once they are, or from the plan's own list of them
+    workflows: m.workflowsDone,
     data: m.schemaDone ?? (m.plan !== null && s.tables.length ? m.plan : null),
-    workflows: m.workflowsDone ?? (m.schemaDone !== null && (s.machines.length || s.other.length) ? m.schemaDone : null),
     look: m.look,
     demo: m.seedMade,
   };
-  // a scene with nothing in it (no workflows) is not played
-  const queue: Performed[] = (['data', 'workflows', 'look', 'demo'] as Performed[]).filter((k) => k !== 'workflows' || s.machines.length || s.other.length);
+  // a scene with nothing in it (no workflows) is not played; workflows not written yet are waited for (they lead, whatever is written first)
+  const queue: Performed[] = (['workflows', 'data', 'look', 'demo'] as Performed[]).filter((k) => k !== 'workflows' || s.machines.length || s.other.length || m.workflowsDone === null);
 
   const beats: Beat[] = [];
   const introEnd = m.plan === null ? null : Math.max(2000, m.plan + 600);
@@ -57,7 +58,7 @@ export function schedule(s: Sizes, m: Milestones, o: ScheduleOptions): Schedule 
   const late: Performed[] = [];
 
   while (queue.length) {
-    // data, then workflows, in order; then whichever of the look and the demo data is ready first
+    // the workflows, then the data model, in order; then whichever of the look and the demo data is ready first
     let next = queue[0];
     if ((next === 'look' || next === 'demo') && queue.length > 1) {
       const other: Performed = next === 'look' ? 'demo' : 'look';
@@ -116,10 +117,15 @@ function squeeze(beats: Beat[], frame: number, deadline: number) {
 
 /** The live scenes, the cut-ins for scenes whose data came late, Skip, and every reveal time. */
 function finish(beats: Beat[], s: Sizes, m: Milestones, o: ScheduleOptions, performedEnd: number, late: Performed[], pace: number): Schedule {
-  // a scene whose data landed after the site map took over plays briefly when it lands
+  // a scene whose data landed after the site map took over plays briefly when it lands; one whose data was there but found no room
+  // before the site map plays as soon as the performance is over (one after another): no piece is left hidden for good
+  let free = performedEnd;
   for (const k of late) {
     const r = k === 'data' ? m.schemaDone : k === 'workflows' ? m.workflowsDone : k === 'look' ? m.look : m.seedMade;
-    if (r !== null && r >= performedEnd) beats.push({ scene: k, start: r, end: r + CUT_IN, mode: 'cut-in' });
+    if (r === null || !Number.isFinite(performedEnd)) continue;
+    const start = Math.max(r, free);
+    beats.push({ scene: k, start, end: start + CUT_IN, mode: 'cut-in' });
+    free = start + CUT_IN;
   }
   let skipped = false;
   if (o.skipAt !== null && o.skipAt < performedEnd) {

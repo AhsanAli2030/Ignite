@@ -842,8 +842,36 @@ export const editBrief = (slug: string, text: string, signal?: AbortSignal, targ
  * browser says it is online again. Callers still drop an event whose `seq` they have had: a first connection replays from
  * the start. Once `done` arrives the stream is closed so it doesn't reconnect forever.
  * `onLive`: what an agent is writing right now (no `seq`: relayed, never stored, never replayed).
+ * One stream per job for the whole page: the thread's runs and the Build view's canvas follow the same jobs, and a browser
+ * opens few connections to one server at a time. A subscriber that joins a stream already open is given what it has had
+ * first, at once; the stream closes when its last subscriber leaves.
  */
 export function subscribeJob(id: string, onEvent: (e: StoredJobEvent) => void, onLive?: (e: LiveEvent) => void): () => void {
+  let s = streams.get(id);
+  if (!s) {
+    const made: Shared = { subs: new Set(), events: [], seen: new Set(), stop: () => {} };
+    made.stop = openJob(id, (e) => {
+      if (!made.seen.has(e.seq)) { made.seen.add(e.seq); made.events.push(e); }   // (what a reconnect sends again is passed on, as it was: callers drop it)
+      for (const x of [...made.subs]) x.onEvent(e);
+    }, (e) => { for (const x of [...made.subs]) x.onLive?.(e); });
+    streams.set(id, (s = made));
+  }
+  const me = { onEvent, onLive };
+  s.subs.add(me);
+  for (const e of [...s.events]) if (s.subs.has(me)) onEvent(e);
+  const it = s;
+  return () => {
+    it.subs.delete(me);
+    if (it.subs.size || streams.get(id) !== it) return;
+    it.stop();
+    streams.delete(id);
+  };
+}
+type Shared = { subs: Set<{ onEvent: (e: StoredJobEvent) => void; onLive?: (e: LiveEvent) => void }>; events: StoredJobEvent[]; seen: Set<number>; stop: () => void };
+const streams = new Map<string, Shared>();
+
+/** One job's stream, as `subscribeJob` shares it. */
+function openJob(id: string, onEvent: (e: StoredJobEvent) => void, onLive?: (e: LiveEvent) => void): () => void {
   let es: EventSource | undefined;
   let last = 0, over = false, timer = 0, tries = 0;
   const open = () => {
